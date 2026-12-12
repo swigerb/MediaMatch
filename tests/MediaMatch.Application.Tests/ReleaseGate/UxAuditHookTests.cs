@@ -150,6 +150,9 @@ public sealed class UxAuditHookTests
     [InlineData("<Setter Property=\"Foreground\" Value=\"#abcdef\" />", "hardcoded-color")]
     [InlineData("<Setter Property=\"Foreground\" Value=\"{StaticResource AccentBrush}\" />", "static-brush")]
     [InlineData("<Button><FontIcon Glyph=\"&#xE700;\" /></Button>", "automation-name")]
+    [InlineData("<Button>Open</Button>", "automation-name")]
+    [InlineData("<Button Content=\"Open\" />", "automation-name")]
+    [InlineData("<TextBox Header=\"Folder\" />", "automation-name")]
     public void StaticAudit_BadXaml_ReportsBlockingRule(string content, string rule)
     {
         using var repo = GitFixture.Create();
@@ -165,7 +168,7 @@ public sealed class UxAuditHookTests
     [Theory]
     [InlineData("<TextBlock Foreground=\"{ThemeResource TextFillColorPrimaryBrush}\" />")]
     [InlineData("<Button AutomationProperties.Name=\"Open\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
-    [InlineData("<Button>Open</Button>")]
+    [InlineData("<Button AutomationProperties.Name=\"Open\">Open</Button>")]
     [InlineData("<Button AutomationProperties.LabeledBy=\"LabelId\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
     public void StaticAudit_CompliantXaml_IsSignedOff(string content)
     {
@@ -381,6 +384,74 @@ public sealed class UxAuditHookTests
         File.Exists(marker).Should().BeTrue();
         result.RootElement.GetProperty("reviewer").GetProperty("exitCode").GetInt32().Should().Be(17);
         result.RootElement.GetProperty("verdict").GetString().Should().Be("BLOCKED");
+    }
+
+    [Theory]
+    [InlineData("SIGNED_OFF", "minor", false, "SIGNED_OFF")]
+    [InlineData("NOT_SIGNED_OFF", "blocker", false, "NOT_SIGNED_OFF")]
+    [InlineData("SIGNED_OFF", "blocker", false, "NOT_SIGNED_OFF")]
+    [InlineData("SIGNED_OFF", "minor", true, "BLOCKED")]
+    public void SessionEnd_DocumentedReviewerContract_PreservesFindingsAndGates(
+        string reviewerVerdict, string severity, bool missingEvidence, string expectedVerdict)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        var response = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            verdict = reviewerVerdict,
+            scope = "windows-preview",
+            deterministic = new { verdict = "SIGNED_OFF", findings = Array.Empty<object>() },
+            reviewer = new
+            {
+                verdict = reviewerVerdict,
+                findings = new[] { new { severity, message = "Retain this visual finding", fix = "Use theme tokens" } },
+                blockedChecks = missingEvidence ? new[] { "No live visual tree" } : []
+            }
+        });
+        var stub = repo.Write("contract-reviewer.ps1",
+            $"param([string]$ManifestPath)\n'{response}'");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_UX_REVIEWER"] = "1",
+            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub,
+            ["MEDIAMATCH_UX_TARGET"] = "sandbox"
+        });
+        using var result = repo.WaitForResult("session");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be(expectedVerdict);
+        var reviewer = result.RootElement.GetProperty("reviewer");
+        reviewer.GetProperty("status").GetString().Should().Be("RUN");
+        reviewer.GetProperty("findings")[0].GetProperty("message").GetString()
+            .Should().Be("Retain this visual finding");
+        reviewer.GetProperty("blockedChecks").GetArrayLength().Should().Be(missingEvidence ? 1 : 0);
+    }
+
+    [Fact]
+    public void SessionEnd_NoReviewerOptOut_InvokesReviewerWithoutHostPermission()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        var marker = Path.Combine(repo.Root, "reviewer-ran.txt");
+        var stub = repo.WriteReviewerStub(marker, exitCode: 17);
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_UX_REVIEWER"] = "",
+            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub
+        });
+        using var result = repo.WaitForResult("session");
+
+        File.Exists(marker).Should().BeTrue();
+        result.RootElement.GetProperty("reviewer").GetProperty("liveUi").GetString()
+            .Should().Be("BLOCKED");
     }
 
     [Fact]
@@ -605,6 +676,9 @@ public sealed class UxAuditHookTests
         startInfo.ArgumentList.Add("-File");
         startInfo.ArgumentList.Add(script);
         foreach (var argument in arguments) { startInfo.ArgumentList.Add(argument); }
+        startInfo.Environment["MEDIAMATCH_UX_REVIEWER"] = "0";
+        startInfo.Environment.Remove("MEDIAMATCH_UX_TARGET");
+        startInfo.Environment.Remove("MEDIAMATCH_UX_REVIEWER_COMMAND");
         if (environment is not null)
         {
             foreach (var pair in environment) { startInfo.Environment[pair.Key] = pair.Value; }

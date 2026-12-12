@@ -145,21 +145,16 @@ function Invoke-UxStaticAudit {
                 if ($reader.NodeType -eq [Xml.XmlNodeType]::Whitespace -or
                     $reader.NodeType -eq [Xml.XmlNodeType]::Text -or
                     $reader.NodeType -eq [Xml.XmlNodeType]::CDATA) {
-                    if (-not [string]::IsNullOrWhiteSpace($reader.Value)) {
-                        foreach ($frame in $stack) {
-                            if ($frame.IsControl) { $frame.HasText = $true }
-                        }
-                    }
                     continue
                 }
 
                 if ($reader.NodeType -eq [Xml.XmlNodeType]::EndElement) {
                     while ($stack.Count -gt 0 -and $stack[$stack.Count - 1].Depth -ge $depth) {
                         $frame = $stack[$stack.Count - 1]
-                        if ($frame.IsControl -and -not $frame.HasText -and
+                        if ($frame.IsControl -and
                             -not $frame.HasAutomationName -and -not $frame.HasLabeledBy) {
                             $findings.Add((New-UxFinding 'automation-name' $normalized $frame.Line `
-                                "$($frame.Name) has no visible text, AutomationProperties.Name, or AutomationProperties.LabeledBy."))
+                                "$($frame.Name) requires AutomationProperties.Name or AutomationProperties.LabeledBy under the MediaMatch UX policy."))
                         }
                         $stack.RemoveAt($stack.Count - 1)
                     }
@@ -202,11 +197,6 @@ function Invoke-UxStaticAudit {
                     $_.Name -eq 'AutomationProperties.LabeledBy' -or
                     ($_.LocalName -eq 'LabeledBy' -and $_.Name -match 'AutomationProperties')
                 } | Where-Object { -not [string]::IsNullOrWhiteSpace($_.Value) }).Count -gt 0
-                $content = @($attributes | Where-Object {
-                    $_.LocalName -in @('Content', 'Text', 'Header', 'Label') -and
-                    -not [string]::IsNullOrWhiteSpace($_.Value) -and
-                    $_.Value -notmatch '^\{(?:x:)?StaticResource\b.*Icon'
-                }).Count -gt 0
                 $frame = [ordered]@{
                     Depth = $depth
                     Name = $reader.LocalName
@@ -214,7 +204,6 @@ function Invoke-UxStaticAudit {
                     IsControl = $reader.LocalName -in $interactive
                     HasAutomationName = $automationName
                     HasLabeledBy = $labeledBy
-                    HasText = $content
                     InThemeDictionaries = $reader.LocalName -eq 'ResourceDictionary.ThemeDictionaries' -or
                         $parentInThemes
                     ApprovedThemeDictionary = $approvedThemeDictionary
@@ -259,26 +248,11 @@ function Invoke-UxStaticAudit {
                     }
                 }
 
-                if ($frame.IsControl -and $frame.HasText) {
-                    foreach ($ancestor in $stack) {
-                        if ($ancestor.IsControl) { $ancestor.HasText = $true }
-                    }
-                } else {
-                    $isVisibleText = $reader.LocalName -in @('TextBlock', 'Run', 'Label')
-                    if ($isVisibleText -and @($attributes | Where-Object {
-                        $_.LocalName -in @('Text', 'Content') -and -not [string]::IsNullOrWhiteSpace($_.Value)
-                    }).Count -gt 0) {
-                        foreach ($ancestor in $stack) {
-                            if ($ancestor.IsControl) { $ancestor.HasText = $true }
-                        }
-                    }
-                }
-
                 if ($reader.IsEmptyElement) {
-                    if ($frame.IsControl -and -not $frame.HasText -and
+                    if ($frame.IsControl -and
                         -not $frame.HasAutomationName -and -not $frame.HasLabeledBy) {
                         $findings.Add((New-UxFinding 'automation-name' $normalized $frame.Line `
-                            "$($frame.Name) has no visible text, AutomationProperties.Name, or AutomationProperties.LabeledBy."))
+                            "$($frame.Name) requires AutomationProperties.Name or AutomationProperties.LabeledBy under the MediaMatch UX policy."))
                     }
                     $depth--
                 } else {

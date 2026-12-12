@@ -114,10 +114,15 @@ isolation. Do not use it on a host profile or a machine containing real MediaMat
 
 The repository hook `.github/hooks/ux-audit.json` runs deterministic XAML checks after edits and
 records a session baseline so pre-existing dirty files are not falsely attributed to the session.
-Session-end review is detached and opt-in: set `MEDIAMATCH_UX_REVIEWER=1` to allow the configured
-`copilot` reviewer. A live UI pass additionally requires `MEDIAMATCH_UX_TARGET` to name an
-explicitly authorized disposable target; otherwise WinApp CLI checks remain **BLOCKED / not
-verified** and no MediaMatch process is launched by the hook worker.
+Interactive controls require an explicit `AutomationProperties.Name` or `LabeledBy` under the
+MediaMatch review policy, even when they contain visible text. The static pass cannot verify
+resolved bindings, accessibility peer behavior, contrast, or the live focus order.
+Session-end review starts a detached `copilot` reviewer automatically when UI files change.
+Set `MEDIAMATCH_UX_REVIEWER=0` to disable that model-backed pass. A live UI pass additionally
+requires `MEDIAMATCH_UX_TARGET=sandbox` and an explicitly authorized disposable Sandbox;
+otherwise shell access is denied, WinApp CLI checks remain **BLOCKED / not verified**, and no
+MediaMatch process is launched by the hook worker. The reviewer retains its agent tool allowlist;
+these command permissions are not a replacement for an isolated guest or the target-safety rules.
 
 For the explicit Windows 11 validation path, reuse `sandbox-visual.ps1` against a freshly built or
 published payload inside Windows Sandbox. The resulting screenshots and UI Automation evidence can

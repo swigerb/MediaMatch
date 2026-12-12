@@ -72,7 +72,7 @@ try {
     $reviewer = [ordered]@{
         status = 'BLOCKED'
         exitCode = $null
-        detail = 'not run: MEDIAMATCH_UX_REVIEWER is not enabled'
+        detail = 'not run: MEDIAMATCH_UX_REVIEWER=0 disables automatic review'
         output = ''
         target = $target
         liveUi = if ($targetApproved) { 'AUTHORIZED' } else { 'BLOCKED' }
@@ -89,7 +89,7 @@ try {
         'BLOCKED'
     }
 
-    $optedIn = $env:MEDIAMATCH_UX_REVIEWER -eq '1'
+    $optedIn = $env:MEDIAMATCH_UX_REVIEWER -ne '0'
     $override = $env:MEDIAMATCH_UX_REVIEWER_COMMAND
     $copilotCommand = if ($override) { $override } elseif (Get-Command copilot -ErrorAction SilentlyContinue) { 'copilot' } else { $null }
     if ($deterministic.verdict -eq 'NOT_APPLICABLE') {
@@ -101,7 +101,7 @@ try {
 Review the MediaMatch UI changes in manifest: $ManifestPath.
 Read the manifest and changed files. Emit the documented machine-readable UX findings contract.
 Deterministic findings are already present. You must not edit source.
-Authorized live target: $target. If it is not 'sandbox' or another explicitly disposable target,
+Authorized live target: $target. If it is not 'sandbox',
 mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
 "@
         $start = [Diagnostics.ProcessStartInfo]::new()
@@ -123,19 +123,19 @@ mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
         $start.RedirectStandardOutput = $true
         $start.RedirectStandardError = $true
         $start.CreateNoWindow = $true
-        if ($override -and -not $overridePowerShell) {
+        $start.WorkingDirectory = $manifest.root
+        if (-not $overridePowerShell) {
             $start.ArgumentList.Add('-p')
             $start.ArgumentList.Add($prompt)
             $start.ArgumentList.Add('--agent')
-            $start.ArgumentList.Add('UX / Designer Reviewer')
-            foreach ($argument in $allowToolArguments) { $start.ArgumentList.Add($argument) }
-        } elseif (-not $override) {
-            $start.ArgumentList.Add('-p')
-            $start.ArgumentList.Add($prompt)
-            $start.ArgumentList.Add('--agent')
-            $start.ArgumentList.Add('UX / Designer Reviewer')
-            $start.ArgumentList.Add('--available-tools')
-            $start.ArgumentList.Add('read,search,skill,microsoft-learn/microsoft_docs_search,microsoft-learn/microsoft_docs_fetch,uno/uno_platform_docs_search,uno/uno_platform_docs_fetch')
+            $start.ArgumentList.Add('ux-designer-reviewer')
+            $start.ArgumentList.Add('--silent')
+            $start.ArgumentList.Add('--deny-tool')
+            $start.ArgumentList.Add('write')
+            if (-not $targetApproved) {
+                $start.ArgumentList.Add('--deny-tool')
+                $start.ArgumentList.Add('shell')
+            }
             foreach ($argument in $allowToolArguments) { $start.ArgumentList.Add($argument) }
         }
         if ($env:MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH) {
@@ -169,14 +169,26 @@ mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
                 $parsedReviewer = $null
                 try { $parsedReviewer = $stdout | ConvertFrom-Json -ErrorAction Stop } catch { }
                 if ($null -ne $parsedReviewer -and
-                    $parsedReviewer.verdict -in @('SIGNED_OFF', 'NOT_SIGNED_OFF', 'BLOCKED')) {
+                    $parsedReviewer.schemaVersion -eq 1 -and
+                    $parsedReviewer.scope -in @('windows-preview', 'cross-platform') -and
+                    $parsedReviewer.verdict -in @('SIGNED_OFF', 'NOT_SIGNED_OFF', 'BLOCKED') -and
+                    $parsedReviewer.reviewer.verdict -in @('SIGNED_OFF', 'NOT_SIGNED_OFF', 'BLOCKED') -and
+                    $parsedReviewer.reviewer.findings -is [array] -and
+                    $parsedReviewer.reviewer.blockedChecks -is [array]) {
                     $reviewer.status = 'RUN'
                     $reviewer.detail = 'machine-readable reviewer result received'
-                    $reviewer.verdict = $parsedReviewer.verdict
-                    $reviewer.findings = @($parsedReviewer.findings)
-                    $verdict = if ($deterministic.verdict -eq 'NOT_SIGNED_OFF') {
+                    $reviewer.verdict = $parsedReviewer.reviewer.verdict
+                    $reviewer.scope = $parsedReviewer.scope
+                    $reviewer.findings = @($parsedReviewer.reviewer.findings)
+                    $reviewer.blockedChecks = @($reviewer.blockedChecks) +
+                        @($parsedReviewer.reviewer.blockedChecks)
+                    $hasBlocker = @($reviewer.findings | Where-Object { $_.severity -eq 'blocker' }).Count -gt 0
+                    $verdict = if ($deterministic.verdict -eq 'NOT_SIGNED_OFF' -or
+                        $parsedReviewer.verdict -eq 'NOT_SIGNED_OFF' -or
+                        $reviewer.verdict -eq 'NOT_SIGNED_OFF' -or $hasBlocker) {
                         'NOT_SIGNED_OFF'
-                    } elseif (-not $targetApproved) {
+                    } elseif (-not $targetApproved -or $reviewer.blockedChecks.Count -gt 0 -or
+                        $parsedReviewer.verdict -eq 'BLOCKED' -or $reviewer.verdict -eq 'BLOCKED') {
                         'BLOCKED'
                     } else {
                         $parsedReviewer.verdict

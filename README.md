@@ -278,20 +278,20 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 
 ---
 
-## MediaMatch Feature Overview
+## MediaMatch feature overview
 
 | Area | Capabilities |
 |------|--------------|
 | **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
-| **UI** | Fluent 2, Mica, dark mode, dual-pane layout, and accessibility support |
+| **UI** | Fluent 2, Mica, dark mode, and dual-pane layout |
 | **Matching** | Configurable multi-metric matching with opportunistic fallback |
 | **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, and gated NFO/XML and LLM components |
-| **Music** | MusicBrainz + AcoustID fingerprinting, ID3v2/Vorbis tags, and multi-disc organization |
+| **Music** | MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag components |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
 | **File Operations** | Preview support for move, copy, symlink, and test; hard link, ReFS clone, and auto-clone remain disabled |
-| **Checksums** | Preview/gated CRC32, MD5, SHA1, SHA256, and SHA512 verification |
-| **Media Information** | ffprobe analysis with per-stream tabs and clipboard export |
+| **Checksums** | Preview/gated; algorithms remain incomplete |
+| **Media Information** | ffprobe analysis with per-stream tabs |
 | **History** | Rename history with session tracking and revert |
 | **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
 | **Undo** | Write-ahead journal with crash reconciliation and cancellation support |
@@ -302,7 +302,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **CLI** | Spectre.Console commands for matching, renaming, and configuration |
 | **Updates** | Velopack preview installer; automatic update checking is not implemented |
 
-MediaMatch is a clean-room .NET implementation. Historical open-source reference material for the project is retained separately from the MediaMatch implementation.
+MediaMatch is a clean-room .NET implementation.
 
 ---
 

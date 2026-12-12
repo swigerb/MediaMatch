@@ -26,7 +26,10 @@ Requested by swigerb (2026-12-12).
 4. Query Microsoft Learn through the exact `microsoft-learn/microsoft_docs_search` and
    `microsoft-learn/microsoft_docs_fetch` MCP tools.
 5. Query Uno docs through `uno/uno_platform_docs_search` and
-   `uno/uno_platform_docs_fetch`; use the Uno app MCP only if a live target is available.
+   `uno/uno_platform_docs_fetch`. Check `uno-app/uno_health`; for an already initialized,
+   authorized disposable target, discover and execute only read-only visual-tree/layout tools
+   through `uno-app/uno_discover_tools` and `uno-app/uno_execute_tool`. Do not initialize or
+   restart a workspace as part of a review.
 
 Required skills, MCP tools, a Windows 11 disposable target, or Uno workspace evidence that are
 unavailable are **BLOCKED / not verified**. Missing evidence is never a pass and must never be
@@ -65,8 +68,8 @@ Produce schema version 1 JSON with separate `deterministic` and `reviewer` secti
 `windows-preview` or `cross-platform`. Deterministic checks contain stable rule IDs and exact
 file/line locations. Reviewer checks add visual-tree elements, blocking reasons, and concrete
 fixes. Any Blocker forces `NOT_SIGNED_OFF`; unavailable required evidence forces `BLOCKED`.
-`NOT_APPLICABLE` is reserved for zero XAML files audited and is never a pass. `BLOCKED` is not
-advisory.
+`NOT_APPLICABLE` is reserved for zero relevant UI files remaining, including code-behind and
+theme resources, and is never a pass. `BLOCKED` is not advisory.
 
 Use Blocker / Major / Minor in human summaries. Every finding includes exact `file:line` or
 visual-tree element, the violated Fluent 2 / WinUI / Uno principle, and a concrete fix.
@@ -85,7 +88,7 @@ missing interactive Windows 11 evidence must be reported as BLOCKED.
 | Requirement | Status |
 |---|---|
 | `winui-design`, `winui-code-review`, `winui-ui-testing` | Available through installed win-dev-skills plugins |
-| WinApp CLI 0.8.0 | Available as a CLI; no WinApp MCP exists |
+| WinApp CLI 0.8.0 | Available as a CLI; no supported WinApp MCP is configured |
 | Microsoft Learn MCP | Available as `microsoft-learn/microsoft_docs_search` and `microsoft-learn/microsoft_docs_fetch` |
 | Uno docs MCP | Available as `uno/uno_platform_docs_search` and `uno/uno_platform_docs_fetch` |
 | Uno app MCP | Reachable but unhealthy (`NoValidWorkspace`, `HostNotStarted`); live checks remain BLOCKED |
