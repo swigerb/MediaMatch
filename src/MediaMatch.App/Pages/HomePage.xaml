@@ -52,6 +52,8 @@
                         <Setter Target="PreviewPane.(Grid.Column)" Value="0" />
                         <Setter Target="PreviewPane.(Grid.RowSpan)" Value="1" />
                         <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="SourcePane.MinHeight" Value="120" />
+                        <Setter Target="PreviewPane.MinHeight" Value="120" />
                         <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
@@ -61,6 +63,7 @@
                         <Setter Target="FileCountText.(Grid.Column)" Value="0" />
                         <Setter Target="FileCountText.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="FileCountText.Margin" Value="0,2,0,0" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -69,6 +72,34 @@
                 <VisualState x:Name="WidePageLayout">
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="1000" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+            <VisualStateGroup x:Name="PageHeightStates">
+                <VisualState x:Name="ShortPageHeight">
+                    <VisualState.Setters>
+                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.Row)" Value="0" />
+                        <Setter Target="PresetsPanel.(Grid.Column)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Right" />
+                        <Setter Target="WorkflowGuidanceBar.Message" Value="" />
+                        <Setter Target="EmptyStateContent.Spacing" Value="4" />
+                        <Setter Target="EmptyStateIcon.Visibility" Value="Collapsed" />
+                        <Setter Target="FileCountText.(Grid.Row)" Value="0" />
+                        <Setter Target="FileCountText.(Grid.Column)" Value="1" />
+                        <Setter Target="FileCountText.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="FileCountText.Margin" Value="8,0" />
+                        <Setter Target="StatusMessageText.TextWrapping" Value="NoWrap" />
+                        <Setter Target="StatusMessageText.TextTrimming" Value="CharacterEllipsis" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="0" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="TallPageHeight">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowHeight="640" />
                     </VisualState.StateTriggers>
                 </VisualState>
             </VisualStateGroup>
@@ -251,7 +282,7 @@
             <AppBarSeparator />
             <AppBarButton
                 Label="{x:Bind ViewModel.SelectedRenameActionLabel, Mode=OneWay}"
-                ToolTipService.ToolTip="Choose the file action for the reviewed preview"
+                ToolTipService.ToolTip="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
                 AutomationProperties.Name="{x:Bind ViewModel.SelectedRenameActionAutomationName, Mode=OneWay}"
                 AutomationProperties.AutomationId="RenameActionSelector">
                 <AppBarButton.Icon>
@@ -377,6 +408,7 @@
 
         <StackPanel Grid.Row="4" Spacing="8">
             <InfoBar
+                x:Name="WorkflowGuidanceBar"
                 IsOpen="True"
                 IsClosable="False"
                 Severity="Informational"
@@ -465,10 +497,12 @@
                         Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.Name="No source files loaded">
                         <StackPanel
+                            x:Name="EmptyStateContent"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Spacing="12">
                             <FontIcon
+                                x:Name="EmptyStateIcon"
                                 HorizontalAlignment="Center"
                                 FontSize="36"
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
