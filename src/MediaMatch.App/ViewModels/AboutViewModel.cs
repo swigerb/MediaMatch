@@ -1,9 +1,36 @@
+using System.Reflection;
+#if !MEDIAMATH_TESTS
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Windows.System;
+#endif
 
 namespace MediaMatch.App.ViewModels;
 
+/// <summary>Formats the assembly informational version for user-visible surfaces.</summary>
+public static class AppVersionFormatter
+{
+    public static string GetDisplayVersion(Assembly assembly)
+    {
+        var informationalVersion = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+            .InformationalVersion;
+
+        return FormatDisplayVersion(
+            informationalVersion ?? assembly.GetName().Version?.ToString(3));
+    }
+
+    public static string FormatDisplayVersion(string? version)
+    {
+        var normalized = (version ?? string.Empty).Split('+', 2)[0].Trim();
+        if (normalized.StartsWith('v'))
+            normalized = normalized[1..];
+
+        return $"v{(string.IsNullOrWhiteSpace(normalized) ? "0.0.0" : normalized)}";
+    }
+}
+
+#if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the About page — version info, links, and credits.
 /// </summary>
@@ -13,7 +40,7 @@ public partial class AboutViewModel : ViewModelBase
     public string AppName => "Media Match";
 
     /// <summary>Gets the formatted application version string.</summary>
-    public string Version => $"v{GetType().Assembly.GetName().Version?.ToString(3) ?? "0.1.0"}";
+    public string Version => AppVersionFormatter.GetDisplayVersion(GetType().Assembly);
 
     /// <summary>Gets the application description text.</summary>
     public string Description => "A modern, open-source media file organizer and renamer. " +
@@ -35,3 +62,4 @@ public partial class AboutViewModel : ViewModelBase
         await Launcher.LaunchUriAsync(new Uri(GitHubUrl));
     }
 }
+#endif

@@ -183,17 +183,6 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void EmptyState_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        EmptyStateLoadFlyout.ShowAt(EmptyStateArea);
-    }
-
-    private void MatchButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.MatchCommand.CanExecute(null))
-            ViewModel.MatchCommand.Execute(null);
-    }
-
     private void ModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         // Show/hide panels based on selected mode
@@ -211,8 +200,8 @@ public sealed partial class HomePage : Page
         switch (accel.Key)
         {
             case VirtualKey.O when accel.Modifiers == VirtualKeyModifiers.Control:
-                if (ViewModel.AddFolderCommand.CanExecute(null))
-                    ViewModel.AddFolderCommand.Execute(null);
+                if (ViewModel.AddFilesCommand.CanExecute(null))
+                    ViewModel.AddFilesCommand.Execute(null);
                 args.Handled = true;
                 break;
 

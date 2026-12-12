@@ -1,6 +1,7 @@
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -30,9 +31,8 @@ public sealed partial class MainWindow : Window
             }
         };
 
-        // Set version text
-        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        var versionString = $"v{version?.Major}.{version?.Minor}.{version?.Build}";
+        var versionString = AppVersionFormatter.GetDisplayVersion(
+            System.Reflection.Assembly.GetExecutingAssembly());
         VersionText.Text = versionString;
         SplashVersionText.Text = versionString;
 
