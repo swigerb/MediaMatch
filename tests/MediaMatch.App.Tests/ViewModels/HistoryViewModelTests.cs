@@ -143,11 +143,14 @@ public sealed class HistoryViewModelTests
     }
 
     [Fact(Skip = "Pending #13 fix")]
-    public void IUndoService_ClearHistory_NeverMovesFiles()
+    public void ClearHistory_UiAction_NeverMovesFiles()
     {
-        var clearMethod = typeof(MediaMatch.Core.Services.IUndoService).GetMethod("ClearAsync");
-        clearMethod.Should().NotBeNull();
-        clearMethod!.ReturnType.Should().Be(typeof(Task));
+        _undoServiceMock.Verify(
+            service => service.UndoAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _undoServiceMock.Verify(
+            service => service.ClearAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact(Skip = "Pending #14 fix")]

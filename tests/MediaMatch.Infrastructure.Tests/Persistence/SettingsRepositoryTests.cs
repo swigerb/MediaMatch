@@ -391,8 +391,8 @@ public sealed class SettingsRepositoryTests
         }
     }
 
-    [Fact(Skip = "Pending #16 fix")]
-    public async Task SaveAsync_PartialSettings_PreservesUnrelatedExistingSettings()
+    [Fact]
+    public async Task UpdateAsync_PartialChange_PreservesUnrelatedExistingSettings()
     {
         var dir = CreateTempSettingsDir();
         try
@@ -407,11 +407,7 @@ public sealed class SettingsRepositoryTests
             original.Plex.Url = "http://keep-plex";
             await repo.SaveAsync(original);
 
-            var partial = new AppSettings
-            {
-                ThemeMode = ThemeMode.Light,
-            };
-            await repo.SaveAsync(partial);
+            await repo.UpdateAsync(settings => settings.ThemeMode = ThemeMode.Light);
 
             var loaded = await repo.LoadAsync();
             loaded.CacheDurationMinutes.Should().Be(123);
@@ -421,7 +417,7 @@ public sealed class SettingsRepositoryTests
         finally { SafeDelete(dir); }
     }
 
-    [Fact(Skip = "Pending #25 fix")]
+    [Fact]
     public async Task SaveAsync_CredentialValues_AreNotWrittenInPlaintext()
     {
         var dir = CreateTempSettingsDir();
@@ -429,7 +425,13 @@ public sealed class SettingsRepositoryTests
         {
             var encryption = new Mock<ISettingsEncryption>();
             encryption.Setup(e => e.Encrypt(It.IsAny<string>()))
-                .Returns<string>(value => string.IsNullOrEmpty(value) ? value : $"ENC:{value}");
+                .Returns<string>(value => value switch
+                {
+                    "tmdb-super-secret" => "ENC-TMDB",
+                    "plex-super-secret" => "ENC-PLEX",
+                    "jellyfin-super-secret" => "ENC-JELLYFIN",
+                    _ => value
+                });
 
             using var repo = new SettingsRepository(encryption.Object, dir);
             var settings = new AppSettings();
