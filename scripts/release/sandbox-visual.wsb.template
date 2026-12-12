@@ -25,6 +25,6 @@
     </MappedFolder>
   </MappedFolders>
   <LogonCommand>
-    <Command>powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;C:\MediaMatchHarness\sandbox-visual.ps1&quot; -GuestMode -PayloadDirectory &quot;C:\MediaMatchPayload&quot; -OutputDirectory &quot;C:\MediaMatchEvidence&quot;</Command>
+    <Command>powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;C:\MediaMatchHarness\sandbox-visual.ps1&quot; -GuestMode -CapturePlan &quot;{{CAPTURE_PLAN}}&quot; -PayloadDirectory &quot;C:\MediaMatchPayload&quot; -OutputDirectory &quot;C:\MediaMatchEvidence&quot;</Command>
   </LogonCommand>
 </Configuration>
