@@ -94,7 +94,7 @@ try {
     $copilotCommand = if ($override) { $override } elseif (Get-Command copilot -ErrorAction SilentlyContinue) { 'copilot' } else { $null }
     if ($deterministic.verdict -eq 'NOT_APPLICABLE') {
         $reviewer.status = 'NOT_APPLICABLE'
-        $reviewer.detail = 'No XAML remains to audit; reviewer evidence is not applicable.'
+        $reviewer.detail = 'No existing UX path remains to audit; reviewer evidence is not applicable.'
         $verdict = 'NOT_APPLICABLE'
     } elseif ($optedIn -and $copilotCommand) {
         $prompt = @"

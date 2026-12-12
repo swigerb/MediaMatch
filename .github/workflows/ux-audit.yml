@@ -62,10 +62,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts/ux-audit | Out-Null
           $changed = git diff --name-only --diff-filter=d "$env:UX_BASE_SHA...$env:UX_HEAD_SHA"
           if ($LASTEXITCODE -ne 0) { throw "git diff failed with exit $LASTEXITCODE" }
-          @($changed | Where-Object {
+          $filtered = @($changed | Where-Object {
             $_ -match '(?i)\.(xaml|xaml\.cs)$|(^|/)(Themes|Styles|Resources)(/)' -or
             $_ -like 'src/MediaMatch.App/*'
-          }) | Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt -Encoding utf8
+          })
+          Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt -Value @($filtered) -Encoding utf8
 
       - name: Run deterministic UX audit
         id: static

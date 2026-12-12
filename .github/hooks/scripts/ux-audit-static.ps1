@@ -11,10 +11,14 @@ $ErrorActionPreference = 'Stop'
 if (-not $Root) { throw 'Not inside a git repository.' }
 $Root = [IO.Path]::GetFullPath($Root)
 if ($FilesFrom) {
-    $Files = @($Files) + @(
-        Get-Content -LiteralPath $FilesFrom -Encoding utf8 |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    )
+    $FilesFromFiles = @()
+    if (Test-Path -LiteralPath $FilesFrom -PathType Leaf) {
+        $FilesFromFiles = @(
+            Get-Content -LiteralPath $FilesFrom -Encoding utf8 |
+                Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        )
+    }
+    $Files = @($Files) + $FilesFromFiles
 }
 $result = Invoke-UxStaticAudit -Root $Root -Files @($Files)
 $json = $result | ConvertTo-Json -Depth 8

@@ -179,15 +179,41 @@ public sealed class UxAuditHookTests
     }
 
     [Fact]
-    public void StaticAudit_OnlyXamlCodeBehind_IsNotApplicable()
+    public void StaticAudit_OnlyXamlCodeBehind_RequiresReviewer()
     {
         using var repo = GitFixture.Create();
         repo.Write("Page.xaml.cs", "class Page {}");
 
         using var result = RunStatic(repo, "Page.xaml.cs");
 
-        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
         result.RootElement.GetProperty("files").GetArrayLength().Should().Be(0);
+        result.RootElement.GetProperty("info").EnumerateArray()
+            .Should().Contain(x => x.GetProperty("rule").GetString() == "non-xaml-ux-review-required");
+    }
+
+    [Fact]
+    public void StaticAudit_MissingFilesFrom_IsNotApplicable()
+    {
+        using var repo = GitFixture.Create();
+        var missing = Path.Combine(repo.Root, "missing-changed-files.txt");
+
+        using var result = RunStaticFromFile(repo, missing);
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public void StaticAudit_EmptyFilesFrom_IsNotApplicable()
+    {
+        using var repo = GitFixture.Create();
+        var empty = repo.Write("empty-changed-files.txt", "");
+
+        using var result = RunStaticFromFile(repo, empty);
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
@@ -377,6 +403,73 @@ public sealed class UxAuditHookTests
             .Should().Contain("not run");
     }
 
+    [Fact]
+    public void SessionEnd_OnlyXamlCodeBehind_WithoutReviewer_IsBlocked()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("MainWindow.xaml.cs", "class MainWindow {}");
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("MainWindow.xaml.cs", "class MainWindow { void Changed() {} }");
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+        using var result = repo.WaitForResult("session");
+
+        result.RootElement.GetProperty("deterministic").GetProperty("verdict").GetString()
+            .Should().Be("SIGNED_OFF");
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("BLOCKED");
+        result.RootElement.GetProperty("reviewer").GetProperty("status").GetString()
+            .Should().Be("BLOCKED");
+    }
+
+    [Fact]
+    public void SessionEnd_OnlyXamlCodeBehind_WithReviewer_IsInvoked()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("MainWindow.xaml.cs", "class MainWindow {}");
+        repo.Commit("baseline");
+        var marker = Path.Combine(repo.Root, "reviewer-ran.txt");
+        var stub = repo.WriteReviewerStub(marker, exitCode: 17);
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("MainWindow.xaml.cs", "class MainWindow { void Changed() {} }");
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_UX_REVIEWER"] = "1",
+            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub
+        });
+        using var ignored = repo.WaitForResult("session");
+
+        File.Exists(marker).Should().BeTrue();
+    }
+
+    [Fact]
+    public void SessionEnd_OnlyDeletedXaml_IsNotApplicableAndSkipsReviewer()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"Hello\" />"));
+        repo.Commit("baseline");
+        var marker = Path.Combine(repo.Root, "reviewer-ran.txt");
+        var stub = repo.WriteReviewerStub(marker, exitCode: 0);
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        File.Delete(Path.Combine(repo.Root, "Page.xaml"));
+        Hook(repo, "postToolUse", Payload(repo, "session", "apply_patch",
+            """{"patch":"*** Begin Patch\n*** Delete File: Page.xaml\n*** End Patch"}""",
+            isObjectArgs: true));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_UX_REVIEWER"] = "1",
+            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub
+        });
+        using var result = repo.WaitForResult("session");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("reviewer").GetProperty("status").GetString()
+            .Should().Be("NOT_APPLICABLE");
+        File.Exists(marker).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(null, false)]
     [InlineData("sandbox", true)]
@@ -424,6 +517,15 @@ public sealed class UxAuditHookTests
     }
 
     [Fact]
+    public void Workflow_EmptyChangedList_WritesChangedFilesFile()
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
+
+        workflow.Should().Contain(
+            "Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt -Value @($filtered)");
+    }
+
+    [Fact]
     public void Workflow_ConfinesArtifactDetailsAndAllowlistsVerdicts()
     {
         var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
@@ -462,6 +564,17 @@ public sealed class UxAuditHookTests
         var process = RunPowerShell(
             StaticScript,
             arguments.ToArray(),
+            null,
+            repo.Root);
+        process.ExitCode.Should().Be(0, process.Stderr);
+        return JsonDocument.Parse(process.Stdout);
+    }
+
+    private static JsonDocument RunStaticFromFile(GitFixture repo, string filesFrom)
+    {
+        var process = RunPowerShell(
+            StaticScript,
+            ["-Root", repo.Root, "-FilesFrom", filesFrom],
             null,
             repo.Root);
         process.ExitCode.Should().Be(0, process.Stderr);

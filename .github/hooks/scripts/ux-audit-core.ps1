@@ -103,6 +103,7 @@ function Invoke-UxStaticAudit {
     $findings = [Collections.Generic.List[object]]::new()
     $info = [Collections.Generic.List[object]]::new()
     $audited = [Collections.Generic.List[string]]::new()
+    $existingUxPaths = [Collections.Generic.List[string]]::new()
     $colorPattern = [regex]'(?i)#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-f])'
     $brushAttributes = [regex]'(?i)(?:Background|Foreground|BorderBrush|Stroke|Fill|Brush|Color)$'
     $interactive = @(
@@ -113,19 +114,23 @@ function Invoke-UxStaticAudit {
     )
 
     foreach ($relative in @($Files | Sort-Object -Unique)) {
-        if (-not (Test-XamlPath $relative)) { continue }
+        if (-not (Test-UxPath $relative)) { continue }
         $normalized = Get-RelativeUiPath -Root $Root -Path $relative
         $fullPath = Join-Path $Root $normalized
         if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
-            $info.Add([ordered]@{
-                severity = 'info'
-                rule = 'xaml-missing'
-                file = $normalized
-                line = 0
-                message = 'Changed XAML file is missing from the working tree; no XAML remains to audit.'
-            })
+            if (Test-XamlPath $relative) {
+                $info.Add([ordered]@{
+                    severity = 'info'
+                    rule = 'xaml-missing'
+                    file = $normalized
+                    line = 0
+                    message = 'Changed XAML file is missing from the working tree; no XAML remains to audit.'
+                })
+            }
             continue
         }
+        $existingUxPaths.Add($normalized)
+        if (-not (Test-XamlPath $relative)) { continue }
         $audited.Add($normalized)
 
         $reader = $null
@@ -293,8 +298,20 @@ function Invoke-UxStaticAudit {
         }
     }
 
-    $verdict = if (@($audited).Count -eq 0) {
+    $existingUxCount = @($existingUxPaths | Sort-Object -Unique).Count
+    $auditedCount = @($audited).Count
+    $nonXamlUxCount = $existingUxCount - $auditedCount
+    $verdict = if ($existingUxCount -eq 0) {
         'NOT_APPLICABLE'
+    } elseif ($auditedCount -eq 0) {
+        $info.Add([ordered]@{
+            severity = 'info'
+            rule = 'non-xaml-ux-review-required'
+            file = ''
+            line = 0
+            message = "0 XAML audited; $nonXamlUxCount non-XAML UX files require reviewer review."
+        })
+        'SIGNED_OFF'
     } elseif (@($findings).Count -eq 0) {
         'SIGNED_OFF'
     } else {
@@ -305,7 +322,11 @@ function Invoke-UxStaticAudit {
         files = @($audited | Sort-Object)
         findings = @($findings)
         info = @($info)
-        summary = "Audited $($audited.Count) XAML file(s); $($findings.Count) blocking finding(s)."
+        summary = if ($auditedCount -eq 0 -and $existingUxCount -gt 0) {
+            "Audited 0 XAML file(s); $nonXamlUxCount non-XAML UX file(s) require reviewer review."
+        } else {
+            "Audited $($audited.Count) XAML file(s); $($findings.Count) blocking finding(s)."
+        }
     }
 }
 
