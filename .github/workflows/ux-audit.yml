@@ -60,7 +60,7 @@ jobs:
           UX_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           New-Item -ItemType Directory -Force -Path artifacts/ux-audit | Out-Null
-          $changed = git diff --name-only $env:UX_BASE_SHA $env:UX_HEAD_SHA
+          $changed = git diff --name-only --diff-filter=d "$env:UX_BASE_SHA...$env:UX_HEAD_SHA"
           if ($LASTEXITCODE -ne 0) { throw "git diff failed with exit $LASTEXITCODE" }
           @($changed | Where-Object {
             $_ -match '(?i)\.(xaml|xaml\.cs)$|(^|/)(Themes|Styles|Resources)(/)' -or
@@ -78,6 +78,7 @@ jobs:
 
       - name: Capture Light and Dark UI evidence
         id: capture
+        if: always()
         continue-on-error: true
         shell: pwsh
         env:
@@ -158,8 +159,24 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
         run: |
+          # No PR code is checked out in this job. The pull_request workflow definition may
+          # come from the same-repository PR merge ref, and fork PRs are skipped above.
           $resultPath = 'ux-evidence/result.json'
           $findingsPath = 'ux-evidence/findings.md'
+          function Get-AllowedVerdict {
+            param([AllowNull()]$Value)
+            $candidate = [string]$Value
+            if ($candidate -in @('SIGNED_OFF', 'NOT_SIGNED_OFF', 'BLOCKED', 'NOT_APPLICABLE')) {
+              return $candidate
+            }
+            return 'BLOCKED'
+          }
+          function Limit-ArtifactText {
+            param([AllowNull()]$Value, [int]$Maximum = 24000)
+            $text = [string]$Value
+            if ($text.Length -le $Maximum) { return $text }
+            return $text.Substring(0, $Maximum) + "`n... truncated; inspect the UX audit artifact."
+          }
           if ($env:DOWNLOAD_OUTCOME -ne 'success' -or -not (Test-Path -LiteralPath $resultPath)) {
             $body = @"
           ## UX audit
@@ -174,21 +191,30 @@ jobs:
           "@
           } else {
             $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            $overallVerdict = Get-AllowedVerdict $result.verdict
+            $deterministicVerdict = Get-AllowedVerdict $result.deterministic.verdict
             $details = if (Test-Path -LiteralPath $findingsPath) {
-              Get-Content -LiteralPath $findingsPath -Raw
+              Limit-ArtifactText (Get-Content -LiteralPath $findingsPath -Raw)
             } else {
               'findings.md is unavailable; evidence is incomplete.'
             }
+            $maxBacktickRun = @(
+              [regex]::Matches($details, '`+') | ForEach-Object Length
+            ) | Measure-Object -Maximum
+            $fenceLength = [Math]::Max(3, ([int]$maxBacktickRun.Maximum) + 1)
+            $fence = '`' * $fenceLength
             $body = @"
           ## UX audit
 
-          **Overall verdict:** $($result.verdict)
+          **Overall verdict:** $overallVerdict
 
-          **Deterministic UX audit (no AI):** $($result.deterministic.verdict)
+          **Deterministic UX audit (no AI):** $deterministicVerdict
 
           **UX / Designer Reviewer (Opus) verdict:** NOT RUN in CI — requires an authorized reviewer session.
 
+          $fence
           $details
+          $fence
 
           Hosted `windows-latest` capture is not proof of native Windows 11. Missing interactive desktop, resizing, or reviewer evidence remains **BLOCKED / not verified**.
           "@

@@ -11,6 +11,12 @@ function Test-XamlPath {
     return -not [string]::IsNullOrWhiteSpace($Path) -and $Path -match '(?i)\.xaml$'
 }
 
+function Test-UxWriteTool {
+    param([AllowNull()][string]$ToolName)
+    return -not [string]::IsNullOrWhiteSpace($ToolName) -and
+        $ToolName -match '(?i)(^|[.:_-])(edit|create|apply_patch|write)(?:_file)?$'
+}
+
 function Get-RelativeUiPath {
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Path)
 
@@ -44,7 +50,7 @@ function Get-UiPathsFromToolArgs {
                 $paths.Add($item)
             }
         }
-        foreach ($match in [regex]::Matches($text, '(?im)^\*\*\* (?:Update|Add) File: (.+)$')) {
+        foreach ($match in [regex]::Matches($text, '(?im)^\*\*\* (?:Update|Add|Delete) File: (.+)$')) {
             $paths.Add($match.Groups[1].Value.Trim())
         }
         if ($text.Trim() -notmatch '[\s";|><]' -and $text -match '(?i)\.xaml(?:\.cs)?$') {
@@ -91,10 +97,11 @@ function New-UxFinding {
 function Invoke-UxStaticAudit {
     param(
         [Parameter(Mandatory)][string]$Root,
-        [Parameter(Mandatory)][string[]]$Files
+        [Parameter()][AllowEmptyCollection()][string[]]$Files = @()
     )
 
     $findings = [Collections.Generic.List[object]]::new()
+    $info = [Collections.Generic.List[object]]::new()
     $audited = [Collections.Generic.List[string]]::new()
     $colorPattern = [regex]'(?i)#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-f])'
     $brushAttributes = [regex]'(?i)(?:Background|Foreground|BorderBrush|Stroke|Fill|Brush|Color)$'
@@ -109,11 +116,17 @@ function Invoke-UxStaticAudit {
         if (-not (Test-XamlPath $relative)) { continue }
         $normalized = Get-RelativeUiPath -Root $Root -Path $relative
         $fullPath = Join-Path $Root $normalized
-        $audited.Add($normalized)
         if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
-            $findings.Add((New-UxFinding 'xaml-missing' $normalized 0 'Changed XAML file is missing from the working tree.'))
+            $info.Add([ordered]@{
+                severity = 'info'
+                rule = 'xaml-missing'
+                file = $normalized
+                line = 0
+                message = 'Changed XAML file is missing from the working tree; no XAML remains to audit.'
+            })
             continue
         }
+        $audited.Add($normalized)
 
         $reader = $null
         $stack = [Collections.Generic.List[object]]::new()
@@ -280,10 +293,18 @@ function Invoke-UxStaticAudit {
         }
     }
 
+    $verdict = if (@($audited).Count -eq 0) {
+        'NOT_APPLICABLE'
+    } elseif (@($findings).Count -eq 0) {
+        'SIGNED_OFF'
+    } else {
+        'NOT_SIGNED_OFF'
+    }
     [ordered]@{
-        verdict = if (@($findings).Count -eq 0) { 'SIGNED_OFF' } else { 'NOT_SIGNED_OFF' }
+        verdict = $verdict
         files = @($audited | Sort-Object)
         findings = @($findings)
+        info = @($info)
         summary = "Audited $($audited.Count) XAML file(s); $($findings.Count) blocking finding(s)."
     }
 }
@@ -346,5 +367,9 @@ function Get-UiFilesChangedSinceBaseline {
             $changed.Add($path)
         }
     }
-    @($changed | Sort-Object -Unique)
+    @(
+        $changed | Sort-Object -Unique | Where-Object {
+            Test-Path -LiteralPath (Join-Path $Root $_.Replace('/', '\')) -PathType Leaf
+        }
+    )
 }

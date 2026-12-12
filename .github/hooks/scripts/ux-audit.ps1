@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ux-audit-core.ps1')
+$maxAdditionalContextLength = 12000
 
 if ($env:MEDIAMATCH_UX_AUDIT_WORKER -eq '1') {
     '{}'
@@ -35,7 +36,7 @@ try {
             dirty = Get-WorkingUiState -Root $root
         }
         $baseline | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $baselinePath -Encoding utf8
-        [ordered]@{ recordedFiles = @(); findings = @() } |
+        [ordered]@{ recordedFiles = @(); findingsByFile = [ordered]@{}; findings = @() } |
             ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $statePath -Encoding utf8
         '{}'
         exit 0
@@ -50,10 +51,28 @@ try {
     @($state.recordedFiles) | ForEach-Object { $recorded.Add([string]$_) }
     $findings = [Collections.Generic.List[object]]::new()
     @($state.findings) | ForEach-Object { $findings.Add($_) }
+    $findingsByFile = [ordered]@{}
+    if ($null -ne $state.PSObject.Properties['findingsByFile'] -and
+        $null -ne $state.findingsByFile) {
+        foreach ($property in $state.findingsByFile.PSObject.Properties) {
+            $findingsByFile[$property.Name] = @($property.Value)
+        }
+    } else {
+        foreach ($file in @($findings | ForEach-Object { [string]$_.file } | Sort-Object -Unique)) {
+            $findingsByFile[$file] = @($findings | Where-Object { [string]$_.file -eq $file })
+        }
+    }
 
     if ($Mode -eq 'postToolUse') {
-        $paths = @(Get-UiPathsFromToolArgs -ToolArgs $payload.toolArgs)
-        if (-not $paths.Count -and [string]$payload.toolName -match '(?i)powershell|bash|shell|terminal') {
+        $toolName = [string]$payload.toolName
+        $isWriteTool = Test-UxWriteTool $toolName
+        $isShellTool = $toolName -match '(?i)(^|[.:_-])(powershell|bash|shell|terminal)$'
+        $paths = if ($isWriteTool) {
+            @(Get-UiPathsFromToolArgs -ToolArgs $payload.toolArgs)
+        } else {
+            @()
+        }
+        if ($isShellTool) {
             $baseline = if (Test-Path -LiteralPath $baselinePath -PathType Leaf) {
                 Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json
             } else { [pscustomobject]@{ head = ''; dirty = [pscustomobject]@{} } }
@@ -68,15 +87,34 @@ try {
         }
         $recorded = [Collections.Generic.List[string]](@($recorded | Sort-Object -Unique))
         if ($xaml.Count -gt 0) {
-            $audit = Invoke-UxStaticAudit -Root $root -Files @($xaml | Sort-Object -Unique)
-            foreach ($finding in $audit.findings) { $findings.Add($finding) }
+            $auditedPaths = @($xaml | Sort-Object -Unique)
+            $audit = Invoke-UxStaticAudit -Root $root -Files $auditedPaths
+            foreach ($path in $auditedPaths) {
+                $findingsByFile[$path] = @($audit.findings | Where-Object { [string]$_.file -eq $path })
+            }
+            $findings = [Collections.Generic.List[object]]::new()
+            foreach ($entry in $findingsByFile.GetEnumerator()) {
+                foreach ($finding in @($entry.Value)) { $findings.Add($finding) }
+            }
         }
-        [ordered]@{ recordedFiles = @($recorded); findings = @($findings) } |
+        [ordered]@{
+            recordedFiles = @($recorded)
+            findingsByFile = $findingsByFile
+            findings = @($findings)
+        } |
             ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $statePath -Encoding utf8
+        if (-not $isWriteTool -and -not $isShellTool) {
+            '{}'
+            exit 0
+        }
         $context = if ($findings.Count -eq 0) {
             "UX static audit: no findings in $($xaml.Count) edited XAML file(s)."
         } else {
             "UX static audit: $($findings.Count) blocking finding(s). $($findings | ConvertTo-Json -Depth 6 -Compress)"
+        }
+        if ($context.Length -gt $maxAdditionalContextLength) {
+            $note = "`n[truncated to $maxAdditionalContextLength characters; inspect state.json for the current full set]"
+            $context = $context.Substring(0, $maxAdditionalContextLength - $note.Length) + $note
         }
         [ordered]@{ additionalContext = $context } | ConvertTo-Json -Depth 8 -Compress
         exit 0

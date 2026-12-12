@@ -59,19 +59,44 @@ try {
     }
     $lockCreated = $true
     $deterministic = Invoke-UxStaticAudit -Root $manifest.root -Files @($manifest.changedFiles)
+    $target = if ($env:MEDIAMATCH_UX_TARGET) { [string]$env:MEDIAMATCH_UX_TARGET } else { 'none' }
+    $targetApproved = $target -ceq 'sandbox'
+    $allowToolArguments = [Collections.Generic.List[string]]::new()
+    if ($targetApproved) {
+        foreach ($argument in @(
+            '--allow-tool', 'shell(winapp run:*)',
+            '--allow-tool', 'shell(winapp ui inspect:*)',
+            '--allow-tool', 'shell(winapp ui screenshot:*)'
+        )) { $allowToolArguments.Add($argument) }
+    }
     $reviewer = [ordered]@{
         status = 'BLOCKED'
         exitCode = $null
         detail = 'not run: MEDIAMATCH_UX_REVIEWER is not enabled'
         output = ''
+        target = $target
+        liveUi = if ($targetApproved) { 'AUTHORIZED' } else { 'BLOCKED' }
+        blockedChecks = if ($targetApproved) { @() } else {
+            @('Live WinApp UI checks require MEDIAMATCH_UX_TARGET=sandbox.')
+        }
+        allowedToolArguments = @($allowToolArguments)
     }
-    $verdict = if ($deterministic.verdict -eq 'NOT_SIGNED_OFF') { 'NOT_SIGNED_OFF' } else { 'BLOCKED' }
+    $verdict = if ($deterministic.verdict -eq 'NOT_SIGNED_OFF') {
+        'NOT_SIGNED_OFF'
+    } elseif ($deterministic.verdict -eq 'NOT_APPLICABLE') {
+        'NOT_APPLICABLE'
+    } else {
+        'BLOCKED'
+    }
 
     $optedIn = $env:MEDIAMATCH_UX_REVIEWER -eq '1'
     $override = $env:MEDIAMATCH_UX_REVIEWER_COMMAND
     $copilotCommand = if ($override) { $override } elseif (Get-Command copilot -ErrorAction SilentlyContinue) { 'copilot' } else { $null }
-    if ($optedIn -and $copilotCommand) {
-        $target = if ($env:MEDIAMATCH_UX_TARGET) { $env:MEDIAMATCH_UX_TARGET } else { 'none' }
+    if ($deterministic.verdict -eq 'NOT_APPLICABLE') {
+        $reviewer.status = 'NOT_APPLICABLE'
+        $reviewer.detail = 'No XAML remains to audit; reviewer evidence is not applicable.'
+        $verdict = 'NOT_APPLICABLE'
+    } elseif ($optedIn -and $copilotCommand) {
         $prompt = @"
 Review the MediaMatch UI changes in manifest: $ManifestPath.
 Read the manifest and changed files. Emit the documented machine-readable UX findings contract.
@@ -103,6 +128,7 @@ mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
             $start.ArgumentList.Add($prompt)
             $start.ArgumentList.Add('--agent')
             $start.ArgumentList.Add('UX / Designer Reviewer')
+            foreach ($argument in $allowToolArguments) { $start.ArgumentList.Add($argument) }
         } elseif (-not $override) {
             $start.ArgumentList.Add('-p')
             $start.ArgumentList.Add($prompt)
@@ -110,12 +136,16 @@ mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
             $start.ArgumentList.Add('UX / Designer Reviewer')
             $start.ArgumentList.Add('--available-tools')
             $start.ArgumentList.Add('read,search,skill,microsoft-learn/microsoft_docs_search,microsoft-learn/microsoft_docs_fetch,uno/uno_platform_docs_search,uno/uno_platform_docs_fetch')
-            $start.ArgumentList.Add('--allow-tool')
-            $start.ArgumentList.Add('shell(winapp run:*)')
-            $start.ArgumentList.Add('--allow-tool')
-            $start.ArgumentList.Add('shell(winapp ui inspect:*)')
-            $start.ArgumentList.Add('--allow-tool')
-            $start.ArgumentList.Add('shell(winapp ui screenshot:*)')
+            foreach ($argument in $allowToolArguments) { $start.ArgumentList.Add($argument) }
+        }
+        if ($env:MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH) {
+            [ordered]@{
+                arguments = @($start.ArgumentList)
+                allowedToolArguments = @($allowToolArguments)
+                liveUi = $reviewer.liveUi
+                target = $target
+            } | ConvertTo-Json -Depth 5 |
+                Set-Content -LiteralPath $env:MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH -Encoding utf8
         }
         $reviewProcess = [Diagnostics.Process]::Start($start)
         $outputTask = $reviewProcess.StandardOutput.ReadToEndAsync()
@@ -146,6 +176,8 @@ mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
                     $reviewer.findings = @($parsedReviewer.findings)
                     $verdict = if ($deterministic.verdict -eq 'NOT_SIGNED_OFF') {
                         'NOT_SIGNED_OFF'
+                    } elseif (-not $targetApproved) {
+                        'BLOCKED'
                     } else {
                         $parsedReviewer.verdict
                     }
@@ -178,7 +210,13 @@ mark every live WinApp CLI check BLOCKED and do not launch MediaMatch.
         reason = $_.Exception.Message
         changedFiles = @($manifest.changedFiles)
         deterministic = $null
-        reviewer = [ordered]@{ status = 'FAILED'; exitCode = $null; detail = $_.Exception.Message }
+        reviewer = [ordered]@{
+            status = 'FAILED'
+            exitCode = $null
+            detail = $_.Exception.Message
+            liveUi = 'BLOCKED'
+            blockedChecks = @($_.Exception.Message)
+        }
     }
     $failure | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $resultPath -Encoding utf8
 } finally {

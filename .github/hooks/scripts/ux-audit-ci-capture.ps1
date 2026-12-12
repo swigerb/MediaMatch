@@ -128,6 +128,8 @@ try {
     $static = Get-Content -LiteralPath $StaticResult -Raw | ConvertFrom-Json
     $verdict = if ($blocked.Count -gt 0) {
         'BLOCKED'
+    } elseif ($static.verdict -eq 'NOT_APPLICABLE') {
+        'NOT_APPLICABLE'
     } elseif ($static.verdict -ne 'SIGNED_OFF') {
         'NOT_SIGNED_OFF'
     } else {

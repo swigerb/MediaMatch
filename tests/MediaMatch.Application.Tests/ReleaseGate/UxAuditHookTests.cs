@@ -60,6 +60,90 @@ public sealed class UxAuditHookTests
     }
 
     [Theory]
+    [InlineData("view")]
+    [InlineData("grep")]
+    public void PostToolUse_ReadOnlyTool_DoesNotRecordOrReportPath(string toolName)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Foreground=\"#fff\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+
+        var output = Hook(repo, "postToolUse", Payload(repo, "session", toolName,
+            """{"path":"Page.xaml","pattern":"Foreground"}"""));
+
+        repo.ReadState("session").RootElement.GetProperty("recordedFiles").GetArrayLength().Should().Be(0);
+        using var response = JsonDocument.Parse(output);
+        response.RootElement.TryGetProperty("additionalContext", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public void PostToolUse_FixedFile_ReplacesPreviousFindings()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Foreground=\"#fff\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        Hook(repo, "postToolUse", Payload(repo, "session", "edit",
+            """{"path":"Page.xaml"}""", isObjectArgs: true));
+
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"Fixed\" />"));
+        var output = Hook(repo, "postToolUse", Payload(repo, "session", "edit",
+            """{"path":"Page.xaml"}""", isObjectArgs: true));
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+
+        var state = repo.ReadState("session");
+        state.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+        state.RootElement.GetProperty("findingsByFile").GetProperty("Page.xaml")
+            .GetArrayLength().Should().Be(0);
+        output.Should().NotContain("hardcoded-color");
+        JsonDocument.Parse(File.ReadAllText(repo.SessionFile("session", "request.json")))
+            .RootElement.GetProperty("recordedStaticFindings").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public void PostToolUse_AdditionalContext_IsSafelyCapped()
+    {
+        using var repo = GitFixture.Create();
+        var violations = string.Concat(Enumerable.Range(0, 300)
+            .Select(_ => "<Button><FontIcon Glyph=\"&#xE700;\" /></Button>"));
+        repo.Write("Page.xaml", Xaml(violations));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+
+        var output = Hook(repo, "postToolUse", Payload(repo, "session", "edit",
+            """{"path":"Page.xaml"}""", isObjectArgs: true));
+        using var response = JsonDocument.Parse(output);
+        var context = response.RootElement.GetProperty("additionalContext").GetString();
+
+        context!.Length.Should().BeLessThanOrEqualTo(12000);
+        context.Should().EndWith("inspect state.json for the current full set]");
+    }
+
+    [Fact]
+    public void PostToolUse_DeletedXaml_IsNotApplicableWithoutBlocker()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"Hello\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        File.Delete(Path.Combine(repo.Root, "Page.xaml"));
+
+        var output = Hook(repo, "postToolUse", Payload(repo, "session", "apply_patch",
+            """{"patch":"*** Begin Patch\n*** Delete File: Page.xaml\n*** End Patch"}""",
+            isObjectArgs: true));
+        output.Should().NotContain("xaml-missing");
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+        using var result = repo.WaitForResult("session");
+
+        result.RootElement.GetProperty("deterministic").GetProperty("verdict").GetString()
+            .Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("deterministic").GetProperty("info")[0]
+            .GetProperty("rule").GetString().Should().Be("xaml-missing");
+    }
+
+    [Theory]
     [InlineData("<TextBlock Foreground=\"#FFF\" />", "hardcoded-color")]
     [InlineData("<TextBlock Foreground=\"#A1B2C3D4\" />", "hardcoded-color")]
     [InlineData("<TextBlock Foreground=\"{StaticResource AccentBrush}\" />", "static-brush")]
@@ -91,6 +175,29 @@ public sealed class UxAuditHookTests
         using var result = RunStatic(repo, "Page.xaml");
 
         result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
+        result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public void StaticAudit_OnlyXamlCodeBehind_IsNotApplicable()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml.cs", "class Page {}");
+
+        using var result = RunStatic(repo, "Page.xaml.cs");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
+        result.RootElement.GetProperty("files").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public void StaticAudit_EmptyFileList_IsNotApplicable()
+    {
+        using var repo = GitFixture.Create();
+
+        using var result = RunStatic(repo);
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_APPLICABLE");
         result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
     }
 
@@ -270,6 +377,68 @@ public sealed class UxAuditHookTests
             .Should().Contain("not run");
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("sandbox", true)]
+    public void SessionEnd_ReviewerToolArgs_RequireApprovedDisposableTarget(
+        string? target,
+        bool permitsWinAppShell)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        var marker = repo.Write("reviewer-ran.txt", "");
+        var stub = repo.WriteReviewerStub(marker, exitCode: 17);
+        var argsPath = Path.Combine(repo.Root, "reviewer-args.json");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+        var environment = new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_UX_REVIEWER"] = "1",
+            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub,
+            ["MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH"] = argsPath
+        };
+        if (target is not null) { environment["MEDIAMATCH_UX_TARGET"] = target; }
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), environment);
+        using var ignored = repo.WaitForResult("session");
+        using var args = JsonDocument.Parse(File.ReadAllText(argsPath));
+
+        var allowedTools = args.RootElement.GetProperty("allowedToolArguments").EnumerateArray()
+            .Select(x => x.GetString()).ToArray();
+        allowedTools.Should().HaveCount(permitsWinAppShell ? 6 : 0);
+        allowedTools.Any(x => x?.Contains("shell(winapp", StringComparison.Ordinal) == true)
+            .Should().Be(permitsWinAppShell);
+        args.RootElement.GetProperty("liveUi").GetString()
+            .Should().Be(permitsWinAppShell ? "AUTHORIZED" : "BLOCKED");
+    }
+
+    [Fact]
+    public void Workflow_UsesMergeBaseAndExcludesDeletedFiles()
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
+
+        workflow.Should().Contain(
+            "git diff --name-only --diff-filter=d \"$env:UX_BASE_SHA...$env:UX_HEAD_SHA\"");
+        workflow.Split("if: always()").Length.Should().BeGreaterThan(4);
+    }
+
+    [Fact]
+    public void Workflow_ConfinesArtifactDetailsAndAllowlistsVerdicts()
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
+
+        workflow.Should().Contain(
+            "@('SIGNED_OFF', 'NOT_SIGNED_OFF', 'BLOCKED', 'NOT_APPLICABLE')");
+        workflow.Should().Contain("$fenceLength = [Math]::Max(3, ([int]$maxBacktickRun.Maximum) + 1)");
+        var openFence = workflow.IndexOf("          $fence", StringComparison.Ordinal);
+        var details = workflow.IndexOf("          $details", openFence + 1, StringComparison.Ordinal);
+        var closeFence = workflow.IndexOf("          $fence", details + 1, StringComparison.Ordinal);
+        openFence.Should().BeGreaterThanOrEqualTo(0);
+        details.Should().BeGreaterThan(openFence);
+        closeFence.Should().BeGreaterThan(details);
+    }
+
     private static string Hook(
         GitFixture repo,
         string mode,
@@ -286,11 +455,13 @@ public sealed class UxAuditHookTests
         return process.Stdout;
     }
 
-    private static JsonDocument RunStatic(GitFixture repo, string file)
+    private static JsonDocument RunStatic(GitFixture repo, params string[] files)
     {
+        var arguments = new List<string> { "-Root", repo.Root };
+        if (files.Length > 0) { arguments.AddRange(["-Files", .. files]); }
         var process = RunPowerShell(
             StaticScript,
-            ["-Root", repo.Root, "-Files", file],
+            arguments.ToArray(),
             null,
             repo.Root);
         process.ExitCode.Should().Be(0, process.Stderr);

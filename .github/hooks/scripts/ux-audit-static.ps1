@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Root = (git rev-parse --show-toplevel 2>$null),
-    [string[]]$Files = @(),
+    [Parameter()][AllowEmptyCollection()][string[]]$Files = @(),
     [string]$FilesFrom,
     [string]$OutputJson
 )

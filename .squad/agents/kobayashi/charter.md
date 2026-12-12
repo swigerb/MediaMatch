@@ -61,10 +61,12 @@ release.
 
 ## Machine-readable findings
 Produce schema version 1 JSON with separate `deterministic` and `reviewer` sections. Overall
-`verdict` is exactly `SIGNED_OFF`, `NOT_SIGNED_OFF`, or `BLOCKED`; scope is `windows-preview` or
-`cross-platform`. Deterministic checks contain stable rule IDs and exact file/line locations.
-Reviewer checks add visual-tree elements, blocking reasons, and concrete fixes. Any Blocker forces
-`NOT_SIGNED_OFF`; unavailable required evidence forces `BLOCKED`. `BLOCKED` is not advisory.
+`verdict` is exactly `SIGNED_OFF`, `NOT_SIGNED_OFF`, `BLOCKED`, or `NOT_APPLICABLE`; scope is
+`windows-preview` or `cross-platform`. Deterministic checks contain stable rule IDs and exact
+file/line locations. Reviewer checks add visual-tree elements, blocking reasons, and concrete
+fixes. Any Blocker forces `NOT_SIGNED_OFF`; unavailable required evidence forces `BLOCKED`.
+`NOT_APPLICABLE` is reserved for zero XAML files audited and is never a pass. `BLOCKED` is not
+advisory.
 
 Use Blocker / Major / Minor in human summaries. Every finding includes exact `file:line` or
 visual-tree element, the violated Fluent 2 / WinUI / Uno principle, and a concrete fix.

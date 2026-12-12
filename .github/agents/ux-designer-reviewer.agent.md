@@ -63,10 +63,10 @@ judgment so hooks and CI cannot misrepresent either:
 ```json
 {
   "schemaVersion": 1,
-  "verdict": "SIGNED_OFF | NOT_SIGNED_OFF | BLOCKED",
+  "verdict": "SIGNED_OFF | NOT_SIGNED_OFF | BLOCKED | NOT_APPLICABLE",
   "scope": "windows-preview | cross-platform",
   "deterministic": {
-    "verdict": "SIGNED_OFF | NOT_SIGNED_OFF",
+    "verdict": "SIGNED_OFF | NOT_SIGNED_OFF | NOT_APPLICABLE",
     "findings": [
       {
         "severity": "blocker | major | minor",
@@ -80,7 +80,7 @@ judgment so hooks and CI cannot misrepresent either:
     ]
   },
   "reviewer": {
-    "verdict": "SIGNED_OFF | NOT_SIGNED_OFF | BLOCKED",
+    "verdict": "SIGNED_OFF | NOT_SIGNED_OFF | BLOCKED | NOT_APPLICABLE",
     "findings": [],
     "blockedChecks": []
   }
@@ -89,8 +89,9 @@ judgment so hooks and CI cannot misrepresent either:
 
 `SIGNED_OFF` is allowed only when the requested scope is fully evidenced. Any Blocker means
 **NOT SIGNED OFF**. Missing required evidence means `BLOCKED`; it is not a pass. State whether the
-result is Windows-preview scoped or cross-platform scoped. Give every finding an exact `file:line`
-or visual-tree element, the violated Fluent 2/WinUI/Uno principle, and a concrete fix.
+result is Windows-preview scoped or cross-platform scoped. Use `NOT_APPLICABLE` only when zero
+XAML files remain to audit; never render it as a pass. Give every finding an exact `file:line` or
+visual-tree element, the violated Fluent 2/WinUI/Uno principle, and a concrete fix.
 
 Report through `send_session_message` when available and retain the report in session `files/`.
 Do not merge, publish, tag, launch on a host profile, or access credentials.
