@@ -8,7 +8,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Expression Editor dialog — provides live validation,
 /// preview, token reference, category-specific example templates, and
-/// category-specific sample bindings (FileBot-style).
+/// category-specific sample bindings.
 /// </summary>
 public partial class ExpressionEditorViewModel : ViewModelBase
 {

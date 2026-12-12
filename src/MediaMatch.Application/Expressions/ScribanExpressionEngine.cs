@@ -7,7 +7,7 @@ namespace MediaMatch.Application.Expressions;
 
 /// <summary>
 /// Expression engine using Scriban templates.
-/// Supports FileBot-compatible expressions like "{n} ({y})/Season {s00}/{n} - {s00e00} - {t}"
+/// Supports shorthand expressions like "{n} ({y})/Season {s00}/{n} - {s00e00} - {t}"
 /// which are auto-converted to Scriban syntax "{{n}} ({{y}})/Season {{s00}}/{{n}} - {{s00e00}} - {{t}}".
 /// </summary>
 public partial class ScribanExpressionEngine : IExpressionEngine
@@ -76,7 +76,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     }
 
     /// <summary>
-    /// Convert FileBot-style {var} expressions to Scriban {{var}} syntax.
+    /// Convert shorthand {var} expressions to Scriban {{var}} syntax.
     /// Only converts single-brace patterns that look like variable references.
     /// Already-doubled braces are left untouched.
     /// </summary>

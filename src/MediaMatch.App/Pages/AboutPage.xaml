@@ -75,7 +75,7 @@
                     TextWrapping="WrapWholeWords" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Inspired by FileBot — the original media renaming tool."
+                    Text="Built for independent media matching and file organization."
                     TextWrapping="WrapWholeWords" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"

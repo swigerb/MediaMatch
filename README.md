@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>A modern, open-source media file organizer — the spiritual successor to FileBot.</strong>
+  <strong>A modern, open-source media file organizer built for the .NET 11 ecosystem.</strong>
 </p>
 
 <p align="center">
@@ -104,7 +104,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Subtitle Support (gated)** — Subtitle discovery and rename behavior is not complete for release ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 
 ### Desktop UI (WinUI 3)
-- **Dual-Pane Layout** — FileBot-inspired source/destination pane design
+- **Dual-Pane Layout** — Source/destination pane design for organizing matched files
 - **Fluent 2 Design** — Mica backdrop, `ThemeResource` bindings throughout
 - **SelectorBar Mode Switching** — 6 operating modes accessible from the top bar
 - **Preset Dropdown** — Quick preset selection in the main toolbar
@@ -133,7 +133,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 ## Screenshots
 
-> *Screenshots coming soon — MediaMatch features a modern WinUI 3 Fluent 2 interface with Mica backdrop, dark mode support, and a dual-pane file organization layout inspired by FileBot.*
+> *Screenshots coming soon — MediaMatch features a modern WinUI 3 Fluent 2 interface with Mica backdrop, dark mode support, and a dual-pane file organization layout.*
 
 ---
 
@@ -278,33 +278,31 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 
 ---
 
-## How It Differs from FileBot
+## MediaMatch Feature Overview
 
-| | MediaMatch | FileBot |
-|--|-----------|---------|
-| **License** | MIT | Commercial ($6/year) |
-| **Platform** | .NET 11, WinUI 3, Windows + Uno Platform (macOS, Linux) | Java, Swing, cross-platform |
-| **UI** | Fluent 2, Mica, dark mode, dual-pane layout | Legacy Swing UI |
-| **Matching** | Configurable multi-metric + opportunistic fallback | Fixed algorithms |
-| **Providers** | TMDb/TVDb matching, AniDB selection, MusicBrainz, AcoustID, gated NFO/XML and LLM components | TMDb, TVDb, AniDB, AniList, others |
-| **Music** | MusicBrainz + AcoustID fingerprinting, ID3v2/Vorbis tags | Limited |
-| **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, `{jellyfin}` | Basic AV tokens |
-| **Expression Editor** | Visual builder with syntax highlighting and live preview | Format dialog |
-| **File Ops** | Preview: Move, Copy, Symlink, Test; Hard Link/ReFS/Auto Clone disabled (#20) | Copy/move only |
-| **Checksums** | Preview/gated; algorithms remain incomplete | SFV only |
-| **MediaInfo** | Full ffprobe analysis with per-stream tabs | MediaInfo bindings |
-| **History** | Built-in history page with session tracking and revert | History dialog |
-| **Presets** | Full preset system with toolbar dropdown and hotkeys | Preset editor |
-| **Undo** | Write-ahead journal with no entry limit | Manual rollback |
-| **Shell Extension** | Deferred/preview only; excluded from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) | None |
-| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, custom scripts | Groovy scripts |
-| **AI/LLM** | OpenAI, Azure OpenAI, Ollama (local) | None |
-| **Performance** | Parallel scanner, NAS auto-optimization, lazy metadata | Single-threaded |
-| **CLI** | Spectre.Console with `match`, `rename`, and `config` commands | Basic CLI |
-| **Updates** | Velopack installer for preview; automatic updates not implemented | Manual download |
-| **Distribution** | Windows 11 unsigned x64 test prerelease | Manual download |
+| Area | Capabilities |
+|------|--------------|
+| **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
+| **UI** | Fluent 2, Mica, dark mode, dual-pane layout, and accessibility support |
+| **Matching** | Configurable multi-metric matching with opportunistic fallback |
+| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, and gated NFO/XML and LLM components |
+| **Music** | MusicBrainz + AcoustID fingerprinting, ID3v2/Vorbis tags, and multi-disc organization |
+| **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
+| **Expression Editor** | Visual builder with syntax highlighting and live preview |
+| **File Operations** | Preview support for move, copy, symlink, and test; hard link, ReFS clone, and auto-clone remain disabled |
+| **Checksums** | Preview/gated CRC32, MD5, SHA1, SHA256, and SHA512 verification |
+| **Media Information** | ffprobe analysis with per-stream tabs and clipboard export |
+| **History** | Rename history with session tracking and revert |
+| **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
+| **Undo** | Write-ahead journal with crash reconciliation and cancellation support |
+| **Shell Integration** | Deferred/preview only; excluded from the current package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
+| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts |
+| **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components |
+| **Performance** | Parallel scanning, network-path optimization, and lazy metadata resolution |
+| **CLI** | Spectre.Console commands for matching, renaming, and configuration |
+| **Updates** | Velopack preview installer; automatic update checking is not implemented |
 
-MediaMatch is inspired by [FileBot](https://www.filebot.net/) and the open-source [FB-Mod fork](https://github.com/barry-allen07/FB-Mod) (FileBot v4.7.9). It is a clean-room rewrite — no FileBot code is used.
+MediaMatch is a clean-room .NET implementation. Historical open-source reference material for the project is retained separately from the MediaMatch implementation.
 
 ---
 

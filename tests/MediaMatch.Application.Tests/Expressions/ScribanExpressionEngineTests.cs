@@ -32,7 +32,7 @@ public sealed class ScribanExpressionEngineTests
         result.Should().Be("S01E02");
     }
 
-    // ── FileBot syntax conversion ───────────────────────────────────────
+    // ── Shorthand token syntax conversion ──────────────────────────────
 
     [Fact]
     public void Evaluate_FileBotSingleBrace_ConvertedAndEvaluated()

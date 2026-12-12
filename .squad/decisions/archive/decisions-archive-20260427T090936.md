@@ -92,7 +92,7 @@ MediaMatch needed a full MVVM architecture for its WinUI 3 UI layer — ViewMode
 **Lead:** Keaton (Architect)
 
 #### Executive Summary
-MediaMatch has completed Phase 1 (scaffolding) and foundational Phases 2+4 (matching/detection engines). **11 additional phases** remain to deliver a fully functional modern FileBot successor. These phases progress from infrastructure → features → UI → distribution.
+MediaMatch has completed Phase 1 (scaffolding) and foundational Phases 2+4 (matching/detection engines). **11 additional phases** remain to deliver a fully functional modern media organization application. These phases progress from infrastructure → features → UI → distribution.
 
 #### Phases 3-14 Overview
 
