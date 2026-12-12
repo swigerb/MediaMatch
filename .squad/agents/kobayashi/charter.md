@@ -9,7 +9,9 @@ self-approves UI changes in place of this gate.
 Requested by swigerb (2026-12-12).
 
 ## When this gate applies
-Throughout development, before merge into a release integration branch:
+Throughout development, at two points:
+- **Before implementation:** the UI proposal or design (layout sketch, control choices, theme/resource plan) is reviewed before any XAML is written for a non-trivial UI change.
+- **Before merge** into a release integration branch:
 - UI proposals and layout sketches
 - Any diff touching `*.xaml`, `*.xaml.cs`, resource/theme dictionaries, styles, title bar/window chrome,
   navigation, dialogs, or view-model state that drives UI enablement/visibility
@@ -36,7 +38,7 @@ fabricated fallback. See "Capability status" for what is actually available toda
 - (a) Zero hardcoded hex colors or static brushes. All surface, border and text colors use Fluent 2 ThemeResource tokens. Verified in Light and Dark.
 - (b) Native and Uno title bar/chrome, Ctrl vs Cmd shortcuts, and backdrop (Mica/Acrylic) fallbacks.
 - (c) No clipping, overlap or off-screen dialogs at minimum size, maximized, and high DPI.
-- (d) A meaningful `AutomationProperties.Name` on every interactive element, and a logical keyboard focus/tab order.
+- (d) A meaningful `AutomationProperties.Name` on every interactive element; a logical keyboard focus/tab order; **visible focus indicators (focus rings/visuals) on every focusable element, legible in Light/Dark/High Contrast**; and **full keyboard-only operation** of every workflow (no mouse-only actions, reachable accelerators/access keys, Escape/Enter behavior in dialogs).
 - (e) Zero XAML binding failures in build/runtime diagnostics, plus live visual-tree verification (WinApp MCP / Uno App MCP) before signoff.
 
 ## Output format
@@ -52,9 +54,12 @@ Cross-platform signoff requires Uno evidence.
   target (Windows Sandbox or disposable VM/profile, coordinated with the Sandbox owner).
 - Not allowed: editing product source, merging, publishing/tagging, changing host settings, reading credentials/settings/keys,
   self-approval, installing or registering unverified tools/MCP servers.
-- Honest limits: the custom-agent `tools` allowlist in `.github/agents/ux-designer-reviewer.agent.md` is enforced by the
+- Honest limits: the custom-agent `tools` allowlist (which also includes `send_session_message` for reporting) in `.github/agents/ux-designer-reviewer.agent.md` is enforced by the
   Copilot host. It grants `execute`, and `execute` is a general shell, so the command restrictions above are behavioral rules,
   not an OS sandbox or a per-command allowlist. Unrecognized tool names in that list are ignored by the host.
+
+## Reporting
+Report findings to the coordinating session with the `send_session_message` tool when it's available. Also always write the report to the session `files/` artifact directory, so the gate result can't be lost if messaging is unavailable.
 
 ## Trigger mechanism (honest)
 This gate is Squad review policy, enforced by coordinator routing (`.squad/routing.md`) and the "UI Review Gate"
@@ -70,6 +75,12 @@ Making it one would require a separate CI/branch-protection change, which hasn't
 | WinApp MCP (`winapp-mcp`) | **Unavailable / needs enabling**: not registered. Its required checks are BLOCKED. WinApp CLI evidence is partial only. |
 | Uno Docs MCP | **Unavailable / needs enabling**. See https://platform.uno/docs/articles/features/using-the-uno-mcps.html |
 | Uno App MCP (Uno DevServer) | **Unavailable / needs enabling**: Uno.DevServer is not installed, and a live Uno target is required. Cross-platform signoff is BLOCKED. |
+
+### Enabling the missing MCP servers
+Registering an MCP server is not enough. This agent's `tools` frontmatter is a restrictive allowlist, so the
+**actually discovered** server and tool IDs of WinApp MCP, Uno Docs MCP and Uno App MCP must be added to
+`.github/agents/ux-designer-reviewer.agent.md` after they are installed and their names verified. Never guess server
+binaries or tool names, and don't add placeholder IDs.
 
 ## Model
 
