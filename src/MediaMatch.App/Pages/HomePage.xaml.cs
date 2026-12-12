@@ -40,14 +40,19 @@ public sealed partial class HomePage : Page
         _presetsChangedHandler = (_, _) => RebuildPresetsFlyout();
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         Unloaded += HomePage_Unloaded;
+        ActualThemeChanged += HomePage_ActualThemeChanged;
         RebuildPresetsFlyout();
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
+        ActualThemeChanged -= HomePage_ActualThemeChanged;
         Unloaded -= HomePage_Unloaded;
     }
+
+    private void HomePage_ActualThemeChanged(FrameworkElement sender, object args) =>
+        Bindings.Update();
 
     private void RebuildPresetsFlyout()
     {

@@ -70,7 +70,7 @@
                     AutomationProperties.AutomationId="MainNavigationAbout"
                     AccessKey="B">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xEA3A;" />
+                        <FontIcon Glyph="&#xE946;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>

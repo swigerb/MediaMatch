@@ -37,12 +37,8 @@
         <KeyboardAccelerator Key="F1" />
     </Page.KeyboardAccelerators>
 
-    <ScrollViewer
-        HorizontalScrollBarVisibility="Disabled"
-        VerticalScrollBarVisibility="Auto">
     <Grid
         x:Name="HomeLayoutRoot"
-        MinHeight="600"
         Padding="16,12,16,12"
         RowSpacing="8">
         <VisualStateManager.VisualStateGroups>
@@ -56,7 +52,11 @@
                         <Setter Target="PreviewPane.(Grid.Column)" Value="0" />
                         <Setter Target="PreviewPane.(Grid.RowSpan)" Value="1" />
                         <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="RenamePanel.MinHeight" Value="360" />
+                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileCountText.(Grid.Row)" Value="1" />
                         <Setter Target="FileCountText.(Grid.Column)" Value="0" />
                         <Setter Target="FileCountText.(Grid.ColumnSpan)" Value="2" />
@@ -95,31 +95,43 @@
 
         <!-- Mode SelectorBar + Presets -->
         <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <SelectorBar
-                x:Name="ModeSelectorBar"
+            <ScrollViewer
+                x:Name="SelectorBarScrollViewer"
                 Grid.Column="0"
-                SelectionChanged="ModeSelectorBar_SelectionChanged"
-                AutomationProperties.Name="Mode selector">
-                <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
-                                 AutomationProperties.Name="Rename mode" />
-                <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
-                                 AutomationProperties.Name="Episodes mode" />
-                <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
-                                 AutomationProperties.Name="Subtitles mode" />
-                <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
-                                 AutomationProperties.Name="SFV verification mode" />
-                <SelectorBarItem x:Name="FilterMode" Text="Filter"
-                                 AutomationProperties.Name="Filter mode" />
-                <SelectorBarItem x:Name="ListMode" Text="List"
-                                 AutomationProperties.Name="List mode" />
-            </SelectorBar>
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Auto"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled">
+                <SelectorBar
+                    x:Name="ModeSelectorBar"
+                    SelectionChanged="ModeSelectorBar_SelectionChanged"
+                    AutomationProperties.Name="Mode selector">
+                    <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
+                                     AutomationProperties.Name="Rename mode" />
+                    <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
+                                     AutomationProperties.Name="Episodes mode" />
+                    <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
+                                     AutomationProperties.Name="Subtitles mode" />
+                    <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
+                                     AutomationProperties.Name="SFV verification mode" />
+                    <SelectorBarItem x:Name="FilterMode" Text="Filter"
+                                     AutomationProperties.Name="Filter mode" />
+                    <SelectorBarItem x:Name="ListMode" Text="List"
+                                     AutomationProperties.Name="List mode" />
+                </SelectorBar>
+            </ScrollViewer>
 
             <StackPanel
+                x:Name="PresetsPanel"
                 Grid.Column="1"
                 Orientation="Horizontal"
                 Spacing="4"
@@ -683,5 +695,4 @@
                 AutomationProperties.Name="Processing" />
         </Grid>
     </Grid>
-    </ScrollViewer>
 </Page>
