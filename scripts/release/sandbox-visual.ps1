@@ -9,6 +9,9 @@ param(
     [ValidateRange(60, 3600)]
     [int]$TimeoutSeconds = 900,
 
+    [ValidateSet('Full', 'MinimumRegression')]
+    [string]$CapturePlan = 'Full',
+
     [switch]$GuestMode
 )
 
@@ -926,7 +929,10 @@ function Invoke-GuestVisualCapture {
         [string]$EvidencePath,
 
         [Parameter(Mandatory)]
-        [int]$Timeout
+        [int]$Timeout,
+
+        [Parameter(Mandatory)]
+        [string]$Plan
     )
 
     if (-not (Test-WindowsSandbox)) {
@@ -957,7 +963,7 @@ function Invoke-GuestVisualCapture {
         [PSCustomObject]@{ Name = 'dark'; ThemeMode = 2; HighContrast = $false },
         [PSCustomObject]@{ Name = 'high-contrast'; ThemeMode = 0; HighContrast = $true }
     )
-    $sizes = @(
+    $fullSizes = @(
         [PSCustomObject]@{ Width = 1366; Height = 768 },
         [PSCustomObject]@{ Width = 800; Height = 700 }
     )
@@ -988,6 +994,17 @@ function Invoke-GuestVisualCapture {
             Start-Sleep -Milliseconds 2500
 
             $themeEmptyState = $null
+            $sizes = if ($Plan -eq 'MinimumRegression') {
+                if ($theme.Name -eq 'light') {
+                    @([PSCustomObject]@{ Width = 800; Height = 700 })
+                }
+                else {
+                    @()
+                }
+            }
+            else {
+                $fullSizes
+            }
             foreach ($size in $sizes) {
                 $dimensions = '{0}x{1}' -f $size.Width, $size.Height
                 $screenshotName = '{0}-{1}.png' -f $theme.Name, $dimensions
@@ -1006,8 +1023,11 @@ function Invoke-GuestVisualCapture {
                 $keyboardCapture = Get-KeyboardTabOrder -Window $window -ProcessId $process.Id `
                     -EvidencePath $EvidencePath -Theme $theme.Name -Dimensions $dimensions `
                     -CaptureFocusScreenshots:($theme.Name -eq 'light' -and $dimensions -eq '1366x768') `
-                    -SkipKeyboardTraversal:($theme.Name -ne 'light' -or $dimensions -ne '1366x768')
-                if ($dimensions -eq '1366x768') {
+                    -SkipKeyboardTraversal:(
+                        $Plan -eq 'MinimumRegression' -or
+                        $theme.Name -ne 'light' -or
+                        $dimensions -ne '1366x768')
+                if ($dimensions -eq '1366x768' -or $Plan -eq 'MinimumRegression') {
                     $themeEmptyState = Get-EmptyStateReview -Window $window
                 }
                 elseif ($null -eq $themeEmptyState) {
@@ -1099,33 +1119,35 @@ function Invoke-GuestVisualCapture {
                 uia = $null
             })
 
-            $windowPattern = [System.Windows.Automation.WindowPattern]$window.GetCurrentPattern(
-                [System.Windows.Automation.WindowPattern]::Pattern)
-            $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
-            Start-Sleep -Milliseconds 800
-            $maximizedRectangle = Get-WindowRectangle -Window $window
-            $maximizedWidth = $maximizedRectangle.Right - $maximizedRectangle.Left
-            $maximizedHeight = $maximizedRectangle.Bottom - $maximizedRectangle.Top
-            $maximizedScalePercent = Get-WindowScalePercent -Window $window
-            $maximizedScreenshotName = '{0}-maximized-{1}x{2}.png' -f `
-                $theme.Name, $maximizedWidth, $maximizedHeight
-            Save-WindowScreenshot -Rectangle $maximizedRectangle `
-                -Path (Join-Path $EvidencePath $maximizedScreenshotName) `
-                -Width $maximizedWidth -Height $maximizedHeight
-            $captureResults.Add([PSCustomObject]@{
-                theme = $theme.Name
-                width = $maximizedWidth
-                height = $maximizedHeight
-                state = 'maximized'
-                physicalWidth = $maximizedWidth
-                physicalHeight = $maximizedHeight
-                scalePercent = $maximizedScalePercent
-                screenshot = $maximizedScreenshotName
-                tabOrder = $null
-                uia = $null
-            })
+            if ($Plan -eq 'Full') {
+                $windowPattern = [System.Windows.Automation.WindowPattern]$window.GetCurrentPattern(
+                    [System.Windows.Automation.WindowPattern]::Pattern)
+                $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
+                Start-Sleep -Milliseconds 800
+                $maximizedRectangle = Get-WindowRectangle -Window $window
+                $maximizedWidth = $maximizedRectangle.Right - $maximizedRectangle.Left
+                $maximizedHeight = $maximizedRectangle.Bottom - $maximizedRectangle.Top
+                $maximizedScalePercent = Get-WindowScalePercent -Window $window
+                $maximizedScreenshotName = '{0}-maximized-{1}x{2}.png' -f `
+                    $theme.Name, $maximizedWidth, $maximizedHeight
+                Save-WindowScreenshot -Rectangle $maximizedRectangle `
+                    -Path (Join-Path $EvidencePath $maximizedScreenshotName) `
+                    -Width $maximizedWidth -Height $maximizedHeight
+                $captureResults.Add([PSCustomObject]@{
+                    theme = $theme.Name
+                    width = $maximizedWidth
+                    height = $maximizedHeight
+                    state = 'maximized'
+                    physicalWidth = $maximizedWidth
+                    physicalHeight = $maximizedHeight
+                    scalePercent = $maximizedScalePercent
+                    screenshot = $maximizedScreenshotName
+                    tabOrder = $null
+                    uia = $null
+                })
+            }
 
-            if ($theme.Name -eq 'light') {
+            if ($Plan -eq 'Full' -and $theme.Name -eq 'light') {
                 Set-WindowNormal -Window $window
                 [void](Set-WindowSize -Window $window -Width 1366 -Height 768)
                 $loadedRectangle = Get-WindowRectangle -Window $window
@@ -1165,11 +1187,17 @@ function Invoke-GuestVisualCapture {
     Write-JsonFile -Value ([PSCustomObject]@{
         success = $true
         sandbox = $true
+        capturePlan = $Plan
         highContrastWorked = $highContrastWorked
         displayScalePercent = $displayScalePercent
         standardCaptureSizeUnit = 'effective pixels'
         captures = $captureResults.ToArray()
-        keyboardFocusRingCaptureSucceeded = $focusRingCaptureCount -eq 2
+        keyboardFocusRingCaptureSucceeded = if ($Plan -eq 'Full') {
+            $focusRingCaptureCount -eq 2
+        }
+        else {
+            $null
+        }
         dummyFileCapture = $dummyFileCapture
         xamlBindingFailures = 'not captured'
     }) -Path (Join-Path $EvidencePath 'completion.json')
@@ -1184,7 +1212,10 @@ function Invoke-HostVisualCapture {
         [string]$EvidencePath,
 
         [Parameter(Mandatory)]
-        [int]$Timeout
+        [int]$Timeout,
+
+        [Parameter(Mandatory)]
+        [string]$Plan
     )
 
     if (Test-WindowsSandbox) {
@@ -1228,6 +1259,7 @@ function Invoke-HostVisualCapture {
     $configuration = $configuration.Replace('{{SCRIPTS_DIRECTORY}}', (& $escapeXml $PSScriptRoot))
     $configuration = $configuration.Replace('{{PAYLOAD_DIRECTORY}}', (& $escapeXml $PayloadPath))
     $configuration = $configuration.Replace('{{OUTPUT_DIRECTORY}}', (& $escapeXml $EvidencePath))
+    $configuration = $configuration.Replace('{{CAPTURE_PLAN}}', (& $escapeXml $Plan))
     $configurationPath = Join-Path $env:TEMP (
         'mediamatch-sandbox-visual-{0}.wsb' -f [Guid]::NewGuid().ToString('N'))
     $configuration | Set-Content -LiteralPath $configurationPath -Encoding UTF8
@@ -1296,6 +1328,7 @@ function Invoke-HostVisualCapture {
             success = $true
             sandbox = $true
             outputDirectory = $EvidencePath
+            capturePlan = [string]$result.capturePlan
             highContrastWorked = [bool]$result.highContrastWorked
             displayScalePercent = [int]$result.displayScalePercent
             standardCaptureSizeUnit = [string]$result.standardCaptureSizeUnit
@@ -1330,7 +1363,7 @@ function Invoke-HostVisualCapture {
 if ($GuestMode) {
     try {
         Invoke-GuestVisualCapture -PayloadPath $PayloadDirectory `
-            -EvidencePath $OutputDirectory -Timeout $TimeoutSeconds
+            -EvidencePath $OutputDirectory -Timeout $TimeoutSeconds -Plan $CapturePlan
     }
     catch {
         try {
@@ -1363,5 +1396,5 @@ if ($GuestMode) {
 }
 else {
     Invoke-HostVisualCapture -PayloadPath $PayloadDirectory `
-        -EvidencePath $OutputDirectory -Timeout $TimeoutSeconds
+        -EvidencePath $OutputDirectory -Timeout $TimeoutSeconds -Plan $CapturePlan
 }
