@@ -76,7 +76,7 @@
 
 **Agenda:**
 1. Kobayashi loads `winui-design` and reviews the proposed layout, controls, typography, spacing and theme resources
-2. Consult Microsoft Learn (and Uno docs when available) for the control/property choices
+2. Query BOTH Microsoft Learn AND Uno Platform docs for each control/property choice. If either required documentation tool is unavailable, that choice is BLOCKED / not verified and is not approved
 3. Agree on accessibility (names, focus visuals, keyboard-only flow) and Light/Dark/High Contrast expectations up front
 4. Record approval or required changes; the before-merge UI Review Gate still applies afterward
 
