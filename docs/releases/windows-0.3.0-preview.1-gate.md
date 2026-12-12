@@ -1,6 +1,6 @@
 # Release gate: MediaMatch 0.3.0-preview.1 (Windows 11 x64, Velopack test prerelease)
 
-Status: **in progress** — not published. Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
+Status: **release candidate built and verified locally** — not published (blocked on #33). Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
 
 This is a local-test prerelease of the WinUI 3 desktop app packaged with Velopack.
 It is **not** a stable release and makes no claim that every review issue is fixed.
@@ -68,3 +68,23 @@ Excluded from the package, deferred:
 - Unsigned installer: SmartScreen warning expected.
 - Undo journal is not durable across crashes (#15).
 - Automatic matching can still choose wrong metadata (#18, #21); always review the preview before renaming.
+
+## Evidence (release candidate, 2026-12-12)
+
+Source: branch `swigerb-windows11-velopack-test-release`. The packaged source equals commit
+`0560bc5998b416277364426154b3c7b51f54612f` (later commits change docs only).
+
+| Gate | Result |
+|------|--------|
+| G1 | Release x64 GUI build: 0 errors. CI step added. |
+| G2 | `dotnet test`: 889 passed, 0 skipped, 0 failed. |
+| G3 | `Program.Main` calls `VelopackApp.Build().Run()` once, first; lead-reviewed; `vpk` 1.2.0 verified the hook. |
+| G4 | `MediaMatch.Desktop-win-x64-preview-Setup.exe` SHA-256 `C8F66372156FFDF101FB0EF2BBFAAD2A1A7E5F0965212D28AD7A11F1BBA25193`; full nupkg `01AE183479FD738DC046CCB68EAB901285AC08FDEB316A770CBD8D905C54F79F`; `RELEASES-win-x64-preview` `91B0F99EDA93F1F79B1DA8304471AFE92C7B07F76C1DE42D09F9C041071DA528`. |
+| G5 | Fresh Windows Sandbox: installed without bypassing security, 560/560 installed payload files hash-identical to the nupkg; UIA found the "Media Match" window and all release AutomationIds, Apply disabled before review, graceful close. Published payload passed the same UIA checks on the host with an isolated profile. Uninstall removed `%LOCALAPPDATA%\MediaMatch.Desktop` and left pre-seeded `%LOCALAPPDATA%\MediaMatch` settings/undo sentinels unchanged. |
+| G5b | Service level: the first-run E2E test (fresh settings, provider key after restart, default contained preview, exact apply, collision refusal) passes. GUI level: the click path and AutomationIds exist and are verified up to the empty-review state. A full GUI run needs a real provider key and is a manual maintainer test. |
+| G6–G9 | Covered by regression tests (#10, #11, #12, #13, #14, #16, #25 backend). |
+| G10/G10b | Lead review: #20 actions disabled with explanation; Preview labels on gated features; rows unchecked with identity/provider ID. |
+| G11 | Release notes and README updated; no license asserted; no SmartScreen bypass instructions. |
+| G12 | Opus 5.5 lead review of all merged changes. Residuals: identity shown in preview comes from a separate matching pass than the plan (cache-consistent, not structurally bound); reparse-point output roots (e.g. OneDrive placeholders) are refused. |
+
+Remaining gates: #33 license decision (blocks publication); manual G5b GUI run with a real provider key.

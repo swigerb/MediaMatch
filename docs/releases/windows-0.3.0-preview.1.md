@@ -89,7 +89,7 @@ Without a provider key, files do not match and **Apply** remains disabled. A pro
 
 Open **Settings** > **Apps** > **Installed apps**, find MediaMatch, and choose **Uninstall**. This removes `%LOCALAPPDATA%\MediaMatch.Desktop` only.
 
-Settings and the undo journal stay under `%LOCALAPPDATA%\MediaMatch\` (`settings.json` and `undo.json`) and are designed to be kept on uninstall. They have not yet been verified as preserved by Kujan's sentinel test.
+Settings and the undo journal stay under `%LOCALAPPDATA%\MediaMatch\` (`settings.json` and `undo.json`) and are kept on uninstall (verified in a disposable test environment: pre-existing settings and undo files were unchanged after install and uninstall).
 
 ## Settings
 
