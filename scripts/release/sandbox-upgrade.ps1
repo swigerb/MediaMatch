@@ -12,6 +12,10 @@ param(
     [ValidateRange(300, 3600)]
     [int]$TimeoutSeconds = 1800,
 
+    [switch]$CompatibilityFixtureTest,
+
+    [string]$FixtureNupkg,
+
     [switch]$GuestMode
 )
 
@@ -143,7 +147,12 @@ function ConvertTo-RelativePath {
         [string]$Path
     )
 
-    $relative = [IO.Path]::GetRelativePath($Root, $Path)
+    $normalizedRoot = [IO.Path]::GetFullPath($Root).TrimEnd([char[]]@('\', '/')) + '\'
+    $normalizedPath = [IO.Path]::GetFullPath($Path)
+    if (-not $normalizedPath.StartsWith($normalizedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Path '$normalizedPath' is not beneath root '$normalizedRoot'."
+    }
+    $relative = $normalizedPath.Substring($normalizedRoot.Length)
     return $relative.Replace('\', '/')
 }
 
@@ -168,7 +177,9 @@ function Get-PayloadCustody {
         [string]$InstalledCurrentDirectory,
 
         [Parameter(Mandatory)]
-        [string]$OutputPath
+        [string]$OutputPath,
+
+        [switch]$RequireUpdaterTransform
     )
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -176,6 +187,13 @@ function Get-PayloadCustody {
     $expected = [Collections.Generic.Dictionary[string, string]]::new(
         [StringComparer]::OrdinalIgnoreCase)
     $mismatches = [Collections.Generic.List[object]]::new()
+    $packageOnlyExclusions = @(
+        'MediaMatch.App_ExecutionStub.exe',
+        'Squirrel.exe'
+    )
+    $exclusions = [Collections.Generic.List[object]]::new()
+    $matchedCount = 0
+    $squirrelPackageHash = $null
     try {
         foreach ($entry in $archive.Entries) {
             if (-not $entry.FullName.StartsWith('lib/app/', [StringComparison]::OrdinalIgnoreCase) -or
@@ -192,9 +210,21 @@ function Get-PayloadCustody {
                 $stream.Dispose()
             }
             $expected[$relative] = $expectedHash
+            if ($relative.Equals('Squirrel.exe', [StringComparison]::OrdinalIgnoreCase)) {
+                $squirrelPackageHash = $expectedHash
+            }
 
             $installedPath = Join-Path $InstalledCurrentDirectory $relative.Replace('/', '\')
             if (-not (Test-Path -LiteralPath $installedPath -PathType Leaf)) {
+                if ($relative -in $packageOnlyExclusions) {
+                    $exclusions.Add([PSCustomObject]@{
+                        relativePath = $relative
+                        kind = 'velopack-package-only'
+                        reason = 'Velopack install-control stub is intentionally not copied into current.'
+                        expectedHash = $expectedHash
+                    })
+                    continue
+                }
                 $mismatches.Add([PSCustomObject]@{
                     relativePath = $relative
                     kind = 'missing'
@@ -212,6 +242,18 @@ function Get-PayloadCustody {
                     actualHash = $actualHash
                 })
             }
+            else {
+                $matchedCount++
+                if ($relative.Equals('sq.version', [StringComparison]::OrdinalIgnoreCase)) {
+                    $exclusions.Add([PSCustomObject]@{
+                        relativePath = $relative
+                        kind = 'velopack-version-metadata'
+                        reason = 'Velopack metadata retained in current and verified by hash.'
+                        expectedHash = $expectedHash
+                        actualHash = $actualHash
+                    })
+                }
+            }
         }
     }
     finally {
@@ -219,11 +261,10 @@ function Get-PayloadCustody {
     }
 
     $installedFiles = @(Get-ChildItem -LiteralPath $InstalledCurrentDirectory -File -Recurse)
-    $extras = [Collections.Generic.List[object]]::new()
     foreach ($installedFile in $installedFiles) {
         $relative = ConvertTo-RelativePath -Root $InstalledCurrentDirectory -Path $installedFile.FullName
         if (-not $expected.ContainsKey($relative)) {
-            $extras.Add([PSCustomObject]@{
+            $exclusions.Add([PSCustomObject]@{
                 relativePath = $relative
                 kind = 'installed-only'
                 hash = Get-FileHashValue -Path $installedFile.FullName
@@ -253,20 +294,49 @@ function Get-PayloadCustody {
     $licensePath = Join-Path $InstalledCurrentDirectory 'LICENSE.txt'
     $exePath = Join-Path $InstalledCurrentDirectory 'MediaMatch.App.exe'
     $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($exePath).ProductVersion
-    $matchedCount = $expected.Count - @($mismatches | Where-Object {
-        $_.kind -in @('missing', 'hash-mismatch')
-    }).Count
+    $updateExeHash = $null
+    $transformedUpdaterVerified = $null
+    if ($RequireUpdaterTransform) {
+        if ([string]::IsNullOrWhiteSpace($squirrelPackageHash)) {
+            $mismatches.Add([PSCustomObject]@{
+                relativePath = 'Squirrel.exe'
+                kind = 'missing-package-updater-hash'
+            })
+        }
+        $updateExePath = Join-Path (Split-Path $InstalledCurrentDirectory -Parent) 'Update.exe'
+        if (-not (Test-Path -LiteralPath $updateExePath -PathType Leaf)) {
+            $mismatches.Add([PSCustomObject]@{
+                relativePath = 'Update.exe'
+                kind = 'missing-installed-updater'
+            })
+        }
+        else {
+            $updateExeHash = Get-FileHashValue -Path $updateExePath
+            $transformedUpdaterVerified = $updateExeHash -eq $squirrelPackageHash
+            if (-not $transformedUpdaterVerified) {
+                $mismatches.Add([PSCustomObject]@{
+                    relativePath = 'Update.exe'
+                    kind = 'transformed-updater-hash-mismatch'
+                    expectedHash = $squirrelPackageHash
+                    actualHash = $updateExeHash
+                })
+            }
+        }
+    }
     $result = [PSCustomObject]@{
         packageFileCount = $expected.Count
         installedFileCount = $installedFiles.Count
         matchedFileCount = $matchedCount
         mismatchCount = @($mismatches).Count
         mismatches = $mismatches.ToArray()
-        exclusionCount = $extras.Count
-        exclusions = $extras.ToArray()
+        exclusionCount = $exclusions.Count
+        exclusions = $exclusions.ToArray()
         licensePresent = Test-Path -LiteralPath $licensePath -PathType Leaf
         assemblyHashes = $assemblyHashes
         installedExeProductVersion = $productVersion
+        squirrelPackageHash = $squirrelPackageHash
+        updateExeHash = $updateExeHash
+        transformedUpdaterVerified = $transformedUpdaterVerified
     }
     Write-JsonFile -Value $result -Path $OutputPath
 
@@ -280,6 +350,136 @@ function Get-PayloadCustody {
         throw "Installed executable has unexpected ProductVersion '$productVersion'."
     }
     return $result
+}
+
+function Invoke-CompatibilityFixtureTest {
+    param(
+        [Parameter(Mandatory)]
+        [string]$NupkgPath,
+
+        [Parameter(Mandatory)]
+        [string]$EvidencePath
+    )
+
+    if (Test-WindowsSandbox) {
+        throw 'Compatibility fixture mode must run on the host with Windows PowerShell 5.1.'
+    }
+    if ($PSVersionTable.PSEdition -and $PSVersionTable.PSEdition -ne 'Desktop') {
+        throw "Compatibility fixture mode requires Windows PowerShell 5.1 Desktop; found $($PSVersionTable.PSEdition)."
+    }
+    if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+        throw "Compatibility fixture mode requires Windows PowerShell 5.1; found $($PSVersionTable.PSVersion)."
+    }
+
+    $NupkgPath = (Resolve-Path -LiteralPath $NupkgPath -ErrorAction Stop).Path
+    New-Item -ItemType Directory -Path $EvidencePath -Force | Out-Null
+    $EvidencePath = (Resolve-Path -LiteralPath $EvidencePath).Path
+    if (@(Get-ChildItem -LiteralPath $EvidencePath -Force).Count -ne 0) {
+        throw "Compatibility fixture output directory must be empty: $EvidencePath"
+    }
+
+    $fixtureRoot = Join-Path $env:TEMP (
+        'mediamatch-upgrade-fixture-{0}' -f [Guid]::NewGuid().ToString('N'))
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    try {
+        $extracted = Join-Path $fixtureRoot 'extracted'
+        $installed = Join-Path $fixtureRoot 'installed-current'
+        New-Item -ItemType Directory -Path $fixtureRoot -Force | Out-Null
+        [IO.Compression.ZipFile]::ExtractToDirectory($NupkgPath, $extracted)
+        $packageRoot = Join-Path $extracted 'lib\app'
+        New-Item -ItemType Directory -Path $installed -Force | Out-Null
+        Get-ChildItem -LiteralPath $packageRoot -Force |
+            Copy-Item -Destination $installed -Recurse -Force
+
+        $settingsPath = Join-Path $fixtureRoot 'settings.json'
+        $undoPath = Join-Path $fixtureRoot 'undo.json'
+        '{"sentinel":"SETTINGS-FIXTURE"}' | Set-Content -LiteralPath $settingsPath -Encoding UTF8 -NoNewline
+        'UNDO-FIXTURE' | Set-Content -LiteralPath $undoPath -Encoding UTF8 -NoNewline
+        $settingsHashBefore = Get-FileHashValue -Path $settingsPath
+        $undoHashBefore = Get-FileHashValue -Path $undoPath
+
+        $matchingPath = Join-Path $EvidencePath 'matching-custody.json'
+        $matching = Get-PayloadCustody -NupkgPath $NupkgPath `
+            -InstalledCurrentDirectory $installed -OutputPath $matchingPath
+        if ($matching.mismatchCount -ne 0 -or $matching.matchedFileCount -ne $matching.packageFileCount) {
+            throw 'The matching fixture did not produce full payload custody.'
+        }
+        if (-not $matching.licensePresent) {
+            throw 'The matching fixture did not detect LICENSE.txt.'
+        }
+
+        $settingsHashAfter = Get-FileHashValue -Path $settingsPath
+        $undoHashAfter = Get-FileHashValue -Path $undoPath
+        if ($settingsHashAfter -ne $settingsHashBefore -or $undoHashAfter -ne $undoHashBefore) {
+            throw 'Sentinel hash helpers changed fixture sentinel files.'
+        }
+
+        $squirrelPath = Join-Path $installed 'Squirrel.exe'
+        $fixtureUpdatePath = Join-Path (Split-Path $installed -Parent) 'Update.exe'
+        Copy-Item -LiteralPath $squirrelPath -Destination $fixtureUpdatePath -Force
+        Remove-Item -LiteralPath $squirrelPath -Force
+        Remove-Item -LiteralPath (Join-Path $installed 'MediaMatch.App_ExecutionStub.exe') -Force
+        $transformedPath = Join-Path $EvidencePath 'transformed-custody.json'
+        $transformed = Get-PayloadCustody -NupkgPath $NupkgPath `
+            -InstalledCurrentDirectory $installed -OutputPath $transformedPath `
+            -RequireUpdaterTransform
+        if ($transformed.mismatchCount -ne 0 -or
+            $transformed.matchedFileCount -ne 562 -or
+            $transformed.exclusionCount -ne 3 -or
+            -not $transformed.transformedUpdaterVerified) {
+            throw 'The transformed Velopack fixture did not match expected 562/562 custody with three exclusions.'
+        }
+
+        $licensePath = Join-Path $installed 'LICENSE.txt'
+        Add-Content -LiteralPath $licensePath -Value 'MUTATED-FIXTURE' -Encoding UTF8
+        $mutatedPath = Join-Path $EvidencePath 'mutated-custody.json'
+        $mutationDetected = $false
+        $mutationMessage = $null
+        try {
+            [void](Get-PayloadCustody -NupkgPath $NupkgPath `
+                -InstalledCurrentDirectory $installed -OutputPath $mutatedPath)
+        }
+        catch {
+            $mutationDetected = $true
+            $mutationMessage = $_.Exception.Message
+        }
+        if (-not $mutationDetected) {
+            throw 'The mutated fixture was not detected as a custody mismatch.'
+        }
+        $mutated = Get-Content -LiteralPath $mutatedPath -Raw | ConvertFrom-Json
+        if ($mutated.mismatchCount -lt 1) {
+            throw 'The mutated fixture report did not record a mismatch.'
+        }
+
+        $proof = [PSCustomObject]@{
+            success = $true
+            powershellEdition = $PSVersionTable.PSEdition
+            powershellVersion = [string]$PSVersionTable.PSVersion
+            packageFileCount = $matching.packageFileCount
+            matchingFileCount = $matching.matchedFileCount
+            matchingMismatchCount = $matching.mismatchCount
+            licenseDetected = $matching.licensePresent
+            mutationDetected = $mutationDetected
+            mutationMismatchCount = $mutated.mismatchCount
+            mutationMessage = $mutationMessage
+            transformedMatchedFileCount = $transformed.matchedFileCount
+            transformedMismatchCount = $transformed.mismatchCount
+            transformedExclusionCount = $transformed.exclusionCount
+            transformedUpdaterVerified = $transformed.transformedUpdaterVerified
+            squirrelPackageHash = $transformed.squirrelPackageHash
+            updateExeHash = $transformed.updateExeHash
+            sentinelSettingsHash = $settingsHashAfter
+            sentinelUndoHash = $undoHashAfter
+            nupkg = $NupkgPath
+        }
+        Write-JsonFile -Value $proof -Path (Join-Path $EvidencePath 'compatibility-fixture.json')
+        return $proof
+    }
+    finally {
+        if (Test-Path -LiteralPath $fixtureRoot) {
+            Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
+        }
+    }
 }
 
 function Find-ByAutomationId {
@@ -515,7 +715,8 @@ function Invoke-GuestUpgradeTest {
     $script:CurrentUpgradeStep = 'payload custody verification'
     $custody = Get-PayloadCustody -NupkgPath $preview2Package.FullName `
         -InstalledCurrentDirectory $currentDirectory `
-        -OutputPath (Join-Path $EvidencePath 'custody.json')
+        -OutputPath (Join-Path $EvidencePath 'custody.json') `
+        -RequireUpdaterTransform
 
     $script:CurrentUpgradeStep = 'installed UIA smoke and graceful close'
     $uia = Invoke-UiaCheck -Executable $installedExe `
@@ -561,6 +762,9 @@ function Invoke-GuestUpgradeTest {
         exclusionCount = $custody.exclusionCount
         licensePresent = $custody.licensePresent
         assemblyHashes = $custody.assemblyHashes
+        squirrelPackageHash = $custody.squirrelPackageHash
+        updateExeHash = $custody.updateExeHash
+        transformedUpdaterVerified = $custody.transformedUpdaterVerified
         sentinelsUnchangedAfterUpgrade = $sentinelHashes.unchangedAfterUpgrade
         sentinelsUnchangedAfterUninstall = $sentinelHashes.unchangedAfterUninstall
         uiaTitle = $uia.title
@@ -676,7 +880,13 @@ function Invoke-HostUpgradeTest {
     }
 }
 
-if ($GuestMode) {
+if ($CompatibilityFixtureTest) {
+    if ([string]::IsNullOrWhiteSpace($FixtureNupkg)) {
+        throw 'Compatibility fixture mode requires -FixtureNupkg.'
+    }
+    Invoke-CompatibilityFixtureTest -NupkgPath $FixtureNupkg -EvidencePath $OutputDirectory
+}
+elseif ($GuestMode) {
     $script:CurrentUpgradeStep = 'sandbox initialization'
     try {
         Invoke-GuestUpgradeTest -Preview1Path $Preview1ReleaseDirectory `

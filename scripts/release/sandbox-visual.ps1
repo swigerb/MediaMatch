@@ -996,7 +996,10 @@ function Invoke-GuestVisualCapture {
             $themeEmptyState = $null
             $sizes = if ($Plan -eq 'MinimumRegression') {
                 if ($theme.Name -eq 'light') {
-                    @([PSCustomObject]@{ Width = 800; Height = 700 })
+                    @(
+                        [PSCustomObject]@{ Width = 1366; Height = 768 },
+                        [PSCustomObject]@{ Width = 800; Height = 700 }
+                    )
                 }
                 else {
                     @()
