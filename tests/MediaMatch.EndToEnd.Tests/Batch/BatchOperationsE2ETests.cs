@@ -415,4 +415,77 @@ public sealed class BatchOperationsE2ETests : IDisposable
         File.ReadAllText(original).Should().Be("original");
         (await service.GetJournalAsync()).Should().ContainSingle();
     }
+
+    [Fact]
+    public async Task UndoSessionAsync_MoveWithOccupiedOriginalRefusesRestoration()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var original = Path.Combine(tempDir.RootPath, "original.mkv");
+        var destination = Path.Combine(tempDir.RootPath, "renamed.mkv");
+        await File.WriteAllTextAsync(original, "occupied");
+        await File.WriteAllTextAsync(destination, "renamed");
+        var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+            [new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Move)],
+            sessionId);
+
+        var result = await service.UndoSessionAsync(sessionId);
+
+        result.SucceededCount.Should().Be(0);
+        result.Entries[0].Reason.Should().Contain("Original path");
+        File.ReadAllText(original).Should().Be("occupied");
+        File.ReadAllText(destination).Should().Be("renamed");
+        (await service.GetJournalAsync()).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task UndoSessionAsync_SelectedSessionDoesNotTouchOtherSessionFiles()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var sessionAOriginal = Path.Combine(tempDir.RootPath, "a-original.mkv");
+        var sessionADestination = Path.Combine(tempDir.RootPath, "a-copy.mkv");
+        var sessionBOriginal = Path.Combine(tempDir.RootPath, "b-original.mkv");
+        var sessionBDestination = Path.Combine(tempDir.RootPath, "b-copy.mkv");
+        await File.WriteAllTextAsync(sessionAOriginal, "a-original");
+        await File.WriteAllTextAsync(sessionADestination, "a-original");
+        await File.WriteAllTextAsync(sessionBOriginal, "b-original");
+        await File.WriteAllTextAsync(sessionBDestination, "b-original");
+        var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionA = Guid.NewGuid();
+        var sessionB = Guid.NewGuid();
+        await service.RecordAsync(
+            [new UndoEntry(
+                sessionAOriginal,
+                sessionADestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy)],
+            sessionA);
+        await service.RecordAsync(
+            [new UndoEntry(
+                sessionBOriginal,
+                sessionBDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy)],
+            sessionB);
+
+        var result = await service.UndoSessionAsync(sessionA);
+
+        result.SucceededCount.Should().Be(1);
+        File.Exists(sessionADestination).Should().BeFalse();
+        File.ReadAllText(sessionAOriginal).Should().Be("a-original");
+        File.ReadAllText(sessionBOriginal).Should().Be("b-original");
+        File.ReadAllText(sessionBDestination).Should().Be("b-original");
+    }
 }

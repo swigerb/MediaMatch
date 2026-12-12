@@ -9,29 +9,29 @@ namespace MediaMatch.Application.Tests.ReleaseGate;
 
 public sealed class RenameSafetyRegressionTests
 {
-    [Fact(Skip = "Pending #10 fix")]
-    public async Task OrganizeAsync_DestinationOutsideOutputRoot_IsRejected()
+    [Fact]
+    public async Task ApplyAsync_DestinationOutsideOutputRoot_IsRejected()
     {
         var tempRoot = Directory.CreateTempSubdirectory("mediamatch_gate10_").FullName;
         try
         {
             var outside = Directory.CreateDirectory(Path.Combine(tempRoot, "outside")).FullName;
-            var source = Path.Combine(tempRoot, "source.mkv");
+            var outputRoot = Directory.CreateDirectory(Path.Combine(tempRoot, "output")).FullName;
+            var source = Path.Combine(outputRoot, "source.mkv");
             await File.WriteAllTextAsync(source, "source");
             var escapedDestination = Path.Combine(outside, "escaped.mkv");
 
             var preview = new Mock<IRenamePreviewService>();
-            preview.Setup(p => p.PreviewAsync(
-                    It.IsAny<IReadOnlyList<string>>(),
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync([new FileOrganizationResult(
-                    source, escapedDestination, 0.9f, MediaType.Movie, [], true)]);
-
             var fileSystem = new Mock<IFileSystem>();
             var sut = new FileOrganizationService(preview.Object, fileSystem.Object);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                RenameAction.Move,
+                [new FileOrganizationResult(
+                    source, escapedDestination, 0.9f, MediaType.Movie, [], true)]);
 
-            var results = await sut.OrganizeAsync([source], "{n}", RenameAction.Move);
+            var results = await sut.ApplyAsync(plan);
 
             results.Should().ContainSingle();
             results[0].Success.Should().BeFalse();
@@ -44,8 +44,8 @@ public sealed class RenameSafetyRegressionTests
         }
     }
 
-    [Fact(Skip = "Pending #12 fix")]
-    public async Task OrganizeAsync_PreexistingDestination_IsNotOverwritten()
+    [Fact]
+    public async Task ApplyAsync_PreexistingDestination_IsNotOverwritten()
     {
         var tempRoot = Directory.CreateTempSubdirectory("mediamatch_gate12_").FullName;
         try
@@ -56,18 +56,17 @@ public sealed class RenameSafetyRegressionTests
             await File.WriteAllTextAsync(destination, "preexisting");
 
             var preview = new Mock<IRenamePreviewService>();
-            preview.Setup(p => p.PreviewAsync(
-                    It.IsAny<IReadOnlyList<string>>(),
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync([new FileOrganizationResult(
-                    source, destination, 0.9f, MediaType.Movie, [], true)]);
-
             var fileSystem = new Mock<IFileSystem>();
             fileSystem.Setup(f => f.FileExists(destination)).Returns(true);
             var sut = new FileOrganizationService(preview.Object, fileSystem.Object);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                tempRoot,
+                RenameAction.Copy,
+                [new FileOrganizationResult(
+                    source, destination, 0.9f, MediaType.Movie, [], true)]);
 
-            var results = await sut.OrganizeAsync([source], "{n}", RenameAction.Copy);
+            var results = await sut.ApplyAsync(plan);
 
             results.Should().ContainSingle();
             results[0].Success.Should().BeFalse();
