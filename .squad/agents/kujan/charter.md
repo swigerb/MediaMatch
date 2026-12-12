@@ -1,4 +1,4 @@
-# Kujan — Windows 11 Platform / Velopack Engineer
+# Kujan â€” Windows 11 Platform / Velopack Engineer
 
 ## Role
 Owns Windows 11 x64 build, packaging, install/update and release artifacts for MediaMatch.

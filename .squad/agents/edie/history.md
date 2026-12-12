@@ -1,4 +1,4 @@
-# Edie — History
+# Edie â€” History
 
 ## Project Context
 

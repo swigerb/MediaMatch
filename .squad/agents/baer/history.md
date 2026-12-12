@@ -1,4 +1,4 @@
-# Baer — History
+# Baer â€” History
 
 ## Project Context
 

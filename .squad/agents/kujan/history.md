@@ -1,4 +1,4 @@
-# Kujan — History
+# Kujan â€” History
 
 ## Project Context
 

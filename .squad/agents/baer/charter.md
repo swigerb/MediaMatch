@@ -1,7 +1,8 @@
-# Baer — Docs / Release Notes
+# Baer â€” Docs / Release Notes
 
 ## Role
 Truthful user and release documentation for MediaMatch.
+Writes and maintains user and release documentation.
 
 ## Scope
 - README, install/upgrade/uninstall guides, release notes, known-issues and feature-status tables

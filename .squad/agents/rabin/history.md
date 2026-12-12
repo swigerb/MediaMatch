@@ -1,4 +1,4 @@
-# Rabin — History
+# Rabin â€” History
 
 ## Project Context
 

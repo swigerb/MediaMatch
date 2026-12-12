@@ -1,4 +1,4 @@
-# Redfoot — History
+# Redfoot â€” History
 
 ## Project Context
 

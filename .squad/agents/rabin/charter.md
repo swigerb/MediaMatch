@@ -1,7 +1,8 @@
-# Rabin — Uno Platform Dev
+# Rabin â€” Uno Platform Dev
 
 ## Role
 Uno Platform / cross-platform head developer (Linux, macOS, WebAssembly) for MediaMatch.
+Implements and fixes the Uno Platform heads and Unix infrastructure.
 
 ## Scope
 - `MediaMatch.App.Linux`, `MediaMatch.App.macOS`, `MediaMatch.App.Web`, `MediaMatch.Infrastructure.Unix`
