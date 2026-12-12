@@ -8,42 +8,20 @@ param(
 
     [string[]]$AutomationIds = @(),
 
-    [switch]$ReleaseGate
+    [switch]$ReleaseGate,
+
+    <#
+    Runs against the CURRENT user's real Windows known folders.
+    Use only on a disposable profile or VM.
+    #>
+    [switch]$DisposableProfileAcknowledged
 )
 
 $ErrorActionPreference = "Stop"
 $startedAt = [DateTimeOffset]::UtcNow
 $process = $null
-$tempRoot = $null
-$tempDirs = @{}
-$oldEnvironment = @{}
-
-function Set-IsolatedEnvironment {
-    param([string]$Root)
-
-    $script:tempDirs.LocalAppData = Join-Path $Root "LocalAppData"
-    $script:tempDirs.AppData = Join-Path $Root "AppData"
-    $script:tempDirs.Temp = Join-Path $Root "Temp"
-
-    foreach ($dir in $script:tempDirs.Values) {
-        [void][System.IO.Directory]::CreateDirectory($dir)
-    }
-
-    foreach ($name in @("LOCALAPPDATA", "APPDATA", "TEMP", "TMP")) {
-        $script:oldEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
-    }
-
-    [Environment]::SetEnvironmentVariable("LOCALAPPDATA", $script:tempDirs.LocalAppData, "Process")
-    [Environment]::SetEnvironmentVariable("APPDATA", $script:tempDirs.AppData, "Process")
-    [Environment]::SetEnvironmentVariable("TEMP", $script:tempDirs.Temp, "Process")
-    [Environment]::SetEnvironmentVariable("TMP", $script:tempDirs.Temp, "Process")
-}
-
-function Restore-Environment {
-    foreach ($name in $script:oldEnvironment.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $script:oldEnvironment[$name], "Process")
-    }
-}
+$profile = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+$profileIsolation = "none (disposable profile required)"
 
 function New-JsonResult {
     param(
@@ -63,7 +41,8 @@ function New-JsonResult {
         processId = $ProcessId
         timedOut = $TimedOut
         automationIds = $AutomationIds
-        isolatedDirectories = $script:tempDirs
+        profile = $script:profile
+        profileIsolation = $script:profileIsolation
         elapsedSeconds = [math]::Round(([DateTimeOffset]::UtcNow - $script:startedAt).TotalSeconds, 3)
         error = $Error
     }
@@ -126,6 +105,18 @@ function Select-NavigationItem {
 }
 
 try {
+    $runningInWindowsSandbox = [string]::Equals(
+        $env:USERNAME,
+        "WDAGUtilityAccount",
+        [StringComparison]::OrdinalIgnoreCase)
+
+    if (-not $runningInWindowsSandbox -and -not $DisposableProfileAcknowledged) {
+        $result = New-JsonResult -Success $false -Status "refused" `
+            -Error "Refusing to launch outside Windows Sandbox. Pass -DisposableProfileAcknowledged only on a disposable profile or VM; that mode runs against the current user's real Windows known folders."
+        $result | ConvertTo-Json -Depth 5
+        exit 3
+    }
+
     $ExePath = (Resolve-Path -LiteralPath $ExePath -ErrorAction Stop).Path
     if (-not [System.IO.Path]::GetExtension($ExePath).Equals(".exe", [StringComparison]::OrdinalIgnoreCase)) {
         throw "The resolved payload is not an executable: $ExePath"
@@ -134,11 +125,6 @@ try {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
     Add-Type -AssemblyName System.Windows.Forms
-
-    $tempRoot = [System.IO.Path]::Combine(
-        [System.IO.Path]::GetTempPath(),
-        "MediaMatch-Smoke-" + [guid]::NewGuid().ToString("N"))
-    Set-IsolatedEnvironment -Root $tempRoot
 
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $ExePath
@@ -327,11 +313,7 @@ catch {
     exit 1
 }
 finally {
-    Restore-Environment
     if ($null -ne $process) {
         $process.Dispose()
-    }
-    if ($null -ne $tempRoot -and [System.IO.Directory]::Exists($tempRoot)) {
-        [System.IO.Directory]::Delete($tempRoot, $true)
     }
 }
