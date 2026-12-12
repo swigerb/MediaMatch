@@ -7,8 +7,13 @@ Run the Windows 11 x64 Velopack packaging route from PowerShell at the repositor
 ```
 
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
-an unpackaged self-contained WinUI payload to `artifacts\publish\win-x64`, and creates the
-`0.3.0-preview.1` `win-x64-preview` Velopack release in `artifacts\velopack`.
+an unpackaged self-contained WinUI payload and creates the `win-x64-preview` Velopack release.
+The version comes from the single `<Version>` property in `MediaMatch.App.csproj`. Preview.2
+artifacts therefore go under `artifacts\preview.2\publish\win-x64` and
+`artifacts\preview.2\velopack`.
+
+`-Version` is optional, but when supplied it must exactly match the project property; a mismatch
+stops before restore or publish. The package ID remains `MediaMatch.Desktop`.
 
 The Velopack package ID is `MediaMatch.Desktop`, so the installer owns only
 `%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
@@ -21,6 +26,61 @@ The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime co
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
 is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass
 that warning.
+
+The root `LICENSE` file is included as `LICENSE.txt` in the build and publish payload when present.
+Before a release, verify that file in the package's `lib\app` payload and in the installed current
+directory.
+
+## Visual evidence in Windows Sandbox
+
+The visual harness starts a fresh disposable Windows Sandbox, maps the published payload and release
+scripts read-only, and maps the output folder read-write. It refuses to launch MediaMatch on the host,
+requires an empty output directory, and refuses to continue when a Sandbox guest is already running.
+
+```powershell
+.\scripts\release\sandbox-visual.ps1 `
+  -PayloadDirectory C:\path\to\artifacts\publish\win-x64 `
+  -OutputDirectory .\artifacts\preview.2\screenshots\before
+```
+
+For each Light, Dark, and High Contrast theme, the guest captures the main window at 1366x768 and
+800x700. Each PNG has a companion JSON file containing the UI Automation control-view sequence of
+keyboard-focusable controls and their AutomationIds/names. High Contrast is enabled through the
+guest's Windows accessibility state and the run fails if that state cannot be confirmed.
+`completion.json` is written only after all six captures succeed.
+
+## Preview.2 upgrade test plan
+
+Run this plan only inside a fresh Windows Sandbox after receiving the final source commit SHA. Map
+the two preserved preview.1/preview.2 release directories read-only and a result directory
+read-write; never use the host profile or the user's installed application.
+
+1. Record the source SHA and verify the preserved preview.1 `Setup.exe` SHA-256 is
+   `706EC161B7F80C20BBE6D52C287A3D4D870DA481A043B2134F259D5E0E68192A`. Stop on any mismatch.
+2. Install preview.1 from that `Setup.exe`. In `%LOCALAPPDATA%\MediaMatch`, write deterministic
+   sentinel `settings.json` and `undo.json` files with unique text, then hash both files and record
+   the hashes.
+3. Install preview.2 `Setup.exe` over preview.1. Before launch, confirm that the two sentinel hashes
+   are unchanged.
+4. Extract the preview.2 `*-win-x64-preview-full.nupkg`. Generate SHA-256 manifests for every
+   file under `lib\app` and for the installed current payload under
+   `%LOCALAPPDATA%\MediaMatch.Desktop`, allowing only Velopack's expected control files outside
+   `lib\app`. Every packaged payload path and hash must match; specifically require `LICENSE.txt`.
+5. Launch the installed current `MediaMatch.App.exe` in the guest and run:
+
+   ```powershell
+   .\scripts\release\smoke-windows.ps1 `
+     -ExePath "$env:LOCALAPPDATA\MediaMatch.Desktop\current\MediaMatch.App.exe" `
+     -ReleaseGate
+   ```
+
+6. Run `sandbox-visual.ps1` against a published preview.2 payload mapped read-only, and retain all
+   PNG, tab-order, and completion JSON files as after evidence.
+7. Uninstall MediaMatch from the guest. Verify `%LOCALAPPDATA%\MediaMatch.Desktop` no longer exists
+   and verify the `settings.json` and `undo.json` hashes still exactly match the recorded sentinels.
+8. Record the preview.1/preview.2 installer hashes, package hash, source SHA, payload-manifest hash,
+   UIA result, High Contrast result, screenshot paths, and sentinel before/after hashes in the
+   release evidence.
 
 ## Windows UI smoke test
 

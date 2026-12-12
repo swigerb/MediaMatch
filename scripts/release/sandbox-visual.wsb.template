@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Configuration>
+  <VGpu>Enable</VGpu>
+  <Networking>Enable</Networking>
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <ProtectedClient>Enable</ProtectedClient>
+  <PrinterRedirection>Disable</PrinterRedirection>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>{{SCRIPTS_DIRECTORY}}</HostFolder>
+      <SandboxFolder>C:\MediaMatchHarness</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>{{PAYLOAD_DIRECTORY}}</HostFolder>
+      <SandboxFolder>C:\MediaMatchPayload</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>{{OUTPUT_DIRECTORY}}</HostFolder>
+      <SandboxFolder>C:\MediaMatchEvidence</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoLogo -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;C:\MediaMatchHarness\sandbox-visual.ps1&quot; -GuestMode -PayloadDirectory &quot;C:\MediaMatchPayload&quot; -OutputDirectory &quot;C:\MediaMatchEvidence&quot;</Command>
+  </LogonCommand>
+</Configuration>

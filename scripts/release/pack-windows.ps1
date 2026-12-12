@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$DotNetPath = (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'),
-    [string]$VpkPath = (Join-Path $env:USERPROFILE '.dotnet\tools\vpk.exe')
+    [string]$VpkPath = (Join-Path $env:USERPROFILE '.dotnet\tools\vpk.exe'),
+    [string]$Version
 )
 
 Set-StrictMode -Version Latest
@@ -10,8 +11,6 @@ $ErrorActionPreference = 'Stop'
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.csproj'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
-$PublishDirectory = Join-Path $RepositoryRoot 'artifacts\publish\win-x64'
-$OutputDirectory = Join-Path $RepositoryRoot 'artifacts\velopack'
 $NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 
 function Invoke-Checked {
@@ -37,6 +36,26 @@ foreach ($toolPath in @($DotNetPath, $VpkPath)) {
 if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
     throw "Required package icon not found: $IconPath"
 }
+
+$versionNodes = @(Select-Xml -LiteralPath $ProjectPath -XPath '/Project/PropertyGroup/Version')
+if ($versionNodes.Count -ne 1 -or [string]::IsNullOrWhiteSpace($versionNodes[0].Node.InnerText)) {
+    throw "Expected exactly one non-empty Version property in $ProjectPath."
+}
+
+$projectVersion = $versionNodes[0].Node.InnerText.Trim()
+if (-not [string]::IsNullOrWhiteSpace($Version) -and
+    -not [string]::Equals($Version, $projectVersion, [StringComparison]::Ordinal)) {
+    throw "Requested version '$Version' does not match project Version '$projectVersion'."
+}
+
+$releaseLabel = $projectVersion
+if ($projectVersion -match '^[0-9]+\.[0-9]+\.[0-9]+-(?<label>[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)$') {
+    $releaseLabel = $Matches['label']
+}
+
+$releaseRoot = Join-Path $RepositoryRoot "artifacts\$releaseLabel"
+$PublishDirectory = Join-Path $releaseRoot 'publish\win-x64'
+$OutputDirectory = Join-Path $releaseRoot 'velopack'
 
 foreach ($artifactDirectory in @($PublishDirectory, $OutputDirectory)) {
     if (Test-Path -LiteralPath $artifactDirectory) {
@@ -82,7 +101,7 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     '--packId',
     'MediaMatch.Desktop',
     '--packVersion',
-    '0.3.0-preview.1',
+    $projectVersion,
     '--packDir',
     $PublishDirectory,
     '--mainExe',
