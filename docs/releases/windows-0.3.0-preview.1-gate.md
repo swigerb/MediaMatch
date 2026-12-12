@@ -1,6 +1,6 @@
 # Release gate: MediaMatch 0.3.0-preview.1 (Windows 11 x64, Velopack test prerelease)
 
-Status: **release candidate built and verified locally** — not published (blocked on #33). Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
+Status: **release candidate built and verified locally** — not published. License resolved as MIT (2026-12-12); publication remains a separate maintainer decision. Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
 
 This is a local-test prerelease of the WinUI 3 desktop app packaged with Velopack.
 It is **not** a stable release and makes no claim that every review issue is fixed.
@@ -34,9 +34,9 @@ The existing `v0.2.0` release (CLI ZIP and NAS) stays untouched.
 | G11 | Release notes and README describe only verified behavior (#32) | docs review |
 | G12 | Opus 5.5 lead review of every merged change | review notes |
 
-## Publication blocker (external)
+## Historical staging evidence: license (resolved 2026-12-12, MIT)
 
-- **#33 license** — README says GPLv3, About says MIT, no `LICENSE` file; GitHub reports no license.
+- **Historical (at preview.1 staging): #33 license** — README says GPLv3, About says MIT, no `LICENSE` file; GitHub reports no license.
   The maintainer must choose. **Public GitHub release publication is blocked until #33 is resolved.**
   Local test installers may still be built.
 
@@ -84,9 +84,9 @@ Source: branch `swigerb-windows11-velopack-test-release`. The packaged source eq
 | G5b | Service level: the first-run E2E test (fresh settings, provider key after restart, default contained preview, exact apply, collision refusal) passes. GUI level: the click path and AutomationIds exist and are verified up to the empty-review state. A full GUI run needs a real provider key and is a manual maintainer test. |
 | G6–G9 | Covered by regression tests (#10, #11, #12, #13, #14, #16, #25 backend). |
 | G10/G10b | Lead review: #20 actions disabled with explanation; Preview labels on gated features; rows start unchecked, and the displayed identity/provider ID is carried on each immutable plan entry from the same match that produced its destination (one matching pass; alternating-result regression test). Datasource-specific matching is review-only and cannot apply. |
-| G11 | Release notes and README updated; no license asserted; no SmartScreen bypass instructions. |
+| G11 | Historical evidence: release notes and README were updated; no license was asserted at this staging point; no SmartScreen bypass instructions. |
 | G12 | Opus 5.5 lead review of all merged changes. Residuals: reparse-point output roots (e.g. OneDrive placeholders) are refused. |
 
-Remaining gates: #33 license decision (blocks publication); manual G5b GUI run with a real provider key.
+Historical (at preview.1 staging): Remaining gates: #33 license decision (blocks publication); manual G5b GUI run with a real provider key.
 
 2026-12-12: maintainer chose MIT (#33); resolved at source for 0.3.0-preview.2. Publication still requires the maintainer's separate approval.
