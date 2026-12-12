@@ -10,7 +10,8 @@
     "edie": "mai-code-2",
     "rabin": "mai-code-2",
     "hockney": "mai-code-2-flash",
-    "baer": "mai-code-2-flash"
+    "baer": "mai-code-2-flash",
+    "kobayashi": "claude-opus-5.5"
   },
   "defaultModel": "mai-code-2"
 }

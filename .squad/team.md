@@ -21,6 +21,7 @@
 | Edie | Fluent UI Dev | .squad/agents/edie/charter.md | ⚛️ Frontend |
 | Rabin | Uno Platform Dev | .squad/agents/rabin/charter.md | ⚛️ Frontend |
 | Baer | Docs / Release Notes | .squad/agents/baer/charter.md | 📝 Docs |
+| Kobayashi | UX / Designer Reviewer | .squad/agents/kobayashi/charter.md | 🎨 UX Gate |
 | Scribe | Session Logger | .squad/agents/scribe/charter.md | 📋 Scribe |
 | Ralph | Work Monitor | .squad/agents/ralph/charter.md | 🔄 Monitor |
 
@@ -39,5 +40,6 @@
 Set by swigerb (2026-12-12) and persisted in `.squad/config.json`:
 
 - Lead review, orchestration and releases (Keaton): `claude-opus-5.5`
+- UX / Designer Reviewer gate (Kobayashi): `claude-opus-5.5`
 - Implementation (Fenster, McManus, Kujan, Redfoot, Edie, Rabin): `mai-code-2`
 - Tests and documentation (Hockney, Baer): `mai-code-2-flash`

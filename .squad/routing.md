@@ -13,6 +13,7 @@ How to decide who handles what.
 | Windows 11 platform & packaging | Kujan | Windows build, Velopack, unpackaged Windows App SDK, installers, release scripts |
 | Uno / cross-platform heads | Rabin | Linux, macOS, WebAssembly heads, Infrastructure.Unix, Uno toolchain |
 | Backend / services | Fenster | Media matching engine, metadata APIs, file operations, logging, telemetry |
+| UI / UX design review gate | Kobayashi | Required, independent review of UI proposals, XAML, theme dictionaries and UI diffs before merge; never the implementer |
 | Code review | Keaton | Review PRs, architecture review, quality gates, release orchestration |
 | Testing | Hockney | Unit tests, integration tests, edge cases, coverage |
 | Documentation & release notes | Baer | README, install guides, release notes, feature-status truthfulness |
@@ -42,3 +43,4 @@ How to decide who handles what.
 5. **"Team, ..." → fan-out.** Spawn all relevant agents in parallel as `mode: "background"`.
 6. **Anticipate downstream work.** If a feature is being built, spawn the tester to write test cases from requirements simultaneously.
 7. **Issue-labeled work** — when a `squad:{member}` label is applied to an issue, route to that member. The Lead handles all `squad` (base label) triage.
+8. **UI changes require Kobayashi's signoff** before merge into a release integration branch. Kobayashi is never the implementer of the change under review. Any Blocker finding triggers the Reviewer Rejection Protocol. This is Squad policy enforced by coordinator routing, not a GitHub required check.

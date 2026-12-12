@@ -1,8 +1,8 @@
 {
   "schema": "squad-agent-provenance/v1",
   "schema_version": 1,
-  "revision": 2,
-  "generated_at": "2026-12-12T18:16:00.000Z",
+  "revision": 3,
+  "generated_at": "2026-12-12T21:20:00.000Z",
   "agents": {
     "keaton": {
       "display_name": "Keaton",
@@ -93,7 +93,17 @@
       "created_at": "2026-12-12T18:16:00.000Z",
       "updated_at": "2026-12-12T18:16:00.000Z",
       "legacy_named": false
+    },
+    "kobayashi": {
+      "display_name": "Kobayashi",
+      "persistent_name": "Kobayashi",
+      "role": "UX / Designer Reviewer",
+      "universe": "the-usual-suspects",
+      "status": "active",
+      "created_at": "2026-12-12T21:20:00.000Z",
+      "updated_at": "2026-12-12T21:20:00.000Z",
+      "legacy_named": false
     }
   },
-  "transaction_id": "8d2364cb-84af-4ffd-b019-605ecc45a8e6"
+  "transaction_id": "9fb13cf3-3dca-4e1d-ad25-634afbc343e7"
 }
