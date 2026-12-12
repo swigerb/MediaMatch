@@ -19,9 +19,9 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with optional online metadata from TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TMDb, TVDB, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
-**Works out of the box** — local file matching, NFO/XML parsing, and expression-based renaming require no API keys. Configure optional provider keys in Settings to unlock TMDb, TVDb, AniDB, and other online sources.
+**Provider key required for matching** — enter a TMDb or TVDB key in Settings, save it, and restart MediaMatch before matching. Without a provider key, files do not match and Apply stays disabled.
 
 > **Preview status:** The Windows 11 `0.3.0-preview.1` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.1.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
 
@@ -30,14 +30,14 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Area | Status |
 |------|--------|
 | Native Windows GUI | **Preview** — included in the test prerelease |
-| Automatic matching | **Preview** — wrong-season and filename-identity results remain gated ([#18](https://github.com/swigerb/MediaMatch/issues/18), [#21](https://github.com/swigerb/MediaMatch/issues/21)); review every rename |
-| Offline metadata | **Gated** — not complete for release ([#31](https://github.com/swigerb/MediaMatch/issues/31)) |
+| Automatic matching | **Preview** — wrong-season and filename-identity results remain gated ([#18](https://github.com/swigerb/MediaMatch/issues/18), [#21](https://github.com/swigerb/MediaMatch/issues/21)); every preview row is unchecked and requires review |
+| Local NFO/XML and offline metadata | **Gated in the UI** — preview only; not complete for release ([#31](https://github.com/swigerb/MediaMatch/issues/31)) |
 | Subtitles | **Gated** — download/discovery behavior is incomplete ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
 | Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Gated** — preview behavior only ([#29](https://github.com/swigerb/MediaMatch/issues/29)) |
-| Provider selection/retries | **Gated** — provider selection and retry behavior remain known issues ([#26](https://github.com/swigerb/MediaMatch/issues/26), [#24](https://github.com/swigerb/MediaMatch/issues/24)) |
-| Undo journal | **Preview** — not durable across crashes ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
-| Collision preflight | **Stretch target** — pending confirmation ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
+| Provider selection/retries | **Preview** — provider selection is honored and AniDB is skipped when unconfigured ([#26](https://github.com/swigerb/MediaMatch/issues/26)); retry behavior remains gated ([#24](https://github.com/swigerb/MediaMatch/issues/24)) |
+| Undo journal | **Preview** — action-aware undo is implemented, but the journal is not durable across crashes ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
+| Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
 | CLI contract | **Gated** — validate commands against source and current behavior ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
@@ -52,8 +52,8 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **6 Operating Modes** — Switch instantly via SelectorBar:
   - **Rename** — Match and rename movies, TV, anime
   - **Episodes** — Episode-focused matching with season/episode detection
-  - **Subtitles** — Search and download subtitles from OpenSubtitles
-  - **SFV** — Checksum verification (CRC32, MD5, SHA1, SHA256, SHA512) with progress tracking
+  - **Subtitles (Preview/gated)** — Subtitle search/download behavior is incomplete
+  - **SFV (Preview/gated)** — Checksum verification behavior is gated
   - **Filter** — MediaInfo-powered filtering and inspection
   - **List** — Pattern-based export for file lists
 
@@ -69,7 +69,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **AniDB** — Full HTTP API integration with XML parsing, TVDb fallback mapping, dedicated 1-req/2s rate limiter
 - **OpenSubtitles** — Subtitle search and download
 - **MusicBrainz + AcoustID** — Music fingerprinting and metadata lookup for audio files
-- **Local NFO/XML** — Parse `.nfo` and `.xml` sidecar files as the highest-priority metadata source; `MetadataProviderChain` with configurable priority ordering
+- **Local NFO/XML (Preview/gated)** — NFO/XML metadata support is incomplete and is not part of complete offline matching ([#31](https://github.com/swigerb/MediaMatch/issues/31))
 - **AI/LLM** — Pluggable `ILlmProvider` for complex renaming logic: OpenAI, Azure OpenAI, and Ollama (local) backends
 
 ### Expression Editor
@@ -94,11 +94,10 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **100-Entry Undo Journal (preview; not crash-durable)** — Parallel processing with progress tracking and cancellation; the journal is not durable across crashes ([#15](https://github.com/swigerb/MediaMatch/issues/15))
 
 ### Checksum Verification (SFV)
-- **Multiple Algorithms** — CRC32, MD5, SHA1, SHA256, SHA512
-- **Progress Tracking** — Real-time progress for batch verification operations
+- **Preview/gated** — CRC32, MD5, SHA1, SHA256, and SHA512 checksum behavior remains gated ([#28](https://github.com/swigerb/MediaMatch/issues/28))
 
 ### File Handling
-- **File Clone Operations** — ReFS Copy-on-Write (instant, zero disk churn), NTFS hardlinks, automatic fallback chain for unsupported filesystems
+- **File Clone Operations** — Move, Copy, Symlink, and Test are available. Hard Link, ReFS Clone, and Auto Clone are visible but disabled with **Unavailable in this preview (#20)**.
 - **Music Mode** — ID3v2/Vorbis tag parsing, featuring-artist detection, multi-disc folder organization
 - **Subtitle Support (gated)** — Subtitle discovery and rename behavior is not complete for release ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 
@@ -153,6 +152,17 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.1`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.1.md).
 
+**First run**
+
+1. Open **Settings**, enter a TMDb or TVDB key, and save.
+2. Restart MediaMatch.
+3. Open **Home**, add files, and start Match/Preview.
+4. Review each matched title/year or season/episode and provider ID.
+5. Tick only the reviewed rows you want to apply.
+6. Choose Move, Copy, Symlink, or Test, then Apply.
+
+Without a provider key, files do not match and Apply remains disabled. Symlinks may require Windows Developer Mode or administrator access.
+
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.100 or a later .NET 11 SDK; see `global.json`)
@@ -196,12 +206,12 @@ MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
 
 ## Configuration
 
-MediaMatch works out of the box — local file matching, NFO/XML parsing, and expression-based renaming require no API keys. To unlock additional online metadata providers, configure API keys in **Settings**:
+For matching in this preview, configure a TMDb or TVDB API key in **Settings**, save it, and restart MediaMatch. Without a provider key, files do not match and Apply stays disabled:
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
-| TMDb | Optional | Movies & TV | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
-| TVDb | Optional | TV series fallback | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
+| TMDb | Required for TMDb matching | Movies & TV | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
+| TVDB | Required for TVDB matching | TV series | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
 | AniDB | Optional | Anime (HTTP API) | [anidb.net/perl-bin/animedb.pl?show=account](https://anidb.net/perl-bin/animedb.pl?show=account) |
 | OpenSubtitles | Optional | Subtitle search | [opensubtitles.com](https://www.opensubtitles.com/) |
 | MusicBrainz | No key | Music metadata | Free, User-Agent required (auto-set) |
@@ -273,12 +283,12 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Platform** | .NET 11, WinUI 3, Windows + Uno Platform (macOS, Linux) | Java, Swing, cross-platform |
 | **UI** | Fluent 2, Mica, dark mode, dual-pane layout | Legacy Swing UI |
 | **Matching** | Configurable multi-metric + opportunistic fallback | Fixed algorithms |
-| **Providers** | TMDb, TVDb, AniDB, MusicBrainz, AcoustID, NFO/XML, LLM | TMDb, TVDb, AniDB, AniList, others |
+| **Providers** | TMDb/TVDb matching, AniDB selection, MusicBrainz, AcoustID, gated NFO/XML and LLM components | TMDb, TVDb, AniDB, AniList, others |
 | **Music** | MusicBrainz + AcoustID fingerprinting, ID3v2/Vorbis tags | Limited |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, `{jellyfin}` | Basic AV tokens |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview | Format dialog |
-| **File Ops** | ReFS CoW, NTFS hardlinks, copy fallback | Copy/move only |
-| **Checksums** | CRC32, MD5, SHA1, SHA256, SHA512 | SFV only |
+| **File Ops** | Preview: Move, Copy, Symlink, Test; Hard Link/ReFS/Auto Clone disabled (#20) | Copy/move only |
+| **Checksums** | Preview/gated; algorithms remain incomplete | SFV only |
 | **MediaInfo** | Full ffprobe analysis with per-stream tabs | MediaInfo bindings |
 | **History** | Built-in history page with session tracking and revert | History dialog |
 | **Presets** | Full preset system with toolbar dropdown and hotkeys | Preset editor |
