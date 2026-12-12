@@ -4,7 +4,7 @@
 
 - **Prerelease artifact:** `MediaMatch.Desktop-win-x64-preview-Setup.exe`
 - **Setup SHA-256:** published alongside the release assets (the hash is recorded at publication)
-- **Licensing:** Licensing is being clarified in [issue #33](https://github.com/swigerb/MediaMatch/issues/33). Do not infer a license from this prerelease or repository text.
+- **Licensing:** MIT — see [LICENSE](../../LICENSE) (chosen 2026-12-12; at preview.1 staging the license was unresolved, [#33](https://github.com/swigerb/MediaMatch/issues/33)).
 
 ## What to test
 
@@ -48,7 +48,7 @@ Use the WinUI 3 preview, preview the proposed names before applying them, and re
 - **Shell extension:** The Windows Explorer shell extension is excluded from this package.
 - **CLI installer:** There is no installer route for the standalone CLI.
 - **Uno/WebAssembly heads:** Linux, macOS, and WebAssembly/Uno builds are not included.
-- **Licensing:** Public GitHub release publication is blocked until #33 is resolved.
+- **Licensing (historical):** Public GitHub release publication was blocked until #33 was resolved. The license is now MIT.
 
 2026-12-12: the maintainer has since chosen MIT (#33); see [LICENSE](../../LICENSE).
 
