@@ -50,6 +50,8 @@ Use the WinUI 3 preview, preview the proposed names before applying them, and re
 - **Uno/WebAssembly heads:** Linux, macOS, and WebAssembly/Uno builds are not included.
 - **Licensing:** Public GitHub release publication is blocked until #33 is resolved.
 
+2026-12-12: the maintainer has since chosen MIT (#33); see [LICENSE](../../LICENSE).
+
 ## Rename actions
 
 - **Move:** Moves the source file to the reviewed destination.
