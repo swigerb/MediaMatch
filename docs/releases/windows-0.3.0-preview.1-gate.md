@@ -23,10 +23,10 @@ The existing `v0.2.0` release (CLI ZIP and NAS) stays untouched.
 | G2 | All tests pass (`dotnet test`) on the integration branch | test summary |
 | G3 | `VelopackApp.Build().Run()` runs once, first in `Main`, before WinUI startup | code review by Keaton |
 | G4 | `vpk pack` produces `Setup.exe`, full `.nupkg` and `RELEASES` | artifact paths + SHA-256 |
-| G5 | Installed payload starts and shows the main window (UI automation, isolated profile) | automation log |
+| G5 | Installed payload starts and shows the main window (UI automation, isolated profile), from a fresh install location; the installed `MediaMatch.App.exe` SHA-256 matches the exe in the final packaged payload (not an interim build) | automation log + hash match |
 | G5b | First-run workflow, fresh isolated settings: configure a provider in Settings (user-supplied key) or use the documented manual path -> add a disposable file -> valid default-template preview -> apply exactly that preview, with collision refusal shown | automation/test log |
 | G6 | Rename safety: destinations contained in output root (#10), GUI applies exactly the previewed names and selected action (#11), no overwrite or deletion of pre-existing files (#12) | regression tests |
-| G7 | History safety: Clear History never touches files (#13); undo targets the selected session (#14) | regression tests |
+| G7 | History safety: Clear History never touches files (#13); undo targets the selected session (#14); undoing a Copy removes only the destination MediaMatch created (skipped with a warning if it changed) and never touches the original; actions that cannot be safely undone report "not undoable" per entry (#15 action-aware slice) | regression tests |
 | G8 | Settings saves preserve unrelated settings and read failures never reset them (#16) | regression tests |
 | G9 | Credentials are redacted from logs/config output (#25) | regression tests |
 | G10 | Unfinished or unsafe features are visibly gated or labeled preview, not silently removed. Hardlink, Clone and drive-detection-dependent actions are disabled in the GUI because the shared Windows native exports are broken (#20) | UI review |
