@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml"><img src="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img src="https://img.shields.io/badge/.NET-11.0-purple.svg" alt=".NET 11" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License" /></a>
 </p>
 
 <p align="center">
@@ -281,7 +282,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 
 | | MediaMatch | FileBot |
 |--|-----------|---------|
-| **License** | Licensing is being clarified in [#33](https://github.com/swigerb/MediaMatch/issues/33) | Commercial ($6/year) |
+| **License** | MIT | Commercial ($6/year) |
 | **Platform** | .NET 11, WinUI 3, Windows + Uno Platform (macOS, Linux) | Java, Swing, cross-platform |
 | **UI** | Fluent 2, Mica, dark mode, dual-pane layout | Legacy Swing UI |
 | **Matching** | Configurable multi-metric + opportunistic fallback | Fixed algorithms |
@@ -323,4 +324,4 @@ To preview the project website, open `site/index.html` in a browser. No build is
 
 ## License
 
-Licensing is being clarified in [issue #33](https://github.com/swigerb/MediaMatch/issues/33). No license is asserted or selected by this documentation.
+This project is licensed under the MIT License — see [LICENSE](LICENSE).

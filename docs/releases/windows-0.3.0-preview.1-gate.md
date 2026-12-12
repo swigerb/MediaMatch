@@ -88,3 +88,5 @@ Source: branch `swigerb-windows11-velopack-test-release`. The packaged source eq
 | G12 | Opus 5.5 lead review of all merged changes. Residuals: reparse-point output roots (e.g. OneDrive placeholders) are refused. |
 
 Remaining gates: #33 license decision (blocks publication); manual G5b GUI run with a real provider key.
+
+2026-12-12: maintainer chose MIT (#33); resolved at source for 0.3.0-preview.2. Publication still requires the maintainer's separate approval.
