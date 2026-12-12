@@ -22,9 +22,9 @@
 
 MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TMDb, TVDB, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
-**Provider key required for matching** — enter a TMDb or TVDB key in Settings, save it, and restart MediaMatch before matching. Without a provider key, files do not match and Apply stays disabled.
+**Provider key required for matching** — enter a TMDb or TVDB key in Settings and save it; provider keys and the datasource apply to the next match without restarting. The Settings save confirms **Saved — applies to the next match.** Without a provider key, files do not match and Apply stays disabled.
 
-> **Preview status:** The Windows 11 `0.3.0-preview.1` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.1.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
+> **Preview status:** The Windows 11 `0.3.0-preview.2` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.2.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
 
 ### Preview feature status
 
@@ -37,7 +37,8 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Gated** — preview behavior only ([#29](https://github.com/swigerb/MediaMatch/issues/29)) |
 | Provider selection/retries | **Preview** — provider selection is honored and AniDB is skipped when unconfigured ([#26](https://github.com/swigerb/MediaMatch/issues/26)); retry behavior remains gated ([#24](https://github.com/swigerb/MediaMatch/issues/24)) |
-| Undo journal | **Preview** — action-aware undo is implemented, but the journal is not durable across crashes ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
+| Live settings | **Preview.2** — provider keys and datasource apply to the next GUI match without restarting ([#17](https://github.com/swigerb/MediaMatch/issues/17)); the CLI does not share this behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
+| Undo journal | **Improved** — write-ahead records support crash reconciliation and cancellation; undo steps themselves are not write-ahead, and 100-entry limit is removed ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
@@ -92,7 +93,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 ### History & Undo
 - **History Page** — Full rename history with session tracking and filtering
 - **Revert Capability** — Undo individual renames or entire sessions
-- **100-Entry Undo Journal (preview; not crash-durable)** — Parallel processing with progress tracking and cancellation; the journal is not durable across crashes ([#15](https://github.com/swigerb/MediaMatch/issues/15))
+- **Write-Ahead Undo Journal** — Each file operation is recorded before it happens and confirmed after it completes. Crash reconciliation and cancellation support are implemented; undo steps themselves are not write-ahead, and concurrent multi-instance crash recovery is not certified ([#15](https://github.com/swigerb/MediaMatch/issues/15))
 
 ### Checksum Verification (SFV)
 - **Preview/gated** — CRC32, MD5, SHA1, SHA256, and SHA512 checksum behavior remains gated ([#28](https://github.com/swigerb/MediaMatch/issues/28))
@@ -116,7 +117,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
 ### Shell Extension
-- **Excluded from 0.3.0-preview.1** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
+- **Excluded from 0.3.0-preview.2** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
 
 ### Scripting & Automation
 - **Post-Process Components** — Plex/Jellyfin refresh, ffmpeg thumbnail, and custom script implementations exist; preview as gated until production behavior is confirmed
@@ -140,7 +141,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 | Platform | Status | Install |
 |----------|--------|---------|
-| **Windows 11 x64** | 🧪 Test prerelease | [Windows 11 preview release notes](docs/releases/windows-0.3.0-preview.1.md); the unsigned Velopack package is not a stable/public release |
+| **Windows 11 x64** | 🧪 Test prerelease | [Windows 11 preview release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not a stable/public release |
 | **macOS** | 🧪 In Development | Uno Platform head — build from source (requires maccatalyst workload) |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS** | 🔜 Planned | Synology SPK, QNAP QPKG |
@@ -151,18 +152,17 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 ### Windows 11 preview install
 
-Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.1`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.1.md).
+Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.2`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.2.md).
 
 The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. It installs under `%LOCALAPPDATA%\MediaMatch.Desktop` with package identity `MediaMatch.Desktop`. Uninstall removes that app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` and are kept on uninstall (verified in a disposable test environment).
 
 **First run**
 
 1. Open **Settings**, enter a TMDb or TVDB key, and save.
-2. Restart MediaMatch.
-3. Open **Home**, add files, and start Match/Preview.
-4. Review each matched title/year or season/episode and provider ID.
-5. Tick only the reviewed rows you want to apply.
-6. Choose Move, Copy, Symlink, or Test, then Apply.
+2. Open **Home**, add files, and start Match/Preview.
+3. Review each matched title/year or season/episode and provider ID.
+4. Tick only the reviewed rows you want to apply.
+5. Choose Move, Copy, Symlink, or Test, then Apply.
 
 Without a provider key, files do not match and Apply remains disabled. Symlinks may require Windows Developer Mode or administrator access.
 
@@ -209,7 +209,7 @@ MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings**, save it, and restart MediaMatch. Without a provider key, files do not match and Apply stays disabled:
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** and save it. Provider keys and the datasource apply to the next GUI match without restarting; the Settings save confirms **Saved — applies to the next match.** The CLI does not share live settings behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)). Without a provider key, files do not match and Apply stays disabled:
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
@@ -229,7 +229,7 @@ Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are e
 
 ## Shell Extension
 
-**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.1` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
+**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.2` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
 
 ---
 
@@ -295,7 +295,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **MediaInfo** | Full ffprobe analysis with per-stream tabs | MediaInfo bindings |
 | **History** | Built-in history page with session tracking and revert | History dialog |
 | **Presets** | Full preset system with toolbar dropdown and hotkeys | Preset editor |
-| **Undo** | Built-in 100-entry journal | Manual rollback |
+| **Undo** | Write-ahead journal with no entry limit | Manual rollback |
 | **Shell Extension** | Deferred/preview only; excluded from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) | None |
 | **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, custom scripts | Groovy scripts |
 | **AI/LLM** | OpenAI, Azure OpenAI, Ollama (local) | None |
