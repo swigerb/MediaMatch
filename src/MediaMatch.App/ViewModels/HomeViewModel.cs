@@ -1,6 +1,8 @@
+#if !MEDIAMATH_TESTS
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Application.Detection;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
@@ -11,9 +13,63 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
+#endif
 
 namespace MediaMatch.App.ViewModels;
 
+/// <summary>Pure presentation rules for the Home matching workflow.</summary>
+public static class HomeWorkflowState
+{
+    public const string UnavailableActionMessage =
+        "Hard links and clones aren't available in this preview. Use Move or Copy.";
+
+    public static bool CanMatch(int fileCount, bool isProcessing) =>
+        fileCount > 0 && !isProcessing;
+
+    public static bool CanApply(
+        bool hasApprovedPlan,
+        bool isProcessing,
+        bool actionMatchesApprovedPlan,
+        int selectedReviewedFileCount,
+        bool isActionAvailable) =>
+        hasApprovedPlan &&
+        !isProcessing &&
+        actionMatchesApprovedPlan &&
+        selectedReviewedFileCount > 0 &&
+        isActionAvailable;
+
+    public static (string Title, string Message) GetGuidance(
+        int fileCount,
+        int matchedCount,
+        int selectedReviewedFileCount,
+        bool isProcessing,
+        bool hasApprovedPlan,
+        bool isActionAvailable)
+    {
+        if (isProcessing)
+            return ("Working", "Wait for the current operation to finish.");
+
+        if (fileCount == 0)
+            return ("Step 1 of 4: Add files", "Add files, then match, review, and apply.");
+
+        if (matchedCount == 0)
+            return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
+
+        if (!isActionAvailable)
+            return ("File action unavailable", UnavailableActionMessage);
+
+        if (!hasApprovedPlan)
+            return ("Review-only preview", "Datasource previews are review-only. Choose Match to generate an apply-ready plan.");
+
+        if (selectedReviewedFileCount == 0)
+            return ("Step 3 of 4: Review", "Tick at least one reviewed row to enable Apply.");
+
+        var noun = selectedReviewedFileCount == 1 ? "row" : "rows";
+        return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
+    }
+}
+
+#if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the Home page — manages dual-pane file matching, rename, and undo.
 /// </summary>
@@ -22,10 +78,12 @@ public partial class HomeViewModel : ViewModelBase
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IMatchingPipeline? _matchingPipeline;
+    private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
     private readonly ILogger<HomeViewModel> _logger;
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
+    private FileOrganizationPlan? _approvedPlan;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
     public ObservableCollection<FileItemViewModel> OriginalFiles { get; } = [];
@@ -53,7 +111,7 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Gets or sets the status bar message displayed to the user.</summary>
     [ObservableProperty]
-    public partial string StatusMessage { get; set; } = "No files loaded. Drop files or click Load.";
+    public partial string StatusMessage { get; set; } = "No files loaded. Add files to begin.";
 
     /// <summary>Gets or sets a value indicating whether an undo operation is available.</summary>
     [ObservableProperty]
@@ -145,11 +203,62 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the empty-state placeholder should be shown.</summary>
     public bool ShowEmptyState => HasNoFiles && !IsScanning;
 
+    /// <summary>Gets a value indicating whether matching can start.</summary>
+    public bool CanMatchFiles => HomeWorkflowState.CanMatch(OriginalFiles.Count, IsProcessing);
+
+    /// <summary>Gets the number of matched rows currently approved by the user.</summary>
+    public int SelectedReviewedFileCount =>
+        MatchedFiles.Count(file => file.IsSelected && file.IsMatched);
+
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
     public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedFiles.Count} matched";
 
     /// <summary>Gets the available rename action labels for the UI combo box.</summary>
-    public string[] RenameActionOptions { get; } = ["Move", "Copy", "Hard Link", "Symlink", "Test"];
+    public string[] RenameActionOptions { get; } =
+        ["Move", "Copy", "Hard Link", "Symlink", "ReFS Clone", "Auto Clone", "Test"];
+
+    /// <summary>Gets the display label for the selected file action.</summary>
+    public string SelectedRenameActionLabel =>
+        RenameActionOptions[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionOptions.Length - 1)];
+
+    /// <summary>Gets the screen-reader label for the selected file action.</summary>
+    public string SelectedRenameActionAutomationName => $"File action: {SelectedRenameActionLabel}";
+
+    /// <summary>Gets whether the reviewed plan can be applied with an available action.</summary>
+    public bool CanApplyRenames =>
+        HomeWorkflowState.CanApply(
+            _approvedPlan is not null,
+            IsProcessing,
+            _approvedPlan?.Action == GetSelectedRenameAction(),
+            SelectedReviewedFileCount,
+            IsSelectedRenameActionAvailable);
+
+    /// <summary>Gets whether the selected action is available in this preview release.</summary>
+    public bool IsSelectedRenameActionAvailable =>
+        GetSelectedRenameAction() is not RenameAction.Hardlink
+            and not RenameAction.Reflink
+            and not RenameAction.Clone;
+
+    /// <summary>Gets whether contextual availability guidance should be shown.</summary>
+    public bool IsSelectedRenameActionUnavailable => !IsSelectedRenameActionAvailable;
+
+    /// <summary>Gets the current workflow step title.</summary>
+    public string WorkflowStepTitle => HomeWorkflowState.GetGuidance(
+        OriginalFiles.Count,
+        MatchedFiles.Count,
+        SelectedReviewedFileCount,
+        IsProcessing,
+        _approvedPlan is not null,
+        IsSelectedRenameActionAvailable).Title;
+
+    /// <summary>Gets inline guidance for the next workflow action.</summary>
+    public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
+        OriginalFiles.Count,
+        MatchedFiles.Count,
+        SelectedReviewedFileCount,
+        IsProcessing,
+        _approvedPlan is not null,
+        IsSelectedRenameActionAvailable).Message;
 
     /// <summary>
     /// Wires the notification service for operation feedback.
@@ -172,17 +281,20 @@ public partial class HomeViewModel : ViewModelBase
     /// <param name="matchingPipeline">The metadata matching pipeline.</param>
     /// <param name="logger">The logger instance.</param>
     /// <param name="settingsRepository">The settings repository for loading presets.</param>
+    /// <param name="previewService">The immutable rename-plan preview service.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
         IUndoService? undoService,
         IMatchingPipeline? matchingPipeline,
         ILogger<HomeViewModel>? logger,
-        ISettingsRepository? settingsRepository = null)
+        ISettingsRepository? settingsRepository = null,
+        IRenamePreviewService? previewService = null)
     {
         _batchService = batchService;
         _undoService = undoService;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
+        _previewService = previewService;
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
 
         OriginalFiles.CollectionChanged += (_, _) =>
@@ -192,6 +304,7 @@ public partial class HomeViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(FileCountDisplay));
+            NotifyReviewStateChanged();
             UpdateStatusMessage();
 
             // Clear match mode indicator when all files are removed
@@ -202,12 +315,26 @@ public partial class HomeViewModel : ViewModelBase
             }
         };
 
-        MatchedFiles.CollectionChanged += (_, _) =>
+        MatchedFiles.CollectionChanged += (_, args) =>
         {
             OnPropertyChanged(nameof(MatchedCount));
             OnPropertyChanged(nameof(HasMatchedFiles));
             OnPropertyChanged(nameof(HasNoMatchedFiles));
             OnPropertyChanged(nameof(FileCountDisplay));
+
+            if (args.NewItems is not null)
+            {
+                foreach (FileItemViewModel file in args.NewItems)
+                {
+                    file.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName == nameof(FileItemViewModel.IsSelected))
+                            NotifyReviewStateChanged();
+                    };
+                }
+            }
+
+            NotifyReviewStateChanged();
         };
 
         _ = RefreshCanUndoAsync();
@@ -217,6 +344,35 @@ public partial class HomeViewModel : ViewModelBase
     partial void OnIsScanningChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowEmptyState));
+    }
+
+    partial void OnSelectedRenameActionIndexChanged(int value)
+    {
+        var hadApprovedPlan = _approvedPlan is not null;
+        InvalidateApprovedPlan();
+        OnPropertyChanged(nameof(SelectedRenameActionLabel));
+        OnPropertyChanged(nameof(SelectedRenameActionAutomationName));
+        OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
+        OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
+        NotifyReviewStateChanged();
+        if (hadApprovedPlan)
+            StatusMessage = "File action changed. Regenerate the preview before applying.";
+    }
+
+    partial void OnIsProcessingChanged(bool value)
+    {
+        NotifyReviewStateChanged();
+    }
+
+    [RelayCommand]
+    private void SelectRenameAction(string action)
+    {
+        var selected = RenameActionOptions
+            .Select((label, index) => (label, index))
+            .FirstOrDefault(item => string.Equals(item.label, action, StringComparison.OrdinalIgnoreCase));
+
+        if (selected.label is not null)
+            SelectedRenameActionIndex = selected.index;
     }
 
     [RelayCommand]
@@ -301,53 +457,53 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task MatchAsync()
     {
         if (OriginalFiles.Count == 0) return;
 
-        if (_matchingPipeline is null)
+        if (_previewService is null)
         {
-            StatusMessage = "Matching pipeline not available.";
+            StatusMessage = "Preview service not available.";
+            return;
+        }
+
+        if (!IsSelectedRenameActionAvailable)
+        {
+            StatusMessage = HomeWorkflowState.UnavailableActionMessage;
             return;
         }
 
         IsProcessing = true;
         StatusMessage = "Matching files against metadata providers...";
         MatchedFiles.Clear();
+        InvalidateApprovedPlan();
 
         try
         {
             var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
-            var results = await _matchingPipeline.ProcessBatchAsync(filePaths);
+            var (pattern, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
+            var plan = await _previewService.PreviewPlanAsync(
+                filePaths,
+                pattern,
+                outputRoot,
+                GetSelectedRenameAction(),
+                CancellationToken.None);
 
-            for (var i = 0; i < results.Count; i++)
+            _approvedPlan = plan;
+            for (var i = 0; i < plan.Items.Count; i++)
             {
-                var result = results[i];
+                var preview = plan.Items[i];
                 var original = i < OriginalFiles.Count ? OriginalFiles[i] : null;
-
-                var newName = result.IsMatch
-                    ? BuildNewFileName(result, original?.OriginalFileName ?? string.Empty)
-                    : original?.OriginalFileName ?? string.Empty;
-
-                var matchedItem = new FileItemViewModel
-                {
-                    OriginalFileName = original?.OriginalFileName ?? string.Empty,
-                    NewFileName = newName,
-                    FilePath = original?.FilePath ?? string.Empty,
-                    FileExtension = original?.FileExtension ?? string.Empty,
-                    MatchConfidence = result.Confidence,
-                    MediaType = result.MediaType.ToString(),
-                    ProviderSource = result.ProviderSource,
-                    IsMatched = result.IsMatch
-                };
+                var matchedItem = FileItemViewModel.FromPreview(preview, original);
 
                 App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
             }
 
-            var matchCount = results.Count(r => r.IsMatch);
-            StatusMessage = $"Matched {matchCount}/{results.Count} file(s).";
-            _notificationService?.ShowSuccess($"Matched {matchCount} of {results.Count} file(s).");
+            var previewCount = plan.Items.Count(item => item.Success);
+            StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Select each reviewed match to enable Apply.";
+            _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
+            NotifyReviewStateChanged();
         }
         catch (Exception ex)
         {
@@ -361,9 +517,15 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task MatchWithDatasourceAsync(string datasource)
     {
+        if (string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            await MatchAsync();
+            return;
+        }
+
         // Set the active mode indicator regardless of files
         var (category, label) = CategorizeDatasource(datasource);
         ActiveMatchMode = category;
@@ -371,8 +533,8 @@ public partial class HomeViewModel : ViewModelBase
 
         if (OriginalFiles.Count == 0)
         {
-            StatusMessage = "No files loaded. Load a folder first, then match.";
-            _notificationService?.ShowWarning("No files loaded. Drop files or click Load to get started.");
+            StatusMessage = "No files loaded. Add files, then choose Match.";
+            _notificationService?.ShowWarning("No files loaded. Add files to get started.");
             return;
         }
 
@@ -385,6 +547,7 @@ public partial class HomeViewModel : ViewModelBase
         IsProcessing = true;
         StatusMessage = $"Matching via {datasource}...";
         MatchedFiles.Clear();
+        InvalidateApprovedPlan();
 
         try
         {
@@ -409,7 +572,10 @@ public partial class HomeViewModel : ViewModelBase
                     MatchConfidence = result.Confidence,
                     MediaType = result.MediaType.ToString(),
                     ProviderSource = result.ProviderSource,
-                    IsMatched = result.IsMatch
+                    MatchIdentity = BuildMatchIdentity(result),
+                    ProviderId = GetProviderId(result),
+                    IsMatched = result.IsMatch,
+                    IsSelected = false
                 };
 
                 App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
@@ -417,7 +583,8 @@ public partial class HomeViewModel : ViewModelBase
 
             var matchCount = results.Count(r => r.IsMatch);
             StatusMessage = $"Matched {matchCount}/{results.Count} file(s) via {datasource}.";
-            _notificationService?.ShowSuccess($"Matched {matchCount} of {results.Count} file(s).");
+            _notificationService?.ShowWarning(
+                $"Matched {matchCount} of {results.Count} file(s), but this datasource preview is review-only. Apply is unavailable.");
         }
         catch (Exception ex)
         {
@@ -460,10 +627,10 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApplyRenames))]
     private async Task RenameAsync()
     {
-        if (MatchedFiles.Count == 0) return;
+        if (!CanApplyRenames) return;
 
         if (_batchService is null)
         {
@@ -475,7 +642,17 @@ public partial class HomeViewModel : ViewModelBase
         BatchProgress.IsRunning = true;
         _batchCts = new CancellationTokenSource();
 
-        var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
+        var selectedPaths = MatchedFiles
+            .Where(file => file.IsSelected && file.IsMatched)
+            .Select(file => file.FilePath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var approvedPlan = _approvedPlan! with
+        {
+            Items = _approvedPlan.Items
+                .Where(item => selectedPaths.Contains(item.OriginalPath))
+                .ToList()
+        };
+
         var progress = new Progress<BatchProgress>(p =>
         {
             App.MainWindow.DispatcherQueue.TryEnqueue(() =>
@@ -487,35 +664,53 @@ public partial class HomeViewModel : ViewModelBase
 
         try
         {
-            var job = await _batchService.ExecuteAsync(filePaths, "{n}", progress, _batchCts.Token);
+            var job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
 
             if (_undoService is not null)
             {
-                var undoEntries = job.Files
-                    .Where(f => f.Status == BatchFileStatus.Success && f.NewPath is not null)
-                    .Select(f => new UndoEntry(
-                        f.FilePath,
-                        f.NewPath!,
-                        DateTimeOffset.UtcNow,
-                        MediaType.Unknown))
-                    .ToList();
-
-                if (undoEntries.Count > 0)
+                if (approvedPlan.Action != RenameAction.Test)
                 {
-                    await _undoService.RecordAsync(undoEntries);
+                    var undoEntries = job.Files
+                        .Where(f => f.Status == BatchFileStatus.Success && f.NewPath is not null)
+                        .Select(f => new UndoEntry(
+                            f.FilePath,
+                            f.NewPath!,
+                            DateTimeOffset.UtcNow,
+                            GetMediaType(approvedPlan, f.FilePath),
+                            Action: approvedPlan.Action))
+                        .ToList();
+
+                    if (undoEntries.Count > 0)
+                        await _undoService.RecordAsync(undoEntries, approvedPlan.Id, CancellationToken.None);
                 }
+            }
+
+            foreach (var result in job.Files)
+            {
+                var previewItem = MatchedFiles.FirstOrDefault(file =>
+                    string.Equals(file.FilePath, result.FilePath, StringComparison.OrdinalIgnoreCase));
+                if (previewItem is null) continue;
+
+                previewItem.IsSelected = false;
+                previewItem.PreviewWarning = result.Status == BatchFileStatus.Success
+                    ? string.Empty
+                    : result.Error ?? "Not applied.";
             }
 
             StatusMessage = job.Status switch
             {
-                BatchStatus.Completed => $"Done — {job.CompletedCount} renamed, {job.FailedCount} failed.",
-                BatchStatus.Cancelled => $"Cancelled — {job.CompletedCount} renamed before cancellation.",
+                BatchStatus.Completed when approvedPlan.Action == RenameAction.Test =>
+                    $"Test complete — {job.CompletedCount} valid, {job.FailedCount} failed; no files changed.",
+                BatchStatus.Completed => $"Done — {job.CompletedCount} applied, {job.FailedCount} failed.",
+                BatchStatus.Cancelled => $"Cancelled — {job.CompletedCount} applied before cancellation.",
                 BatchStatus.Failed => "Batch operation failed.",
-                _ => "Renames completed."
+                _ => "Operation completed."
             };
 
-            if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
-                _notificationService?.ShowSuccess($"Batch complete — {job.CompletedCount} file(s) renamed.");
+            if (job.Status == BatchStatus.Completed && job.FailedCount == 0 && approvedPlan.Action == RenameAction.Test)
+                _notificationService?.ShowSuccess($"Test complete — {job.CompletedCount} file(s) valid; no files changed.");
+            else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
+                _notificationService?.ShowSuccess($"Batch complete — {job.CompletedCount} file(s) applied.");
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
                 _notificationService?.ShowError($"Batch finished with {job.FailedCount} error(s).");
             else if (job.Status == BatchStatus.Cancelled)
@@ -533,6 +728,7 @@ public partial class HomeViewModel : ViewModelBase
             BatchProgress.IsRunning = false;
             _batchCts?.Dispose();
             _batchCts = null;
+            InvalidateApprovedPlan();
             await RefreshCanUndoAsync();
         }
     }
@@ -562,7 +758,7 @@ public partial class HomeViewModel : ViewModelBase
         {
             int undone = await _undoService.UndoAsync(1);
             StatusMessage = undone > 0
-                ? $"Undid {undone} rename operation(s)."
+                ? $"Undid the latest journal entry ({undone})."
                 : "Nothing to undo.";
         }
         catch (Exception ex)
@@ -631,10 +827,11 @@ public partial class HomeViewModel : ViewModelBase
     private void ClearMatches()
     {
         MatchedFiles.Clear();
+        InvalidateApprovedPlan();
         StatusMessage = "Matches cleared.";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task FetchDataAsync()
     {
         // Re-match to refresh metadata from providers
@@ -654,6 +851,7 @@ public partial class HomeViewModel : ViewModelBase
     /// </summary>
     public void AddFiles(IEnumerable<string> filePaths)
     {
+        InvalidateApprovedPlan();
         foreach (var path in filePaths)
         {
             // If path is a directory, queue a scan
@@ -712,6 +910,7 @@ public partial class HomeViewModel : ViewModelBase
 
     private async Task ScanFolderAsync(string folderPath)
     {
+        InvalidateApprovedPlan();
         var mediaExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".m4v",
@@ -753,6 +952,11 @@ public partial class HomeViewModel : ViewModelBase
         };
     }
 
+    private static MediaType GetMediaType(FileOrganizationPlan plan, string originalPath) =>
+        plan.Items.FirstOrDefault(item =>
+            string.Equals(item.OriginalPath, originalPath, StringComparison.OrdinalIgnoreCase))?.MediaType
+        ?? MediaType.Unknown;
+
     private static string BuildNewFileName(MatchResult result, string originalFileName)
     {
         // Build a display name from match result metadata
@@ -776,11 +980,75 @@ public partial class HomeViewModel : ViewModelBase
         return originalFileName;
     }
 
+    private async Task<(string Pattern, string OutputRoot)> GetPreviewConfigurationAsync(
+        IReadOnlyList<string> filePaths)
+    {
+        var settings = _settingsRepository is null
+            ? new AppSettings()
+            : await _settingsRepository.LoadAsync();
+        var detector = new MediaDetector();
+        var mediaType = filePaths.Count > 0
+            ? detector.DetectMediaType(filePaths[0])
+            : MediaType.Unknown;
+        var pattern = mediaType switch
+        {
+            MediaType.Movie => settings.RenamePatterns.MoviePattern,
+            MediaType.Anime => settings.RenamePatterns.AnimePattern,
+            MediaType.Music => settings.MusicRenamePattern,
+            _ => settings.RenamePatterns.SeriesPattern
+        };
+        var outputRoot = mediaType == MediaType.Movie
+            ? settings.OutputFolders.MoviesRoot
+            : settings.OutputFolders.SeriesRoot;
+
+        if (SelectedPreset is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(SelectedPreset.RenamePattern))
+                pattern = SelectedPreset.RenamePattern;
+            if (!string.IsNullOrWhiteSpace(SelectedPreset.OutputFolder))
+                outputRoot = SelectedPreset.OutputFolder;
+        }
+
+        if (string.IsNullOrWhiteSpace(outputRoot))
+        {
+            outputRoot = !string.IsNullOrWhiteSpace(SelectedFolder)
+                ? SelectedFolder
+                : OriginalFiles.FirstOrDefault()?.OriginalFolder
+                    ?? throw new InvalidOperationException("Select an output folder before previewing.");
+        }
+
+        return (pattern, Path.GetFullPath(outputRoot));
+    }
+
+    private static string BuildMatchIdentity(MatchResult result)
+    {
+        if (result.Movie is not null)
+            return $"{result.Movie.Name} ({result.Movie.Year})";
+
+        if (result.Episode is not null)
+        {
+            return $"{result.Episode.SeriesName} S{result.Episode.Season:D2}E{result.Episode.EpisodeNumber:D2} — {result.Episode.Title}";
+        }
+
+        return string.Empty;
+    }
+
+    private static string GetProviderId(MatchResult result)
+    {
+        if (result.Movie?.TmdbId is int tmdbId)
+            return tmdbId.ToString();
+
+        if (!string.IsNullOrWhiteSpace(result.Movie?.ImdbId))
+            return result.Movie.ImdbId;
+
+        return result.Episode?.SeriesId ?? string.Empty;
+    }
+
     private void UpdateStatusMessage()
     {
         if (OriginalFiles.Count == 0)
         {
-            StatusMessage = "No files loaded. Drop files or click Load.";
+            StatusMessage = "No files loaded. Add files to begin.";
         }
         else
         {
@@ -844,7 +1112,31 @@ public partial class HomeViewModel : ViewModelBase
     private static readonly string[] DatasourceValues = ["auto", "tmdb", "tvdb", "anidb", "musicbrainz"];
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
     private static readonly RenameAction[] RenameActionValues =
-        [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink, RenameAction.Test];
+        [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
+            RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];
+
+    private RenameAction GetSelectedRenameAction() =>
+        RenameActionValues[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionValues.Length - 1)];
+
+    private void InvalidateApprovedPlan()
+    {
+        if (_approvedPlan is null) return;
+        _approvedPlan = null;
+        NotifyReviewStateChanged();
+    }
+
+    private void NotifyReviewStateChanged()
+    {
+        OnPropertyChanged(nameof(CanApplyRenames));
+        OnPropertyChanged(nameof(CanMatchFiles));
+        OnPropertyChanged(nameof(SelectedReviewedFileCount));
+        OnPropertyChanged(nameof(WorkflowStepTitle));
+        OnPropertyChanged(nameof(WorkflowGuidance));
+        MatchCommand.NotifyCanExecuteChanged();
+        MatchWithDatasourceCommand.NotifyCanExecuteChanged();
+        FetchDataCommand.NotifyCanExecuteChanged();
+        RenameCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>Loads presets from persisted settings into the Presets collection.</summary>
     public async Task LoadPresetsAsync()
@@ -869,6 +1161,7 @@ public partial class HomeViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(HasActivePreset));
         OnPropertyChanged(nameof(PresetsButtonText));
+        InvalidateApprovedPlan();
         if (value is null) return;
         ApplyPreset(value);
     }
@@ -913,8 +1206,8 @@ public partial class HomeViewModel : ViewModelBase
         var result = await dialog.ShowManagedAsync();
         if (result == ContentDialogResult.Primary)
         {
-            settings.Presets = dialog.Presets;
-            await _settingsRepository.SaveAsync(settings);
+            var updatedPresets = dialog.Presets.ToList();
+            await _settingsRepository.UpdateAsync(current => current.Presets = updatedPresets);
             await LoadPresetsAsync();
             _notificationService?.ShowSuccess("Presets saved");
         }
@@ -938,3 +1231,4 @@ public partial class HomeViewModel : ViewModelBase
         _          => ("smart", datasource)
     };
 }
+#endif

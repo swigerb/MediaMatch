@@ -1,0 +1,125 @@
+# Windows release packaging
+
+Run the Windows 11 x64 Velopack packaging route from PowerShell at the repository root:
+
+```powershell
+.\scripts\release\pack-windows.ps1
+```
+
+The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
+an unpackaged self-contained WinUI payload and creates the `win-x64-preview` Velopack release.
+The version comes from the single `<Version>` property in `MediaMatch.App.csproj`. Preview.2
+artifacts therefore go under `artifacts\preview.2\publish\win-x64` and
+`artifacts\preview.2\velopack`.
+
+`-Version` is optional, but when supplied it must exactly match the project property; a mismatch
+stops before restore or publish. The package ID remains `MediaMatch.Desktop`.
+
+The Velopack package ID is `MediaMatch.Desktop`, so the installer owns only
+`%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
+use `%LOCALAPPDATA%\MediaMatch`, outside the directory Velopack removes during uninstall.
+
+The script expects `dotnet.exe` under `$env:ProgramFiles\dotnet` and `vpk.exe` under
+`$env:USERPROFILE\.dotnet\tools`. Both paths can be overridden with `-DotNetPath` and `-VpkPath`.
+
+The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
+not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
+is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass
+that warning.
+
+The root `LICENSE` file is included as `LICENSE.txt` in the build and publish payload when present.
+Before a release, verify that file in the package's `lib\app` payload and in the installed current
+directory.
+
+## Visual evidence in Windows Sandbox
+
+The visual harness starts a fresh disposable Windows Sandbox, maps the published payload and release
+scripts read-only, and maps the output folder read-write. It refuses to launch MediaMatch on the host,
+requires an empty output directory, and refuses to continue when a Sandbox guest is already running.
+
+```powershell
+.\scripts\release\sandbox-visual.ps1 `
+  -PayloadDirectory C:\path\to\artifacts\publish\win-x64 `
+  -OutputDirectory .\artifacts\preview.2\screenshots\before
+```
+
+For each Light, Dark, and High Contrast theme, the guest captures the main window at 1366x768 and
+800x700 effective pixels, its measured minimum size, and maximized. The requested sizes are
+converted using the app window's reported DPI, and `completion.json` records the guest scale.
+Each requested-size PNG has a companion JSON file containing the UI Automation control-view
+sequence of keyboard-focusable controls, each control's AutomationId/name/help text, and its
+enabled state. The JSON also records the empty-state Match/Apply state and visible workflow
+guidance.
+
+The harness makes one keyboard-focus attempt per run at Light 1366x768: it activates the app,
+clicks the `WorkflowGuidanceBar` client area once, and sends Tab. Separate focus-ring PNGs are
+captured only if that single attempt reaches `AddFilesButton` and `RenameActionSelector`;
+otherwise the exact focus step and observed control are recorded without substituting a UIA-only
+image. It also makes one native file-picker attempt with three empty `.mkv` files in guest temp,
+recording the failing picker step or saving a loaded-files PNG and UIA JSON when successful. It
+does not match files or use provider keys. XAML binding failures are reported as `not captured`
+until the harness can attach a debug-output listener.
+
+High Contrast is enabled through the guest's Windows accessibility state and the run fails if that
+state cannot be confirmed. `completion.json` is written only after all theme and window-state
+captures succeed.
+
+## Preview.2 upgrade test plan
+
+Run this plan only inside a fresh Windows Sandbox after receiving the final source commit SHA. Map
+the two preserved preview.1/preview.2 release directories read-only and a result directory
+read-write; never use the host profile or the user's installed application.
+
+1. Record the source SHA and verify the preserved preview.1 `Setup.exe` SHA-256 is
+   `706EC161B7F80C20BBE6D52C287A3D4D870DA481A043B2134F259D5E0E68192A`. Stop on any mismatch.
+2. Install preview.1 from that `Setup.exe`. In `%LOCALAPPDATA%\MediaMatch`, write deterministic
+   sentinel `settings.json` and `undo.json` files with unique text, then hash both files and record
+   the hashes.
+3. Install preview.2 `Setup.exe` over preview.1. Before launch, confirm that the two sentinel hashes
+   are unchanged.
+4. Extract the preview.2 `*-win-x64-preview-full.nupkg`. Generate SHA-256 manifests for every
+   file under `lib\app` and for the installed current payload under
+   `%LOCALAPPDATA%\MediaMatch.Desktop`, allowing only Velopack's expected control files outside
+   `lib\app`. Every packaged payload path and hash must match; specifically require `LICENSE.txt`.
+5. Launch the installed current `MediaMatch.App.exe` in the guest and run:
+
+   ```powershell
+   .\scripts\release\smoke-windows.ps1 `
+     -ExePath "$env:LOCALAPPDATA\MediaMatch.Desktop\current\MediaMatch.App.exe" `
+     -ReleaseGate
+   ```
+
+6. Run `sandbox-visual.ps1` against a published preview.2 payload mapped read-only, and retain all
+   PNG, tab-order, and completion JSON files as after evidence.
+7. Uninstall MediaMatch from the guest. Verify `%LOCALAPPDATA%\MediaMatch.Desktop` no longer exists
+   and verify the `settings.json` and `undo.json` hashes still exactly match the recorded sentinels.
+8. Record the preview.1/preview.2 installer hashes, package hash, source SHA, payload-manifest hash,
+   UIA result, High Contrast result, screenshot paths, and sentinel before/after hashes in the
+   release evidence.
+
+## Windows UI smoke test
+
+Run the UI smoke helper only in Windows Sandbox (`$env:USERNAME` is `WDAGUtilityAccount`) or another
+disposable profile/VM.
+
+```powershell
+.\scripts\release\smoke-windows.ps1 -ExePath C:\path\to\MediaMatch.App.exe -TimeoutSeconds 30
+```
+
+The script fails closed outside Windows Sandbox unless `-DisposableProfileAcknowledged` is passed.
+That switch confirms the run uses the CURRENT user's real Windows known folders; it is not profile
+isolation. Do not use it on a host profile or a machine containing real MediaMatch settings or undo data.
+
+## UX gate validation
+
+The repository hook `.github/hooks/ux-audit.json` runs deterministic XAML checks after edits and
+records a session baseline so pre-existing dirty files are not falsely attributed to the session.
+Session-end review is detached and opt-in: set `MEDIAMATCH_UX_REVIEWER=1` to allow the configured
+`copilot` reviewer. A live UI pass additionally requires `MEDIAMATCH_UX_TARGET` to name an
+explicitly authorized disposable target; otherwise WinApp CLI checks remain **BLOCKED / not
+verified** and no MediaMatch process is launched by the hook worker.
+
+For the explicit Windows 11 validation path, reuse `sandbox-visual.ps1` against a freshly built or
+published payload inside Windows Sandbox. The resulting screenshots and UI Automation evidence can
+then be supplied to the **UX / Designer Reviewer** session. `windows-latest` in CI is a fail-closed
+hosted capture only: it is not equivalent to native Windows 11 interactive-desktop signoff.

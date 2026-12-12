@@ -29,3 +29,7 @@ Frontend and UI developer for MediaMatch.
 - Dark/light theme support
 - Accessible by default (keyboard nav, screen readers)
 - Responsive layouts for window resizing
+
+## Model
+
+- **Preferred:** mai-code-2

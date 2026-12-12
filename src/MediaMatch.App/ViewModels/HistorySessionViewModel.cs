@@ -10,6 +10,9 @@ public sealed class HistorySessionViewModel
     /// <summary>Gets the timestamp of the earliest entry in this session.</summary>
     public DateTimeOffset Timestamp { get; }
 
+    /// <summary>Gets the stable identity of the batch represented by this session.</summary>
+    public Guid SessionId { get; }
+
     /// <summary>Gets the undo entries belonging to this session.</summary>
     public IReadOnlyList<UndoEntry> Entries { get; }
 
@@ -33,6 +36,7 @@ public sealed class HistorySessionViewModel
 
         Entries = entries;
         Timestamp = entries.Min(e => e.Timestamp);
+        SessionId = entries[0].SessionId;
 
         // Most common media type in the session
         MediaType = entries

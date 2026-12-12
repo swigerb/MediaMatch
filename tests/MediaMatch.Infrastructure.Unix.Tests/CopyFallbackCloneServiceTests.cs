@@ -21,7 +21,7 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
     }
 
     [Fact]
-    public void CloneFile_WhenHardLinkFails_FallsBackToCopy()
+    public void CloneFile_UsesIndependentCopy()
     {
         // Arrange
         var source = Path.Combine(_tempDir, "source.txt");
@@ -40,7 +40,7 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
     }
 
     [Fact]
-    public void CloneFile_WhenHardLinkSucceeds_ReturnsHardLink()
+    public void CloneFile_DoesNotUseHardLinkSemantics()
     {
         // Arrange
         var source = Path.Combine(_tempDir, "source2.txt");
@@ -53,7 +53,13 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
         var result = _service.CloneFile(source, dest);
 
         // Assert
-        result.Should().Be(CloneCapability.HardLink);
+        result.Should().Be(CloneCapability.Copy);
+        File.ReadAllText(dest).Should().Be("test content");
+        _mockHardLinkHandler.Verify(
+            handler => handler.TryCreateHardLinkWithResult(
+                It.IsAny<string>(),
+                It.IsAny<string>()),
+            Times.Never);
     }
 
     [Fact]
@@ -75,7 +81,7 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
     }
 
     [Fact]
-    public void CloneFile_CopyOverwritesExisting()
+    public void CloneFile_CopyPreservesExistingDestination()
     {
         // Arrange
         var source = Path.Combine(_tempDir, "source4.txt");
@@ -86,10 +92,11 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
             .Returns(HardLinkResult.FilesystemUnsupported);
 
         // Act
-        _service.CloneFile(source, dest);
+        var act = () => _service.CloneFile(source, dest);
 
         // Assert
-        File.ReadAllText(dest).Should().Be("new content");
+        act.Should().Throw<IOException>();
+        File.ReadAllText(dest).Should().Be("old content");
     }
 
     [Fact]
@@ -112,11 +119,14 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
         var r1 = _service.CloneFile(source1, dest1);
         var r2 = _service.CloneFile(source2, dest2);
 
-        // Assert — second attempt must still try the hard link (cache not poisoned).
+        // Assert — Clone is independent-copy semantics and never requests a hard link.
         r1.Should().Be(CloneCapability.Copy);
-        r2.Should().Be(CloneCapability.HardLink);
+        r2.Should().Be(CloneCapability.Copy);
         _mockHardLinkHandler.Verify(
-            h => h.TryCreateHardLinkWithResult(dest2, source2), Times.Once);
+            h => h.TryCreateHardLinkWithResult(
+                It.IsAny<string>(),
+                It.IsAny<string>()),
+            Times.Never);
     }
 
     [Fact]
@@ -137,10 +147,10 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
         _service.CloneFile(source1, dest1);
         _service.CloneFile(source2, dest2);
 
-        // Assert — second clone should skip hard-link attempt entirely.
+        // Assert — clone never requests hard-link semantics.
         _mockHardLinkHandler.Verify(
             h => h.TryCreateHardLinkWithResult(It.IsAny<string>(), It.IsAny<string>()),
-            Times.Once);
+            Times.Never);
     }
 
     public void Dispose()

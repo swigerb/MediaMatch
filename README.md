@@ -1,22 +1,49 @@
 <p align="center">
-  <img src="assets/MediaMatch_Logo.png" alt="MediaMatch" width="400" />
+  <a href="https://swigerb.github.io/MediaMatch/"><img src="site/assets/media-match-logo.jpg" alt="Media Match — open source media matching and deduplication" width="320" /></a>
 </p>
 
 <p align="center">
-  <strong>A modern, open-source media file organizer — the spiritual successor to FileBot.</strong>
+  <strong>A modern, open-source media file organizer built for the .NET 11 ecosystem.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml"><img src="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://www.gnu.org/licenses/gpl-3.0"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3" /></a>
   <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img src="https://img.shields.io/badge/.NET-11.0-purple.svg" alt=".NET 11" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License" /></a>
+</p>
+
+<p align="center">
+  <a href="https://swigerb.github.io/MediaMatch/">Project website</a> ·
+  <a href="https://github.com/swigerb/MediaMatch/releases">Releases</a> ·
+  <a href="#quick-start">Quick start</a>
 </p>
 
 ---
 
-MediaMatch automatically renames and organizes your TV shows, movies, anime, music, and subtitle files using online metadata from TMDb, TVDb, AniDB, MusicBrainz, and more. Built with .NET 11 and WinUI 3, it offers a polished Fluent 2 desktop GUI, a powerful CLI, and Windows 11 right-click context menu integration.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TMDb, TVDB, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
-**Works out of the box** — local file matching, NFO/XML parsing, and expression-based renaming require no API keys. Configure optional provider keys in Settings to unlock TMDb, TVDb, AniDB, and other online sources.
+**Provider key required for matching** — enter a TMDb or TVDB key in Settings and save it; provider keys and the datasource apply to the next match without restarting. The Settings save confirms **Saved — applies to the next match.** Without a provider key, files do not match and Apply stays disabled.
+
+> **Preview status:** The Windows 11 `0.3.0-preview.2` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.2.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
+
+### Preview feature status
+
+| Area | Status |
+|------|--------|
+| Native Windows GUI | **Preview** — included in the test prerelease |
+| Automatic matching | **Preview** — wrong-season and filename-identity results remain gated ([#18](https://github.com/swigerb/MediaMatch/issues/18), [#21](https://github.com/swigerb/MediaMatch/issues/21)); every preview row is unchecked and requires review |
+| Local NFO/XML and offline metadata | **Gated in the UI** — preview only; not complete for release ([#31](https://github.com/swigerb/MediaMatch/issues/31)) |
+| Subtitles | **Gated** — download/discovery behavior is incomplete ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
+| Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
+| Templates/output roots | **Gated** — preview behavior only ([#29](https://github.com/swigerb/MediaMatch/issues/29)) |
+| Provider selection/retries | **Preview** — provider selection is honored and AniDB is skipped when unconfigured ([#26](https://github.com/swigerb/MediaMatch/issues/26)); retry behavior remains gated ([#24](https://github.com/swigerb/MediaMatch/issues/24)) |
+| Live settings | **Preview.2** — provider keys and datasource apply to the next GUI match without restarting ([#17](https://github.com/swigerb/MediaMatch/issues/17)); the CLI does not share this behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
+| Undo journal | **Improved** — write-ahead records support crash reconciliation and cancellation; undo steps themselves are not write-ahead, and 100-entry limit is removed ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
+| Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
+| Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
+| macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
+| CLI contract | **Gated** — validate commands against source and current behavior ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
+| Automatic updates | **Not implemented** — the update service is currently a no-op |
 
 ---
 
@@ -27,8 +54,8 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 - **6 Operating Modes** — Switch instantly via SelectorBar:
   - **Rename** — Match and rename movies, TV, anime
   - **Episodes** — Episode-focused matching with season/episode detection
-  - **Subtitles** — Search and download subtitles from OpenSubtitles
-  - **SFV** — Checksum verification (CRC32, MD5, SHA1, SHA256, SHA512) with progress tracking
+  - **Subtitles (Preview/gated)** — Subtitle search/download behavior is incomplete
+  - **SFV (Preview/gated)** — Checksum verification behavior is gated
   - **Filter** — MediaInfo-powered filtering and inspection
   - **List** — Pattern-based export for file lists
 
@@ -44,7 +71,7 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 - **AniDB** — Full HTTP API integration with XML parsing, TVDb fallback mapping, dedicated 1-req/2s rate limiter
 - **OpenSubtitles** — Subtitle search and download
 - **MusicBrainz + AcoustID** — Music fingerprinting and metadata lookup for audio files
-- **Local NFO/XML** — Parse `.nfo` and `.xml` sidecar files as the highest-priority metadata source; `MetadataProviderChain` with configurable priority ordering
+- **Local NFO/XML (Preview/gated)** — NFO/XML metadata support is incomplete and is not part of complete offline matching ([#31](https://github.com/swigerb/MediaMatch/issues/31))
 - **AI/LLM** — Pluggable `ILlmProvider` for complex renaming logic: OpenAI, Azure OpenAI, and Ollama (local) backends
 
 ### Expression Editor
@@ -66,19 +93,18 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 ### History & Undo
 - **History Page** — Full rename history with session tracking and filtering
 - **Revert Capability** — Undo individual renames or entire sessions
-- **100-Entry Undo Journal** — Parallel processing with progress tracking and cancellation
+- **Write-Ahead Undo Journal** — Each file operation is recorded before it happens and confirmed after it completes. Crash reconciliation and cancellation support are implemented; undo steps themselves are not write-ahead, and concurrent multi-instance crash recovery is not certified ([#15](https://github.com/swigerb/MediaMatch/issues/15))
 
 ### Checksum Verification (SFV)
-- **Multiple Algorithms** — CRC32, MD5, SHA1, SHA256, SHA512
-- **Progress Tracking** — Real-time progress for batch verification operations
+- **Preview/gated** — CRC32, MD5, SHA1, SHA256, and SHA512 checksum behavior remains gated ([#28](https://github.com/swigerb/MediaMatch/issues/28))
 
 ### File Handling
-- **File Clone Operations** — ReFS Copy-on-Write (instant, zero disk churn), NTFS hardlinks, automatic fallback chain for unsupported filesystems
+- **File Clone Operations** — Move, Copy, Symlink, and Test are available. Hard Link, ReFS Clone, and Auto Clone are visible but disabled with **Unavailable in this preview (#20)**.
 - **Music Mode** — ID3v2/Vorbis tag parsing, featuring-artist detection, multi-disc folder organization
-- **Subtitle Support** — Detect and rename `.srt`, `.sub`, `.idx`, `.ssa`, `.ass` subtitle files alongside video
+- **Subtitle Support (gated)** — Subtitle discovery and rename behavior is not complete for release ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 
 ### Desktop UI (WinUI 3)
-- **Dual-Pane Layout** — FileBot-inspired source/destination pane design
+- **Dual-Pane Layout** — Source/destination pane design for organizing matched files
 - **Fluent 2 Design** — Mica backdrop, `ThemeResource` bindings throughout
 - **SelectorBar Mode Switching** — 6 operating modes accessible from the top bar
 - **Preset Dropdown** — Quick preset selection in the main toolbar
@@ -91,12 +117,11 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
 ### Shell Extension
-- **Right-Click Context Menu** — Windows 11 File Explorer integration; run any saved preset directly from the context menu
-- **Registry-Based** — Registered under `HKCU\Software\Classes\*\shell\MediaMatch`, dispatches to `MediaMatch.CLI.exe`
+- **Excluded from 0.3.0-preview.2** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
 
 ### Scripting & Automation
-- **Post-Process Pipeline** — Trigger Plex/Jellyfin library refresh, generate ffmpeg thumbnails, or run custom PowerShell/bash scripts after renames
-- **CLI `--apply` Flag** — Opt-in execution of post-process actions; no actions run unless explicitly requested
+- **Post-Process Components** — Plex/Jellyfin refresh, ffmpeg thumbnail, and custom script implementations exist; preview as gated until production behavior is confirmed
+- **CLI `--apply` Flag** — The rename command accepts opt-in post-process action names; no actions run unless explicitly requested
 
 ### Performance
 - **Parallel File Scanner** — `ParallelFileScanner` with `Channel<T>` for high-throughput ingestion
@@ -108,7 +133,7 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 
 ## Screenshots
 
-> *Screenshots coming soon — MediaMatch features a modern WinUI 3 Fluent 2 interface with Mica backdrop, dark mode support, and a dual-pane file organization layout inspired by FileBot.*
+> *Screenshots coming soon — MediaMatch features a modern WinUI 3 Fluent 2 interface with Mica backdrop, dark mode support, and a dual-pane file organization layout.*
 
 ---
 
@@ -116,7 +141,7 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 
 | Platform | Status | Install |
 |----------|--------|---------|
-| **Windows** | ✅ Available | `winget install swigerb.MediaMatch` or [direct download](https://github.com/swigerb/MediaMatch/releases) |
+| **Windows 11 x64** | 🧪 Test prerelease | [Windows 11 preview release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not a stable/public release |
 | **macOS** | 🧪 In Development | Uno Platform head — build from source (requires maccatalyst workload) |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS** | 🔜 Planned | Synology SPK, QNAP QPKG |
@@ -124,6 +149,22 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 ---
 
 ## Quick Start
+
+### Windows 11 preview install
+
+Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.2`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.2.md).
+
+The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. It installs under `%LOCALAPPDATA%\MediaMatch.Desktop` with package identity `MediaMatch.Desktop`. Uninstall removes that app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` and are kept on uninstall (verified in a disposable test environment).
+
+**First run**
+
+1. Open **Settings**, enter a TMDb or TVDB key, and save.
+2. Open **Home**, add files, and start Match/Preview.
+3. Review each matched title/year or season/episode and provider ID.
+4. Tick only the reviewed rows you want to apply.
+5. Choose Move, Copy, Symlink, or Test, then Apply.
+
+Without a provider key, files do not match and Apply remains disabled. Symlinks may require Windows Developer Mode or administrator access.
 
 ### Prerequisites
 
@@ -154,29 +195,26 @@ dotnet test
 ### CLI Usage
 
 ```powershell
-# Preview renames for a folder
-MediaMatch.CLI.exe match --source "D:\TV Shows" --format "{n}\Season {s}\{n} - {s00e00} - {t}"
-
-# Apply renames with post-process actions
-MediaMatch.CLI.exe match --source "D:\TV Shows" --format "{n}\Season {s}\{n} - {s00e00} - {t}" --apply
-
-# Use a saved preset
-MediaMatch.CLI.exe apply --preset "My TV Preset" --source "D:\TV Shows"
+# Detect media in a folder
+MediaMatch.CLI.exe match --path "D:\TV Shows" --recursive
 
 # Music mode
-MediaMatch.CLI.exe match --source "D:\Music" --mode music --format "{albumartist}\{album}\{track} - {title}"
+MediaMatch.CLI.exe match --path "D:\Music" --mode music
+
+# Preview a rename
+MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
 ```
 
 ---
 
 ## Configuration
 
-MediaMatch works out of the box — local file matching, NFO/XML parsing, and expression-based renaming require no API keys. To unlock additional online metadata providers, configure API keys in **Settings**:
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** and save it. Provider keys and the datasource apply to the next GUI match without restarting; the Settings save confirms **Saved — applies to the next match.** The CLI does not share live settings behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)). Without a provider key, files do not match and Apply stays disabled:
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
-| TMDb | Optional | Movies & TV | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
-| TVDb | Optional | TV series fallback | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
+| TMDb | Required for TMDb matching | Movies & TV | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
+| TVDB | Required for TVDB matching | TV series | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
 | AniDB | Optional | Anime (HTTP API) | [anidb.net/perl-bin/animedb.pl?show=account](https://anidb.net/perl-bin/animedb.pl?show=account) |
 | OpenSubtitles | Optional | Subtitle search | [opensubtitles.com](https://www.opensubtitles.com/) |
 | MusicBrainz | No key | Music metadata | Free, User-Agent required (auto-set) |
@@ -191,17 +229,7 @@ Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are e
 
 ## Shell Extension
 
-After installing MediaMatch, a **MediaMatch** entry appears in the Windows 11 right-click context menu for all files and folders. Selecting it opens a submenu of your saved presets, which are run via `MediaMatch.CLI.exe` with the selected path as the source.
-
-To register or unregister the shell extension manually:
-
-```powershell
-# Register (run once after build)
-MediaMatch.CLI.exe shell --register
-
-# Unregister
-MediaMatch.CLI.exe shell --unregister
-```
+**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.2` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
 
 ---
 
@@ -228,8 +256,8 @@ MediaMatch.Infrastructure — Providers (TMDb, TVDb, AniDB, MusicBrainz, AcoustI
                             HTTP client, caching, persistence, MediaInfoExtractor
 MediaMatch.App            — WinUI 3 desktop application (MVVM, 5 mode panel ViewModels + UserControls,
                             HistoryPage, PresetManager, ExpressionEditor, MediaInfoInspector)
-MediaMatch.CLI            — Spectre.Console command-line interface with --apply and --preset flags
-MediaMatch.ShellExtension — Windows 11 right-click context menu COM/registry integration
+MediaMatch.CLI            — Spectre.Console command-line interface with match, rename, and config commands
+MediaMatch.ShellExtension — Preview/deferred Windows 11 right-click integration; excluded from this prerelease
 ```
 
 Clean architecture: dependencies flow inward (`App/CLI → Application → Core`; `Infrastructure → Core`).
@@ -244,39 +272,37 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 - **Serilog** — Structured logging to file and console
 - **OpenTelemetry** — Distributed tracing and metrics (OTel spans per provider/action)
 - **Scriban** — Expression template engine for rename patterns
-- **Velopack** — Auto-update and installer framework
+- **Velopack** — Installer framework for this preview; automatic update checking is not implemented
 - **Spectre.Console** — Rich CLI output with progress bars and tables
 - **ffprobe** — AV stream analysis for media-quality binding tokens
 
 ---
 
-## How It Differs from FileBot
+## MediaMatch Feature Overview
 
-| | MediaMatch | FileBot |
-|--|-----------|---------|
-| **License** | GPL v3 — free and open source | Commercial ($6/year) |
-| **Platform** | .NET 11, WinUI 3, Windows + Uno Platform (macOS, Linux) | Java, Swing, cross-platform |
-| **UI** | Fluent 2, Mica, dark mode, dual-pane layout | Legacy Swing UI |
-| **Matching** | Configurable multi-metric + opportunistic fallback | Fixed algorithms |
-| **Providers** | TMDb, TVDb, AniDB, MusicBrainz, AcoustID, NFO/XML, LLM | TMDb, TVDb, AniDB, AniList, others |
-| **Music** | MusicBrainz + AcoustID fingerprinting, ID3v2/Vorbis tags | Limited |
-| **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, `{jellyfin}` | Basic AV tokens |
-| **Expression Editor** | Visual builder with syntax highlighting and live preview | Format dialog |
-| **File Ops** | ReFS CoW, NTFS hardlinks, copy fallback | Copy/move only |
-| **Checksums** | CRC32, MD5, SHA1, SHA256, SHA512 | SFV only |
-| **MediaInfo** | Full ffprobe analysis with per-stream tabs | MediaInfo bindings |
-| **History** | Built-in history page with session tracking and revert | History dialog |
-| **Presets** | Full preset system with toolbar dropdown and hotkeys | Preset editor |
-| **Undo** | Built-in 100-entry journal | Manual rollback |
-| **Shell Extension** | Windows 11 right-click integration | None |
-| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, custom scripts | Groovy scripts |
-| **AI/LLM** | OpenAI, Azure OpenAI, Ollama (local) | None |
-| **Performance** | Parallel scanner, NAS auto-optimization, lazy metadata | Single-threaded |
-| **CLI** | Spectre.Console with `--apply` and `--preset` flags | Basic CLI |
-| **Updates** | Velopack auto-update | Manual download |
-| **Distribution** | winget, direct download | Manual download |
+| Area | Capabilities |
+|------|--------------|
+| **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
+| **UI** | Fluent 2, Mica, dark mode, dual-pane layout, and accessibility support |
+| **Matching** | Configurable multi-metric matching with opportunistic fallback |
+| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, and gated NFO/XML and LLM components |
+| **Music** | MusicBrainz + AcoustID fingerprinting, ID3v2/Vorbis tags, and multi-disc organization |
+| **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
+| **Expression Editor** | Visual builder with syntax highlighting and live preview |
+| **File Operations** | Preview support for move, copy, symlink, and test; hard link, ReFS clone, and auto-clone remain disabled |
+| **Checksums** | Preview/gated CRC32, MD5, SHA1, SHA256, and SHA512 verification |
+| **Media Information** | ffprobe analysis with per-stream tabs and clipboard export |
+| **History** | Rename history with session tracking and revert |
+| **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
+| **Undo** | Write-ahead journal with crash reconciliation and cancellation support |
+| **Shell Integration** | Deferred/preview only; excluded from the current package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
+| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts |
+| **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components |
+| **Performance** | Parallel scanning, network-path optimization, and lazy metadata resolution |
+| **CLI** | Spectre.Console commands for matching, renaming, and configuration |
+| **Updates** | Velopack preview installer; automatic update checking is not implemented |
 
-MediaMatch is inspired by [FileBot](https://www.filebot.net/) and the open-source [FB-Mod fork](https://github.com/barry-allen07/FB-Mod) (FileBot v4.7.9). It is a clean-room rewrite — no FileBot code is used.
+MediaMatch is a clean-room .NET implementation. Historical open-source reference material for the project is retained separately from the MediaMatch implementation.
 
 ---
 
@@ -290,8 +316,10 @@ Contributions are welcome! Please open an issue first to discuss what you'd like
 4. Run `dotnet build src\MediaMatch.App\MediaMatch.App.csproj -p:Platform=x64` and `dotnet test`
 5. Submit a pull request
 
+To preview the project website, open `site/index.html` in a browser. No build is required. GitHub Actions publishes `site/` to [GitHub Pages](https://swigerb.github.io/MediaMatch/) when site changes reach `master`.
+
 ---
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License — see [LICENSE](LICENSE).

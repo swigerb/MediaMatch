@@ -17,6 +17,7 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TmdbArtworkProvider> _logger;
 
     /// <inheritdoc />
@@ -31,21 +32,24 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         MediaMatchHttpClient http,
         MetadataCache cache,
         ApiConfiguration config,
-        ILogger<TmdbArtworkProvider> logger)
+        ILogger<TmdbArtworkProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
+        _liveConfiguration = liveConfiguration;
         _logger = logger;
     }
 
     /// <summary>Gets a value indicating whether a TMDb API key has been configured.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.TmdbApiKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(GetConfiguration().TmdbApiKey);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Artwork>> GetArtworkAsync(int tvdbId, ArtworkType? type = null, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping TV artwork lookup");
             return Array.Empty<Artwork>();
@@ -56,19 +60,20 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         var cacheKey = $"tmdb:artwork:tv:{tvdbId}:{type}";
         return await _cache.GetOrCreateAsync(cacheKey, async () =>
         {
-            var url = $"{_config.TmdbBaseUrl}/tv/{tvdbId}/images?api_key={_config.TmdbApiKey}";
+            var url = $"{config.TmdbBaseUrl}/tv/{tvdbId}/images?api_key={config.TmdbApiKey}";
 
             _logger.LogDebug("TMDb TV artwork: {SeriesId}", tvdbId);
 
             var response = await _http.GetAsync<TmdbImagesResponse>(url, ct).ConfigureAwait(false);
-            return MapArtwork(response, type);
+            return MapArtwork(response, type, config);
         }).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Artwork>> GetMovieArtworkAsync(int tmdbId, ArtworkType? type = null, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping movie artwork lookup");
             return Array.Empty<Artwork>();
@@ -77,16 +82,19 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         var cacheKey = $"tmdb:artwork:movie:{tmdbId}:{type}";
         return await _cache.GetOrCreateAsync(cacheKey, async () =>
         {
-            var url = $"{_config.TmdbBaseUrl}/movie/{tmdbId}/images?api_key={_config.TmdbApiKey}";
+            var url = $"{config.TmdbBaseUrl}/movie/{tmdbId}/images?api_key={config.TmdbApiKey}";
 
             _logger.LogDebug("TMDb movie artwork: {MovieId}", tmdbId);
 
             var response = await _http.GetAsync<TmdbImagesResponse>(url, ct).ConfigureAwait(false);
-            return MapArtwork(response, type);
+            return MapArtwork(response, type, config);
         }).ConfigureAwait(false);
     }
 
-    private IReadOnlyList<Artwork> MapArtwork(TmdbImagesResponse? response, ArtworkType? typeFilter)
+    private IReadOnlyList<Artwork> MapArtwork(
+        TmdbImagesResponse? response,
+        ArtworkType? typeFilter,
+        ApiConfiguration config)
     {
         if (response is null)
             return Array.Empty<Artwork>();
@@ -96,7 +104,7 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         if (response.Posters is not null)
         {
             artwork.AddRange(response.Posters.Select(img => new Artwork(
-                Url: $"{_config.TmdbImageBaseUrl}{img.FilePath}",
+                Url: $"{config.TmdbImageBaseUrl}{img.FilePath}",
                 Type: ArtworkType.Poster,
                 Language: img.Iso639_1,
                 Rating: img.VoteAverage,
@@ -107,7 +115,7 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         if (response.Backdrops is not null)
         {
             artwork.AddRange(response.Backdrops.Select(img => new Artwork(
-                Url: $"{_config.TmdbImageBaseUrl}{img.FilePath}",
+                Url: $"{config.TmdbImageBaseUrl}{img.FilePath}",
                 Type: ArtworkType.Fanart,
                 Language: img.Iso639_1,
                 Rating: img.VoteAverage,
@@ -118,7 +126,7 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         if (response.Logos is not null)
         {
             artwork.AddRange(response.Logos.Select(img => new Artwork(
-                Url: $"{_config.TmdbImageBaseUrl}{img.FilePath}",
+                Url: $"{config.TmdbImageBaseUrl}{img.FilePath}",
                 Type: ArtworkType.Clearlogo,
                 Language: img.Iso639_1,
                 Rating: img.VoteAverage,
@@ -131,6 +139,8 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
 
         return artwork.AsReadOnly();
     }
+
+    private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     #region TMDb JSON DTOs
 

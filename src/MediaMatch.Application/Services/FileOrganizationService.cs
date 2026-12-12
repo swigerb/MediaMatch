@@ -21,6 +21,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<FileOrganizationService> _logger;
+    private readonly IUndoJournalService? _undoJournal;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileOrganizationService"/> class.
@@ -28,10 +29,12 @@ public sealed class FileOrganizationService : IFileOrganizationService
     /// <param name="previewService">The service used to generate rename previews.</param>
     /// <param name="fileSystem">The file system abstraction for rename operations.</param>
     /// <param name="logger">Optional logger instance.</param>
+    /// <param name="undoJournal">Optional write-ahead journal for GUI operations.</param>
     public FileOrganizationService(
         IRenamePreviewService previewService,
         IFileSystem fileSystem,
-        ILogger<FileOrganizationService>? logger = null)
+        ILogger<FileOrganizationService>? logger = null,
+        IUndoJournalService? undoJournal = null)
     {
         ArgumentNullException.ThrowIfNull(previewService);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -39,6 +42,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         _previewService = previewService;
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<FileOrganizationService>.Instance;
+        _undoJournal = undoJournal;
     }
 
     /// <inheritdoc/>
@@ -48,6 +52,147 @@ public sealed class FileOrganizationService : IFileOrganizationService
         CancellationToken ct = default)
     {
         return OrganizeAsync(filePaths, renamePattern, RenameAction.Move, ct);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<FileOrganizationResult>> ApplyAsync(
+        FileOrganizationPlan plan,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentException.ThrowIfNullOrWhiteSpace(plan.OutputRoot);
+        ArgumentNullException.ThrowIfNull(plan.Items);
+
+        if (plan.Items.Count == 0)
+            return [];
+
+        if (plan.Action == RenameAction.Test)
+            return plan.Items;
+
+        var preflight = Preflight(plan);
+        if (preflight is not null)
+            return preflight;
+
+        var completed = new List<CompletedOperation>();
+        var finalResults = new List<FileOrganizationResult>(plan.Items.Count);
+
+        var entryId = Guid.Empty;
+        try
+        {
+            for (var index = 0; index < plan.Items.Count; index++)
+            {
+                ct.ThrowIfCancellationRequested();
+                entryId = Guid.Empty;
+                var item = plan.Items[index];
+                if (!item.Success || string.IsNullOrEmpty(item.NewPath))
+                {
+                    finalResults.Add(item);
+                    continue;
+                }
+
+                if (string.Equals(
+                    Path.GetFullPath(item.OriginalPath),
+                    Path.GetFullPath(item.NewPath),
+                    OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal))
+                {
+                    finalResults.Add(item with
+                    {
+                        Warnings = [.. item.Warnings, "Source and destination are identical - skipped"]
+                    });
+                    continue;
+                }
+
+                try
+                {
+                    if (!DestinationPathSafety.TryValidateDestination(
+                        plan.OutputRoot, item.NewPath, out var pathError))
+                        throw new IOException(pathError);
+
+                    if (_fileSystem.FileExists(item.NewPath))
+                        throw new IOException($"Destination already exists: {item.NewPath}");
+
+                    entryId = _undoJournal is null
+                        ? Guid.Empty
+                        : await _undoJournal.RecordPendingAsync(
+                            new UndoEntry(
+                                item.OriginalPath,
+                                item.NewPath,
+                                DateTimeOffset.UtcNow,
+                                item.MediaType,
+                                SessionId: plan.Id,
+                                Action: plan.Action,
+                                State: UndoEntryState.Pending),
+                            plan.Id,
+                            ct).ConfigureAwait(false);
+
+                    ct.ThrowIfCancellationRequested();
+                    await ApplyRenameAsync(
+                        item.OriginalPath,
+                        item.NewPath,
+                        plan.Action,
+                        plan.OutputRoot).ConfigureAwait(false);
+
+                    var identity = _fileSystem.GetFileArtifactIdentity(item.NewPath);
+                    completed.Add(new CompletedOperation(
+                        item.OriginalPath,
+                        item.NewPath,
+                        plan.Action,
+                        identity,
+                        entryId));
+
+                    if (_undoJournal is not null)
+                    {
+                        await _undoJournal.CommitAsync(
+                            entryId,
+                            identity?.Length,
+                            identity?.LastWriteTimeUtc,
+                            CancellationToken.None).ConfigureAwait(false);
+                    }
+
+                    finalResults.Add(item);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Plan {PlanId} apply failed; rolling back {CompletedCount} operations",
+                        plan.Id,
+                        completed.Count);
+                    await RollbackAsync(completed).ConfigureAwait(false);
+                    if (_undoJournal is not null &&
+                        entryId != Guid.Empty &&
+                        !completed.Any(operation => operation.EntryId == entryId))
+                    {
+                        try
+                        {
+                            await _undoJournal.MarkFailedAsync(
+                                entryId,
+                                $"Mutation failed before completion: {ex.Message}",
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception journalException)
+                        {
+                            _logger.LogError(
+                                journalException,
+                                "Failed to mark undo entry {EntryId} after an interrupted mutation",
+                                entryId);
+                        }
+                    }
+
+                    finalResults.Add(Failed(item, $"Rename failed: {ex.Message}. All previous renames rolled back."));
+                    AddSkippedResults(plan.Items, index + 1, finalResults);
+                    return finalResults;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+
+        return finalResults;
     }
 
     /// <inheritdoc/>
@@ -72,82 +217,129 @@ public sealed class FileOrganizationService : IFileOrganizationService
         // 1. Generate preview (detect + match + template)
         var previews = await _previewService.PreviewAsync(filePaths, renamePattern, ct).ConfigureAwait(false);
 
-        // 2. Apply renames with rollback tracking
+        // 2. Apply the reviewed previews with the selected action.
         if (action == RenameAction.Test)
         {
             _logger.LogDebug("Test mode — returning {PreviewCount} previews without applying", previews.Count);
             return previews;
         }
 
-        var completed = new List<(string From, string To, RenameAction Action)>();
-        var finalResults = new List<FileOrganizationResult>(previews.Count);
-
-        try
-        {
-            foreach (var preview in previews)
-            {
-                ct.ThrowIfCancellationRequested();
-
-                if (!preview.Success || string.IsNullOrEmpty(preview.NewPath))
-                {
-                    finalResults.Add(preview);
-                    continue;
-                }
-
-                // Skip if source and destination are the same
-                if (string.Equals(preview.OriginalPath, preview.NewPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    finalResults.Add(preview with
-                    {
-                        Warnings = [.. preview.Warnings, "Source and destination are identical — skipped"]
-                    });
-                    continue;
-                }
-
-                try
-                {
-                    await ApplyRenameAsync(preview.OriginalPath, preview.NewPath, action).ConfigureAwait(false);
-                    completed.Add((preview.OriginalPath, preview.NewPath, action));
-                    finalResults.Add(preview);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Rename failed for file, rolling back {CompletedCount} operations", completed.Count);
-
-                    // Rollback all completed renames on failure
-                    await RollbackAsync(completed).ConfigureAwait(false);
-
-                    finalResults.Add(FileOrganizationResult.Failed(
-                        preview.OriginalPath,
-                        $"Rename failed: {ex.Message}. All previous renames rolled back."));
-
-                    // Mark remaining as not attempted
-                    for (int i = finalResults.Count; i < previews.Count; i++)
-                    {
-                        finalResults.Add(FileOrganizationResult.Failed(
-                            previews[i].OriginalPath,
-                            "Skipped due to earlier failure"));
-                    }
-
-                    return finalResults;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            await RollbackAsync(completed).ConfigureAwait(false);
-            throw;
-        }
-
-        return finalResults;
+        return await ApplyAsync(
+            new FileOrganizationPlan(
+                Guid.NewGuid(),
+                GetLegacyOutputRoot(previews),
+                action,
+                previews),
+            ct).ConfigureAwait(false);
     }
 
-    private async Task ApplyRenameAsync(string source, string destination, RenameAction action)
+    private static FileOrganizationResult Failed(FileOrganizationResult item, string error) =>
+        item with
+        {
+            Warnings = [.. item.Warnings, error],
+            Success = false
+        };
+
+    private static void AddSkippedResults(
+        IReadOnlyList<FileOrganizationResult> items,
+        int startIndex,
+        ICollection<FileOrganizationResult> results)
+    {
+        for (var index = startIndex; index < items.Count; index++)
+            results.Add(Failed(items[index], "Skipped due to earlier failure"));
+    }
+
+    private IReadOnlyList<FileOrganizationResult>? Preflight(FileOrganizationPlan plan)
+    {
+        var failures = plan.Items
+            .Select(item =>
+            {
+                if (!item.Success || string.IsNullOrEmpty(item.NewPath))
+                    return (item, error: string.Empty);
+
+                if (!DestinationPathSafety.TryValidateDestination(
+                    plan.OutputRoot, item.NewPath, out var error))
+                    return (item, error);
+
+                if (_fileSystem.FileExists(item.NewPath) &&
+                    !string.Equals(
+                        Path.GetFullPath(item.NewPath),
+                        Path.GetFullPath(item.OriginalPath),
+                        OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal))
+                    return (item, error: $"Destination already exists: {item.NewPath}");
+
+                return (item, error: string.Empty);
+            })
+            .ToList();
+
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var duplicateDestinations = failures
+            .Where(entry => string.IsNullOrEmpty(entry.error) &&
+                entry.item.Success &&
+                !string.IsNullOrEmpty(entry.item.NewPath))
+            .Select(entry => Path.GetFullPath(entry.item.NewPath!))
+            .GroupBy(path => path, comparer)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(comparer);
+
+        var hasFailure = failures.Any(entry => !string.IsNullOrEmpty(entry.error)) ||
+            duplicateDestinations.Count > 0;
+        if (!hasFailure)
+            return null;
+
+        return plan.Items.Select(item =>
+        {
+            var entry = failures.First(candidate => ReferenceEquals(candidate.item, item));
+            if (!string.IsNullOrEmpty(entry.error))
+                return Failed(item, entry.error);
+
+            if (item.NewPath is not null &&
+                duplicateDestinations.Contains(Path.GetFullPath(item.NewPath)))
+                return Failed(item, $"Destination is duplicated in the plan: {item.NewPath}");
+
+            return item.Success && item.NewPath is not null
+                ? Failed(item, "Skipped because plan preflight failed.")
+                : item;
+        }).ToList();
+    }
+
+    private static string GetLegacyOutputRoot(IReadOnlyList<FileOrganizationResult> previews)
+    {
+        var roots = previews
+            .Where(preview => !string.IsNullOrEmpty(preview.NewPath))
+            .Select(preview => Path.GetDirectoryName(Path.GetFullPath(preview.OriginalPath)))
+            .Where(root => !string.IsNullOrEmpty(root))
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .ToList();
+
+        if (roots.Count == 1)
+            return roots[0]!;
+
+        return Path.GetPathRoot(Path.GetFullPath(previews
+            .Select(preview => preview.NewPath)
+            .FirstOrDefault(path => !string.IsNullOrEmpty(path)) ?? "."))!;
+    }
+
+    private async Task ApplyRenameAsync(
+        string source,
+        string destination,
+        RenameAction action,
+        string outputRoot)
     {
         // Ensure destination directory exists
         var destDir = Path.GetDirectoryName(destination);
         if (!string.IsNullOrEmpty(destDir))
             _fileSystem.CreateDirectory(destDir);
+
+        if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out var error))
+            throw new IOException(error);
 
         switch (action)
         {
@@ -198,16 +390,26 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }
     }
 
-    private Task RollbackAsync(List<(string From, string To, RenameAction Action)> completed)
+    private async Task RollbackAsync(List<CompletedOperation> completed)
     {
         // Rollback in reverse order
         for (int i = completed.Count - 1; i >= 0; i--)
         {
             try
             {
-                var (from, to, act) = completed[i];
+                var (from, to, act, identity, entryId) = completed[i];
                 if (!_fileSystem.FileExists(to))
                     continue;
+
+                var currentIdentity = _fileSystem.GetFileArtifactIdentity(to);
+                if (identity is not null &&
+                    (currentIdentity is null || currentIdentity != identity))
+                {
+                    _logger.LogWarning(
+                        "Rollback skipped because destination ownership changed: {Destination}",
+                        to);
+                    continue;
+                }
 
                 switch (act)
                 {
@@ -228,6 +430,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         _fileSystem.MoveFile(to, from);
                         break;
                 }
+
+                if (_undoJournal is not null && entryId != Guid.Empty)
+                {
+                    await _undoJournal.MarkRolledBackAsync(
+                        entryId,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {
@@ -236,8 +445,14 @@ public sealed class FileOrganizationService : IFileOrganizationService
             }
         }
 
-        return Task.CompletedTask;
     }
+
+    private sealed record CompletedOperation(
+        string From,
+        string To,
+        RenameAction Action,
+        FileArtifactIdentity? Identity,
+        Guid EntryId);
 }
 
 /// <summary>
@@ -251,6 +466,9 @@ public interface IFileSystem
     /// <param name="path">The path to check.</param>
     /// <returns><see langword="true"/> if the file exists; otherwise, <see langword="false"/>.</returns>
     bool FileExists(string path);
+
+    /// <summary>Gets an identity snapshot for a newly created artifact, if supported.</summary>
+    FileArtifactIdentity? GetFileArtifactIdentity(string path);
 
     /// <summary>
     /// Moves a file from one location to another.
@@ -293,10 +511,16 @@ public interface IFileSystem
     void CreateDirectory(string path);
 
     /// <summary>
-    /// Clones a file using the best available method (CoW → hardlink → copy).
+    /// Clones a file using CoW when available, with an independent copy fallback.
     /// </summary>
     Task CloneFileAsync(string source, string destination, CancellationToken ct = default);
 }
+
+/// <summary>Best-effort artifact identity used to protect rollback ownership.</summary>
+public sealed record FileArtifactIdentity(
+    long Length,
+    DateTime CreationTimeUtc,
+    DateTime LastWriteTimeUtc);
 
 /// <summary>
 /// Default implementation that delegates to System.IO and (optionally) Core file-system handlers.
@@ -327,10 +551,24 @@ public sealed class PhysicalFileSystem : IFileSystem
     public bool FileExists(string path) => File.Exists(path);
 
     /// <inheritdoc/>
+    public FileArtifactIdentity? GetFileArtifactIdentity(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+
+        var info = new FileInfo(path);
+        info.Refresh();
+        return new FileArtifactIdentity(
+            info.Length,
+            info.CreationTimeUtc,
+            info.LastWriteTimeUtc);
+    }
+
+    /// <inheritdoc/>
     public void MoveFile(string source, string destination) => File.Move(source, destination);
 
     /// <inheritdoc/>
-    public void CopyFile(string source, string destination) => File.Copy(source, destination);
+    public void CopyFile(string source, string destination) => File.Copy(source, destination, overwrite: false);
 
     /// <inheritdoc/>
     public void CreateDirectory(string path) => Directory.CreateDirectory(path);
@@ -373,7 +611,7 @@ public sealed class PhysicalFileSystem : IFileSystem
         }
 
         // Fallback when no clone service is wired in.
-        File.Copy(source, destination, overwrite: true);
+        File.Copy(source, destination, overwrite: false);
         return Task.CompletedTask;
     }
 }

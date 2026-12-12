@@ -10,6 +10,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -40,9 +41,19 @@
             </Button>
         </StackPanel>
 
-        <!-- Login required info bar -->
+        <!-- Preview gate -->
         <InfoBar
             Grid.Row="1"
+            IsOpen="True"
+            IsClosable="False"
+            Severity="Warning"
+            Title="Preview feature"
+            Message="Subtitle download is not release-ready. Search remains available, but download is disabled until language, extension, and destination safety are verified."
+            Margin="12,0" />
+
+        <!-- Login required info bar -->
+        <InfoBar
+            Grid.Row="2"
             IsOpen="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}"
             IsClosable="False"
             Severity="Warning"
@@ -51,7 +62,7 @@
             Margin="12,0" />
 
         <!-- Results list -->
-        <Border Grid.Row="2"
+        <Border Grid.Row="3"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="4"
@@ -107,10 +118,12 @@
         </Border>
 
         <!-- Action buttons -->
-        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Padding="12,4">
+        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" Padding="12,4">
             <Button
                 Command="{x:Bind ViewModel.DownloadSelectedCommand}"
-                AutomationProperties.Name="Download selected subtitles">
+                AutomationProperties.Name="Download selected subtitles"
+                IsEnabled="False"
+                ToolTipService.ToolTip="Preview only: safe subtitle download is not enabled in this release.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE118;" FontSize="14" />
                     <TextBlock Text="Download Selected" />
@@ -119,7 +132,7 @@
         </StackPanel>
 
         <!-- Status bar -->
-        <Border Grid.Row="4" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <Border Grid.Row="5" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
             <TextBlock
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"

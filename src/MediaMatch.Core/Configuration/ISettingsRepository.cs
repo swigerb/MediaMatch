@@ -16,6 +16,14 @@ public interface ISettingsRepository
     /// <param name="ct">A cancellation token.</param>
     Task SaveAsync(AppSettings settings, CancellationToken ct = default);
 
+    /// <summary>
+    /// Applies a synchronous change to the latest persisted settings while holding
+    /// the repository write lock. Unchanged and unknown JSON fields are preserved.
+    /// </summary>
+    /// <param name="update">The change to apply.</param>
+    /// <param name="ct">A cancellation token.</param>
+    Task UpdateAsync(Action<AppSettings> update, CancellationToken ct = default);
+
     /// <summary>Returns true if the settings file exists on disk.</summary>
     /// <returns>A value indicating whether the settings file exists.</returns>
     bool SettingsFileExists();

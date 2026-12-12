@@ -31,9 +31,9 @@ public sealed class AppSettingsTests
     {
         var rename = new RenameSettings();
 
-        rename.MoviePattern.Should().Contain("{Name}").And.Contain("{Year}");
-        rename.SeriesPattern.Should().Contain("{SeriesName}").And.Contain("{Season}").And.Contain("Episode").And.Contain("{Title}");
-        rename.AnimePattern.Should().Contain("{SeriesName}").And.Contain("{Season}").And.Contain("Episode").And.Contain("{Title}");
+        rename.MoviePattern.Should().Contain("{n}").And.Contain("{y}");
+        rename.SeriesPattern.Should().Contain("{n}").And.Contain("{s00}").And.Contain("{s00e00}").And.Contain("{t}");
+        rename.AnimePattern.Should().Contain("{n}").And.Contain("{s00}").And.Contain("{s00e00}").And.Contain("{t}");
     }
 
     [Fact]

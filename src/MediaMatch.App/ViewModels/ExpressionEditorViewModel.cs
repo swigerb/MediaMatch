@@ -8,7 +8,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Expression Editor dialog — provides live validation,
 /// preview, token reference, category-specific example templates, and
-/// category-specific sample bindings (FileBot-style).
+/// category-specific sample bindings.
 /// </summary>
 public partial class ExpressionEditorViewModel : ViewModelBase
 {
@@ -101,7 +101,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         _categoryExamples = new(StringComparer.Ordinal)
         {
             [CategoryTv] =
-            [
+            (string[])[
                 "{n} - {s00e00} - {t}",
                 "{n} - {sxe} - {t}",
                 "{n} [{airdate}] {t}",
@@ -110,7 +110,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
                 "{n}/{n} - {s00e00} - {t}{ext}",
             ],
             [CategoryMovies] =
-            [
+            (string[])[
                 "{n} ({y})",
                 "{n} ({y})/{n} ({y}){ext}",
                 "{n} ({y}) [{resolution} {acf}]",
@@ -118,14 +118,14 @@ public partial class ExpressionEditorViewModel : ViewModelBase
                 "{n} [{y}] {resolution} {hdr}",
             ],
             [CategoryAnime] =
-            [
+            (string[])[
                 "{n} - {absolute} - {t}",
                 "{n}/{n} - {absolute}{ext}",
                 "[{group}] {n} - {absolute} [{resolution}]",
                 "{n} - {s00e00} - {t}",
             ],
             [CategoryMusic] =
-            [
+            (string[])[
                 "{artist}/{album}/{track} - {t}{ext}",
                 "{albumartist} - {album}/{track} {t}{ext}",
                 "{artist} - {t}{ext}",

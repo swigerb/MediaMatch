@@ -9,7 +9,7 @@ namespace MediaMatch.App.Dialogs;
 
 /// <summary>
 /// ContentDialog for editing expression format strings with live preview, clickable
-/// examples, category selection, and token insertion (FileBot-style).
+/// examples, category selection, and token insertion.
 /// </summary>
 public sealed partial class ExpressionEditorDialog : ContentDialog
 {

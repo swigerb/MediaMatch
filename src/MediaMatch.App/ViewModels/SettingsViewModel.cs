@@ -18,6 +18,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly ISettingsRepository _settingsRepository;
     private readonly IMemoryCache? _memoryCache;
     private readonly IUpdateCheckService? _updateCheckService;
+    private readonly ILiveSettingsService? _liveSettingsService;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
@@ -137,14 +138,17 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="settingsRepository">The settings persistence service.</param>
     /// <param name="memoryCache">The in-memory cache to clear.</param>
     /// <param name="updateCheckService">The update check service.</param>
+    /// <param name="liveSettingsService">Applies successfully persisted settings to live providers.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
-        IUpdateCheckService? updateCheckService = null)
+        IUpdateCheckService? updateCheckService = null,
+        ILiveSettingsService? liveSettingsService = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
+        _liveSettingsService = liveSettingsService;
         UpdateRenamePreview();
     }
 
@@ -178,7 +182,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch
         {
-            SetStatus("Failed to load settings — using defaults.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus("Failed to load settings. Nothing was changed or saved; review the error and retry.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
         finally
         {
@@ -196,36 +200,35 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            var settings = new AppSettings
+            await _settingsRepository.UpdateAsync(settings =>
             {
-                ApiKeys = new ApiKeySettings
-                {
-                    TmdbApiKey = TmdbApiKey.Trim(),
-                    TvdbApiKey = TvdbApiKey.Trim(),
-                    OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim()
-                },
-                RenamePatterns = new RenameSettings
-                {
-                    MoviePattern = MovieRenamePattern,
-                    SeriesPattern = SeriesRenamePattern,
-                    AnimePattern = AnimeRenamePattern
-                },
-                OutputFolders = new OutputFolderSettings
-                {
-                    MoviesRoot = MovieOutputFolder,
-                    SeriesRoot = SeriesOutputFolder
-                },
-                ThemeMode = (ThemeMode)SelectedThemeIndex,
-                FontScale = (FontScale)SelectedFontScaleIndex
-            };
+                settings.ApiKeys.TmdbApiKey = TmdbApiKey.Trim();
+                settings.ApiKeys.TvdbApiKey = TvdbApiKey.Trim();
+                settings.ApiKeys.OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
+                settings.RenamePatterns.MoviePattern = MovieRenamePattern;
+                settings.RenamePatterns.SeriesPattern = SeriesRenamePattern;
+                settings.RenamePatterns.AnimePattern = AnimeRenamePattern;
+                settings.OutputFolders.MoviesRoot = MovieOutputFolder;
+                settings.OutputFolders.SeriesRoot = SeriesOutputFolder;
+                settings.ThemeMode = (ThemeMode)SelectedThemeIndex;
+                settings.FontScale = (FontScale)SelectedFontScaleIndex;
+            });
 
-            await _settingsRepository.SaveAsync(settings);
-            SetStatus("Settings saved.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+            if (_liveSettingsService is not null)
+                await _liveSettingsService.ApplySavedAsync();
+
+            SetStatus(
+                _liveSettingsService is null
+                    ? "Settings saved."
+                    : "Saved — applies to the next match.",
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             ShowWelcomeBanner = false;
         }
-        catch
+        catch (SettingsPersistenceException)
         {
-            SetStatus("Failed to save settings.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus(
+                "Settings were not changed because the save failed. Review file access or encryption and retry.",
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
         finally
         {

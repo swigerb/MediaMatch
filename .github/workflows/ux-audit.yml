@@ -1,0 +1,228 @@
+name: UX audit
+
+on:
+  pull_request:
+    paths:
+      - '**/*.xaml'
+      - '**/*.xaml.cs'
+      - 'src/MediaMatch.App/**'
+      - '**/Themes/**'
+      - '**/Styles/**'
+      - '**/Resources/**'
+      - '.github/hooks/**'
+      - '.github/workflows/ux-audit.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ux-audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ux-capture:
+    name: Deterministic audit and UI capture
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Setup WinApp CLI
+        uses: microsoft/setup-WinAppCli@9288bd0729bd3f71e2ed1b9eb247dc91470b824e
+        with:
+          version: v0.8.0
+
+      - name: Restore MediaMatch
+        shell: pwsh
+        run: |
+          dotnet restore MediaMatch.slnx --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json
+
+      - name: Build Windows GUI (Release x64)
+        shell: pwsh
+        run: |
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64
+
+      - name: Collect changed UI files
+        shell: pwsh
+        env:
+          UX_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          UX_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/ux-audit | Out-Null
+          $changed = git diff --name-only --diff-filter=d "$env:UX_BASE_SHA...$env:UX_HEAD_SHA"
+          if ($LASTEXITCODE -ne 0) { throw "git diff failed with exit $LASTEXITCODE" }
+          $filtered = @($changed | Where-Object {
+            $_ -match '(?i)\.(xaml|xaml\.cs)$|(^|/)(Themes|Styles|Resources)(/)' -or
+            $_ -like 'src/MediaMatch.App/*'
+          })
+          Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt -Value @($filtered) -Encoding utf8
+
+      - name: Run deterministic UX audit
+        id: static
+        shell: pwsh
+        run: |
+          & .github/hooks/scripts/ux-audit-static.ps1 `
+            -Root $PWD.Path `
+            -FilesFrom artifacts/ux-audit/changed-files.txt `
+            -OutputJson artifacts/ux-audit/static-result.json | Out-Null
+
+      - name: Capture Light and Dark UI evidence
+        id: capture
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          WINAPP_UI_WORKFLOW_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          & .github/hooks/scripts/ux-audit-ci-capture.ps1 `
+            -Project src/MediaMatch.App/MediaMatch.App.csproj `
+            -ArtifactDirectory artifacts/ux-audit `
+            -StaticResult artifacts/ux-audit/static-result.json
+
+      - name: Write UX summary
+        if: always()
+        shell: pwsh
+        run: |
+          $summary = "## UX audit`n`n"
+          $result = 'artifacts/ux-audit/result.json'
+          if (Test-Path -LiteralPath $result) {
+            $data = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
+            $summary += "**Overall verdict:** $($data.verdict)`n`n"
+            $summary += "**Deterministic UX audit (no AI):** $($data.deterministic.verdict)`n`n"
+            $summary += "**UX / Designer Reviewer (Opus):** NOT RUN in CI — requires authorized reviewer session.`n"
+          } else {
+            $summary += "**Overall verdict:** BLOCKED (evidence unavailable)`n"
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
+
+      - name: Upload UX evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux-audit-${{ github.event.pull_request.number }}
+          path: artifacts/ux-audit/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Enforce fail-closed UX gate
+        if: always()
+        shell: pwsh
+        run: |
+          $result = 'artifacts/ux-audit/result.json'
+          if (-not (Test-Path -LiteralPath $result)) {
+            throw 'UX evidence result.json is unavailable: BLOCKED.'
+          }
+          $verdict = (Get-Content -LiteralPath $result -Raw | ConvertFrom-Json).verdict
+          if ($verdict -ne 'SIGNED_OFF') {
+            throw "UX gate failed closed with verdict: $verdict"
+          }
+
+  ux-report:
+    name: Post UX review comment
+    needs: ux-capture
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Note fork evidence policy
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        shell: bash
+        run: |
+          echo "Fork PR: GITHUB_TOKEN is read-only, so the UX review comment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download UX evidence
+        id: download
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ux-audit-${{ github.event.pull_request.number }}
+          path: ux-evidence
+
+      - name: Post one PR review
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+        run: |
+          # No PR code is checked out in this job. The pull_request workflow definition may
+          # come from the same-repository PR merge ref, and fork PRs are skipped above.
+          $resultPath = 'ux-evidence/result.json'
+          $findingsPath = 'ux-evidence/findings.md'
+          function Get-AllowedVerdict {
+            param([AllowNull()]$Value)
+            $candidate = [string]$Value
+            if ($candidate -in @('SIGNED_OFF', 'NOT_SIGNED_OFF', 'BLOCKED', 'NOT_APPLICABLE')) {
+              return $candidate
+            }
+            return 'BLOCKED'
+          }
+          function Limit-ArtifactText {
+            param([AllowNull()]$Value, [int]$Maximum = 24000)
+            $text = [string]$Value
+            if ($text.Length -le $Maximum) { return $text }
+            return $text.Substring(0, $Maximum) + "`n... truncated; inspect the UX audit artifact."
+          }
+          if ($env:DOWNLOAD_OUTCOME -ne 'success' -or -not (Test-Path -LiteralPath $resultPath)) {
+            $body = @"
+          ## UX audit
+
+          **Evidence unavailable → BLOCKED / not verified.**
+
+          The capture artifact could not be downloaded (for example, because Actions storage quota was exhausted).
+
+          **Deterministic UX audit (no AI):** BLOCKED — evidence unavailable
+
+          **UX / Designer Reviewer (Opus) verdict:** NOT RUN in CI — requires an authorized reviewer session.
+          "@
+          } else {
+            $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            $overallVerdict = Get-AllowedVerdict $result.verdict
+            $deterministicVerdict = Get-AllowedVerdict $result.deterministic.verdict
+            $details = if (Test-Path -LiteralPath $findingsPath) {
+              Limit-ArtifactText (Get-Content -LiteralPath $findingsPath -Raw)
+            } else {
+              'findings.md is unavailable; evidence is incomplete.'
+            }
+            $maxBacktickRun = @(
+              [regex]::Matches($details, '`+') | ForEach-Object Length
+            ) | Measure-Object -Maximum
+            $fenceLength = [Math]::Max(3, ([int]$maxBacktickRun.Maximum) + 1)
+            $fence = '`' * $fenceLength
+            $body = @"
+          ## UX audit
+
+          **Overall verdict:** $overallVerdict
+
+          **Deterministic UX audit (no AI):** $deterministicVerdict
+
+          **UX / Designer Reviewer (Opus) verdict:** NOT RUN in CI — requires an authorized reviewer session.
+
+          $fence
+          $details
+          $fence
+
+          Hosted `windows-latest` capture is not proof of native Windows 11. Missing interactive desktop, resizing, or reviewer evidence remains **BLOCKED / not verified**.
+          "@
+            if ($body.Length -gt 60000) {
+              $body = $body.Substring(0, 60000) + "`n`n... truncated; inspect the UX audit artifact."
+            }
+          }
+          $request = [ordered]@{ event = 'COMMENT'; body = $body } | ConvertTo-Json -Compress
+          Set-Content -LiteralPath review-request.json -Value $request -Encoding utf8
+          gh api --method POST "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR_NUMBER/reviews" --input review-request.json

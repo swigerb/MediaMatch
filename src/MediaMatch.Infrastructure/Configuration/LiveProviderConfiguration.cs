@@ -1,0 +1,55 @@
+using MediaMatch.Core.Configuration;
+
+namespace MediaMatch.Infrastructure.Configuration;
+
+/// <summary>Thread-safe, request-scoped source of provider configuration.</summary>
+public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
+{
+    private readonly ApiConfiguration _baseConfiguration;
+    private ProviderConfiguration _current;
+
+    /// <summary>Initializes the live configuration from the startup configuration and settings.</summary>
+    public LiveProviderConfiguration(ApiConfiguration baseConfiguration, AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(baseConfiguration);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        _baseConfiguration = baseConfiguration;
+        _current = CreateSnapshot(settings);
+    }
+
+    /// <inheritdoc />
+    public ProviderConfiguration Current => Volatile.Read(ref _current);
+
+    /// <inheritdoc />
+    public void Apply(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        Interlocked.Exchange(ref _current, CreateSnapshot(settings));
+    }
+
+    private ProviderConfiguration CreateSnapshot(AppSettings settings)
+    {
+        var api = new ApiConfiguration
+        {
+            TmdbApiKey = settings.ApiKeys.TmdbApiKey,
+            TmdbBaseUrl = _baseConfiguration.TmdbBaseUrl,
+            TmdbImageBaseUrl = _baseConfiguration.TmdbImageBaseUrl,
+            TvdbApiKey = settings.ApiKeys.TvdbApiKey,
+            TvdbBaseUrl = _baseConfiguration.TvdbBaseUrl,
+            TimeoutSeconds = _baseConfiguration.TimeoutSeconds,
+            MaxRetries = _baseConfiguration.MaxRetries,
+            CacheTtlMinutes = settings.CacheDurationMinutes,
+            Language = _baseConfiguration.Language
+        };
+        var keys = new ApiKeySettings
+        {
+            TmdbApiKey = settings.ApiKeys.TmdbApiKey,
+            TvdbApiKey = settings.ApiKeys.TvdbApiKey,
+            OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,
+            AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey
+        };
+
+        return new ProviderConfiguration(api, keys);
+    }
+}

@@ -40,14 +40,19 @@ public sealed partial class HomePage : Page
         _presetsChangedHandler = (_, _) => RebuildPresetsFlyout();
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         Unloaded += HomePage_Unloaded;
+        ActualThemeChanged += HomePage_ActualThemeChanged;
         RebuildPresetsFlyout();
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
+        ActualThemeChanged -= HomePage_ActualThemeChanged;
         Unloaded -= HomePage_Unloaded;
     }
+
+    private void HomePage_ActualThemeChanged(FrameworkElement sender, object args) =>
+        Bindings.Update();
 
     private void RebuildPresetsFlyout()
     {
@@ -183,18 +188,6 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void EmptyState_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        EmptyStateLoadFlyout.ShowAt(EmptyStateArea);
-    }
-
-    private void MatchButton_Click(object sender, RoutedEventArgs e)
-    {
-        // Clicking Match does auto-match (no preset required)
-        if (ViewModel.MatchWithDatasourceCommand.CanExecute("auto"))
-            ViewModel.MatchWithDatasourceCommand.Execute("auto");
-    }
-
     private void ModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         // Show/hide panels based on selected mode
@@ -211,12 +204,6 @@ public sealed partial class HomePage : Page
         var accel = args.KeyboardAccelerator;
         switch (accel.Key)
         {
-            case VirtualKey.O when accel.Modifiers == VirtualKeyModifiers.Control:
-                if (ViewModel.AddFolderCommand.CanExecute(null))
-                    ViewModel.AddFolderCommand.Execute(null);
-                args.Handled = true;
-                break;
-
             case VirtualKey.A when accel.Modifiers == VirtualKeyModifiers.Control:
                 if (ViewModel.SelectAllCommand.CanExecute(null))
                     ViewModel.SelectAllCommand.Execute(null);

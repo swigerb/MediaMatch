@@ -6,7 +6,7 @@ namespace MediaMatch.Application.Expressions;
 
 /// <summary>
 /// Exposes media metadata as Scriban template variables.
-/// Maps FileBot-style bindings to Scriban ScriptObject properties.
+/// Maps shorthand media bindings to Scriban ScriptObject properties.
 /// </summary>
 public sealed class MediaBindings : ScriptObject, IMediaBindings
 {

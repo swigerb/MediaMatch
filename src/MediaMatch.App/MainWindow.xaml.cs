@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,7 +13,12 @@ namespace MediaMatch.App;
 
 public sealed partial class MainWindow : Window
 {
+    private const double MinimumWidthInEffectivePixels = 520;
+    private const double MinimumHeightInEffectivePixels = 640;
+
     private readonly DispatcherTimer _splashTimer;
+    private FrameworkElement? _windowContent;
+    private XamlRoot? _observedXamlRoot;
 
     public MainWindow()
     {
@@ -20,10 +28,25 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
+        ApplyMinimumWindowSize();
+        if (Content is FrameworkElement windowContent)
+        {
+            _windowContent = windowContent;
+            _windowContent.Loaded += Content_Loaded;
+        }
+        Closed += MainWindow_Closed;
+        NavView.Loaded += (_, _) =>
+        {
+            if (NavView.SettingsItem is DependencyObject settingsItem)
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                    settingsItem,
+                    "MainNavigationSettings");
+            }
+        };
 
-        // Set version text
-        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-        var versionString = $"v{version?.Major}.{version?.Minor}.{version?.Build}";
+        var versionString = AppVersionFormatter.GetDisplayVersion(
+            System.Reflection.Assembly.GetExecutingAssembly());
         VersionText.Text = versionString;
         SplashVersionText.Text = versionString;
 
@@ -45,6 +68,51 @@ public sealed partial class MainWindow : Window
         _splashTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.8) };
         _splashTimer.Tick += SplashTimer_Tick;
         _splashTimer.Start();
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetDpiForWindow(nint hWnd);
+
+    private void ApplyMinimumWindowSize()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter presenter)
+            return;
+
+        var windowHandle = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
+        var dpi = GetDpiForWindow(windowHandle);
+        var scale = (dpi == 0 ? 96u : dpi) / 96.0;
+
+        presenter.PreferredMinimumWidth = (int)Math.Ceiling(MinimumWidthInEffectivePixels * scale);
+        presenter.PreferredMinimumHeight = (int)Math.Ceiling(MinimumHeightInEffectivePixels * scale);
+    }
+
+    private void Content_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { XamlRoot: { } xamlRoot })
+            return;
+
+        if (_observedXamlRoot != xamlRoot)
+        {
+            if (_observedXamlRoot is not null)
+                _observedXamlRoot.Changed -= XamlRoot_Changed;
+
+            _observedXamlRoot = xamlRoot;
+            _observedXamlRoot.Changed += XamlRoot_Changed;
+        }
+
+        ApplyMinimumWindowSize();
+    }
+
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) =>
+        ApplyMinimumWindowSize();
+
+    private void MainWindow_Closed(object sender, WindowEventArgs args)
+    {
+        if (_windowContent is not null)
+            _windowContent.Loaded -= Content_Loaded;
+
+        if (_observedXamlRoot is not null)
+            _observedXamlRoot.Changed -= XamlRoot_Changed;
     }
 
     private void SplashTimer_Tick(object? sender, object e)

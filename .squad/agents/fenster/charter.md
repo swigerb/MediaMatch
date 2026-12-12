@@ -33,3 +33,7 @@ Backend developer and services engineer for MediaMatch.
 - Movie identification via metadata databases
 - Subtitle format handling (SRT, SUB, ASS)
 - Music tagging and organization
+
+## Model
+
+- **Preferred:** mai-code-2

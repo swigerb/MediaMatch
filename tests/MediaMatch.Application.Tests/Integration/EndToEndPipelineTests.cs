@@ -100,7 +100,7 @@ public sealed class EndToEndPipelineTests
         var result = results[0];
         result.Success.Should().BeTrue();
         result.OriginalPath.Should().Be(input);
-        result.NewPath.Should().Contain("Breaking Bad - S01E02 - Cat's in the Bag...");
+        result.NewPath.Should().Contain("Breaking Bad - S01E02 - Cat's in the Bag");
         result.NewPath.Should().EndWith(".mkv");
         result.MatchConfidence.Should().BeGreaterThan(0);
         result.MediaType.Should().Be(MediaType.TvSeries);
@@ -231,7 +231,6 @@ public sealed class EndToEndPipelineTests
         var previewService = CreatePreviewService(pipeline);
         var orgService = CreateOrganizationService(previewService);
 
-        _fileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
         var results = await orgService.OrganizeAsync(
             ["Inception.2010.mkv"], "{n} ({y})", RenameAction.Move);
         results.Should().HaveCount(1);

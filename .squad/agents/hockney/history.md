@@ -1,8 +1,8 @@
 # Hockney — History
 
 ## Project Context
-- **Project:** MediaMatch — modern open-source successor to FileBot
-- **Based on:** FileBot v4.7.9 open-source (FB-Mod fork at github.com/barry-allen07/FB-Mod)
+- **Project:** MediaMatch — modern open-source media organizer
+- **Based on:** FB-Mod v4.7.9 open-source reference at github.com/barry-allen07/FB-Mod
 - **Tech Stack:** .NET 10 LTS, WinUI 3, Fluent 2, Velopack, OpenTelemetry, Serilog
 - **User:** swigerb
 - **Test Framework:** xUnit + FluentAssertions + Moq
@@ -78,7 +78,7 @@
 - All test patterns cross-referenced with implementation phases
 
 **Handoff to release:**
-- README v0.2.0 rewrite complete (McManus) — organized by category, FileBot comparison included
+- README v0.2.0 rewrite complete (McManus) — organized by category with a MediaMatch feature overview
 - CHANGELOG v0.2.0 complete (McManus) — Phase numbers on each entry for traceability
 - All 729 tests green, ready for release candidate build
 

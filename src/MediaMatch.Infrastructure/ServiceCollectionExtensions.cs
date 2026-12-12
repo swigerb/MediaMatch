@@ -3,6 +3,7 @@ using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Actions;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.FileSystem;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Observability;
@@ -50,6 +51,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(settings.Plex);
         services.AddSingleton(settings.Jellyfin);
         services.AddSingleton(settings.Performance);
+        services.AddSingleton<ILiveProviderConfiguration>(
+            new LiveProviderConfiguration(apiConfig, settings));
+        services.AddSingleton<ILiveSettingsService, LiveSettingsService>();
 
         // Register HttpClientFactory with named clients
         services.AddHttpClient();
@@ -156,7 +160,11 @@ public static class ServiceCollectionExtensions
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
             var httpClient = factory.CreateClient("AcoustID");
-            return new AcoustIdProvider(httpClient, settings.ApiKeys, sp.GetRequiredService<ILogger<AcoustIdProvider>>());
+            return new AcoustIdProvider(
+                httpClient,
+                settings.ApiKeys,
+                sp.GetRequiredService<ILogger<AcoustIdProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
         });
 
         // Post-process actions

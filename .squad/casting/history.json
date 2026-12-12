@@ -15,8 +15,39 @@
         "hockney"
       ],
       "universe": "the-usual-suspects"
+    },
+    "the-usual-suspects-r2": {
+      "created_at": "2026-12-12T18:16:00.000Z",
+      "agents": [
+        "keaton",
+        "mcmanus",
+        "fenster",
+        "hockney",
+        "kujan",
+        "redfoot",
+        "edie",
+        "rabin",
+        "baer"
+      ],
+      "universe": "the-usual-suspects"
+    },
+    "the-usual-suspects-r3": {
+      "created_at": "2026-12-12T21:20:00.000Z",
+      "agents": [
+        "keaton",
+        "mcmanus",
+        "fenster",
+        "hockney",
+        "kujan",
+        "redfoot",
+        "edie",
+        "rabin",
+        "baer",
+        "kobayashi"
+      ],
+      "universe": "the-usual-suspects"
     }
   },
-  "transaction_id": "ede67872-dd60-49c6-b12c-3c8060e16468",
-  "registry_revision": 1
+  "transaction_id": "9fb13cf3-3dca-4e1d-ad25-634afbc343e7",
+  "registry_revision": 3
 }

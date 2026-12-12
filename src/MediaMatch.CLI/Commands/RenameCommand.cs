@@ -19,7 +19,7 @@ internal sealed class RenameSettings : CommandSettings
 
     /// <summary>Gets or sets the rename template pattern.</summary>
     [CommandOption("--pattern <PATTERN>")]
-    [Description("Rename template (FileBot-compatible), e.g. \"{n} - {s00e00} - {t}\"")]
+    [Description("Rename template using shorthand tokens, e.g. \"{n} - {s00e00} - {t}\"")]
     [DefaultValue("{n} - {s00e00} - {t}")]
     public string Pattern { get; set; } = "{n} - {s00e00} - {t}";
 

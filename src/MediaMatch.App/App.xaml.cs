@@ -154,7 +154,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
         services.AddSingleton<IBatchOperationService, BatchOperationService>();
-        services.AddSingleton<IUndoService, UndoService>();
+        services.AddSingleton<UndoService>();
+        services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<Application.Detection.MusicDetector>();
 
@@ -169,7 +171,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             sp.GetRequiredService<IUndoService>(),
             sp.GetRequiredService<IMatchingPipeline>(),
             sp.GetRequiredService<ILogger<HomeViewModel>>(),
-            sp.GetRequiredService<ISettingsRepository>()));
+            sp.GetRequiredService<ISettingsRepository>(),
+            sp.GetRequiredService<IRenamePreviewService>()));
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<AboutViewModel>();
         services.AddTransient<HistoryViewModel>();

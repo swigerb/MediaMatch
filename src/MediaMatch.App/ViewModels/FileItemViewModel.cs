@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -7,6 +8,37 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class FileItemViewModel : ViewModelBase
 {
+    /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
+    public static FileItemViewModel FromPreview(
+        FileOrganizationResult preview,
+        FileItemViewModel? original = null)
+    {
+        var identity = preview.Identity;
+        var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
+
+        return new FileItemViewModel
+        {
+            OriginalFileName = original?.OriginalFileName
+                ?? Path.GetFileName(preview.OriginalPath),
+            NewFileName = Path.GetFileName(newPath),
+            FilePath = preview.OriginalPath,
+            FileExtension = original?.FileExtension
+                ?? Path.GetExtension(preview.OriginalPath).TrimStart('.'),
+            OriginalFolder = original?.OriginalFolder
+                ?? Path.GetDirectoryName(preview.OriginalPath)
+                ?? string.Empty,
+            NewFolder = Path.GetDirectoryName(newPath) ?? string.Empty,
+            MatchConfidence = preview.MatchConfidence,
+            MediaType = preview.MediaType.ToString(),
+            ProviderSource = identity?.ProviderSource ?? string.Empty,
+            MatchIdentity = identity?.DisplayText ?? string.Empty,
+            ProviderId = identity?.ProviderId ?? string.Empty,
+            IsMatched = preview.Success && identity is not null,
+            IsSelected = false,
+            PreviewWarning = string.Join(Environment.NewLine, preview.Warnings)
+        };
+    }
+
     /// <summary>Gets or sets the original file name before renaming.</summary>
     [ObservableProperty]
     public partial string OriginalFileName { get; set; } = string.Empty;
@@ -43,13 +75,38 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial string NewFolder { get; set; } = string.Empty;
 
+    /// <summary>Gets the exact destination path shown in the rename preview.</summary>
+    public string PreviewDestination
+    {
+        get
+        {
+            var folder = string.IsNullOrWhiteSpace(NewFolder)
+                ? Path.GetDirectoryName(FilePath) ?? string.Empty
+                : NewFolder;
+
+            return Path.Combine(folder, NewFileName);
+        }
+    }
+
     /// <summary>Gets or sets the name of the metadata provider that produced the match.</summary>
     [ObservableProperty]
     public partial string ProviderSource { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the human-readable identity of the matched media.</summary>
+    [ObservableProperty]
+    public partial string MatchIdentity { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the provider-specific identifier for the match.</summary>
+    [ObservableProperty]
+    public partial string ProviderId { get; set; } = string.Empty;
+
     /// <summary>Gets or sets a value indicating whether this file has been successfully matched.</summary>
     [ObservableProperty]
     public partial bool IsMatched { get; set; }
+
+    /// <summary>Gets or sets a preview, collision, or apply warning shown for this row.</summary>
+    [ObservableProperty]
+    public partial string PreviewWarning { get; set; } = string.Empty;
 
     /// <summary>
     /// Screen reader name: filename + status for accessibility.
@@ -62,4 +119,40 @@ public partial class FileItemViewModel : ViewModelBase
     /// Screen reader name for the selection checkbox.
     /// </summary>
     public string SelectionAutomationName => $"Select {OriginalFileName}";
+
+    /// <summary>Gets the identity, provider, and identifier shown for explicit review.</summary>
+    public string MatchIdentityDisplay
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(MatchIdentity))
+                return "No matched identity";
+
+            var provider = string.IsNullOrWhiteSpace(ProviderId)
+                ? ProviderSource
+                : $"{ProviderSource} #{ProviderId}";
+
+            return string.IsNullOrWhiteSpace(provider)
+                ? MatchIdentity
+                : $"{MatchIdentity} · {provider}";
+        }
+    }
+
+    partial void OnNewFileNameChanged(string value) =>
+        OnPropertyChanged(nameof(PreviewDestination));
+
+    partial void OnNewFolderChanged(string value) =>
+        OnPropertyChanged(nameof(PreviewDestination));
+
+    partial void OnFilePathChanged(string value) =>
+        OnPropertyChanged(nameof(PreviewDestination));
+
+    partial void OnMatchIdentityChanged(string value) =>
+        OnPropertyChanged(nameof(MatchIdentityDisplay));
+
+    partial void OnProviderSourceChanged(string value) =>
+        OnPropertyChanged(nameof(MatchIdentityDisplay));
+
+    partial void OnProviderIdChanged(string value) =>
+        OnPropertyChanged(nameof(MatchIdentityDisplay));
 }

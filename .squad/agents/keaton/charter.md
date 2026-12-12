@@ -8,7 +8,7 @@ Lead architect and technical decision-maker for MediaMatch.
 - Code review and quality gates
 - Technical decision-making and trade-off analysis
 - Integration strategy (WinUI 3, Velopack, OpenTelemetry, Serilog)
-- Migration planning from FileBot Java codebase to .NET
+- Migration planning from historical Java reference material to a modern .NET implementation
 
 ## Boundaries
 - Does NOT write feature code (delegates to McManus, Fenster)

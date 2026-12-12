@@ -1,7 +1,7 @@
 # McManus — History (Summarized)
 
 ## Project Context
-- **Project:** MediaMatch — modern .NET 10/WinUI 3 successor to FileBot
+- **Project:** MediaMatch — modern .NET 10/WinUI 3 media organizer
 - **Tech Stack:** .NET 10 LTS, WinUI 3, Fluent 2, Velopack, OpenTelemetry, Serilog
 
 ## Completed Phases (Summary)
@@ -31,7 +31,7 @@
 
 **Testing & Docs:**
 - 264 tests passing (all layers)
-- README.md: features, quick start, FileBot comparison, shortcuts, architecture
+- README.md: features, quick start, feature overview, shortcuts, architecture
 - CHANGELOG.md: v0.1.0 full feature coverage
 - All new UI uses `{ThemeResource}` bindings (dark/light theme)
 
@@ -43,7 +43,7 @@
 
 ## Learnings — 2026-04-27 (Docs Update)
 
-- **README.md** at repo root; full rewrite for v0.2.0: structured by category (Matching, Providers, Tokens, File Handling, UI, Shell, Automation, Performance). FileBot comparison table is a key reader touchpoint — keep it current each version.
+- **README.md** at repo root; full rewrite for v0.2.0: structured by category (Matching, Providers, Tokens, File Handling, UI, Shell, Automation, Performance). Keep the MediaMatch feature overview current each version.
 - **CHANGELOG.md** at repo root; uses Keep a Changelog format. New version entries go ABOVE the previous entry. Phase numbers in parentheses on each item help trace features back to implementation.
 - `dotnet build src\MediaMatch.App\MediaMatch.App.csproj -p:Platform=x64` is the canonical build command (Platform=x64 is required).
 - Shell Extension project is `MediaMatch.ShellExtension` — 6th project in the solution alongside Core, Application, Infrastructure, App, CLI.

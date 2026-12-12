@@ -46,7 +46,7 @@
                 <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Remove selected files" />
 
                 <TextBlock Grid.Row="3" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + Z" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Undo last rename" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Undo latest journal entry" />
 
                 <TextBlock Grid.Row="4" Grid.Column="0" FontFamily="Consolas" Text="F5" />
                 <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Refresh file list" />

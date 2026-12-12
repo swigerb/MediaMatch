@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -229,7 +231,7 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
-    public async Task LoadAsync_CorruptJson_ReturnsDefaults()
+    public async Task LoadAsync_CorruptJson_ThrowsWithoutReplacingFile()
     {
         var dir = CreateTempSettingsDir();
         try
@@ -238,12 +240,11 @@ public sealed class SettingsRepositoryTests
 
             using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
 
-            var loaded = await repo.LoadAsync();
+            var act = () => repo.LoadAsync();
 
-            loaded.Should().NotBeNull();
-            loaded.CacheDurationMinutes.Should().Be(60); // default
-            loaded.ApiKeys.TmdbApiKey.Should().BeEmpty();
-            loaded.ThemeMode.Should().Be(ThemeMode.System);
+            await act.Should().ThrowAsync<SettingsPersistenceException>();
+            var contents = await File.ReadAllTextAsync(Path.Combine(dir, "settings.json"));
+            contents.Should().Be("{ this is not : valid json ::}");
         }
         finally { SafeDelete(dir); }
     }
@@ -311,6 +312,139 @@ public sealed class SettingsRepositoryTests
             await repo.SaveAsync(new AppSettings());
 
             repo.SettingsFileExists().Should().BeTrue();
+        }
+        finally { SafeDelete(dir); }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ConcurrentChanges_PreserveUnrelatedAndUnknownSettings()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            var initial = new AppSettings
+            {
+                CacheDurationMinutes = 75,
+                ThemeMode = ThemeMode.Light,
+                FontScale = FontScale.Small
+            };
+            initial.Plex.Url = "https://plex.local";
+            initial.Plex.Token = "plex-token";
+            initial.Presets.Add(new PresetDefinitionSettings { Name = "Existing preset" });
+            var testJsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                WriteIndented = true
+            };
+            var document = JsonSerializer.SerializeToNode(initial, testJsonOptions)!.AsObject();
+            document["futureRootSetting"] = "keep-me";
+            document["outputFolders"]!["futureOutputSetting"] = "keep-this-too";
+            await File.WriteAllTextAsync(
+                Path.Combine(dir, "settings.json"),
+                document.ToJsonString(testJsonOptions));
+
+            await Task.WhenAll(
+                repo.UpdateAsync(settings => settings.ThemeMode = ThemeMode.Dark),
+                repo.UpdateAsync(settings => settings.CacheDurationMinutes = 90));
+
+            var loaded = await repo.LoadAsync();
+            loaded.ThemeMode.Should().Be(ThemeMode.Dark);
+            loaded.CacheDurationMinutes.Should().Be(90);
+            loaded.Plex.Url.Should().Be("https://plex.local");
+            loaded.Plex.Token.Should().Be("plex-token");
+            loaded.Presets.Should().ContainSingle()
+                .Which.Name.Should().Be("Existing preset");
+
+            var raw = JsonNode.Parse(
+                await File.ReadAllTextAsync(Path.Combine(dir, "settings.json")))!
+                .AsObject();
+            raw["futureRootSetting"]!.GetValue<string>().Should().Be("keep-me");
+            raw["outputFolders"]!["futureOutputSetting"]!.GetValue<string>()
+                .Should().Be("keep-this-too");
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task SaveAsync_CorruptExistingDocument_RefusesDestructiveReplacement()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            const string corrupt = """{"themeMode":""";
+            await File.WriteAllTextAsync(path, corrupt);
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            var act = () => repo.SaveAsync(new AppSettings { ThemeMode = ThemeMode.Dark });
+
+            await act.Should().ThrowAsync<SettingsPersistenceException>();
+            var contents = await File.ReadAllTextAsync(path);
+            contents.Should().Be(corrupt);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_PartialChange_PreservesUnrelatedExistingSettings()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            var original = new AppSettings
+            {
+                CacheDurationMinutes = 123,
+                ThemeMode = ThemeMode.Dark,
+            };
+            original.OutputFolders.MoviesRoot = "/keep/movies";
+            original.Plex.Url = "http://keep-plex";
+            await repo.SaveAsync(original);
+
+            await repo.UpdateAsync(settings => settings.ThemeMode = ThemeMode.Light);
+
+            var loaded = await repo.LoadAsync();
+            loaded.CacheDurationMinutes.Should().Be(123);
+            loaded.OutputFolders.MoviesRoot.Should().Be("/keep/movies");
+            loaded.Plex.Url.Should().Be("http://keep-plex");
+        }
+        finally { SafeDelete(dir); }
+    }
+
+    [Fact]
+    public async Task SaveAsync_CredentialValues_AreNotWrittenInPlaintext()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var encryption = new Mock<ISettingsEncryption>();
+            encryption.Setup(e => e.Encrypt(It.IsAny<string>()))
+                .Returns<string>(value => value switch
+                {
+                    "tmdb-super-secret" => "ENC-TMDB",
+                    "plex-super-secret" => "ENC-PLEX",
+                    "jellyfin-super-secret" => "ENC-JELLYFIN",
+                    _ => value
+                });
+
+            using var repo = new SettingsRepository(encryption.Object, dir);
+            var settings = new AppSettings();
+            settings.ApiKeys.TmdbApiKey = "tmdb-super-secret";
+            settings.Plex.Token = "plex-super-secret";
+            settings.Jellyfin.ApiKey = "jellyfin-super-secret";
+
+            await repo.SaveAsync(settings);
+
+            var raw = await File.ReadAllTextAsync(Path.Combine(dir, "settings.json"));
+            raw.Should().NotContain("tmdb-super-secret");
+            raw.Should().NotContain("plex-super-secret");
+            raw.Should().NotContain("jellyfin-super-secret");
         }
         finally { SafeDelete(dir); }
     }
