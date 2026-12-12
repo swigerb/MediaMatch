@@ -18,9 +18,11 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TvdbEpisodeProvider> _logger;
 
     private string? _bearerToken;
+    private string? _authenticatedApiKey;
     private readonly SemaphoreSlim _authLock = new(1, 1);
 
     /// <inheritdoc />
@@ -35,21 +37,24 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
         MediaMatchHttpClient http,
         MetadataCache cache,
         ApiConfiguration config,
-        ILogger<TvdbEpisodeProvider> logger)
+        ILogger<TvdbEpisodeProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
+        _liveConfiguration = liveConfiguration;
         _logger = logger;
     }
 
     /// <summary>Gets a value indicating whether a TVDb API key has been configured.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.TvdbApiKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(GetConfiguration().TvdbApiKey);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<SearchResult>> SearchAsync(string query, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TvdbApiKey))
         {
             _logger.LogDebug("TVDb API key not configured, skipping series search");
             return Array.Empty<SearchResult>();
@@ -58,9 +63,9 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
         var cacheKey = $"tvdb:search:{query}";
         return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async () =>
         {
-            await EnsureAuthenticatedAsync(ct).ConfigureAwait(false);
+            await EnsureAuthenticatedAsync(config, ct).ConfigureAwait(false);
 
-            var url = $"{_config.TvdbBaseUrl}/search?query={Uri.EscapeDataString(query)}&type=series";
+            var url = $"{config.TvdbBaseUrl}/search?query={Uri.EscapeDataString(query)}&type=series";
 
             _logger.LogDebug("TVDb series search: {Query}", query);
 
@@ -82,7 +87,8 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
     /// <inheritdoc />
     public async Task<IReadOnlyList<Episode>> GetEpisodesAsync(SearchResult series, SortOrder sortOrder = SortOrder.Airdate, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TvdbApiKey))
         {
             _logger.LogDebug("TVDb API key not configured, skipping episodes lookup");
             return Array.Empty<Episode>();
@@ -91,7 +97,7 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
         var cacheKey = $"tvdb:episodes:{series.Id}:{sortOrder}";
         return await _cache.GetOrCreateAsync(cacheKey, async () =>
         {
-            await EnsureAuthenticatedAsync(ct).ConfigureAwait(false);
+            await EnsureAuthenticatedAsync(config, ct).ConfigureAwait(false);
 
             var seasonType = sortOrder switch
             {
@@ -107,7 +113,7 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
             while (true)
             {
-                var url = $"{_config.TvdbBaseUrl}/series/{series.Id}/episodes/{seasonType}?page={page}";
+                var url = $"{config.TvdbBaseUrl}/series/{series.Id}/episodes/{seasonType}?page={page}";
                 var response = await _http.GetAsync<TvdbResponse<TvdbEpisodesData>>(url, AuthHeaders(), ct).ConfigureAwait(false);
 
                 if (response?.Data?.Episodes is null || response.Data.Episodes.Count == 0)
@@ -146,7 +152,8 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
     /// <inheritdoc />
     public async Task<SeriesInfo> GetSeriesInfoAsync(SearchResult series, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TvdbApiKey))
         {
             _logger.LogDebug("TVDb API key not configured, skipping series info lookup");
             return new SeriesInfo(
@@ -158,9 +165,9 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
         var cacheKey = $"tvdb:info:{series.Id}";
         return await _cache.GetOrCreateAsync(cacheKey, async () =>
         {
-            await EnsureAuthenticatedAsync(ct).ConfigureAwait(false);
+            await EnsureAuthenticatedAsync(config, ct).ConfigureAwait(false);
 
-            var url = $"{_config.TvdbBaseUrl}/series/{series.Id}/extended";
+            var url = $"{config.TvdbBaseUrl}/series/{series.Id}/extended";
 
             _logger.LogDebug("TVDb series info: {SeriesId}", series.Id);
 
@@ -192,23 +199,31 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
     /// Authenticates with TVDb v4 API using the configured API key.
     /// Token is cached for the lifetime of this provider instance.
     /// </summary>
-    private async Task EnsureAuthenticatedAsync(CancellationToken ct)
+    private async Task EnsureAuthenticatedAsync(
+        ApiConfiguration config,
+        CancellationToken ct)
     {
-        if (_bearerToken is not null) return;
+        if (_bearerToken is not null &&
+            string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal))
+            return;
 
         await _authLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (_bearerToken is not null) return;
+            if (_bearerToken is not null &&
+                string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal))
+                return;
 
-            var url = $"{_config.TvdbBaseUrl}/login";
+            _bearerToken = null;
+            var url = $"{config.TvdbBaseUrl}/login";
             var response = await _http.PostAsync<TvdbLoginRequest, TvdbResponse<TvdbLoginData>>(
                 url,
-                new TvdbLoginRequest { Apikey = _config.TvdbApiKey },
+                new TvdbLoginRequest { Apikey = config.TvdbApiKey },
                 ct).ConfigureAwait(false);
 
             _bearerToken = response?.Data?.Token
                 ?? throw new InvalidOperationException("Failed to authenticate with TVDb API");
+            _authenticatedApiKey = config.TvdbApiKey;
 
             _logger.LogInformation("TVDb authentication successful");
         }
@@ -217,6 +232,8 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
             _authLock.Release();
         }
     }
+
+    private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     /// <summary>
     /// Builds the Authorization header dictionary used for every TVDb API call after login.

@@ -21,6 +21,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<FileOrganizationService> _logger;
+    private readonly IUndoJournalService? _undoJournal;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileOrganizationService"/> class.
@@ -28,10 +29,12 @@ public sealed class FileOrganizationService : IFileOrganizationService
     /// <param name="previewService">The service used to generate rename previews.</param>
     /// <param name="fileSystem">The file system abstraction for rename operations.</param>
     /// <param name="logger">Optional logger instance.</param>
+    /// <param name="undoJournal">Optional write-ahead journal for GUI operations.</param>
     public FileOrganizationService(
         IRenamePreviewService previewService,
         IFileSystem fileSystem,
-        ILogger<FileOrganizationService>? logger = null)
+        ILogger<FileOrganizationService>? logger = null,
+        IUndoJournalService? undoJournal = null)
     {
         ArgumentNullException.ThrowIfNull(previewService);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -39,6 +42,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         _previewService = previewService;
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<FileOrganizationService>.Instance;
+        _undoJournal = undoJournal;
     }
 
     /// <inheritdoc/>
@@ -72,11 +76,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
         var completed = new List<CompletedOperation>();
         var finalResults = new List<FileOrganizationResult>(plan.Items.Count);
 
+        var entryId = Guid.Empty;
         try
         {
             for (var index = 0; index < plan.Items.Count; index++)
             {
                 ct.ThrowIfCancellationRequested();
+                entryId = Guid.Empty;
                 var item = plan.Items[index];
                 if (!item.Success || string.IsNullOrEmpty(item.NewPath))
                 {
@@ -107,17 +113,44 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     if (_fileSystem.FileExists(item.NewPath))
                         throw new IOException($"Destination already exists: {item.NewPath}");
 
+                    entryId = _undoJournal is null
+                        ? Guid.Empty
+                        : await _undoJournal.RecordPendingAsync(
+                            new UndoEntry(
+                                item.OriginalPath,
+                                item.NewPath,
+                                DateTimeOffset.UtcNow,
+                                item.MediaType,
+                                SessionId: plan.Id,
+                                Action: plan.Action,
+                                State: UndoEntryState.Pending),
+                            plan.Id,
+                            ct).ConfigureAwait(false);
+
+                    ct.ThrowIfCancellationRequested();
                     await ApplyRenameAsync(
                         item.OriginalPath,
                         item.NewPath,
                         plan.Action,
                         plan.OutputRoot).ConfigureAwait(false);
 
+                    var identity = _fileSystem.GetFileArtifactIdentity(item.NewPath);
                     completed.Add(new CompletedOperation(
                         item.OriginalPath,
                         item.NewPath,
                         plan.Action,
-                        _fileSystem.GetFileArtifactIdentity(item.NewPath)));
+                        identity,
+                        entryId));
+
+                    if (_undoJournal is not null)
+                    {
+                        await _undoJournal.CommitAsync(
+                            entryId,
+                            identity?.Length,
+                            identity?.LastWriteTimeUtc,
+                            CancellationToken.None).ConfigureAwait(false);
+                    }
+
                     finalResults.Add(item);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -128,6 +161,25 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         plan.Id,
                         completed.Count);
                     await RollbackAsync(completed).ConfigureAwait(false);
+                    if (_undoJournal is not null &&
+                        entryId != Guid.Empty &&
+                        !completed.Any(operation => operation.EntryId == entryId))
+                    {
+                        try
+                        {
+                            await _undoJournal.MarkFailedAsync(
+                                entryId,
+                                $"Mutation failed before completion: {ex.Message}",
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception journalException)
+                        {
+                            _logger.LogError(
+                                journalException,
+                                "Failed to mark undo entry {EntryId} after an interrupted mutation",
+                                entryId);
+                        }
+                    }
 
                     finalResults.Add(Failed(item, $"Rename failed: {ex.Message}. All previous renames rolled back."));
                     AddSkippedResults(plan.Items, index + 1, finalResults);
@@ -137,7 +189,6 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }
         catch (OperationCanceledException)
         {
-            await RollbackAsync(completed).ConfigureAwait(false);
             throw;
         }
 
@@ -339,14 +390,14 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }
     }
 
-    private Task RollbackAsync(List<CompletedOperation> completed)
+    private async Task RollbackAsync(List<CompletedOperation> completed)
     {
         // Rollback in reverse order
         for (int i = completed.Count - 1; i >= 0; i--)
         {
             try
             {
-                var (from, to, act, identity) = completed[i];
+                var (from, to, act, identity, entryId) = completed[i];
                 if (!_fileSystem.FileExists(to))
                     continue;
 
@@ -379,6 +430,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         _fileSystem.MoveFile(to, from);
                         break;
                 }
+
+                if (_undoJournal is not null && entryId != Guid.Empty)
+                {
+                    await _undoJournal.MarkRolledBackAsync(
+                        entryId,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {
@@ -387,14 +445,14 @@ public sealed class FileOrganizationService : IFileOrganizationService
             }
         }
 
-        return Task.CompletedTask;
     }
 
     private sealed record CompletedOperation(
         string From,
         string To,
         RenameAction Action,
-        FileArtifactIdentity? Identity);
+        FileArtifactIdentity? Identity,
+        Guid EntryId);
 }
 
 /// <summary>

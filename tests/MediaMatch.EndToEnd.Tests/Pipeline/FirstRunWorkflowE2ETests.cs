@@ -7,6 +7,7 @@ using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Providers;
@@ -20,7 +21,7 @@ namespace MediaMatch.EndToEnd.Tests.Pipeline;
 public sealed class FirstRunWorkflowE2ETests
 {
     [Fact]
-    public async Task TmdbKeySavedBeforeRestart_DefaultPreview_AppliesExactlyAndRefusesCollision()
+    public async Task TmdbKeySavedWithoutRestart_NextProviderRequestUsesNewKey()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_first_run_").FullName;
         try
@@ -34,18 +35,10 @@ public sealed class FirstRunWorkflowE2ETests
             encryption.Setup(instance => instance.Decrypt(It.IsAny<string>()))
                 .Returns<string>(value => value);
 
-            using (var writer = new SettingsRepository(encryption.Object, settingsDirectory))
-            {
-                await writer.UpdateAsync(
-                    settings => settings.ApiKeys.TmdbApiKey = "SYNTHETIC_TMDB_KEY");
-            }
-
-            // Simulate the restart that activates provider configuration in the GUI.
-            AppSettings restartedSettings;
-            using (var reader = new SettingsRepository(encryption.Object, settingsDirectory))
-            {
-                restartedSettings = await reader.LoadAsync();
-            }
+            using var repository = new SettingsRepository(encryption.Object, settingsDirectory);
+            await repository.UpdateAsync(
+                settings => settings.ApiKeys.TmdbApiKey = "OLD_SYNTHETIC_KEY");
+            var initialSettings = await repository.LoadAsync();
 
             const string searchJson = """
                 {"results":[{"id":27205,"title":"Inception","original_title":"Inception","release_date":"2010-07-15","original_language":"en"}]}
@@ -74,16 +67,29 @@ public sealed class FirstRunWorkflowE2ETests
                 });
             var config = new ApiConfiguration
             {
-                TmdbApiKey = restartedSettings.ApiKeys.TmdbApiKey
+                TmdbApiKey = initialSettings.ApiKeys.TmdbApiKey
             };
+            var memoryCache = new MemoryCache(new MemoryCacheOptions());
+            var metadataCache = new MetadataCache(memoryCache);
+            var liveConfiguration = new LiveProviderConfiguration(config, initialSettings);
             var provider = new TmdbMovieProvider(
                 new MediaMatchHttpClient(
                     new HttpClient(handler.Object),
                     NullLogger<MediaMatchHttpClient>.Instance,
                     maxRetries: 0),
-                new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+                metadataCache,
                 config,
-                NullLogger<TmdbMovieProvider>.Instance);
+                NullLogger<TmdbMovieProvider>.Instance,
+                liveConfiguration);
+            var liveSettings = new LiveSettingsService(
+                repository,
+                liveConfiguration,
+                memoryCache);
+            await provider.SearchAsync("Inception");
+            await repository.UpdateAsync(
+                settings => settings.ApiKeys.TmdbApiKey = "SYNTHETIC_TMDB_KEY");
+            await liveSettings.ApplySavedAsync();
+            var effectiveSettings = await repository.LoadAsync();
             var pipeline = new MatchingPipeline([], [provider]);
             var previewService = new RenamePreviewService(
                 pipeline,
@@ -96,7 +102,7 @@ public sealed class FirstRunWorkflowE2ETests
 
             var plan = await previewService.PreviewPlanAsync(
                 [inputPath],
-                restartedSettings.RenamePatterns.MoviePattern,
+                effectiveSettings.RenamePatterns.MoviePattern,
                 outputRoot,
                 RenameAction.Move);
             var applied = await organizationService.ApplyAsync(plan);
@@ -112,12 +118,19 @@ public sealed class FirstRunWorkflowE2ETests
             destinationContents.Should().Be("first-content");
             requestedUrls.Should().Contain(
                 url => url.Contains("api_key=SYNTHETIC_TMDB_KEY", StringComparison.Ordinal));
+            requestedUrls.Should().Contain(
+                url => url.Contains("api_key=OLD_SYNTHETIC_KEY", StringComparison.Ordinal));
+            requestedUrls.Should().Contain(url =>
+                url.Contains("/search/movie", StringComparison.Ordinal) &&
+                url.Contains("api_key=SYNTHETIC_TMDB_KEY", StringComparison.Ordinal));
+            requestedUrls.Last(url => url.Contains("api_key=", StringComparison.Ordinal))
+                .Should().Contain("api_key=SYNTHETIC_TMDB_KEY");
 
             var conflictingInput = Path.Combine(root, "Inception.2010.release.mkv");
             await File.WriteAllTextAsync(conflictingInput, "second-content");
             var collisionPlan = await previewService.PreviewPlanAsync(
                 [conflictingInput],
-                restartedSettings.RenamePatterns.MoviePattern,
+                effectiveSettings.RenamePatterns.MoviePattern,
                 outputRoot,
                 RenameAction.Move);
             var collision = await organizationService.ApplyAsync(collisionPlan);

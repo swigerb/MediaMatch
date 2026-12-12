@@ -4,6 +4,7 @@ using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Caching.Memory;
@@ -122,6 +123,63 @@ public sealed class TvdbEpisodeProviderTests
         loginBody.Should().Contain("\"apikey\":\"tvdb-test-key\"");
         loginBody.Should().NotContain("Apikey");
         authorization.Should().Be("Bearer fake-token");
+    }
+
+    [Fact]
+    public async Task SearchAsync_LiveApiKeyChange_ReauthenticatesWithNewKey()
+    {
+        const string searchJson = """{"status":"success","data":[]}""";
+        var loginBodies = new List<string>();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                if (request.RequestUri!.ToString().Contains("/login", StringComparison.Ordinal))
+                    loginBodies.Add(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        request.RequestUri!.ToString().Contains("/login", StringComparison.Ordinal)
+                            ? LoginResponse
+                            : searchJson,
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var settings = new AppSettings();
+        settings.ApiKeys.TvdbApiKey = "old-key";
+        var baseConfiguration = new ApiConfiguration
+        {
+            TvdbApiKey = "old-key",
+            TvdbBaseUrl = DefaultConfig.TvdbBaseUrl
+        };
+        var liveConfiguration = new LiveProviderConfiguration(baseConfiguration, settings);
+        var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var provider = new TvdbEpisodeProvider(
+            new MediaMatchHttpClient(
+                new HttpClient(handler.Object),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
+            new MetadataCache(memoryCache),
+            baseConfiguration,
+            NullLogger<TvdbEpisodeProvider>.Instance,
+            liveConfiguration);
+
+        await provider.SearchAsync("First");
+        var updated = new AppSettings();
+        updated.ApiKeys.TvdbApiKey = "new-key";
+        liveConfiguration.Apply(updated);
+        memoryCache.Compact(1.0);
+        await provider.SearchAsync("Second");
+
+        loginBodies.Should().HaveCount(2);
+        loginBodies[0].Should().Contain("old-key");
+        loginBodies[1].Should().Contain("new-key");
     }
 
     [Fact]
