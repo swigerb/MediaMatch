@@ -19,7 +19,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
 
     private BatchOperationService CreateBatchService(int maxConcurrency = 2)
     {
-        _fixture.FileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+        _fixture.FileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(false);
         var orgService = _fixture.CreateOrganizationService();
         return new BatchOperationService(orgService, maxConcurrency: maxConcurrency);
     }
@@ -193,7 +193,8 @@ public sealed class BatchOperationsE2ETests : IDisposable
     public async Task UndoService_RecordAndUndo_ReversesFileMove()
     {
         var fileSystemMock = new Mock<IFileSystem>();
-        fileSystemMock.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+        fileSystemMock.Setup(f => f.FileExists(It.Is<string>(
+            path => path.StartsWith("renamed/", StringComparison.Ordinal)))).Returns(true);
 
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
@@ -223,7 +224,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
     public async Task UndoService_UndoMoreThanRecorded_UndoesWhatExists()
     {
         var fileSystemMock = new Mock<IFileSystem>();
-        fileSystemMock.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
+        fileSystemMock.Setup(f => f.FileExists("new.mkv")).Returns(true);
 
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
@@ -300,5 +301,118 @@ public sealed class BatchOperationsE2ETests : IDisposable
         // File doesn't exist so undo is skipped; count = 0
         count.Should().Be(0);
         fileSystemMock.Verify(f => f.MoveFile(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UndoService_SessionId_UndoesOnlySelectedSession()
+    {
+        var fileSystemMock = new Mock<IFileSystem>();
+        fileSystemMock.Setup(f => f.FileExists("selected-new.mkv")).Returns(true);
+        fileSystemMock.Setup(f => f.FileExists("other-new.mkv")).Returns(true);
+        using var tempDir = new TempDirectoryFixture();
+        var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
+        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        var selectedSession = Guid.NewGuid();
+        var otherSession = Guid.NewGuid();
+
+        await undoService.RecordAsync(
+            [new UndoEntry("selected-old.mkv", "selected-new.mkv", DateTimeOffset.UtcNow, MediaType.Movie)],
+            selectedSession);
+        await undoService.RecordAsync(
+            [new UndoEntry("other-old.mkv", "other-new.mkv", DateTimeOffset.UtcNow, MediaType.Movie)],
+            otherSession);
+
+        var undone = await undoService.UndoAsync(selectedSession);
+
+        undone.Should().Be(1);
+        fileSystemMock.Verify(
+            f => f.MoveFile("selected-new.mkv", "selected-old.mkv"),
+            Times.Once);
+        fileSystemMock.Verify(
+            f => f.MoveFile("other-new.mkv", "other-old.mkv"),
+            Times.Never);
+        var journal = await undoService.GetJournalAsync();
+        journal.Should().ContainSingle().Which.SessionId.Should().Be(otherSession);
+    }
+
+    [Fact]
+    public async Task UndoService_ClearHistory_RemovesRecordsWithoutFileChanges()
+    {
+        var fileSystemMock = new Mock<IFileSystem>();
+        using var tempDir = new TempDirectoryFixture();
+        var undoService = new UndoService(
+            fileSystemMock.Object,
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        await undoService.RecordAsync(
+            [new UndoEntry("original.mkv", "renamed.mkv", DateTimeOffset.UtcNow, MediaType.Movie)]);
+
+        await undoService.ClearAsync();
+
+        (await undoService.GetJournalAsync()).Should().BeEmpty();
+        fileSystemMock.Verify(
+            f => f.MoveFile(It.IsAny<string>(), It.IsAny<string>()),
+            Times.Never);
+        fileSystemMock.Verify(
+            f => f.DeleteFile(It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task UndoSessionAsync_CopyDestination_RemovesDestinationAndPreservesOriginal()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var original = Path.Combine(tempDir.RootPath, "original.mkv");
+        var destination = Path.Combine(tempDir.RootPath, "copy.mkv");
+        await File.WriteAllTextAsync(original, "original");
+        await File.WriteAllTextAsync(destination, "original");
+        var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+            [new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy)],
+            sessionId);
+
+        var result = await service.UndoSessionAsync(sessionId);
+
+        result.SucceededCount.Should().Be(1);
+        File.Exists(destination).Should().BeFalse();
+        File.ReadAllText(original).Should().Be("original");
+    }
+
+    [Fact]
+    public async Task UndoSessionAsync_ModifiedCopyDestination_SkipsSafely()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var original = Path.Combine(tempDir.RootPath, "original.mkv");
+        var destination = Path.Combine(tempDir.RootPath, "copy.mkv");
+        await File.WriteAllTextAsync(original, "original");
+        await File.WriteAllTextAsync(destination, "original");
+        var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+            [new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy)],
+            sessionId);
+        await File.WriteAllTextAsync(destination, "modified by user");
+
+        var result = await service.UndoSessionAsync(sessionId);
+
+        result.SucceededCount.Should().Be(0);
+        result.Entries[0].Reason.Should().Contain("changed");
+        File.ReadAllText(destination).Should().Be("modified by user");
+        File.ReadAllText(original).Should().Be("original");
+        (await service.GetJournalAsync()).Should().ContainSingle();
     }
 }

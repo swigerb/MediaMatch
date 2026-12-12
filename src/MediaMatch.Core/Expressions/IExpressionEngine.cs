@@ -20,4 +20,13 @@ public interface IExpressionEngine
     /// <param name="error">An error message if validation fails; otherwise, <see langword="null"/>.</param>
     /// <returns>A value indicating whether the expression is valid.</returns>
     bool Validate(string expression, out string? error);
+
+    /// <summary>
+    /// Validates syntax and referenced bindings. Implementations may use this overload
+    /// to reject unknown or unavailable template tokens.
+    /// </summary>
+    bool Validate(
+        string expression,
+        IMediaBindings bindings,
+        out string? error) => Validate(expression, out error);
 }

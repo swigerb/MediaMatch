@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   publish:
+    # Desktop test prereleases do not distribute the separate CLI package.
+    if: github.event.release.prerelease == false
     runs-on: windows-latest
     steps:
       - name: Checkout

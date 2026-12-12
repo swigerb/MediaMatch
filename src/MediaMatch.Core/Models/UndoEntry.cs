@@ -9,8 +9,18 @@ namespace MediaMatch.Core.Models;
 /// <param name="NewPath">The file path after the rename.</param>
 /// <param name="Timestamp">The time when the rename was performed.</param>
 /// <param name="MediaType">The media type of the renamed file.</param>
+/// <param name="EntryId">The stable identity of this rename operation.</param>
+/// <param name="SessionId">The stable identity of the batch containing this rename.</param>
+/// <param name="Action">The action that created the destination.</param>
+/// <param name="DestinationLength">The destination length captured after the operation.</param>
+/// <param name="DestinationLastWriteTimeUtc">The destination write time captured after the operation.</param>
 public sealed record UndoEntry(
     string OriginalPath,
     string NewPath,
     DateTimeOffset Timestamp,
-    MediaType MediaType);
+    MediaType MediaType,
+    Guid EntryId = default,
+    Guid SessionId = default,
+    RenameAction Action = RenameAction.Move,
+    long? DestinationLength = null,
+    DateTime? DestinationLastWriteTimeUtc = null);

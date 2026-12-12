@@ -34,6 +34,85 @@ public sealed class BatchOperationService : IBatchOperationService
 
     /// <inheritdoc/>
     public async Task<BatchJob> ExecuteAsync(
+        FileOrganizationPlan plan,
+        IProgress<BatchProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var batchItems = plan.Items
+            .Select(item => new BatchFileItem { FilePath = item.OriginalPath })
+            .ToList();
+        var job = new BatchJob
+        {
+            Id = plan.Id.ToString("N")[..8],
+            Files = batchItems,
+            Status = BatchStatus.Running,
+            StartedAt = DateTimeOffset.UtcNow
+        };
+
+        foreach (var item in batchItems)
+        {
+            item.Status = BatchFileStatus.Processing;
+            job.CurrentFile = Path.GetFileName(item.FilePath);
+        }
+
+        progress?.Report(new BatchProgress(
+            plan.Items.Count,
+            0,
+            0,
+            job.CurrentFile));
+
+        try
+        {
+            var results = await _organizationService
+                .ApplyAsync(plan, ct)
+                .ConfigureAwait(false);
+
+            for (var index = 0; index < results.Count; index++)
+            {
+                var result = results[index];
+                var batchItem = batchItems[index];
+                batchItem.NewPath = result.NewPath;
+                if (result.Success)
+                {
+                    batchItem.Status = BatchFileStatus.Success;
+                    job.CompletedCount++;
+                }
+                else
+                {
+                    batchItem.Status = BatchFileStatus.Failed;
+                    batchItem.Error = result.Warnings.FirstOrDefault();
+                    job.FailedCount++;
+                }
+
+                progress?.Report(new BatchProgress(
+                    plan.Items.Count,
+                    job.CompletedCount,
+                    job.FailedCount,
+                    Path.GetFileName(batchItem.FilePath)));
+            }
+
+            job.Status = job.FailedCount == plan.Items.Count
+                ? BatchStatus.Failed
+                : BatchStatus.Completed;
+        }
+        catch (OperationCanceledException)
+        {
+            job.Status = BatchStatus.Cancelled;
+            foreach (var item in batchItems.Where(item =>
+                item.Status is BatchFileStatus.Pending or BatchFileStatus.Processing))
+            {
+                item.Status = BatchFileStatus.Skipped;
+            }
+        }
+
+        job.CompletedAt = DateTimeOffset.UtcNow;
+        return job;
+    }
+
+    /// <inheritdoc/>
+    public async Task<BatchJob> ExecuteAsync(
         IReadOnlyList<string> filePaths,
         string renamePattern,
         IProgress<BatchProgress>? progress = null,

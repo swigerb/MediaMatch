@@ -58,13 +58,17 @@ public sealed partial class ReFsCloneHandler
     /// <returns><see langword="true"/> if the CoW clone succeeded; otherwise, <see langword="false"/>.</returns>
     public bool TryClone(string source, string destination)
     {
+        var destinationDirectory = Path.GetDirectoryName(destination) ?? Directory.GetCurrentDirectory();
+        var temporaryPath = Path.Combine(
+            destinationDirectory,
+            $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
+
         try
         {
-            // Copy to create the destination, then deduplicate
-            File.Copy(source, destination, overwrite: true);
+            File.Copy(source, temporaryPath, overwrite: false);
 
             using var sourceHandle = File.OpenHandle(source, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var destHandle = File.OpenHandle(destination, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var destHandle = File.OpenHandle(temporaryPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
             var fileInfo = new FileInfo(source);
             var duplicateExtents = new NativeMethods.DUPLICATE_EXTENTS_DATA
@@ -89,6 +93,8 @@ public sealed partial class ReFsCloneHandler
 
                 if (result)
                 {
+                    destHandle.Close();
+                    File.Move(temporaryPath, destination, overwrite: false);
                     _logger.LogInformation("ReFS CoW clone succeeded: {Source} → {Destination}", source, destination);
                     return true;
                 }
@@ -105,6 +111,11 @@ public sealed partial class ReFsCloneHandler
         {
             _logger.LogDebug(ex, "ReFS CoW clone failed for {Source}", source);
             return false;
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
         }
     }
 

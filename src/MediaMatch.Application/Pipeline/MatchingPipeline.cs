@@ -92,6 +92,19 @@ public sealed class MatchingPipeline : IMatchingPipeline
 
     /// <inheritdoc/>
     public async Task<MatchResult> ProcessAsync(string filePath, CancellationToken ct = default)
+        => await ProcessAsync(
+            filePath,
+            _episodeProviders,
+            _movieProviders,
+            _opportunisticMatcher,
+            ct).ConfigureAwait(false);
+
+    private async Task<MatchResult> ProcessAsync(
+        string filePath,
+        IReadOnlyList<IEpisodeProvider> episodeProviders,
+        IReadOnlyList<IMovieProvider> movieProviders,
+        OpportunisticMatcher opportunisticMatcher,
+        CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
@@ -108,9 +121,17 @@ public sealed class MatchingPipeline : IMatchingPipeline
         var result = detection.MediaType switch
         {
             MediaType.TvSeries or MediaType.Anime =>
-                await MatchEpisodeAsync(filePath, detection, ct).ConfigureAwait(false),
+                await MatchEpisodeAsync(
+                    filePath,
+                    detection,
+                    episodeProviders,
+                    ct).ConfigureAwait(false),
             MediaType.Movie =>
-                await MatchMovieAsync(filePath, detection, ct).ConfigureAwait(false),
+                await MatchMovieAsync(
+                    filePath,
+                    detection,
+                    movieProviders,
+                    ct).ConfigureAwait(false),
             _ =>
                 MatchResult.NoMatch(detection.MediaType)
         };
@@ -123,7 +144,9 @@ public sealed class MatchingPipeline : IMatchingPipeline
         {
             _logger.LogInformation("Strict matching below threshold ({Confidence:F2}), trying opportunistic mode",
                 result.Confidence);
-            LastSuggestions = await _opportunisticMatcher.SuggestAsync(filePath, detection, ct).ConfigureAwait(false);
+            LastSuggestions = await opportunisticMatcher
+                .SuggestAsync(filePath, detection, ct)
+                .ConfigureAwait(false);
             activity?.SetTag("mediamatch.opportunistic_suggestions", LastSuggestions.Count);
         }
         else
@@ -159,22 +182,37 @@ public sealed class MatchingPipeline : IMatchingPipeline
     {
         ArgumentNullException.ThrowIfNull(filePaths);
 
-        // For now, delegate to the standard pipeline.
-        // The datasource hint is logged for future provider-specific routing.
-        _logger.LogInformation("Batch match with datasource hint: {Datasource}", datasource);
+        var (episodeProviders, movieProviders) = SelectProviders(datasource);
+        var opportunisticMatcher = episodeProviders.SequenceEqual(_episodeProviders) &&
+            movieProviders.SequenceEqual(_movieProviders)
+                ? _opportunisticMatcher
+                : new OpportunisticMatcher(episodeProviders, movieProviders);
+        _logger.LogInformation(
+            "Batch match with datasource: {Datasource} ({EpisodeProviders} episode, {MovieProviders} movie)",
+            datasource,
+            episodeProviders.Count,
+            movieProviders.Count);
 
         var results = new MatchResult[filePaths.Count];
         for (int i = 0; i < filePaths.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            results[i] = await ProcessAsync(filePaths[i], ct).ConfigureAwait(false);
+            results[i] = await ProcessAsync(
+                filePaths[i],
+                episodeProviders,
+                movieProviders,
+                opportunisticMatcher,
+                ct).ConfigureAwait(false);
         }
 
         return results;
     }
 
     private async Task<MatchResult> MatchEpisodeAsync(
-        string filePath, DetectionResult detection, CancellationToken ct)
+        string filePath,
+        DetectionResult detection,
+        IReadOnlyList<IEpisodeProvider> providers,
+        CancellationToken ct)
     {
         var releaseInfo = detection.ReleaseInfo;
         var searchQuery = releaseInfo.CleanTitle;
@@ -184,7 +222,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
 
         MatchResult? bestResult = null;
 
-        foreach (var provider in _episodeProviders)
+        foreach (var provider in providers)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -233,7 +271,10 @@ public sealed class MatchingPipeline : IMatchingPipeline
     }
 
     private async Task<MatchResult> MatchMovieAsync(
-        string filePath, DetectionResult detection, CancellationToken ct)
+        string filePath,
+        DetectionResult detection,
+        IReadOnlyList<IMovieProvider> providers,
+        CancellationToken ct)
     {
         var releaseInfo = detection.ReleaseInfo;
         var searchQuery = releaseInfo.CleanTitle;
@@ -243,7 +284,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
 
         MatchResult? bestResult = null;
 
-        foreach (var provider in _movieProviders)
+        foreach (var provider in providers)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -279,6 +320,49 @@ public sealed class MatchingPipeline : IMatchingPipeline
         }
 
         return bestResult ?? MatchResult.NoMatch(MediaType.Movie);
+    }
+
+    private (IReadOnlyList<IEpisodeProvider> Episode, IReadOnlyList<IMovieProvider> Movie)
+        SelectProviders(string? datasource)
+    {
+        if (string.IsNullOrWhiteSpace(datasource) ||
+            string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(datasource, "xattr", StringComparison.OrdinalIgnoreCase))
+            return (_episodeProviders, _movieProviders);
+
+        var normalized = datasource
+            .Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Replace("::", "_", StringComparison.Ordinal)
+            .ToLowerInvariant();
+        var providerName = normalized switch
+        {
+            "tvdb" => "TVDb",
+            "thetvdb" => "TVDb",
+            "tmdb_tv" => "TMDb",
+            "tmdbtv" => "TMDb",
+            "themoviedb_tv" => "TMDb",
+            "themoviedbtv" => "TMDb",
+            "tmdb" => "TMDb",
+            "themoviedb" => "TMDb",
+            "anidb" => "AniDB",
+            "omdb" => "OMDb",
+            "tvmaze" => "TVmaze",
+            _ => datasource
+        };
+
+        return (
+            _episodeProviders
+                .Where(provider => string.Equals(
+                    provider.Name,
+                    providerName,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList(),
+            _movieProviders
+                .Where(provider => string.Equals(
+                    provider.Name,
+                    providerName,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList());
     }
 
     private static float ComputeMovieConfidence(DetectionResult detection, Movie movie)

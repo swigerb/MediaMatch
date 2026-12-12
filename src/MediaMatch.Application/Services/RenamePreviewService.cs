@@ -30,6 +30,22 @@ public sealed class RenamePreviewService : IRenamePreviewService
     }
 
     /// <inheritdoc/>
+    public async Task<FileOrganizationPlan> PreviewPlanAsync(
+        IReadOnlyList<string> filePaths,
+        string renamePattern,
+        string outputRoot,
+        RenameAction action,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
+
+        var results = await PreviewAsync(filePaths, renamePattern, outputRoot, ct).ConfigureAwait(false);
+        return new FileOrganizationPlan(Guid.NewGuid(), Path.GetFullPath(outputRoot), action, results);
+    }
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(
         IReadOnlyList<string> filePaths,
         string renamePattern,
@@ -38,46 +54,71 @@ public sealed class RenamePreviewService : IRenamePreviewService
         ArgumentNullException.ThrowIfNull(filePaths);
         ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
 
-        try
-        {
-            if (!_expressionEngine.Validate(renamePattern, out var validationError))
-            {
-                return filePaths.Select(fp =>
-                    FileOrganizationResult.Failed(fp, $"Invalid pattern: {validationError}")).ToList();
-            }
-        }
-        catch (Exception ex)
-        {
-            return filePaths.Select(fp =>
-                FileOrganizationResult.Failed(fp, $"Invalid pattern: {ex.Message}")).ToList();
-        }
-
-        var results = new List<FileOrganizationResult>(filePaths.Count);
-
-        for (int i = 0; i < filePaths.Count; i++)
+        var groups = new List<FileOrganizationResult>(filePaths.Count);
+        foreach (var filePath in filePaths)
         {
             ct.ThrowIfCancellationRequested();
-            var filePath = filePaths[i];
+            var root = Path.GetDirectoryName(Path.GetFullPath(filePath));
+            if (string.IsNullOrEmpty(root))
+                root = Directory.GetCurrentDirectory();
 
-            try
-            {
-                var matchResult = await _pipeline.ProcessAsync(filePath, ct).ConfigureAwait(false);
-                var result = GeneratePreview(filePath, matchResult, renamePattern);
-                results.Add(result);
-            }
-            catch (Exception ex)
-            {
-                results.Add(FileOrganizationResult.Failed(filePath, ex.Message));
-            }
+            var result = await PreviewOneAsync(filePath, renamePattern, root, ct).ConfigureAwait(false);
+            groups.Add(result);
+        }
+
+        return groups;
+    }
+
+    private async Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(
+        IReadOnlyList<string> filePaths,
+        string renamePattern,
+        string outputRoot,
+        CancellationToken ct)
+    {
+        var results = new List<FileOrganizationResult>(filePaths.Count);
+        foreach (var filePath in filePaths)
+        {
+            ct.ThrowIfCancellationRequested();
+            results.Add(await PreviewOneAsync(filePath, renamePattern, outputRoot, ct).ConfigureAwait(false));
         }
 
         return results;
     }
 
+    private async Task<FileOrganizationResult> PreviewOneAsync(
+        string filePath,
+        string renamePattern,
+        string outputRoot,
+        CancellationToken ct)
+    {
+        try
+        {
+            if (!_expressionEngine.Validate(renamePattern, out var validationError))
+            {
+                return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {validationError}");
+            }
+        }
+        catch (Exception ex)
+        {
+            return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {ex.Message}");
+        }
+
+        try
+        {
+            var matchResult = await _pipeline.ProcessAsync(filePath, ct).ConfigureAwait(false);
+            return GeneratePreview(filePath, matchResult, renamePattern, outputRoot);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return FileOrganizationResult.Failed(filePath, ex.Message);
+        }
+    }
+
     private FileOrganizationResult GeneratePreview(
         string filePath,
         MatchResult matchResult,
-        string renamePattern)
+        string renamePattern,
+        string outputRoot)
     {
         if (!matchResult.IsMatch)
         {
@@ -86,8 +127,21 @@ public sealed class RenamePreviewService : IRenamePreviewService
                 ["No match found from any provider"], Success: false);
         }
 
-        var bindings = CreateBindings(matchResult, filePath);
-        var newName = _expressionEngine.Evaluate(renamePattern, bindings);
+        var bindings = new SanitizedMediaBindings(CreateBindings(matchResult, filePath));
+        if (!_expressionEngine.Validate(renamePattern, bindings, out var bindingError))
+        {
+            return new FileOrganizationResult(
+                filePath,
+                null,
+                matchResult.Confidence,
+                matchResult.MediaType,
+                [$"Invalid pattern: {bindingError}"],
+                Success: false);
+        }
+
+        var newName = _expressionEngine.Evaluate(
+            renamePattern,
+            bindings);
 
         if (string.IsNullOrWhiteSpace(newName))
         {
@@ -101,13 +155,25 @@ public sealed class RenamePreviewService : IRenamePreviewService
         if (!string.IsNullOrEmpty(ext) && !newName.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
             newName += ext;
 
-        // Build full new path relative to the original file's directory
-        var dir = Path.GetDirectoryName(filePath);
-        var newPath = string.IsNullOrEmpty(dir) ? newName : Path.Combine(dir, newName);
-
         var warnings = new List<string>();
         if (matchResult.Confidence < 0.5f)
             warnings.Add("Low confidence match");
+
+        if (!DestinationPathSafety.TryCreateDestination(
+            outputRoot,
+            newName,
+            out var newPath,
+            out var pathError))
+        {
+            warnings.Add(pathError);
+            return new FileOrganizationResult(
+                filePath,
+                string.IsNullOrEmpty(newPath) ? Path.Combine(outputRoot, newName) : newPath,
+                matchResult.Confidence,
+                matchResult.MediaType,
+                warnings,
+                Success: false);
+        }
 
         return new FileOrganizationResult(
             filePath, newPath, matchResult.Confidence, matchResult.MediaType,
@@ -125,5 +191,24 @@ public sealed class RenamePreviewService : IRenamePreviewService
         // Fallback: minimal bindings
         return MediaBindings.ForMovie(
             new Movie("Unknown", 0), filePath: filePath);
+    }
+
+    private sealed class SanitizedMediaBindings(IMediaBindings inner) : IMediaBindings
+    {
+        public object? GetValue(string name) => Sanitize(inner.GetValue(name));
+
+        public IReadOnlyDictionary<string, object?> GetAllBindings() =>
+            inner.GetAllBindings().ToDictionary(pair => pair.Key, pair => Sanitize(pair.Value));
+
+        public bool HasBinding(string name) => inner.HasBinding(name);
+
+        private static object? Sanitize(object? value) => value switch
+        {
+            string text => DestinationPathSafety.SanitizeMetadataSegment(text),
+            IEnumerable<string> values => values
+                .Select(DestinationPathSafety.SanitizeMetadataSegment)
+                .ToList(),
+            _ => value
+        };
     }
 }
