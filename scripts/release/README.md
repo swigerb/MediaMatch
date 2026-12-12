@@ -43,11 +43,19 @@ requires an empty output directory, and refuses to continue when a Sandbox guest
   -OutputDirectory .\artifacts\preview.2\screenshots\before
 ```
 
-For each Light, Dark, and High Contrast theme, the guest captures the main window at 1366x768 and
-800x700. Each PNG has a companion JSON file containing the UI Automation control-view sequence of
-keyboard-focusable controls and their AutomationIds/names. High Contrast is enabled through the
-guest's Windows accessibility state and the run fails if that state cannot be confirmed.
-`completion.json` is written only after all six captures succeed.
+For each Light, Dark, and High Contrast theme, the guest captures the main window at 1366x768,
+800x700, its measured minimum size, and maximized. Each requested-size PNG has a companion JSON
+file containing the actual keyboard focus stops observed through UI Automation, the UI Automation
+control-view sequence of keyboard-focusable controls, each control's AutomationId/name/help text,
+and its enabled state. The JSON also records the empty-state Match/Apply state and visible workflow
+guidance. When keyboard focus reaches the requested controls, separate focus-ring PNGs are saved
+for `AddFilesButton` and `RenameActionSelector`; otherwise the JSON and completion record state the
+capture failure instead of substituting a UIA-only image. XAML binding failures are reported as
+`not captured` until the harness can attach a debug-output listener.
+
+High Contrast is enabled through the guest's Windows accessibility state and the run fails if that
+state cannot be confirmed. `completion.json` is written only after all theme and window-state
+captures succeed.
 
 ## Preview.2 upgrade test plan
 

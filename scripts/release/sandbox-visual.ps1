@@ -75,10 +75,35 @@ namespace MediaMatch
         public static extern bool SetForegroundWindow(IntPtr hwnd);
 
         [DllImport("user32.dll")]
+        public static extern bool AllowSetForegroundWindow(int processId);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetFocus(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool AttachThreadInput(
+            uint attach,
+            uint attachTo,
+            bool attachState);
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
         public static extern bool ShowWindow(IntPtr hwnd, int command);
 
         [DllImport("user32.dll")]
         public static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        public static extern void keybd_event(
+            byte virtualKey,
+            byte scanCode,
+            uint flags,
+            UIntPtr extraInfo);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool SystemParametersInfo(
@@ -279,31 +304,356 @@ function Save-WindowScreenshot {
 function Get-KeyboardTabOrder {
     param(
         [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Window,
+
+        [Parameter(Mandatory)]
+        [int]$ProcessId,
+
+        [Parameter(Mandatory)]
+        [string]$EvidencePath,
+
+        [Parameter(Mandatory)]
+        [string]$Theme,
+
+        [Parameter(Mandatory)]
+        [string]$Dimensions,
+
+        [switch]$CaptureFocusScreenshots
+    )
+
+    $handle = [IntPtr]$Window.Current.NativeWindowHandle
+    [void][MediaMatch.SandboxVisualNativeMethods]::ShowWindow($handle, 9)
+    [void][MediaMatch.SandboxVisualNativeMethods]::AllowSetForegroundWindow($ProcessId)
+    $shell = New-Object -ComObject WScript.Shell
+    if (-not $shell.AppActivate($ProcessId)) {
+        throw "Could not activate MediaMatch PID $ProcessId for keyboard traversal."
+    }
+    $targetProcessId = [uint32]0
+    $targetThreadId = [MediaMatch.SandboxVisualNativeMethods]::GetWindowThreadProcessId(
+        $handle, [ref]$targetProcessId)
+    $currentThreadId = [MediaMatch.SandboxVisualNativeMethods]::GetCurrentThreadId()
+    $attached = $targetThreadId -ne $currentThreadId -and
+        [MediaMatch.SandboxVisualNativeMethods]::AttachThreadInput(
+            $currentThreadId, $targetThreadId, $true)
+    try {
+        if (-not [MediaMatch.SandboxVisualNativeMethods]::SetForegroundWindow($handle)) {
+            throw 'SetForegroundWindow failed while activating MediaMatch for keyboard traversal.'
+        }
+        [void][MediaMatch.SandboxVisualNativeMethods]::SetFocus($handle)
+    }
+    finally {
+        if ($attached) {
+            [void][MediaMatch.SandboxVisualNativeMethods]::AttachThreadInput(
+                $currentThreadId, $targetThreadId, $false)
+        }
+    }
+    Start-Sleep -Milliseconds 300
+
+    $items = [Collections.Generic.List[object]]::new()
+    $firstRuntimeId = $null
+    $focusScreenshots = [Collections.Generic.List[object]]::new()
+    $focusLeftProcessId = $null
+    $requiredFocusIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($requiredFocusId in @('AddFilesButton', 'RenameActionSelector')) {
+        [void]$requiredFocusIds.Add($requiredFocusId)
+    }
+    $capturedFocusIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
+    for ($position = 0; $position -lt 128; $position++) {
+        $inputAttached = $targetThreadId -ne $currentThreadId -and
+            [MediaMatch.SandboxVisualNativeMethods]::AttachThreadInput(
+                $currentThreadId, $targetThreadId, $true)
+        try {
+            [MediaMatch.SandboxVisualNativeMethods]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero)
+            [MediaMatch.SandboxVisualNativeMethods]::keybd_event(0x09, 0, 0x0002, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 180
+            $element = [System.Windows.Automation.AutomationElement]::FocusedElement
+        }
+        finally {
+            if ($inputAttached) {
+                [void][MediaMatch.SandboxVisualNativeMethods]::AttachThreadInput(
+                    $currentThreadId, $targetThreadId, $false)
+            }
+        }
+        if ($null -eq $element) {
+            throw "Keyboard Tab position $position did not expose a focused UI Automation element."
+        }
+        if ($element.Current.ProcessId -ne $ProcessId) {
+            $focusLeftProcessId = [int]$element.Current.ProcessId
+        }
+
+        $runtimeId = [string]::Join(':', $element.GetRuntimeId())
+        if ($position -eq 0) {
+            $firstRuntimeId = $runtimeId
+        }
+        elseif ($runtimeId -eq $firstRuntimeId) {
+            $position--
+            break
+        }
+
+        $focusMetadata = if ($null -eq $focusLeftProcessId) {
+            Resolve-KeyboardFocusMetadata -Element $element -Window $Window
+        }
+        else {
+            [PSCustomObject]@{
+                AutomationId = [string]$element.Current.AutomationId
+                Name = [string]$element.Current.Name
+                HelpText = [string]$element.Current.HelpText
+                IsEnabled = [bool]$element.Current.IsEnabled
+                ControlType = [string]$element.Current.ControlType.ProgrammaticName
+            }
+        }
+        $automationId = $focusMetadata.AutomationId
+        $name = $focusMetadata.Name
+        $helpText = $focusMetadata.HelpText
+        $items.Add([PSCustomObject]@{
+            position = $position
+            automationId = $automationId
+            name = $name
+            helpText = $helpText
+            isEnabled = [bool]$focusMetadata.IsEnabled
+            controlType = [string]$focusMetadata.ControlType
+            runtimeId = $runtimeId
+        })
+        if ($null -ne $focusLeftProcessId) {
+            break
+        }
+
+        if ($CaptureFocusScreenshots -and $position -gt 0 -and
+            $requiredFocusIds.Contains($automationId) -and
+            $capturedFocusIds.Add($automationId)) {
+            $slug = $automationId.Replace('Button', '-button').Replace('Selector', '-selector').ToLowerInvariant()
+            $screenshotName = '{0}-{1}-focus-{2}.png' -f $Theme, $Dimensions, $slug
+            $rectangle = Get-WindowRectangle -Window $Window
+            Save-WindowScreenshot -Rectangle $rectangle -Path (Join-Path $EvidencePath $screenshotName) `
+                -Width ($rectangle.Right - $rectangle.Left) `
+                -Height ($rectangle.Bottom - $rectangle.Top)
+            $focusScreenshots.Add([PSCustomObject]@{
+                automationId = $automationId
+                screenshot = $screenshotName
+                position = $position
+            })
+        }
+    }
+
+    if ($items.Count -eq 128) {
+        throw 'Keyboard Tab traversal did not return to its first focus stop within 128 tabs.'
+    }
+    $focusCaptureError = $null
+    if ($capturedFocusIds.Count -ne $requiredFocusIds.Count) {
+        $missing = @($requiredFocusIds | Where-Object { -not $capturedFocusIds.Contains($_) })
+        $observedIds = @($items | Where-Object { -not [string]::IsNullOrWhiteSpace($_.automationId) } |
+            ForEach-Object { $_.automationId })
+        $observedNames = @($items | Where-Object { -not [string]::IsNullOrWhiteSpace($_.name) } |
+            ForEach-Object { $_.name })
+        $focusCaptureError = "Keyboard traversal did not reach required focus target(s): $($missing -join ', '). " +
+            "Observed AutomationIds: $($observedIds -join ', '). " +
+            "Observed Names: $($observedNames -join ', ')."
+    }
+    if ($null -ne $focusLeftProcessId) {
+        $focusCaptureError = "Keyboard focus left MediaMatch at PID $focusLeftProcessId. $focusCaptureError"
+    }
+
+    return [PSCustomObject]@{
+        items = $items.ToArray()
+        availableFocusableControls = @(Get-UiaFocusableOrder -Window $Window)
+        focusScreenshots = $focusScreenshots.ToArray()
+        captureMethod = 'actual keyboard Tab traversal via UI Automation FocusedElement'
+        focusCaptureSucceeded = $capturedFocusIds.Count -eq $requiredFocusIds.Count
+        focusCaptureError = $focusCaptureError
+    }
+}
+
+function Get-UiaFocusableOrder {
+    param(
+        [Parameter(Mandatory)]
         [System.Windows.Automation.AutomationElement]$Window
     )
 
-    $focusableCondition = [System.Windows.Automation.PropertyCondition]::new(
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::IsKeyboardFocusableProperty,
         $true)
-    $focusableElements = $Window.FindAll(
+    $elements = $Window.FindAll(
         [System.Windows.Automation.TreeScope]::Descendants,
-        $focusableCondition)
-    if ($focusableElements.Count -eq 0) {
-        throw 'The MediaMatch window did not expose a keyboard-focusable descendant.'
-    }
-
+        $condition)
     $items = [Collections.Generic.List[object]]::new()
-    for ($index = 0; $index -lt $focusableElements.Count; $index++) {
-        $element = $focusableElements[$index]
+    for ($index = 0; $index -lt $elements.Count; $index++) {
+        $element = $elements[$index]
+        $metadata = Resolve-KeyboardFocusMetadata -Element $element -Window $Window
         $items.Add([PSCustomObject]@{
             position = $index
-            automationId = [string]$element.Current.AutomationId
-            name = [string]$element.Current.Name
-            controlType = [string]$element.Current.ControlType.ProgrammaticName
+            automationId = $metadata.AutomationId
+            name = $metadata.Name
+            helpText = $metadata.HelpText
+            isEnabled = [bool]$metadata.IsEnabled
+            controlType = $metadata.ControlType
         })
     }
-
     return $items.ToArray()
+}
+
+function Resolve-KeyboardFocusMetadata {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Element,
+
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Window
+    )
+
+    $current = $Element
+    $ancestorWithAutomationId = $null
+    for ($depth = 0; $depth -lt 24; $depth++) {
+        if ($null -eq $current) {
+            break
+        }
+        if ($null -eq $ancestorWithAutomationId -and
+            -not [string]::IsNullOrWhiteSpace([string]$current.Current.AutomationId)) {
+            $ancestorWithAutomationId = $current
+            break
+        }
+        if ($current.Equals($Window)) {
+            break
+        }
+        $current = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($current)
+    }
+
+    $metadataElement = if ($null -ne $ancestorWithAutomationId) {
+        $ancestorWithAutomationId
+    }
+    else {
+        $Element
+    }
+
+    return [PSCustomObject]@{
+        AutomationId = [string]$metadataElement.Current.AutomationId
+        Name = if (-not [string]::IsNullOrWhiteSpace([string]$metadataElement.Current.Name)) {
+            [string]$metadataElement.Current.Name
+        }
+        else {
+            [string]$Element.Current.Name
+        }
+        HelpText = if (-not [string]::IsNullOrWhiteSpace([string]$metadataElement.Current.HelpText)) {
+            [string]$metadataElement.Current.HelpText
+        }
+        else {
+            [string]$Element.Current.HelpText
+        }
+        IsEnabled = [bool]$metadataElement.Current.IsEnabled
+        ControlType = [string]$Element.Current.ControlType.ProgrammaticName
+    }
+}
+
+function Find-ByAutomationId {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Root,
+
+        [Parameter(Mandatory)]
+        [string]$AutomationId
+    )
+
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+        $AutomationId)
+    return $Root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+}
+
+function Find-ByAutomationName {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Root,
+
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
+
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty,
+        $Name)
+    return $Root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+}
+
+function Get-EmptyStateReview {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Window
+    )
+
+    $ids = @('MatchPreviewButton', 'RenameApplyButton', 'WorkflowGuidanceBar')
+    $names = @{
+        MatchPreviewButton = @('Match and preview files', 'Match')
+        RenameApplyButton = @('Apply reviewed rename preview', 'Apply')
+        WorkflowGuidanceBar = @('Step 1 of 4: Add files')
+    }
+    $elements = [ordered]@{}
+    foreach ($automationId in $ids) {
+        $element = Find-ByAutomationId -Root $Window -AutomationId $automationId
+        if ($null -eq $element -and $names.ContainsKey($automationId)) {
+            foreach ($candidateName in $names[$automationId]) {
+                $element = Find-ByAutomationName -Root $Window -Name $candidateName
+                if ($null -ne $element) {
+                    break
+                }
+            }
+        }
+        if ($null -eq $element) {
+            throw "Empty-state review could not find AutomationId '$automationId'."
+        }
+
+        $elements[$automationId] = [PSCustomObject]@{
+            automationId = $automationId
+            name = [string]$element.Current.Name
+            helpText = [string]$element.Current.HelpText
+            isEnabled = [bool]$element.Current.IsEnabled
+        }
+    }
+
+    $guidanceElement = Find-ByAutomationId -Root $Window -AutomationId 'WorkflowGuidanceBar'
+    $textCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Text)
+    $guidanceText = @($guidanceElement.FindAll(
+        [System.Windows.Automation.TreeScope]::Subtree,
+        $textCondition) | ForEach-Object { [string]$_.Current.Name } |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+
+    if ($guidanceText.Count -eq 0) {
+        throw 'WorkflowGuidanceBar did not expose visible guidance text through UI Automation.'
+    }
+
+    return [PSCustomObject]@{
+        match = $elements.MatchPreviewButton
+        apply = $elements.RenameApplyButton
+        workflowGuidance = $elements.WorkflowGuidanceBar
+        visibleWorkflowGuidanceText = $guidanceText
+    }
+}
+
+function Get-WindowRectangle {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Window
+    )
+
+    $rectangle = [MediaMatch.SandboxVisualNativeMethods+RECT]::new()
+    if (-not [MediaMatch.SandboxVisualNativeMethods]::GetWindowRect(
+        [IntPtr]$Window.Current.NativeWindowHandle, [ref]$rectangle)) {
+        throw 'GetWindowRect failed for MediaMatch.'
+    }
+    return $rectangle
+}
+
+function Set-WindowNormal {
+    param(
+        [Parameter(Mandatory)]
+        [System.Windows.Automation.AutomationElement]$Window
+    )
+
+    $windowPattern = [System.Windows.Automation.WindowPattern]$Window.GetCurrentPattern(
+        [System.Windows.Automation.WindowPattern]::Pattern)
+    $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+    Start-Sleep -Milliseconds 500
 }
 
 function Stop-VisualProcess {
@@ -358,6 +708,7 @@ function Invoke-GuestVisualCapture {
     $settingsDirectory = Join-Path $env:LOCALAPPDATA 'MediaMatch'
     New-Item -ItemType Directory -Path $settingsDirectory -Force | Out-Null
     $captureResults = [Collections.Generic.List[object]]::new()
+    $focusRingCaptureCount = 0
     $highContrastWorked = $false
     $themes = @(
         [PSCustomObject]@{ Name = 'light'; ThemeMode = 1; HighContrast = $false },
@@ -384,7 +735,7 @@ function Invoke-GuestVisualCapture {
             $startInfo = [Diagnostics.ProcessStartInfo]::new()
             $startInfo.FileName = $executablePath
             $startInfo.WorkingDirectory = $PayloadPath
-            $startInfo.UseShellExecute = $false
+            $startInfo.UseShellExecute = $true
             $process = [Diagnostics.Process]::Start($startInfo)
             if ($null -eq $process) {
                 throw "Process.Start returned no process for theme '$($theme.Name)'."
@@ -392,8 +743,9 @@ function Invoke-GuestVisualCapture {
 
             $window = Wait-ForMainWindow -Process $process `
                 -Deadline ([DateTimeOffset]::UtcNow.AddSeconds($Timeout))
-            Start-Sleep -Milliseconds 1500
+            Start-Sleep -Milliseconds 2500
 
+            $themeEmptyState = $null
             foreach ($size in $sizes) {
                 $dimensions = '{0}x{1}' -f $size.Width, $size.Height
                 $screenshotName = '{0}-{1}.png' -f $theme.Name, $dimensions
@@ -402,7 +754,16 @@ function Invoke-GuestVisualCapture {
                 $tabOrderPath = Join-Path $EvidencePath $tabOrderName
 
                 $rectangle = Set-WindowSize -Window $window -Width $size.Width -Height $size.Height
-                $tabOrder = Get-KeyboardTabOrder -Window $window
+                $keyboardCapture = Get-KeyboardTabOrder -Window $window -ProcessId $process.Id `
+                    -EvidencePath $EvidencePath -Theme $theme.Name -Dimensions $dimensions `
+                    -CaptureFocusScreenshots:($dimensions -eq '1366x768')
+                if ($dimensions -eq '1366x768') {
+                    $themeEmptyState = Get-EmptyStateReview -Window $window
+                }
+                elseif ($null -eq $themeEmptyState) {
+                    throw 'The 1366x768 empty-state review did not run before the narrow capture.'
+                }
+                $emptyState = $themeEmptyState
                 [void][MediaMatch.SandboxVisualNativeMethods]::SetForegroundWindow(
                     [IntPtr]$window.Current.NativeWindowHandle)
                 Start-Sleep -Milliseconds 300
@@ -412,8 +773,14 @@ function Invoke-GuestVisualCapture {
                     theme = $theme.Name
                     width = $size.Width
                     height = $size.Height
-                    captureMethod = 'UI Automation control-view keyboard-focusable sequence'
-                    items = $tabOrder
+                    captureMethod = $keyboardCapture.captureMethod
+                    items = $keyboardCapture.items
+                    availableFocusableControls = $keyboardCapture.availableFocusableControls
+                    focusScreenshots = $keyboardCapture.focusScreenshots
+                    focusCaptureSucceeded = $keyboardCapture.focusCaptureSucceeded
+                    focusCaptureError = $keyboardCapture.focusCaptureError
+                    emptyState = $emptyState
+                    xamlBindingFailures = 'not captured'
                 }) -Path $tabOrderPath
 
                 $captureResults.Add([PSCustomObject]@{
@@ -423,7 +790,62 @@ function Invoke-GuestVisualCapture {
                     screenshot = $screenshotName
                     tabOrder = $tabOrderName
                 })
+
+                foreach ($focusScreenshot in $keyboardCapture.focusScreenshots) {
+                    $focusRingCaptureCount++
+                    $captureResults.Add([PSCustomObject]@{
+                        theme = $theme.Name
+                        width = $size.Width
+                        height = $size.Height
+                        screenshot = $focusScreenshot.screenshot
+                        tabOrder = $tabOrderName
+                    })
+                }
             }
+
+            Set-WindowNormal -Window $window
+            if (-not [MediaMatch.SandboxVisualNativeMethods]::MoveWindow(
+                [IntPtr]$window.Current.NativeWindowHandle, 0, 0, 1, 1, $true)) {
+                throw 'MoveWindow failed while measuring the minimum window size.'
+            }
+            Start-Sleep -Milliseconds 800
+            $minimumRectangle = Get-WindowRectangle -Window $window
+            $minimumWidth = $minimumRectangle.Right - $minimumRectangle.Left
+            $minimumHeight = $minimumRectangle.Bottom - $minimumRectangle.Top
+            $minimumScreenshotName = '{0}-minimum-{1}x{2}.png' -f `
+                $theme.Name, $minimumWidth, $minimumHeight
+            Save-WindowScreenshot -Rectangle $minimumRectangle `
+                -Path (Join-Path $EvidencePath $minimumScreenshotName) `
+                -Width $minimumWidth -Height $minimumHeight
+            $captureResults.Add([PSCustomObject]@{
+                theme = $theme.Name
+                width = $minimumWidth
+                height = $minimumHeight
+                state = 'minimum'
+                screenshot = $minimumScreenshotName
+                tabOrder = $null
+            })
+
+            $windowPattern = [System.Windows.Automation.WindowPattern]$window.GetCurrentPattern(
+                [System.Windows.Automation.WindowPattern]::Pattern)
+            $windowPattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
+            Start-Sleep -Milliseconds 800
+            $maximizedRectangle = Get-WindowRectangle -Window $window
+            $maximizedWidth = $maximizedRectangle.Right - $maximizedRectangle.Left
+            $maximizedHeight = $maximizedRectangle.Bottom - $maximizedRectangle.Top
+            $maximizedScreenshotName = '{0}-maximized-{1}x{2}.png' -f `
+                $theme.Name, $maximizedWidth, $maximizedHeight
+            Save-WindowScreenshot -Rectangle $maximizedRectangle `
+                -Path (Join-Path $EvidencePath $maximizedScreenshotName) `
+                -Width $maximizedWidth -Height $maximizedHeight
+            $captureResults.Add([PSCustomObject]@{
+                theme = $theme.Name
+                width = $maximizedWidth
+                height = $maximizedHeight
+                state = 'maximized'
+                screenshot = $maximizedScreenshotName
+                tabOrder = $null
+            })
         }
         finally {
             Stop-VisualProcess -Process $process
@@ -438,6 +860,8 @@ function Invoke-GuestVisualCapture {
         sandbox = $true
         highContrastWorked = $highContrastWorked
         captures = $captureResults.ToArray()
+        keyboardFocusRingCaptureSucceeded = $focusRingCaptureCount -eq 6
+        xamlBindingFailures = 'not captured'
     }) -Path (Join-Path $EvidencePath 'completion.json')
 }
 
@@ -541,7 +965,12 @@ function Invoke-HostVisualCapture {
                 width = $capture.width
                 height = $capture.height
                 screenshotPath = Join-Path $EvidencePath $capture.screenshot
-                tabOrderPath = Join-Path $EvidencePath $capture.tabOrder
+                tabOrderPath = if ([string]::IsNullOrWhiteSpace([string]$capture.tabOrder)) {
+                    $null
+                }
+                else {
+                    Join-Path $EvidencePath $capture.tabOrder
+                }
             }
         }
 
