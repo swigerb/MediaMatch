@@ -39,3 +39,4 @@ ARM64/
 Thumbs.db
 .DS_Store
 .squad/.cache/
+.squad/backend/
