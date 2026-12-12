@@ -43,7 +43,8 @@
                 Label="Revert Selected"
                 TabIndex="1"
                 ToolTipService.ToolTip="Revert the selected session"
-                AutomationProperties.Name="Revert selected session" />
+                AutomationProperties.Name="Revert selected session"
+                AutomationProperties.AutomationId="UndoSelectedSessionButton" />
             <AppBarButton
                 Command="{x:Bind ViewModel.ExportCommand}"
                 Icon="Save"
@@ -58,7 +59,8 @@
                 Label="Clear History"
                 TabIndex="3"
                 ToolTipService.ToolTip="Clear all rename history"
-                AutomationProperties.Name="Clear all rename history" />
+                AutomationProperties.Name="Clear all rename history"
+                AutomationProperties.AutomationId="ClearHistoryButton" />
         </CommandBar>
 
         <!-- Main content: master-detail or empty state -->

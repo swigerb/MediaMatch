@@ -22,10 +22,12 @@ public partial class HomeViewModel : ViewModelBase
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
     private readonly IMatchingPipeline? _matchingPipeline;
+    private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
     private readonly ILogger<HomeViewModel> _logger;
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
+    private bool _hasApprovedPlan = false;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
     public ObservableCollection<FileItemViewModel> OriginalFiles { get; } = [];
@@ -149,7 +151,25 @@ public partial class HomeViewModel : ViewModelBase
     public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedFiles.Count} matched";
 
     /// <summary>Gets the available rename action labels for the UI combo box.</summary>
-    public string[] RenameActionOptions { get; } = ["Move", "Copy", "Hard Link", "Symlink", "Test"];
+    public string[] RenameActionOptions { get; } =
+        ["Move", "Copy", "Hard Link", "Symlink", "ReFS Clone", "Auto Clone", "Test"];
+
+    /// <summary>Gets the display label for the selected file action.</summary>
+    public string SelectedRenameActionLabel =>
+        RenameActionOptions[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionOptions.Length - 1)];
+
+    /// <summary>Gets whether the reviewed plan can be applied with an available action.</summary>
+    public bool CanApplyRenames =>
+        _hasApprovedPlan &&
+        !IsProcessing &&
+        MatchedFiles.Any(file => file.IsSelected && file.IsMatched) &&
+        IsSelectedRenameActionAvailable;
+
+    /// <summary>Gets whether the selected action is available in this preview release.</summary>
+    public bool IsSelectedRenameActionAvailable =>
+        GetSelectedRenameAction() is not RenameAction.Hardlink
+            and not RenameAction.Reflink
+            and not RenameAction.Clone;
 
     /// <summary>
     /// Wires the notification service for operation feedback.
@@ -172,17 +192,20 @@ public partial class HomeViewModel : ViewModelBase
     /// <param name="matchingPipeline">The metadata matching pipeline.</param>
     /// <param name="logger">The logger instance.</param>
     /// <param name="settingsRepository">The settings repository for loading presets.</param>
+    /// <param name="previewService">The immutable rename-plan preview service.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
         IUndoService? undoService,
         IMatchingPipeline? matchingPipeline,
         ILogger<HomeViewModel>? logger,
-        ISettingsRepository? settingsRepository = null)
+        ISettingsRepository? settingsRepository = null,
+        IRenamePreviewService? previewService = null)
     {
         _batchService = batchService;
         _undoService = undoService;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
+        _previewService = previewService;
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
 
         OriginalFiles.CollectionChanged += (_, _) =>
@@ -202,12 +225,26 @@ public partial class HomeViewModel : ViewModelBase
             }
         };
 
-        MatchedFiles.CollectionChanged += (_, _) =>
+        MatchedFiles.CollectionChanged += (_, args) =>
         {
             OnPropertyChanged(nameof(MatchedCount));
             OnPropertyChanged(nameof(HasMatchedFiles));
             OnPropertyChanged(nameof(HasNoMatchedFiles));
             OnPropertyChanged(nameof(FileCountDisplay));
+
+            if (args.NewItems is not null)
+            {
+                foreach (FileItemViewModel file in args.NewItems)
+                {
+                    file.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName == nameof(FileItemViewModel.IsSelected))
+                            RenameCommand.NotifyCanExecuteChanged();
+                    };
+                }
+            }
+
+            RenameCommand.NotifyCanExecuteChanged();
         };
 
         _ = RefreshCanUndoAsync();
@@ -217,6 +254,29 @@ public partial class HomeViewModel : ViewModelBase
     partial void OnIsScanningChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowEmptyState));
+    }
+
+    partial void OnSelectedRenameActionIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedRenameActionLabel));
+        OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
+        RenameCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnIsProcessingChanged(bool value)
+    {
+        RenameCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand]
+    private void SelectRenameAction(string action)
+    {
+        var selected = RenameActionOptions
+            .Select((label, index) => (label, index))
+            .FirstOrDefault(item => string.Equals(item.label, action, StringComparison.OrdinalIgnoreCase));
+
+        if (selected.label is not null)
+            SelectedRenameActionIndex = selected.index;
     }
 
     [RelayCommand]
@@ -339,7 +399,10 @@ public partial class HomeViewModel : ViewModelBase
                     MatchConfidence = result.Confidence,
                     MediaType = result.MediaType.ToString(),
                     ProviderSource = result.ProviderSource,
-                    IsMatched = result.IsMatch
+                    MatchIdentity = BuildMatchIdentity(result),
+                    ProviderId = GetProviderId(result),
+                    IsMatched = result.IsMatch,
+                    IsSelected = false
                 };
 
                 App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
@@ -409,7 +472,10 @@ public partial class HomeViewModel : ViewModelBase
                     MatchConfidence = result.Confidence,
                     MediaType = result.MediaType.ToString(),
                     ProviderSource = result.ProviderSource,
-                    IsMatched = result.IsMatch
+                    MatchIdentity = BuildMatchIdentity(result),
+                    ProviderId = GetProviderId(result),
+                    IsMatched = result.IsMatch,
+                    IsSelected = false
                 };
 
                 App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
@@ -460,10 +526,10 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanApplyRenames))]
     private async Task RenameAsync()
     {
-        if (MatchedFiles.Count == 0) return;
+        if (!CanApplyRenames) return;
 
         if (_batchService is null)
         {
@@ -776,6 +842,30 @@ public partial class HomeViewModel : ViewModelBase
         return originalFileName;
     }
 
+    private static string BuildMatchIdentity(MatchResult result)
+    {
+        if (result.Movie is not null)
+            return $"{result.Movie.Name} ({result.Movie.Year})";
+
+        if (result.Episode is not null)
+        {
+            return $"{result.Episode.SeriesName} S{result.Episode.Season:D2}E{result.Episode.EpisodeNumber:D2} — {result.Episode.Title}";
+        }
+
+        return string.Empty;
+    }
+
+    private static string GetProviderId(MatchResult result)
+    {
+        if (result.Movie?.TmdbId is int tmdbId)
+            return tmdbId.ToString();
+
+        if (!string.IsNullOrWhiteSpace(result.Movie?.ImdbId))
+            return result.Movie.ImdbId;
+
+        return result.Episode?.SeriesId ?? string.Empty;
+    }
+
     private void UpdateStatusMessage()
     {
         if (OriginalFiles.Count == 0)
@@ -844,7 +934,11 @@ public partial class HomeViewModel : ViewModelBase
     private static readonly string[] DatasourceValues = ["auto", "tmdb", "tvdb", "anidb", "musicbrainz"];
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
     private static readonly RenameAction[] RenameActionValues =
-        [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink, RenameAction.Test];
+        [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
+            RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];
+
+    private RenameAction GetSelectedRenameAction() =>
+        RenameActionValues[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionValues.Length - 1)];
 
     /// <summary>Loads presets from persisted settings into the Presets collection.</summary>
     public async Task LoadPresetsAsync()

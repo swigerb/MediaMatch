@@ -160,7 +160,7 @@ public partial class HistoryViewModel : ViewModelBase
             var dialog = new ContentDialog
             {
                 Title = "Clear History",
-                Content = "This will remove all rename history. This action cannot be undone.",
+                Content = "This removes history records only. It will not undo, move, copy, delete, or otherwise change any files. This action cannot be undone.",
                 PrimaryButtonText = "Clear",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close,

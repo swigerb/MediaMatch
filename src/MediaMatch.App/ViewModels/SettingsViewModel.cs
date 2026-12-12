@@ -178,7 +178,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
         catch
         {
-            SetStatus("Failed to load settings — using defaults.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus("Failed to load settings. Nothing was changed or saved; review the error and retry.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
         finally
         {

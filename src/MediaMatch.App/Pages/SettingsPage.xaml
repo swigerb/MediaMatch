@@ -49,7 +49,7 @@
             <InfoBar
                 IsClosable="True"
                 IsOpen="{x:Bind ViewModel.ShowWelcomeBanner, Mode=TwoWay}"
-                Message="MediaMatch works out of the box with local metadata files. Add API keys below to unlock online providers (TMDb, TVDb, OpenSubtitles) for richer matching results."
+                Message="Add API keys below to unlock online providers. Local NFO/XML matching is preview-only in this release and is not enabled."
                 Severity="Success"
                 Title="Welcome to MediaMatch!"
                 Visibility="{x:Bind ViewModel.ShowWelcomeBanner, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
@@ -128,6 +128,7 @@
                         Password="{x:Bind ViewModel.TmdbApiKey, Mode=TwoWay}"
                         PlaceholderText="Enter your TMDB API key"
                         AutomationProperties.Name="TMDB API Key"
+                        AutomationProperties.AutomationId="SettingsTmdbApiKey"
                         AutomationProperties.HelpText="Enter your TMDB API key for movie metadata lookup" />
                     <Button
                         Grid.Row="0"
@@ -146,6 +147,7 @@
                         Password="{x:Bind ViewModel.TvdbApiKey, Mode=TwoWay}"
                         PlaceholderText="Enter your TVDB API key"
                         AutomationProperties.Name="TVDB API Key"
+                        AutomationProperties.AutomationId="SettingsTvdbApiKey"
                         AutomationProperties.HelpText="Enter your TVDB API key for TV series metadata" />
                     <Button
                         Grid.Row="1"
@@ -180,8 +182,15 @@
             <StackPanel Spacing="16">
                 <TextBlock
                     Style="{StaticResource SubtitleTextBlockStyle}"
-                    Text="Rename Patterns"
+                    Text="Rename Patterns (Preview)"
                     AutomationProperties.HeadingLevel="Level2" />
+
+                <InfoBar
+                    IsClosable="False"
+                    IsOpen="True"
+                    Severity="Warning"
+                    Title="Preview feature"
+                    Message="Templates and output-root containment are still being validated. Review every destination before applying a rename." />
 
                 <TextBox
                     TabIndex="9"
@@ -221,7 +230,7 @@
             <StackPanel Spacing="16">
                 <TextBlock
                     Style="{StaticResource SubtitleTextBlockStyle}"
-                    Text="Output Folders"
+                    Text="Output Folders (Preview)"
                     AutomationProperties.HeadingLevel="Level2" />
 
                 <Grid ColumnSpacing="8" RowSpacing="8">
