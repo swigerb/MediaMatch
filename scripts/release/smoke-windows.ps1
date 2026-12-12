@@ -6,7 +6,9 @@ param(
     [ValidateRange(1, 3600)]
     [int]$TimeoutSeconds = 30,
 
-    [string[]]$AutomationIds = @()
+    [string[]]$AutomationIds = @(),
+
+    [switch]$ReleaseGate
 )
 
 $ErrorActionPreference = "Stop"
@@ -67,6 +69,62 @@ function New-JsonResult {
     }
 }
 
+function Find-ByAutomationId {
+    param(
+        [System.Windows.Automation.AutomationElement]$Root,
+        [string]$AutomationId
+    )
+
+    $condition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+        $AutomationId)
+    return $Root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+}
+
+function Wait-ForAutomationId {
+    param(
+        [System.Windows.Automation.AutomationElement]$Root,
+        [string]$AutomationId,
+        [DateTimeOffset]$Deadline
+    )
+
+    do {
+        $element = Find-ByAutomationId -Root $Root -AutomationId $AutomationId
+        if ($null -ne $element) {
+            return $element
+        }
+
+        Start-Sleep -Milliseconds 100
+    }
+    while ([DateTimeOffset]::UtcNow -lt $Deadline)
+
+    throw "AutomationId '$AutomationId' did not appear before the deadline."
+}
+
+function Select-NavigationItem {
+    param(
+        [System.Windows.Automation.AutomationElement]$Element
+    )
+
+    $selectionPattern = $null
+    $invokePattern = $null
+    if ($Element.TryGetCurrentPattern(
+        [System.Windows.Automation.SelectionItemPatternIdentifiers]::Pattern,
+        [ref]$selectionPattern)) {
+        ([System.Windows.Automation.SelectionItemPattern]$selectionPattern).Select()
+        return
+    }
+
+    if ($Element.TryGetCurrentPattern(
+        [System.Windows.Automation.InvokePatternIdentifiers]::Pattern,
+        [ref]$invokePattern)) {
+        ([System.Windows.Automation.InvokePattern]$invokePattern).Invoke()
+        return
+    }
+
+    throw "Navigation item '$($Element.Current.AutomationId)' exposes neither SelectionItemPattern nor InvokePattern."
+}
+
 try {
     $ExePath = (Resolve-Path -LiteralPath $ExePath -ErrorAction Stop).Path
     if (-not [System.IO.Path]::GetExtension($ExePath).Equals(".exe", [StringComparison]::OrdinalIgnoreCase)) {
@@ -110,7 +168,7 @@ try {
         foreach ($candidate in $matches) {
             if ($candidate.Current.IsControlElement) {
                 $candidateTitle = [string]$candidate.Current.Name
-                if ($candidateTitle.IndexOf("MediaMatch", [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                if ($candidateTitle.Equals("Media Match", [StringComparison]::Ordinal)) {
                     $window = $candidate
                     $windowTitle = $candidateTitle
                     break
@@ -138,14 +196,89 @@ try {
     }
 
     $automationResults = @()
-    foreach ($automationId in $AutomationIds) {
-        $idCondition = [System.Windows.Automation.PropertyCondition]::new(
-            [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
-            $automationId)
-        $element = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $idCondition)
-        $automationResults += [PSCustomObject]@{
-            automationId = $automationId
-            found = $null -ne $element
+    $idsToCheck = @($AutomationIds)
+    if ($ReleaseGate) {
+        $idsToCheck = @(
+            "MainNavigationHome",
+            "MainNavigationSettings",
+            "MainNavigationHistory",
+            "AddFilesButton",
+            "MatchPreviewButton",
+            "RenameActionSelector",
+            "RenamePreviewList",
+            "RenameApplyButton",
+            "UndoSelectedSessionButton",
+            "ClearHistoryButton",
+            "SettingsTmdbApiKey",
+            "SettingsSaveButton"
+        )
+    }
+
+    $pageIds = if ($ReleaseGate) {
+        @{
+            Home = @(
+                "MainNavigationHome",
+                "MainNavigationSettings",
+                "MainNavigationHistory",
+                "AddFilesButton",
+                "MatchPreviewButton",
+                "RenameActionSelector",
+                "RenamePreviewList",
+                "RenameApplyButton"
+            )
+            History = @("UndoSelectedSessionButton", "ClearHistoryButton")
+            Settings = @("SettingsTmdbApiKey", "SettingsSaveButton")
+        }
+    }
+    else {
+        $null
+    }
+
+    if ($ReleaseGate) {
+        $navigationDeadline = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)
+        $homeItem = Wait-ForAutomationId -Root $window -AutomationId "MainNavigationHome" -Deadline $navigationDeadline
+        Select-NavigationItem -Element $homeItem
+        foreach ($automationId in $pageIds.Home) {
+            [void](Wait-ForAutomationId -Root $window -AutomationId $automationId -Deadline $navigationDeadline)
+            $automationResults += [PSCustomObject]@{
+                automationId = $automationId
+                found = $true
+            }
+        }
+
+        $applyButton = Find-ByAutomationId -Root $window -AutomationId "RenameApplyButton"
+        if ($applyButton.Current.IsEnabled) {
+            throw "RenameApplyButton must be disabled when no reviewed rows exist."
+        }
+
+        $historyItem = Wait-ForAutomationId -Root $window -AutomationId "MainNavigationHistory" -Deadline $navigationDeadline
+        Select-NavigationItem -Element $historyItem
+        foreach ($automationId in $pageIds.History) {
+            [void](Wait-ForAutomationId -Root $window -AutomationId $automationId -Deadline $navigationDeadline)
+            $automationResults += [PSCustomObject]@{
+                automationId = $automationId
+                found = $true
+            }
+        }
+
+        $settingsItem = Wait-ForAutomationId -Root $window -AutomationId "MainNavigationSettings" -Deadline $navigationDeadline
+        Select-NavigationItem -Element $settingsItem
+        foreach ($automationId in $pageIds.Settings) {
+            [void](Wait-ForAutomationId -Root $window -AutomationId $automationId -Deadline $navigationDeadline)
+            $automationResults += [PSCustomObject]@{
+                automationId = $automationId
+                found = $true
+            }
+        }
+    }
+
+    if (-not $ReleaseGate) {
+        foreach ($automationId in $idsToCheck) {
+            $element = Find-ByAutomationId -Root $window -AutomationId $automationId
+            $automationResults += [PSCustomObject]@{
+                automationId = $automationId
+                found = $null -ne $element
+            }
         }
     }
 

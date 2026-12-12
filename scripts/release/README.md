@@ -10,6 +10,10 @@ The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/inde
 an unpackaged self-contained WinUI payload to `artifacts\publish\win-x64`, and creates the
 `0.3.0-preview.1` `win-x64-preview` Velopack release in `artifacts\velopack`.
 
+The Velopack package ID is `MediaMatch.Desktop`, so the installer owns only
+`%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
+use `%LOCALAPPDATA%\MediaMatch`, outside the directory Velopack removes during uninstall.
+
 The script expects `dotnet.exe` under `$env:ProgramFiles\dotnet` and `vpk.exe` under
 `$env:USERPROFILE\.dotnet\tools`. Both paths can be overridden with `-DotNetPath` and `-VpkPath`.
 
