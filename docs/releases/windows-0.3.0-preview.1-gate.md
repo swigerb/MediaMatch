@@ -72,19 +72,19 @@ Excluded from the package, deferred:
 ## Evidence (release candidate, 2026-12-12)
 
 Source: branch `swigerb-windows11-velopack-test-release`. The packaged source equals commit
-`0560bc5998b416277364426154b3c7b51f54612f` (later commits change docs only).
+`742f6473b0c5b99f079f614d307b1ca7b2c5a832` (identical src, scripts, tests and workflows to `3e77f61d4c20c4f7d76c53a1bc900ab12330c6e4`).
 
 | Gate | Result |
 |------|--------|
 | G1 | Release x64 GUI build: 0 errors. CI step added. |
-| G2 | `dotnet test`: 889 passed, 0 skipped, 0 failed. |
+| G2 | `dotnet test`: 891 passed, 0 skipped, 0 failed. |
 | G3 | `Program.Main` calls `VelopackApp.Build().Run()` once, first; lead-reviewed; `vpk` 1.2.0 verified the hook. |
-| G4 | `MediaMatch.Desktop-win-x64-preview-Setup.exe` SHA-256 `C8F66372156FFDF101FB0EF2BBFAAD2A1A7E5F0965212D28AD7A11F1BBA25193`; full nupkg `01AE183479FD738DC046CCB68EAB901285AC08FDEB316A770CBD8D905C54F79F`; `RELEASES-win-x64-preview` `91B0F99EDA93F1F79B1DA8304471AFE92C7B07F76C1DE42D09F9C041071DA528`. |
+| G4 | `MediaMatch.Desktop-win-x64-preview-Setup.exe` SHA-256 `706EC161B7F80C20BBE6D52C287A3D4D870DA481A043B2134F259D5E0E68192A`; full nupkg `E8846872874BD292C76BB2B8F2B7D6BCB8ED441424E8F469D73A3D3D3641976E`; `RELEASES-win-x64-preview` `3A2FF5CB2F9DC885C4CD1667D9C463E4CD0A3F84987816C81C81EC3B1E883D40`. Supersedes the earlier `C8F66372…` build. |
 | G5 | Fresh Windows Sandbox: installed without bypassing security, 560/560 installed payload files hash-identical to the nupkg; UIA found the "Media Match" window and all release AutomationIds, Apply disabled before review, graceful close. Published payload passed the same UIA checks on the host with an isolated profile. Uninstall removed `%LOCALAPPDATA%\MediaMatch.Desktop` and left pre-seeded `%LOCALAPPDATA%\MediaMatch` settings/undo sentinels unchanged. |
 | G5b | Service level: the first-run E2E test (fresh settings, provider key after restart, default contained preview, exact apply, collision refusal) passes. GUI level: the click path and AutomationIds exist and are verified up to the empty-review state. A full GUI run needs a real provider key and is a manual maintainer test. |
 | G6–G9 | Covered by regression tests (#10, #11, #12, #13, #14, #16, #25 backend). |
-| G10/G10b | Lead review: #20 actions disabled with explanation; Preview labels on gated features; rows unchecked with identity/provider ID. |
+| G10/G10b | Lead review: #20 actions disabled with explanation; Preview labels on gated features; rows start unchecked, and the displayed identity/provider ID is carried on each immutable plan entry from the same match that produced its destination (one matching pass; alternating-result regression test). Datasource-specific matching is review-only and cannot apply. |
 | G11 | Release notes and README updated; no license asserted; no SmartScreen bypass instructions. |
-| G12 | Opus 5.5 lead review of all merged changes. Residuals: identity shown in preview comes from a separate matching pass than the plan (cache-consistent, not structurally bound); reparse-point output roots (e.g. OneDrive placeholders) are refused. |
+| G12 | Opus 5.5 lead review of all merged changes. Residuals: reparse-point output roots (e.g. OneDrive placeholders) are refused. |
 
 Remaining gates: #33 license decision (blocks publication); manual G5b GUI run with a real provider key.
