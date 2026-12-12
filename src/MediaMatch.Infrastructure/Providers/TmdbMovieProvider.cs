@@ -18,6 +18,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TmdbMovieProvider> _logger;
 
     /// <inheritdoc />
@@ -32,21 +33,24 @@ public sealed class TmdbMovieProvider : IMovieProvider
         MediaMatchHttpClient http,
         MetadataCache cache,
         ApiConfiguration config,
-        ILogger<TmdbMovieProvider> logger)
+        ILogger<TmdbMovieProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
+        _liveConfiguration = liveConfiguration;
         _logger = logger;
     }
 
     /// <summary>Gets a value indicating whether a TMDb API key has been configured.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.TmdbApiKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(GetConfiguration().TmdbApiKey);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Movie>> SearchAsync(string query, int? year = null, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping movie search");
             return Array.Empty<Movie>();
@@ -55,7 +59,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
         var cacheKey = $"tmdb:movie:search:{query}:{year}";
         return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(cacheKey, async () =>
         {
-            var url = $"{_config.TmdbBaseUrl}/search/movie?api_key={_config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={_config.Language}";
+            var url = $"{config.TmdbBaseUrl}/search/movie?api_key={config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={config.Language}";
             if (year.HasValue)
                 url += $"&year={year.Value}";
 
@@ -79,7 +83,8 @@ public sealed class TmdbMovieProvider : IMovieProvider
     /// <inheritdoc />
     public async Task<MovieInfo> GetMovieInfoAsync(Movie movie, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping movie info lookup");
             return new MovieInfo(
@@ -94,7 +99,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
         var cacheKey = $"tmdb:movie:info:{movie.TmdbId}";
         return await _cache.GetOrCreateAsync(cacheKey, async () =>
         {
-            var url = $"{_config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={_config.TmdbApiKey}&language={_config.Language}&append_to_response=credits,release_dates";
+            var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=credits,release_dates";
 
             _logger.LogDebug("TMDb movie details: {TmdbId}", movie.TmdbId);
 
@@ -107,7 +112,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
                     Name: c.Name ?? string.Empty,
                     Character: c.Character,
                     TmdbId: c.Id,
-                    ProfileUrl: c.ProfilePath is not null ? $"{_config.TmdbImageBaseUrl}{c.ProfilePath}" : null,
+                    ProfileUrl: c.ProfilePath is not null ? $"{config.TmdbImageBaseUrl}{c.ProfilePath}" : null,
                     Order: c.Order))
                 .ToList() ?? [];
 
@@ -117,13 +122,13 @@ public sealed class TmdbMovieProvider : IMovieProvider
                     Department: c.Department,
                     Job: c.Job,
                     TmdbId: c.Id,
-                    ProfileUrl: c.ProfilePath is not null ? $"{_config.TmdbImageBaseUrl}{c.ProfilePath}" : null))
+                    ProfileUrl: c.ProfilePath is not null ? $"{config.TmdbImageBaseUrl}{c.ProfilePath}" : null))
                 .ToList() ?? [];
 
             var certification = ExtractCertification(detail.ReleaseDates);
 
             var posterUrl = detail.PosterPath is not null
-                ? $"{_config.TmdbImageBaseUrl}{detail.PosterPath}"
+                ? $"{config.TmdbImageBaseUrl}{detail.PosterPath}"
                 : null;
 
             return new MovieInfo(
@@ -147,6 +152,8 @@ public sealed class TmdbMovieProvider : IMovieProvider
                 Collection: detail.BelongsToCollection?.Name);
         }).ConfigureAwait(false);
     }
+
+    private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     private static int ParseYear(string? dateStr)
     {

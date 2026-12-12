@@ -21,7 +21,8 @@ public sealed class AcoustIdProvider : IMusicProvider
     };
 
     private readonly HttpClient _http;
-    private readonly string _apiKey;
+    private readonly ApiKeySettings _apiKeys;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<AcoustIdProvider> _logger;
 
     /// <inheritdoc />
@@ -33,24 +34,30 @@ public sealed class AcoustIdProvider : IMusicProvider
     /// <param name="http">The HTTP client used for AcoustID API requests.</param>
     /// <param name="apiKeys">API key settings containing the AcoustID key.</param>
     /// <param name="logger">Optional logger instance.</param>
-    public AcoustIdProvider(HttpClient http, ApiKeySettings apiKeys, ILogger<AcoustIdProvider>? logger = null)
+    public AcoustIdProvider(
+        HttpClient http,
+        ApiKeySettings apiKeys,
+        ILogger<AcoustIdProvider>? logger = null,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _http.BaseAddress ??= new Uri("https://api.acoustid.org/v2/");
-        _apiKey = apiKeys.AcoustIdApiKey;
+        _apiKeys = apiKeys;
+        _liveConfiguration = liveConfiguration;
         _logger = logger ?? NullLogger<AcoustIdProvider>.Instance;
     }
 
     /// <inheritdoc />
     public async Task<MusicTrack?> LookupAsync(string fingerprint, int duration, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(_apiKey))
+        var apiKey = _liveConfiguration?.Current.ApiKeys.AcoustIdApiKey ?? _apiKeys.AcoustIdApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
             _logger.LogDebug("AcoustID API key not configured, skipping lookup");
             return null;
         }
 
-        var url = $"lookup?client={Uri.EscapeDataString(_apiKey)}&duration={duration}&fingerprint={Uri.EscapeDataString(fingerprint)}&meta=recordings+releasegroups";
+        var url = $"lookup?client={Uri.EscapeDataString(apiKey)}&duration={duration}&fingerprint={Uri.EscapeDataString(fingerprint)}&meta=recordings+releasegroups";
 
         _logger.LogDebug("AcoustID lookup: duration={Duration}", duration);
 

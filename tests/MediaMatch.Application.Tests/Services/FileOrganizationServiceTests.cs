@@ -173,7 +173,7 @@ public sealed class FileOrganizationServiceTests
     }
 
     [Fact]
-    public async Task OrganizeAsync_Cancellation_RollsBackAndThrows()
+    public async Task OrganizeAsync_Cancellation_PreservesCompletedMutationAndCommit()
     {
         var cts = new CancellationTokenSource();
 
@@ -187,20 +187,107 @@ public sealed class FileOrganizationServiceTests
             .Setup(p => p.PreviewAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(previews);
 
-        // Cancel after first move
-        _fileSystem
-            .Setup(f => f.MoveFile("file1.mkv", "new1.mkv"))
-            .Callback(() => cts.Cancel());
         _fileSystem.SetupSequence(f => f.FileExists("new1.mkv"))
             .Returns(false)
             .Returns(false)
             .Returns(true);
+        var journal = new Mock<IUndoJournalService>();
+        var entryId = Guid.NewGuid();
+        var pendingRecorded = false;
+        journal
+            .Setup(service => service.RecordPendingAsync(
+                It.IsAny<UndoEntry>(),
+                It.IsAny<Guid>(),
+                It.IsAny<CancellationToken>()))
+            .Callback(() => pendingRecorded = true)
+            .ReturnsAsync(entryId);
+        _fileSystem
+            .Setup(f => f.MoveFile("file1.mkv", "new1.mkv"))
+            .Callback(() =>
+            {
+                pendingRecorded.Should().BeTrue();
+                cts.Cancel();
+            });
 
-        var sut = CreateService();
+        var sut = new FileOrganizationService(
+            _previewService.Object,
+            _fileSystem.Object,
+            undoJournal: journal.Object);
         var act = () => sut.OrganizeAsync(["file1.mkv", "file2.mkv"], "{n}", RenameAction.Move, cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
-        _fileSystem.Verify(f => f.MoveFile("new1.mkv", "file1.mkv"), Times.Once);
+        _fileSystem.Verify(f => f.MoveFile("new1.mkv", "file1.mkv"), Times.Never);
+        journal.Verify(service => service.CommitAsync(
+            entryId,
+            It.IsAny<long?>(),
+            It.IsAny<DateTime?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_Cancellation_LeavesCommittedOperationInJournal()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_cancel_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            var destination = Path.Combine(root, "destination.mkv");
+            var skippedSource = Path.Combine(root, "skipped.mkv");
+            var skippedDestination = Path.Combine(root, "skipped-new.mkv");
+            var destinationExists = false;
+            using var cts = new CancellationTokenSource();
+            var identity = new FileArtifactIdentity(10, DateTime.UtcNow, DateTime.UtcNow);
+            _fileSystem
+                .Setup(service => service.FileExists(destination))
+                .Returns(() => destinationExists);
+            _fileSystem
+                .Setup(service => service.FileExists(skippedDestination))
+                .Returns(false);
+            _fileSystem
+                .Setup(service => service.GetFileArtifactIdentity(destination))
+                .Returns(identity);
+            _fileSystem
+                .Setup(service => service.MoveFile(source, destination))
+                .Callback(() =>
+                {
+                    destinationExists = true;
+                    cts.Cancel();
+                });
+
+            var journalPath = Path.Combine(root, "undo.json");
+            var undoService = new UndoService(_fileSystem.Object, journalPath: journalPath);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source, destination, 0.9f, MediaType.Movie, [], true),
+                    new FileOrganizationResult(
+                        skippedSource, skippedDestination, 0.9f, MediaType.Movie, [], true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                _fileSystem.Object,
+                undoJournal: undoService);
+            var batch = new BatchOperationService(sut, undoService: undoService);
+
+            var job = await batch.ExecuteAsync(plan, ct: cts.Token);
+
+            job.Status.Should().Be(BatchStatus.Cancelled);
+            job.CompletedCount.Should().Be(1);
+            job.Files[0].Status.Should().Be(BatchFileStatus.Success);
+            var journal = await undoService.GetJournalAsync();
+            journal.Should().ContainSingle().Which.State.Should().Be(UndoEntryState.Committed);
+            journal[0].SessionId.Should().Be(plan.Id);
+            _fileSystem.Verify(
+                service => service.MoveFile(destination, source),
+                Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

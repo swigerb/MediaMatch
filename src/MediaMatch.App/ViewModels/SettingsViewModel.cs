@@ -18,6 +18,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly ISettingsRepository _settingsRepository;
     private readonly IMemoryCache? _memoryCache;
     private readonly IUpdateCheckService? _updateCheckService;
+    private readonly ILiveSettingsService? _liveSettingsService;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
@@ -137,14 +138,17 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="settingsRepository">The settings persistence service.</param>
     /// <param name="memoryCache">The in-memory cache to clear.</param>
     /// <param name="updateCheckService">The update check service.</param>
+    /// <param name="liveSettingsService">Applies successfully persisted settings to live providers.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
-        IUpdateCheckService? updateCheckService = null)
+        IUpdateCheckService? updateCheckService = null,
+        ILiveSettingsService? liveSettingsService = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
+        _liveSettingsService = liveSettingsService;
         UpdateRenamePreview();
     }
 
@@ -210,8 +214,13 @@ public partial class SettingsViewModel : ViewModelBase
                 settings.FontScale = (FontScale)SelectedFontScaleIndex;
             });
 
+            if (_liveSettingsService is not null)
+                await _liveSettingsService.ApplySavedAsync();
+
             SetStatus(
-                "Settings saved. Restart MediaMatch to apply provider changes.",
+                _liveSettingsService is null
+                    ? "Settings saved."
+                    : "Saved — applies to the next match.",
                 Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             ShowWelcomeBanner = false;
         }

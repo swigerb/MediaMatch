@@ -17,13 +17,14 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
     private readonly MediaMatchHttpClient _http;
     private readonly ApiConfiguration _config;
     private readonly ApiKeySettings _apiKeys;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<OpenSubtitlesProvider> _logger;
 
     /// <inheritdoc />
     public string Name => "OpenSubtitles";
 
     /// <summary>Returns true if an OpenSubtitles API key has been configured.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_apiKeys.OpenSubtitlesApiKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(GetApiKey());
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenSubtitlesProvider"/> class.
@@ -36,11 +37,13 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         MediaMatchHttpClient http,
         ApiConfiguration config,
         ApiKeySettings apiKeys,
-        ILogger<OpenSubtitlesProvider> logger)
+        ILogger<OpenSubtitlesProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _config = config;
         _apiKeys = apiKeys;
+        _liveConfiguration = liveConfiguration;
         _logger = logger;
     }
 
@@ -48,7 +51,8 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
     public async Task<IReadOnlyList<SubtitleDescriptor>> SearchAsync(
         string query, string language, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var apiKey = GetApiKey();
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
             _logger.LogDebug("OpenSubtitles API key not configured, skipping subtitle search");
             return [];
@@ -57,14 +61,15 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         var encodedQuery = Uri.EscapeDataString(query);
         var url = $"{BaseUrl}/subtitles?query={encodedQuery}&languages={Uri.EscapeDataString(language)}";
 
-        return await SearchInternalAsync(url, ct).ConfigureAwait(false);
+        return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<SubtitleDescriptor>> SearchByHashAsync(
         string movieHash, long fileSize, string language, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var apiKey = GetApiKey();
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
             _logger.LogDebug("OpenSubtitles API key not configured, skipping hash search");
             return [];
@@ -72,13 +77,14 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
 
         var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}&languages={Uri.EscapeDataString(language)}";
 
-        return await SearchInternalAsync(url, ct).ConfigureAwait(false);
+        return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async Task<Stream> DownloadAsync(SubtitleDescriptor subtitle, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var apiKey = GetApiKey();
+        if (string.IsNullOrWhiteSpace(apiKey))
             throw new InvalidOperationException("OpenSubtitles API key is required to download subtitles.");
 
         if (string.IsNullOrEmpty(subtitle.DownloadUrl))
@@ -90,7 +96,7 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         var response = await _http.PostAsync<DownloadRequest, DownloadResponse>(
             $"{BaseUrl}/download",
             new DownloadRequest(int.Parse(subtitle.DownloadUrl, System.Globalization.CultureInfo.InvariantCulture)),
-            AuthHeaders(),
+            AuthHeaders(apiKey),
             ct).ConfigureAwait(false);
 
         if (response?.Link is null)
@@ -108,11 +114,14 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         return memStream;
     }
 
-    private async Task<IReadOnlyList<SubtitleDescriptor>> SearchInternalAsync(string url, CancellationToken ct)
+    private async Task<IReadOnlyList<SubtitleDescriptor>> SearchInternalAsync(
+        string url,
+        string apiKey,
+        CancellationToken ct)
     {
         try
         {
-            var response = await _http.GetAsync<SearchResponse>(url, AuthHeaders(), ct).ConfigureAwait(false);
+            var response = await _http.GetAsync<SearchResponse>(url, AuthHeaders(apiKey), ct).ConfigureAwait(false);
             if (response?.Data is null)
                 return [];
 
@@ -164,13 +173,16 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
     /// <summary>
     /// Builds the Api-Key header dictionary required by every OpenSubtitles REST API v1 request.
     /// </summary>
-    private Dictionary<string, string> AuthHeaders()
+    private Dictionary<string, string> AuthHeaders(string apiKey)
     {
         return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Api-Key"] = _apiKeys.OpenSubtitlesApiKey
+            ["Api-Key"] = apiKey
         };
     }
+
+    private string GetApiKey() =>
+        _liveConfiguration?.Current.ApiKeys.OpenSubtitlesApiKey ?? _apiKeys.OpenSubtitlesApiKey;
 
     // Private DTOs for OpenSubtitles REST API v1
 

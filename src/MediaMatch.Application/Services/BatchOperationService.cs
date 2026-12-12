@@ -1,3 +1,4 @@
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,7 @@ public sealed class BatchOperationService : IBatchOperationService
     private readonly IFileOrganizationService _organizationService;
     private readonly ILogger<BatchOperationService> _logger;
     private readonly int _maxConcurrency;
+    private readonly IUndoService? _undoService;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BatchOperationService"/> class.
@@ -21,15 +23,18 @@ public sealed class BatchOperationService : IBatchOperationService
     /// <param name="organizationService">The file organization service used to process individual renames.</param>
     /// <param name="logger">Optional logger instance.</param>
     /// <param name="maxConcurrency">Maximum number of concurrent rename operations. Defaults to 4.</param>
+    /// <param name="undoService">Optional journal used to recover completed plan entries after cancellation.</param>
     public BatchOperationService(
         IFileOrganizationService organizationService,
         ILogger<BatchOperationService>? logger = null,
-        int maxConcurrency = 4)
+        int maxConcurrency = 4,
+        IUndoService? undoService = null)
     {
         ArgumentNullException.ThrowIfNull(organizationService);
         _organizationService = organizationService;
         _logger = logger ?? NullLogger<BatchOperationService>.Instance;
         _maxConcurrency = Math.Max(1, maxConcurrency);
+        _undoService = undoService;
     }
 
     /// <inheritdoc/>
@@ -100,6 +105,44 @@ public sealed class BatchOperationService : IBatchOperationService
         catch (OperationCanceledException)
         {
             job.Status = BatchStatus.Cancelled;
+            if (_undoService is not null)
+            {
+                try
+                {
+                    var completedEntries = (await _undoService
+                        .GetJournalAsync()
+                        .ConfigureAwait(false))
+                        .Where(entry =>
+                            entry.SessionId == plan.Id &&
+                            entry.State == UndoEntryState.Committed)
+                        .ToList();
+
+                    foreach (var batchItem in batchItems)
+                    {
+                        var completedEntry = completedEntries.FirstOrDefault(entry =>
+                            string.Equals(
+                                entry.OriginalPath,
+                                batchItem.FilePath,
+                                OperatingSystem.IsWindows()
+                                    ? StringComparison.OrdinalIgnoreCase
+                                    : StringComparison.Ordinal));
+                        if (completedEntry is null)
+                            continue;
+
+                        batchItem.NewPath = completedEntry.NewPath;
+                        batchItem.Status = BatchFileStatus.Success;
+                        job.CompletedCount++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not recover completed journal entries for cancelled plan {PlanId}",
+                        plan.Id);
+                }
+            }
+
             foreach (var item in batchItems.Where(item =>
                 item.Status is BatchFileStatus.Pending or BatchFileStatus.Processing))
             {

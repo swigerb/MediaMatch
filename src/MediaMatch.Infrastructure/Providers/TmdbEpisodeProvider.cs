@@ -17,6 +17,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TmdbEpisodeProvider> _logger;
 
     /// <inheritdoc />
@@ -31,21 +32,24 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         MediaMatchHttpClient http,
         MetadataCache cache,
         ApiConfiguration config,
-        ILogger<TmdbEpisodeProvider> logger)
+        ILogger<TmdbEpisodeProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
+        _liveConfiguration = liveConfiguration;
         _logger = logger;
     }
 
     /// <summary>Gets a value indicating whether a TMDb API key has been configured.</summary>
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.TmdbApiKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(GetConfiguration().TmdbApiKey);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<SearchResult>> SearchAsync(string query, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping series search");
             return Array.Empty<SearchResult>();
@@ -54,7 +58,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         var cacheKey = $"tmdb:tv:search:{query}";
         return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async () =>
         {
-            var url = $"{_config.TmdbBaseUrl}/search/tv?api_key={_config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={_config.Language}";
+            var url = $"{config.TmdbBaseUrl}/search/tv?api_key={config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={config.Language}";
 
             _logger.LogDebug("TMDb series search: {Query}", query);
 
@@ -74,7 +78,8 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
     /// <inheritdoc />
     public async Task<IReadOnlyList<Episode>> GetEpisodesAsync(SearchResult series, SortOrder sortOrder = SortOrder.Airdate, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping episodes lookup");
             return Array.Empty<Episode>();
@@ -84,7 +89,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async () =>
         {
             // First get series details to know how many seasons
-            var detailUrl = $"{_config.TmdbBaseUrl}/tv/{series.Id}?api_key={_config.TmdbApiKey}&language={_config.Language}";
+            var detailUrl = $"{config.TmdbBaseUrl}/tv/{series.Id}?api_key={config.TmdbApiKey}&language={config.Language}";
             var detail = await _http.GetAsync<TmdbTvDetail>(detailUrl, ct).ConfigureAwait(false);
 
             if (detail?.Seasons is null)
@@ -97,7 +102,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
 
             foreach (var season in detail.Seasons.OrderBy(s => s.SeasonNumber))
             {
-                var seasonUrl = $"{_config.TmdbBaseUrl}/tv/{series.Id}/season/{season.SeasonNumber}?api_key={_config.TmdbApiKey}&language={_config.Language}";
+                var seasonUrl = $"{config.TmdbBaseUrl}/tv/{series.Id}/season/{season.SeasonNumber}?api_key={config.TmdbApiKey}&language={config.Language}";
                 var seasonDetail = await _http.GetAsync<TmdbSeasonDetail>(seasonUrl, ct).ConfigureAwait(false);
 
                 if (seasonDetail?.Episodes is null) continue;
@@ -132,7 +137,8 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
     /// <inheritdoc />
     public async Task<SeriesInfo> GetSeriesInfoAsync(SearchResult series, CancellationToken ct = default)
     {
-        if (!IsConfigured)
+        var config = GetConfiguration();
+        if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping series info lookup");
             return new SeriesInfo(
@@ -144,7 +150,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         var cacheKey = $"tmdb:tv:info:{series.Id}";
         return await _cache.GetOrCreateAsync(cacheKey, async () =>
         {
-            var url = $"{_config.TmdbBaseUrl}/tv/{series.Id}?api_key={_config.TmdbApiKey}&language={_config.Language}&append_to_response=external_ids";
+            var url = $"{config.TmdbBaseUrl}/tv/{series.Id}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=external_ids";
 
             _logger.LogDebug("TMDb series info: {SeriesId}", series.Id);
 
@@ -152,7 +158,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
                 ?? throw new InvalidOperationException($"TMDb returned no data for series {series.Id}");
 
             var posterUrl = detail.PosterPath is not null
-                ? $"{_config.TmdbImageBaseUrl}{detail.PosterPath}"
+                ? $"{config.TmdbImageBaseUrl}{detail.PosterPath}"
                 : null;
 
             return new SeriesInfo(
@@ -172,6 +178,8 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
                 AliasNames: detail.OriginCountry);
         }).ConfigureAwait(false);
     }
+
+    private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     #region TMDb JSON DTOs
 
