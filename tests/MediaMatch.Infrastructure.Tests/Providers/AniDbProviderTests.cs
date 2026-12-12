@@ -80,6 +80,26 @@ public sealed class AniDbProviderTests
     }
 
     [Fact]
+    public async Task SearchAnimeAsync_UnconfiguredClient_MakesNoRequest()
+    {
+        var (provider, handler) = CreateProvider();
+        provider = new AniDbProvider(
+            new HttpClient(handler.Object),
+            new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+            new AniDbConfiguration { ClientName = string.Empty },
+            NullLogger<AniDbProvider>.Instance);
+
+        var results = await provider.SearchAnimeAsync("Cowboy Bebop");
+
+        results.Should().BeEmpty();
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
     public async Task SearchAnimeAsync_ErrorElement_ReturnsEmpty()
     {
         var xml = "<anime><error>Banned</error></anime>";

@@ -7,6 +7,16 @@ namespace MediaMatch.Core.Services;
 /// </summary>
 public interface IBatchOperationService
 {
+    /// <summary>Executes an already approved organization plan without rematching.</summary>
+    /// <param name="plan">The approved plan.</param>
+    /// <param name="progress">Reports progress updates.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>The completed batch job.</returns>
+    Task<BatchJob> ExecuteAsync(
+        FileOrganizationPlan plan,
+        IProgress<BatchProgress>? progress = null,
+        CancellationToken ct = default);
+
     /// <summary>
     /// Execute a batch rename operation.
     /// </summary>

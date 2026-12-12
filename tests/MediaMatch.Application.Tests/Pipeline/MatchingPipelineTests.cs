@@ -189,4 +189,29 @@ public sealed class MatchingPipelineTests
         var act = () => pipeline.ProcessBatchAsync(["file.mkv"], cts.Token);
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SelectedTmdbEpisodeProvider_DoesNotQueryAniDb()
+    {
+        var tmdb = new Mock<IEpisodeProvider>();
+        tmdb.Setup(provider => provider.Name).Returns("TMDb");
+        tmdb.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var anidb = new Mock<IEpisodeProvider>();
+        anidb.Setup(provider => provider.Name).Returns("AniDB");
+        var pipeline = new MatchingPipeline(
+            [tmdb.Object, anidb.Object],
+            [_movieProvider.Object]);
+
+        await pipeline.ProcessBatchAsync(["Selected.Show.S01E01.mkv"], "tmdb_tv");
+
+        tmdb.Verify(provider => provider.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        anidb.Verify(provider => provider.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

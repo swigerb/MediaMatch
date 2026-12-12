@@ -82,8 +82,10 @@ public sealed class TvdbEpisodeProviderTests
     [Fact]
     public async Task SearchAsync_AuthenticatesFirst_ThenSearches()
     {
-        const string searchJson = """{"status":"success","data":[{"tvdbId":"1","name":"Breaking Bad","aliases":["BB"]}]}""";
+        const string searchJson = """{"status":"success","data":[{"tvdb_id":"1","name":"Breaking Bad","aliases":["BB"]}]}""";
         var requestLog = new List<string>();
+        string? loginBody = null;
+        string? authorization = null;
 
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
@@ -94,6 +96,10 @@ public sealed class TvdbEpisodeProviderTests
             {
                 var url = req.RequestUri!.ToString();
                 requestLog.Add(url);
+                if (url.Contains("/login"))
+                    loginBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                else
+                    authorization = req.Headers.Authorization?.ToString();
                 string json = url.Contains("/login") ? LoginResponse : searchJson;
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -113,6 +119,9 @@ public sealed class TvdbEpisodeProviderTests
         requestLog.Should().HaveCount(2);
         requestLog[0].Should().Contain("/login");
         requestLog[1].Should().Contain("/search");
+        loginBody.Should().Contain("\"apikey\":\"tvdb-test-key\"");
+        loginBody.Should().NotContain("Apikey");
+        authorization.Should().Be("Bearer fake-token");
     }
 
     [Fact]

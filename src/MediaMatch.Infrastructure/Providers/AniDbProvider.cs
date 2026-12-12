@@ -53,6 +53,12 @@ public sealed class AniDbProvider : IAniDbProvider
     /// <inheritdoc />
     public async Task<IReadOnlyList<SearchResult>> SearchAnimeAsync(string title, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(_config.ClientName))
+        {
+            _logger.LogDebug("AniDB client name not configured, skipping title search");
+            return [];
+        }
+
         var cacheKey = $"anidb:search:{title}";
         return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async () =>
         {

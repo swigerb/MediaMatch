@@ -46,6 +46,35 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         return true;
     }
 
+    /// <inheritdoc />
+    public bool Validate(
+        string expression,
+        IMediaBindings bindings,
+        out string? error)
+    {
+        if (!Validate(expression, out error))
+            return false;
+
+        var missing = FileBotVarPattern()
+            .Matches(expression)
+            .Select(match => match.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1])
+            .Where(token => token.All(character => character is '_' or '.' ||
+                char.IsLetterOrDigit(character)))
+            .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal))
+            .Where(token => !bindings.HasBinding(token))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (missing.Count > 0)
+        {
+            error = $"Unknown or unavailable token(s): {string.Join(", ", missing)}.";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
     /// <summary>
     /// Convert FileBot-style {var} expressions to Scriban {{var}} syntax.
     /// Only converts single-brace patterns that look like variable references.

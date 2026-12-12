@@ -9,14 +9,14 @@ namespace MediaMatch.Infrastructure.FileSystem;
 
 /// <summary>
 /// Implements a fallback chain for file cloning:
-/// ReFS CoW → NTFS hard link → standard File.Copy.
+/// ReFS CoW → standard File.Copy.
 /// Detects filesystem capabilities at first use and caches the result per volume.
+/// Hard links are intentionally reserved for the explicit Hardlink action.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class FileCloneService : IFileCloneService
 {
     private readonly ReFsCloneHandler _reFsHandler;
-    private readonly HardLinkHandler _hardLinkHandler;
     private readonly ILogger<FileCloneService> _logger;
     private readonly ConcurrentDictionary<string, CloneCapability> _volumeCapabilities = new(StringComparer.OrdinalIgnoreCase);
 
@@ -32,7 +32,7 @@ public sealed class FileCloneService : IFileCloneService
         ILogger<FileCloneService>? logger = null)
     {
         _reFsHandler = reFsHandler;
-        _hardLinkHandler = hardLinkHandler;
+        _ = hardLinkHandler;
         _logger = logger ?? NullLogger<FileCloneService>.Instance;
     }
 
@@ -45,6 +45,9 @@ public sealed class FileCloneService : IFileCloneService
     /// <returns>The <see cref="CloneCapability"/> that was actually used for the clone.</returns>
     public CloneCapability CloneFile(string source, string destination)
     {
+        if (File.Exists(destination))
+            throw new IOException($"Destination already exists: {destination}");
+
         var volumeRoot = Path.GetPathRoot(source) ?? string.Empty;
 
         if (!_volumeCapabilities.TryGetValue(volumeRoot, out var capability))
@@ -59,22 +62,13 @@ public sealed class FileCloneService : IFileCloneService
     private CloneCapability DetectCapability(string volumeRoot, string source, string destination)
     {
         // Check if source and destination are on the same volume
-        var destRoot = Path.GetPathRoot(destination) ?? string.Empty;
-        bool sameVolume = string.Equals(volumeRoot, destRoot, StringComparison.OrdinalIgnoreCase);
-
         if (_reFsHandler.IsReFs(source))
         {
             _logger.LogInformation("Volume {Volume} detected as ReFS — CoW cloning available", volumeRoot);
             return CloneCapability.CoW;
         }
 
-        if (sameVolume)
-        {
-            _logger.LogInformation("Volume {Volume} supports hard links (NTFS)", volumeRoot);
-            return CloneCapability.HardLink;
-        }
-
-        _logger.LogInformation("Cross-volume or unsupported FS — falling back to copy");
+        _logger.LogInformation("Volume {Volume} is using independent copy fallback", volumeRoot);
         return CloneCapability.Copy;
     }
 
@@ -93,21 +87,11 @@ public sealed class FileCloneService : IFileCloneService
                     _logger.LogDebug("Used ReFS CoW for {Source}", source);
                     return CloneCapability.CoW;
                 }
-                // Fall through to hard link
-                goto case CloneCapability.HardLink;
-
-            case CloneCapability.HardLink:
-                if (_hardLinkHandler.TryCreateHardLink(destination, source))
-                {
-                    _logger.LogDebug("Used hard link for {Source}", source);
-                    return CloneCapability.HardLink;
-                }
-                // Fall through to copy
                 goto case CloneCapability.Copy;
 
             case CloneCapability.Copy:
             default:
-                File.Copy(source, destination, overwrite: true);
+                File.Copy(source, destination, overwrite: false);
                 _logger.LogDebug("Used standard copy for {Source}", source);
                 return CloneCapability.Copy;
         }

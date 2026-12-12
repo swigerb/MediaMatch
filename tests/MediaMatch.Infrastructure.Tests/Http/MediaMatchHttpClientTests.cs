@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Infrastructure.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
@@ -17,6 +18,23 @@ public sealed class MediaMatchHttpClientTests
     {
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://test.local") };
         return new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries);
+    }
+
+    private sealed class CollectingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 
     private static Mock<HttpMessageHandler> CreateMockHandler(HttpStatusCode statusCode, object? content = null)
@@ -161,5 +179,56 @@ public sealed class MediaMatchHttpClientTests
         await act.Should().ThrowAsync<HttpRequestException>();
         // Non-transient errors should not retry
         callCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetAsync_RateLimitLog_RedactsQueryCredentials()
+    {
+        const string markerSecret = "SYNTHETIC_TMDB_KEY";
+        var callCount = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                callCount++;
+                if (callCount == 1)
+                {
+                    var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                    limited.Headers.RetryAfter =
+                        new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                    return limited;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new TestPayload("safe", 1))
+                };
+            });
+        var logger = new CollectingLogger<MediaMatchHttpClient>();
+        var sut = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            logger,
+            maxRetries: 0);
+
+        await sut.GetAsync<TestPayload>(
+            $"https://test.local/search?api_key={markerSecret}&query=movie");
+
+        string.Join('\n', logger.Messages).Should().NotContain(markerSecret);
+        string.Join('\n', logger.Messages).Should().Contain("https://test.local/search");
+    }
+
+    [Theory]
+    [InlineData("""Authorization: Bearer SYNTHETIC_TOKEN""")]
+    [InlineData("""{"apikey":"SYNTHETIC_TOKEN"}""")]
+    public void SensitiveDataRedactor_RedactText_MasksWholeCredential(string value)
+    {
+        var redacted = SensitiveDataRedactor.RedactText(value);
+
+        redacted.Should().NotContain("SYNTHETIC_TOKEN");
+        redacted.Should().Contain("****");
     }
 }

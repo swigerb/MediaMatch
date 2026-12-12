@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -239,6 +240,7 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
     private sealed class TvdbLoginRequest
     {
+        [JsonPropertyName("apikey")]
         public string? Apikey { get; set; }
     }
 
@@ -249,6 +251,7 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
     private sealed class TvdbSearchResult
     {
+        [JsonPropertyName("tvdb_id")]
         public string? TvdbId { get; set; }
         public string? Name { get; set; }
         public List<string>? Aliases { get; set; }
