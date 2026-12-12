@@ -14,7 +14,7 @@ namespace MediaMatch.App;
 public sealed partial class MainWindow : Window
 {
     private const double MinimumWidthInEffectivePixels = 520;
-    private const double MinimumHeightInEffectivePixels = 600;
+    private const double MinimumHeightInEffectivePixels = 640;
 
     private readonly DispatcherTimer _splashTimer;
     private FrameworkElement? _windowContent;

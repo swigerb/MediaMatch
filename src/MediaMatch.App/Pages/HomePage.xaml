@@ -59,10 +59,6 @@
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
                         <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
-                        <Setter Target="FileCountText.(Grid.Row)" Value="1" />
-                        <Setter Target="FileCountText.(Grid.Column)" Value="0" />
-                        <Setter Target="FileCountText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="FileCountText.Margin" Value="0,2,0,0" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
@@ -78,20 +74,9 @@
             <VisualStateGroup x:Name="PageHeightStates">
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
-                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="PresetsPanel.(Grid.Row)" Value="0" />
-                        <Setter Target="PresetsPanel.(Grid.Column)" Value="1" />
-                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Right" />
                         <Setter Target="WorkflowGuidanceBar.Message" Value="" />
-                        <Setter Target="EmptyStateContent.Spacing" Value="4" />
+                        <Setter Target="EmptyStateContent.Spacing" Value="2" />
                         <Setter Target="EmptyStateIcon.Visibility" Value="Collapsed" />
-                        <Setter Target="FileCountText.(Grid.Row)" Value="0" />
-                        <Setter Target="FileCountText.(Grid.Column)" Value="1" />
-                        <Setter Target="FileCountText.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="FileCountText.Margin" Value="8,0" />
-                        <Setter Target="StatusMessageText.TextWrapping" Value="NoWrap" />
-                        <Setter Target="StatusMessageText.TextTrimming" Value="CharacterEllipsis" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowHeight="0" />
@@ -99,7 +84,7 @@
                 </VisualState>
                 <VisualState x:Name="TallPageHeight">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowHeight="640" />
+                        <AdaptiveTrigger MinWindowHeight="680" />
                     </VisualState.StateTriggers>
                 </VisualState>
             </VisualStateGroup>
@@ -713,7 +698,8 @@
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                TextWrapping="Wrap" />
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap" />
             <TextBlock
                 x:Name="FileCountText"
                 Grid.Column="1"
