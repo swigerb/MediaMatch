@@ -12,13 +12,15 @@ namespace MediaMatch.Core.Models;
 /// <param name="MediaType">The detected media type of the file.</param>
 /// <param name="Warnings">The list of diagnostic warnings generated during organization.</param>
 /// <param name="Success">A value indicating whether the organization succeeded.</param>
+/// <param name="Identity">The identity evidence that produced the destination, if matched.</param>
 public sealed record FileOrganizationResult(
     string OriginalPath,
     string? NewPath,
     float MatchConfidence,
     MediaType MediaType,
     IReadOnlyList<string> Warnings,
-    bool Success)
+    bool Success,
+    MatchIdentity? Identity = null)
 {
     /// <summary>Creates a failed <see cref="FileOrganizationResult"/> with the specified reason.</summary>
     /// <param name="originalPath">The original file path.</param>

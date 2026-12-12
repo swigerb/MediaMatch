@@ -384,4 +384,64 @@ public sealed class RenamePreviewServiceTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task PreviewPlanAsync_AlternatingProviderIdentity_BindsAppliedDestinationToOneMatch()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_identity_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "unknown.mkv");
+            var first = new MatchResult(
+                MediaType.Movie,
+                0.95f,
+                "TMDb",
+                Movie: new Movie("First Identity", 2020, TmdbId: 101));
+            var second = new MatchResult(
+                MediaType.Movie,
+                0.95f,
+                "TMDb",
+                Movie: new Movie("Second Identity", 2021, TmdbId: 202));
+            _pipeline
+                .SetupSequence(pipeline => pipeline.ProcessAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(first)
+                .ReturnsAsync(second);
+            var previewService = CreateService();
+
+            var plan = await previewService.PreviewPlanAsync(
+                [source],
+                "{n} ({y})",
+                root,
+                RenameAction.Move);
+            var fileSystem = new Mock<IFileSystem>();
+            fileSystem.Setup(fs => fs.FileExists(It.IsAny<string>())).Returns(false);
+            var organization = new FileOrganizationService(previewService, fileSystem.Object);
+            var applied = await organization.ApplyAsync(plan);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Identity.Should().NotBeNull();
+            var identity = plan.Items[0].Identity!;
+            identity.Title.Should().Be("First Identity");
+            identity.ProviderId.Should().Be("101");
+            plan.Items[0].NewPath.Should().Contain("First Identity (2020)");
+            plan.Items[0].NewPath.Should().NotContain("Second Identity");
+            applied[0].Identity.Should().Be(plan.Items[0].Identity);
+            fileSystem.Verify(
+                fs => fs.MoveFile(
+                    source,
+                    plan.Items[0].NewPath!),
+                Times.Once);
+            _pipeline.Verify(
+                pipeline => pipeline.ProcessAsync(
+                    source,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

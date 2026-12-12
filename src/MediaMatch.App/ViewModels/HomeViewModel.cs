@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Application.Detection;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
@@ -371,7 +372,7 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (OriginalFiles.Count == 0) return;
 
-        if (_previewService is null || _matchingPipeline is null)
+        if (_previewService is null)
         {
             StatusMessage = "Preview service not available.";
             return;
@@ -391,8 +392,7 @@ public partial class HomeViewModel : ViewModelBase
         try
         {
             var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
-            var identityResults = await _matchingPipeline.ProcessBatchAsync(filePaths);
-            var (pattern, outputRoot) = await GetPreviewConfigurationAsync(identityResults);
+            var (pattern, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
             var plan = await _previewService.PreviewPlanAsync(
                 filePaths,
                 pattern,
@@ -404,27 +404,8 @@ public partial class HomeViewModel : ViewModelBase
             for (var i = 0; i < plan.Items.Count; i++)
             {
                 var preview = plan.Items[i];
-                var result = i < identityResults.Count ? identityResults[i] : MatchResult.NoMatch(preview.MediaType);
                 var original = i < OriginalFiles.Count ? OriginalFiles[i] : null;
-                var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
-                var newName = Path.GetFileName(newPath);
-
-                var matchedItem = new FileItemViewModel
-                {
-                    OriginalFileName = original?.OriginalFileName ?? string.Empty,
-                    NewFileName = newName,
-                    FilePath = preview.OriginalPath,
-                    FileExtension = original?.FileExtension ?? string.Empty,
-                    NewFolder = Path.GetDirectoryName(newPath) ?? string.Empty,
-                    MatchConfidence = preview.MatchConfidence,
-                    MediaType = preview.MediaType.ToString(),
-                    ProviderSource = result.ProviderSource,
-                    MatchIdentity = BuildMatchIdentity(result),
-                    ProviderId = GetProviderId(result),
-                    IsMatched = preview.Success && result.IsMatch,
-                    IsSelected = false,
-                    PreviewWarning = string.Join(Environment.NewLine, preview.Warnings)
-                };
+                var matchedItem = FileItemViewModel.FromPreview(preview, original);
 
                 App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
             }
@@ -910,12 +891,15 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     private async Task<(string Pattern, string OutputRoot)> GetPreviewConfigurationAsync(
-        IReadOnlyList<MatchResult> identityResults)
+        IReadOnlyList<string> filePaths)
     {
         var settings = _settingsRepository is null
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
-        var mediaType = identityResults.FirstOrDefault(result => result.IsMatch)?.MediaType ?? MediaType.Unknown;
+        var detector = new MediaDetector();
+        var mediaType = filePaths.Count > 0
+            ? detector.DetectMediaType(filePaths[0])
+            : MediaType.Unknown;
         var pattern = mediaType switch
         {
             MediaType.Movie => settings.RenamePatterns.MoviePattern,

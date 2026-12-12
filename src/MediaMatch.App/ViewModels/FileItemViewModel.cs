@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -7,6 +8,37 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class FileItemViewModel : ViewModelBase
 {
+    /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
+    public static FileItemViewModel FromPreview(
+        FileOrganizationResult preview,
+        FileItemViewModel? original = null)
+    {
+        var identity = preview.Identity;
+        var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
+
+        return new FileItemViewModel
+        {
+            OriginalFileName = original?.OriginalFileName
+                ?? Path.GetFileName(preview.OriginalPath),
+            NewFileName = Path.GetFileName(newPath),
+            FilePath = preview.OriginalPath,
+            FileExtension = original?.FileExtension
+                ?? Path.GetExtension(preview.OriginalPath).TrimStart('.'),
+            OriginalFolder = original?.OriginalFolder
+                ?? Path.GetDirectoryName(preview.OriginalPath)
+                ?? string.Empty,
+            NewFolder = Path.GetDirectoryName(newPath) ?? string.Empty,
+            MatchConfidence = preview.MatchConfidence,
+            MediaType = preview.MediaType.ToString(),
+            ProviderSource = identity?.ProviderSource ?? string.Empty,
+            MatchIdentity = identity?.DisplayText ?? string.Empty,
+            ProviderId = identity?.ProviderId ?? string.Empty,
+            IsMatched = preview.Success && identity is not null,
+            IsSelected = false,
+            PreviewWarning = string.Join(Environment.NewLine, preview.Warnings)
+        };
+    }
+
     /// <summary>Gets or sets the original file name before renaming.</summary>
     [ObservableProperty]
     public partial string OriginalFileName { get; set; } = string.Empty;
