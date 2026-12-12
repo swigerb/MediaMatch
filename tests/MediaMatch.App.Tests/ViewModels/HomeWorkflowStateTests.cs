@@ -55,6 +55,44 @@ public sealed class HomeWorkflowStateTests
         guidance.Message.Should().Contain("Tick at least one reviewed row");
     }
 
+    [Fact]
+    public void GetGuidance_WithNoFiles_ProvidesScreenReaderFriendlyFirstStep()
+    {
+        var guidance = HomeWorkflowState.GetGuidance(
+            fileCount: 0,
+            matchedCount: 0,
+            selectedReviewedFileCount: 0,
+            isProcessing: false,
+            hasApprovedPlan: false,
+            isActionAvailable: true);
+
+        guidance.Title.Should().Be("Step 1 of 4: Add files");
+        guidance.Message.Should().NotContain("→");
+    }
+
+    [Fact]
+    public void GetGuidance_WithUnavailableAction_UsesAccurateSingleGuidance()
+    {
+        var guidance = HomeWorkflowState.GetGuidance(
+            fileCount: 2,
+            matchedCount: 2,
+            selectedReviewedFileCount: 1,
+            isProcessing: false,
+            hasApprovedPlan: true,
+            isActionAvailable: false);
+
+        guidance.Title.Should().Be("File action unavailable");
+        guidance.Message.Should().Be(HomeWorkflowState.UnavailableActionMessage);
+    }
+
+    [Fact]
+    public void UnavailableActionMessage_IsFriendlyAndOmitsIssueReferences()
+    {
+        HomeWorkflowState.UnavailableActionMessage.Should()
+            .Be("Hard links and clones aren't available in this preview. Use Move or Copy.");
+        HomeWorkflowState.UnavailableActionMessage.Should().NotMatchRegex(@"\(#\d+\)");
+    }
+
     [Theory]
     [InlineData("0.3.0-preview.2+0123456789", "v0.3.0-preview.2")]
     [InlineData("v0.3.0-preview.2", "v0.3.0-preview.2")]

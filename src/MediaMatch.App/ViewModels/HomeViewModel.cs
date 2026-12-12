@@ -20,6 +20,9 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>Pure presentation rules for the Home matching workflow.</summary>
 public static class HomeWorkflowState
 {
+    public const string UnavailableActionMessage =
+        "Hard links and clones aren't available in this preview. Use Move or Copy.";
+
     public static bool CanMatch(int fileCount, bool isProcessing) =>
         fileCount > 0 && !isProcessing;
 
@@ -47,13 +50,13 @@ public static class HomeWorkflowState
             return ("Working", "Wait for the current operation to finish.");
 
         if (fileCount == 0)
-            return ("Add files to begin", "1. Add files  →  2. Match  →  3. Review  →  4. Apply");
+            return ("Step 1 of 4: Add files", "Add files, then match, review, and apply.");
 
         if (matchedCount == 0)
             return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
 
         if (!isActionAvailable)
-            return ("Review-only preview", "This file action is not available yet. Choose Move, Copy, Symlink, or Test, then generate a new preview.");
+            return ("File action unavailable", UnavailableActionMessage);
 
         if (!hasApprovedPlan)
             return ("Review-only preview", "Datasource previews are review-only. Choose Match to generate an apply-ready plan.");
@@ -218,6 +221,9 @@ public partial class HomeViewModel : ViewModelBase
     public string SelectedRenameActionLabel =>
         RenameActionOptions[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionOptions.Length - 1)];
 
+    /// <summary>Gets the screen-reader label for the selected file action.</summary>
+    public string SelectedRenameActionAutomationName => $"File action: {SelectedRenameActionLabel}";
+
     /// <summary>Gets whether the reviewed plan can be applied with an available action.</summary>
     public bool CanApplyRenames =>
         HomeWorkflowState.CanApply(
@@ -345,6 +351,7 @@ public partial class HomeViewModel : ViewModelBase
         var hadApprovedPlan = _approvedPlan is not null;
         InvalidateApprovedPlan();
         OnPropertyChanged(nameof(SelectedRenameActionLabel));
+        OnPropertyChanged(nameof(SelectedRenameActionAutomationName));
         OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
         OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
         NotifyReviewStateChanged();
@@ -463,7 +470,7 @@ public partial class HomeViewModel : ViewModelBase
 
         if (!IsSelectedRenameActionAvailable)
         {
-            StatusMessage = "This action is unavailable in this preview (#20). Choose Move, Copy, Symlink, or Test.";
+            StatusMessage = HomeWorkflowState.UnavailableActionMessage;
             return;
         }
 
