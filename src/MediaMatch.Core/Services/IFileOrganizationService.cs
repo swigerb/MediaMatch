@@ -8,6 +8,17 @@ namespace MediaMatch.Core.Services;
 public interface IFileOrganizationService
 {
     /// <summary>
+    /// Applies the selected items from an already approved plan without matching or
+    /// formatting names again.
+    /// </summary>
+    /// <param name="plan">The approved plan.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>One result for every item in the plan.</returns>
+    Task<IReadOnlyList<FileOrganizationResult>> ApplyAsync(
+        FileOrganizationPlan plan,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Organize a batch of files: detect media type, match metadata, generate new names, and apply renames.
     /// </summary>
     /// <param name="filePaths">The file paths to organize.</param>

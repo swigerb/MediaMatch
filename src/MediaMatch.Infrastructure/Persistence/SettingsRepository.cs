@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
@@ -9,8 +10,8 @@ namespace MediaMatch.Infrastructure.Persistence;
 /// <summary>
 /// Reads and writes <see cref="AppSettings"/> to a JSON file at
 /// %LOCALAPPDATA%/MediaMatch/settings.json.
-/// Thread-safe via a <see cref="SemaphoreSlim"/>; gracefully handles
-/// corrupt or missing files by falling back to defaults.
+/// Thread-safe via a <see cref="SemaphoreSlim"/>. Read and decrypt failures are
+/// surfaced to callers so corrupt or locked settings are never replaced silently.
 /// API key values are encrypted/decrypted on save/load via <see cref="ISettingsEncryption"/>.
 /// </summary>
 public sealed class SettingsRepository : ISettingsRepository, IDisposable
@@ -57,35 +58,14 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
     /// <inheritdoc />
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
     {
-        if (!File.Exists(_settingsPath))
-            return new AppSettings();
-
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // Use FileShare.Read so CLI can read while App is open
-            var stream = new FileStream(
-                _settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            await using (stream.ConfigureAwait(false))
-            {
-                var settings = await JsonSerializer.DeserializeAsync<AppSettings>(stream, JsonOptions, ct).ConfigureAwait(false);
-                if (settings is null)
-                    return new AppSettings();
+            if (!File.Exists(_settingsPath))
+                return new AppSettings();
 
-                // Decrypt API keys after loading
-                DecryptApiKeys(settings);
-                return settings;
-            }
-        }
-        catch (JsonException)
-        {
-            // Corrupt file — return defaults
-            return new AppSettings();
-        }
-        catch (IOException)
-        {
-            // File locked by another process — return defaults
-            return new AppSettings();
+            var (_, settings) = await LoadDocumentAsync(ct).ConfigureAwait(false);
+            return settings;
         }
         finally
         {
@@ -96,25 +76,65 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
     /// <inheritdoc />
     public async Task SaveAsync(AppSettings settings, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        await _lock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(_settingsDir);
+            JsonObject? existingDocument = null;
+            if (File.Exists(_settingsPath))
+                (existingDocument, _) = await LoadDocumentAsync(ct).ConfigureAwait(false);
+
+            var clone = CloneSettings(settings);
+            EncryptApiKeys(clone);
+            var document = JsonSerializer.SerializeToNode(clone, JsonOptions) as JsonObject
+                ?? throw new SettingsPersistenceException("Settings serialization produced no document.");
+
+            if (existingDocument is not null)
+                PreserveUnknownProperties(existingDocument, document);
+
+            await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task UpdateAsync(Action<AppSettings> update, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             Directory.CreateDirectory(_settingsDir);
 
-            // Clone API keys so we encrypt without mutating the in-memory settings
-            var clone = CloneSettings(settings);
-            EncryptApiKeys(clone);
+            JsonObject? existingDocument = null;
+            AppSettings before;
+            if (File.Exists(_settingsPath))
+                (existingDocument, before) = await LoadDocumentAsync(ct).ConfigureAwait(false);
+            else
+                before = new AppSettings();
 
-            // Write to a temp file first, then move — atomic on NTFS
-            var tempPath = _settingsPath + ".tmp";
-            var stream = new FileStream(
-                tempPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await using (stream.ConfigureAwait(false))
-            {
-                await JsonSerializer.SerializeAsync(stream, clone, JsonOptions, ct).ConfigureAwait(false);
-            }
+            var updated = CloneSettings(before);
+            update(updated);
 
-            File.Move(tempPath, _settingsPath, overwrite: true);
+            var beforeNode = JsonSerializer.SerializeToNode(before, JsonOptions) as JsonObject
+                ?? throw new SettingsPersistenceException("Could not serialize current settings.");
+            var updatedNode = JsonSerializer.SerializeToNode(updated, JsonOptions) as JsonObject
+                ?? throw new SettingsPersistenceException("Could not serialize updated settings.");
+
+            var encrypted = CloneSettings(updated);
+            EncryptApiKeys(encrypted);
+            var encryptedNode = JsonSerializer.SerializeToNode(encrypted, JsonOptions) as JsonObject
+                ?? throw new SettingsPersistenceException("Could not serialize encrypted settings.");
+
+            var document = existingDocument ?? new JsonObject();
+            ApplyChangedProperties(document, beforeNode, updatedNode, encryptedNode);
+            await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -154,28 +174,146 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         llm.AzureOpenAiApiKey = SafeDecrypt(llm.AzureOpenAiApiKey, nameof(llm.AzureOpenAiApiKey));
     }
 
-    /// <summary>
-    /// Decrypts a value, returning empty string if the ciphertext is corrupt.
-    /// Treats <see cref="FormatException"/> (bad Base64) and
-    /// <see cref="System.Security.Cryptography.CryptographicException"/> (wrong DPAPI scope or
-    /// tampered ciphertext) as recoverable: the affected key is reset rather than crashing
-    /// the whole settings load.
-    /// </summary>
     private string SafeDecrypt(string cipherText, string fieldName)
     {
         try
         {
             return _encryption.Decrypt(cipherText);
         }
-        catch (FormatException ex)
+        catch (Exception ex) when (ex is
+            FormatException or
+            System.Security.Cryptography.CryptographicException)
         {
-            _logger.LogWarning(ex, "Encrypted setting {Field} has invalid Base64; resetting to empty.", fieldName);
-            return string.Empty;
+            _logger.LogError(ex, "Encrypted setting {Field} could not be decrypted", fieldName);
+            throw new SettingsPersistenceException(
+                $"Encrypted setting '{fieldName}' could not be decrypted.",
+                ex);
         }
-        catch (System.Security.Cryptography.CryptographicException ex)
+    }
+
+    private async Task<(JsonObject Document, AppSettings Settings)> LoadDocumentAsync(
+        CancellationToken ct)
+    {
+        try
         {
-            _logger.LogWarning(ex, "Encrypted setting {Field} could not be decrypted (different user/machine?); resetting to empty.", fieldName);
-            return string.Empty;
+            var stream = new FileStream(
+                _settingsPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            await using (stream.ConfigureAwait(false))
+            {
+                var document = await JsonNode.ParseAsync(
+                    stream,
+                    cancellationToken: ct).ConfigureAwait(false) as JsonObject
+                    ?? throw new JsonException("Settings document must be a JSON object.");
+                var settings = document.Deserialize<AppSettings>(JsonOptions)
+                    ?? throw new JsonException("Settings document could not be deserialized.");
+
+                DecryptApiKeys(settings);
+                return (document, settings);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (SettingsPersistenceException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is
+            JsonException or
+            IOException or
+            UnauthorizedAccessException)
+        {
+            throw new SettingsPersistenceException(
+                $"Settings could not be read safely from '{_settingsPath}'.",
+                ex);
+        }
+    }
+
+    private async Task WriteDocumentAtomicallyAsync(JsonObject document, CancellationToken ct)
+    {
+        var tempPath = _settingsPath + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            var stream = new FileStream(
+                tempPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None);
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer.SerializeAsync(
+                    stream,
+                    document,
+                    JsonOptions,
+                    ct).ConfigureAwait(false);
+            }
+
+            File.Move(tempPath, _settingsPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+                File.Delete(tempPath);
+        }
+    }
+
+    private static void PreserveUnknownProperties(JsonObject existing, JsonObject replacement)
+    {
+        foreach (var (name, existingValue) in existing)
+        {
+            if (existingValue is null)
+                continue;
+
+            if (!replacement.TryGetPropertyValue(name, out var replacementValue))
+            {
+                replacement[name] = existingValue.DeepClone();
+                continue;
+            }
+
+            if (existingValue is JsonObject existingObject &&
+                replacementValue is JsonObject replacementObject)
+                PreserveUnknownProperties(existingObject, replacementObject);
+        }
+    }
+
+    private static void ApplyChangedProperties(
+        JsonObject target,
+        JsonObject before,
+        JsonObject updated,
+        JsonObject encryptedUpdated)
+    {
+        foreach (var (name, updatedValue) in updated)
+        {
+            var hadBefore = before.TryGetPropertyValue(name, out var beforeValue);
+            if (hadBefore && JsonNode.DeepEquals(beforeValue, updatedValue))
+                continue;
+
+            if (beforeValue is JsonObject beforeObject &&
+                updatedValue is JsonObject updatedObject &&
+                encryptedUpdated[name] is JsonObject encryptedObject)
+            {
+                if (target[name] is not JsonObject targetObject)
+                {
+                    target[name] = new JsonObject();
+                    targetObject = (JsonObject)target[name]!;
+                }
+
+                ApplyChangedProperties(targetObject, beforeObject, updatedObject, encryptedObject);
+                continue;
+            }
+
+            if (encryptedUpdated.TryGetPropertyValue(name, out var encryptedValue))
+                target[name] = encryptedValue?.DeepClone();
+        }
+
+        foreach (var name in before.Select(pair => pair.Key))
+        {
+            if (!updated.ContainsKey(name))
+                target.Remove(name);
         }
     }
 

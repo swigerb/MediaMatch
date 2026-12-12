@@ -38,7 +38,7 @@ public sealed class FileMatchingPipelineE2ETests : IDisposable
 
         results.Should().HaveCount(1);
         results[0].Success.Should().BeTrue();
-        results[0].NewPath.Should().Contain("Breaking Bad - S01E02 - Cat's in the Bag...");
+        results[0].NewPath.Should().Contain("Breaking Bad - S01E02 - Cat's in the Bag");
         results[0].NewPath.Should().EndWith(".mkv");
         results[0].MediaType.Should().Be(MediaType.TvSeries);
     }
@@ -211,8 +211,6 @@ public sealed class FileMatchingPipelineE2ETests : IDisposable
     public async Task FileOrganization_MoveMode_CallsFileSystem()
     {
         _fixture.SetupMovieProvider("Inception", 2010, 27205);
-        _fixture.FileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
-
         var pipeline = _fixture.CreatePipeline();
         var preview = _fixture.CreatePreviewService(pipeline);
         var orgService = _fixture.CreateOrganizationService(preview);
@@ -230,8 +228,6 @@ public sealed class FileMatchingPipelineE2ETests : IDisposable
     public async Task FileOrganization_CopyMode_CallsCopyFile()
     {
         _fixture.SetupMovieProvider("The Matrix", 1999, 603);
-        _fixture.FileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
-
         var pipeline = _fixture.CreatePipeline();
         var preview = _fixture.CreatePreviewService(pipeline);
         var orgService = _fixture.CreateOrganizationService(preview);

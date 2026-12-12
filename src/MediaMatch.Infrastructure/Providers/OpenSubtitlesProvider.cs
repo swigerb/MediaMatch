@@ -136,12 +136,18 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
                     Downloads: attrs.DownloadCount));
             }
 
-            _logger.LogDebug("OpenSubtitles returned {Count} results for {Url}", results.Count, url);
+            _logger.LogDebug(
+                "OpenSubtitles returned {Count} results for {Url}",
+                results.Count,
+                SensitiveDataRedactor.RedactUrl(url));
             return results;
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogWarning(ex, "OpenSubtitles search failed for {Url}", url);
+            _logger.LogWarning(
+                "OpenSubtitles search failed for {Url}: {Error}",
+                SensitiveDataRedactor.RedactUrl(url),
+                SensitiveDataRedactor.RedactText(ex.Message));
             return [];
         }
     }
