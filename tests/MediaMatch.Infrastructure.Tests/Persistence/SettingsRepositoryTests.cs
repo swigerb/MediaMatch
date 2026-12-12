@@ -314,4 +314,60 @@ public sealed class SettingsRepositoryTests
         }
         finally { SafeDelete(dir); }
     }
+
+    [Fact(Skip = "Pending #16 fix")]
+    public async Task SaveAsync_PartialSettings_PreservesUnrelatedExistingSettings()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            var original = new AppSettings
+            {
+                CacheDurationMinutes = 123,
+                ThemeMode = ThemeMode.Dark,
+            };
+            original.OutputFolders.MoviesRoot = "/keep/movies";
+            original.Plex.Url = "http://keep-plex";
+            await repo.SaveAsync(original);
+
+            var partial = new AppSettings
+            {
+                ThemeMode = ThemeMode.Light,
+            };
+            await repo.SaveAsync(partial);
+
+            var loaded = await repo.LoadAsync();
+            loaded.CacheDurationMinutes.Should().Be(123);
+            loaded.OutputFolders.MoviesRoot.Should().Be("/keep/movies");
+            loaded.Plex.Url.Should().Be("http://keep-plex");
+        }
+        finally { SafeDelete(dir); }
+    }
+
+    [Fact(Skip = "Pending #25 fix")]
+    public async Task SaveAsync_CredentialValues_AreNotWrittenInPlaintext()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var encryption = new Mock<ISettingsEncryption>();
+            encryption.Setup(e => e.Encrypt(It.IsAny<string>()))
+                .Returns<string>(value => string.IsNullOrEmpty(value) ? value : $"ENC:{value}");
+
+            using var repo = new SettingsRepository(encryption.Object, dir);
+            var settings = new AppSettings();
+            settings.ApiKeys.TmdbApiKey = "tmdb-super-secret";
+            settings.Plex.Token = "plex-super-secret";
+            settings.Jellyfin.ApiKey = "jellyfin-super-secret";
+
+            await repo.SaveAsync(settings);
+
+            var raw = await File.ReadAllTextAsync(Path.Combine(dir, "settings.json"));
+            raw.Should().NotContain("tmdb-super-secret");
+            raw.Should().NotContain("plex-super-secret");
+            raw.Should().NotContain("jellyfin-super-secret");
+        }
+        finally { SafeDelete(dir); }
+    }
 }

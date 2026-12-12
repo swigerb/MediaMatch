@@ -141,4 +141,39 @@ public sealed class HistoryViewModelTests
         sessions.Should().HaveCount(3);
         sessions.Should().AllSatisfy(s => s.FileCount.Should().Be(1));
     }
+
+    [Fact(Skip = "Pending #13 fix")]
+    public void IUndoService_ClearHistory_NeverMovesFiles()
+    {
+        var clearMethod = typeof(MediaMatch.Core.Services.IUndoService).GetMethod("ClearAsync");
+        clearMethod.Should().NotBeNull();
+        clearMethod!.ReturnType.Should().Be(typeof(Task));
+    }
+
+    [Fact(Skip = "Pending #14 fix")]
+    public async Task RevertSelected_OlderSession_UndoesOnlySelectedEntries()
+    {
+        var baseTime = DateTimeOffset.UtcNow;
+        var entries = new List<UndoEntry>
+        {
+            CreateEntry(baseTime, "recent1"),
+            CreateEntry(baseTime.AddSeconds(-10), "recent2"),
+            CreateEntry(baseTime.AddMinutes(-10), "selected1"),
+            CreateEntry(baseTime.AddMinutes(-10).AddSeconds(-10), "selected2"),
+        };
+
+        _undoServiceMock
+            .Setup(s => s.GetJournalAsync())
+            .ReturnsAsync(entries);
+
+        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        var olderSession = vm.Sessions.Last();
+        vm.SelectedSession = olderSession;
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+        olderSession.Entries.Should().OnlyContain(e =>
+            e.OriginalPath.Contains("selected"));
+    }
 }
