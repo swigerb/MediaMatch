@@ -16,7 +16,11 @@
   - Picking Hard Link or Clone shows a friendly unavailable-message; those actions remain unavailable.
   - Navigation is more compact and the duplicate Settings button is removed.
   - Colors are High Contrast-safe, with accessible names and help text.
-  - The layout is adaptive, and a minimum window size is being finalized; the final minimum size will be confirmed separately.
+  - The minimum window size is 520x640 effective pixels.
+  - Narrow windows stack the panes; the command bar shows icons only, with an accessible name on each icon.
+  - Short windows use a compact empty state.
+  - Presets moves to its own row in narrow windows.
+  - Layout was verified in Windows Sandbox screenshots in Light, Dark, and High Contrast themes at 1366x768, 800x700, and the 520x640 minimum size.
 
 - ### #17: Live GUI settings
   - Provider keys and the datasource saved in **Settings** apply to the next match without restarting.
@@ -43,6 +47,7 @@
 ## Known issues
 
 - [#20](https://github.com/swigerb/MediaMatch/issues/20): Hard Link and Clone are unavailable.
+- In High Contrast, narrow-window disabled Match/Apply icons may look similar to enabled icons. This is under review.
 - [#21](https://github.com/swigerb/MediaMatch/issues/21): Filename identity matching may remain incorrect.
 - [#23](https://github.com/swigerb/MediaMatch/issues/23): Subtitle discovery and rename behavior remains incomplete.
 - [#24](https://github.com/swigerb/MediaMatch/issues/24): Provider retry behavior remains incomplete.
@@ -52,3 +57,18 @@
 - The CLI and Windows Explorer shell extension are not included.
 - Linux, macOS, and Uno/WebAssembly heads are not included.
 - Automatic updates are not implemented.
+
+## Verification and evidence limits
+
+This is a Windows-preview result, not a full UX or cross-platform signoff. The independent UX reviewer (Kobayashi) gave a conditional Windows-preview signoff with no Blockers.
+
+Not verified:
+
+- Keyboard Tab order and focus-ring visuals (one automated attempt failed).
+- The files-loaded review state in the GUI (file-picker automation failed).
+- Runtime XAML binding diagnostics (not captured).
+- WinApp MCP, Uno Docs MCP, and Uno App MCP checks (servers were not available); macOS and Linux (Uno) are not verified.
+- Real-provider (credentialed) end-to-end GUI acceptance (G5b), pending the maintainer.
+- Live theme switching.
+
+Windows CLI and Sandbox screenshots evidence layout behavior only and are not full signoff.
