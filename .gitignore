@@ -17,10 +17,13 @@ obj/
 *.DotSettings.user
 TestResults/
 BenchmarkDotNet.Artifacts/
+artifacts/
 
 # Build
 [Dd]ebug/
 [Rr]elease/
+!scripts/release/
+!scripts/release/**
 x64/
 x86/
 ARM64/
