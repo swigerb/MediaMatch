@@ -109,3 +109,17 @@ disposable profile/VM.
 The script fails closed outside Windows Sandbox unless `-DisposableProfileAcknowledged` is passed.
 That switch confirms the run uses the CURRENT user's real Windows known folders; it is not profile
 isolation. Do not use it on a host profile or a machine containing real MediaMatch settings or undo data.
+
+## UX gate validation
+
+The repository hook `.github/hooks/ux-audit.json` runs deterministic XAML checks after edits and
+records a session baseline so pre-existing dirty files are not falsely attributed to the session.
+Session-end review is detached and opt-in: set `MEDIAMATCH_UX_REVIEWER=1` to allow the configured
+`copilot` reviewer. A live UI pass additionally requires `MEDIAMATCH_UX_TARGET` to name an
+explicitly authorized disposable target; otherwise WinApp CLI checks remain **BLOCKED / not
+verified** and no MediaMatch process is launched by the hook worker.
+
+For the explicit Windows 11 validation path, reuse `sandbox-visual.ps1` against a freshly built or
+published payload inside Windows Sandbox. The resulting screenshots and UI Automation evidence can
+then be supplied to the **UX / Designer Reviewer** session. `windows-latest` in CI is a fail-closed
+hosted capture only: it is not equivalent to native Windows 11 interactive-desktop signoff.

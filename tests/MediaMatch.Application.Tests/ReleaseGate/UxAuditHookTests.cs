@@ -1,0 +1,508 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using FluentAssertions;
+
+namespace MediaMatch.Application.Tests.ReleaseGate;
+
+public sealed class UxAuditHookTests
+{
+    private static readonly string RepoRoot = FindRepoRoot();
+    private static readonly string HookScript = Path.Combine(
+        RepoRoot, ".github", "hooks", "scripts", "ux-audit.ps1");
+    private static readonly string StaticScript = Path.Combine(
+        RepoRoot, ".github", "hooks", "scripts", "ux-audit-static.ps1");
+
+    [Theory]
+    [InlineData("edit-object")]
+    [InlineData("edit-string")]
+    [InlineData("create-object")]
+    [InlineData("apply-patch")]
+    public void PostToolUse_UiEdit_DetectsExpectedPath(string shape)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"Hello\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+
+        var payload = shape switch
+        {
+            "edit-object" => Payload(repo, "session", "edit",
+                """{"path":"Page.xaml","oldText":"","newText":""}""", isObjectArgs: true),
+            "edit-string" => Payload(repo, "session", "edit",
+                """{"path":"Page.xaml","oldText":"","newText":""}"""),
+            "create-object" => Payload(repo, "session", "create",
+                """{"path":"Page.xaml","content":"<Page />"}""", isObjectArgs: true),
+            "apply-patch" => Payload(repo, "session", "apply_patch",
+                """{"patch":"*** Begin Patch\n*** Update File: Page.xaml\n@@\n-<A />\n+<B />\n*** End Patch"}""",
+                isObjectArgs: true),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape))
+        };
+        Hook(repo, "postToolUse", payload);
+
+        repo.ReadState("session").RootElement.GetProperty("recordedFiles")
+            .EnumerateArray().Should().ContainSingle(x => x.GetString() == "Page.xaml");
+    }
+
+    [Fact]
+    public void PostToolUse_NonXaml_DoesNotRecordFile()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Readme.cs", "class Readme {}");
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+
+        Hook(repo, "postToolUse", Payload(repo, "session", "edit",
+            """{"path":"Readme.cs"}""", isObjectArgs: true));
+
+        repo.ReadState("session").RootElement.GetProperty("recordedFiles").GetArrayLength().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("<TextBlock Foreground=\"#FFF\" />", "hardcoded-color")]
+    [InlineData("<TextBlock Foreground=\"#A1B2C3D4\" />", "hardcoded-color")]
+    [InlineData("<TextBlock Foreground=\"{StaticResource AccentBrush}\" />", "static-brush")]
+    [InlineData("<Setter Property=\"Foreground\" Value=\"#abcdef\" />", "hardcoded-color")]
+    [InlineData("<Setter Property=\"Foreground\" Value=\"{StaticResource AccentBrush}\" />", "static-brush")]
+    [InlineData("<Button><FontIcon Glyph=\"&#xE700;\" /></Button>", "automation-name")]
+    public void StaticAudit_BadXaml_ReportsBlockingRule(string content, string rule)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml(content));
+
+        using var result = RunStatic(repo, "Page.xaml");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_SIGNED_OFF");
+        result.RootElement.GetProperty("findings").EnumerateArray()
+            .Should().Contain(x => x.GetProperty("rule").GetString() == rule);
+    }
+
+    [Theory]
+    [InlineData("<TextBlock Foreground=\"{ThemeResource TextFillColorPrimaryBrush}\" />")]
+    [InlineData("<Button AutomationProperties.Name=\"Open\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
+    [InlineData("<Button>Open</Button>")]
+    [InlineData("<Button AutomationProperties.LabeledBy=\"LabelId\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
+    public void StaticAudit_CompliantXaml_IsSignedOff(string content)
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml(content));
+
+        using var result = RunStatic(repo, "Page.xaml");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
+        result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public void StaticAudit_KeyedThemeDictionary_AllowsThemeColor()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                  <SolidColorBrush x:Key="BrandBrush" Color="#123456" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                  <SolidColorBrush x:Key="BrandBrush" Color="#654321" />
+                </ResourceDictionary>
+              </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+            """);
+
+        using var result = RunStatic(repo, "Page.xaml");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
+    }
+
+    [Fact]
+    public void StaticAudit_MalformedXml_ReportsParseError()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", "<Page><Button></Page>");
+
+        using var result = RunStatic(repo, "Page.xaml");
+
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_SIGNED_OFF");
+        result.RootElement.GetProperty("findings")[0].GetProperty("rule").GetString()
+            .Should().Be("malformed-xaml");
+    }
+
+    [Fact]
+    public void StaticAudit_Finding_HasExactLineNumber()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<StackPanel>\n  <TextBlock Foreground=\"#fff\" />\n</StackPanel>"));
+
+        using var result = RunStatic(repo, "Page.xaml");
+
+        result.RootElement.GetProperty("findings")[0].GetProperty("line").GetInt32().Should().Be(4);
+    }
+
+    [Fact]
+    public void SessionEnd_PreexistingDirtyUnchanged_DoesNotSpawn()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"preexisting dirt\" />"));
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+
+        File.Exists(repo.SessionFile("session", "spawned.marker")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void SessionEnd_FileChangedAfterStart_Spawns()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+
+        File.Exists(repo.SessionFile("session", "spawned.marker")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void SessionEnd_CommitMadeDuringSession_Spawns()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"committed change\" />"));
+        repo.Commit("UI change");
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+
+        File.Exists(repo.SessionFile("session", "spawned.marker")).Should().BeTrue();
+    }
+
+    [Fact]
+    public void SessionEnd_NoUiChange_DoesNotSpawn()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("README.md", "before");
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("README.md", "after");
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+
+        File.Exists(repo.SessionFile("session", "spawned.marker")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void RecursionGuard_ExitsWithoutState()
+    {
+        using var repo = GitFixture.Create();
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null),
+            new Dictionary<string, string> { ["MEDIAMATCH_UX_AUDIT_WORKER"] = "1" });
+
+        Directory.Exists(repo.SessionDirectory("session")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void SessionEnd_GlobalLock_PreventsReviewerProcess()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        var marker = repo.Write("reviewer-ran.txt", "");
+        var stub = repo.WriteReviewerStub(marker, exitCode: 0);
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+        Directory.CreateDirectory(Path.Combine(repo.Root, ".squad", ".ux-audit", ".reviewer.lock"));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+        var result = repo.WaitForResult("session");
+
+        File.ReadAllText(marker).Should().BeEmpty();
+        result.RootElement.GetProperty("reason").GetString().Should().Contain("lock");
+    }
+
+    [Fact]
+    public void SessionEnd_StubReviewerFailure_IsRetained()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        var marker = Path.Combine(repo.Root, "reviewer-ran.txt");
+        var stub = repo.WriteReviewerStub(marker, exitCode: 17);
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"after\" />"));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null), new Dictionary<string, string>
+        {
+            ["MEDIAMATCH_UX_REVIEWER"] = "1",
+            ["MEDIAMATCH_UX_REVIEWER_COMMAND"] = stub
+        });
+        using var result = repo.WaitForResult("session");
+
+        File.Exists(marker).Should().BeTrue();
+        result.RootElement.GetProperty("reviewer").GetProperty("exitCode").GetInt32().Should().Be(17);
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("BLOCKED");
+    }
+
+    [Fact]
+    public void SessionEnd_ReviewerOptOut_RecordsDeterministicBlockedResult()
+    {
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
+        repo.Commit("baseline");
+        Hook(repo, "sessionStart", Payload(repo, "session", null, null));
+        repo.Write("Page.xaml", Xaml("<TextBlock Foreground=\"#fff\" />"));
+
+        Hook(repo, "sessionEnd", Payload(repo, "session", null, null));
+        using var result = repo.WaitForResult("session");
+
+        result.RootElement.GetProperty("deterministic").GetProperty("verdict").GetString()
+            .Should().Be("NOT_SIGNED_OFF");
+        result.RootElement.GetProperty("reviewer").GetProperty("status").GetString()
+            .Should().Be("BLOCKED");
+        result.RootElement.GetProperty("reviewer").GetProperty("detail").GetString()
+            .Should().Contain("not run");
+    }
+
+    private static string Hook(
+        GitFixture repo,
+        string mode,
+        string payload,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var process = RunPowerShell(
+            HookScript,
+            ["-Mode", mode],
+            payload,
+            repo.Root,
+            environment);
+        process.ExitCode.Should().Be(0, process.Stderr);
+        return process.Stdout;
+    }
+
+    private static JsonDocument RunStatic(GitFixture repo, string file)
+    {
+        var process = RunPowerShell(
+            StaticScript,
+            ["-Root", repo.Root, "-Files", file],
+            null,
+            repo.Root);
+        process.ExitCode.Should().Be(0, process.Stderr);
+        return JsonDocument.Parse(process.Stdout);
+    }
+
+    private static PowerShellResult RunPowerShell(
+        string script,
+        string[] arguments,
+        string? input,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = "pwsh",
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            RedirectStandardInput = input is not null,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        startInfo.ArgumentList.Add("-NoProfile");
+        startInfo.ArgumentList.Add("-NonInteractive");
+        startInfo.ArgumentList.Add("-ExecutionPolicy");
+        startInfo.ArgumentList.Add("Bypass");
+        startInfo.ArgumentList.Add("-File");
+        startInfo.ArgumentList.Add(script);
+        foreach (var argument in arguments) { startInfo.ArgumentList.Add(argument); }
+        if (environment is not null)
+        {
+            foreach (var pair in environment) { startInfo.Environment[pair.Key] = pair.Value; }
+        }
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("pwsh did not start.");
+        if (input is not null)
+        {
+            process.StandardInput.Write(input);
+            process.StandardInput.Close();
+        }
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        return new PowerShellResult(process.ExitCode, stdout, stderr);
+    }
+
+    private static string Payload(
+        GitFixture repo,
+        string sessionId,
+        string? toolName,
+        string? toolArgs,
+        bool isObjectArgs = false)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("sessionId", sessionId);
+            writer.WriteNumber("timestamp", 1);
+            writer.WriteString("cwd", repo.Root);
+            if (toolName is not null) { writer.WriteString("toolName", toolName); }
+            if (toolArgs is not null)
+            {
+                writer.WritePropertyName("toolArgs");
+                if (isObjectArgs)
+                {
+                    using var args = JsonDocument.Parse(toolArgs);
+                    args.RootElement.WriteTo(writer);
+                }
+                else
+                {
+                    writer.WriteStringValue(toolArgs);
+                }
+            }
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static string Xaml(string body) =>
+        $"""
+         <Page xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+         {body}
+         </Page>
+         """;
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, ".github", "hooks", "scripts", "ux-audit.ps1")))
+            {
+                return directory.FullName;
+            }
+            directory = directory.Parent;
+        }
+        throw new InvalidOperationException("Could not locate repository root.");
+    }
+
+    private sealed record PowerShellResult(int ExitCode, string Stdout, string Stderr);
+
+    private sealed class GitFixture : IDisposable
+    {
+        private GitFixture(string root) => Root = root;
+
+        public string Root { get; }
+
+        public static GitFixture Create()
+        {
+            var baseDirectory = Path.Combine(RepoRoot, ".ux-audit-test-temp");
+            Directory.CreateDirectory(baseDirectory);
+            var root = Path.Combine(baseDirectory, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            Git(root, "init");
+            Git(root, "config", "user.email", "ux-audit@example.invalid");
+            Git(root, "config", "user.name", "UX Audit Test");
+            return new GitFixture(root);
+        }
+
+        public string Write(string relative, string content)
+        {
+            var path = Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+            return path;
+        }
+
+        public void Commit(string message)
+        {
+            Git(Root, "add", ".");
+            Git(Root, "commit", "-m", message);
+        }
+
+        public string SessionDirectory(string sessionId)
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessionId))).ToLowerInvariant();
+            return Path.Combine(Root, ".squad", ".ux-audit", hash);
+        }
+
+        public string SessionFile(string sessionId, string name) =>
+            Path.Combine(SessionDirectory(sessionId), name);
+
+        public JsonDocument ReadState(string sessionId) =>
+            JsonDocument.Parse(File.ReadAllText(SessionFile(sessionId, "state.json")));
+
+        public JsonDocument WaitForResult(string sessionId, int timeoutMilliseconds = 15000)
+        {
+            var path = SessionFile(sessionId, "result.json");
+            var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (File.Exists(path) && new FileInfo(path).Length > 0)
+                {
+                    return JsonDocument.Parse(File.ReadAllText(path));
+                }
+                Thread.Sleep(50);
+            }
+            throw new TimeoutException($"UX worker did not write {path}.");
+        }
+
+        public string WriteReviewerStub(string marker, int exitCode)
+        {
+            var path = Path.Combine(Root, "reviewer-stub.ps1");
+            File.WriteAllText(path, $$"""
+                param([string]$ManifestPath)
+                Set-Content -LiteralPath "{{marker.Replace("\\", "\\\\")}}" -Value $ManifestPath -Encoding utf8
+                exit {{exitCode}}
+                """);
+            return path;
+        }
+
+        public void Dispose()
+        {
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+                    {
+                        File.SetAttributes(file, FileAttributes.Normal);
+                    }
+                    Directory.Delete(Root, recursive: true);
+                    break;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(50);
+                }
+            }
+        }
+
+        private static void Git(string root, params string[] arguments)
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "git",
+                WorkingDirectory = root,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            foreach (var argument in arguments) { startInfo.ArgumentList.Add(argument); }
+            using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("git did not start.");
+            var stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {stderr}");
+            }
+        }
+    }
+}
