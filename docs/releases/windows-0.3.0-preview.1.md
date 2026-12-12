@@ -2,57 +2,88 @@
 
 **Test prerelease — not a stable release.** This unsigned x64 Velopack `Setup.exe` is intended for local testing of the Windows 11 WinUI 3 app. It does not add CLI, Explorer shell extension, Linux, macOS, or Uno/WebAssembly functionality to the package.
 
-- **Prerelease artifact:** `<<ARTIFACT_NAME>>`
-- **Setup SHA-256:** `<<SETUP_SHA256>>`
+- **Prerelease artifact:** `MediaMatch-win-x64-preview-Setup.exe`
+- **Setup SHA-256:** published alongside the release assets (the hash is recorded at publication)
 - **Licensing:** Licensing is being clarified in [issue #33](https://github.com/swigerb/MediaMatch/issues/33). Do not infer a license from this prerelease or repository text.
 
 ## What to test
 
 Use the WinUI 3 preview, preview the proposed names before applying them, and report crashes or unexpected file changes. Automatic matching can choose incorrect metadata; always review the preview.
 
-## Targeted fixes
+## Fixed in this prerelease
 
-The following fixes are targeted for this prerelease and have not been confirmed as landed:
+- [#5](https://github.com/swigerb/MediaMatch/issues/5): The GUI builds in Release x64 again, and the Release x64 GUI build is included in CI.
+- [#10](https://github.com/swigerb/MediaMatch/issues/10): Rename destinations must stay contained in the output root. Traversal, rooted/device names, and reparse points are rejected.
+- [#11](https://github.com/swigerb/MediaMatch/issues/11): The GUI applies exactly the reviewed plan and selected action for the checked rows.
+- [#12](https://github.com/swigerb/MediaMatch/issues/12): Existing destinations are not overwritten. Rollback removes only files created by that operation.
+- [#13](https://github.com/swigerb/MediaMatch/issues/13): Clear History removes records only and shows a confirmation explaining that files are not touched.
+- [#14](https://github.com/swigerb/MediaMatch/issues/14): Undo targets the selected session by identity and reports per-entry results.
+- [#16](https://github.com/swigerb/MediaMatch/issues/16): Settings updates preserve unrelated and unknown settings. Corrupt or unreadable settings are never overwritten with defaults.
+- [#19](https://github.com/swigerb/MediaMatch/issues/19): TVDB `tvdb_id` mapping is handled in the rename/matching path.
 
-- **TODO [#5](https://github.com/swigerb/MediaMatch/issues/5):** Native GUI build and launch target.
-- **TODO [#10](https://github.com/swigerb/MediaMatch/issues/10):** Keep rename destinations contained in the output root.
-- **TODO [#11](https://github.com/swigerb/MediaMatch/issues/11):** Apply exactly the previewed names and selected rename action.
-- **TODO [#12](https://github.com/swigerb/MediaMatch/issues/12):** Avoid overwriting or deleting pre-existing files.
-- **TODO [#13](https://github.com/swigerb/MediaMatch/issues/13):** Keep Clear History from touching media files.
-- **TODO [#14](https://github.com/swigerb/MediaMatch/issues/14):** Target undo operations at the selected session.
-- **TODO [#16](https://github.com/swigerb/MediaMatch/issues/16):** Preserve unrelated settings and do not reset settings after read failures.
-- **TODO [#19](https://github.com/swigerb/MediaMatch/issues/19):** P1 rename/settings-path safety target.
-- **TODO [#25](https://github.com/swigerb/MediaMatch/issues/25):** Redact credentials from logs and configuration output.
+## Partial fixes
 
-## Stretch targets
+- [#25](https://github.com/swigerb/MediaMatch/issues/25): HTTP logs and exceptions redact credentials. CLI `config` output is not yet redacted, but the CLI is not included in this package.
+- [#17](https://github.com/swigerb/MediaMatch/issues/17): Provider keys saved in Settings take effect after restarting MediaMatch. The app shows an InfoBar explaining the restart requirement.
+- [#29](https://github.com/swigerb/MediaMatch/issues/29): Default templates produce valid, contained, and idempotent destinations under the output root. Other template edge cases remain.
+- [#26](https://github.com/swigerb/MediaMatch/issues/26): Provider selection is honored, and AniDB is skipped when it is not configured.
+- [#30](https://github.com/swigerb/MediaMatch/issues/30): The GUI performs whole-plan collision preflight before changing files.
+- [#15](https://github.com/swigerb/MediaMatch/issues/15): Undo is action-aware. Copy undo removes only the unchanged copy and keeps the original. Move undo refuses when the original path is occupied. The journal is still not durable across crashes.
 
-- **TODO [#17](https://github.com/swigerb/MediaMatch/issues/17):** Effective configuration, pending confirmation.
-- **TODO [#18](https://github.com/swigerb/MediaMatch/issues/18):** Wrong-season matching, pending confirmation.
-- **TODO [#30](https://github.com/swigerb/MediaMatch/issues/30):** Collision preflight, pending confirmation.
+## Mitigated
+
+- [#18](https://github.com/swigerb/MediaMatch/issues/18): Every preview row starts unchecked and shows the matched title/year or SxxEyy plus provider ID. Nothing is applied without explicit review.
+- [#20](https://github.com/swigerb/MediaMatch/issues/20): Hard Link, ReFS Clone, and Auto Clone are visible but disabled with **Unavailable in this preview (#20)**.
 
 ## Known issues and gated features
 
-- **#15 — Undo journal:** The undo journal is not durable across crashes.
-- **#21 — Filename identity:** Automatic matching may not reliably identify filenames.
-- **#23 — Subtitles:** Subtitle support is gated; do not treat subtitle discovery or download as a complete release feature.
-- **#24 — Retries:** Provider retry behavior is gated; network failures may require another attempt.
-- **#26 — Provider selection:** Provider selection remains a known issue.
-- **#28 — Checksums:** Checksum features remain gated as a preview capability.
-- **#29 — Templates and output roots:** Template/output-root behavior remains gated.
-- **#31 — Offline metadata:** Offline metadata support remains gated or incomplete.
+- **#15 — Undo journal:** The undo journal is still not durable across crashes.
+- **#21 — Filename identity:** Automatic matching may still choose wrong metadata or misidentify filenames.
+- **#23 — Subtitles:** Subtitle support is visibly labeled Preview and is not complete for release.
+- **#24 — Retries:** Provider retry behavior remains gated; network failures may require another attempt.
+- **#28 — Checksums:** Checksum features are visibly labeled Preview.
+- **#29 — Templates and output roots:** Default templates are fixed, but edge cases remain gated.
+- **#31 — Local NFO/XML and offline metadata:** This metadata path is visibly labeled Preview and remains incomplete.
 - **Automatic updates:** Automatic update checking and download are not implemented in the app.
 - **Shell extension:** The Windows Explorer shell extension is excluded from this package.
 - **CLI installer:** There is no installer route for the standalone CLI.
 - **Uno/WebAssembly heads:** Linux, macOS, and WebAssembly/Uno builds are not included.
 - **Licensing:** Public GitHub release publication is blocked until #33 is resolved.
 
+## Rename actions
+
+- **Move:** Moves the source file to the reviewed destination.
+- **Copy:** Creates a copy at the reviewed destination.
+- **Symlink:** Creates a symlink; Windows Developer Mode or administrator access may be required.
+- **Test:** Validates the plan and reports failures without changing files.
+
+Hard Link, ReFS Clone, and Auto Clone are disabled in this preview.
+
 ## Install
 
-1. Download `<<ARTIFACT_NAME>>` and verify it against `<<SETUP_SHA256>>` when the maintainer supplies that value.
+1. Download `MediaMatch-win-x64-preview-Setup.exe`.
 2. Run the unsigned `Setup.exe`.
 3. Windows SmartScreen may show a warning. If you trust the source and understand the warning, you may choose **More info** > **Run anyway**.
 
 Velopack installs this test app per user under `%LOCALAPPDATA%\MediaMatch`.
+
+## First-run workflow
+
+1. Open **Settings**.
+2. Enter a TMDb or TVDB API key, then choose **Save**.
+3. Restart MediaMatch.
+4. Open **Home**, choose **Add Files**, and match or preview the files.
+5. Review each row and tick only the matches you want to apply.
+6. Choose Move, Copy, Symlink, or Test, then choose **Apply**.
+
+Without a provider key, files do not match and **Apply** remains disabled. A provider key is required for online matching.
+
+## Residual risks
+
+- The installer is unsigned and Windows SmartScreen may warn.
+- The undo journal is not durable across crashes.
+- OneDrive, cloud-placeholder, or symlinked folders may be refused if Windows reports a reparse point.
+- Matching can still select wrong metadata. Review the matched title/year or season/episode and provider ID on every row.
 
 ## Uninstall
 
