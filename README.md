@@ -152,6 +152,8 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.1`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.1.md).
 
+The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. It installs under `%LOCALAPPDATA%\MediaMatch.Desktop` with package identity `MediaMatch.Desktop`. Uninstall removes that app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` and are designed to be kept on uninstall.
+
 **First run**
 
 1. Open **Settings**, enter a TMDb or TVDB key, and save.

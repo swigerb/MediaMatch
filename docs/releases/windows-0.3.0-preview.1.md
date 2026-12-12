@@ -2,7 +2,7 @@
 
 **Test prerelease — not a stable release.** This unsigned x64 Velopack `Setup.exe` is intended for local testing of the Windows 11 WinUI 3 app. It does not add CLI, Explorer shell extension, Linux, macOS, or Uno/WebAssembly functionality to the package.
 
-- **Prerelease artifact:** `MediaMatch-win-x64-preview-Setup.exe`
+- **Prerelease artifact:** `MediaMatch.Desktop-win-x64-preview-Setup.exe`
 - **Setup SHA-256:** published alongside the release assets (the hash is recorded at publication)
 - **Licensing:** Licensing is being clarified in [issue #33](https://github.com/swigerb/MediaMatch/issues/33). Do not infer a license from this prerelease or repository text.
 
@@ -61,11 +61,11 @@ Hard Link, ReFS Clone, and Auto Clone are disabled in this preview.
 
 ## Install
 
-1. Download `MediaMatch-win-x64-preview-Setup.exe`.
+1. Download `MediaMatch.Desktop-win-x64-preview-Setup.exe`.
 2. Run the unsigned `Setup.exe`.
-3. Windows SmartScreen may show a warning. If you trust the source and understand the warning, you may choose **More info** > **Run anyway**.
+3. Windows may show a SmartScreen or other security warning for this unsigned installer. Whether to trust and run it is your own decision.
 
-Velopack installs this test app per user under `%LOCALAPPDATA%\MediaMatch`.
+Velopack installs this test app per user under `%LOCALAPPDATA%\MediaMatch.Desktop`, using the `MediaMatch.Desktop` package identity (`packId MediaMatch.Desktop`).
 
 ## First-run workflow
 
@@ -80,14 +80,16 @@ Without a provider key, files do not match and **Apply** remains disabled. A pro
 
 ## Residual risks
 
-- The installer is unsigned and Windows SmartScreen may warn.
+- The installer is unsigned and Windows may warn through SmartScreen or another security check. Whether to trust and run it is the user's own decision.
 - The undo journal is not durable across crashes.
 - OneDrive, cloud-placeholder, or symlinked folders may be refused if Windows reports a reparse point.
 - Matching can still select wrong metadata. Review the matched title/year or season/episode and provider ID on every row.
 
 ## Uninstall
 
-Open **Settings** > **Apps** > **Installed apps**, find MediaMatch, and choose **Uninstall**.
+Open **Settings** > **Apps** > **Installed apps**, find MediaMatch, and choose **Uninstall**. This removes `%LOCALAPPDATA%\MediaMatch.Desktop` only.
+
+Settings and the undo journal stay under `%LOCALAPPDATA%\MediaMatch\` (`settings.json` and `undo.json`) and are designed to be kept on uninstall. They have not yet been verified as preserved by Kujan's sentinel test.
 
 ## Settings
 
