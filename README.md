@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/MediaMatch_Logo.png" alt="MediaMatch" width="400" />
+  <a href="https://swigerb.github.io/MediaMatch/"><img src="site/assets/media-match-logo.jpg" alt="Media Match — open source media matching and deduplication" width="320" /></a>
 </p>
 
 <p align="center">
@@ -10,6 +10,12 @@
   <a href="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml"><img src="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://www.gnu.org/licenses/gpl-3.0"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3" /></a>
   <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10.0-purple.svg" alt=".NET 10" /></a>
+</p>
+
+<p align="center">
+  <a href="https://swigerb.github.io/MediaMatch/">Project website</a> ·
+  <a href="https://github.com/swigerb/MediaMatch/releases">Releases</a> ·
+  <a href="#quick-start">Quick start</a>
 </p>
 
 ---
@@ -289,6 +295,8 @@ Contributions are welcome! Please open an issue first to discuss what you'd like
 3. Make your changes and add tests
 4. Run `dotnet build src\MediaMatch.App\MediaMatch.App.csproj -p:Platform=x64` and `dotnet test`
 5. Submit a pull request
+
+To preview the project website, open `site/index.html` in a browser. No build is required. GitHub Actions publishes `site/` to [GitHub Pages](https://swigerb.github.io/MediaMatch/) when site changes reach `master`.
 
 ---
 
