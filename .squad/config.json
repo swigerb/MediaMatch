@@ -2,7 +2,7 @@
   "version": 1,
   "agentModelOverrides": {
     "keaton": "claude-opus-5.5",
-    "scribe": "claude-haiku-5.5",
+    "scribe": "mai-code-2-flash",
     "fenster": "mai-code-2",
     "mcmanus": "mai-code-2",
     "kujan": "mai-code-2",

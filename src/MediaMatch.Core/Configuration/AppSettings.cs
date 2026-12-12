@@ -47,7 +47,7 @@ public sealed class AppSettings
     public bool PreferLocalMetadata { get; set; } = true;
 
     /// <summary>Default rename pattern for music files.</summary>
-    public string MusicRenamePattern { get; set; } = "{albumartist}/{album}/{disc:D1}-{track:D2} {title}{extension}";
+    public string MusicRenamePattern { get; set; } = "{albumartist}/{album}/{disc}-{track} {title}{extension}";
 
     /// <summary>Post-processing actions to run after successful renames.</summary>
     public List<PostProcessActionSettings> PostProcessActions { get; set; } = [];
@@ -146,13 +146,13 @@ public sealed class ApiKeySettings
 public sealed class RenameSettings
 {
     /// <summary>Gets or sets the rename pattern for movie files.</summary>
-    public string MoviePattern { get; set; } = "{Name} ({Year})/{Name} ({Year}){extension}";
+    public string MoviePattern { get; set; } = "{n} ({y})/{n} ({y}){extension}";
 
     /// <summary>Gets or sets the rename pattern for TV series episodes.</summary>
-    public string SeriesPattern { get; set; } = "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
+    public string SeriesPattern { get; set; } = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
 
     /// <summary>Gets or sets the rename pattern for anime episodes.</summary>
-    public string AnimePattern { get; set; } = "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
+    public string AnimePattern { get; set; } = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
 }
 
 /// <summary>

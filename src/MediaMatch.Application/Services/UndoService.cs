@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -48,14 +49,31 @@ public sealed class UndoService : IUndoService
 
     /// <inheritdoc />
     public async Task RecordAsync(IReadOnlyList<UndoEntry> entries)
+        => await RecordAsync(entries, Guid.NewGuid(), default).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task RecordAsync(
+        IReadOnlyList<UndoEntry> entries,
+        Guid sessionId,
+        CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(entries);
         if (entries.Count == 0) return;
 
-        await _lock.WaitAsync().ConfigureAwait(false);
+        await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
-            journal.AddRange(entries);
+            var effectiveSessionId = sessionId == Guid.Empty ? Guid.NewGuid() : sessionId;
+            journal.AddRange(entries.Select(entry => entry with
+            {
+                EntryId = entry.EntryId == Guid.Empty ? Guid.NewGuid() : entry.EntryId,
+                SessionId = effectiveSessionId,
+                DestinationLength = entry.DestinationLength ??
+                    _fileSystem.GetFileArtifactIdentity(entry.NewPath)?.Length,
+                DestinationLastWriteTimeUtc = entry.DestinationLastWriteTimeUtc ??
+                    _fileSystem.GetFileArtifactIdentity(entry.NewPath)?.LastWriteTimeUtc
+            }));
 
             // Keep only the most recent MaxEntries
             if (journal.Count > MaxEntries)
@@ -86,37 +104,29 @@ public sealed class UndoService : IUndoService
             int toUndo = Math.Min(count, journal.Count);
             int undone = 0;
             var failedIndexes = new HashSet<int>();
+            var succeededIndexes = new HashSet<int>();
 
-            // Undo from most recent backwards
-            for (int i = journal.Count - 1; i >= journal.Count - toUndo; i--)
+            try
             {
-                ct.ThrowIfCancellationRequested();
-
-                var entry = journal[i];
-                try
+                // Undo from most recent backwards
+                for (int i = journal.Count - 1; i >= journal.Count - toUndo; i--)
                 {
-                    if (_fileSystem.FileExists(entry.NewPath))
+                    ct.ThrowIfCancellationRequested();
+                    if (TryUndoEntry(journal[i]).Success)
                     {
-                        // Ensure original directory exists
-                        var dir = Path.GetDirectoryName(entry.OriginalPath);
-                        if (!string.IsNullOrEmpty(dir))
-                            _fileSystem.CreateDirectory(dir);
-
-                        _fileSystem.MoveFile(entry.NewPath, entry.OriginalPath);
                         undone++;
-                        _logger.LogInformation("Undid rename: {New} → {Original}", entry.NewPath, entry.OriginalPath);
+                        succeededIndexes.Add(i);
                     }
                     else
-                    {
-                        _logger.LogWarning("Cannot undo: file not found at {Path}", entry.NewPath);
                         failedIndexes.Add(i);
-                    }
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to undo rename for {Path}", entry.NewPath);
-                    failedIndexes.Add(i);
-                }
+            }
+            catch (OperationCanceledException)
+            {
+                await SaveJournalAsync(journal
+                    .Where((_, index) => !succeededIndexes.Contains(index))
+                    .ToList()).ConfigureAwait(false);
+                throw;
             }
 
             // Keep failed entries in the journal so they can be retried; remove only successful ones.
@@ -138,6 +148,87 @@ public sealed class UndoService : IUndoService
     }
 
     /// <inheritdoc />
+    public async Task<int> UndoAsync(Guid sessionId, CancellationToken ct = default)
+        => (await UndoSessionAsync(sessionId, ct).ConfigureAwait(false)).SucceededCount;
+
+    /// <inheritdoc />
+    public async Task<UndoSessionResult> UndoSessionAsync(
+        Guid sessionId,
+        CancellationToken ct = default)
+    {
+        if (sessionId == Guid.Empty)
+            throw new ArgumentException("Session id is required.", nameof(sessionId));
+
+        await _lock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var journal = await LoadJournalAsync().ConfigureAwait(false);
+            var selected = journal
+                .Select((entry, index) => (entry, index))
+                .Where(candidate => candidate.entry.SessionId == sessionId)
+                .OrderByDescending(candidate => candidate.index)
+                .ToList();
+
+            var failedIndexes = new HashSet<int>();
+            var succeededIndexes = new HashSet<int>();
+            var results = new List<UndoEntryResult>(selected.Count);
+            try
+            {
+                foreach (var (_, index) in selected)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var result = TryUndoEntry(journal[index]);
+                    results.Add(result);
+                    if (result.Success)
+                        succeededIndexes.Add(index);
+                    else
+                        failedIndexes.Add(index);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                await SaveJournalAsync(journal
+                    .Where((_, index) => !succeededIndexes.Contains(index))
+                    .ToList()).ConfigureAwait(false);
+                throw;
+            }
+
+            if (selected.Count > 0)
+            {
+                var selectedIndexes = selected
+                    .Select(candidate => candidate.index)
+                    .ToHashSet();
+                var remaining = journal
+                    .Where((_, index) =>
+                        !selectedIndexes.Contains(index) || failedIndexes.Contains(index))
+                    .ToList();
+                await SaveJournalAsync(remaining).ConfigureAwait(false);
+            }
+
+            return new UndoSessionResult(results);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task ClearAsync(CancellationToken ct = default)
+    {
+        await _lock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await SaveJournalAsync([]).ConfigureAwait(false);
+            _logger.LogInformation("Undo history cleared without modifying files");
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<bool> CanUndoAsync()
     {
         var journal = await LoadJournalAsync().ConfigureAwait(false);
@@ -151,6 +242,78 @@ public sealed class UndoService : IUndoService
         journal.Reverse();
         return journal;
     }
+
+    private UndoEntryResult TryUndoEntry(UndoEntry entry)
+    {
+        try
+        {
+            if (!_fileSystem.FileExists(entry.NewPath))
+            {
+                const string reason = "Destination is missing.";
+                _logger.LogWarning("Cannot undo {Path}: {Reason}", entry.NewPath, reason);
+                return Result(entry, false, reason);
+            }
+
+            if (entry.DestinationLength is not null &&
+                entry.DestinationLastWriteTimeUtc is not null)
+            {
+                var current = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
+                if (current is null ||
+                    current.Length != entry.DestinationLength ||
+                    current.LastWriteTimeUtc != entry.DestinationLastWriteTimeUtc)
+                {
+                    const string reason = "Destination changed after it was created.";
+                    _logger.LogWarning("Cannot undo {Path}: {Reason}", entry.NewPath, reason);
+                    return Result(entry, false, reason);
+                }
+            }
+
+            if (entry.Action == RenameAction.Move)
+            {
+                if (_fileSystem.FileExists(entry.OriginalPath))
+                    return Result(entry, false, "Original path is no longer free.");
+
+                var dir = Path.GetDirectoryName(entry.OriginalPath);
+                if (!string.IsNullOrEmpty(dir))
+                    _fileSystem.CreateDirectory(dir);
+
+                _fileSystem.MoveFile(entry.NewPath, entry.OriginalPath);
+                _logger.LogInformation("Undid move: {New} -> {Original}", entry.NewPath, entry.OriginalPath);
+                return Result(entry, true, "Moved destination back to the original path.");
+            }
+
+            if (entry.Action is RenameAction.Copy
+                or RenameAction.Hardlink
+                or RenameAction.Symlink
+                or RenameAction.Reflink
+                or RenameAction.Clone)
+            {
+                if (entry.DestinationLength is null ||
+                    entry.DestinationLastWriteTimeUtc is null)
+                    return Result(
+                        entry,
+                        false,
+                        "Destination identity was not recorded; unsafe to delete.");
+
+                _fileSystem.DeleteFile(entry.NewPath);
+                _logger.LogInformation(
+                    "Removed {Action} destination while preserving original: {New}",
+                    entry.Action,
+                    entry.NewPath);
+                return Result(entry, true, "Removed the unchanged destination; original preserved.");
+            }
+
+            return Result(entry, false, $"Action '{entry.Action}' is not undoable.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to undo rename for {Path}", entry.NewPath);
+            return Result(entry, false, $"Undo failed: {ex.Message}");
+        }
+    }
+
+    private static UndoEntryResult Result(UndoEntry entry, bool success, string reason) =>
+        new(entry.EntryId, entry.OriginalPath, entry.NewPath, success, reason);
 
     private async Task<List<UndoEntry>> LoadJournalAsync()
     {

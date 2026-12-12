@@ -190,9 +190,8 @@ public sealed partial class HomePage : Page
 
     private void MatchButton_Click(object sender, RoutedEventArgs e)
     {
-        // Clicking Match does auto-match (no preset required)
-        if (ViewModel.MatchWithDatasourceCommand.CanExecute("auto"))
-            ViewModel.MatchWithDatasourceCommand.Execute("auto");
+        if (ViewModel.MatchCommand.CanExecute(null))
+            ViewModel.MatchCommand.Execute(null);
     }
 
     private void ModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

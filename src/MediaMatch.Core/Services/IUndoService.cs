@@ -13,6 +13,15 @@ public interface IUndoService
     /// <param name="entries">The undo entries to record.</param>
     Task RecordAsync(IReadOnlyList<UndoEntry> entries);
 
+    /// <summary>Records entries as one stable undo session.</summary>
+    /// <param name="entries">The entries to record.</param>
+    /// <param name="sessionId">The stable identity of the batch.</param>
+    /// <param name="ct">A cancellation token.</param>
+    Task RecordAsync(
+        IReadOnlyList<UndoEntry> entries,
+        Guid sessionId,
+        CancellationToken ct = default);
+
     /// <summary>
     /// Undo the last <paramref name="count"/> operations.
     /// </summary>
@@ -20,6 +29,23 @@ public interface IUndoService
     /// <param name="ct">A cancellation token.</param>
     /// <returns>The number of operations actually reversed.</returns>
     Task<int> UndoAsync(int count = 1, CancellationToken ct = default);
+
+    /// <summary>Undoes only entries belonging to the specified session.</summary>
+    /// <param name="sessionId">The stable session identity.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>The number of entries reversed.</returns>
+    Task<int> UndoAsync(Guid sessionId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Undoes a selected session and returns a diagnostic result for every entry.
+    /// </summary>
+    Task<UndoSessionResult> UndoSessionAsync(
+        Guid sessionId,
+        CancellationToken ct = default);
+
+    /// <summary>Clears undo records without modifying any files.</summary>
+    /// <param name="ct">A cancellation token.</param>
+    Task ClearAsync(CancellationToken ct = default);
 
     /// <summary>
     /// Check if there are any operations that can be undone.

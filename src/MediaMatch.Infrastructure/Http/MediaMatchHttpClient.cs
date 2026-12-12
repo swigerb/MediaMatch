@@ -69,7 +69,10 @@ public sealed class MediaMatchHttpClient
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 {
                     var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
-                    _logger.LogWarning("Rate limited on {Url}. Backing off {Seconds}s", url, retryAfter.TotalSeconds);
+                    _logger.LogWarning(
+                        "Rate limited on {Url}. Backing off {Seconds}s",
+                        SensitiveDataRedactor.RedactUrl(url),
+                        retryAfter.TotalSeconds);
                     await Task.Delay(retryAfter, ct).ConfigureAwait(false);
                     continue;
                 }
@@ -81,8 +84,13 @@ public sealed class MediaMatchHttpClient
             {
                 attempt++;
                 var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
-                _logger.LogWarning(ex, "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s",
-                    url, attempt, _maxRetries, delay.TotalSeconds);
+                _logger.LogWarning(
+                    "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s: {Error}",
+                    SensitiveDataRedactor.RedactUrl(url),
+                    attempt,
+                    _maxRetries,
+                    delay.TotalSeconds,
+                    SensitiveDataRedactor.RedactText(ex.Message));
                 await Task.Delay(delay, ct).ConfigureAwait(false);
             }
         }
@@ -121,6 +129,10 @@ public sealed class MediaMatchHttpClient
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 {
                     var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
+                    _logger.LogWarning(
+                        "Rate limited on {Url}. Backing off {Seconds}s",
+                        SensitiveDataRedactor.RedactUrl(url),
+                        retryAfter.TotalSeconds);
                     await Task.Delay(retryAfter, ct).ConfigureAwait(false);
                     continue;
                 }
@@ -131,7 +143,15 @@ public sealed class MediaMatchHttpClient
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
             {
                 attempt++;
-                await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt)), ct).ConfigureAwait(false);
+                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                _logger.LogWarning(
+                    "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s: {Error}",
+                    SensitiveDataRedactor.RedactUrl(url),
+                    attempt,
+                    _maxRetries,
+                    delay.TotalSeconds,
+                    SensitiveDataRedactor.RedactText(ex.Message));
+                await Task.Delay(delay, ct).ConfigureAwait(false);
             }
         }
     }
