@@ -2,7 +2,15 @@
   "version": 1,
   "agentModelOverrides": {
     "keaton": "claude-opus-5.5",
-    "scribe": "claude-haiku-5.5"
+    "scribe": "claude-haiku-5.5",
+    "fenster": "mai-code-2",
+    "mcmanus": "mai-code-2",
+    "kujan": "mai-code-2",
+    "redfoot": "mai-code-2",
+    "edie": "mai-code-2",
+    "rabin": "mai-code-2",
+    "hockney": "mai-code-2-flash",
+    "baer": "mai-code-2-flash"
   },
-  "defaultModel": "claude-sonnet-5.5"
+  "defaultModel": "mai-code-2"
 }

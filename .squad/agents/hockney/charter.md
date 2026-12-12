@@ -33,3 +33,7 @@ Quality engineer and test developer for MediaMatch.
 - Test behavior, not implementation
 - Every public API surface needs tests
 - Edge cases: empty files, unicode names, network failures, malformed metadata
+
+## Model
+
+- **Preferred:** mai-code-2-flash
