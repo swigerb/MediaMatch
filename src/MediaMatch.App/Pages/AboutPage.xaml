@@ -71,7 +71,7 @@
                     AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Built with WinUI 3, .NET 10, and the Windows App SDK."
+                    Text="Built with WinUI 3, .NET 11, and the Windows App SDK."
                     TextWrapping="WrapWholeWords" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"

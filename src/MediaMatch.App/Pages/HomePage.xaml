@@ -44,6 +44,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -103,9 +105,215 @@
             </StackPanel>
         </Grid>
 
+        <CommandBar
+            Grid.Row="2"
+            Background="Transparent"
+            DefaultLabelPosition="Right"
+            IsOpen="False"
+            AutomationProperties.Name="File matching commands"
+            AutomationProperties.AutomationId="FileMatchingCommandBar">
+            <AppBarButton
+                Icon="Add"
+                Label="Add files"
+                ToolTipService.ToolTip="Add individual media files"
+                AutomationProperties.Name="Add files"
+                AutomationProperties.AutomationId="AddFilesButton">
+                <AppBarButton.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem
+                            Text="Add individual files…"
+                            Command="{x:Bind ViewModel.AddFilesCommand}"
+                            AutomationProperties.Name="Add individual files"
+                            AutomationProperties.AutomationId="AddIndividualFilesMenuItem">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8E5;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem
+                            Text="Add folder…"
+                            Command="{x:Bind ViewModel.AddFolderCommand}"
+                            AutomationProperties.Name="Add folder"
+                            AutomationProperties.AutomationId="AddFolderMenuItem">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8B7;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </AppBarButton.Flyout>
+            </AppBarButton>
+            <AppBarButton
+                Label="Add folder"
+                Command="{x:Bind ViewModel.AddFolderCommand}"
+                ToolTipService.ToolTip="Add all supported files from a folder"
+                AutomationProperties.Name="Add folder"
+                AutomationProperties.AutomationId="AddFolderButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE8B7;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarSeparator />
+            <AppBarButton
+                Icon="Play"
+                Label="Match"
+                Command="{x:Bind ViewModel.MatchCommand}"
+                ToolTipService.ToolTip="Generate a rename preview"
+                AutomationProperties.Name="Match and preview files"
+                AutomationProperties.AutomationId="MatchPreviewButton" />
+            <AppBarButton
+                Label="Datasource"
+                ToolTipService.ToolTip="Choose a metadata datasource"
+                AutomationProperties.Name="Choose match datasource"
+                AutomationProperties.AutomationId="MatchDatasourceButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE9D5;" />
+                </AppBarButton.Icon>
+                <AppBarButton.Flyout>
+                    <MenuFlyout Placement="Bottom">
+                        <MenuFlyoutItem
+                            Text="Automatic (Smart)"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="auto">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE945;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem
+                            Text="Local NFO/XML (Preview)"
+                            IsEnabled="False"
+                            ToolTipService.ToolTip="Local identity validation is not enabled yet. This selection remains review-only." />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutSubItem Text="TV Episodes">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xE7F4;" />
+                            </MenuFlyoutSubItem.Icon>
+                            <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" />
+                            <MenuFlyoutItem Text="AniDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="anidb" />
+                            <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" />
+                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem Text="Movies">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xE8B2;" />
+                            </MenuFlyoutSubItem.Icon>
+                            <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" />
+                            <MenuFlyoutItem Text="OMDb" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="omdb" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem Text="Music">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xE8D6;" />
+                            </MenuFlyoutSubItem.Icon>
+                            <MenuFlyoutItem Text="AcoustID" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="acoustid" />
+                            <MenuFlyoutItem Text="ID3 Tags" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="id3" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem
+                            Text="Attributes (xattr)"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="xattr">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE71C;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </AppBarButton.Flyout>
+            </AppBarButton>
+            <AppBarSeparator />
+            <AppBarButton
+                Label="{x:Bind ViewModel.SelectedRenameActionLabel, Mode=OneWay}"
+                ToolTipService.ToolTip="Choose the file action for the reviewed preview"
+                AutomationProperties.Name="Choose rename action"
+                AutomationProperties.AutomationId="RenameActionSelector">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE8B8;" />
+                </AppBarButton.Icon>
+                <AppBarButton.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Move" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Move" />
+                        <MenuFlyoutItem Text="Copy" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Copy" />
+                        <MenuFlyoutItem
+                            Text="Hard Link (not available yet)"
+                            IsEnabled="False"
+                            ToolTipService.ToolTip="Hard links are not available in this release. Choose Move, Copy, Symlink, or Test." />
+                        <MenuFlyoutItem Text="Symlink" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Symlink" />
+                        <MenuFlyoutItem
+                            Text="ReFS Clone (not available yet)"
+                            IsEnabled="False"
+                            ToolTipService.ToolTip="ReFS clones are not available in this release. Choose Move, Copy, Symlink, or Test." />
+                        <MenuFlyoutItem
+                            Text="Auto Clone (not available yet)"
+                            IsEnabled="False"
+                            ToolTipService.ToolTip="Automatic cloning is not available in this release. Choose Move, Copy, Symlink, or Test." />
+                        <MenuFlyoutItem Text="Test" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Test" />
+                    </MenuFlyout>
+                </AppBarButton.Flyout>
+            </AppBarButton>
+            <AppBarButton
+                Icon="Accept"
+                Label="Apply"
+                Command="{x:Bind ViewModel.RenameCommand}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.Name="Apply reviewed rename preview"
+                AutomationProperties.AutomationId="RenameApplyButton" />
+
+            <CommandBar.SecondaryCommands>
+                <AppBarButton
+                    Icon="Sort"
+                    Label="Sort source files"
+                    Command="{x:Bind ViewModel.SortOriginalFilesCommand}"
+                    AutomationProperties.Name="Sort source files"
+                    AutomationProperties.AutomationId="SortSourceFilesButton" />
+                <AppBarButton
+                    Icon="Delete"
+                    Label="Remove selected"
+                    Command="{x:Bind ViewModel.RemoveSelectedCommand}"
+                    AutomationProperties.Name="Remove selected source files"
+                    AutomationProperties.AutomationId="RemoveSelectedFilesButton" />
+                <AppBarButton
+                    Icon="Refresh"
+                    Label="Refresh"
+                    Command="{x:Bind ViewModel.RefreshCommand}"
+                    AutomationProperties.Name="Refresh source files"
+                    AutomationProperties.AutomationId="RefreshFilesButton" />
+                <AppBarButton
+                    Icon="Edit"
+                    Label="Edit format"
+                    Command="{x:Bind ViewModel.EditFormatCommand}"
+                    AutomationProperties.Name="Edit naming format"
+                    AutomationProperties.AutomationId="EditFormatButton" />
+                <AppBarButton
+                    Label="MediaInfo inspector"
+                    Click="MediaInfoInspector_Click"
+                    AutomationProperties.Name="Open MediaInfo Inspector"
+                    AutomationProperties.AutomationId="MediaInfoInspectorButton">
+                    <AppBarButton.Icon>
+                        <FontIcon Glyph="&#xE946;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarSeparator />
+                <AppBarButton
+                    Icon="Sort"
+                    Label="Sort preview"
+                    Command="{x:Bind ViewModel.SortMatchedFilesCommand}"
+                    AutomationProperties.Name="Sort matched preview"
+                    AutomationProperties.AutomationId="SortMatchedFilesButton" />
+                <AppBarButton
+                    Icon="Delete"
+                    Label="Clear preview"
+                    Command="{x:Bind ViewModel.ClearMatchesCommand}"
+                    AutomationProperties.Name="Clear matched preview"
+                    AutomationProperties.AutomationId="ClearMatchesButton" />
+                <AppBarButton
+                    Icon="Download"
+                    Label="Fetch data"
+                    Command="{x:Bind ViewModel.FetchDataCommand}"
+                    AutomationProperties.Name="Fetch metadata again"
+                    AutomationProperties.AutomationId="FetchDataButton" />
+            </CommandBar.SecondaryCommands>
+        </CommandBar>
+
         <!-- Batch Progress Bar -->
         <StackPanel
-            Grid.Row="2"
+            Grid.Row="3"
             Spacing="4"
             Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
             AutomationProperties.Name="Batch progress"
@@ -126,16 +334,35 @@
             </Grid>
         </StackPanel>
 
+        <StackPanel Grid.Row="4" Spacing="8">
+            <InfoBar
+                IsOpen="True"
+                IsClosable="False"
+                Severity="Informational"
+                Title="{x:Bind ViewModel.WorkflowStepTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.Name="Matching workflow guidance"
+                AutomationProperties.AutomationId="WorkflowGuidanceBar" />
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.IsSelectedRenameActionUnavailable, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Warning"
+                Title="This file action is not available yet"
+                Message="Choose Move, Copy, Symlink, or Test, then generate a new preview."
+                AutomationProperties.Name="Rename action availability guidance"
+                AutomationProperties.AutomationId="UnavailableActionGuidance" />
+        </StackPanel>
+
         <!-- Match Mode Indicator Banner -->
         <Border
-            Grid.Row="3"
+            Grid.Row="5"
             Padding="12,8"
             CornerRadius="4"
             Background="{x:Bind ViewModel.ActiveMatchMode, Mode=OneWay, Converter={StaticResource MatchModeBrush}}"
             Opacity="0.15"
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <Grid
-            Grid.Row="3"
+            Grid.Row="5"
             Padding="12,8"
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
             AutomationProperties.Name="Active match mode indicator">
@@ -153,19 +380,52 @@
         </Grid>
 
         <!-- Main Content Area (Rename Mode = Dual Pane) -->
-        <Grid Grid.Row="4" x:Name="RenamePanel">
+        <Grid
+            Grid.Row="6"
+            x:Name="RenamePanel"
+            RowSpacing="12"
+            ColumnSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <VisualStateManager.VisualStateGroups>
+                <VisualStateGroup x:Name="PaneLayoutStates">
+                    <VisualState x:Name="NarrowPaneLayout">
+                        <VisualState.Setters>
+                            <Setter Target="SourcePane.(Grid.RowSpan)" Value="1" />
+                            <Setter Target="SourcePane.(Grid.ColumnSpan)" Value="2" />
+                            <Setter Target="PreviewPane.(Grid.Row)" Value="1" />
+                            <Setter Target="PreviewPane.(Grid.Column)" Value="0" />
+                            <Setter Target="PreviewPane.(Grid.RowSpan)" Value="1" />
+                            <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="2" />
+                        </VisualState.Setters>
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="0" />
+                        </VisualState.StateTriggers>
+                    </VisualState>
+                    <VisualState x:Name="WidePaneLayout">
+                        <VisualState.StateTriggers>
+                            <AdaptiveTrigger MinWindowWidth="1000" />
+                        </VisualState.StateTriggers>
+                    </VisualState>
+                </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
 
             <!-- LEFT PANE: Source Files -->
-            <Grid Grid.Column="0" RowSpacing="4">
+            <Grid
+                x:Name="SourcePane"
+                Grid.Row="0"
+                Grid.Column="0"
+                Grid.RowSpan="2"
+                RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Header -->
@@ -186,31 +446,14 @@
                         DragOver="SourceFiles_DragOver"
                         DragLeave="SourceFiles_DragLeave"
                         Drop="SourceFiles_Drop"
-                        AutomationProperties.Name="Source files drop area. Drop files or folders here, or click to load.">
+                        AutomationProperties.Name="Source files drop area. Drop files or folders here, or use Add files.">
                     <Grid>
-                    <!-- Empty state — clickable to show load flyout -->
+                    <!-- Empty state -->
                     <Grid
                         x:Name="EmptyStateArea"
                         Background="Transparent"
-                        Tapped="EmptyState_Tapped"
                         Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                        AutomationProperties.Name="Click to load files or folders">
-                        <Grid.Resources>
-                            <MenuFlyout x:Name="EmptyStateLoadFlyout" Placement="Bottom">
-                                <MenuFlyoutItem Text="Load Files…" Command="{x:Bind ViewModel.AddFilesCommand}"
-                                                AutomationProperties.Name="Load individual files">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8E5;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Load Folder…" Command="{x:Bind ViewModel.AddFolderCommand}"
-                                                AutomationProperties.Name="Load folder">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8B7;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </Grid.Resources>
+                        AutomationProperties.Name="No source files loaded">
                         <StackPanel
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
@@ -223,7 +466,23 @@
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="Drop files here or click to load" />
+                                Text="Add media files or a folder, or drop them here" />
+                            <StackPanel
+                                HorizontalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    Content="Add files"
+                                    Command="{x:Bind ViewModel.AddFilesCommand}"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    AutomationProperties.Name="Add files from empty state"
+                                    AutomationProperties.AutomationId="EmptyStateAddFilesButton" />
+                                <Button
+                                    Content="Add folder"
+                                    Command="{x:Bind ViewModel.AddFolderCommand}"
+                                    AutomationProperties.Name="Add folder from empty state"
+                                    AutomationProperties.AutomationId="EmptyStateAddFolderButton" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
 
@@ -278,218 +537,18 @@
                     </Grid>
                 </Border>
 
-                <!-- Left pane toolbar -->
-                <CommandBar
-                    Grid.Row="2"
-                    DefaultLabelPosition="Collapsed"
-                    IsOpen="False"
-                    AutomationProperties.Name="Source files toolbar">
-                    <AppBarButton Icon="Sort" ToolTipService.ToolTip="Sort"
-                                  Command="{x:Bind ViewModel.SortOriginalFilesCommand}"
-                                  AutomationProperties.Name="Sort files" />
-                    <AppBarButton Icon="Delete" ToolTipService.ToolTip="Remove selected"
-                                  Command="{x:Bind ViewModel.RemoveSelectedCommand}"
-                                  AutomationProperties.Name="Remove selected" />
-                    <AppBarButton Icon="OpenLocal" Label="Load" ToolTipService.ToolTip="Load files or folder (Ctrl+O)"
-                                  AutomationProperties.Name="Load files or folder"
-                                  AutomationProperties.AutomationId="AddFilesButton">
-                        <AppBarButton.Flyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="Files..." Command="{x:Bind ViewModel.AddFilesCommand}"
-                                                AutomationProperties.Name="Load individual files"
-                                                AutomationProperties.AutomationId="AddIndividualFilesMenuItem">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8E5;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Folder..." Command="{x:Bind ViewModel.AddFolderCommand}"
-                                                AutomationProperties.Name="Load folder">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8B7;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
-                    <AppBarButton Icon="Refresh" ToolTipService.ToolTip="Refresh (F5)"
-                                  Command="{x:Bind ViewModel.RefreshCommand}"
-                                  AutomationProperties.Name="Refresh" />
-                    <AppBarSeparator />
-                    <AppBarButton ToolTipService.ToolTip="MediaInfo Inspector"
-                                  Click="MediaInfoInspector_Click"
-                                  AutomationProperties.Name="MediaInfo Inspector">
-                        <AppBarButton.Icon>
-                            <FontIcon Glyph="&#xE946;" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                </CommandBar>
             </Grid>
 
-            <!-- CENTER GUTTER: Match + Rename actions -->
-            <StackPanel
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                Spacing="8"
-                Padding="16,0"
-                AutomationProperties.Name="Actions">
-
-                <!-- Match button — large, prominent -->
-                <Button
-                    Width="80" Height="80"
-                    Click="MatchButton_Click"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    ToolTipService.ToolTip="Match files automatically"
-                    AutomationProperties.Name="Match and preview files"
-                    AutomationProperties.AutomationId="MatchPreviewButton">
-                    <StackPanel Spacing="4" HorizontalAlignment="Center">
-                        <FontIcon Glyph="&#xE768;" FontSize="28" HorizontalAlignment="Center" />
-                        <TextBlock Text="Match" HorizontalAlignment="Center" FontSize="12" FontWeight="SemiBold" />
-                    </StackPanel>
-                </Button>
-
-                <!-- Datasource picker — separate dropdown below -->
-                <DropDownButton
-                    HorizontalAlignment="Stretch"
-                    ToolTipService.ToolTip="Choose datasource"
-                    AutomationProperties.Name="Select match datasource">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE9D5;" FontSize="14" />
-                        <TextBlock Text="Datasource" FontSize="12" />
-                    </StackPanel>
-                    <DropDownButton.Flyout>
-                        <MenuFlyout Placement="Bottom">
-                            <MenuFlyoutItem Text="Automatic (Smart)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="auto">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE945;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem
-                                Text="Local NFO/XML (Preview)"
-                                IsEnabled="False"
-                                ToolTipService.ToolTip="Preview only: local NFO/XML identity validation is not enabled yet." />
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutSubItem Text="TV Episodes">
-                                <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutSubItem.Icon>
-                                <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" />
-                                <MenuFlyoutItem Text="AniDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="anidb" />
-                                <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" />
-                                <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" />
-                            </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="Movies">
-                                <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8B2;" /></MenuFlyoutSubItem.Icon>
-                                <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" />
-                                <MenuFlyoutItem Text="OMDb" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="omdb" />
-                            </MenuFlyoutSubItem>
-                            <MenuFlyoutSubItem Text="Music">
-                                <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8D6;" /></MenuFlyoutSubItem.Icon>
-                                <MenuFlyoutItem Text="AcoustID" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="acoustid" />
-                                <MenuFlyoutItem Text="ID3 Tags" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="id3" />
-                            </MenuFlyoutSubItem>
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Text="Attributes (xattr)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="xattr">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71C;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
-                    </DropDownButton.Flyout>
-                </DropDownButton>
-
-                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="4,4" />
-
-                <DropDownButton
-                    Width="80"
-                    Content="{x:Bind ViewModel.SelectedRenameActionLabel, Mode=OneWay}"
-                    AutomationProperties.Name="Rename action"
-                    AutomationProperties.AutomationId="RenameActionSelector"
-                    ToolTipService.ToolTip="Choose the file action to apply to the reviewed preview">
-                    <DropDownButton.Flyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem
-                                Text="Move"
-                                Command="{x:Bind ViewModel.SelectRenameActionCommand}"
-                                CommandParameter="Move" />
-                            <MenuFlyoutItem
-                                Text="Copy"
-                                Command="{x:Bind ViewModel.SelectRenameActionCommand}"
-                                CommandParameter="Copy" />
-                            <MenuFlyoutItem
-                                Text="Hard Link (unavailable #20)"
-                                IsEnabled="False"
-                                ToolTipService.ToolTip="Unavailable in this preview (#20)." />
-                            <MenuFlyoutItem
-                                Text="Symlink"
-                                Command="{x:Bind ViewModel.SelectRenameActionCommand}"
-                                CommandParameter="Symlink" />
-                            <MenuFlyoutItem
-                                Text="ReFS Clone (unavailable #20)"
-                                IsEnabled="False"
-                                ToolTipService.ToolTip="Unavailable in this preview (#20)." />
-                            <MenuFlyoutItem
-                                Text="Auto Clone (unavailable #20)"
-                                IsEnabled="False"
-                                ToolTipService.ToolTip="Unavailable in this preview (#20)." />
-                            <MenuFlyoutItem
-                                Text="Test"
-                                Command="{x:Bind ViewModel.SelectRenameActionCommand}"
-                                CommandParameter="Test" />
-                        </MenuFlyout>
-                    </DropDownButton.Flyout>
-                </DropDownButton>
-                <TextBlock
-                    Width="80"
-                    Text="Hardlink/clone unavailable (#20)"
-                    TextAlignment="Center"
-                    TextWrapping="Wrap"
-                    FontSize="10"
-                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
-                    ToolTipService.ToolTip="Unavailable in this preview (#20)." />
-
-                <!-- Rename button -->
-                <Button
-                    Width="80" Height="56"
-                    HorizontalAlignment="Center"
-                    Command="{x:Bind ViewModel.RenameCommand}"
-                    ToolTipService.ToolTip="Apply only checked rows from the reviewed preview"
-                    AutomationProperties.Name="Apply reviewed rename preview"
-                    AutomationProperties.AutomationId="RenameApplyButton">
-                    <StackPanel Spacing="4" HorizontalAlignment="Center">
-                        <FontIcon Glyph="&#xE8AC;" FontSize="22" HorizontalAlignment="Center" />
-                        <TextBlock Text="Apply" HorizontalAlignment="Center" FontSize="12" />
-                    </StackPanel>
-                </Button>
-
-                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="4,0" />
-
-                <!-- Quick actions -->
-                <StackPanel Spacing="4">
-                    <Button
-                        HorizontalAlignment="Stretch"
-                        Padding="8,6"
-                        Command="{x:Bind ViewModel.EditFormatCommand}"
-                        ToolTipService.ToolTip="Edit naming format expression"
-                        AutomationProperties.Name="Edit format">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE70F;" FontSize="14" />
-                            <TextBlock Text="Format" FontSize="12" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        HorizontalAlignment="Stretch"
-                        Padding="8,6"
-                        Command="{x:Bind ViewModel.OpenPreferencesCommand}"
-                        ToolTipService.ToolTip="Open settings"
-                        AutomationProperties.Name="Preferences">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE713;" FontSize="14" />
-                            <TextBlock Text="Settings" FontSize="12" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-            </StackPanel>
-
             <!-- RIGHT PANE: Matched Names -->
-            <Grid Grid.Column="2" RowSpacing="4">
+            <Grid
+                x:Name="PreviewPane"
+                Grid.Row="0"
+                Grid.Column="1"
+                Grid.RowSpan="2"
+                RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Header -->
@@ -510,7 +569,7 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                        Text="Click Match to generate new names"
+                        Text="Add files and choose Match to generate a reviewed preview"
                         Visibility="{x:Bind ViewModel.HasNoMatchedFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
 
                     <ListView
@@ -573,35 +632,19 @@
                 </Grid>
                 </Border>
 
-                <!-- Right pane toolbar -->
-                <CommandBar
-                    Grid.Row="2"
-                    DefaultLabelPosition="Collapsed"
-                    IsOpen="False"
-                    AutomationProperties.Name="Matched names toolbar">
-                    <AppBarButton Icon="Sort" ToolTipService.ToolTip="Sort"
-                                  Command="{x:Bind ViewModel.SortMatchedFilesCommand}"
-                                  AutomationProperties.Name="Sort matched files" />
-                    <AppBarButton Icon="Delete" ToolTipService.ToolTip="Clear matches"
-                                  Command="{x:Bind ViewModel.ClearMatchesCommand}"
-                                  AutomationProperties.Name="Clear matched files" />
-                    <AppBarButton Icon="Download" Label="Fetch Data" ToolTipService.ToolTip="Fetch metadata"
-                                  Command="{x:Bind ViewModel.FetchDataCommand}"
-                                  AutomationProperties.Name="Fetch metadata" />
-                </CommandBar>
             </Grid>
         </Grid>
 
         <!-- Mode Panels -->
-        <controls:EpisodesPanel Grid.Row="4" x:Name="EpisodesPanel" Visibility="Collapsed" />
-        <controls:SubtitlePanel Grid.Row="4" x:Name="SubtitlesPanel" Visibility="Collapsed" />
-        <controls:SfvPanel Grid.Row="4" x:Name="SfvPanel" Visibility="Collapsed" />
-        <controls:FilterPanel Grid.Row="4" x:Name="FilterPanel" Visibility="Collapsed" />
-        <controls:ListPanel Grid.Row="4" x:Name="ListPanel" Visibility="Collapsed" />
+        <controls:EpisodesPanel Grid.Row="6" x:Name="EpisodesPanel" Visibility="Collapsed" />
+        <controls:SubtitlePanel Grid.Row="6" x:Name="SubtitlesPanel" Visibility="Collapsed" />
+        <controls:SfvPanel Grid.Row="6" x:Name="SfvPanel" Visibility="Collapsed" />
+        <controls:FilterPanel Grid.Row="6" x:Name="FilterPanel" Visibility="Collapsed" />
+        <controls:ListPanel Grid.Row="6" x:Name="ListPanel" Visibility="Collapsed" />
 
         <!-- Status Bar -->
         <Grid
-            Grid.Row="5"
+            Grid.Row="7"
             Padding="12,8"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4"

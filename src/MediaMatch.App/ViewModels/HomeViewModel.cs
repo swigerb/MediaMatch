@@ -1,3 +1,4 @@
+#if !MEDIAMATH_TESTS
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,9 +13,60 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
+#endif
 
 namespace MediaMatch.App.ViewModels;
 
+/// <summary>Pure presentation rules for the Home matching workflow.</summary>
+public static class HomeWorkflowState
+{
+    public static bool CanMatch(int fileCount, bool isProcessing) =>
+        fileCount > 0 && !isProcessing;
+
+    public static bool CanApply(
+        bool hasApprovedPlan,
+        bool isProcessing,
+        bool actionMatchesApprovedPlan,
+        int selectedReviewedFileCount,
+        bool isActionAvailable) =>
+        hasApprovedPlan &&
+        !isProcessing &&
+        actionMatchesApprovedPlan &&
+        selectedReviewedFileCount > 0 &&
+        isActionAvailable;
+
+    public static (string Title, string Message) GetGuidance(
+        int fileCount,
+        int matchedCount,
+        int selectedReviewedFileCount,
+        bool isProcessing,
+        bool hasApprovedPlan,
+        bool isActionAvailable)
+    {
+        if (isProcessing)
+            return ("Working", "Wait for the current operation to finish.");
+
+        if (fileCount == 0)
+            return ("Add files to begin", "1. Add files  →  2. Match  →  3. Review  →  4. Apply");
+
+        if (matchedCount == 0)
+            return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
+
+        if (!isActionAvailable)
+            return ("Review-only preview", "This file action is not available yet. Choose Move, Copy, Symlink, or Test, then generate a new preview.");
+
+        if (!hasApprovedPlan)
+            return ("Review-only preview", "Datasource previews are review-only. Choose Match to generate an apply-ready plan.");
+
+        if (selectedReviewedFileCount == 0)
+            return ("Step 3 of 4: Review", "Tick at least one reviewed row to enable Apply.");
+
+        var noun = selectedReviewedFileCount == 1 ? "row" : "rows";
+        return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
+    }
+}
+
+#if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the Home page — manages dual-pane file matching, rename, and undo.
 /// </summary>
@@ -56,7 +108,7 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Gets or sets the status bar message displayed to the user.</summary>
     [ObservableProperty]
-    public partial string StatusMessage { get; set; } = "No files loaded. Drop files or click Load.";
+    public partial string StatusMessage { get; set; } = "No files loaded. Add files to begin.";
 
     /// <summary>Gets or sets a value indicating whether an undo operation is available.</summary>
     [ObservableProperty]
@@ -148,6 +200,13 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the empty-state placeholder should be shown.</summary>
     public bool ShowEmptyState => HasNoFiles && !IsScanning;
 
+    /// <summary>Gets a value indicating whether matching can start.</summary>
+    public bool CanMatchFiles => HomeWorkflowState.CanMatch(OriginalFiles.Count, IsProcessing);
+
+    /// <summary>Gets the number of matched rows currently approved by the user.</summary>
+    public int SelectedReviewedFileCount =>
+        MatchedFiles.Count(file => file.IsSelected && file.IsMatched);
+
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
     public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedFiles.Count} matched";
 
@@ -161,17 +220,39 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Gets whether the reviewed plan can be applied with an available action.</summary>
     public bool CanApplyRenames =>
-        _approvedPlan is not null &&
-        !IsProcessing &&
-        _approvedPlan.Action == GetSelectedRenameAction() &&
-        MatchedFiles.Any(file => file.IsSelected && file.IsMatched) &&
-        IsSelectedRenameActionAvailable;
+        HomeWorkflowState.CanApply(
+            _approvedPlan is not null,
+            IsProcessing,
+            _approvedPlan?.Action == GetSelectedRenameAction(),
+            SelectedReviewedFileCount,
+            IsSelectedRenameActionAvailable);
 
     /// <summary>Gets whether the selected action is available in this preview release.</summary>
     public bool IsSelectedRenameActionAvailable =>
         GetSelectedRenameAction() is not RenameAction.Hardlink
             and not RenameAction.Reflink
             and not RenameAction.Clone;
+
+    /// <summary>Gets whether contextual availability guidance should be shown.</summary>
+    public bool IsSelectedRenameActionUnavailable => !IsSelectedRenameActionAvailable;
+
+    /// <summary>Gets the current workflow step title.</summary>
+    public string WorkflowStepTitle => HomeWorkflowState.GetGuidance(
+        OriginalFiles.Count,
+        MatchedFiles.Count,
+        SelectedReviewedFileCount,
+        IsProcessing,
+        _approvedPlan is not null,
+        IsSelectedRenameActionAvailable).Title;
+
+    /// <summary>Gets inline guidance for the next workflow action.</summary>
+    public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
+        OriginalFiles.Count,
+        MatchedFiles.Count,
+        SelectedReviewedFileCount,
+        IsProcessing,
+        _approvedPlan is not null,
+        IsSelectedRenameActionAvailable).Message;
 
     /// <summary>
     /// Wires the notification service for operation feedback.
@@ -217,6 +298,7 @@ public partial class HomeViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(FileCountDisplay));
+            NotifyReviewStateChanged();
             UpdateStatusMessage();
 
             // Clear match mode indicator when all files are removed
@@ -241,12 +323,12 @@ public partial class HomeViewModel : ViewModelBase
                     file.PropertyChanged += (_, e) =>
                     {
                         if (e.PropertyName == nameof(FileItemViewModel.IsSelected))
-                            RenameCommand.NotifyCanExecuteChanged();
+                            NotifyReviewStateChanged();
                     };
                 }
             }
 
-            RenameCommand.NotifyCanExecuteChanged();
+            NotifyReviewStateChanged();
         };
 
         _ = RefreshCanUndoAsync();
@@ -264,14 +346,15 @@ public partial class HomeViewModel : ViewModelBase
         InvalidateApprovedPlan();
         OnPropertyChanged(nameof(SelectedRenameActionLabel));
         OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
-        RenameCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
+        NotifyReviewStateChanged();
         if (hadApprovedPlan)
             StatusMessage = "File action changed. Regenerate the preview before applying.";
     }
 
     partial void OnIsProcessingChanged(bool value)
     {
-        RenameCommand.NotifyCanExecuteChanged();
+        NotifyReviewStateChanged();
     }
 
     [RelayCommand]
@@ -367,7 +450,7 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task MatchAsync()
     {
         if (OriginalFiles.Count == 0) return;
@@ -413,7 +496,7 @@ public partial class HomeViewModel : ViewModelBase
             var previewCount = plan.Items.Count(item => item.Success);
             StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Select each reviewed match to enable Apply.";
             _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
-            RenameCommand.NotifyCanExecuteChanged();
+            NotifyReviewStateChanged();
         }
         catch (Exception ex)
         {
@@ -427,7 +510,7 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task MatchWithDatasourceAsync(string datasource)
     {
         if (string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
@@ -443,8 +526,8 @@ public partial class HomeViewModel : ViewModelBase
 
         if (OriginalFiles.Count == 0)
         {
-            StatusMessage = "No files loaded. Load a folder first, then match.";
-            _notificationService?.ShowWarning("No files loaded. Drop files or click Load to get started.");
+            StatusMessage = "No files loaded. Add files, then choose Match.";
+            _notificationService?.ShowWarning("No files loaded. Add files to get started.");
             return;
         }
 
@@ -741,7 +824,7 @@ public partial class HomeViewModel : ViewModelBase
         StatusMessage = "Matches cleared.";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task FetchDataAsync()
     {
         // Re-match to refresh metadata from providers
@@ -958,7 +1041,7 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (OriginalFiles.Count == 0)
         {
-            StatusMessage = "No files loaded. Drop files or click Load.";
+            StatusMessage = "No files loaded. Add files to begin.";
         }
         else
         {
@@ -1032,6 +1115,19 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (_approvedPlan is null) return;
         _approvedPlan = null;
+        NotifyReviewStateChanged();
+    }
+
+    private void NotifyReviewStateChanged()
+    {
+        OnPropertyChanged(nameof(CanApplyRenames));
+        OnPropertyChanged(nameof(CanMatchFiles));
+        OnPropertyChanged(nameof(SelectedReviewedFileCount));
+        OnPropertyChanged(nameof(WorkflowStepTitle));
+        OnPropertyChanged(nameof(WorkflowGuidance));
+        MatchCommand.NotifyCanExecuteChanged();
+        MatchWithDatasourceCommand.NotifyCanExecuteChanged();
+        FetchDataCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
     }
 
@@ -1128,3 +1224,4 @@ public partial class HomeViewModel : ViewModelBase
         _          => ("smart", datasource)
     };
 }
+#endif

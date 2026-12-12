@@ -32,6 +32,8 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistoryViewModel.cs" Link="LinkedSources\HistoryViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistorySessionViewModel.cs" Link="LinkedSources\HistorySessionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FileItemViewModel.cs" Link="LinkedSources\FileItemViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.cs" Link="LinkedSources\HomeViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\AboutViewModel.cs" Link="LinkedSources\AboutViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PresetEditorViewModel.cs" Link="LinkedSources\PresetEditorViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaInfoInspectorViewModel.cs" Link="LinkedSources\MediaInfoInspectorViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ExpressionEditorViewModel.cs" Link="LinkedSources\ExpressionEditorViewModel.cs" />

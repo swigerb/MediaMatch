@@ -38,6 +38,11 @@
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="True"
+            IsPaneOpen="False"
+            PaneDisplayMode="Auto"
+            CompactModeThresholdWidth="720"
+            ExpandedModeThresholdWidth="1800"
+            OpenPaneLength="180"
             SelectionChanged="NavView_SelectionChanged"
             AutomationProperties.Name="Main navigation">
             <NavigationView.MenuItems>
@@ -98,7 +103,8 @@
                 BorderThickness="0"
                 Padding="6,2"
                 VerticalAlignment="Center"
-                AutomationProperties.Name="Open log viewer">
+                AutomationProperties.Name="Open log viewer"
+                AutomationProperties.AutomationId="LogViewerButton">
                 <FontIcon Glyph="&#xEA37;" FontSize="14"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
