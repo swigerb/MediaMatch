@@ -4,7 +4,7 @@
 
 - **Version:** 0.3.0-preview.2
 - **License:** MIT ([LICENSE](../../LICENSE), included in the app folder as `LICENSE.txt`)
-- **Setup SHA-256:** `<<SETUP_SHA256>>`
+- **Setup SHA-256:** `02886C636BE7EF183326C4304E78C0418B1DE725AFA04D814739CAE354742EA6` (`MediaMatch.Desktop-win-x64-preview-Setup.exe`)
 
 ## Fixed
 
@@ -41,7 +41,7 @@
 
 - ### Install and upgrade
   - The unsigned package installs over preview.1 under the same `MediaMatch.Desktop` identity.
-  - Settings and undo history under `%LOCALAPPDATA%\MediaMatch` are designed to be kept across the upgrade. Preservation is to be verified in the upgrade test.
+  - Settings and undo history under `%LOCALAPPDATA%\MediaMatch` are kept across the upgrade and the uninstall (verified in a disposable Windows Sandbox: preview.1 installed, preview.2 installed over it, then uninstalled; pre-existing settings and undo files were unchanged throughout).
   - Windows may warn for the unsigned package. Running or not running it is the user's decision; no bypass instructions are provided.
 
 ## Known issues
@@ -72,3 +72,20 @@ Not verified:
 - Live theme switching.
 
 Windows CLI and Sandbox screenshots evidence layout behavior only and are not full signoff.
+
+## Build and verification record
+
+- Source: branch `swigerb-windows11-velopack-test-release`. The packaged application source is commit `594b2bba7b7f697a3670a7c1d7ed0bc2113ffa7e`; later commits change only docs and release scripts.
+- Full package `MediaMatch.Desktop-0.3.0-preview.2-win-x64-preview-full.nupkg`: SHA-256 `9DF31789176B46DA6396B6FB0E14B734AF54C0ACB86E2C9E6A892BE35F2D3B24`.
+- `RELEASES-win-x64-preview`: SHA-256 `C26C951E3ECD186D0038E0DA4F7836A9CA6A2D56BEAF3B3C352AFE9B52B92986`.
+- Installed payload (fresh Windows Sandbox, upgrade from preview.1):
+  - all 562 installed application files match the package; three Velopack packaging stubs are excluded by design, and the installed `Update.exe` matches the package updater
+  - `LICENSE.txt` is present
+  - the installed version is `0.3.0-preview.2+594b2bba`
+- UI Automation: the main window appears, Match and Apply are disabled before files are added, and the app closes gracefully.
+- Tests: 912 passed. Release x64 build: 0 errors.
+- Independent UX review (Kobayashi): signed off for the Windows preview only, conditional on the evidence limits above; no blockers or major issues. Minor issues still open:
+  - the narrow command bar is right-aligned
+  - long status text is truncated without a tooltip in narrow windows
+  - in High Contrast, disabled command icons may look like enabled ones
+
