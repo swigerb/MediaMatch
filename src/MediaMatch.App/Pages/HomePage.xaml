@@ -516,7 +516,6 @@
                     <ListView
                         ItemsSource="{x:Bind ViewModel.MatchedFiles, Mode=OneWay}"
                         SelectionMode="None"
-                        Visibility="{x:Bind ViewModel.HasMatchedFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.Name="Reviewed rename preview"
                         AutomationProperties.AutomationId="RenamePreviewList">
                         <ListView.ItemTemplate>

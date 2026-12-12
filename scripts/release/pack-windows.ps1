@@ -80,7 +80,7 @@ if (-not (Test-Path -LiteralPath $mainExecutable -PathType Leaf)) {
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',
     '--packId',
-    'MediaMatch',
+    'MediaMatch.Desktop',
     '--packVersion',
     '0.3.0-preview.1',
     '--packDir',
