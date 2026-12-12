@@ -199,12 +199,6 @@ public sealed partial class HomePage : Page
         var accel = args.KeyboardAccelerator;
         switch (accel.Key)
         {
-            case VirtualKey.O when accel.Modifiers == VirtualKeyModifiers.Control:
-                if (ViewModel.AddFilesCommand.CanExecute(null))
-                    ViewModel.AddFilesCommand.Execute(null);
-                args.Handled = true;
-                break;
-
             case VirtualKey.A when accel.Modifiers == VirtualKeyModifiers.Control:
                 if (ViewModel.SelectAllCommand.CanExecute(null))
                     ViewModel.SelectAllCommand.Execute(null);
