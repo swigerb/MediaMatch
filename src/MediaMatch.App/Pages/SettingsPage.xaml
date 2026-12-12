@@ -291,7 +291,8 @@
                     Command="{x:Bind ViewModel.SaveSettingsCommand}"
                     Content="Save Settings"
                     Style="{StaticResource AccentButtonStyle}"
-                    AutomationProperties.Name="Save all settings" />
+                    AutomationProperties.Name="Save all settings"
+                    AutomationProperties.AutomationId="SettingsSaveButton" />
                 <Button
                     TabIndex="17"
                     Command="{x:Bind ViewModel.ClearCacheCommand}"

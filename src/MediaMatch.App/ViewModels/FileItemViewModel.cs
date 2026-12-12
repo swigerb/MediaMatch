@@ -72,6 +72,10 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsMatched { get; set; }
 
+    /// <summary>Gets or sets a preview, collision, or apply warning shown for this row.</summary>
+    [ObservableProperty]
+    public partial string PreviewWarning { get; set; } = string.Empty;
+
     /// <summary>
     /// Screen reader name: filename + status for accessibility.
     /// </summary>

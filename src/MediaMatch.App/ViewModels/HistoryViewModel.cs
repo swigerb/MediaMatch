@@ -26,9 +26,13 @@ public partial class HistoryViewModel : ViewModelBase
     };
 
     private readonly IUndoService _undoService;
+    private readonly Func<Task<bool>> _confirmClearHistory;
 
     /// <summary>Gets the collection of history sessions.</summary>
     public ObservableCollection<HistorySessionViewModel> Sessions { get; } = [];
+
+    /// <summary>Gets the per-entry outcomes from the latest selected-session revert.</summary>
+    public ObservableCollection<string> LastUndoResults { get; } = [];
 
     /// <summary>Gets or sets the currently selected history session.</summary>
     [ObservableProperty]
@@ -42,6 +46,9 @@ public partial class HistoryViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool HasHistory { get; set; }
 
+    /// <summary>Gets a value indicating whether the last revert produced diagnostics.</summary>
+    public bool HasUndoResults => LastUndoResults.Count > 0;
+
     /// <summary>Gets or sets the status message displayed on the History page.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "Loading history…";
@@ -54,10 +61,14 @@ public partial class HistoryViewModel : ViewModelBase
     /// Initializes a new instance of the <see cref="HistoryViewModel"/> class.
     /// </summary>
     /// <param name="undoService">The undo service used to load and revert history.</param>
-    public HistoryViewModel(IUndoService undoService)
+    /// <param name="confirmClearHistory">Optional clear-history confirmation used by tests.</param>
+    public HistoryViewModel(IUndoService undoService, Func<Task<bool>>? confirmClearHistory = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
+        _confirmClearHistory = confirmClearHistory ?? ConfirmClearHistoryAsync;
+        LastUndoResults.CollectionChanged += (_, _) =>
+            OnPropertyChanged(nameof(HasUndoResults));
     }
 
     partial void OnIsEmptyChanged(bool value)
@@ -106,16 +117,28 @@ public partial class HistoryViewModel : ViewModelBase
     private async Task RevertSelectedAsync()
     {
         if (SelectedSession is null) return;
+        if (SelectedSession.SessionId == Guid.Empty)
+        {
+            StatusMessage = "This legacy history session has no stable identity and cannot be safely reverted.";
+            return;
+        }
 
         try
         {
-            var count = SelectedSession.FileCount;
-            var undone = await _undoService.UndoAsync(count);
-            StatusMessage = undone > 0
-                ? $"Reverted {undone} operation(s)."
-                : "Nothing to revert.";
+            var result = await _undoService.UndoSessionAsync(SelectedSession.SessionId);
+            LastUndoResults.Clear();
+            foreach (var entry in result.Entries)
+            {
+                LastUndoResults.Add(
+                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {entry.Reason}");
+            }
+
+            var revertSummary = result.NotUndoneCount == 0
+                ? $"Reverted {result.SucceededCount} operation(s)."
+                : $"Reverted {result.SucceededCount} operation(s); {result.NotUndoneCount} not undone.";
 
             await LoadHistoryAsync();
+            StatusMessage = revertSummary;
         }
         catch (Exception ex)
         {
@@ -152,37 +175,20 @@ public partial class HistoryViewModel : ViewModelBase
         }
     }
 
+#endif
+
     [RelayCommand]
     private async Task ClearHistoryAsync()
     {
         try
         {
-            var dialog = new ContentDialog
-            {
-                Title = "Clear History",
-                Content = "This removes history records only. It will not undo, move, copy, delete, or otherwise change any files. This action cannot be undone.",
-                PrimaryButtonText = "Clear",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = App.MainWindow.Content.XamlRoot
-            };
+            if (!await _confirmClearHistory()) return;
 
-            var result = await dialog.ShowAsync();
-            if (result != ContentDialogResult.Primary) return;
-
-            // Clear all entries by undoing with count 0 — instead, clear local state.
-            // IUndoService doesn't expose ClearAsync, so we undo all entries from the journal.
-            var journal = await _undoService.GetJournalAsync();
-            if (journal.Count > 0)
-            {
-                // UndoAsync reverses file moves — for clear we just want to forget history.
-                // Record an empty set after undoing to effectively clear.
-                // Since we can't modify IUndoService, we undo all (which also removes from journal).
-                await _undoService.UndoAsync(journal.Count);
-            }
+            await _undoService.ClearAsync();
 
             Sessions.Clear();
             SelectedSession = null;
+            LastUndoResults.Clear();
             IsEmpty = true;
             StatusMessage = "History cleared.";
         }
@@ -191,13 +197,47 @@ public partial class HistoryViewModel : ViewModelBase
             StatusMessage = $"Clear error: {ex.Message}";
         }
     }
+
+#if !MEDIAMATH_TESTS
+    private static async Task<bool> ConfirmClearHistoryAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Clear History",
+            Content = "This removes history records only. It will not undo, move, copy, delete, or otherwise change any files. This action cannot be undone.",
+            PrimaryButtonText = "Clear",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = App.MainWindow.Content.XamlRoot
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+#else
+    private static Task<bool> ConfirmClearHistoryAsync() =>
+        Task.FromResult(false);
 #endif
 
     /// <summary>
-    /// Groups journal entries into sessions based on timestamp proximity.
-    /// Entries within <see cref="SessionGap"/> of each other belong to the same session.
+    /// Groups journal entries by stable session identity, with timestamp grouping only
+    /// for legacy records that do not have an identity.
     /// </summary>
     internal static IReadOnlyList<HistorySessionViewModel> GroupIntoSessions(IReadOnlyList<UndoEntry> entries)
+    {
+        if (entries.Count == 0) return [];
+
+        var sessions = entries
+            .Where(entry => entry.SessionId != Guid.Empty)
+            .GroupBy(entry => entry.SessionId)
+            .Select(group => new HistorySessionViewModel(group.ToList()))
+            .ToList();
+
+        sessions.AddRange(GroupLegacyEntries(entries.Where(entry => entry.SessionId == Guid.Empty).ToList()));
+        return sessions.OrderByDescending(session => session.Timestamp).ToList();
+    }
+
+    private static IReadOnlyList<HistorySessionViewModel> GroupLegacyEntries(
+        IReadOnlyList<UndoEntry> entries)
     {
         if (entries.Count == 0) return [];
 

@@ -196,36 +196,30 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            var settings = new AppSettings
+            await _settingsRepository.UpdateAsync(settings =>
             {
-                ApiKeys = new ApiKeySettings
-                {
-                    TmdbApiKey = TmdbApiKey.Trim(),
-                    TvdbApiKey = TvdbApiKey.Trim(),
-                    OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim()
-                },
-                RenamePatterns = new RenameSettings
-                {
-                    MoviePattern = MovieRenamePattern,
-                    SeriesPattern = SeriesRenamePattern,
-                    AnimePattern = AnimeRenamePattern
-                },
-                OutputFolders = new OutputFolderSettings
-                {
-                    MoviesRoot = MovieOutputFolder,
-                    SeriesRoot = SeriesOutputFolder
-                },
-                ThemeMode = (ThemeMode)SelectedThemeIndex,
-                FontScale = (FontScale)SelectedFontScaleIndex
-            };
+                settings.ApiKeys.TmdbApiKey = TmdbApiKey.Trim();
+                settings.ApiKeys.TvdbApiKey = TvdbApiKey.Trim();
+                settings.ApiKeys.OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
+                settings.RenamePatterns.MoviePattern = MovieRenamePattern;
+                settings.RenamePatterns.SeriesPattern = SeriesRenamePattern;
+                settings.RenamePatterns.AnimePattern = AnimeRenamePattern;
+                settings.OutputFolders.MoviesRoot = MovieOutputFolder;
+                settings.OutputFolders.SeriesRoot = SeriesOutputFolder;
+                settings.ThemeMode = (ThemeMode)SelectedThemeIndex;
+                settings.FontScale = (FontScale)SelectedFontScaleIndex;
+            });
 
-            await _settingsRepository.SaveAsync(settings);
-            SetStatus("Settings saved.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+            SetStatus(
+                "Settings saved. Restart MediaMatch to apply provider changes.",
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             ShowWelcomeBanner = false;
         }
-        catch
+        catch (SettingsPersistenceException)
         {
-            SetStatus("Failed to save settings.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus(
+                "Settings were not changed because the save failed. Review file access or encryption and retry.",
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
         }
         finally
         {

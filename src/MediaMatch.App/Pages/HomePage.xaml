@@ -296,7 +296,8 @@
                         <AppBarButton.Flyout>
                             <MenuFlyout>
                                 <MenuFlyoutItem Text="Files..." Command="{x:Bind ViewModel.AddFilesCommand}"
-                                                AutomationProperties.Name="Load individual files">
+                                                AutomationProperties.Name="Load individual files"
+                                                AutomationProperties.AutomationId="AddIndividualFilesMenuItem">
                                     <MenuFlyoutItem.Icon>
                                         <FontIcon Glyph="&#xE8E5;" />
                                     </MenuFlyoutItem.Icon>
@@ -445,12 +446,12 @@
                     Width="80" Height="56"
                     HorizontalAlignment="Center"
                     Command="{x:Bind ViewModel.RenameCommand}"
-                    ToolTipService.ToolTip="Rename files using matched metadata"
+                    ToolTipService.ToolTip="Apply only checked rows from the reviewed preview"
                     AutomationProperties.Name="Apply reviewed rename preview"
                     AutomationProperties.AutomationId="RenameApplyButton">
                     <StackPanel Spacing="4" HorizontalAlignment="Center">
                         <FontIcon Glyph="&#xE8AC;" FontSize="22" HorizontalAlignment="Center" />
-                        <TextBlock Text="Rename" HorizontalAlignment="Center" FontSize="12" />
+                        <TextBlock Text="Apply" HorizontalAlignment="Center" FontSize="12" />
                     </StackPanel>
                 </Button>
 
@@ -530,10 +531,11 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <CheckBox
                                         Grid.Column="0"
-                                        Grid.RowSpan="2"
+                                        Grid.RowSpan="3"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
                                         IsEnabled="{x:Bind IsMatched, Mode=OneWay}"
                                         AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
@@ -549,6 +551,14 @@
                                         Text="{x:Bind MatchIdentityDisplay, Mode=OneWay}"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Grid.Row="2"
+                                        Text="{x:Bind PreviewWarning, Mode=OneWay}"
+                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        TextWrapping="Wrap"
                                         TextTrimming="CharacterEllipsis" />
                                     <Border Grid.Column="2" Style="{StaticResource ExtensionBadgeStyle}">
                                         <TextBlock
