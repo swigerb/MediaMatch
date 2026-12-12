@@ -6,7 +6,7 @@ This project is the macOS head for MediaMatch, using [Uno Platform](https://plat
 
 ## Prerequisites
 
-1. **macOS with .NET 10 SDK installed**
+1. **macOS with .NET 11 SDK installed**
 2. **Mac Catalyst workload**: `dotnet workload install maccatalyst`
 3. **Xcode** (for Mac Catalyst builds)
 

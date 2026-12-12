@@ -7,7 +7,7 @@ The SPK installs MediaMatch as a command-line tool accessible via SSH on DSM 7.0
 
 ## Prerequisites
 
-- .NET 10 SDK (for building)
+- .NET 11 SDK (for building)
 - A Linux/macOS shell with `tar` and `sed` (or WSL on Windows)
 - Synology NAS running DSM 7.0 or later
 

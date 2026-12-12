@@ -9,12 +9,12 @@
 <p align="center">
   <a href="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml"><img src="https://github.com/swigerb/MediaMatch/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://www.gnu.org/licenses/gpl-3.0"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPL v3" /></a>
-  <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10.0-purple.svg" alt=".NET 10" /></a>
+  <a href="https://dotnet.microsoft.com/download/dotnet/11.0"><img src="https://img.shields.io/badge/.NET-11.0-purple.svg" alt=".NET 11" /></a>
 </p>
 
 ---
 
-MediaMatch automatically renames and organizes your TV shows, movies, anime, music, and subtitle files using online metadata from TMDb, TVDb, AniDB, MusicBrainz, and more. Built with .NET 10 and WinUI 3, it offers a polished Fluent 2 desktop GUI, a powerful CLI, and Windows 11 right-click context menu integration.
+MediaMatch automatically renames and organizes your TV shows, movies, anime, music, and subtitle files using online metadata from TMDb, TVDb, AniDB, MusicBrainz, and more. Built with .NET 11 and WinUI 3, it offers a polished Fluent 2 desktop GUI, a powerful CLI, and Windows 11 right-click context menu integration.
 
 **Works out of the box** — local file matching, NFO/XML parsing, and expression-based renaming require no API keys. Configure optional provider keys in Settings to unlock TMDb, TVDb, AniDB, and other online sources.
 
@@ -127,7 +127,7 @@ MediaMatch automatically renames and organizes your TV shows, movies, anime, mus
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.100 or a later .NET 11 SDK; see `global.json`)
 - **Windows**: Windows 10 (1809+) or Windows 11
 - **macOS**: `dotnet workload install maccatalyst` + Xcode
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
@@ -238,7 +238,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 
 ## Tech Stack
 
-- **.NET 10 LTS** — Latest long-term support runtime
+- **.NET 11 STS** — Standard-term support runtime
 - **WinUI 3 + Windows App SDK 1.8** — Native Windows UI with Fluent 2 design
 - **CommunityToolkit.Mvvm 8.4** — Source-generated MVVM with partial properties (AOT-safe)
 - **Serilog** — Structured logging to file and console
@@ -255,7 +255,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | | MediaMatch | FileBot |
 |--|-----------|---------|
 | **License** | GPL v3 — free and open source | Commercial ($6/year) |
-| **Platform** | .NET 10, WinUI 3, Windows + Uno Platform (macOS, Linux) | Java, Swing, cross-platform |
+| **Platform** | .NET 11, WinUI 3, Windows + Uno Platform (macOS, Linux) | Java, Swing, cross-platform |
 | **UI** | Fluent 2, Mica, dark mode, dual-pane layout | Legacy Swing UI |
 | **Matching** | Configurable multi-metric + opportunistic fallback | Fixed algorithms |
 | **Providers** | TMDb, TVDb, AniDB, MusicBrainz, AcoustID, NFO/XML, LLM | TMDb, TVDb, AniDB, AniList, others |

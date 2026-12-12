@@ -6,7 +6,7 @@ This project is the browser-based head for MediaMatch, using [Uno Platform](http
 
 ## Prerequisites
 
-1. **.NET 10 SDK**
+1. **.NET 11 SDK**
 2. **wasm-tools workload**:
    ```bash
    dotnet workload install wasm-tools
@@ -78,12 +78,12 @@ A persistent banner on the Home page communicates these limits to end-users.
 ## Deployment to GitHub Pages
 
 After `dotnet publish -c Release`, the static WASM payload appears under
-`bin/Release/net10.0/dist/`. Push the contents of that folder to the
+`bin/Release/net11.0/dist/`. Push the contents of that folder to the
 `gh-pages` branch (or any static host):
 
 ```bash
 dotnet publish src/MediaMatch.App.Web -c Release
-# Then upload bin/Release/net10.0/dist/ to your static host
+# Then upload bin/Release/net11.0/dist/ to your static host
 ```
 
 Because the app uses `<base href="./" />`, it runs correctly from a

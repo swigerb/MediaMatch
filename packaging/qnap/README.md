@@ -7,7 +7,7 @@ The QPKG installs MediaMatch as a command-line tool accessible via SSH on QNAP N
 
 ## Prerequisites
 
-- .NET 10 SDK (for building)
+- .NET 11 SDK (for building)
 - A Linux/macOS shell with `tar` and `sed` (or WSL on Windows)
 - QNAP NAS running QTS 5.0 or later
 

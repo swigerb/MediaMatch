@@ -7,7 +7,7 @@ This project is the Linux head for MediaMatch, using [Uno Platform](https://plat
 ## Prerequisites
 
 1. **Linux with X11 display server** (Wayland via XWayland also works)
-2. **.NET 10 SDK installed**
+2. **.NET 11 SDK installed**
 3. **X11 development libraries**: `sudo apt install libx11-dev` (Ubuntu/Debian) or equivalent
 4. **ffprobe** (optional, for MediaInfo Inspector): Install via `sudo apt install ffmpeg`
 

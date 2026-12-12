@@ -1,7 +1,7 @@
 <!--
   Uno Platform macOS head project.
   Requires: dotnet workload install maccatalyst
-  Build on macOS only: dotnet build -f net10.0-maccatalyst
+  Build on macOS only: dotnet build -f net11.0-maccatalyst
 
   This project is excluded from the default Visual Studio build on Windows
   since the maccatalyst workload is not available there.
@@ -9,7 +9,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-maccatalyst</TargetFramework>
+    <TargetFramework>net11.0-maccatalyst</TargetFramework>
     <OutputType>Exe</OutputType>
     <ApplicationId>com.mediamatch.app</ApplicationId>
     <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
@@ -36,9 +36,9 @@
   <ItemGroup>
     <PackageReference Include="Uno.WinUI" Version="6.1.23" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.7" />
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.7" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.7" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     <PackageReference Include="Serilog" Version="4.2.0" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="9.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
