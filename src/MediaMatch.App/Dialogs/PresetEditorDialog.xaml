@@ -67,13 +67,20 @@
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Expression / Rename Pattern" />
+                    Text="Expression / Rename Pattern (Preview)" />
                 <TextBox
                     Text="{x:Bind ViewModel.RenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     FontFamily="Cascadia Code, Consolas, Courier New"
                     PlaceholderText="{}{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}"
                     AutomationProperties.Name="Rename expression pattern" />
             </StackPanel>
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="True"
+                Severity="Warning"
+                Title="Preview feature"
+                Message="Template and output-root edge cases are still being validated. Review every destination before applying a preset." />
 
             <!-- Options Expander -->
             <Expander
@@ -174,7 +181,7 @@
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Output Folder" />
+                    Text="Output Folder (Preview)" />
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

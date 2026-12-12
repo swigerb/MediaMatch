@@ -1,6 +1,6 @@
 # Release gate: MediaMatch 0.3.0-preview.1 (Windows 11 x64, Velopack test prerelease)
 
-Status: **in progress** — not published. Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
+Status: **release candidate built and verified locally** — not published (blocked on #33). Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
 
 This is a local-test prerelease of the WinUI 3 desktop app packaged with Velopack.
 It is **not** a stable release and makes no claim that every review issue is fixed.
@@ -23,12 +23,14 @@ The existing `v0.2.0` release (CLI ZIP and NAS) stays untouched.
 | G2 | All tests pass (`dotnet test`) on the integration branch | test summary |
 | G3 | `VelopackApp.Build().Run()` runs once, first in `Main`, before WinUI startup | code review by Keaton |
 | G4 | `vpk pack` produces `Setup.exe`, full `.nupkg` and `RELEASES` | artifact paths + SHA-256 |
-| G5 | Installed payload starts and shows the main window (UI automation, isolated profile) | automation log |
+| G5 | Installed payload starts and shows the main window (UI automation, isolated profile), from a fresh install location; the installed `MediaMatch.App.exe` SHA-256 matches the exe in the final packaged payload (not an interim build) | automation log + hash match |
+| G5b | First-run workflow, fresh isolated settings: configure a provider in Settings (user-supplied key) or use the documented manual path -> add a disposable file -> valid default-template preview -> apply exactly that preview, with collision refusal shown | automation/test log |
 | G6 | Rename safety: destinations contained in output root (#10), GUI applies exactly the previewed names and selected action (#11), no overwrite or deletion of pre-existing files (#12) | regression tests |
-| G7 | History safety: Clear History never touches files (#13); undo targets the selected session (#14) | regression tests |
+| G7 | History safety: Clear History never touches files (#13); undo targets the selected session (#14); undoing a Copy removes only the destination MediaMatch created (skipped with a warning if it changed) and never touches the original; actions that cannot be safely undone report "not undoable" per entry (#15 action-aware slice) | regression tests |
 | G8 | Settings saves preserve unrelated settings and read failures never reset them (#16) | regression tests |
 | G9 | Credentials are redacted from logs/config output (#25) | regression tests |
-| G10 | Unfinished or unsafe features are visibly gated or labeled preview, not silently removed | UI review |
+| G10 | Unfinished or unsafe features are visibly gated or labeled preview, not silently removed. Hardlink, Clone and drive-detection-dependent actions are disabled in the GUI because the shared Windows native exports are broken (#20) | UI review |
+| G10b | No automatic match acceptance: every match is explicitly reviewed and shows its matched identity before Apply (#18 mitigation) | UI review |
 | G11 | Release notes and README describe only verified behavior (#32) | docs review |
 | G12 | Opus 5.5 lead review of every merged change | review notes |
 
@@ -43,15 +45,22 @@ The existing `v0.2.0` release (CLI ZIP and NAS) stays untouched.
 Fix (P1, reachable from the GUI or shared rename/settings path):
 #5, #10, #11, #12, #13, #14, #16, #19, #25.
 
-Stretch, fix if small and safe, otherwise gate and list as known issue:
-#17 (effective configuration), #18 (wrong-season matches), #30 (collision preflight).
+Promoted because they block the G5b first-run workflow:
+#17 (GUI settings must reach live providers), the default-template slice of #29
+(valid, contained, idempotent destinations under the explicit output root), and #26 only if
+provider selection prevents the workflow.
+
+Mitigated, not fixed: #18 (review-only acceptance and identity display, G10b);
+#20 (the GUI disables dependent actions; the native exports are not fixed).
+
+Stretch: #30 (collision preflight).
 
 Gate or document as known issues (not fixed in this prerelease):
-#15 durable journal, #21 filename identity, #23 subtitles, #24 retries, #26 provider selection,
-#28 checksums, #29 templates/output roots, #31 offline metadata.
+#15 durable journal, #21 filename identity, #23 subtitles, #24 retries, #26 (unless promoted),
+#28 checksums, #29 beyond the default-template slice, #31 offline metadata.
 
 Excluded from the package, deferred:
-#20 and #27 (shell extension and native exports), #22 (CLI contract), #6 (dependency modernization),
+#27 and the shell extension package (#20 native exports are gated in the GUI, see G10), #22 (CLI contract), #6 (dependency modernization),
 #7 and #8 (Uno/Linux/macOS), #34 (roadmap).
 
 ## Residual risks
@@ -59,3 +68,23 @@ Excluded from the package, deferred:
 - Unsigned installer: SmartScreen warning expected.
 - Undo journal is not durable across crashes (#15).
 - Automatic matching can still choose wrong metadata (#18, #21); always review the preview before renaming.
+
+## Evidence (release candidate, 2026-12-12)
+
+Source: branch `swigerb-windows11-velopack-test-release`. The packaged source equals commit
+`0560bc5998b416277364426154b3c7b51f54612f` (later commits change docs only).
+
+| Gate | Result |
+|------|--------|
+| G1 | Release x64 GUI build: 0 errors. CI step added. |
+| G2 | `dotnet test`: 889 passed, 0 skipped, 0 failed. |
+| G3 | `Program.Main` calls `VelopackApp.Build().Run()` once, first; lead-reviewed; `vpk` 1.2.0 verified the hook. |
+| G4 | `MediaMatch.Desktop-win-x64-preview-Setup.exe` SHA-256 `C8F66372156FFDF101FB0EF2BBFAAD2A1A7E5F0965212D28AD7A11F1BBA25193`; full nupkg `01AE183479FD738DC046CCB68EAB901285AC08FDEB316A770CBD8D905C54F79F`; `RELEASES-win-x64-preview` `91B0F99EDA93F1F79B1DA8304471AFE92C7B07F76C1DE42D09F9C041071DA528`. |
+| G5 | Fresh Windows Sandbox: installed without bypassing security, 560/560 installed payload files hash-identical to the nupkg; UIA found the "Media Match" window and all release AutomationIds, Apply disabled before review, graceful close. Published payload passed the same UIA checks on the host with an isolated profile. Uninstall removed `%LOCALAPPDATA%\MediaMatch.Desktop` and left pre-seeded `%LOCALAPPDATA%\MediaMatch` settings/undo sentinels unchanged. |
+| G5b | Service level: the first-run E2E test (fresh settings, provider key after restart, default contained preview, exact apply, collision refusal) passes. GUI level: the click path and AutomationIds exist and are verified up to the empty-review state. A full GUI run needs a real provider key and is a manual maintainer test. |
+| G6–G9 | Covered by regression tests (#10, #11, #12, #13, #14, #16, #25 backend). |
+| G10/G10b | Lead review: #20 actions disabled with explanation; Preview labels on gated features; rows unchecked with identity/provider ID. |
+| G11 | Release notes and README updated; no license asserted; no SmartScreen bypass instructions. |
+| G12 | Opus 5.5 lead review of all merged changes. Residuals: identity shown in preview comes from a separate matching pass than the plan (cache-consistent, not structurally bound); reparse-point output roots (e.g. OneDrive placeholders) are refused. |
+
+Remaining gates: #33 license decision (blocks publication); manual G5b GUI run with a real provider key.

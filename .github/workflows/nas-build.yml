@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   build-nas-packages:
+    # NAS packages remain stable-only while desktop prereleases are tested.
+    if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
     strategy:
       matrix:

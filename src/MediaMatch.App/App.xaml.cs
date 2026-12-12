@@ -169,7 +169,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             sp.GetRequiredService<IUndoService>(),
             sp.GetRequiredService<IMatchingPipeline>(),
             sp.GetRequiredService<ILogger<HomeViewModel>>(),
-            sp.GetRequiredService<ISettingsRepository>()));
+            sp.GetRequiredService<ISettingsRepository>(),
+            sp.GetRequiredService<IRenamePreviewService>()));
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<AboutViewModel>();
         services.AddTransient<HistoryViewModel>();

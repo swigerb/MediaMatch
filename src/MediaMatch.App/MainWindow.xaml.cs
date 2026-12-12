@@ -20,6 +20,15 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
+        NavView.Loaded += (_, _) =>
+        {
+            if (NavView.SettingsItem is DependencyObject settingsItem)
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                    settingsItem,
+                    "MainNavigationSettings");
+            }
+        };
 
         // Set version text
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
