@@ -127,6 +127,7 @@ public sealed class RenamePreviewService : IRenamePreviewService
                 ["No match found from any provider"], Success: false);
         }
 
+        var identity = MatchIdentity.From(matchResult);
         var bindings = new SanitizedMediaBindings(CreateBindings(matchResult, filePath));
         if (!_expressionEngine.Validate(renamePattern, bindings, out var bindingError))
         {
@@ -136,7 +137,8 @@ public sealed class RenamePreviewService : IRenamePreviewService
                 matchResult.Confidence,
                 matchResult.MediaType,
                 [$"Invalid pattern: {bindingError}"],
-                Success: false);
+                Success: false,
+                identity);
         }
 
         var newName = _expressionEngine.Evaluate(
@@ -147,7 +149,7 @@ public sealed class RenamePreviewService : IRenamePreviewService
         {
             return new FileOrganizationResult(
                 filePath, null, matchResult.Confidence, matchResult.MediaType,
-                ["Pattern produced empty result"], Success: false);
+                ["Pattern produced empty result"], Success: false, identity);
         }
 
         // Preserve original extension
@@ -172,12 +174,13 @@ public sealed class RenamePreviewService : IRenamePreviewService
                 matchResult.Confidence,
                 matchResult.MediaType,
                 warnings,
-                Success: false);
+                Success: false,
+                identity);
         }
 
         return new FileOrganizationResult(
             filePath, newPath, matchResult.Confidence, matchResult.MediaType,
-            warnings, Success: true);
+            warnings, Success: true, identity);
     }
 
     private static IMediaBindings CreateBindings(MatchResult matchResult, string filePath)

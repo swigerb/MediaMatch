@@ -1,0 +1,78 @@
+using MediaMatch.Core.Enums;
+
+namespace MediaMatch.Core.Models;
+
+/// <summary>
+/// Immutable identity evidence used to generate one reviewed rename destination.
+/// </summary>
+public sealed record MatchIdentity(
+    MediaType MediaType,
+    string Title,
+    int? Year,
+    int? Season,
+    int? EpisodeNumber,
+    string? EpisodeTitle,
+    string ProviderSource,
+    string? ProviderId)
+{
+    /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
+    public static MatchIdentity From(MatchResult result)
+    {
+        if (result.Movie is not null)
+        {
+            var providerId = result.Movie.TmdbId?.ToString()
+                ?? result.Movie.ImdbId;
+            return new MatchIdentity(
+                result.MediaType,
+                result.Movie.Name,
+                result.Movie.Year,
+                null,
+                null,
+                null,
+                result.ProviderSource,
+                providerId);
+        }
+
+        if (result.Episode is not null)
+        {
+            return new MatchIdentity(
+                result.MediaType,
+                result.Episode.SeriesName,
+                result.SeriesInfo?.StartDate?.Year,
+                result.Episode.Season,
+                result.Episode.EpisodeNumber,
+                result.Episode.Title,
+                result.ProviderSource,
+                result.Episode.SeriesId);
+        }
+
+        return new MatchIdentity(
+            result.MediaType,
+            string.Empty,
+            null,
+            null,
+            null,
+            null,
+            result.ProviderSource,
+            null);
+    }
+
+    /// <summary>Gets the concise human-readable identity shown for review.</summary>
+    public string DisplayText
+    {
+        get
+        {
+            if (MediaType is MediaType.TvSeries or MediaType.Anime &&
+                Season.HasValue &&
+                EpisodeNumber.HasValue)
+            {
+                var episode = $"{Title} S{Season.Value:D2}E{EpisodeNumber.Value:D2}";
+                return string.IsNullOrWhiteSpace(EpisodeTitle)
+                    ? episode
+                    : $"{episode} - {EpisodeTitle}";
+            }
+
+            return Year.HasValue ? $"{Title} ({Year})" : Title;
+        }
+    }
+}
