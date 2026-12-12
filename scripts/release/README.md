@@ -44,10 +44,25 @@ requires an empty output directory, and refuses to continue when a Sandbox guest
 ```
 
 For each Light, Dark, and High Contrast theme, the guest captures the main window at 1366x768 and
-800x700. Each PNG has a companion JSON file containing the UI Automation control-view sequence of
-keyboard-focusable controls and their AutomationIds/names. High Contrast is enabled through the
-guest's Windows accessibility state and the run fails if that state cannot be confirmed.
-`completion.json` is written only after all six captures succeed.
+800x700 effective pixels, its measured minimum size, and maximized. The requested sizes are
+converted using the app window's reported DPI, and `completion.json` records the guest scale.
+Each requested-size PNG has a companion JSON file containing the UI Automation control-view
+sequence of keyboard-focusable controls, each control's AutomationId/name/help text, and its
+enabled state. The JSON also records the empty-state Match/Apply state and visible workflow
+guidance.
+
+The harness makes one keyboard-focus attempt per run at Light 1366x768: it activates the app,
+clicks the `WorkflowGuidanceBar` client area once, and sends Tab. Separate focus-ring PNGs are
+captured only if that single attempt reaches `AddFilesButton` and `RenameActionSelector`;
+otherwise the exact focus step and observed control are recorded without substituting a UIA-only
+image. It also makes one native file-picker attempt with three empty `.mkv` files in guest temp,
+recording the failing picker step or saving a loaded-files PNG and UIA JSON when successful. It
+does not match files or use provider keys. XAML binding failures are reported as `not captured`
+until the harness can attach a debug-output listener.
+
+High Contrast is enabled through the guest's Windows accessibility state and the run fails if that
+state cannot be confirmed. `completion.json` is written only after all theme and window-state
+captures succeed.
 
 ## Preview.2 upgrade test plan
 
