@@ -3,6 +3,7 @@ using System.ComponentModel;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -41,14 +42,21 @@ public sealed partial class HomePage : Page
         // Store the handler so we can unsubscribe on Unloaded — HomeViewModel is a
         // singleton, so a leaked subscription would keep this page alive forever.
         _presetsChangedHandler = (_, _) => RebuildPresetsFlyout();
-        ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         _viewModelPropertyChangedHandler = (_, e) =>
         {
             if (e.PropertyName == nameof(HomeViewModel.ActiveMatchMode))
                 UpdateMatchModeVisualState();
         };
-        ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
+    }
+
+    private void HomePage_Loaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
+        ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
+        ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
         UpdateMatchModeVisualState();
         RebuildPresetsFlyout();
     }
@@ -57,7 +65,6 @@ public sealed partial class HomePage : Page
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
-        Unloaded -= HomePage_Unloaded;
     }
 
     private void UpdateMatchModeVisualState()
@@ -70,7 +77,8 @@ public sealed partial class HomePage : Page
             "smart" => "SmartMatchMode",
             _ => "InactiveMatchMode"
         };
-        VisualStateManager.GoToState(this, stateName, useTransitions: true);
+        if (!VisualStateManager.GoToState(this, stateName, useTransitions: true))
+            App.GetService<ILogger<HomePage>>().LogWarning("Unable to activate match mode visual state {StateName}", stateName);
     }
 
     private void RebuildPresetsFlyout()

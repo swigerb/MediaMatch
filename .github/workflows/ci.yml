@@ -21,7 +21,7 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       
-      # Uno heads are restored and audited with their workloads in cross-platform.yml.
+      # The excluded Uno heads require their separate platform audit gate (#7/#8).
       - name: Restore and audit Windows solution
         shell: pwsh
         run: |

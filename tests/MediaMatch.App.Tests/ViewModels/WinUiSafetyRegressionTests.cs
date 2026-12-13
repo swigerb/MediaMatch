@@ -69,8 +69,9 @@ public sealed class WinUiSafetyRegressionTests
         menuItems.Should().NotBeEmpty();
         foreach (var menuItem in menuItems)
         {
-            menuItem.Attribute("AutomationProperties.Name")?.Value
-                .Should().Be(menuItem.Attribute("Text")?.Value);
+            var automationName = (string?)menuItem.Attribute("AutomationProperties.Name");
+            automationName.Should().NotBeNullOrWhiteSpace()
+                .And.Be((string?)menuItem.Attribute("Text"));
         }
         xaml.Should().NotContain("MatchModeBrush");
         xaml.Should().Contain("{ThemeResource AccentFillColorDefaultBrush}");
@@ -78,6 +79,12 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().Contain("{ThemeResource SystemFillColorCriticalBrush}");
         xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBrush}");
         xaml.Should().NotContain("Color=\"#");
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var modeStates = document.Descendants()
+            .Single(element => element.Attribute(xamlNamespace + "Name")?.Value == "MatchModeVisualStates");
+        var stateRootName = (string?)modeStates.Parent!.Parent!.Attribute(xamlNamespace + "Name");
+        stateRootName.Should().Be("HomeLayoutRoot",
+            "GoToState(Page, ...) resolves groups on the page's content root, not the Page");
     }
 
     private static string Read(string relativePath) =>
