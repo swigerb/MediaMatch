@@ -23,6 +23,12 @@ internal sealed class CliPaths
             Path.Combine(defaultDirectory, "logs"));
     }
 
+    internal CliPaths(string settingsDirectory, string logDirectory)
+    {
+        SettingsDirectory = Path.GetFullPath(settingsDirectory);
+        LogDirectory = Path.GetFullPath(logDirectory);
+    }
+
     /// <summary>Gets the profile directory containing settings, undo history, and metadata cache.</summary>
     public string SettingsDirectory { get; }
 

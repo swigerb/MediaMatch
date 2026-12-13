@@ -62,6 +62,11 @@ internal static class CliComposition
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
+        services.AddSingleton<IChecksumService, ChecksumService>();
+        services.AddSingleton<ReviewedPlanExecutionGuard>();
+        services.AddSingleton(sp => new ReviewedPlanService(
+            sp.GetRequiredService<IChecksumService>(),
+            sp.GetRequiredService<ReviewedPlanExecutionGuard>()));
         services.AddSingleton<UndoService>(sp =>
             new UndoService(
                 sp.GetRequiredService<IFileSystem>(),
@@ -69,7 +74,12 @@ internal static class CliComposition
                 Path.Combine(paths.SettingsDirectory, "undo.json")));
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
-        services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
+        services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(
+            sp.GetRequiredService<IRenamePreviewService>(),
+            sp.GetRequiredService<IFileSystem>(),
+            sp.GetService<Microsoft.Extensions.Logging.ILogger<FileOrganizationService>>(),
+            sp.GetRequiredService<IUndoJournalService>(),
+            sp.GetRequiredService<ReviewedPlanExecutionGuard>()));
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<PostProcessPipeline>();
         services.AddSingleton<MediaMatch.Application.Detection.MusicDetector>();

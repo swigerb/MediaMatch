@@ -47,18 +47,64 @@ internal sealed class RenameSettings : CommandSettings
     /// <summary>Gets or sets the file action type.</summary>
     [CommandOption("--action <ACTION>")]
     [Description("File action: move, copy, hardlink, clone, test")]
-    [DefaultValue("move")]
-    public string Action { get; set; } = "move";
+    public string? Action { get; set; }
 
     /// <summary>Gets or sets explicit comma-separated post-process actions.</summary>
     [CommandOption("--apply <ACTIONS>")]
     [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail")]
     public string? Apply { get; set; }
 
+    /// <summary>Gets or sets the path for a reviewed preview plan to save.</summary>
+    [CommandOption("--save-plan <PATH>")]
+    [Description("Save a reviewed plan after preview; never mutates files")]
+    public string? SavePlan { get; set; }
+
+    /// <summary>Gets or sets a reviewed plan to validate and optionally apply.</summary>
+    [CommandOption("--plan <PATH>")]
+    [Description("Load and validate an exact reviewed plan")]
+    public string? Plan { get; set; }
+
+    /// <summary>Gets or sets whether a reviewed plan may be applied noninteractively.</summary>
+    [CommandOption("--yes")]
+    [Description("Explicitly authorize applying a validated reviewed plan without prompting")]
+    public bool Yes { get; set; }
+
     public override ValidationResult Validate()
     {
-        if (Paths.Length == 0)
+        if (Plan is not null)
+        {
+            if (SavePlan is not null ||
+                Paths.Length > 0 ||
+                Pattern is not null ||
+                Output is not null ||
+                Action is not null ||
+                Recursive ||
+                Apply is not null)
+            {
+                return ValidationResult.Error(
+                    "--plan cannot be combined with --save-plan, --path, --pattern, --output, " +
+                    "--action, --recursive, or --apply.");
+            }
+
+            if (string.IsNullOrWhiteSpace(Plan))
+                return ValidationResult.Error("--plan requires a non-empty file path.");
+        }
+        else if (Paths.Length == 0)
             return ValidationResult.Error("--path is required");
+        else if (Yes)
+            return ValidationResult.Error("--yes is valid only with --plan.");
+
+        if (SavePlan is not null)
+        {
+            if (Plan is not null)
+                return ValidationResult.Error("--save-plan cannot be combined with --plan.");
+            if (string.IsNullOrWhiteSpace(SavePlan))
+                return ValidationResult.Error("--save-plan requires a non-empty file path.");
+            if (Apply is not null)
+                return ValidationResult.Error("--save-plan cannot be combined with --apply.");
+            if (Yes)
+                return ValidationResult.Error("--yes is not valid with --save-plan.");
+        }
 
         foreach (var path in Paths)
         {
@@ -77,7 +123,7 @@ internal sealed class RenameSettings : CommandSettings
         if (Pattern is not null && string.IsNullOrWhiteSpace(Pattern))
             return ValidationResult.Error("--pattern cannot be empty");
 
-        if (!TryParseAction(Action, out _))
+        if (Action is not null && !TryParseAction(Action, out _))
             return ValidationResult.Error(
                 $"Invalid action: {Action}. Valid options: move, copy, hardlink, clone, test");
 
@@ -136,6 +182,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
     private readonly PostProcessPipeline _postProcessPipeline;
+    private readonly ReviewedPlanService _reviewedPlanService;
     private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly AppSettings _appSettings;
 
@@ -144,12 +191,14 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         IRenamePreviewService previewService,
         IFileOrganizationService organizationService,
         PostProcessPipeline postProcessPipeline,
+        ReviewedPlanService reviewedPlanService,
         IEnumerable<IPostProcessAction> postActions,
         AppSettings appSettings)
     {
         _previewService = previewService;
         _organizationService = organizationService;
         _postProcessPipeline = postProcessPipeline;
+        _reviewedPlanService = reviewedPlanService;
         _postActions = postActions.ToList();
         _appSettings = appSettings;
     }
@@ -160,7 +209,14 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         CancellationToken cancellationToken)
     {
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
-        RenameSettings.TryParseAction(settings.Action, out var action);
+        if (settings.Plan is not null)
+            return await ExecutePlanAsync(settings, isJson, cancellationToken).ConfigureAwait(false);
+
+        var action = settings.Action is null
+            ? RenameAction.Move
+            : RenameSettings.TryParseAction(settings.Action, out var parsed)
+                ? parsed
+                : throw new ArgumentException("The action was validated by Spectre.");
         var isDryRun = settings.DryRun || action == RenameAction.Test;
         var files = MediaFileScanner.ScanMany(
             settings.Paths.Select(Path.GetFullPath),
@@ -199,11 +255,30 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
                 "Input files span unrelated roots. Specify --output to authorize one explicit destination root.");
         }
 
-        var results = await ExecuteOperationAsync(
+        var plan = await _previewService.PreviewPlanAsync(
             files,
             pattern,
             outputRoot,
             action,
+            cancellationToken).ConfigureAwait(false);
+        if (settings.SavePlan is not null)
+        {
+            await _reviewedPlanService
+                .SaveAsync(plan, settings.SavePlan, cancellationToken)
+                .ConfigureAwait(false);
+            var savedExecutionResults = plan.Items
+                .Select(result => new RenameExecutionResult(result))
+                .ToArray();
+            if (isJson)
+                WritePlanJson(plan, savedExecutionResults, dryRun: true, applied: false, settings.SavePlan);
+            else
+                RenderPlan(plan, savedExecutionResults, applied: false);
+
+            return CliExitCodes.Success;
+        }
+
+        var results = await ExecuteOperationAsync(
+            plan,
             isDryRun,
             isJson,
             cancellationToken).ConfigureAwait(false);
@@ -248,18 +323,12 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     }
 
     private async Task<FileOrganizationResult[]> ExecuteOperationAsync(
-        IReadOnlyList<string> files,
-        string pattern,
-        string outputRoot,
-        RenameAction action,
+        FileOrganizationPlan plan,
         bool isDryRun,
         bool isJson,
         CancellationToken cancellationToken)
     {
-        var plan = await _previewService
-            .PreviewPlanAsync(files, pattern, outputRoot, action, cancellationToken)
-            .ConfigureAwait(false);
-        if (isDryRun || isJson && action == RenameAction.Test)
+        if (isDryRun || isJson && plan.Action == RenameAction.Test)
             return plan.Items.ToArray();
 
         if (isJson)
@@ -268,13 +337,175 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         return await AnsiConsole.Progress()
             .StartAsync(async progress =>
             {
-                var task = progress.AddTask("Organizing files", maxValue: files.Count);
+                var task = progress.AddTask("Organizing files", maxValue: plan.Items.Count);
                 var results = await _organizationService
                     .ApplyAsync(plan, cancellationToken)
                     .ConfigureAwait(false);
-                task.Value = files.Count;
+                task.Value = plan.Items.Count;
                 return results.ToArray();
             }).ConfigureAwait(false);
+    }
+
+    private async Task<int> ExecutePlanAsync(
+        RenameSettings settings,
+        bool isJson,
+        CancellationToken cancellationToken)
+    {
+        if (!settings.DryRun &&
+            !settings.Yes &&
+            (isJson || Console.IsInputRedirected))
+        {
+            return WriteUsageError(
+                isJson,
+                "Applying a reviewed plan noninteractively requires --yes.");
+        }
+
+        ReviewedPlanHandle plan;
+        try
+        {
+            plan = await _reviewedPlanService
+                .LoadHandleAsync(settings.Plan!, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is ReviewedPlanValidationException or IOException)
+        {
+            return WriteUsageError(isJson, ex.Message);
+        }
+
+        var previewResults = plan.Items
+            .Select(result => new RenameExecutionResult(result))
+            .ToArray();
+        if (settings.DryRun)
+        {
+            if (isJson)
+                WritePlanJson(plan, previewResults, dryRun: true, applied: false);
+            else
+                RenderPlan(plan, previewResults, applied: false);
+            return CliExitCodes.Success;
+        }
+
+        if (!isJson)
+            RenderPlan(plan, previewResults, applied: false);
+
+        if (!settings.Yes)
+        {
+            Console.Write("Apply this reviewed plan? [y/N] ");
+            var answer = Console.ReadLine();
+            if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.Error.WriteLine("Reviewed plan was not applied.");
+                return CliExitCodes.Failure;
+            }
+        }
+
+        IReadOnlyList<FileOrganizationResult> applied;
+        try
+        {
+            applied = await _reviewedPlanService
+                .ApplyAsync(plan, _organizationService, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (ReviewedPlanValidationException ex)
+        {
+            return WriteUsageError(isJson, ex.Message);
+        }
+
+        var executionResults = applied
+            .Select(result => new RenameExecutionResult(result))
+            .ToArray();
+        if (isJson)
+            WritePlanJson(plan, executionResults, dryRun: false, applied: true);
+        else
+            RenderTable(executionResults, dryRun: false);
+
+        return executionResults.All(result => result.OverallSuccess)
+            ? CliExitCodes.Success
+            : CliExitCodes.Failure;
+    }
+
+    private static void RenderPlan(
+        ReviewedPlanHandle plan,
+        RenameExecutionResult[] results,
+        bool applied) =>
+        RenderPlan(plan.Id, plan.OutputRoot, plan.Action, results, applied);
+
+    private static void RenderPlan(
+        FileOrganizationPlan plan,
+        RenameExecutionResult[] results,
+        bool applied) =>
+        RenderPlan(plan.Id, plan.OutputRoot, plan.Action, results, applied);
+
+    private static void RenderPlan(
+        Guid planId,
+        string outputRoot,
+        RenameAction action,
+        RenameExecutionResult[] results,
+        bool applied)
+    {
+        AnsiConsole.MarkupLine(
+            $"[bold]Reviewed plan[/] [blue]{Markup.Escape(planId.ToString())}[/]");
+        AnsiConsole.MarkupLine(
+            $"Action: [yellow]{Markup.Escape(action.ToString())}[/] " +
+            $"Output: [yellow]{Markup.Escape(outputRoot)}[/] " +
+            $"State: [yellow]{(applied ? "applied" : "preview")}[/]");
+        RenderTable(results, dryRun: !applied);
+    }
+
+    private static void WritePlanJson(
+        ReviewedPlanHandle plan,
+        RenameExecutionResult[] results,
+        bool dryRun,
+        bool applied,
+        string? savedPlanPath = null) =>
+        WritePlanJson(
+            plan.Id,
+            plan.OutputRoot,
+            plan.Action,
+            results,
+            dryRun,
+            applied,
+            savedPlanPath);
+
+    private static void WritePlanJson(
+        FileOrganizationPlan plan,
+        RenameExecutionResult[] results,
+        bool dryRun,
+        bool applied,
+        string? savedPlanPath = null) =>
+        WritePlanJson(
+            plan.Id,
+            plan.OutputRoot,
+            plan.Action,
+            results,
+            dryRun,
+            applied,
+            savedPlanPath);
+
+    private static void WritePlanJson(
+        Guid planId,
+        string outputRoot,
+        RenameAction action,
+        RenameExecutionResult[] results,
+        bool dryRun,
+        bool applied,
+        string? savedPlanPath = null)
+    {
+        var failed = results.Count(result => !result.OverallSuccess);
+        CliJsonOutput.Write(
+            "rename",
+            GetJsonStatus(results),
+            failed == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
+            new
+            {
+                planId,
+                outputRoot,
+                action = action.ToString(),
+                savedPlanPath,
+                applied,
+                dryRun,
+                items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray()
+            });
     }
 
     private static string? TryGetSharedRoot(IReadOnlyList<string> files)
