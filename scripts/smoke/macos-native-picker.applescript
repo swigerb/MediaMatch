@@ -1,6 +1,35 @@
+on waitForMarker(logPath, markerText)
+    repeat 100 times
+        if (read POSIX file logPath) contains markerText then
+            return
+        end if
+        delay 0.2
+    end repeat
+    error "Native picker did not reach: " & markerText
+end waitForMarker
+
+on selectPath(targetProcess, fixturePath)
+    tell application "System Events"
+        tell targetProcess
+            set frontmost to true
+            delay 0.5
+            keystroke "g" using {command down, shift down}
+            delay 0.5
+            keystroke "a" using {command down}
+            keystroke fixturePath
+            key code 36
+            delay 0.5
+            key code 36
+        end tell
+    end tell
+end selectPath
+
 on run argv
     set fixtureFile to item 1 of argv
     set fixtureFolder to item 2 of argv
+    set appLog to item 3 of argv
+
+    my waitForMarker(appLog, "MediaMatch native picker smoke requesting file.")
 
     tell application "System Events"
         set targetProcess to missing value
@@ -32,25 +61,11 @@ on run argv
             error "The native file picker did not become visible."
         end if
 
-        keystroke "g" using {command down, shift down}
-        keystroke fixtureFile
-        key code 36
-        delay 0.2
-        key code 36
+        my selectPath(targetProcess, fixtureFile)
+        my waitForMarker(appLog, "MediaMatch native file picker preview passed:")
+        my waitForMarker(appLog, "MediaMatch native picker smoke requesting folder.")
 
         tell targetProcess
-            set pickerClosed to false
-            repeat 100 times
-                if (count of windows) = 1 and not (exists sheet 1 of window 1) then
-                    set pickerClosed to true
-                    exit repeat
-                end if
-                delay 0.2
-            end repeat
-            if not pickerClosed then
-                error "The native file picker did not close."
-            end if
-
             set pickerVisible to false
             repeat 100 times
                 if (count of windows) > 1 or ((count of windows) > 0 and (exists sheet 1 of window 1)) then
@@ -64,10 +79,7 @@ on run argv
             error "The native folder picker did not become visible."
         end if
 
-        keystroke "g" using {command down, shift down}
-        keystroke fixtureFolder
-        key code 36
-        delay 0.2
-        key code 36
+        my selectPath(targetProcess, fixtureFolder)
+        my waitForMarker(appLog, "MediaMatch native file/folder picker smoke passed.")
     end tell
 end run

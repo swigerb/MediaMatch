@@ -149,7 +149,8 @@ jobs:
 
           osascript scripts/smoke/macos-native-picker.applescript \
             "$fixture_file" \
-            "$fixture_dir"
+            "$fixture_dir" \
+            "$PWD/macos-native-picker.log"
           for _ in {1..120}; do
             if ! kill -0 "$app_pid" 2>/dev/null; then
               break
@@ -231,8 +232,8 @@ jobs:
           fixture_file="$fixture_dir/Native.Smoke.2026.mkv"
           mkdir -p "$fixture_dir"
           : > "$fixture_file"
-          dbus-run-session -- \
-            xvfb-run -a \
+          xvfb-run -a \
+            dbus-run-session -- \
             bash scripts/smoke/linux-native-picker.sh \
               src/MediaMatch.App.Linux \
               "$fixture_file" \

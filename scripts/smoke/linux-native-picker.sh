@@ -78,6 +78,10 @@ export MEDIAMATCH_NATIVE_PICKER_SMOKE=1
 export MEDIAMATCH_NATIVE_PICKER_SMOKE_FILE="$(realpath "$fixture_file")"
 export MEDIAMATCH_NATIVE_PICKER_SMOKE_FOLDER="$(realpath "$fixture_folder")"
 
+# Portal services are activated by D-Bus, not children of this script.
+dbus-update-activation-environment \
+    DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_CONFIG_HOME
+
 dotnet run --project "$project" -c Debug --no-build >"$app_log" 2>&1 &
 app_pid=$!
 
