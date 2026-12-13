@@ -1,0 +1,150 @@
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+
+namespace MediaMatch.Application.Matching;
+
+/// <summary>
+/// Resolves an explicit candidate or provider-ID selection without ambiguous guessing.
+/// </summary>
+public sealed class ProviderSelectionService
+{
+    private readonly IReadOnlyList<IMovieProvider> _movieProviders;
+    private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
+
+    /// <summary>Initializes the exact selection service.</summary>
+    public ProviderSelectionService(
+        IEnumerable<IMovieProvider> movieProviders,
+        IEnumerable<IEpisodeProvider> episodeProviders)
+    {
+        ArgumentNullException.ThrowIfNull(movieProviders);
+        ArgumentNullException.ThrowIfNull(episodeProviders);
+        _movieProviders = movieProviders.ToList();
+        _episodeProviders = episodeProviders.ToList();
+    }
+
+    /// <summary>
+    /// Resolves one exact movie candidate. A provider ID never invokes search.
+    /// </summary>
+    public async Task<SelectedMovie?> SelectMovieAsync(
+        string query,
+        int? year,
+        MatchSelection selection,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        ArgumentNullException.ThrowIfNull(selection);
+        var provider = _movieProviders.FirstOrDefault(candidate =>
+            string.Equals(
+                candidate.Name,
+                selection.ProviderName,
+                StringComparison.OrdinalIgnoreCase));
+        if (provider is null)
+            return null;
+
+        Movie selected;
+        if (selection.ProviderId is not null)
+        {
+            if (!int.TryParse(
+                    selection.ProviderId,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var providerId))
+            {
+                throw new ArgumentException(
+                    "The selected movie provider ID must be an integer.",
+                    nameof(selection));
+            }
+
+            selected = new Movie(
+                selection.Title ?? query,
+                selection.Year ?? year ?? 0,
+                TmdbId: providerId);
+        }
+        else
+        {
+            var candidates = await provider
+                .SearchAsync(query, year, ct)
+                .ConfigureAwait(false);
+            var index = selection.CandidateIndex!.Value - 1;
+            if (index >= candidates.Count)
+                return null;
+
+            selected = candidates[index];
+        }
+
+        var info = await provider.GetMovieInfoAsync(selected, ct).ConfigureAwait(false);
+        var resolvedMovie = new Movie(
+            string.IsNullOrWhiteSpace(info.Name) ? selected.Name : info.Name,
+            info.Year > 0 ? info.Year : selected.Year,
+            info.TmdbId ?? selected.TmdbId,
+            info.ImdbId ?? selected.ImdbId,
+            selected.Language);
+        return new SelectedMovie(provider.Name, resolvedMovie, info);
+    }
+
+    /// <summary>
+    /// Resolves one exact series candidate. A provider ID never invokes search.
+    /// </summary>
+    public async Task<SelectedSeries?> SelectSeriesAsync(
+        string query,
+        MatchSelection selection,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        ArgumentNullException.ThrowIfNull(selection);
+        var provider = _episodeProviders.FirstOrDefault(candidate =>
+            string.Equals(
+                candidate.Name,
+                selection.ProviderName,
+                StringComparison.OrdinalIgnoreCase));
+        if (provider is null)
+            return null;
+
+        SearchResult selected;
+        if (selection.ProviderId is not null)
+        {
+            if (!int.TryParse(
+                    selection.ProviderId,
+                    System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var providerId))
+            {
+                throw new ArgumentException(
+                    "The selected series provider ID must be an integer.",
+                    nameof(selection));
+            }
+
+            selected = new SearchResult(selection.Title ?? query, providerId);
+        }
+        else
+        {
+            var candidates = await provider.SearchAsync(query, ct).ConfigureAwait(false);
+            var index = selection.CandidateIndex!.Value - 1;
+            if (index >= candidates.Count)
+                return null;
+
+            selected = candidates[index];
+        }
+
+        var episodes = await provider
+            .GetEpisodesAsync(selected, ct: ct)
+            .ConfigureAwait(false);
+        var seriesInfo = await provider
+            .GetSeriesInfoAsync(selected, ct)
+            .ConfigureAwait(false);
+        return new SelectedSeries(provider.Name, selected, seriesInfo, episodes);
+    }
+}
+
+/// <summary>One explicitly selected movie and its detail record.</summary>
+public sealed record SelectedMovie(
+    string ProviderName,
+    Movie Movie,
+    MovieInfo Info);
+
+/// <summary>One explicitly selected series and its exact provider data.</summary>
+public sealed record SelectedSeries(
+    string ProviderName,
+    SearchResult Series,
+    SeriesInfo Info,
+    IReadOnlyList<Episode> Episodes);
