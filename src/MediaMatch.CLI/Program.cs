@@ -56,6 +56,12 @@ try
                 .WithDescription("List typed configuration values");
             cfg.AddCommand<ConfigCheckCommand>("check")
                 .WithDescription("Check effective provider configuration without network calls");
+            cfg.AddBranch("recovery", recovery =>
+            {
+                recovery.SetDescription("Inspect encrypted legacy configuration recovery files");
+                recovery.AddCommand<ConfigRecoveryShowCommand>("show")
+                    .WithDescription("Show retained legacy values without restoring them");
+            });
         });
 
         config.AddCommand<SubtitleCommand>("subtitle")

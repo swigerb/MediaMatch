@@ -208,11 +208,15 @@ MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
 MediaMatch.CLI.exe rename --path "D:\Incoming" --output "D:\Library" --apply plex-refresh
 ```
 
+Rename JSON keeps `success` and `postActionsSucceeded` as the combined action outcome while
+`renameSucceeded` records whether the file operation itself completed, so retry logic does not
+repeat a move after a post-action failure.
+
 ---
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated into typed settings when possible and removed after a successful save; typed settings take precedence. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied.
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|

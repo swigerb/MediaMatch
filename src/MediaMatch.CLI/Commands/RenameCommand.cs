@@ -108,6 +108,29 @@ internal sealed class RenameSettings : CommandSettings
 }
 
 /// <summary>Renames or organizes media files using metadata lookup.</summary>
+internal sealed record RenameExecutionResult(
+    FileOrganizationResult Organization,
+    bool? PostActionsSucceeded = null,
+    IReadOnlyList<string>? PostActionWarnings = null)
+{
+    public IReadOnlyList<string> EffectivePostActionWarnings =>
+        PostActionWarnings ?? [];
+
+    public bool OverallSuccess =>
+        Organization.Success &&
+        (PostActionsSucceeded ?? true);
+}
+
+internal sealed record RenameJsonItem(
+    string Original,
+    string? NewPath,
+    float Confidence,
+    bool Success,
+    bool RenameSucceeded,
+    bool? PostActionsSucceeded,
+    IReadOnlyList<string> Warnings,
+    bool DryRun);
+
 internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 {
     private readonly IRenamePreviewService _previewService;
@@ -184,32 +207,37 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             isDryRun,
             isJson,
             cancellationToken).ConfigureAwait(false);
+        var executionResults = results
+            .Select(result => new RenameExecutionResult(result))
+            .ToArray();
 
         if (!isDryRun && postActions.Count > 0)
         {
-            for (var index = 0; index < results.Length; index++)
+            for (var index = 0; index < executionResults.Length; index++)
             {
-                if (!results[index].Success)
+                if (!executionResults[index].Organization.Success)
                     continue;
 
                 var outcomes = await _postProcessPipeline
-                    .ExecuteAsync(results[index], postActions, cancellationToken)
+                    .ExecuteAsync(executionResults[index].Organization, postActions, cancellationToken)
                     .ConfigureAwait(false);
-                results[index] = ApplyPostActionOutcomes(results[index], outcomes);
+                executionResults[index] = ApplyPostActionOutcomes(
+                    executionResults[index].Organization,
+                    outcomes);
             }
         }
 
         if (isJson)
-            WriteJson(results, isDryRun);
+            WriteJson(executionResults, isDryRun);
         else
-            RenderTable(results, isDryRun);
+            RenderTable(executionResults, isDryRun);
 
-        var failed = results.Count(result => !result.Success);
+        var failed = executionResults.Count(result => !result.OverallSuccess);
         var exitCode = failed > 0 ? CliExitCodes.Failure : CliExitCodes.Success;
 
         if (!isJson)
         {
-            var succeeded = results.Length - failed;
+            var succeeded = executionResults.Length - failed;
             var status = failed > 0
                 ? $"\n[green]{succeeded} succeeded[/], [red]{failed} failed[/]"
                 : $"\n[green]All {succeeded} file(s) processed successfully.[/]";
@@ -336,7 +364,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     }
 
     private static void RenderTable(
-        FileOrganizationResult[] results,
+        RenameExecutionResult[] results,
         bool dryRun)
     {
         var table = new Table()
@@ -349,13 +377,20 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 
         foreach (var result in results)
         {
-            var status = result.Success
+            var organization = result.Organization;
+            var warnings = organization.Warnings
+                .Concat(result.EffectivePostActionWarnings)
+                .ToArray();
+            var status = result.OverallSuccess
                 ? "[green]success[/]"
-                : $"[red]{Markup.Escape(string.Join("; ", result.Warnings))}[/]";
+                : organization.Success
+                    ? $"[yellow]rename succeeded; post-actions failed: " +
+                      $"{Markup.Escape(string.Join("; ", result.EffectivePostActionWarnings))}[/]"
+                    : $"[red]{Markup.Escape(string.Join("; ", warnings))}[/]";
             table.AddRow(
-                Markup.Escape(Path.GetFileName(result.OriginalPath)),
-                Markup.Escape(result.NewPath is null ? "-" : Path.GetFileName(result.NewPath)),
-                $"{result.MatchConfidence:P0}",
+                Markup.Escape(Path.GetFileName(organization.OriginalPath)),
+                Markup.Escape(organization.NewPath is null ? "-" : Path.GetFileName(organization.NewPath)),
+                $"{organization.MatchConfidence:P0}",
                 status);
         }
 
@@ -363,24 +398,35 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     }
 
     private static void WriteJson(
-        FileOrganizationResult[] results,
+        RenameExecutionResult[] results,
         bool dryRun)
     {
-        var items = results.Select(result => new
-        {
-            original = result.OriginalPath,
-            newPath = result.NewPath,
-            confidence = Math.Round(result.MatchConfidence, 2),
-            success = result.Success,
-            warnings = result.Warnings,
-            dryRun
-        }).ToArray();
-        var failed = results.Count(result => !result.Success);
+        var items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray();
+        var failed = results.Count(result => !result.OverallSuccess);
         CliJsonOutput.Write(
             "rename",
             GetJsonStatus(results),
             failed == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
             items);
+    }
+
+    internal static RenameJsonItem CreateJsonItem(
+        RenameExecutionResult result,
+        bool dryRun)
+    {
+        var organization = result.Organization;
+        var warnings = organization.Warnings
+            .Concat(result.EffectivePostActionWarnings)
+            .ToArray();
+        return new RenameJsonItem(
+            organization.OriginalPath,
+            organization.NewPath,
+            (float)Math.Round(organization.MatchConfidence, 2),
+            result.OverallSuccess,
+            organization.Success,
+            result.PostActionsSucceeded,
+            warnings,
+            dryRun);
     }
 
     internal static string GetJsonStatus(IReadOnlyList<FileOrganizationResult> results)
@@ -391,21 +437,28 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             : failed == results.Count ? "error" : "partial";
     }
 
-    internal static FileOrganizationResult ApplyPostActionOutcomes(
+    internal static string GetJsonStatus(IReadOnlyList<RenameExecutionResult> results)
+    {
+        var failed = results.Count(result => !result.OverallSuccess);
+        return failed == 0
+            ? "success"
+            : failed == results.Count ? "error" : "partial";
+    }
+
+    internal static RenameExecutionResult ApplyPostActionOutcomes(
         FileOrganizationResult result,
         IReadOnlyList<PostProcessActionOutcome> outcomes)
     {
         var failures = outcomes
             .Where(outcome => !outcome.Success)
             .Select(outcome => $"Post-action '{outcome.ActionName}' failed or was unavailable.")
-            .ToArray();
-        if (failures.Length == 0)
-            return result;
+            .ToList();
+        if (outcomes.Count == 0)
+            failures.Add("No requested post-action completed.");
 
-        return result with
-        {
-            Success = false,
-            Warnings = result.Warnings.Concat(failures).ToArray()
-        };
+        return new RenameExecutionResult(
+            result,
+            failures.Count == 0,
+            failures);
     }
 }
