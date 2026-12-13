@@ -356,7 +356,7 @@ public sealed class MetadataProviderChain
             identity.Episode == episode.EpisodeNumber;
     }
 
-    private static Episode? FindEpisodeRange(
+    internal static Episode? FindEpisodeRange(
         SeasonEpisodeMatch identity,
         IReadOnlyList<Episode> episodes)
     {

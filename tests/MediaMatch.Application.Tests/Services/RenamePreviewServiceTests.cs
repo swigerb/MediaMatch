@@ -1,10 +1,13 @@
 using FluentAssertions;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Moq;
 
@@ -147,6 +150,70 @@ public sealed class RenamePreviewServiceTests
         results[0].Candidates.Should().BeEquivalentTo(candidates);
         results[0].Warnings.Should().ContainSingle(
             warning => warning.Contains("Ambiguous", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task PreviewSelectedAsync_ProviderId_UsesExactPipelineWithoutSearch()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_exact_preview_");
+        try
+        {
+            var input = Path.Combine(directory.FullName, "Dune.2021.mkv");
+            await File.WriteAllTextAsync(input, "source");
+            var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider
+                .Setup(candidate => candidate.GetMovieInfoAsync(
+                    It.Is<Movie>(movie =>
+                        movie.TmdbId == 42 &&
+                        movie.Name == "Dune"),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MovieInfo(
+                    "Dune: Exact",
+                    2021,
+                    42,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    [],
+                    [],
+                    []));
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var sut = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+
+            var preview = await ((IMatchSelectionPreviewService)sut)
+                .PreviewSelectedAsync(
+                    input,
+                    new MatchSelection(
+                        "TMDb",
+                        providerId: "42",
+                        title: "Dune",
+                        year: 2021),
+                    "{n} ({y})",
+                    directory.FullName);
+
+            preview.Success.Should().BeTrue();
+            preview.Identity!.ProviderId.Should().Be("42");
+            preview.Identity.Title.Should().Be("Dune: Exact");
+            preview.NewPath.Should().EndWith("Dune- Exact (2021).mkv");
+            preview.Candidates.Should().ContainSingle();
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

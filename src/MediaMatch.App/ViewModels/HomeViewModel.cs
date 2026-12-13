@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Services;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -88,6 +90,13 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Right pane: matched/renamed file previews.</summary>
     public ObservableCollection<FileItemViewModel> MatchedFiles { get; } = [];
+
+    /// <summary>
+    /// Handles ambiguous candidate review. Production uses the native selection
+    /// dialog when this hook is not supplied.
+    /// </summary>
+    public Func<string, IReadOnlyList<MatchIdentity>, Task<MatchIdentity?>>?
+        MatchCandidateSelector { get; set; }
 
     /// <summary>Legacy single collection for backward compatibility with tests.</summary>
     public ObservableCollection<FileItemViewModel> Files => OriginalFiles;
@@ -491,6 +500,11 @@ public partial class HomeViewModel : ViewModelBase
                 outputRoot,
                 GetSelectedRenameAction(),
                 CancellationToken.None);
+            plan = await ReviewAmbiguousMatchesAsync(
+                plan,
+                pattern,
+                outputRoot,
+                CancellationToken.None);
 
             _approvedPlan = plan;
             for (var i = 0; i < plan.Items.Count; i++)
@@ -517,6 +531,94 @@ public partial class HomeViewModel : ViewModelBase
         {
             IsProcessing = false;
         }
+    }
+
+    private async Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
+        FileOrganizationPlan plan,
+        string pattern,
+        string outputRoot,
+        CancellationToken ct)
+    {
+        if (_previewService is not IMatchSelectionPreviewService selectionPreview)
+            return plan;
+
+        var reviewedItems = plan.Items.ToList();
+        for (var index = 0; index < reviewedItems.Count; index++)
+        {
+            var preview = reviewedItems[index];
+            if (preview.Candidates is not { Count: > 1 })
+                continue;
+
+            var candidate = await SelectMatchCandidateAsync(
+                    preview.OriginalPath,
+                    preview.Candidates,
+                    ct)
+                .ConfigureAwait(false);
+            if (candidate is null ||
+                !preview.Candidates.Any(identity =>
+                    string.Equals(
+                        identity.ProviderSource,
+                        candidate.ProviderSource,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(
+                        identity.ProviderId,
+                        candidate.ProviderId,
+                        StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            reviewedItems[index] = await selectionPreview
+                .PreviewSelectedAsync(
+                    preview.OriginalPath,
+                    MatchSelection.FromIdentity(candidate),
+                    pattern,
+                    outputRoot,
+                    ct)
+                .ConfigureAwait(false);
+        }
+
+        return plan with { Items = reviewedItems };
+    }
+
+    private async Task<MatchIdentity?> SelectMatchCandidateAsync(
+        string filePath,
+        IReadOnlyList<MatchIdentity> candidates,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (MatchCandidateSelector is not null)
+        {
+            return await MatchCandidateSelector(filePath, candidates)
+                .ConfigureAwait(false);
+        }
+
+#if !MEDIAMATH_TESTS
+        var suggestions = candidates
+            .Select(identity => new MatchSuggestion(
+                identity.ProviderSource,
+                identity.Confidence ?? 0,
+                identity.Title,
+                identity.Year,
+                identity.DisplayText,
+                identity.ProviderId))
+            .ToList();
+        var selected = await ShowMatchSelectionDialogAsync(
+                Path.GetFileName(filePath),
+                suggestions)
+            .ConfigureAwait(false);
+        if (selected is null)
+            return null;
+
+        return candidates.FirstOrDefault(identity =>
+            string.Equals(
+                identity.ProviderSource,
+                selected.ProviderName,
+                StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(identity.ProviderId, selected.ProviderId, StringComparison.Ordinal));
+#else
+        return await Task.FromResult<MatchIdentity?>(null);
+#endif
     }
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]

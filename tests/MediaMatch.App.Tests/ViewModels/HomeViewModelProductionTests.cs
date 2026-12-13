@@ -1,9 +1,12 @@
 using FluentAssertions;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -12,6 +15,112 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class HomeViewModelProductionTests
 {
+    [Fact]
+    public async Task MatchCommand_CandidateTwo_ReviewsAndAppliesExactCandidateWithoutResearching()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_selection_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Dune.2021.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "selected-payload");
+            var first = new Movie("Dune", 2021, TmdbId: 438631);
+            var second = new Movie("Dune", 2021, TmdbId: 2);
+            var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider
+                .Setup(candidate => candidate.SearchAsync(
+                    "Dune",
+                    2021,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([first, second]);
+            provider
+                .Setup(candidate => candidate.GetMovieInfoAsync(
+                    It.IsAny<Movie>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Movie movie, CancellationToken _) => movie.TmdbId == 2
+                    ? MovieInfo("Exact candidate two", 2021, 2)
+                    : MovieInfo(movie.Name, movie.Year, movie.TmdbId!.Value));
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var preview = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+            var vm = CreateProductionSelectionViewModel(preview, output);
+            vm.MatchCandidateSelector = (_, candidates) =>
+                Task.FromResult<MatchIdentity?>(candidates[1]);
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles([source]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.MatchedFiles[0].ProviderId.Should().Be("2");
+            vm.MatchedFiles[0].NewFileName.Should().Be("Exact candidate two (2021).mkv");
+            vm.MatchedFiles[0].IsMatched.Should().BeTrue();
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+
+            vm.MatchedFiles[0].IsSelected = true;
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            var applied = Path.Combine(output, "Exact candidate two (2021).mkv");
+            File.Exists(applied).Should().BeTrue();
+            (await File.ReadAllTextAsync(applied)).Should().Be("selected-payload");
+            File.Exists(source).Should().BeTrue();
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            provider.Verify(
+                candidate => candidate.GetMovieInfoAsync(
+                    It.Is<Movie>(movie => movie.TmdbId == 2),
+                    It.IsAny<CancellationToken>()),
+                Times.AtLeastOnce);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_UnattendedAmbiguity_RemainsUnappliedWithoutSelection()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_ambiguous_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Dune.2021.mkv");
+            await File.WriteAllTextAsync(source, "unchanged");
+            var provider = CreateAmbiguousMovieProvider();
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var preview = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+            var vm = CreateProductionSelectionViewModel(preview, root);
+            vm.AddFiles([source]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.MatchedFiles[0].IsMatched.Should().BeFalse();
+            vm.MatchedFiles[0].PreviewWarning.Should().Contain("Ambiguous");
+            vm.CanApplyRenames.Should().BeFalse();
+            (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task UndoLastCommand_CtrlZScope_UndoesExactlyLatestJournalEntry()
     {
@@ -201,4 +310,74 @@ public sealed class HomeViewModelProductionTests
                     $"Episode {index + 1}",
                     "fixture",
                     $"episode-{index + 1}"))).ToList());
+
+    private static HomeViewModel CreateProductionSelectionViewModel(
+        IRenamePreviewService preview,
+        string outputRoot)
+    {
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+        {
+            RenamePatterns = new RenameSettings
+            {
+                MoviePattern = "{n} ({y})"
+            },
+            OutputFolders = new OutputFolderSettings
+            {
+                MoviesRoot = outputRoot,
+                SeriesRoot = outputRoot
+            }
+        });
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+        var organization = new FileOrganizationService(
+            preview,
+            new PhysicalFileSystem());
+        var batch = new BatchOperationService(organization);
+        return new HomeViewModel(
+            batch,
+            undo.Object,
+            null,
+            NullLogger<HomeViewModel>.Instance,
+            settings.Object,
+            preview);
+    }
+
+    private static Mock<IMovieProvider> CreateAmbiguousMovieProvider()
+    {
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Dune",
+                2021,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Movie("Dune", 2021, TmdbId: 1),
+                new Movie("Dune", 2021, TmdbId: 2)
+            ]);
+        provider
+            .Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) =>
+                MovieInfo(movie.Name, movie.Year, movie.TmdbId!.Value));
+        return provider;
+    }
+
+    private static MovieInfo MovieInfo(string title, int year, int providerId) =>
+        new(
+            title,
+            year,
+            providerId,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            [],
+            []);
 }

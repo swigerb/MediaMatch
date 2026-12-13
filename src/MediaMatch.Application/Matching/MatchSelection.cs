@@ -49,6 +49,24 @@ public sealed record MatchSelection
 
     /// <summary>Gets an optional year for a direct-ID lookup.</summary>
     public int? Year { get; }
+
+    /// <summary>Creates an exact direct-ID selection from reviewed candidate identity.</summary>
+    public static MatchSelection FromIdentity(Core.Models.MatchIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        if (string.IsNullOrWhiteSpace(identity.ProviderId))
+        {
+            throw new ArgumentException(
+                "The selected candidate does not have a provider ID.",
+                nameof(identity));
+        }
+
+        return new MatchSelection(
+            identity.ProviderSource,
+            identity.ProviderId,
+            title: identity.Title,
+            year: identity.Year);
+    }
 }
 
 /// <summary>

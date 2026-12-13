@@ -1,4 +1,6 @@
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
@@ -10,7 +12,7 @@ namespace MediaMatch.Application.Services;
 /// Generates a preview of rename operations without modifying the file system.
 /// Uses the Scriban expression engine and matching pipeline.
 /// </summary>
-public sealed class RenamePreviewService : IRenamePreviewService
+public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectionPreviewService
 {
     private readonly IMatchingPipeline _pipeline;
     private readonly IExpressionEngine _expressionEngine;
@@ -75,6 +77,49 @@ public sealed class RenamePreviewService : IRenamePreviewService
         }
 
         return groups;
+    }
+
+    /// <inheritdoc/>
+    public async Task<FileOrganizationResult> PreviewSelectedAsync(
+        string filePath,
+        MatchSelection selection,
+        string renamePattern,
+        string outputRoot,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
+
+        try
+        {
+            if (!_expressionEngine.Validate(renamePattern, out var validationError))
+                return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {validationError}");
+        }
+        catch (Exception ex)
+        {
+            return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {ex.Message}");
+        }
+
+        if (_pipeline is not MatchingPipeline exactPipeline)
+        {
+            return FileOrganizationResult.Failed(
+                filePath,
+                "Exact provider selection is unavailable for this matching pipeline.");
+        }
+
+        try
+        {
+            var matchResult = await exactPipeline
+                .ProcessAsync(filePath, selection, ct)
+                .ConfigureAwait(false);
+            return GeneratePreview(filePath, matchResult, renamePattern, outputRoot);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return FileOrganizationResult.Failed(filePath, ex.Message);
+        }
     }
 
     private async Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(

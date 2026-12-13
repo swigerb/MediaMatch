@@ -1,5 +1,13 @@
 using FluentAssertions;
+using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
+using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
+using Moq;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
@@ -60,4 +68,156 @@ public sealed class MatchCommandTests
 
         settings.Recursive.Should().BeFalse();
     }
+
+    [Fact]
+    public void Validate_ProviderWithoutSelection_ReturnsError()
+    {
+        var settings = new MatchSettings
+        {
+            Paths = [Directory.GetCurrentDirectory()],
+            Provider = "TMDb"
+        };
+
+        settings.Validate().Successful.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProviderId_BypassesSearch()
+    {
+        var file = Path.Combine(
+            Directory.CreateTempSubdirectory("mediamatch_cli_exact_").FullName,
+            "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "source");
+        try
+        {
+            var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider
+                .Setup(candidate => candidate.GetMovieInfoAsync(
+                    It.Is<Movie>(movie => movie.TmdbId == 42),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(MovieInfo(new Movie("Dune", 2021, TmdbId: 42)));
+            var command = CreateCommand(new MatchingPipeline([], [provider.Object]));
+            var exitCode = await command.ExecuteAsync(
+                null!,
+                new MatchSettings
+                {
+                    Paths = [file],
+                    Format = "json",
+                    Provider = "TMDb",
+                    ProviderId = "42"
+                },
+                CancellationToken.None);
+
+            exitCode.Should().Be(CliExitCodes.Success);
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CandidateTwo_ResolvesSecondCandidate()
+    {
+        var file = Path.Combine(
+            Directory.CreateTempSubdirectory("mediamatch_cli_candidate_").FullName,
+            "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "source");
+        try
+        {
+            var first = new Movie("Dune", 2021, TmdbId: 1);
+            var second = new Movie("Dune", 2021, TmdbId: 2);
+            var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider
+                .Setup(candidate => candidate.SearchAsync(
+                    "Dune",
+                    2021,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([first, second]);
+            provider
+                .Setup(candidate => candidate.GetMovieInfoAsync(
+                    second,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(MovieInfo(second));
+            var command = CreateCommand(new MatchingPipeline([], [provider.Object]));
+
+            var exitCode = await command.ExecuteAsync(
+                null!,
+                new MatchSettings
+                {
+                    Paths = [file],
+                    Format = "json",
+                    Provider = "TMDb",
+                    CandidateIndex = 2
+                },
+                CancellationToken.None);
+
+            exitCode.Should().Be(CliExitCodes.Success);
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    "Dune",
+                    2021,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            provider.Verify(
+                candidate => candidate.GetMovieInfoAsync(
+                    second,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            provider.Verify(
+                candidate => candidate.GetMovieInfoAsync(
+                    first,
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, recursive: true);
+        }
+    }
+
+    private static MatchCommand CreateCommand(MatchingPipeline pipeline)
+    {
+        var analysis = new Mock<IMediaAnalysisService>();
+        analysis
+            .Setup(service => service.AnalyzeAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string path, CancellationToken _) => new MediaAnalysisResult(
+                path,
+                MediaType.Movie,
+                1,
+                "Dune",
+                null,
+                null,
+                2021,
+                null,
+                null,
+                null));
+        return new MatchCommand(analysis.Object, pipeline);
+    }
+
+    private static MovieInfo MovieInfo(Movie movie) =>
+        new(
+            movie.Name,
+            movie.Year,
+            movie.TmdbId,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            [],
+            []);
 }

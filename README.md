@@ -64,6 +64,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Heuristic Engine** — Edit-distance, Jaccard similarity, and bigram overlap for accurate file identification
 - **Opportunistic Matching** — Fallback mode when strict matching fails; presents ranked suggestions (0.60 confidence threshold) for user selection via `MatchSelectionDialog`
 - **Daily and Numeric Folder Episodes** — `Show.2026-12-12.mkv` uses the exact air date; only `Show/Season 02/03.mkv` can supply folder-based season/episode identity, and explicit filename dates or `SxxExx` always take precedence
+- **Exact Match Review** — Ambiguous strict matches remain unapplied until the user selects a candidate in `MatchSelectionDialog`; the reviewed provider ID generates the immutable plan without a second metadata search. Explicit provider IDs bypass search, while unattended ambiguity is skipped safely.
 - **Multi-Episode Support** — 6 regex patterns for multi-episode detection with Plex/Jellyfin naming output (`S01E01-E02`)
 - **Confidence Thresholds** — 0.85 strict / 0.60 opportunistic, fully configurable
 
@@ -206,6 +207,12 @@ The current source entry point accepts these options, verified through its actua
 ```powershell
 # Detect media in an existing offline directory
 dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --format table
+
+# Resolve an exact provider identity (provider IDs bypass search)
+dotnet run --project src\MediaMatch.CLI -- match --path "Dune.2021.mkv" --provider TMDb --provider-id 438631 --format json
+
+# Resolve a one-based candidate from a provider search
+dotnet run --project src\MediaMatch.CLI -- match --path "Dune.2021.mkv" --provider TMDb --candidate 2 --format json
 
 # Preview rename behavior without applying changes
 dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run
