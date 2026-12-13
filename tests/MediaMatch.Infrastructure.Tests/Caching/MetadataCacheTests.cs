@@ -237,7 +237,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
         var key = CreateKey("episodes:series:42");
         await first.GetOrCreateAsync(key, _ => Task.FromResult("old"));
 
-        await first.ClearAsync();
+        (await first.ClearAsync()).Should().BeTrue();
 
         var afterClearInFirst = await first.GetOrCreateAsync(
             key,
@@ -249,6 +249,85 @@ public sealed class PersistentMetadataCacheTests : IDisposable
 
         afterClearInFirst.Should().Be("new-first");
         afterClearInSecond.Should().Be("new-first");
+    }
+
+    [Fact]
+    public async Task ClearAsync_HeldGenerationLock_ReportsFailureAndAllowsRetry()
+    {
+        var time = new FakeTimeProvider();
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory, time);
+        var key = CreateKey("clear-held-generation");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("old"));
+
+        await using (var heldLock = new FileStream(
+            Path.Combine(GetOwnedDirectory(), "generation.lock"),
+            FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var clear = cache.ClearAsync();
+            for (var attempt = 0; attempt < 220 && !clear.IsCompleted; attempt++)
+            {
+                time.Advance(TimeSpan.FromMilliseconds(10));
+                await Task.Yield();
+            }
+
+            (await clear.WaitAsync(TimeSpan.FromSeconds(1))).Should().BeFalse();
+            using var otherMemory = new MemoryCache(new MemoryCacheOptions());
+            var value = await CreateCache(otherMemory, time).GetOrCreateAsync<string>(
+                key, _ => throw new InvalidOperationException("Entry should still exist."));
+            value.Should().Be("old");
+        }
+
+        (await cache.ClearAsync()).Should().BeTrue();
+        using var freshMemory = new MemoryCache(new MemoryCacheOptions());
+        (await CreateCache(freshMemory, time).GetOrCreateAsync(
+            key, _ => Task.FromResult("fresh"))).Should().Be("fresh");
+    }
+
+    [Fact]
+    public async Task ClearAsync_InvalidGeneration_ReportsFailureWithoutRemovingData()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        await cache.GetOrCreateAsync(CreateKey("invalid-clear-generation"), _ => Task.FromResult("old"));
+        var entryPath = GetSingleEntryPath();
+        var entry = await File.ReadAllTextAsync(entryPath);
+        await File.WriteAllTextAsync(Path.Combine(GetOwnedDirectory(), "generation.txt"), "invalid");
+
+        (await cache.ClearAsync()).Should().BeFalse();
+
+        (await File.ReadAllTextAsync(entryPath)).Should().Be(entry);
+    }
+
+    [Fact]
+    public async Task ClearAsync_PersistentRootIsFile_ReportsFailureWithoutDeletingIt()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_directory)!);
+        await File.WriteAllTextAsync(_directory, "not a cache directory");
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+
+        (await CreateCache(memory).ClearAsync()).Should().BeFalse();
+
+        (await File.ReadAllTextAsync(_directory)).Should().Be("not a cache directory");
+    }
+
+    [Fact]
+    public async Task ClearAsync_EntryCannotBeDeleted_ReportsIncompletePurge()
+    {
+        if (!OperatingSystem.IsWindows()) { return; }
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        await cache.GetOrCreateAsync(CreateKey("held-clear-entry"), _ => Task.FromResult("old"));
+        var entryPath = GetSingleEntryPath();
+        await using (var heldEntry = new FileStream(
+            entryPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            (await cache.ClearAsync()).Should().BeFalse();
+            File.Exists(entryPath).Should().BeTrue();
+        }
+
+        (await cache.ClearAsync()).Should().BeTrue();
+        File.Exists(entryPath).Should().BeFalse();
     }
 
     [Theory]
