@@ -5,6 +5,38 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class WinUiSafetyRegressionTests
 {
+    [Fact]
+    public void MainWindow_TitleBarUsesThePackagedBrandMark()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var icon = document.Descendants()
+            .Single(element => element.Name.LocalName == "TitleBar.IconSource")
+            .Elements()
+            .Single();
+
+        icon.Name.LocalName.Should().Be("BitmapIconSource");
+        ((string?)icon.Attribute("UriSource")).Should()
+            .Be("ms-appx:///Assets/StoreLogo.png");
+        ((string?)icon.Attribute("ShowAsMonochrome")).Should().Be("False");
+    }
+
+    [Fact]
+    public void HomePage_RoutesBothDropTargetsThroughTheDiscoveryBatch()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        codeBehind.Should().Contain("AddDroppedPathsAsync(paths)");
+        codeBehind.Should().Contain("StandardDataFormats.StorageItems");
+        codeBehind.Should().NotContain("ScanDroppedFolderAsync(folder.Path)");
+        codeBehind.Should().Contain("e.AcceptedOperation = DataPackageOperation.None");
+        codeBehind.Should().Contain("await AddDroppedItemsAsync(e)");
+        codeBehind.Should().Contain("var deferral = e.GetDeferral()");
+        codeBehind.Should().Contain("deferral.Complete()");
+        codeBehind.Should().NotContain("SourceFilesBorder.BorderThickness =");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml").Should()
+            .Contain("AutomationProperties.AutomationId=\"SourceFilesDropArea\"");
+    }
+
     [Theory]
     [InlineData("ExpressionEditorDialog.xaml")]
     [InlineData("MatchSelectionDialog.xaml")]

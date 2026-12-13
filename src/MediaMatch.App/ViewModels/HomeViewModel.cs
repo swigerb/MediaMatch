@@ -89,10 +89,12 @@ public partial class HomeViewModel : ViewModelBase
     private readonly ProductionWorkflowSettings _workflowSettings;
     private readonly ILogger<HomeViewModel> _logger;
     private readonly Func<HistorySessionViewModel, Task<bool>> _confirmUndoSession;
+    private readonly SemaphoreSlim _dropBatchGate = new(1, 1);
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
     private bool _hasCompletedApplication;
+    private int _pendingDropBatches;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
     public ObservableCollection<FileItemViewModel> OriginalFiles { get; } = [];
@@ -1072,6 +1074,12 @@ public partial class HomeViewModel : ViewModelBase
     public void AddFiles(IEnumerable<string> filePaths)
     {
         InvalidateApprovedPlan();
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var existingPaths = OriginalFiles
+            .Select(file => file.FilePath)
+            .ToHashSet(comparer);
         foreach (var path in filePaths)
         {
             // If path is a directory, queue a scan
@@ -1083,6 +1091,7 @@ public partial class HomeViewModel : ViewModelBase
 
             var fileInfo = new FileInfo(path);
             if (!fileInfo.Exists) continue;
+            if (!existingPaths.Add(fileInfo.FullName)) continue;
 
             var item = new FileItemViewModel
             {
@@ -1102,30 +1111,103 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     /// <summary>
+    /// Adds a batch of dropped files and folders through the production discovery pipeline.
+    /// </summary>
+    public async Task AddDroppedPathsAsync(IEnumerable<string> paths)
+    {
+        var gateAcquired = false;
+        var terminalStatus = string.Empty;
+        if (Interlocked.Increment(ref _pendingDropBatches) == 1)
+        {
+            IsProcessing = true;
+            IsScanning = true;
+            StatusMessage = "Adding dropped items...";
+        }
+        try
+        {
+            await _dropBatchGate.WaitAsync();
+            gateAcquired = true;
+
+            ArgumentNullException.ThrowIfNull(paths);
+            var preset = SelectedPreset;
+            var scanRoots = paths
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(Path.GetFullPath)
+                .Distinct(OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase
+                    : StringComparer.Ordinal)
+                .ToArray();
+            if (scanRoots.Length == 0)
+            {
+                terminalStatus = "No files or folders were found in the dropped items.";
+                return;
+            }
+
+            var selectedFolder = scanRoots.FirstOrDefault(Directory.Exists);
+            if (selectedFolder is not null)
+                SelectedFolder = selectedFolder;
+
+            StatusMessage = selectedFolder is null
+                ? "Adding dropped files..."
+                : $"Scanning {Path.GetFileName(selectedFolder)}...";
+            var beforeCount = OriginalFiles.Count;
+            var discoveredPaths = await Task.Run(() =>
+                _mediaFileDiscovery.ScanMany(
+                    scanRoots,
+                    recursive: true,
+                    path => ProductionWorkflowSettings.CreateFilterOptions(
+                        File.Exists(path) ? Path.GetDirectoryName(path)! : path,
+                        preset,
+                        includeSubtitles: true,
+                        includeSidecars: false)));
+            AddFiles(discoveredPaths);
+
+            if (OriginalFiles.Count == beforeCount)
+            {
+                _notificationService?.ShowWarning(
+                    "No new supported media files were found in the dropped items.");
+                terminalStatus =
+                    "No new supported media files were found in the dropped items.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportDroppedItemsError(ex);
+            terminalStatus = "Could not add the dropped items. Check Logs & Diagnostics for details.";
+        }
+        finally
+        {
+            if (gateAcquired)
+                _dropBatchGate.Release();
+
+            if (Interlocked.Decrement(ref _pendingDropBatches) == 0)
+            {
+                IsProcessing = false;
+                IsScanning = false;
+                if (string.IsNullOrEmpty(terminalStatus))
+                    UpdateStatusMessage();
+                else
+                    StatusMessage = terminalStatus;
+            }
+        }
+    }
+
+    /// <summary>Reports a native storage-item or discovery failure for a dropped batch.</summary>
+    public void ReportDroppedItemsError(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        _logger.LogError(ex, "Failed to add dropped files and folders");
+        _notificationService?.ShowError(
+            "Media Match could not add the dropped files or folders. " +
+            "Open Logs & Diagnostics for details.");
+    }
+
+    /// <summary>
     /// Scans a dropped folder for media files, with progress feedback.
     /// </summary>
     public async Task ScanDroppedFolderAsync(string folderPath)
     {
-        IsProcessing = true;
-        IsScanning = true;
-        SelectedFolder = folderPath;
-        StatusMessage = $"Scanning {Path.GetFileName(folderPath)}...";
-
-        try
-        {
-            await ScanFolderAsync(folderPath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to scan dropped folder {Folder}", folderPath);
-            _notificationService?.ShowError($"Failed to scan folder: {ex.Message}");
-        }
-        finally
-        {
-            IsProcessing = false;
-            IsScanning = false;
-            UpdateStatusMessage();
-        }
+        await AddDroppedPathsAsync(new[] { folderPath });
     }
 
     private async Task ScanFolderAsync(string folderPath)

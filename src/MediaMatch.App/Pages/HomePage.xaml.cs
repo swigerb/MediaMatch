@@ -146,76 +146,68 @@ public sealed partial class HomePage : Page
 
     private void Page_DragOver(object sender, DragEventArgs e)
     {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            e.Handled = true;
+            return;
+        }
+
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Add files";
+        e.DragUIOverride.Caption = "Add files and folders";
         e.DragUIOverride.IsCaptionVisible = true;
+        e.Handled = true;
     }
 
-    private async void Page_Drop(object sender, DragEventArgs e)
-    {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-
-        try
-        {
-            var items = await e.DataView.GetStorageItemsAsync();
-            foreach (var item in items)
-            {
-                if (item is Windows.Storage.StorageFolder folder)
-                {
-                    await ViewModel.ScanDroppedFolderAsync(folder.Path);
-                }
-                else if (!string.IsNullOrEmpty(item.Path))
-                {
-                    ViewModel.AddFiles(new[] { item.Path });
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Drop failed: {ex.Message}");
-        }
-    }
+    private async void Page_Drop(object sender, DragEventArgs e) =>
+        await AddDroppedItemsAsync(e);
 
     private void SourceFiles_DragOver(object sender, DragEventArgs e)
     {
+        e.Handled = true;
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            return;
+        }
+
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Drop to add files";
+        e.DragUIOverride.Caption = "Drop to add files and folders";
         e.DragUIOverride.IsCaptionVisible = true;
-        e.Handled = true;
-
-        SourceFilesBorder.BorderThickness = new Thickness(2);
     }
 
-    private void SourceFiles_DragLeave(object sender, DragEventArgs e)
-    {
-        SourceFilesBorder.BorderThickness = new Thickness(1);
-    }
+    private async void SourceFiles_Drop(object sender, DragEventArgs e) =>
+        await AddDroppedItemsAsync(e);
 
-    private async void SourceFiles_Drop(object sender, DragEventArgs e)
+    private async Task AddDroppedItemsAsync(DragEventArgs e)
     {
-        SourceFilesBorder.BorderThickness = new Thickness(1);
         e.Handled = true;
-
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-
+        var deferral = e.GetDeferral();
         try
         {
-            var items = await e.DataView.GetStorageItemsAsync();
-            foreach (var item in items)
+            if (!e.DataView.Contains(StandardDataFormats.StorageItems))
+                return;
+
+            string[] paths;
+            try
             {
-                if (item is Windows.Storage.StorageFolder folder)
-                {
-                    await ViewModel.ScanDroppedFolderAsync(folder.Path);
-                }
-                else if (!string.IsNullOrEmpty(item.Path))
-                {
-                    ViewModel.AddFiles(new[] { item.Path });
-                }
+                var items = await e.DataView.GetStorageItemsAsync();
+                paths = items
+                    .Select(item => item.Path)
+                    .Where(path => !string.IsNullOrWhiteSpace(path))
+                    .ToArray();
             }
+            catch (Exception ex)
+            {
+                ViewModel.ReportDroppedItemsError(ex);
+                return;
+            }
+
+            await ViewModel.AddDroppedPathsAsync(paths);
         }
-        catch (Exception ex)
+        finally
         {
-            System.Diagnostics.Debug.WriteLine($"Drop failed: {ex.Message}");
+            deferral.Complete();
         }
     }
 

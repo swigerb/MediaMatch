@@ -28,7 +28,9 @@
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="TitleBar_PaneToggleRequested">
             <TitleBar.IconSource>
-                <FontIconSource Glyph="&#xE8AB;" />
+                <BitmapIconSource
+                    UriSource="ms-appx:///Assets/StoreLogo.png"
+                    ShowAsMonochrome="False" />
             </TitleBar.IconSource>
         </TitleBar>
 

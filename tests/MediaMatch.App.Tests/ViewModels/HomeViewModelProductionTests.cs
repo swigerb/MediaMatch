@@ -18,6 +18,175 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
+    public async Task AddDroppedPathsAsync_MixedRoots_FiltersUnsupportedFilesAndDeduplicates()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_drop_").FullName;
+        try
+        {
+            var mediaFolder = Directory.CreateDirectory(Path.Combine(root, "media")).FullName;
+            var nestedFolder = Directory.CreateDirectory(Path.Combine(mediaFolder, "nested")).FullName;
+            var insideMovie = Path.Combine(mediaFolder, "Movie.2025.mkv");
+            var nestedEpisode = Path.Combine(nestedFolder, "Show.S01E01.mp4");
+            var outsideAudio = Path.Combine(root, "Theme.opus");
+            var unsupported = Path.Combine(root, "notes.txt");
+            await File.WriteAllTextAsync(insideMovie, "movie");
+            await File.WriteAllTextAsync(nestedEpisode, "episode");
+            await File.WriteAllTextAsync(outsideAudio, "audio");
+            await File.WriteAllTextAsync(unsupported, "notes");
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance);
+
+            await vm.AddDroppedPathsAsync(
+            [
+                mediaFolder,
+                insideMovie,
+                outsideAudio,
+                unsupported,
+                mediaFolder,
+                Path.Combine(root, "missing.mkv")
+            ]);
+
+            vm.OriginalFiles.Select(file => file.FilePath)
+                .Should().BeEquivalentTo([insideMovie, nestedEpisode, outsideAudio]);
+            vm.OriginalFiles.Select(file => file.FilePath)
+                .Should().OnlyHaveUniqueItems();
+            vm.SelectedFolder.Should().Be(mediaFolder);
+            vm.IsProcessing.Should().BeFalse();
+            vm.IsScanning.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AddDroppedPathsAsync_AlreadyLoadedFile_DoesNotAddDuplicate()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_drop_duplicate_").FullName;
+        try
+        {
+            var media = Path.Combine(root, "Movie.mkv");
+            await File.WriteAllTextAsync(media, "movie");
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance);
+            vm.AddFiles([media]);
+
+            await vm.AddDroppedPathsAsync([root, media, root]);
+
+            vm.OriginalFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(media);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AddDroppedPathsAsync_UnsupportedOnly_ReportsZeroMediaStatus()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_drop_unsupported_").FullName;
+        try
+        {
+            var unsupported = Path.Combine(root, "notes.txt");
+            await File.WriteAllTextAsync(unsupported, "notes");
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance);
+
+            await vm.AddDroppedPathsAsync([unsupported]);
+
+            vm.OriginalFiles.Should().BeEmpty();
+            vm.StatusMessage.Should()
+                .Be("No new supported media files were found in the dropped items.");
+            vm.IsProcessing.Should().BeFalse();
+            vm.IsScanning.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AddDroppedPathsAsync_InvalidPath_ReportsErrorStatusWithoutEscaping()
+    {
+        var vm = new HomeViewModel(
+            null,
+            null,
+            null,
+            NullLogger<HomeViewModel>.Instance);
+
+        var action = () => vm.AddDroppedPathsAsync(["invalid\0path"]);
+
+        await action.Should().NotThrowAsync();
+        vm.OriginalFiles.Should().BeEmpty();
+        vm.StatusMessage.Should()
+            .Be("Could not add the dropped items. Check Logs & Diagnostics for details.");
+        vm.IsProcessing.Should().BeFalse();
+        vm.IsScanning.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AddDroppedPathsAsync_OverlappingBatches_SerializesAndKeepsBusyState()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_drop_overlap_").FullName;
+        using var firstEntered = new ManualResetEventSlim();
+        using var releaseFirst = new ManualResetEventSlim();
+        using var secondEntered = new ManualResetEventSlim();
+        using var releaseSecond = new ManualResetEventSlim();
+        try
+        {
+            var first = Path.Combine(root, "First.mkv");
+            var second = Path.Combine(root, "Second.mp4");
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(second, "second");
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance);
+
+            var firstTask = Task.Run(() =>
+                vm.AddDroppedPathsAsync(
+                    BlockingPath(first, firstEntered, releaseFirst)));
+            firstEntered.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue();
+
+            var secondTask = vm.AddDroppedPathsAsync(
+                BlockingPath(second, secondEntered, releaseSecond));
+            releaseFirst.Set();
+            await Task.Run(() =>
+                secondEntered.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue());
+
+            vm.IsProcessing.Should().BeTrue();
+            vm.IsScanning.Should().BeTrue();
+
+            releaseSecond.Set();
+            await Task.WhenAll(firstTask, secondTask);
+
+            vm.OriginalFiles.Select(file => file.FilePath)
+                .Should().BeEquivalentTo([first, second]);
+            vm.IsProcessing.Should().BeFalse();
+            vm.IsScanning.Should().BeFalse();
+        }
+        finally
+        {
+            releaseFirst.Set();
+            releaseSecond.Set();
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SourceSelection_SelectAllThenRemove_ActsOnlyOnCheckedRows()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_checkbox_selection_").FullName;
@@ -738,6 +907,18 @@ public sealed class HomeViewModelProductionTests
             preview.Object);
 
         return (vm, preview);
+    }
+
+    private static IEnumerable<string> BlockingPath(
+        string path,
+        ManualResetEventSlim entered,
+        ManualResetEventSlim release)
+    {
+        entered.Set();
+        if (!release.Wait(TimeSpan.FromSeconds(10)))
+            throw new TimeoutException("Timed out waiting for the drop test barrier.");
+
+        yield return path;
     }
 
     private sealed class QueuedSynchronizationContext : SynchronizationContext

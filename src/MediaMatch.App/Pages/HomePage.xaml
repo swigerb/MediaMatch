@@ -551,8 +551,8 @@
                         CornerRadius="4"
                         AllowDrop="True"
                         DragOver="SourceFiles_DragOver"
-                        DragLeave="SourceFiles_DragLeave"
                         Drop="SourceFiles_Drop"
+                        AutomationProperties.AutomationId="SourceFilesDropArea"
                         AutomationProperties.Name="Source files drop area. Drop files or folders here, or use Add files.">
                     <Grid>
                     <!-- Empty state -->
