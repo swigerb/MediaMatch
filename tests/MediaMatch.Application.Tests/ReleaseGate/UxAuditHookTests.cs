@@ -15,6 +15,68 @@ public sealed class UxAuditHookTests
         RepoRoot, ".github", "hooks", "scripts", "ux-audit-static.ps1");
 
     [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void CaptureTheme_MultilineCommandJson_PreservesLaunchAndInspection(string theme)
+    {
+        using var repo = GitFixture.Create();
+        var script = repo.Write("capture-contract.ps1", """
+            param([string]$CaptureScript, [string]$Theme)
+            $ErrorActionPreference = 'Stop'
+            $ArtifactDirectory = $PWD.Path
+            $Project = 'fixture folder\MediaMatch.App.csproj'
+            $captures = [Collections.Generic.List[object]]::new()
+            $blocked = [Collections.Generic.List[string]]::new()
+            $processIds = [Collections.Generic.List[int]]::new()
+            $stopped = [Collections.Generic.List[int]]::new()
+            $commands = [Collections.Generic.List[object]]::new()
+            function Set-RunnerTheme { param([string]$Theme) }
+            function Stop-UiProcess { param([int]$ProcessId); $stopped.Add($ProcessId) }
+            function Invoke-WinApp {
+                param([Parameter(Mandatory)][string[]]$Arguments)
+                $commands.Add([pscustomobject]@{ arguments = $Arguments })
+                if ($Arguments[0] -eq 'run') {
+                    '{'; '  "ProcessId": 4242'; '}'
+                } elseif ($Arguments[1] -eq 'inspect') {
+                    '{'; '  "AutomationId": "MainWindow"'; '}'
+                } elseif ($Arguments[1] -eq 'screenshot') {
+                    [IO.File]::WriteAllBytes($Arguments[5], [byte[]]@(1, 2, 3))
+                    '{}'
+                } else {
+                    throw "Unexpected command: $Arguments"
+                }
+            }
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            $capture = $ast.Find({
+                param($node)
+                $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Capture-Theme'
+            }, $true)
+            . ([scriptblock]::Create($capture.Extent.Text))
+            Capture-Theme -Theme $Theme
+            @{ captures = @($captures); commands = @($commands); stopped = @($stopped) } |
+                ConvertTo-Json -Depth 8
+            """);
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+
+        var process = RunPowerShell(script, ["-CaptureScript", captureScript, "-Theme", theme], null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        var capture = result.RootElement.GetProperty("captures")[0];
+        capture.GetProperty("status").GetString().Should().Be("CAPTURED", process.Stdout);
+        capture.GetProperty("theme").GetString().Should().Be(theme);
+        capture.GetProperty("processId").GetInt32().Should().Be(4242);
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(3);
+        result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
+            .Should().Be(@"fixture folder\MediaMatch.App.csproj");
+        result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
+        using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
+        launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
+        using var inspection = JsonDocument.Parse(File.ReadAllText(capture.GetProperty("inspect").GetString()!));
+        inspection.RootElement.GetProperty("AutomationId").GetString().Should().Be("MainWindow");
+    }
+
+    [Theory]
     [InlineData("edit-object")]
     [InlineData("edit-string")]
     [InlineData("create-object")]

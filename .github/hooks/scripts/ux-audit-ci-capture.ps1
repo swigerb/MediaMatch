@@ -68,7 +68,7 @@ function Capture-Theme {
         $launchJson = @(Invoke-WinApp @(
             'run', $Project, '-c', 'Release', '--arch', 'x64', '--no-restore', '--no-build',
             '--detach', '--json'
-        ) -join "`n")
+        )) -join "`n"
         Set-Content -LiteralPath (Join-Path $themeDirectory 'launch.json') -Value $launchJson -Encoding utf8
         $launch = $launchJson | ConvertFrom-Json
         $pidValue = [int]$launch.ProcessId
@@ -78,7 +78,7 @@ function Capture-Theme {
 
         $inspectPath = Join-Path $themeDirectory 'inspect.json'
         $screenshotPath = Join-Path $themeDirectory 'default.png'
-        $inspectOutput = @(Invoke-WinApp @('ui', 'inspect', '-a', "$pidValue", '--interactive', '--json') -join "`n")
+        $inspectOutput = @(Invoke-WinApp @('ui', 'inspect', '-a', "$pidValue", '--interactive', '--json')) -join "`n"
         Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
         Invoke-WinApp @(
             'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath, '--capture-screen', '--json'
