@@ -12,6 +12,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="AirDate">The original air date, or <c>null</c> if unknown.</param>
 /// <param name="SeriesId">The provider-specific series identifier.</param>
 /// <param name="SortOrder">The episode ordering scheme used by the provider.</param>
+/// <param name="EndEpisode">The last episode in a range, when this metadata represents a multi-episode file.</param>
 public sealed record Episode(
     string SeriesName,
     int Season,
@@ -21,4 +22,5 @@ public sealed record Episode(
     int? Special = null,
     SimpleDate? AirDate = null,
     string? SeriesId = null,
-    SortOrder SortOrder = SortOrder.Airdate);
+    SortOrder SortOrder = SortOrder.Airdate,
+    int? EndEpisode = null);

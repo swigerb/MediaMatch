@@ -214,4 +214,149 @@ public sealed class MatchingPipelineTests
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task ProcessAsync_FilenameSeasonOutranksFolderRange()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.Setup(p => p.SearchAsync("Show", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SearchResult("Show", 1)]);
+        provider.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Episode("Show", 2, 5, "Actual Episode", SeriesId: "1")
+            ]);
+        provider.Setup(p => p.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo("Show", "1", null, null, null, null, null, []));
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync(
+            @"C:\Show.S02E01-E10.COMPLETE\Show.S02E05.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Episode.Should().NotBeNull();
+        result.Episode!.EpisodeNumber.Should().Be(5);
+        result.EndEpisode.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Show.S01E05.mkv", 2)]
+    [InlineData("Show.mkv", 1)]
+    public async Task ProcessAsync_MissingOrWrongSeason_ReturnsNoApplyReadyMatch(
+        string fileName,
+        int providerSeason)
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.Setup(p => p.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SearchResult("Show", 1)]);
+        provider.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("Show", providerSeason, 5, "Episode")]);
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync(fileName);
+
+        result.IsApplyReady.Should().BeFalse();
+        result.Episode.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("Home.Video.2005.mkv", "Home Video", 2019)]
+    [InlineData("Real.Movie.2019.mkv", "Different Movie", 2019)]
+    [InlineData("Real.Movie.2019.mkv", "Real Movie", 2020)]
+    public async Task ProcessAsync_UnrelatedTitleOrYear_ReturnsNoMatch(
+        string fileName,
+        string providerTitle,
+        int providerYear)
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.Setup(p => p.Name).Returns("TMDb");
+        provider.Setup(p => p.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie(providerTitle, providerYear)]);
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        var result = await pipeline.ProcessAsync(fileName);
+
+        result.IsMatch.Should().BeFalse();
+        provider.Verify(p => p.GetMovieInfoAsync(
+            It.IsAny<Movie>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MultiEpisode_CarriesRangeAndMergedTitles()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.Setup(p => p.SearchAsync("Show", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SearchResult("Show", 1)]);
+        provider.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Episode("Show", 1, 1, "First"),
+                new Episode("Show", 1, 2, "Second")
+            ]);
+        provider.Setup(p => p.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo("Show", "1", null, null, null, null, null, []));
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync("Show.S01E01E02.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.EndEpisode.Should().Be(2);
+        result.Episode!.EndEpisode.Should().Be(2);
+        result.Episode.Title.Should().Be("First & Second");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_LocalRangeWithoutSidecarRange_ReturnsNoMatch()
+    {
+        var local = new Mock<ILocalEpisodeProvider>();
+        local.Setup(provider => provider.Name).Returns("NFO");
+        local.Setup(provider => provider.SearchEpisodeByFileAsync(
+                "Show.S01E01E02.mkv",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Episode("Show", 1, 1, "First"));
+        var pipeline = new MatchingPipeline([local.Object], []);
+
+        var result = await pipeline.ProcessAsync("Show.S01E01E02.mkv");
+
+        result.IsMatch.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_UnsupportedDatasource_MakesZeroRequests()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessBatchAsync(
+            ["Show.S01E01.mkv"],
+            "tvmaze");
+
+        result[0].IsMatch.Should().BeFalse();
+        provider.Verify(p => p.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    public interface ILocalEpisodeProvider : IEpisodeProvider, ILocalMetadataProvider { }
 }

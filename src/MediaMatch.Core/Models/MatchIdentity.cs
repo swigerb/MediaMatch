@@ -13,7 +13,8 @@ public sealed record MatchIdentity(
     int? EpisodeNumber,
     string? EpisodeTitle,
     string ProviderSource,
-    string? ProviderId)
+    string? ProviderId,
+    int? EndEpisode = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -43,7 +44,8 @@ public sealed record MatchIdentity(
                 result.Episode.EpisodeNumber,
                 result.Episode.Title,
                 result.ProviderSource,
-                result.Episode.SeriesId);
+                result.Episode.SeriesId,
+                result.EndEpisode ?? result.Episode.EndEpisode);
         }
 
         return new MatchIdentity(
@@ -66,7 +68,10 @@ public sealed record MatchIdentity(
                 Season.HasValue &&
                 EpisodeNumber.HasValue)
             {
-                var episode = $"{Title} S{Season.Value:D2}E{EpisodeNumber.Value:D2}";
+                var episodeRange = EndEpisode.HasValue && EndEpisode.Value != EpisodeNumber.Value
+                    ? $"S{Season.Value:D2}E{EpisodeNumber.Value:D2}-E{EndEpisode.Value:D2}"
+                    : $"S{Season.Value:D2}E{EpisodeNumber.Value:D2}";
+                var episode = $"{Title} {episodeRange}";
                 return string.IsNullOrWhiteSpace(EpisodeTitle)
                     ? episode
                     : $"{episode} - {EpisodeTitle}";

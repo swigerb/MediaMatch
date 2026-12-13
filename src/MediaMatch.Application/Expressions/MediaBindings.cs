@@ -16,6 +16,7 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
     public static MediaBindings ForEpisode(Episode episode, SeriesInfo? seriesInfo = null, string? filePath = null, MediaTechnicalInfo? techInfo = null, int? endEpisode = null)
     {
         var b = new MediaBindings();
+        endEpisode ??= episode.EndEpisode;
 
         b.SetValue("n", episode.SeriesName, readOnly: false);
         b.SetValue("s", episode.Season, readOnly: false);

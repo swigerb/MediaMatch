@@ -162,6 +162,11 @@ public sealed class MetadataProviderChainTests
         online.Setup(p => p.Name).Returns("TMDb");
         online.Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<SearchResult> { new("Show", 1) });
+        online.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("Show", 1, 1, "Pilot")]);
         online.Setup(p => p.GetSeriesInfoAsync(It.IsAny<SearchResult>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SeriesInfo("Show", "1", null, null, null, null, null, []));
 
@@ -169,7 +174,7 @@ public sealed class MetadataProviderChainTests
             Array.Empty<IMovieProvider>(),
             new[] { online.Object });
 
-        var result = await chain.MatchEpisodeAsync(@"C:\show.mkv", 0.90f, MediaType.TvSeries);
+        var result = await chain.MatchEpisodeAsync(@"C:\Show.S01E01.mkv", 0.90f, MediaType.TvSeries);
         result.IsMatch.Should().BeTrue();
         result.ProviderSource.Should().Be("TMDb");
     }
