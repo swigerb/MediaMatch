@@ -957,6 +957,27 @@ public sealed class ProductionEntrypointTests
         appliedItem.GetProperty("postActionsSucceeded").ValueKind.Should().Be(JsonValueKind.Null);
         saved.Entries.Should().OnlyContain(entry =>
             !File.Exists(entry.SourcePath) && File.Exists(entry.DestinationPath));
+
+        using var journalDocument = JsonDocument.Parse(
+            await File.ReadAllTextAsync(Path.Combine(fixture.SettingsDirectory, "undo.json")));
+        var journal = journalDocument.RootElement.EnumerateArray().ToArray();
+        journal.Should().HaveCount(saved.Entries.Count);
+        journal.Select(entry => entry.GetProperty("entryId").GetGuid())
+            .Should().OnlyHaveUniqueItems().And.NotContain(Guid.Empty);
+        journal.Select(entry => entry.GetProperty("sessionId").GetGuid()).Distinct()
+            .Should().ContainSingle().Which.Should().NotBe(Guid.Empty);
+        foreach (var expected in saved.Entries)
+        {
+            var entry = journal.Single(item => item.GetProperty("originalPath").GetString() == expected.SourcePath);
+            var destination = new FileInfo(expected.DestinationPath);
+            entry.GetProperty("newPath").GetString().Should().Be(destination.FullName);
+            entry.GetProperty("action").GetInt32().Should().Be((int)Core.Enums.RenameAction.Move);
+            entry.GetProperty("state").GetInt32().Should().Be((int)Core.Enums.UndoEntryState.Committed);
+            entry.GetProperty("destinationLength").GetInt64().Should().Be(destination.Length);
+            entry.GetProperty("destinationCreationTimeUtc").GetDateTime().Should().Be(destination.CreationTimeUtc);
+            entry.GetProperty("destinationLastWriteTimeUtc").GetDateTime().Should().Be(destination.LastWriteTimeUtc);
+            entry.GetProperty("mutationLeaseId").ValueKind.Should().Be(JsonValueKind.Null);
+        }
     }
 
     [Fact]
