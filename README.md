@@ -194,16 +194,11 @@ dotnet test
 
 ### CLI Usage
 
-```powershell
-# Detect media in a folder
-MediaMatch.CLI.exe match --path "D:\TV Shows" --recursive
-
-# Music mode
-MediaMatch.CLI.exe match --path "D:\Music" --mode music
-
-# Preview a rename
-MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
-```
+The standalone CLI is source code and contract work, not part of preview.2.
+Its public command examples are intentionally not published until the CLI contract
+is validated against the real entry point ([#22](https://github.com/swigerb/MediaMatch/issues/22)).
+Do not infer that a ZIP, public winget submission, or preview.2 installer is available
+from the presence of source or manifest templates.
 
 ---
 
@@ -284,9 +279,9 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 |------|--------------|
 | **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
 | **UI** | Fluent 2, Mica, dark mode, and dual-pane layout |
-| **Matching** | Configurable multi-metric matching with opportunistic fallback |
-| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, and gated NFO/XML and LLM components |
-| **Music** | MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag components |
+| **Matching** | Preview/gated; configurable matching and opportunistic fallback are not fully release-qualified |
+| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, plus gated NFO/XML and LLM components |
+| **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
 | **File Operations** | Preview support for move, copy, symlink, and test; hard link, ReFS clone, and auto-clone remain disabled |
@@ -296,8 +291,8 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
 | **Undo** | Write-ahead journal with crash reconciliation and cancellation support |
 | **Shell Integration** | Deferred/preview only; excluded from the current package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
-| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts |
-| **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components |
+| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts; production behavior is gated |
+| **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components; availability and end-to-end behavior are not release-qualified |
 | **Performance** | Parallel scanning, network-path optimization, and lazy metadata resolution |
 | **CLI** | Spectre.Console commands for matching, renaming, and configuration |
 | **Updates** | Velopack preview installer; automatic update checking is not implemented |
@@ -323,3 +318,8 @@ To preview the project website, open `site/index.html` in a browser. No build is
 ## License
 
 This project is licensed under the MIT License — see [LICENSE](LICENSE).
+This license applies to first-party MediaMatch source and documentation unless a
+file or third-party package explicitly states another license. It does not
+relicense dependencies, vendor content, provider assets, or third-party packages.
+See [third-party notice status](THIRD_PARTY_NOTICES.md) for the retained-license
+inventory gap and clean-room boundary.
