@@ -72,8 +72,11 @@ public sealed class UxAuditHookTests
         var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
             .EnumerateArray().Select(argument => argument.GetString()).ToArray();
         launchArguments.Should().ContainInOrder("--arch", "x64", "-p", "Platform=x64");
-        launchArguments.Should().NotContain("--no-build",
-            "WinApp must build the architecture-specific packaged layout that it evaluates");
+        launchArguments.Should().Contain("--no-build",
+            "the workflow prebuilds the same layout without mixing build logs into launch JSON");
+        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
+        workflow.Should().Contain(
+            "dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64");
         result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
         using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
         launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
