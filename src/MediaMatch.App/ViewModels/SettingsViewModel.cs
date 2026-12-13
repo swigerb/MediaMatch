@@ -74,20 +74,33 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets or sets a value indicating whether settings are being saved.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
     public partial bool IsSaving { get; set; }
 
     /// <summary>Gets or sets a value indicating whether settings are being loaded.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
     public partial bool IsLoading { get; set; }
 
     /// <summary>Gets or sets a value indicating whether persisted settings loaded successfully.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
     public partial bool HasLoadedSettings { get; set; }
 
     /// <summary>Gets a value indicating whether settings can be safely saved.</summary>
     public bool CanSaveSettings => HasLoadedSettings && !IsLoading && !IsSaving;
+
+    /// <summary>Gets a value indicating whether a failed settings load can be retried.</summary>
+    public bool NeedsSettingsLoadRetry =>
+        !HasLoadedSettings &&
+        !IsLoading &&
+        StatusSeverity == SettingsStatusSeverity.Error &&
+        !string.IsNullOrEmpty(StatusMessage);
 
     /// <summary>Gets or sets the status message displayed after save/load operations.</summary>
     [ObservableProperty]
@@ -210,7 +223,7 @@ public partial class SettingsViewModel : ViewModelBase
         catch
         {
             SetStatus(
-                "Settings could not be loaded. Existing settings were not changed. Fix file access or encryption, then reopen Settings to retry.",
+                "Settings could not be loaded. Existing settings were not changed. Values shown are not your saved settings and cannot be saved. Fix file access or encryption, then choose Retry.",
                 SettingsStatusSeverity.Error);
         }
         finally
@@ -219,7 +232,7 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveSettings))]
     private async Task SaveSettingsAsync()
     {
         if (!CanSaveSettings)
@@ -330,18 +343,26 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            var available = await _updateCheckService.CheckForUpdatesAsync();
-            IsUpdateAvailable = available;
+            var result = await _updateCheckService.CheckForUpdatesAsync();
+            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable;
 
-            if (available)
+            if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
-                var version = _updateCheckService.LatestVersion ?? "unknown";
+                var version = result.LatestVersion ?? "unknown";
                 UpdateMessage = $"Version {version} is available. Download and restart to update.";
                 SetStatus($"Update v{version} available!", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
-            else
+            else if (result.Status == UpdateCheckStatus.UpToDate)
             {
                 SetStatus("You're up to date.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+            }
+            else
+            {
+                UpdateMessage = string.Empty;
+                var message = result.Status == UpdateCheckStatus.Unsupported
+                    ? "Update checks aren't supported by this build."
+                    : "The application could not determine its update status.";
+                SetStatus(message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
             }
         }
         catch (Exception)
@@ -435,6 +456,7 @@ public partial class SettingsViewModel : ViewModelBase
     {
         StatusSeverity = severity;
         StatusMessage = message;
+        OnPropertyChanged(nameof(NeedsSettingsLoadRetry));
     }
 
     private void SetStatus(string message, Microsoft.UI.Xaml.Controls.InfoBarSeverity severity) =>

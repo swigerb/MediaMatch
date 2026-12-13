@@ -15,4 +15,7 @@ public sealed partial class HistoryPage : Page
 
         Loaded += async (_, _) => await ViewModel.LoadHistoryCommand.ExecuteAsync(null);
     }
+
+    public static string EntryAutomationName(string originalPath, string newPath) =>
+        $"{Path.GetFileName(originalPath)} renamed to {Path.GetFileName(newPath)}";
 }

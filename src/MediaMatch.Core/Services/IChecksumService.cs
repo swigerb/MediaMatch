@@ -1,7 +1,7 @@
 namespace MediaMatch.Core.Services;
 
 /// <summary>
-/// Computes and verifies file checksums (CRC32, MD5, SHA1, SHA256, SHA384/512).
+/// Computes and verifies file checksums (CRC32, MD5, SHA1, SHA-2, SHA-3).
 /// </summary>
 public interface IChecksumService
 {
@@ -44,5 +44,6 @@ public enum ChecksumAlgorithm
     Md5,
     Sha1,
     Sha256,
-    Sha512
+    Sha512,
+    Sha3
 }

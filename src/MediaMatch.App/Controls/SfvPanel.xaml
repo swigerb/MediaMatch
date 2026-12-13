@@ -20,9 +20,9 @@
             Grid.Row="0"
             IsOpen="True"
             IsClosable="False"
-            Severity="Warning"
-            Title="Preview feature"
-            Message="Checksum verification is disabled until CRC32 byte order, expected-value comparison, and SHA3 mapping are validated."
+            Severity="Informational"
+            Title="Checksum tools"
+            Message="Calculate checksums directly, or open a checksum manifest to verify files against expected values."
             Margin="12,8,12,0" />
 
         <!-- File list -->
@@ -37,33 +37,60 @@
             ItemsSource="{x:Bind ViewModel.Files}"
             SelectionMode="None"
             Padding="0,4"
-            AutomationProperties.Name="Checksum files list">
+            AutomationProperties.Name="Checksum files list"
+            AutomationProperties.AutomationId="ChecksumFilesList">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:SfvFileItemViewModel">
-                    <Grid Padding="4,6" ColumnSpacing="12">
+                    <Grid
+                        Padding="4,6"
+                        ColumnSpacing="12"
+                        AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="32" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="280" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- State icon -->
-                        <TextBlock
+                        <FontIcon
                             Grid.Column="0"
-                            Text="{x:Bind StateIcon, Mode=OneWay}"
-                            FontSize="16"
+                            Glyph="{x:Bind StateIcon, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             HorizontalAlignment="Center"
-                            VerticalAlignment="Center" />
-
-                        <!-- File name -->
-                        <TextBlock
-                            Grid.Column="1"
-                            Text="{x:Bind FileName, Mode=OneWay}"
                             VerticalAlignment="Center"
-                            TextTrimming="CharacterEllipsis" />
+                            Visibility="{x:Bind local:SfvPanel.IsNeutralState(State), Mode=OneWay}" />
+                        <FontIcon
+                            Grid.Column="0"
+                            Glyph="{x:Bind StateIcon, Mode=OneWay}"
+                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind local:SfvPanel.IsSuccessState(State), Mode=OneWay}" />
+                        <FontIcon
+                            Grid.Column="0"
+                            Glyph="{x:Bind StateIcon, Mode=OneWay}"
+                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind local:SfvPanel.IsWarningState(State), Mode=OneWay}" />
+                        <FontIcon
+                            Grid.Column="0"
+                            Glyph="{x:Bind StateIcon, Mode=OneWay}"
+                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind local:SfvPanel.IsErrorState(State), Mode=OneWay}" />
 
-                        <!-- Hash value or progress bar -->
-                        <Grid Grid.Column="2" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock
+                                Text="{x:Bind FileName, Mode=OneWay}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Text="{x:Bind StateLabel, Mode=OneWay}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{ThemeResource CaptionTextBlockStyle}" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" MinWidth="180" MaxWidth="280" VerticalAlignment="Center" Spacing="2">
                             <TextBlock
                                 Text="{x:Bind HashValue, Mode=OneWay}"
                                 FontFamily="Consolas"
@@ -75,7 +102,14 @@
                                 Value="{x:Bind Progress, Mode=OneWay}"
                                 Maximum="100"
                                 Visibility="{x:Bind local:SfvPanel.IsInProgress(State), Mode=OneWay}" />
-                        </Grid>
+                            <TextBlock
+                                Text="{x:Bind ExpectedHash, Mode=OneWay}"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind local:SfvPanel.ShowExpectedHash(State), Mode=OneWay}" />
+                        </StackPanel>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -86,7 +120,7 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="8"
-            Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}">
+            Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.ShowEmptyState), Mode=OneWay}">
             <FontIcon Glyph="&#xE73E;" FontSize="36" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
                 <TextBlock
@@ -111,58 +145,61 @@
         </Border>
 
         <!-- Bottom toolbar -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Padding="12,4">
-            <Button
-                Command="{x:Bind ViewModel.VerifyAllCommand}"
-                AutomationProperties.Name="Verify all files"
-                IsEnabled="False"
-                ToolTipService.ToolTip="Preview only: checksum verification is not enabled in this release."
-                Style="{ThemeResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE73E;" FontSize="14" />
-                    <TextBlock Text="Verify All" />
-                </StackPanel>
-            </Button>
-
-            <Button
-                Command="{x:Bind ViewModel.ClearCommand}"
-                AutomationProperties.Name="Clear file list">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                    <TextBlock Text="Clear" />
-                </StackPanel>
-            </Button>
-
-            <Button
-                Command="{x:Bind ViewModel.LoadFilesCommand}"
-                AutomationProperties.Name="Load files">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE838;" FontSize="14" />
-                    <TextBlock Text="Load" />
-                </StackPanel>
-            </Button>
-
-            <Border Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="4,4" />
-
-            <!-- Algorithm toggle buttons -->
-            <StackPanel Orientation="Horizontal" Spacing="2">
-                <RadioButton Content="SFV" GroupName="Algorithm" IsChecked="True"
-                    Checked="{x:Bind SetAlgorithm0}" Style="{ThemeResource DefaultRadioButtonStyle}"
-                    AutomationProperties.Name="SFV algorithm" />
-                <RadioButton Content="MD5" GroupName="Algorithm"
-                    Checked="{x:Bind SetAlgorithm1}" Style="{ThemeResource DefaultRadioButtonStyle}"
-                    AutomationProperties.Name="MD5 algorithm" />
-                <RadioButton Content="SHA1" GroupName="Algorithm"
-                    Checked="{x:Bind SetAlgorithm2}" Style="{ThemeResource DefaultRadioButtonStyle}"
-                    AutomationProperties.Name="SHA1 algorithm" />
-                <RadioButton Content="SHA2" GroupName="Algorithm"
-                    Checked="{x:Bind SetAlgorithm3}" Style="{ThemeResource DefaultRadioButtonStyle}"
-                    AutomationProperties.Name="SHA2 algorithm" />
-                <RadioButton Content="SHA3" GroupName="Algorithm"
-                    Checked="{x:Bind SetAlgorithm4}" Style="{ThemeResource DefaultRadioButtonStyle}"
-                    AutomationProperties.Name="SHA3 algorithm" />
-            </StackPanel>
-        </StackPanel>
+        <Grid Grid.Row="2" Padding="12,4" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <CommandBar
+                Grid.Column="0"
+                DefaultLabelPosition="Right"
+                Background="Transparent"
+                AutomationProperties.Name="Checksum commands">
+                <AppBarButton
+                    Icon="Accept"
+                    Label="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.VerifyAllCommand}"
+                    AutomationProperties.Name="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
+                    AutomationProperties.AutomationId="CalculateChecksumsButton" />
+                <AppBarButton
+                    Icon="Cancel"
+                    Label="Cancel"
+                    Command="{x:Bind ViewModel.CancelCommand}"
+                    Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.IsVerifying), Mode=OneWay}"
+                    AutomationProperties.Name="Cancel checksum operation"
+                    AutomationProperties.AutomationId="CancelChecksumButton" />
+                <AppBarButton
+                    Label="Load files"
+                    Command="{x:Bind ViewModel.LoadFilesCommand}"
+                    AutomationProperties.Name="Load files"
+                    AutomationProperties.AutomationId="LoadChecksumFilesButton">
+                    <AppBarButton.Icon><FontIcon Glyph="&#xE838;" /></AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarButton
+                    Label="Open checksum file…"
+                    Command="{x:Bind ViewModel.LoadChecksumFileCommand}"
+                    AutomationProperties.Name="Open checksum file"
+                    AutomationProperties.AutomationId="OpenChecksumManifestButton">
+                    <AppBarButton.Icon><FontIcon Glyph="&#xE8E5;" /></AppBarButton.Icon>
+                </AppBarButton>
+                <CommandBar.SecondaryCommands>
+                    <AppBarButton
+                        Icon="Delete"
+                        Label="Clear"
+                        Command="{x:Bind ViewModel.ClearCommand}"
+                        AutomationProperties.Name="Clear checksum file list"
+                        AutomationProperties.AutomationId="ClearChecksumFilesButton" />
+                </CommandBar.SecondaryCommands>
+            </CommandBar>
+            <ComboBox
+                Grid.Column="1"
+                Header="Algorithm"
+                MinWidth="180"
+                ItemsSource="{x:Bind ViewModel.AlgorithmOptions}"
+                SelectedIndex="{x:Bind ViewModel.SelectedAlgorithmIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Checksum algorithm"
+                AutomationProperties.AutomationId="ChecksumAlgorithmSelector" />
+        </Grid>
 
         <!-- Total progress bar -->
         <Grid Grid.Row="3" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" ColumnSpacing="12">

@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+#if !MEDIAMATH_TESTS
 using Windows.Storage.Pickers;
+#endif
 
 namespace MediaMatch.App.ViewModels;
 
@@ -37,10 +39,32 @@ public partial class SfvPanelViewModel : ViewModelBase
     public partial string TotalProgressText { get; set; } = string.Empty;
 
     /// <summary>Gets the available hash algorithm labels.</summary>
-    public string[] AlgorithmOptions { get; } = ["SFV", "MD5", "SHA1", "SHA2", "SHA3"];
+    public string[] AlgorithmOptions { get; } =
+        System.Security.Cryptography.SHA3_256.IsSupported
+            ? ["CRC32 (SFV)", "MD5", "SHA-1", "SHA-256", "SHA-512", "SHA3-256"]
+            : ["CRC32 (SFV)", "MD5", "SHA-1", "SHA-256", "SHA-512"];
 
     /// <summary>Gets a value indicating whether any files are loaded.</summary>
     public bool HasFiles => Files.Count > 0;
+
+    /// <summary>Gets a value indicating whether checksum work can start.</summary>
+    public bool CanProcess =>
+        HasFiles &&
+        !IsVerifying &&
+        (SelectedAlgorithmIndex != 5 || IsSha3Supported);
+
+    /// <summary>Gets the action label shown by the checksum toolbar.</summary>
+    public string VerifyActionLabel =>
+        Files.Any(file => !string.IsNullOrWhiteSpace(file.ExpectedHash))
+            ? "Verify checksums"
+            : "Calculate checksums";
+
+    /// <summary>Gets a value indicating whether SHA3-256 is supported by this platform.</summary>
+    public bool IsSha3Supported { get; } =
+        System.Security.Cryptography.SHA3_256.IsSupported;
+
+    /// <summary>Gets a value indicating whether Clear can change the current collection.</summary>
+    public bool CanClear => !IsVerifying;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SfvPanelViewModel"/> class for design-time use.
@@ -61,12 +85,27 @@ public partial class SfvPanelViewModel : ViewModelBase
         {
             OnPropertyChanged(nameof(HasFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(CanProcess));
+            OnPropertyChanged(nameof(VerifyActionLabel));
+            VerifyAllCommand.NotifyCanExecuteChanged();
         };
     }
 
-    /// <summary>Gets the visibility of the empty state message.</summary>
-    public Microsoft.UI.Xaml.Visibility ShowEmptyState =>
-        Files.Count == 0 ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    /// <summary>Gets a value indicating whether the empty state should be shown.</summary>
+    public bool ShowEmptyState => Files.Count == 0;
+
+    partial void OnIsVerifyingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanProcess));
+        OnPropertyChanged(nameof(CanClear));
+        VerifyAllCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnSelectedAlgorithmIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanProcess));
+        VerifyAllCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>
     /// Adds files from the specified paths to the verification list.
@@ -88,6 +127,13 @@ public partial class SfvPanelViewModel : ViewModelBase
         }
     }
 
+#if MEDIAMATH_TESTS
+    [RelayCommand]
+    private Task LoadFilesAsync() => Task.CompletedTask;
+
+    [RelayCommand]
+    private Task LoadChecksumFileAsync() => Task.CompletedTask;
+#else
     [RelayCommand]
     private async Task LoadFilesAsync()
     {
@@ -105,37 +151,133 @@ public partial class SfvPanelViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task LoadChecksumFileAsync()
+    {
+        var picker = new FileOpenPicker();
+        picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+        picker.FileTypeFilter.Add(".sfv");
+        picker.FileTypeFilter.Add(".md5");
+        picker.FileTypeFilter.Add(".sha1");
+        picker.FileTypeFilter.Add(".sha256");
+        picker.FileTypeFilter.Add(".sha512");
+
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        var manifest = await picker.PickSingleFileAsync();
+        if (manifest is null) return;
+
+        AddChecksumManifest(manifest.Path);
+    }
+#endif
+
+    /// <summary>Loads expected checksums from a supported checksum manifest.</summary>
+    public void AddChecksumManifest(string manifestPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(manifestPath);
+        if (!File.Exists(manifestPath))
+            throw new FileNotFoundException("Checksum manifest not found.", manifestPath);
+
+        SelectedAlgorithmIndex = Path.GetExtension(manifestPath).ToLowerInvariant() switch
+        {
+            ".sfv" => 0,
+            ".md5" => 1,
+            ".sha1" => 2,
+            ".sha256" => 3,
+            ".sha512" => 4,
+            _ => throw new InvalidDataException("Unsupported checksum manifest extension.")
+        };
+
+        var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath))
+            ?? throw new InvalidDataException("Checksum manifest has no containing directory.");
+
+        Files.Clear();
+        foreach (var line in File.ReadLines(manifestPath))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith(';'))
+                continue;
+
+            var (expected, relativeName) = SelectedAlgorithmIndex == 0
+                ? ParseSfvLine(trimmed)
+                : ParseHashLine(trimmed);
+            var fullPath = Path.GetFullPath(Path.Combine(root, relativeName));
+            if (!fullPath.StartsWith(
+                    root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal))
+            {
+                throw new InvalidDataException($"Checksum manifest path escapes its directory: {relativeName}");
+            }
+
+            var file = new FileInfo(fullPath);
+            Files.Add(new SfvFileItemViewModel
+            {
+                FileName = relativeName,
+                FilePath = file.FullName,
+                ExpectedHash = expected,
+                State = file.Exists ? SfvState.Pending : SfvState.Missing
+            });
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanProcess))]
     private async Task VerifyAllAsync()
     {
         if (_checksumService is null || Files.Count == 0) return;
+        if (SelectedAlgorithmIndex == 5 && !IsSha3Supported) return;
 
         IsVerifying = true;
-        _cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
+        _cts = cts;
         var algorithm = MapAlgorithm(SelectedAlgorithmIndex);
+        var files = Files.ToList();
         var completed = 0;
 
         try
         {
-            foreach (var file in Files)
+            foreach (var file in files)
             {
-                if (_cts.Token.IsCancellationRequested) break;
+                cts.Token.ThrowIfCancellationRequested();
+                if (file.State == SfvState.Missing)
+                {
+                    completed++;
+                    TotalProgress = (double)completed / files.Count * 100;
+                    TotalProgressText = $"{completed} / {files.Count}";
+                    continue;
+                }
 
                 file.State = SfvState.InProgress;
                 file.Progress = 0;
 
                 var progress = new Progress<double>(p =>
                 {
+#if MEDIAMATH_TESTS
+                    file.Progress = p * 100;
+#else
                     App.MainWindow.DispatcherQueue.TryEnqueue(() =>
                     {
                         file.Progress = p * 100;
                     });
+#endif
                 });
 
                 try
                 {
-                    var hash = await _checksumService.ComputeAsync(file.FilePath, algorithm, progress, _cts.Token);
+                    var hash = await _checksumService.ComputeAsync(
+                        file.FilePath, algorithm, progress, cts.Token);
                     file.HashValue = hash.ToUpperInvariant();
-                    file.State = SfvState.Verified;
+                    file.State = string.IsNullOrWhiteSpace(file.ExpectedHash)
+                        ? SfvState.Calculated
+                        : string.Equals(hash, file.ExpectedHash.Trim(), StringComparison.OrdinalIgnoreCase)
+                            ? SfvState.Match
+                            : SfvState.Mismatch;
+                    file.Progress = 100;
+                }
+                catch (OperationCanceledException)
+                {
+                    file.State = SfvState.Pending;
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -145,19 +287,22 @@ public partial class SfvPanelViewModel : ViewModelBase
                 }
 
                 completed++;
-                TotalProgress = (double)completed / Files.Count * 100;
-                TotalProgressText = $"{completed} / {Files.Count}";
+                TotalProgress = (double)completed / files.Count * 100;
+                TotalProgressText = $"{completed} / {files.Count}";
             }
+        }
+        catch (OperationCanceledException)
+        {
+            TotalProgressText = $"Cancelled — {completed} / {files.Count}";
         }
         finally
         {
             IsVerifying = false;
-            _cts?.Dispose();
             _cts = null;
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanClear))]
     private void Clear()
     {
         _cts?.Cancel();
@@ -166,15 +311,37 @@ public partial class SfvPanelViewModel : ViewModelBase
         TotalProgressText = string.Empty;
     }
 
+    [RelayCommand]
+    private void Cancel() => _cts?.Cancel();
+
     private static ChecksumAlgorithm MapAlgorithm(int index) => index switch
     {
         0 => ChecksumAlgorithm.Crc32,  // SFV
         1 => ChecksumAlgorithm.Md5,
         2 => ChecksumAlgorithm.Sha1,
-        3 => ChecksumAlgorithm.Sha256, // SHA2
-        4 => ChecksumAlgorithm.Sha512, // SHA3
+        3 => ChecksumAlgorithm.Sha256,
+        4 => ChecksumAlgorithm.Sha512,
+        5 => ChecksumAlgorithm.Sha3,
         _ => ChecksumAlgorithm.Crc32
     };
+
+    private static (string Expected, string FileName) ParseSfvLine(string line)
+    {
+        var separator = line.LastIndexOf(' ');
+        if (separator <= 0)
+            throw new InvalidDataException($"Invalid SFV entry: {line}");
+
+        return (line[(separator + 1)..], line[..separator].Trim());
+    }
+
+    private static (string Expected, string FileName) ParseHashLine(string line)
+    {
+        var separator = line.IndexOfAny([' ', '\t']);
+        if (separator <= 0)
+            throw new InvalidDataException($"Invalid checksum entry: {line}");
+
+        return (line[..separator], line[(separator + 1)..].Trim().TrimStart('*'));
+    }
 }
 
 /// <summary>
@@ -192,11 +359,18 @@ public partial class SfvFileItemViewModel : ViewModelBase
 
     /// <summary>Gets or sets the verification state of this file.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StateIcon))]
+    [NotifyPropertyChangedFor(nameof(StateLabel))]
+    [NotifyPropertyChangedFor(nameof(AutomationName))]
     public partial SfvState State { get; set; } = SfvState.Pending;
 
     /// <summary>Gets or sets the computed hash value.</summary>
     [ObservableProperty]
     public partial string HashValue { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the expected checksum loaded from a manifest.</summary>
+    [ObservableProperty]
+    public partial string ExpectedHash { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the per-file verification progress percentage (0–100).</summary>
     [ObservableProperty]
@@ -205,11 +379,38 @@ public partial class SfvFileItemViewModel : ViewModelBase
     /// <summary>Gets a display icon representing the current verification state.</summary>
     public string StateIcon => State switch
     {
-        SfvState.Verified => "✓",
-        SfvState.Failed => "✗",
-        SfvState.InProgress => "…",
-        _ => "?"
+        SfvState.Calculated => "\uE8EF",
+        SfvState.Match => "\uE73E",
+        SfvState.Mismatch or SfvState.Missing => "\uE7BA",
+        SfvState.Failed => "\uE783",
+        SfvState.InProgress => "\uE895",
+        _ => "\uE897"
     };
+
+    /// <summary>Gets a visible label for the checksum state.</summary>
+    public string StateLabel => State switch
+    {
+        SfvState.Calculated => "Calculated",
+        SfvState.Match => "Match",
+        SfvState.Mismatch => "Mismatch",
+        SfvState.Missing => "Missing",
+        SfvState.Failed => "Error",
+        SfvState.InProgress => "Working",
+        _ => "Pending"
+    };
+
+    /// <summary>Gets the accessible row summary.</summary>
+    public string AutomationName
+    {
+        get
+        {
+            var actual = string.IsNullOrEmpty(HashValue) ? string.Empty : $", actual {HashValue}";
+            var expected = State == SfvState.Mismatch && !string.IsNullOrEmpty(ExpectedHash)
+                ? $", expected {ExpectedHash}"
+                : string.Empty;
+            return $"{FileName}, {StateLabel}{actual}{expected}";
+        }
+    }
 }
 
 /// <summary>
@@ -223,8 +424,17 @@ public enum SfvState
     /// <summary>Verification is currently running.</summary>
     InProgress,
 
-    /// <summary>Verification completed successfully.</summary>
-    Verified,
+    /// <summary>The checksum was calculated without an expected value.</summary>
+    Calculated,
+
+    /// <summary>The checksum matched its expected value.</summary>
+    Match,
+
+    /// <summary>The checksum did not match its expected value.</summary>
+    Mismatch,
+
+    /// <summary>The manifest entry points to a missing file.</summary>
+    Missing,
 
     /// <summary>Verification failed.</summary>
     Failed

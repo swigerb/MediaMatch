@@ -32,6 +32,8 @@ public sealed class SettingsViewModelTests
 
         viewModel.HasLoadedSettings.Should().BeFalse();
         viewModel.CanSaveSettings.Should().BeFalse();
+        viewModel.NeedsSettingsLoadRetry.Should().BeTrue();
+        viewModel.SaveSettingsCommand.CanExecute(null).Should().BeFalse();
         viewModel.TmdbApiKey.Should().Be("existing-key");
         viewModel.MovieRenamePattern.Should().Be("existing-pattern");
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
@@ -61,6 +63,7 @@ public sealed class SettingsViewModelTests
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
         viewModel.StatusMessage.Should().Contain("Settings were not changed");
         viewModel.CanSaveSettings.Should().BeTrue();
+        viewModel.SaveSettingsCommand.CanExecute(null).Should().BeTrue();
     }
 
     [Fact]

@@ -1,9 +1,7 @@
-#if !MEDIAMATH_TESTS
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
-using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -11,6 +9,8 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+#if !MEDIAMATH_TESTS
+using MediaMatch.App.Dialogs;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 #endif
@@ -68,8 +68,6 @@ public static class HomeWorkflowState
         return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
     }
 }
-
-#if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the Home page — manages dual-pane file matching, rename, and undo.
 /// </summary>
@@ -375,6 +373,7 @@ public partial class HomeViewModel : ViewModelBase
             SelectedRenameActionIndex = selected.index;
     }
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task AddFolderAsync()
     {
@@ -410,6 +409,7 @@ public partial class HomeViewModel : ViewModelBase
             UpdateStatusMessage();
         }
     }
+#endif
 
     [RelayCommand]
     private void RemoveSelected()
@@ -431,6 +431,7 @@ public partial class HomeViewModel : ViewModelBase
         UpdateStatusMessage();
     }
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task AddFilesAsync()
     {
@@ -447,6 +448,7 @@ public partial class HomeViewModel : ViewModelBase
         AddFiles(files.Select(f => f.Path));
         UpdateStatusMessage();
     }
+#endif
 
     [RelayCommand]
     private void SelectAll()
@@ -497,7 +499,7 @@ public partial class HomeViewModel : ViewModelBase
                 var original = i < OriginalFiles.Count ? OriginalFiles[i] : null;
                 var matchedItem = FileItemViewModel.FromPreview(preview, original);
 
-                App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
+                Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
             var previewCount = plan.Items.Count(item => item.Success);
@@ -578,7 +580,7 @@ public partial class HomeViewModel : ViewModelBase
                     IsSelected = false
                 };
 
-                App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
+                Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
             var matchCount = results.Count(r => r.IsMatch);
@@ -598,6 +600,7 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task EditFormatAsync()
     {
@@ -626,6 +629,7 @@ public partial class HomeViewModel : ViewModelBase
             }
         }
     }
+#endif
 
     [RelayCommand(CanExecute = nameof(CanApplyRenames))]
     private async Task RenameAsync()
@@ -655,7 +659,7 @@ public partial class HomeViewModel : ViewModelBase
 
         var progress = new Progress<BatchProgress>(p =>
         {
-            App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+            Enqueue(() =>
             {
                 BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
                 StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
@@ -938,7 +942,7 @@ public partial class HomeViewModel : ViewModelBase
                     MatchConfidence = 0
                 };
 
-                App.MainWindow.DispatcherQueue.TryEnqueue(() => OriginalFiles.Add(item));
+                Enqueue(() => OriginalFiles.Add(item));
             }
         });
     }
@@ -1074,6 +1078,7 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>
     /// Shows the conflict resolution dialog when a target file already exists.
     /// </summary>
+#if !MEDIAMATH_TESTS
     public async Task<ConflictResolution> ShowConflictDialogAsync(string sourcePath, string targetPath)
     {
         var vm = new ConflictDialogViewModel();
@@ -1106,6 +1111,7 @@ public partial class HomeViewModel : ViewModelBase
         var result = await dialog.ShowAsync();
         return result == ContentDialogResult.Primary ? vm.SelectedMatch : null;
     }
+#endif
 
     // ── Preset support ──────────────────────────────────────────────
 
@@ -1190,6 +1196,7 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     /// <summary>Opens the preset editor dialog to manage presets.</summary>
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task EditPresetsAsync()
     {
@@ -1212,6 +1219,7 @@ public partial class HomeViewModel : ViewModelBase
             _notificationService?.ShowSuccess("Presets saved");
         }
     }
+#endif
 
     /// <summary>
     /// Maps a datasource string to its mode category and display label.
@@ -1230,5 +1238,13 @@ public partial class HomeViewModel : ViewModelBase
         "xattr"    => ("smart", "Attributes"),
         _          => ("smart", datasource)
     };
-}
+
+    private static void Enqueue(Action action)
+    {
+#if MEDIAMATH_TESTS
+        action();
+#else
+        App.MainWindow.DispatcherQueue.TryEnqueue(() => action());
 #endif
+    }
+}
