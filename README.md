@@ -24,7 +24,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 **Provider key required for online matching** — enter a TMDb or TVDB key in Settings and save it; provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can match offline without a provider key. The Settings save confirms **Saved — applies to the next match.**
 
-> **Preview status:** The Windows 11 `0.3.0-preview.2` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.2.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
+> **Preview status:** The Windows 11 `0.3.0-preview.3` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.3.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
 
 ### Preview feature status
 
@@ -117,7 +117,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
 ### Shell Extension
-- **Excluded from 0.3.0-preview.2** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
+- **Excluded from 0.3.0-preview.3** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
 
 ### Scripting & Automation
 - **Post-Process Components** — Plex/Jellyfin refresh, ffmpeg thumbnail, and custom script implementations exist; preview as gated until production behavior is confirmed
@@ -142,7 +142,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Platform | Status | Install |
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private/draft prerelease | [preview.2 release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not publicly released |
+| **Windows 11 x64 GUI** | 🧪 Private/draft prerelease | [preview.3 release notes](docs/releases/windows-0.3.0-preview.3.md); the unsigned Velopack package is not publicly released |
 | **macOS** | 🧪 In Development | Uno Platform head — build from source (requires maccatalyst workload) |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
@@ -153,9 +153,9 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 ### Windows 11 preview install
 
-Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.2`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.2.md).
+Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.3`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.3.md).
 
-The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. It installs under `%LOCALAPPDATA%\MediaMatch.Desktop` with package identity `MediaMatch.Desktop`. Uninstall removes that app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` and are kept on uninstall (verified in a disposable test environment).
+The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe displays the new logo and progress, not MSI wizard pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` (verified for preview.2; preview.3 native acceptance is still pending).
 
 **First run**
 
@@ -251,11 +251,30 @@ For matching in this preview, configure a TMDb or TVDB API key in **Settings** o
 
 Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are encrypted with Windows DPAPI.
 
+### Windows startup diagnostics
+
+Structured Serilog logs are written to `%LOCALAPPDATA%\MediaMatch\logs\mediamatch-YYYYMMDD.log`,
+with 14 rolling files retained. Each event includes the application version/revision, process ID,
+and run ID. Logging starts before Velopack and WinRT initialization. Startup phases, successful
+initial navigation, XAML binding failures, unhandled exceptions, background-task failures, and
+normal shutdown are recorded. Fatal XAML exceptions are logged, not marked as handled.
+
+If the regular log cannot be written, check `%TEMP%\MediaMatch\logging-failures-<PID>.log`.
+Also check Windows Event Viewer **Windows Logs > Application** for matching Application Error
+and Windows Error Reporting events; Windows may save dumps under `%LOCALAPPDATA%\CrashDumps`.
+Dumps are not automatically enabled or uploaded.
+
+For a diagnostic launch, set `$env:MEDIAMATCH_DEBUG = '1'` in PowerShell before starting the app;
+remove it with `Remove-Item Env:\MEDIAMATCH_DEBUG` afterward. Include the version, crash time,
+and matching run's log when reporting a problem. Review logs before sharing: credential
+assignments in startup exception details are masked, but filenames and other local context may
+still be present. Do not share `settings.json` or memory dumps publicly.
+
 ---
 
 ## Shell Extension
 
-**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.2` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
+**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.3` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
 
 When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
 `%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are

@@ -1,14 +1,9 @@
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
-using MediaMatch.Application.Detection;
-using MediaMatch.Application.Expressions;
-using MediaMatch.Application.Pipeline;
-using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
-using MediaMatch.Core.Expressions;
-using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Observability;
 using MediaMatch.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,24 +33,25 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     public App()
     {
-        // Initialize Serilog as early as possible
-        SerilogConfig.Initialize(enableConsole: true, debugMode: false);
-
-        InitializeComponent();
-
-        // Global unhandled exception handler
         UnhandledException += OnUnhandledException;
-
+        DebugSettings.IsBindingTracingEnabled = true;
+        DebugSettings.BindingFailed += (_, args) =>
+            Log.Warning("XAML binding failed: {BindingMessage}", SensitiveDataRedactor.RedactText(args.Message));
+        Log.Information("Startup phase {StartupPhase}", "XAML resources");
+        InitializeComponent();
+        Log.Information("Startup phase {StartupPhase}", "Service composition");
         _serviceProvider = ConfigureServices();
-
-        Log.Information("MediaMatch application started");
+        Log.Information("Desktop services configured and validated");
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
+        MainWindow.Closed += (_, _) => Log.Information("Main window closed");
         MainWindow.Activate();
 
+        string initialPage;
         var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
         if (startupSettings.LoadFailed)
         {
@@ -63,6 +59,7 @@ public partial class App : Microsoft.UI.Xaml.Application
                 startupSettings.LoadError,
                 "Settings could not be loaded at startup; opening settings for recovery");
             MainWindow.NavigateToSettings();
+            initialPage = "Settings recovery";
         }
         else
         {
@@ -72,13 +69,16 @@ public partial class App : Microsoft.UI.Xaml.Application
             if (!settingsRepo.SettingsFileExists())
             {
                 MainWindow.NavigateToSettings(firstRun: true);
+                initialPage = "First-run Settings";
             }
             else
             {
                 MainWindow.NavigateToHome();
+                initialPage = "Home";
             }
         }
 
+        Log.Information("Startup navigation completed: {InitialPage}", initialPage);
         // Listen for actual theme changes to keep title bar in sync
         if (MainWindow.Content is FrameworkElement rootElement)
         {
@@ -125,7 +125,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddLogging(builder =>
         {
             builder.ClearProviders();
-            builder.AddSerilog(dispose: true);
+            builder.AddSerilog(dispose: false);
         });
 
         // Load persisted settings so API keys flow into provider singletons
@@ -150,64 +150,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Infrastructure (HTTP clients, caching, metadata providers)
         services.AddMediaMatchInfrastructure(config: apiConfig, appSettings: savedSettings);
 
-        // Application services
-        services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
-        services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
-        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
-        services.AddSingleton<MediaPathFilter>();
-        services.AddSingleton<MediaFileDiscovery>();
-        services.AddSingleton<ProductionWorkflowSettings>();
-        services.AddSingleton<IFileSystem, PhysicalFileSystem>();
-        services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
-        services.AddSingleton<IBatchOperationService, BatchOperationService>();
-        services.AddSingleton<UndoService>();
-        services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
-        services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
-        services.AddSingleton<MetadataProviderChain>();
-        services.AddSingleton<Application.Detection.MusicDetector>();
-
-        // Phase 2/6 services
-        services.AddSingleton<IChecksumService, ChecksumService>();
-        services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();
-        services.AddSingleton<IMediaInfoService, MediaInfoService>();
-        services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
-
-        // ViewModels
-        services.AddSingleton<HomeViewModel>(sp => new HomeViewModel(
-            sp.GetRequiredService<IBatchOperationService>(),
-            sp.GetRequiredService<IUndoService>(),
-            sp.GetRequiredService<IMatchingPipeline>(),
-            sp.GetRequiredService<ILogger<HomeViewModel>>(),
-            sp.GetRequiredService<ISettingsRepository>(),
-            sp.GetRequiredService<IRenamePreviewService>(),
-            sp.GetRequiredService<MediaFileDiscovery>(),
-            sp.GetRequiredService<ProductionWorkflowSettings>()));
-        services.AddTransient<SettingsViewModel>();
         services.AddTransient<AboutViewModel>();
-        services.AddTransient<HistoryViewModel>();
-        services.AddTransient<ExpressionEditorViewModel>();
-        services.AddTransient<PresetEditorViewModel>();
-
-        // Mode panel ViewModels
-        services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);
-        services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
-            sp.GetService<ISubtitleProvider>(),
-            sp.GetRequiredService<ISubtitleDownloadService>(),
-            sp.GetRequiredService<IFolderPickerService>(),
-            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
-        services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
-            sp.GetRequiredService<IChecksumService>(),
-            sp.GetRequiredService<ILogger<SfvPanelViewModel>>()));
-        services.AddTransient<FilterPanelViewModel>(sp => new FilterPanelViewModel(
-            sp.GetRequiredService<IMediaAnalysisService>(),
-            sp.GetRequiredService<ILogger<FilterPanelViewModel>>()));
-        services.AddTransient<ListPanelViewModel>(sp => new ListPanelViewModel(
-            sp.GetRequiredService<IExpressionEngine>(),
-            sp.GetRequiredService<ILogger<ListPanelViewModel>>()));
-        services.AddTransient<MediaInfoInspectorViewModel>(sp => new MediaInfoInspectorViewModel(
-            sp.GetRequiredService<IMediaInfoService>(),
-            sp.GetRequiredService<ILogger<MediaInfoInspectorViewModel>>()));
 
         // Thumbnail service
         services.AddSingleton<ThumbnailService>();
@@ -224,13 +169,17 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
         services.AddTransient<UpdateViewModel>();
 
-        return services.BuildServiceProvider();
+        return services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateOnBuild = true,
+            ValidateScopes = true
+        });
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        Log.Fatal(e.Exception, "Unhandled exception");
+        SerilogConfig.LogUnhandledException(e.Exception, "XAML");
         Log.CloseAndFlush();
-        e.Handled = true;
+        e.Handled = false;
     }
 }

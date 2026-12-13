@@ -1,0 +1,69 @@
+using MediaMatch.App.ViewModels;
+using MediaMatch.Application;
+using MediaMatch.Application.Detection;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace MediaMatch.App.Services;
+
+internal static class WorkflowServiceRegistration
+{
+    internal static IServiceCollection AddDesktopWorkflows(this IServiceCollection services)
+    {
+        services.AddMediaMatchApplication();
+        services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
+        services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+        services.AddSingleton<IFileSystem, PhysicalFileSystem>();
+        services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
+        services.AddSingleton<IBatchOperationService, BatchOperationService>();
+        services.AddSingleton<UndoService>();
+        services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<MetadataProviderChain>();
+        services.AddSingleton<MusicDetector>();
+        services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddSingleton<IMediaInfoService, MediaInfoService>();
+        services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
+
+        services.AddSingleton<HomeViewModel>(sp => new HomeViewModel(
+            sp.GetRequiredService<IBatchOperationService>(),
+            sp.GetRequiredService<IUndoService>(),
+            sp.GetRequiredService<IMatchingPipeline>(),
+            sp.GetRequiredService<ILogger<HomeViewModel>>(),
+            sp.GetRequiredService<ISettingsRepository>(),
+            sp.GetRequiredService<IRenamePreviewService>(),
+            sp.GetRequiredService<MediaFileDiscovery>(),
+            sp.GetRequiredService<ProductionWorkflowSettings>()));
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<HistoryViewModel>();
+        services.AddTransient<ExpressionEditorViewModel>();
+        services.AddTransient<PresetEditorViewModel>();
+        services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);
+        services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
+            sp.GetService<ISubtitleProvider>(),
+            sp.GetRequiredService<ISubtitleDownloadService>(),
+            sp.GetRequiredService<IFolderPickerService>(),
+            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
+        services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
+            sp.GetRequiredService<IChecksumService>(),
+            sp.GetRequiredService<ILogger<SfvPanelViewModel>>()));
+        services.AddTransient<FilterPanelViewModel>(sp => new FilterPanelViewModel(
+            sp.GetRequiredService<IMediaAnalysisService>(),
+            sp.GetRequiredService<ILogger<FilterPanelViewModel>>()));
+        services.AddTransient<ListPanelViewModel>(sp => new ListPanelViewModel(
+            sp.GetRequiredService<IExpressionEngine>(),
+            sp.GetRequiredService<ILogger<ListPanelViewModel>>()));
+        services.AddTransient<MediaInfoInspectorViewModel>(sp => new MediaInfoInspectorViewModel(
+            sp.GetRequiredService<IMediaInfoService>(),
+            sp.GetRequiredService<ILogger<MediaInfoInspectorViewModel>>()));
+        return services;
+    }
+}

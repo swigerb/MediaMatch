@@ -12,6 +12,8 @@ $ErrorActionPreference = 'Stop'
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.csproj'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
+$SplashImagePath = Join-Path $RepositoryRoot 'site\assets\media-match-logo.jpg'
+$ReleaseNotesPath = Join-Path $RepositoryRoot 'docs\releases\windows-0.3.0-preview.3.md'
 $NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 
 function Invoke-Checked {
@@ -67,6 +69,15 @@ foreach ($toolPath in @($DotNetPath, $VpkPath)) {
 
 if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
     throw "Required package icon not found: $IconPath"
+}
+
+foreach ($brandingPath in @(
+    $SplashImagePath,
+    $ReleaseNotesPath
+)) {
+    if (-not (Test-Path -LiteralPath $brandingPath -PathType Leaf)) {
+        throw "Required installer branding file not found: $brandingPath"
+    }
 }
 
 $velopackNodes = @(Select-Xml -LiteralPath $ProjectPath `
@@ -146,6 +157,31 @@ if (-not (Test-Path -LiteralPath $mainExecutable -PathType Leaf)) {
     throw "Published payload is missing the expected entry point: $mainExecutable"
 }
 
+$mainExecutableMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($mainExecutable)
+if ($mainExecutableMetadata.ProductName -ne 'Media Match' -or
+    $mainExecutableMetadata.FileDescription -ne 'Media Match') {
+    throw "Published executable metadata is not branded as Media Match."
+}
+
+Add-Type -AssemblyName System.Drawing
+$mainExecutableIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($mainExecutable)
+if ($null -eq $mainExecutableIcon) {
+    throw 'Published executable does not contain an extractable application icon.'
+}
+$mainExecutableIcon.Dispose()
+
+$brandingAssets = @{
+    'Assets\AppIcon.ico' = $IconPath
+    'Assets\MediaMatch_Logo.png' = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\MediaMatch_Logo.png'
+}
+foreach ($relativePath in $brandingAssets.Keys) {
+    $publishedBrandingAsset = Join-Path $PublishDirectory $relativePath
+    if (-not (Test-Path -LiteralPath $publishedBrandingAsset -PathType Leaf)) {
+        throw "Published payload is missing branding asset: $relativePath"
+    }
+    Assert-SameFile -SourcePath $brandingAssets[$relativePath] -PublishedPath $publishedBrandingAsset
+}
+
 $noticeSources = @{
     'LICENSE.txt' = Join-Path $RepositoryRoot 'LICENSE'
     'THIRD_PARTY_NOTICES.md' = Join-Path $RepositoryRoot 'THIRD_PARTY_NOTICES.md'
@@ -192,16 +228,28 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     'MediaMatch.Desktop',
     '--packVersion',
     $projectVersion,
+    '--packTitle',
+    'Media Match',
+    '--packAuthors',
+    'MediaMatch Contributors',
     '--packDir',
     $PublishDirectory,
     '--mainExe',
     'MediaMatch.App.exe',
     '--icon',
     $IconPath,
+    '--splashImage',
+    $SplashImagePath,
+    '--splashProgressColor',
+    '#4F8BFF',
     '--channel',
     'win-x64-preview',
     '--runtime',
     'win-x64',
+    '--releaseNotes',
+    $ReleaseNotesPath,
+    '--shortcuts',
+    'Desktop,StartMenuRoot',
     '--outputDir',
     $OutputDirectory
 )
@@ -214,6 +262,26 @@ if ($fullPackage.Count -ne 1) {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($fullPackage[0].FullName)
 try {
+    foreach ($relativePath in $brandingAssets.Keys) {
+        $expectedSuffix = $relativePath.Replace('\', '/')
+        $entry = @($archive.Entries | Where-Object {
+            $_.FullName.EndsWith($expectedSuffix, [StringComparison]::OrdinalIgnoreCase)
+        })
+        if ($entry.Count -ne 1) {
+            throw "Velopack payload must contain exactly one $expectedSuffix entry, found $($entry.Count)."
+        }
+        $stream = $entry[0].Open()
+        try {
+            $entryHash = Get-StreamHash -Stream $stream
+        }
+        finally {
+            $stream.Dispose()
+        }
+        $sourceHash = (Get-FileHash -LiteralPath $brandingAssets[$relativePath] -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($entryHash -ne $sourceHash) {
+            throw "Velopack $expectedSuffix entry differs from $($brandingAssets[$relativePath])."
+        }
+    }
     foreach ($noticeName in $noticeSources.Keys) {
         $entry = @($archive.Entries | Where-Object {
             [System.IO.Path]::GetFileName($_.FullName) -eq $noticeName

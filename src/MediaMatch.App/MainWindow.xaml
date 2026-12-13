@@ -159,7 +159,7 @@
                         VerticalAlignment="Center"
                         Spacing="20">
 
-                        <!-- Logo (source is 5632×3072 wide — text is part of the logo) -->
+                        <!-- Full Media Match logo; the wordmark is part of the source artwork. -->
                         <Image
                             Source="Assets/MediaMatch_Logo.png"
                             MaxWidth="520"

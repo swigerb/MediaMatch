@@ -2,14 +2,53 @@ using FluentAssertions;
 using MediaMatch.Application;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Fact]
+    public void AddDesktopWorkflows_ExistingProfile_ResolvesHomeAndEveryModePanel()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_desktop_di_");
+        try
+        {
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings());
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(persistentCacheDirectory: directory.FullName);
+            services.AddSingleton(settings.Object);
+            services.AddSingleton(Mock.Of<IFolderPickerService>());
+            services.AddDesktopWorkflows();
+            services.AddSingleton<IUndoService>(Mock.Of<IUndoService>());
+            using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+            {
+                ValidateOnBuild = true,
+                ValidateScopes = true
+            });
+
+            provider.GetRequiredService<HomeViewModel>().HasFiles.Should().BeFalse();
+            provider.GetRequiredService<SettingsViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<SfvPanelViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<EpisodesPanelViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<SubtitlePanelViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<FilterPanelViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<ListPanelViewModel>().Should().NotBeNull();
+            provider.GetRequiredService<MediaInfoInspectorViewModel>().Should().NotBeNull();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void AddMediaMatchApplication_ResolvesGuiDiscoveryWithPresetSemantics()
     {
