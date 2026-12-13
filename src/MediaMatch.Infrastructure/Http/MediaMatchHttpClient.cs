@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -46,13 +47,20 @@ public sealed class MediaMatchHttpClient
     /// Sends a GET request and deserialises the JSON response.
     /// Handles transient failures and rate-limit back-off automatically.
     /// </summary>
-    public Task<T?> GetAsync<T>(string url, CancellationToken ct = default)
+    public Task<T?> GetAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        string url,
+        CancellationToken ct = default)
         => GetAsync<T>(url, headers: null, ct);
 
     /// <summary>
     /// Sends a GET request with optional custom headers and deserialises the JSON response.
     /// </summary>
-    public async Task<T?> GetAsync<T>(string url, IDictionary<string, string>? headers, CancellationToken ct = default)
+    public async Task<T?> GetAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        string url,
+        IDictionary<string, string>? headers,
+        CancellationToken ct = default)
     {
         await EnforceRateLimitAsync(ct).ConfigureAwait(false);
 
@@ -99,13 +107,20 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
     /// </summary>
-    public Task<TResponse?> PostAsync<TRequest, TResponse>(string url, TRequest body, CancellationToken ct = default)
+    public Task<TResponse?> PostAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TRequest,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken ct = default)
         => PostAsync<TRequest, TResponse>(url, body, headers: null, ct);
 
     /// <summary>
     /// Sends a POST request with a JSON body and optional custom headers, then deserialises the response.
     /// </summary>
-    public async Task<TResponse?> PostAsync<TRequest, TResponse>(
+    public async Task<TResponse?> PostAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TRequest,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResponse>(
         string url,
         TRequest body,
         IDictionary<string, string>? headers,
