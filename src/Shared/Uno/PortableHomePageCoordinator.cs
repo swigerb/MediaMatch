@@ -4,7 +4,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
-#if DEBUG
+#if DEBUG && __DESKTOP__
 using Windows.Storage.Pickers;
 #endif
 
@@ -116,7 +116,7 @@ internal sealed class PortableHomePageCoordinator
         }
     }
 
-#if DEBUG
+#if DEBUG && __DESKTOP__
     public static bool IsNativePickerSmokeEnabled =>
         string.Equals(
             Environment.GetEnvironmentVariable("MEDIAMATCH_NATIVE_PICKER_SMOKE"),
