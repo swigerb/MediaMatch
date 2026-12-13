@@ -15,6 +15,8 @@ namespace MediaMatch.Application.Services;
 public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 {
     private static readonly TimeSpan JournalLockTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan MutationLeaseReleaseDelay = TimeSpan.FromMilliseconds(20);
+    private const int MutationLeaseProbeAttempts = 10;
     private static readonly ConcurrentDictionary<Guid, byte> ActiveMutationLeases = new();
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -533,7 +535,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         for (var index = 0; index < journal.Count; index++)
         {
             var current = journal[index];
-            if (IsActiveMutation(current) && IsMutationLeaseLive(current.MutationLeaseId))
+            if (IsActiveMutation(current) &&
+                await IsMutationLeaseLiveAsync(current.MutationLeaseId).ConfigureAwait(false))
                 continue;
 
             var recovered = current.State switch
@@ -820,7 +823,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             or UndoEntryState.Undoing
             or UndoEntryState.RollbackPending;
 
-    private bool IsMutationLeaseLive(Guid? leaseId)
+    private async Task<bool> IsMutationLeaseLiveAsync(Guid? leaseId)
     {
         if (leaseId is null)
             return false;
@@ -829,33 +832,42 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             return true;
 
         var leasePath = GetMutationLeasePath(leaseId.Value);
-        try
+        for (var attempt = 0; attempt < MutationLeaseProbeAttempts; attempt++)
         {
-            using var probe = new FileStream(
-                leasePath,
-                FileMode.Open,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                bufferSize: 1,
-                FileOptions.Asynchronous);
-            return false;
+            try
+            {
+                using var probe = new FileStream(
+                    leasePath,
+                    FileMode.Open,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.Asynchronous);
+                return false;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+            catch (IOException) when (attempt < MutationLeaseProbeAttempts - 1)
+            {
+                await Task.Delay(MutationLeaseReleaseDelay).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not verify undo mutation owner lease {LeaseId}; preserving the active entry",
+                    leaseId.Value);
+                return true;
+            }
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return false;
-        }
-        catch (IOException)
-        {
-            return true;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            _logger.LogWarning(
-                ex,
-                "Could not verify undo mutation owner lease {LeaseId}; preserving the active entry",
-                leaseId.Value);
-            return true;
-        }
+
+        return true;
     }
 
     private void EnsureMutationLease()
