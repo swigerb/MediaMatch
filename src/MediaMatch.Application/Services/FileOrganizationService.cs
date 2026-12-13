@@ -104,6 +104,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
+                var createdDirectories = new List<string>();
                 try
                 {
                     if (_reviewedPlanGuard is not null)
@@ -116,9 +117,6 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     if (!DestinationPathSafety.TryValidateDestination(
                         plan.OutputRoot, item.NewPath, out var pathError))
                         throw new IOException(pathError);
-
-                    if (_fileSystem.FileExists(item.NewPath))
-                        throw new IOException($"Destination already exists: {item.NewPath}");
 
                     entryId = _undoJournal is null
                         ? Guid.Empty
@@ -139,15 +137,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         item.OriginalPath,
                         item.NewPath,
                         plan.Action,
-                        plan.OutputRoot).ConfigureAwait(false);
+                        plan.OutputRoot,
+                        createdDirectories).ConfigureAwait(false);
 
                     var identity = _fileSystem.GetFileArtifactIdentity(item.NewPath);
                     completed.Add(new CompletedOperation(
+                        index,
                         item.OriginalPath,
                         item.NewPath,
                         plan.Action,
                         identity,
-                        entryId));
+                        entryId,
+                        createdDirectories));
 
                     if (_undoJournal is not null)
                     {
@@ -160,6 +161,33 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
                     finalResults.Add(item);
                 }
+                catch (OperationCanceledException)
+                {
+                    try
+                    {
+                        if (_undoJournal is not null &&
+                            entryId != Guid.Empty)
+                        {
+                            await _undoJournal.MarkFailedAsync(
+                                entryId,
+                                "Mutation was cancelled before completion.",
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception journalException)
+                    {
+                        _logger.LogError(
+                            journalException,
+                            "Failed to mark cancelled undo entry {EntryId}; cleanup will still run",
+                            entryId);
+                    }
+                    finally
+                    {
+                        CleanupOwnedDirectories(createdDirectories);
+                    }
+
+                    throw;
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     _logger.LogError(
@@ -167,7 +195,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         "Plan {PlanId} apply failed; rolling back {CompletedCount} operations",
                         plan.Id,
                         completed.Count);
-                    await RollbackAsync(completed).ConfigureAwait(false);
+                    var rollback = await RollbackAsync(completed).ConfigureAwait(false);
+                    CleanupOwnedDirectories(createdDirectories);
                     if (_undoJournal is not null &&
                         entryId != Guid.Empty &&
                         !completed.Any(operation => operation.EntryId == entryId))
@@ -188,18 +217,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         }
                     }
 
-                    var failureMessage =
-                        $"Rename failed: {ex.Message}. All previous renames rolled back.";
-                    return plan.Items
-                        .Select((plannedItem, plannedIndex) =>
-                            Failed(
-                                plannedItem,
-                                plannedIndex < index
-                                    ? $"Rolled back because item {index + 1} failed."
-                                    : plannedIndex == index
-                                        ? failureMessage
-                                        : "Skipped due to earlier failure"))
-                        .ToList();
+                    return BuildFailureResults(
+                        plan.Items,
+                        index,
+                        ex,
+                        rollback);
                 }
             }
         }
@@ -240,12 +262,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
             return previews;
         }
 
+        var outputRoot = GetLegacyOutputRoot(previews);
+        if (outputRoot is null)
+        {
+            const string error =
+                "An explicit output root is required for files from multiple source directories.";
+            return previews
+                .Select(preview => Failed(preview, error))
+                .ToList();
+        }
+
         return await ApplyAsync(
-            new FileOrganizationPlan(
-                Guid.NewGuid(),
-                GetLegacyOutputRoot(previews),
-                action,
-                previews),
+            new FileOrganizationPlan(Guid.NewGuid(), outputRoot, action, previews),
             ct).ConfigureAwait(false);
     }
 
@@ -274,10 +302,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         candidate.OriginalPath,
                         item.NewPath!));
                 if (conflictingSource is not null)
-                {
                     return (item,
                         error: $"Destination conflicts with another source: {item.NewPath}");
-                }
 
                 if (_fileSystem.FileExists(item.NewPath) &&
                     !DestinationPathSafety.PathsReferToSameLocation(
@@ -325,7 +351,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }).ToList();
     }
 
-    private static string GetLegacyOutputRoot(IReadOnlyList<FileOrganizationResult> previews)
+    private static string? GetLegacyOutputRoot(IReadOnlyList<FileOrganizationResult> previews)
     {
         var roots = previews
             .Where(preview => !string.IsNullOrEmpty(preview.NewPath))
@@ -339,24 +365,27 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (roots.Count == 1)
             return roots[0]!;
 
-        return Path.GetPathRoot(Path.GetFullPath(previews
-            .Select(preview => preview.NewPath)
-            .FirstOrDefault(path => !string.IsNullOrEmpty(path)) ?? "."))!;
+        return null;
     }
 
     private async Task ApplyRenameAsync(
         string source,
         string destination,
         RenameAction action,
-        string outputRoot)
+        string outputRoot,
+        ICollection<string> createdDirectories)
     {
-        // Ensure destination directory exists
-        var destDir = Path.GetDirectoryName(destination);
-        if (!string.IsNullOrEmpty(destDir))
-            _fileSystem.CreateDirectory(destDir);
-
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out var error))
             throw new IOException(error);
+
+        EnsureOwnedDirectories(destination, outputRoot, createdDirectories);
+
+        if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out error))
+            throw new IOException(error);
+
+        if (_fileSystem.FileExists(destination) &&
+            !DestinationPathSafety.PathsReferToSameLocation(source, destination))
+            throw new IOException($"Destination already exists: {destination}");
 
         switch (action)
         {
@@ -407,69 +436,234 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }
     }
 
-    private async Task RollbackAsync(List<CompletedOperation> completed)
+    private async Task<IReadOnlyList<RollbackOutcome>> RollbackAsync(
+        IReadOnlyList<CompletedOperation> completed)
     {
-        // Rollback in reverse order
+        var outcomes = new List<RollbackOutcome>(completed.Count);
         for (int i = completed.Count - 1; i >= 0; i--)
         {
+            var operation = completed[i];
             try
             {
-                var (from, to, act, identity, entryId) = completed[i];
-                if (!_fileSystem.FileExists(to))
-                    continue;
-
-                var currentIdentity = _fileSystem.GetFileArtifactIdentity(to);
-                if (identity is not null &&
-                    (currentIdentity is null || currentIdentity != identity))
+                if (_undoJournal is not null && operation.EntryId != Guid.Empty)
                 {
-                    _logger.LogWarning(
-                        "Rollback skipped because destination ownership changed: {Destination}",
-                        to);
+                    await _undoJournal.MarkRollbackPendingAsync(
+                        operation.EntryId,
+                        CancellationToken.None).ConfigureAwait(false);
+                }
+
+                if (!_fileSystem.FileExists(operation.To))
+                {
+                    if (_fileSystem.FileExists(operation.From))
+                    {
+                        await MarkRolledBackAsync(operation).ConfigureAwait(false);
+                        outcomes.Add(new RollbackOutcome(operation, true, "Already rolled back."));
+                        CleanupOwnedDirectories(operation.CreatedDirectories);
+                    }
+                    else
+                    {
+                        var reason =
+                            "Rollback failed because neither source nor destination exists.";
+                        await MarkRollbackFailedAsync(operation, reason).ConfigureAwait(false);
+                        outcomes.Add(new RollbackOutcome(operation, false, reason));
+                    }
+
                     continue;
                 }
 
-                switch (act)
+                var currentIdentity = _fileSystem.GetFileArtifactIdentity(operation.To);
+                if (operation.Identity is not null &&
+                    (currentIdentity is null || currentIdentity != operation.Identity))
+                {
+                    const string reason =
+                        "Rollback refused because destination ownership changed.";
+                    _logger.LogWarning("{Reason} {Destination}", reason, operation.To);
+                    await MarkRollbackFailedAsync(operation, reason).ConfigureAwait(false);
+                    outcomes.Add(new RollbackOutcome(operation, false, reason));
+                    continue;
+                }
+
+                switch (operation.Action)
                 {
                     case RenameAction.Move:
-                        // Source was removed; move destination back to source
-                        _fileSystem.MoveFile(to, from);
+                        if (_fileSystem.FileExists(operation.From))
+                            throw new IOException(
+                                $"Rollback source path is occupied: {operation.From}");
+
+                        _fileSystem.MoveFile(operation.To, operation.From);
                         break;
                     case RenameAction.Copy:
                     case RenameAction.Hardlink:
                     case RenameAction.Symlink:
                     case RenameAction.Reflink:
                     case RenameAction.Clone:
-                        // Source still exists; just delete the new destination/link/clone
-                        _fileSystem.DeleteFile(to);
+                        _fileSystem.DeleteFile(operation.To);
                         break;
                     default:
-                        // Unknown action — fall back to move-back to be safe
-                        _fileSystem.MoveFile(to, from);
-                        break;
+                        throw new NotSupportedException(
+                            $"Cannot roll back unsupported action '{operation.Action}'.");
                 }
 
-                if (_undoJournal is not null && entryId != Guid.Empty)
-                {
-                    await _undoJournal.MarkRolledBackAsync(
-                        entryId,
-                        CancellationToken.None).ConfigureAwait(false);
-                }
+                await MarkRolledBackAsync(operation).ConfigureAwait(false);
+                CleanupOwnedDirectories(operation.CreatedDirectories);
+                outcomes.Add(new RollbackOutcome(operation, true, "Rolled back."));
             }
             catch (Exception ex)
             {
-                // Best-effort rollback — log but don't throw
-                _logger.LogWarning(ex, "Rollback step failed for {Entry}", completed[i].To);
+                var reason = $"Rollback failed: {ex.Message}";
+                _logger.LogWarning(ex, "Rollback step failed for {Entry}", operation.To);
+                await MarkRollbackFailedAsync(operation, reason).ConfigureAwait(false);
+                outcomes.Add(new RollbackOutcome(operation, false, reason));
             }
         }
 
+        return outcomes;
+    }
+
+    private async Task MarkRolledBackAsync(CompletedOperation operation)
+    {
+        if (_undoJournal is null || operation.EntryId == Guid.Empty)
+            return;
+
+        try
+        {
+            await _undoJournal.MarkRolledBackAsync(
+                operation.EntryId,
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Disk rollback completed but journal finalization failed for {EntryId}",
+                operation.EntryId);
+        }
+    }
+
+    private async Task MarkRollbackFailedAsync(
+        CompletedOperation operation,
+        string reason)
+    {
+        if (_undoJournal is null || operation.EntryId == Guid.Empty)
+            return;
+
+        try
+        {
+            await _undoJournal.MarkRollbackFailedAsync(
+                operation.EntryId,
+                reason,
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Rollback failure could not be persisted for {EntryId}",
+                operation.EntryId);
+        }
+    }
+
+    private void EnsureOwnedDirectories(
+        string destination,
+        string outputRoot,
+        ICollection<string> createdDirectories)
+    {
+        var root = Path.GetFullPath(outputRoot);
+        var current = Path.GetDirectoryName(destination);
+        var missing = new Stack<string>();
+
+        while (!string.IsNullOrEmpty(current) &&
+            !DestinationPathSafety.PathsReferToSameLocation(
+                Path.GetFullPath(current),
+                root))
+        {
+            if (!_fileSystem.DirectoryExists(current))
+                missing.Push(current);
+            current = Path.GetDirectoryName(current);
+        }
+
+        while (missing.TryPop(out var directory))
+        {
+            if (_fileSystem.DirectoryExists(directory))
+                continue;
+
+            _fileSystem.CreateDirectory(directory);
+            createdDirectories.Add(directory);
+        }
+    }
+
+    private void CleanupOwnedDirectories(IEnumerable<string> directories)
+    {
+        foreach (var directory in directories
+            .OrderByDescending(path => path.Length))
+        {
+            try
+            {
+                _fileSystem.DeleteDirectoryIfEmpty(directory);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not remove operation-owned directory {Directory}",
+                    directory);
+            }
+        }
+    }
+
+    private static IReadOnlyList<FileOrganizationResult> BuildFailureResults(
+        IReadOnlyList<FileOrganizationResult> items,
+        int failedIndex,
+        Exception failure,
+        IReadOnlyList<RollbackOutcome> rollbackOutcomes)
+    {
+        var rollbackByIndex = rollbackOutcomes.ToDictionary(
+            outcome => outcome.Operation.Index);
+        var results = new List<FileOrganizationResult>(items.Count);
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (rollbackByIndex.TryGetValue(index, out var rollback))
+            {
+                results.Add(Failed(
+                    items[index],
+                    rollback.Succeeded
+                        ? $"Completed operation rolled back after batch failure: {rollback.Reason}"
+                        : rollback.Reason));
+            }
+            else if (index == failedIndex)
+            {
+                results.Add(Failed(
+                    items[index],
+                    $"Rename failed: {failure.Message}. Operation was not completed."));
+            }
+            else if (index > failedIndex)
+            {
+                results.Add(Failed(items[index], "Skipped due to earlier failure."));
+            }
+            else
+            {
+                results.Add(Failed(
+                    items[index],
+                    "Batch did not report a completed mutation."));
+            }
+        }
+
+        return results;
     }
 
     private sealed record CompletedOperation(
+        int Index,
         string From,
         string To,
         RenameAction Action,
         FileArtifactIdentity? Identity,
-        Guid EntryId);
+        Guid EntryId,
+        IReadOnlyList<string> CreatedDirectories);
+
+    private sealed record RollbackOutcome(
+        CompletedOperation Operation,
+        bool Succeeded,
+        string Reason);
 }
 
 /// <summary>
@@ -526,6 +720,12 @@ public interface IFileSystem
     /// </summary>
     /// <param name="path">The directory path to create.</param>
     void CreateDirectory(string path);
+
+    /// <summary>Checks whether a directory exists without creating it.</summary>
+    bool DirectoryExists(string path);
+
+    /// <summary>Deletes a directory only when it contains no entries.</summary>
+    void DeleteDirectoryIfEmpty(string path);
 
     /// <summary>
     /// Clones a file using CoW when available, with an independent copy fallback.
@@ -585,10 +785,38 @@ public sealed class PhysicalFileSystem : IFileSystem
     public void MoveFile(string source, string destination) => File.Move(source, destination);
 
     /// <inheritdoc/>
-    public void CopyFile(string source, string destination) => File.Copy(source, destination, overwrite: false);
+    public void CopyFile(string source, string destination)
+    {
+        var destinationDirectory =
+            Path.GetDirectoryName(destination) ?? Directory.GetCurrentDirectory();
+        var temporaryPath = Path.Combine(
+            destinationDirectory,
+            $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(source, temporaryPath, overwrite: false);
+            File.Move(temporaryPath, destination, overwrite: false);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
+    }
 
     /// <inheritdoc/>
     public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+
+    /// <inheritdoc/>
+    public bool DirectoryExists(string path) => Directory.Exists(path);
+
+    /// <inheritdoc/>
+    public void DeleteDirectoryIfEmpty(string path)
+    {
+        if (Directory.Exists(path) &&
+            !Directory.EnumerateFileSystemEntries(path).Any())
+            Directory.Delete(path);
+    }
 
     /// <inheritdoc/>
     public void CreateHardLink(string linkPath, string targetPath)
@@ -627,8 +855,7 @@ public sealed class PhysicalFileSystem : IFileSystem
             return Task.CompletedTask;
         }
 
-        // Fallback when no clone service is wired in.
-        File.Copy(source, destination, overwrite: false);
+        CopyFile(source, destination);
         return Task.CompletedTask;
     }
 }

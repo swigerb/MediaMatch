@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -10,8 +12,10 @@ namespace MediaMatch.Application.Services;
 /// <summary>
 /// Maintains an atomic, write-ahead journal of file organization operations and supports undoing them.
 /// </summary>
-public sealed class UndoService : IUndoService, IUndoJournalService
+public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 {
+    private static readonly TimeSpan JournalLockTimeout = TimeSpan.FromSeconds(10);
+    private static readonly ConcurrentDictionary<Guid, byte> ActiveMutationLeases = new();
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -23,7 +27,10 @@ public sealed class UndoService : IUndoService, IUndoJournalService
     private readonly string _journalPath;
     private readonly string _journalLockPath;
     private readonly SemaphoreSlim _lock = new(1, 1);
-    private bool _pendingEntriesReconciled;
+    private readonly object _mutationLeaseSync = new();
+    private readonly Guid _mutationLeaseId = Guid.NewGuid();
+    private FileStream? _mutationLease;
+    private bool _disposed;
 
     /// <summary>Initializes an undo service.</summary>
     public UndoService(
@@ -71,15 +78,18 @@ public sealed class UndoService : IUndoService, IUndoJournalService
                     DestinationLastWriteTimeUtc =
                         input.DestinationLastWriteTimeUtc ?? identity?.LastWriteTimeUtc,
                     State = UndoEntryState.Committed,
-                    StateReason = null
+                    StateReason = null,
+                    MutationLeaseId = null
                 };
 
                 var duplicate = journal.FindIndex(existing =>
                     existing.SessionId == effectiveSessionId &&
-                    string.Equals(existing.OriginalPath, normalized.OriginalPath,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(existing.NewPath, normalized.NewPath,
-                        StringComparison.OrdinalIgnoreCase) &&
+                    DestinationPathSafety.PathsReferToSameLocation(
+                        existing.OriginalPath,
+                        normalized.OriginalPath) &&
+                    DestinationPathSafety.PathsReferToSameLocation(
+                        existing.NewPath,
+                        normalized.NewPath) &&
                     existing.Action == normalized.Action &&
                     existing.State is UndoEntryState.Pending or UndoEntryState.Committed);
 
@@ -115,6 +125,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             throw new ArgumentException("Session id is required.", nameof(sessionId));
 
         var entryId = entry.EntryId == Guid.Empty ? Guid.NewGuid() : entry.EntryId;
+        EnsureMutationLease();
         await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
@@ -128,7 +139,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService
                 DestinationLength = null,
                 DestinationLastWriteTimeUtc = null,
                 State = UndoEntryState.Pending,
-                StateReason = "Mutation pending."
+                StateReason = "Mutation pending.",
+                MutationLeaseId = _mutationLeaseId
             });
             await SaveJournalAsync(journal).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
@@ -149,7 +161,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService
                 DestinationLength = destinationLength,
                 DestinationLastWriteTimeUtc = destinationLastWriteTimeUtc,
                 State = UndoEntryState.Committed,
-                StateReason = null
+                StateReason = null,
+                MutationLeaseId = null
             },
             ct);
 
@@ -165,7 +178,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             entry => entry with
             {
                 State = UndoEntryState.Failed,
-                StateReason = reason
+                StateReason = reason,
+                MutationLeaseId = null
             },
             ct);
     }
@@ -177,9 +191,70 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             entry => entry with
             {
                 State = UndoEntryState.RolledBack,
-                StateReason = "Rolled back after a later batch failure."
+                StateReason = "Rolled back after a later batch failure.",
+                MutationLeaseId = null
             },
             ct);
+
+    /// <inheritdoc />
+    public Task MarkUndoingAsync(Guid entryId, CancellationToken ct = default)
+    {
+        EnsureMutationLease();
+        return UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.Undoing,
+                StateReason = "Undo mutation pending.",
+                MutationLeaseId = _mutationLeaseId
+            },
+            ct);
+    }
+
+    /// <inheritdoc />
+    public Task MarkUndoneAsync(Guid entryId, CancellationToken ct = default) =>
+        UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.Undone,
+                StateReason = "Undo completed.",
+                MutationLeaseId = null
+            },
+            ct);
+
+    /// <inheritdoc />
+    public Task MarkRollbackPendingAsync(Guid entryId, CancellationToken ct = default)
+    {
+        EnsureMutationLease();
+        return UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.RollbackPending,
+                StateReason = "Rollback mutation pending.",
+                MutationLeaseId = _mutationLeaseId
+            },
+            ct);
+    }
+
+    /// <inheritdoc />
+    public Task MarkRollbackFailedAsync(
+        Guid entryId,
+        string reason,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.RollbackFailed,
+                StateReason = reason,
+                MutationLeaseId = null
+            },
+            ct);
+    }
 
     /// <inheritdoc />
     public async Task<int> UndoAsync(int count = 1, CancellationToken ct = default)
@@ -192,33 +267,52 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             var journal = await LoadJournalAsync().ConfigureAwait(false);
             var selected = journal
                 .Select((entry, index) => (entry, index))
-                .Where(candidate => candidate.entry.State == UndoEntryState.Committed)
+                .Where(candidate => IsUndoable(candidate.entry.State))
                 .OrderByDescending(candidate => candidate.index)
                 .Take(count)
                 .ToList();
-            var succeededIndexes = new HashSet<int>();
+            var succeeded = 0;
+            var results = new List<UndoEntryResult>(selected.Count);
+            if (selected.Count > 0)
+                EnsureMutationLease();
 
-            try
+            foreach (var (entry, index) in selected)
             {
-                foreach (var (entry, index) in selected)
+                ct.ThrowIfCancellationRequested();
+                var undoing = entry with
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (TryUndoEntry(entry).Success)
-                        succeededIndexes.Add(index);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                await SaveJournalAsync(journal
-                    .Where((_, index) => !succeededIndexes.Contains(index))
-                    .ToList()).ConfigureAwait(false);
-                throw;
+                    State = UndoEntryState.Undoing,
+                    StateReason = "Undo mutation pending.",
+                    MutationLeaseId = _mutationLeaseId
+                };
+                journal[index] = undoing;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
+
+                var result = TryUndoEntry(undoing);
+                var recovered = ReconcileInterruptedUndo(undoing);
+                if (recovered.State == UndoEntryState.Undone)
+                    result = Result(
+                        undoing,
+                        true,
+                        "Undo completed; the filesystem state was verified.");
+                else if (result.Success)
+                    recovered = recovered with
+                    {
+                        State = UndoEntryState.Undone,
+                        StateReason = "Undo completed."
+                    };
+                else
+                    recovered = recovered with { StateReason = result.Reason };
+
+                results.Add(result);
+                journal[index] = recovered;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
+
+                if (result.Success)
+                    succeeded++;
             }
 
-            await SaveJournalAsync(journal
-                .Where((_, index) => !succeededIndexes.Contains(index))
-                .ToList()).ConfigureAwait(false);
-            return succeededIndexes.Count;
+            return succeeded;
         }, ct).ConfigureAwait(false);
     }
 
@@ -239,36 +333,46 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             var journal = await LoadJournalAsync().ConfigureAwait(false);
             var selected = journal
                 .Select((entry, index) => (entry, index))
-                .Where(candidate => candidate.entry.SessionId == sessionId)
+                .Where(candidate =>
+                    candidate.entry.SessionId == sessionId &&
+                    IsUndoable(candidate.entry.State))
                 .OrderByDescending(candidate => candidate.index)
                 .ToList();
-            var succeededIndexes = new HashSet<int>();
             var results = new List<UndoEntryResult>(selected.Count);
-
-            try
-            {
-                foreach (var (entry, index) in selected)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var result = TryUndoEntry(entry);
-                    results.Add(result);
-                    if (result.Success)
-                        succeededIndexes.Add(index);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                await SaveJournalAsync(journal
-                    .Where((_, index) => !succeededIndexes.Contains(index))
-                    .ToList()).ConfigureAwait(false);
-                throw;
-            }
-
             if (selected.Count > 0)
+                EnsureMutationLease();
+
+            foreach (var (entry, index) in selected)
             {
-                await SaveJournalAsync(journal
-                    .Where((_, index) => !succeededIndexes.Contains(index))
-                    .ToList()).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                var undoing = entry with
+                {
+                    State = UndoEntryState.Undoing,
+                    StateReason = "Undo mutation pending.",
+                    MutationLeaseId = _mutationLeaseId
+                };
+                journal[index] = undoing;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
+
+                var result = TryUndoEntry(undoing);
+                var recovered = ReconcileInterruptedUndo(undoing);
+                if (recovered.State == UndoEntryState.Undone)
+                    result = Result(
+                        undoing,
+                        true,
+                        "Undo completed; the filesystem state was verified.");
+                else if (result.Success)
+                    recovered = recovered with
+                    {
+                        State = UndoEntryState.Undone,
+                        StateReason = "Undo completed."
+                    };
+                else
+                    recovered = recovered with { StateReason = result.Reason };
+
+                results.Add(result);
+                journal[index] = recovered;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
             }
 
             return new UndoSessionResult(results);
@@ -280,8 +384,15 @@ public sealed class UndoService : IUndoService, IUndoJournalService
     {
         await WithJournalLockAsync(async () =>
         {
-            await SaveJournalAsync([]).ConfigureAwait(false);
-            _logger.LogInformation("Undo history cleared without modifying files");
+            var journal = await LoadJournalAsync().ConfigureAwait(false);
+            var removed = journal.RemoveAll(entry =>
+                entry.State is not UndoEntryState.Pending
+                    and not UndoEntryState.Undoing
+                    and not UndoEntryState.RollbackPending);
+            await SaveJournalAsync(journal).ConfigureAwait(false);
+            _logger.LogInformation(
+                "Cleared {Count} undo history entries without modifying files; active entries were retained",
+                removed);
         }, ct).ConfigureAwait(false);
     }
 
@@ -291,7 +402,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
-            return journal.Any(entry => entry.State == UndoEntryState.Committed);
+            return journal.Any(entry => IsUndoable(entry.State));
         }, default).ConfigureAwait(false);
     }
 
@@ -301,6 +412,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
+            journal.RemoveAll(entry =>
+                entry.State is UndoEntryState.Undone or UndoEntryState.RolledBack);
             journal.Reverse();
             return (IReadOnlyList<UndoEntry>)journal;
         }, default).ConfigureAwait(false);
@@ -328,7 +441,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService
 
     private UndoEntryResult TryUndoEntry(UndoEntry entry)
     {
-        if (entry.State != UndoEntryState.Committed)
+        if (!IsUndoable(entry.State) && entry.State != UndoEntryState.Undoing)
             return Result(
                 entry,
                 false,
@@ -416,23 +529,29 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             }
         }
 
-        if (_pendingEntriesReconciled)
-            return journal;
-
         var changed = false;
         for (var index = 0; index < journal.Count; index++)
         {
-            if (journal[index].State != UndoEntryState.Pending)
+            var current = journal[index];
+            if (IsActiveMutation(current) && IsMutationLeaseLive(current.MutationLeaseId))
                 continue;
 
-            journal[index] = ReconcilePending(journal[index]);
+            var recovered = current.State switch
+            {
+                UndoEntryState.Pending => ReconcilePending(current),
+                UndoEntryState.Undoing => ReconcileInterruptedUndo(current),
+                UndoEntryState.RollbackPending => ReconcileInterruptedRollback(current),
+                _ => current
+            };
+            if (ReferenceEquals(recovered, current))
+                continue;
+
+            journal[index] = recovered;
             changed = true;
         }
 
         if (changed)
             await SaveJournalAsync(journal).ConfigureAwait(false);
-
-        _pendingEntriesReconciled = true;
         return journal;
     }
 
@@ -448,26 +567,32 @@ public sealed class UndoService : IUndoService, IUndoJournalService
                 return entry with
                 {
                     State = UndoEntryState.Failed,
-                    StateReason = "Interrupted move left both source and destination; unsafe to undo."
+                    StateReason = "Interrupted move left both source and destination; unsafe to undo.",
+                    MutationLeaseId = null
                 };
             }
 
-            var identity = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
-            if (entry.Action != RenameAction.Move && identity is null)
+            if (entry.Action != RenameAction.Move)
             {
                 return entry with
                 {
                     State = UndoEntryState.Failed,
-                    StateReason = "Recovered destination identity is unavailable; unsafe to undo."
+                    StateReason =
+                        "Destination appeared during an uncommitted copy-like mutation; ownership requires manual review.",
+                    MutationLeaseId = null,
+                    DestinationLength = null,
+                    DestinationLastWriteTimeUtc = null
                 };
             }
 
+            var identity = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
             return entry with
             {
                 DestinationLength = identity?.Length,
                 DestinationLastWriteTimeUtc = identity?.LastWriteTimeUtc,
                 State = UndoEntryState.Committed,
-                StateReason = "Recovered after an interrupted mutation."
+                StateReason = "Recovered after an interrupted mutation.",
+                MutationLeaseId = null
             };
         }
 
@@ -476,9 +601,111 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             State = UndoEntryState.Failed,
             StateReason = sourceExists
                 ? "Mutation was not observed after interruption."
-                : "Interrupted mutation left neither source nor destination; files require recovery."
+                : "Interrupted mutation left neither source nor destination; files require recovery.",
+            MutationLeaseId = null
         };
     }
+
+    private UndoEntry ReconcileInterruptedUndo(UndoEntry entry)
+    {
+        var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+
+        if (entry.Action == RenameAction.Move)
+        {
+            if (sourceExists && !destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.Undone,
+                    StateReason = "Recovered completed undo after interruption.",
+                    MutationLeaseId = null
+                };
+
+            if (!sourceExists && destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.Committed,
+                    StateReason = "Undo was not observed; the entry remains recoverable.",
+                    MutationLeaseId = null
+                };
+
+            return entry with
+            {
+                State = UndoEntryState.Failed,
+                StateReason = sourceExists
+                    ? "Interrupted undo left both source and destination."
+                    : "Interrupted undo left neither source nor destination.",
+                MutationLeaseId = null
+            };
+        }
+
+        if (!destinationExists)
+            return entry with
+            {
+                State = UndoEntryState.Undone,
+                StateReason = "Recovered completed undo after interruption.",
+                MutationLeaseId = null
+            };
+
+        return entry with
+        {
+            State = UndoEntryState.Committed,
+            StateReason = "Undo was not observed; the entry remains recoverable.",
+            MutationLeaseId = null
+        };
+    }
+
+    private UndoEntry ReconcileInterruptedRollback(UndoEntry entry)
+    {
+        var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+
+        if (entry.Action == RenameAction.Move)
+        {
+            if (sourceExists && !destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.RolledBack,
+                    StateReason = "Recovered completed rollback after interruption.",
+                    MutationLeaseId = null
+                };
+
+            if (!sourceExists && destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.RollbackFailed,
+                    StateReason = "Rollback was not observed; the committed mutation remains recoverable.",
+                    MutationLeaseId = null
+                };
+
+            return entry with
+            {
+                State = UndoEntryState.RollbackFailed,
+                StateReason = sourceExists
+                    ? "Interrupted rollback left both source and destination."
+                    : "Interrupted rollback left neither source nor destination.",
+                MutationLeaseId = null
+            };
+        }
+
+        if (!destinationExists)
+            return entry with
+            {
+                State = UndoEntryState.RolledBack,
+                StateReason = "Recovered completed rollback after interruption.",
+                MutationLeaseId = null
+            };
+
+        return entry with
+        {
+            State = UndoEntryState.RollbackFailed,
+            StateReason = "Rollback was not observed; the committed mutation remains recoverable.",
+            MutationLeaseId = null
+        };
+    }
+
+    private static bool IsUndoable(UndoEntryState state) =>
+        state is UndoEntryState.Committed or UndoEntryState.RollbackFailed;
 
     private async Task SaveJournalAsync(List<UndoEntry> journal)
     {
@@ -518,15 +745,25 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         Func<Task<T>> action,
         CancellationToken ct)
     {
-        await _lock.WaitAsync(ct).ConfigureAwait(false);
+        var lockAcquired = false;
         try
         {
+            if (!await _lock.WaitAsync(JournalLockTimeout, ct).ConfigureAwait(false))
+            {
+                _logger.LogWarning(
+                    "Timed out after {Timeout} waiting for the in-process undo journal lock",
+                    JournalLockTimeout);
+                throw new TimeoutException("Timed out waiting for the undo journal lock.");
+            }
+
+            lockAcquired = true;
             await using var processLock = await AcquireProcessLockAsync(ct).ConfigureAwait(false);
             return await action().ConfigureAwait(false);
         }
         finally
         {
-            _lock.Release();
+            if (lockAcquired)
+                _lock.Release();
         }
     }
 
@@ -547,6 +784,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
+        var started = Stopwatch.GetTimestamp();
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -562,8 +800,105 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             }
             catch (IOException)
             {
+                if (Stopwatch.GetElapsedTime(started) >= JournalLockTimeout)
+                {
+                    _logger.LogWarning(
+                        "Timed out after {Timeout} waiting for the undo journal lock {Path}",
+                        JournalLockTimeout,
+                        _journalLockPath);
+                    throw new TimeoutException(
+                        $"Timed out waiting for undo journal lock '{_journalLockPath}'.");
+                }
+
                 await Task.Delay(10, ct).ConfigureAwait(false);
             }
+        }
+    }
+
+    private static bool IsActiveMutation(UndoEntry entry) =>
+        entry.State is UndoEntryState.Pending
+            or UndoEntryState.Undoing
+            or UndoEntryState.RollbackPending;
+
+    private bool IsMutationLeaseLive(Guid? leaseId)
+    {
+        if (leaseId is null)
+            return false;
+
+        if (ActiveMutationLeases.ContainsKey(leaseId.Value))
+            return true;
+
+        var leasePath = GetMutationLeasePath(leaseId.Value);
+        try
+        {
+            using var probe = new FileStream(
+                leasePath,
+                FileMode.Open,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 1,
+                FileOptions.Asynchronous);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not verify undo mutation owner lease {LeaseId}; preserving the active entry",
+                leaseId.Value);
+            return true;
+        }
+    }
+
+    private void EnsureMutationLease()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_mutationLeaseSync)
+        {
+            if (_mutationLease is not null)
+                return;
+
+            var directory = Path.GetDirectoryName(GetMutationLeasePath(_mutationLeaseId));
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            _mutationLease = new FileStream(
+                GetMutationLeasePath(_mutationLeaseId),
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 1,
+                FileOptions.Asynchronous);
+            ActiveMutationLeases[_mutationLeaseId] = 0;
+        }
+    }
+
+    private string GetMutationLeasePath(Guid leaseId) =>
+        Path.Combine(
+            Path.GetDirectoryName(_journalPath) ?? Directory.GetCurrentDirectory(),
+            "undo.leases",
+            $"{leaseId:N}.lock");
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        lock (_mutationLeaseSync)
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            ActiveMutationLeases.TryRemove(_mutationLeaseId, out _);
+            _mutationLease?.Dispose();
+            _mutationLease = null;
         }
     }
 }

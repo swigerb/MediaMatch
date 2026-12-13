@@ -35,7 +35,7 @@
             Grid.Row="1"
             Margin="24,0,24,0"
             IsOpen="False"
-            IsClosable="True"
+            IsClosable="False"
             AutomationProperties.Name="Settings notification"
             AutomationProperties.LiveSetting="Assertive" />
 

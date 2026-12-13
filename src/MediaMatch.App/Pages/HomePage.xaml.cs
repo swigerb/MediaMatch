@@ -1,8 +1,11 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
@@ -15,6 +18,7 @@ public sealed partial class HomePage : Page
     public HomeViewModel ViewModel { get; }
 
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
+    private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
 
     public HomePage()
     {
@@ -38,21 +42,44 @@ public sealed partial class HomePage : Page
         // Store the handler so we can unsubscribe on Unloaded — HomeViewModel is a
         // singleton, so a leaked subscription would keep this page alive forever.
         _presetsChangedHandler = (_, _) => RebuildPresetsFlyout();
-        ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
+        _viewModelPropertyChangedHandler = (_, e) =>
+        {
+            if (e.PropertyName == nameof(HomeViewModel.ActiveMatchMode))
+                UpdateMatchModeVisualState();
+        };
+        Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
-        ActualThemeChanged += HomePage_ActualThemeChanged;
+    }
+
+    private void HomePage_Loaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
+        ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
+        ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        UpdateMatchModeVisualState();
         RebuildPresetsFlyout();
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
-        ActualThemeChanged -= HomePage_ActualThemeChanged;
-        Unloaded -= HomePage_Unloaded;
+        ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
     }
 
-    private void HomePage_ActualThemeChanged(FrameworkElement sender, object args) =>
-        Bindings.Update();
+    private void UpdateMatchModeVisualState()
+    {
+        var stateName = ViewModel.ActiveMatchMode switch
+        {
+            "episode" => "EpisodeMatchMode",
+            "movie" => "MovieMatchMode",
+            "music" => "MusicMatchMode",
+            "smart" => "SmartMatchMode",
+            _ => "InactiveMatchMode"
+        };
+        if (!VisualStateManager.GoToState(this, stateName, useTransitions: true))
+            App.GetService<ILogger<HomePage>>().LogWarning("Unable to activate match mode visual state {StateName}", stateName);
+    }
 
     private void RebuildPresetsFlyout()
     {
@@ -67,6 +94,7 @@ public sealed partial class HomePage : Page
                 Tag = preset,
                 Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" }
             };
+            AutomationProperties.SetName(item, item.Text);
             if (isActive)
                 item.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             item.Click += (s, _) =>
@@ -91,6 +119,7 @@ public sealed partial class HomePage : Page
                     Text = "Clear Preset",
                     Icon = new FontIcon { Glyph = "\uE711" }
                 };
+                AutomationProperties.SetName(clearItem, clearItem.Text);
                 clearItem.Click += (_, _) =>
                 {
                     ViewModel.SelectedPreset = null;
@@ -105,6 +134,7 @@ public sealed partial class HomePage : Page
             Text = "Edit Presets\u2026",
             Icon = new FontIcon { Glyph = "\uE70F" }
         };
+        AutomationProperties.SetName(editItem, editItem.Text);
         editItem.Click += async (_, _) =>
         {
             if (ViewModel.EditPresetsCommand.CanExecute(null))

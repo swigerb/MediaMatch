@@ -1,0 +1,78 @@
+using FluentAssertions;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class SubtitlePanelViewModelTests
+{
+    [Fact]
+    public async Task FindAsync_EnglishSelection_SendsProviderLanguageCode()
+    {
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(p => p.IsAvailable).Returns(true);
+        provider.Setup(p => p.SearchAsync("Episode", "en", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var vm = new SubtitlePanelViewModel(
+            provider.Object,
+            NullLogger<SubtitlePanelViewModel>.Instance)
+        {
+            SearchQuery = "Episode",
+            SelectedLanguageIndex = 1
+        };
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        provider.Verify(
+            p => p.SearchAsync("Episode", "en", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DownloadSelected_WithExplicitDestination_UsesDownloadService()
+    {
+        var download = new Mock<ISubtitleDownloadService>();
+        var destination = Path.Combine(Path.GetTempPath(), "mediamatch-subtitle-destination");
+        download.Setup(service => service.DownloadAndSaveAsync(
+                It.IsAny<SubtitleDescriptor>(),
+                destination,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Path.Combine(destination, "Episode.en.srt"));
+        var descriptor = new SubtitleDescriptor(
+            "Episode",
+            "en",
+            SubtitleFormat.SubRip,
+            "OpenSubtitles",
+            "42",
+            FileName: "Episode.srt");
+        var vm = new SubtitlePanelViewModel(
+            null,
+            download.Object,
+            Mock.Of<App.Services.IFolderPickerService>(),
+            NullLogger<SubtitlePanelViewModel>.Instance)
+        {
+            DestinationFolder = destination
+        };
+        vm.Results.Add(new SubtitleResultViewModel
+        {
+            Title = descriptor.Name,
+            Language = descriptor.Language,
+            Descriptor = descriptor,
+            IsSelected = true
+        });
+
+        await vm.DownloadSelectedCommand.ExecuteAsync(null);
+
+        download.Verify(service => service.DownloadAndSaveAsync(
+            descriptor,
+            destination,
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+        vm.Results[0].DownloadState.Should().Be(SubtitleDownloadState.Success);
+        vm.DownloadSummary.Should().Be(SubtitleDownloadSummary.Success);
+    }
+}

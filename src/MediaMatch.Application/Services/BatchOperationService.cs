@@ -120,12 +120,9 @@ public sealed class BatchOperationService : IBatchOperationService
                     foreach (var batchItem in batchItems)
                     {
                         var completedEntry = completedEntries.FirstOrDefault(entry =>
-                            string.Equals(
+                            DestinationPathSafety.PathsReferToSameLocation(
                                 entry.OriginalPath,
-                                batchItem.FilePath,
-                                OperatingSystem.IsWindows()
-                                    ? StringComparison.OrdinalIgnoreCase
-                                    : StringComparison.Ordinal));
+                                batchItem.FilePath));
                         if (completedEntry is null)
                             continue;
 

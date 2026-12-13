@@ -1,6 +1,6 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,20 +10,22 @@ namespace MediaMatch.Infrastructure.Persistence;
 /// <summary>
 /// Reads and writes <see cref="AppSettings"/> to a JSON file at
 /// %LOCALAPPDATA%/MediaMatch/settings.json.
-/// Thread-safe via a <see cref="SemaphoreSlim"/>. Read and decrypt failures are
-/// surfaced to callers so corrupt or locked settings are never replaced silently.
+/// Thread-safe via a <see cref="SemaphoreSlim"/> and process-safe via an
+/// exclusive lock file. Read and decrypt failures are surfaced to callers so
+/// corrupt or locked settings are never replaced silently.
 /// API key values are encrypted/decrypted on save/load via <see cref="ISettingsEncryption"/>.
 /// </summary>
 public sealed class SettingsRepository : ISettingsRepository, IDisposable
 {
+    private static readonly TimeSpan CrossProcessLockTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CrossProcessLockRetryDelay = TimeSpan.FromMilliseconds(25);
     private static readonly string DefaultSettingsDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaMatch");
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -31,6 +33,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
     private readonly ILogger<SettingsRepository> _logger;
     private readonly string _settingsDir;
     private readonly string _settingsPath;
+    private readonly string _settingsLockPath;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SettingsRepository"/> class.
@@ -49,6 +52,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         _encryption = encryption;
         _settingsDir = settingsDirectory ?? DefaultSettingsDir;
         _settingsPath = Path.Combine(_settingsDir, "settings.json");
+        _settingsLockPath = Path.Combine(_settingsDir, "settings.lock");
         _logger = logger ?? NullLogger<SettingsRepository>.Instance;
     }
 
@@ -61,6 +65,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            await using var processLock = await AcquireCrossProcessLockAsync(ct).ConfigureAwait(false);
             if (!File.Exists(_settingsPath))
                 return new AppSettings();
 
@@ -81,7 +86,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(_settingsDir);
+            await using var processLock = await AcquireCrossProcessLockAsync(ct).ConfigureAwait(false);
             JsonObject? existingDocument = null;
             if (File.Exists(_settingsPath))
                 (existingDocument, _) = await LoadDocumentAsync(ct).ConfigureAwait(false);
@@ -110,7 +115,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(_settingsDir);
+            await using var processLock = await AcquireCrossProcessLockAsync(ct).ConfigureAwait(false);
 
             JsonObject? existingDocument = null;
             AppSettings before;
@@ -144,19 +149,31 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
 
     private void EncryptApiKeys(AppSettings settings)
     {
-        var keys = settings.ApiKeys;
-        keys.TmdbApiKey = _encryption.Encrypt(keys.TmdbApiKey);
-        keys.TvdbApiKey = _encryption.Encrypt(keys.TvdbApiKey);
-        keys.TvdbPin = _encryption.Encrypt(keys.TvdbPin);
-        keys.OpenSubtitlesApiKey = _encryption.Encrypt(keys.OpenSubtitlesApiKey);
-        keys.AcoustIdApiKey = _encryption.Encrypt(keys.AcoustIdApiKey);
+        try
+        {
+            var keys = settings.ApiKeys;
+            keys.TmdbApiKey = _encryption.Encrypt(keys.TmdbApiKey);
+            keys.TvdbApiKey = _encryption.Encrypt(keys.TvdbApiKey);
+            keys.TvdbPin = _encryption.Encrypt(keys.TvdbPin);
+            keys.OpenSubtitlesApiKey = _encryption.Encrypt(keys.OpenSubtitlesApiKey);
+            keys.AcoustIdApiKey = _encryption.Encrypt(keys.AcoustIdApiKey);
 
-        settings.Plex.Token = _encryption.Encrypt(settings.Plex.Token);
-        settings.Jellyfin.ApiKey = _encryption.Encrypt(settings.Jellyfin.ApiKey);
+            settings.Plex.Token = _encryption.Encrypt(settings.Plex.Token);
+            settings.Jellyfin.ApiKey = _encryption.Encrypt(settings.Jellyfin.ApiKey);
 
-        var llm = settings.LlmSettings;
-        llm.OpenAiApiKey = _encryption.Encrypt(llm.OpenAiApiKey);
-        llm.AzureOpenAiApiKey = _encryption.Encrypt(llm.AzureOpenAiApiKey);
+            var llm = settings.LlmSettings;
+            llm.OpenAiApiKey = _encryption.Encrypt(llm.OpenAiApiKey);
+            llm.AzureOpenAiApiKey = _encryption.Encrypt(llm.AzureOpenAiApiKey);
+        }
+        catch (Exception ex) when (ex is
+            System.Security.Cryptography.CryptographicException or
+            FormatException)
+        {
+            _logger.LogError(ex, "Settings credentials could not be encrypted");
+            throw new SettingsPersistenceException(
+                "Settings credentials could not be encrypted safely.",
+                ex);
+        }
     }
 
     private void DecryptApiKeys(AppSettings settings)
@@ -240,47 +257,167 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         var tempPath = _settingsPath + $".{Guid.NewGuid():N}.tmp";
         try
         {
-            var stream = new FileStream(
-                tempPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None);
-            await using (stream.ConfigureAwait(false))
+            try
             {
-                await JsonSerializer.SerializeAsync(
-                    stream,
-                    document,
-                    JsonOptions,
-                    ct).ConfigureAwait(false);
-            }
+                var stream = new FileStream(
+                    tempPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None);
+                await using (stream.ConfigureAwait(false))
+                {
+                    await JsonSerializer.SerializeAsync(
+                        stream,
+                        document,
+                        JsonOptions,
+                        ct).ConfigureAwait(false);
+                    stream.Flush(flushToDisk: true);
+                }
 
-            File.Move(tempPath, _settingsPath, overwrite: true);
+                File.Move(tempPath, _settingsPath, overwrite: true);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                throw new SettingsPersistenceException(
+                    $"Settings could not be safely persisted to '{_settingsPath}'.",
+                    ex);
+            }
         }
         finally
         {
             if (File.Exists(tempPath))
-                File.Delete(tempPath);
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(ex, "Temporary settings file could not be removed: {Path}", tempPath);
+                }
+            }
         }
     }
 
-    private static void PreserveUnknownProperties(JsonObject existing, JsonObject replacement)
+    private async Task<FileStream> AcquireCrossProcessLockAsync(CancellationToken ct)
     {
-        foreach (var (name, existingValue) in existing)
+        try
         {
-            if (existingValue is null)
-                continue;
+            Directory.CreateDirectory(_settingsDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new SettingsPersistenceException(
+                $"Settings storage is unavailable at '{_settingsDir}'.",
+                ex);
+        }
 
-            if (!replacement.TryGetPropertyValue(name, out var replacementValue))
+        var started = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            try
             {
-                replacement[name] = existingValue.DeepClone();
-                continue;
+                return new FileStream(
+                    _settingsLockPath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.Asynchronous);
+            }
+            catch (IOException ex)
+            {
+                if (Stopwatch.GetElapsedTime(started) >= CrossProcessLockTimeout)
+                {
+                    throw new SettingsPersistenceException(
+                        $"Settings are currently locked by another MediaMatch process.",
+                        ex);
+                }
+
+                await Task.Delay(CrossProcessLockRetryDelay, ct).ConfigureAwait(false);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new SettingsPersistenceException(
+                    $"Settings lock could not be opened at '{_settingsLockPath}'.",
+                    ex);
+            }
+        }
+    }
+
+    private static void PreserveUnknownProperties(JsonNode? existing, JsonNode? replacement)
+    {
+        if (existing is JsonObject existingObject &&
+            replacement is JsonObject replacementObject)
+        {
+            foreach (var (name, existingValue) in existingObject)
+            {
+                if (!replacementObject.TryGetPropertyValue(name, out var replacementValue))
+                {
+                    replacementObject[name] = existingValue?.DeepClone();
+                    continue;
+                }
+
+                PreserveUnknownProperties(existingValue, replacementValue);
             }
 
-            if (existingValue is JsonObject existingObject &&
-                replacementValue is JsonObject replacementObject)
-                PreserveUnknownProperties(existingObject, replacementObject);
+            return;
+        }
+
+        if (existing is JsonArray existingArray &&
+            replacement is JsonArray replacementArray)
+        {
+            PreserveUnknownArrayProperties(existingArray, replacementArray);
         }
     }
+
+    private static void PreserveUnknownArrayProperties(
+        JsonArray existing,
+        JsonArray replacement)
+    {
+        var existingByKey = GetUniqueArrayItems(existing);
+        foreach (var (key, replacementValue) in GetUniqueArrayItems(replacement))
+        {
+            if (existingByKey.TryGetValue(key, out var existingValue))
+                PreserveUnknownProperties(existingValue, replacementValue);
+        }
+    }
+
+    private static Dictionary<ArrayKey, JsonNode?> GetUniqueArrayItems(JsonArray items) =>
+        items
+            .Select(node => (Key: TryGetStableArrayKey(node), Node: node))
+            .Where(candidate => candidate.Key is not null)
+            .GroupBy(candidate => candidate.Key!.Value)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Single().Node);
+
+    private static ArrayKey? TryGetStableArrayKey(JsonNode? node)
+    {
+        if (node is not JsonObject item)
+            return null;
+
+        // Current settings lists use Name; an unknown future ID must not mask it.
+        foreach (var name in new[] { "name", "id" })
+        {
+            if (item.TryGetPropertyValue(name, out var valueNode) &&
+                valueNode is JsonValue value &&
+                value.TryGetValue<string>(out var text) &&
+                !string.IsNullOrWhiteSpace(text))
+                return new ArrayKey(name, text);
+        }
+
+        return null;
+    }
+
+    private readonly record struct ArrayKey(string PropertyName, string Value);
 
     private static void ApplyChangedProperties(
         JsonObject target,
@@ -309,7 +446,13 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             }
 
             if (encryptedUpdated.TryGetPropertyValue(name, out var encryptedValue))
-                target[name] = encryptedValue?.DeepClone();
+            {
+                var replacement = encryptedValue?.DeepClone();
+                PreserveUnknownProperties(
+                    target.TryGetPropertyValue(name, out var targetValue) ? targetValue : null,
+                    replacement);
+                target[name] = replacement;
+            }
         }
 
         foreach (var name in before.Select(pair => pair.Key))

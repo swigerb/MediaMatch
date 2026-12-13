@@ -27,6 +27,7 @@ public partial class HistoryViewModel : ViewModelBase
 
     private readonly IUndoService _undoService;
     private readonly Func<Task<bool>> _confirmClearHistory;
+    private readonly Func<HistorySessionViewModel, Task<bool>> _confirmRevertSession;
 
     /// <summary>Gets the collection of history sessions.</summary>
     public ObservableCollection<HistorySessionViewModel> Sessions { get; } = [];
@@ -49,6 +50,14 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the last revert produced diagnostics.</summary>
     public bool HasUndoResults => LastUndoResults.Count > 0;
 
+    /// <summary>Gets a value indicating whether the selected session has a stable identity.</summary>
+    public bool CanRevertSelected =>
+        SelectedSession is not null && SelectedSession.SessionId != Guid.Empty;
+
+    /// <summary>Gets a value indicating whether the selection is a legacy, identity-less session.</summary>
+    public bool HasLegacySelection =>
+        SelectedSession is not null && SelectedSession.SessionId == Guid.Empty;
+
     /// <summary>Gets or sets the status message displayed on the History page.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "Loading history…";
@@ -62,11 +71,15 @@ public partial class HistoryViewModel : ViewModelBase
     /// </summary>
     /// <param name="undoService">The undo service used to load and revert history.</param>
     /// <param name="confirmClearHistory">Optional clear-history confirmation used by tests.</param>
-    public HistoryViewModel(IUndoService undoService, Func<Task<bool>>? confirmClearHistory = null)
+    public HistoryViewModel(
+        IUndoService undoService,
+        Func<Task<bool>>? confirmClearHistory = null,
+        Func<HistorySessionViewModel, Task<bool>>? confirmRevertSession = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
         _confirmClearHistory = confirmClearHistory ?? ConfirmClearHistoryAsync;
+        _confirmRevertSession = confirmRevertSession ?? ConfirmRevertSessionAsync;
         LastUndoResults.CollectionChanged += (_, _) =>
             OnPropertyChanged(nameof(HasUndoResults));
     }
@@ -79,6 +92,9 @@ public partial class HistoryViewModel : ViewModelBase
     partial void OnSelectedSessionChanged(HistorySessionViewModel? value)
     {
         OnPropertyChanged(nameof(SelectedSessionEntries));
+        OnPropertyChanged(nameof(CanRevertSelected));
+        OnPropertyChanged(nameof(HasLegacySelection));
+        RevertSelectedCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -113,7 +129,7 @@ public partial class HistoryViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRevertSelected))]
     private async Task RevertSelectedAsync()
     {
         if (SelectedSession is null) return;
@@ -122,6 +138,8 @@ public partial class HistoryViewModel : ViewModelBase
             StatusMessage = "This legacy history session has no stable identity and cannot be safely reverted.";
             return;
         }
+
+        if (!await _confirmRevertSession(SelectedSession)) return;
 
         try
         {
@@ -213,8 +231,26 @@ public partial class HistoryViewModel : ViewModelBase
 
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
+
+    private static async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Revert this session?",
+            Content = $"Revert {session.FileCount} operation(s) from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
+            PrimaryButtonText = "Revert",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = App.MainWindow.Content.XamlRoot
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
 #else
     private static Task<bool> ConfirmClearHistoryAsync() =>
+        Task.FromResult(false);
+
+    private static Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session) =>
         Task.FromResult(false);
 #endif
 

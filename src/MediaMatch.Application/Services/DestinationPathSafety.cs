@@ -144,7 +144,6 @@ internal static partial class DestinationPathSafety
                 return false;
             }
 
-            error = string.Empty;
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -256,6 +255,7 @@ internal static partial class DestinationPathSafety
             IOException or
             UnauthorizedAccessException)
         {
+            // Fall back to probing the directory component itself.
         }
 
         var current = normalized;

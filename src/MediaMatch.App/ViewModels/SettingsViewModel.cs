@@ -3,10 +3,25 @@ using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Caching.Memory;
+#if !MEDIAMATH_TESTS
 using Microsoft.UI.Xaml;
 using Windows.Storage.Pickers;
+#endif
 
 namespace MediaMatch.App.ViewModels;
+
+/// <summary>Describes the user-visible outcome of a settings operation.</summary>
+public enum SettingsStatusSeverity
+{
+    /// <summary>General information.</summary>
+    Informational,
+    /// <summary>The operation completed successfully.</summary>
+    Success,
+    /// <summary>The operation completed with a recoverable issue.</summary>
+    Warning,
+    /// <summary>The operation could not be completed safely.</summary>
+    Error
+}
 
 /// <summary>
 /// ViewModel for the Settings page — manages API keys, rename patterns, output paths,
@@ -58,19 +73,42 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets or sets a value indicating whether settings are being saved.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
     public partial bool IsSaving { get; set; }
 
     /// <summary>Gets or sets a value indicating whether settings are being loaded.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
     public partial bool IsLoading { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether persisted settings loaded successfully.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
+    [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    public partial bool HasLoadedSettings { get; set; }
+
+    /// <summary>Gets a value indicating whether settings can be safely saved.</summary>
+    public bool CanSaveSettings => HasLoadedSettings && !IsLoading && !IsSaving;
+
+    /// <summary>Gets a value indicating whether a failed settings load can be retried.</summary>
+    public bool NeedsSettingsLoadRetry =>
+        !HasLoadedSettings &&
+        !IsLoading &&
+        StatusSeverity == SettingsStatusSeverity.Error &&
+        !string.IsNullOrEmpty(StatusMessage);
 
     /// <summary>Gets or sets the status message displayed after save/load operations.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
 
     /// <summary>Gets the severity for the current status message.</summary>
-    public Microsoft.UI.Xaml.Controls.InfoBarSeverity StatusSeverity { get; private set; }
-        = Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational;
+    public SettingsStatusSeverity StatusSeverity { get; private set; }
+        = SettingsStatusSeverity.Informational;
 
     /// <summary>Gets or sets a value indicating whether the first-run welcome banner is visible.</summary>
     [ObservableProperty]
@@ -160,6 +198,7 @@ public partial class SettingsViewModel : ViewModelBase
     private async Task LoadSettingsAsync()
     {
         IsLoading = true;
+        HasLoadedSettings = false;
         StatusMessage = string.Empty;
 
         try
@@ -179,10 +218,13 @@ public partial class SettingsViewModel : ViewModelBase
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
+            HasLoadedSettings = true;
         }
         catch
         {
-            SetStatus("Failed to load settings. Nothing was changed or saved; review the error and retry.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus(
+                "Settings could not be loaded. Existing settings were not changed. Values shown are not your saved settings and cannot be saved. Fix file access or encryption, then choose Retry.",
+                SettingsStatusSeverity.Error);
         }
         finally
         {
@@ -190,9 +232,17 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveSettings))]
     private async Task SaveSettingsAsync()
     {
+        if (!CanSaveSettings)
+        {
+            SetStatus(
+                "Settings cannot be saved until persisted settings load successfully.",
+                SettingsStatusSeverity.Error);
+            return;
+        }
+
         if (!ValidateApiKeys())
             return;
 
@@ -200,35 +250,51 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            await _settingsRepository.UpdateAsync(settings =>
+            try
             {
-                settings.ApiKeys.TmdbApiKey = TmdbApiKey.Trim();
-                settings.ApiKeys.TvdbApiKey = TvdbApiKey.Trim();
-                settings.ApiKeys.OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
-                settings.RenamePatterns.MoviePattern = MovieRenamePattern;
-                settings.RenamePatterns.SeriesPattern = SeriesRenamePattern;
-                settings.RenamePatterns.AnimePattern = AnimeRenamePattern;
-                settings.OutputFolders.MoviesRoot = MovieOutputFolder;
-                settings.OutputFolders.SeriesRoot = SeriesOutputFolder;
-                settings.ThemeMode = (ThemeMode)SelectedThemeIndex;
-                settings.FontScale = (FontScale)SelectedFontScaleIndex;
-            });
+                await _settingsRepository.UpdateAsync(settings =>
+                {
+                    settings.ApiKeys.TmdbApiKey = TmdbApiKey.Trim();
+                    settings.ApiKeys.TvdbApiKey = TvdbApiKey.Trim();
+                    settings.ApiKeys.OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
+                    settings.RenamePatterns.MoviePattern = MovieRenamePattern;
+                    settings.RenamePatterns.SeriesPattern = SeriesRenamePattern;
+                    settings.RenamePatterns.AnimePattern = AnimeRenamePattern;
+                    settings.OutputFolders.MoviesRoot = MovieOutputFolder;
+                    settings.OutputFolders.SeriesRoot = SeriesOutputFolder;
+                    settings.ThemeMode = (ThemeMode)SelectedThemeIndex;
+                    settings.FontScale = (FontScale)SelectedFontScaleIndex;
+                });
+            }
+            catch (SettingsPersistenceException)
+            {
+                SetStatus(
+                    "Settings were not changed because the save failed. Review file access or encryption and retry.",
+                    SettingsStatusSeverity.Error);
+                return;
+            }
 
+            ShowWelcomeBanner = false;
             if (_liveSettingsService is not null)
-                await _liveSettingsService.ApplySavedAsync();
+            {
+                try
+                {
+                    await _liveSettingsService.ApplySavedAsync();
+                }
+                catch (Exception)
+                {
+                    SetStatus(
+                        "Settings were saved, but live changes could not be applied. They will be used after restart.",
+                        SettingsStatusSeverity.Warning);
+                    return;
+                }
+            }
 
             SetStatus(
                 _liveSettingsService is null
                     ? "Settings saved."
                     : "Saved — applies to the next match.",
-                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
-            ShowWelcomeBanner = false;
-        }
-        catch (SettingsPersistenceException)
-        {
-            SetStatus(
-                "Settings were not changed because the save failed. Review file access or encryption and retry.",
-                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+                SettingsStatusSeverity.Success);
         }
         finally
         {
@@ -277,18 +343,26 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            var available = await _updateCheckService.CheckForUpdatesAsync();
-            IsUpdateAvailable = available;
+            var result = await _updateCheckService.CheckForUpdatesAsync();
+            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable;
 
-            if (available)
+            if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
-                var version = _updateCheckService.LatestVersion ?? "unknown";
+                var version = result.LatestVersion ?? "unknown";
                 UpdateMessage = $"Version {version} is available. Download and restart to update.";
                 SetStatus($"Update v{version} available!", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
-            else
+            else if (result.Status == UpdateCheckStatus.UpToDate)
             {
                 SetStatus("You're up to date.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+            }
+            else
+            {
+                UpdateMessage = string.Empty;
+                var message = result.Status == UpdateCheckStatus.Unsupported
+                    ? "Update checks aren't supported by this build."
+                    : "The application could not determine its update status.";
+                SetStatus(message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
             }
         }
         catch (Exception)
@@ -318,17 +392,17 @@ public partial class SettingsViewModel : ViewModelBase
     {
         if (!IsValidApiKey(TmdbApiKey))
         {
-            SetStatus("TMDB API key contains invalid characters.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus("TMDB API key contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
         if (!IsValidApiKey(TvdbApiKey))
         {
-            SetStatus("TVDB API key contains invalid characters.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus("TVDB API key contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
         if (!IsValidApiKey(OpenSubtitlesApiKey))
         {
-            SetStatus("OpenSubtitles API key contains invalid characters.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error);
+            SetStatus("OpenSubtitles API key contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
         return true;
@@ -343,6 +417,9 @@ public partial class SettingsViewModel : ViewModelBase
         return trimmed.All(c => char.IsLetterOrDigit(c) || c == '-' || c == '_');
     }
 
+#if MEDIAMATH_TESTS
+    private static Task<string?> PickFolderAsync() => Task.FromResult<string?>(null);
+#else
     private static async Task<string?> PickFolderAsync()
     {
         var picker = new FolderPicker();
@@ -355,6 +432,7 @@ public partial class SettingsViewModel : ViewModelBase
         var folder = await picker.PickSingleFolderAsync();
         return folder?.Path;
     }
+#endif
 
     private void UpdateRenamePreview()
     {
@@ -373,18 +451,29 @@ public partial class SettingsViewModel : ViewModelBase
         RenamePreview = $"Movie: {movieExample}\nSeries: {seriesExample}";
     }
 
-    private void SetStatus(string message, Microsoft.UI.Xaml.Controls.InfoBarSeverity severity =
-        Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational)
+    private void SetStatus(string message, SettingsStatusSeverity severity =
+        SettingsStatusSeverity.Informational)
     {
         StatusSeverity = severity;
         StatusMessage = message;
+        OnPropertyChanged(nameof(NeedsSettingsLoadRetry));
     }
+
+    private void SetStatus(string message, Microsoft.UI.Xaml.Controls.InfoBarSeverity severity) =>
+        SetStatus(message, severity switch
+        {
+            Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success => SettingsStatusSeverity.Success,
+            Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning => SettingsStatusSeverity.Warning,
+            Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error => SettingsStatusSeverity.Error,
+            _ => SettingsStatusSeverity.Informational
+        });
 
     /// <summary>
     /// Applies the theme to the root element and updates title bar colors.
     /// </summary>
     public static void ApplyTheme(ThemeMode themeMode)
     {
+#if !MEDIAMATH_TESTS
         if (App.MainWindow?.Content is FrameworkElement rootElement)
         {
             rootElement.RequestedTheme = themeMode switch
@@ -396,6 +485,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             UpdateTitleBarColors(rootElement.ActualTheme);
         }
+#endif
     }
 
     /// <summary>
@@ -404,6 +494,7 @@ public partial class SettingsViewModel : ViewModelBase
     /// </summary>
     public static void ApplyFontScale(FontScale fontScale)
     {
+#if !MEDIAMATH_TESTS
         if (App.MainWindow?.Content is FrameworkElement rootElement)
         {
             var baseFontSize = fontScale switch
@@ -431,11 +522,17 @@ public partial class SettingsViewModel : ViewModelBase
                 rootControl.FontSize = baseFontSize;
             }
         }
+#endif
     }
 
     /// <summary>
     /// Updates title bar button colors to match the current theme.
     /// </summary>
+#if MEDIAMATH_TESTS
+    internal static void UpdateTitleBarColors(object actualTheme)
+    {
+    }
+#else
     internal static void UpdateTitleBarColors(ElementTheme actualTheme)
     {
         var titleBar = App.MainWindow?.AppWindow?.TitleBar;
@@ -460,4 +557,5 @@ public partial class SettingsViewModel : ViewModelBase
         titleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
         titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
     }
+#endif
 }

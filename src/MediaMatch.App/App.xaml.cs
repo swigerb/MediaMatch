@@ -51,19 +51,28 @@ public partial class App : Microsoft.UI.Xaml.Application
         Log.Information("MediaMatch application started");
     }
 
-    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         MainWindow = new MainWindow();
         MainWindow.Activate();
 
-        // Apply saved theme and font scale
-        await ApplySavedAppearanceAsync();
-
-        // On first launch (no settings file), navigate to Settings with welcome banner
-        var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
-        if (!settingsRepo.SettingsFileExists())
+        var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
+        if (startupSettings.LoadFailed)
         {
-            MainWindow.NavigateToSettings(firstRun: true);
+            Log.Warning(
+                startupSettings.LoadError,
+                "Settings could not be loaded at startup; opening settings for recovery");
+            MainWindow.NavigateToSettings();
+        }
+        else
+        {
+            ApplySavedAppearance(startupSettings.Settings);
+
+            var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
+            if (!settingsRepo.SettingsFileExists())
+            {
+                MainWindow.NavigateToSettings(firstRun: true);
+            }
         }
 
         // Listen for actual theme changes to keep title bar in sync
@@ -80,20 +89,10 @@ public partial class App : Microsoft.UI.Xaml.Application
         _ = CheckForUpdatesAsync();
     }
 
-    private static async Task ApplySavedAppearanceAsync()
+    private static void ApplySavedAppearance(AppSettings settings)
     {
-        try
-        {
-            var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
-            var settings = await settingsRepo.LoadAsync();
-
-            SettingsViewModel.ApplyTheme(settings.ThemeMode);
-            SettingsViewModel.ApplyFontScale(settings.FontScale);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning(ex, "Failed to apply saved appearance settings");
-        }
+        SettingsViewModel.ApplyTheme(settings.ThemeMode);
+        SettingsViewModel.ApplyFontScale(settings.FontScale);
     }
 
     private static async Task CheckForUpdatesAsync()
@@ -128,11 +127,10 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Load persisted settings so API keys flow into provider singletons
         var encryption = new SettingsEncryption();
         var settingsRepo = new SettingsRepository(encryption);
-        // Sync-over-async: DI container setup requires synchronous registration.
-        // Safe here because no SynchronizationContext exists yet during startup.
-        var savedSettings = settingsRepo.SettingsFileExists()
-            ? settingsRepo.LoadAsync().GetAwaiter().GetResult()
-            : new AppSettings();
+        var startupSettings = SettingsStartupLoader.Load(settingsRepo);
+        var savedSettings = startupSettings.Settings;
+        if (startupSettings.LoadError is not null)
+            Log.Error(startupSettings.LoadError, "Failed to load persisted settings during startup");
 
         var apiConfig = new ApiConfiguration
         {
@@ -162,6 +160,8 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Phase 2/6 services
         services.AddSingleton<IChecksumService, ChecksumService>();
+        services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddSingleton<IFolderPickerService, FolderPickerService>();
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
 
@@ -185,6 +185,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             sp.GetRequiredService<ILogger<EpisodesPanelViewModel>>()));
         services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
             sp.GetService<ISubtitleProvider>(),
+            sp.GetRequiredService<ISubtitleDownloadService>(),
+            sp.GetRequiredService<IFolderPickerService>(),
             sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
         services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
             sp.GetRequiredService<IChecksumService>(),
@@ -208,6 +210,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Settings persistence (re-register the instances we already created)
         services.AddSingleton<ISettingsEncryption>(encryption);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
+        services.AddSingleton(startupSettings);
 
         // Update services
         services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
