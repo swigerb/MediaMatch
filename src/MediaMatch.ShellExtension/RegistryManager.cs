@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Win32;
 
 namespace MediaMatch.ShellExtension;
@@ -27,15 +28,15 @@ public static class RegistryManager
 
         // Sub-command: Rename with MediaMatch
         CreateSubCommand("Rename", "Rename with MediaMatch",
-            $"\"{exePath}\" rename \"%1\"");
+            BuildRegistryCommand(exePath, "rename", "%1"));
 
         // Sub-command: Match & Preview
         CreateSubCommand("Match", "Match && Preview",
-            $"\"{exePath}\" match \"%1\"");
+            BuildRegistryCommand(exePath, "match", "%1"));
 
         // Sub-command: Organize to Library
         CreateSubCommand("Organize", "Organize to Library",
-            $"\"{exePath}\" organize \"%1\"");
+            BuildRegistryCommand(exePath, "organize", "%1"));
 
         // Custom preset sub-commands
         for (int i = 0; i < presets.Count; i++)
@@ -44,7 +45,7 @@ public static class RegistryManager
             var safeName = SanitizeKeyName(preset.Name);
             CreateSubCommand($"Preset_{safeName}",
                 preset.Name,
-                $"\"{exePath}\" preset --name \"{preset.Name}\" \"%1\"");
+                BuildPresetCommand(exePath, preset.Name));
         }
 
         Console.WriteLine("MediaMatch context menu installed successfully.");
@@ -81,6 +82,51 @@ public static class RegistryManager
         {
             cmdKey.SetValue("", command);
         }
+    }
+
+    internal static string BuildPresetCommand(string exePath, string presetName) =>
+        BuildRegistryCommand(exePath, "preset", "--name", presetName, "%1");
+
+    internal static string BuildRegistryCommand(string exePath, params string[] arguments)
+    {
+        var values = new[] { exePath }.Concat(arguments);
+        return string.Join(' ', values.Select(QuoteWindowsArgument));
+    }
+
+    internal static string QuoteWindowsArgument(string argument)
+    {
+        ArgumentNullException.ThrowIfNull(argument);
+        if (argument.IndexOfAny(['\0', '\r', '\n']) >= 0)
+            throw new ArgumentException("Registry command arguments cannot contain control characters.");
+
+        var builder = new StringBuilder(argument.Length + 2);
+        builder.Append('"');
+        var backslashes = 0;
+        foreach (var character in argument)
+        {
+            if (character == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+
+            if (character == '"')
+            {
+                builder.Append('\\', backslashes * 2);
+                builder.Append("\\\"");
+            }
+            else
+            {
+                builder.Append('\\', backslashes);
+                builder.Append(character);
+            }
+
+            backslashes = 0;
+        }
+
+        builder.Append('\\', backslashes * 2);
+        builder.Append('"');
+        return builder.ToString();
     }
 
     private static string GetShellExtensionPath()

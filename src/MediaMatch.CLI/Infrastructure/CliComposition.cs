@@ -38,7 +38,7 @@ internal static class CliComposition
 
         var repository = new SettingsRepository(encryption, paths.SettingsDirectory);
         await LegacyCliConfigurationMigrator
-            .MigrateAsync(repository, paths.LegacyConfigurationPath, cancellationToken)
+            .MigrateAsync(repository, encryption, paths.LegacyConfigurationPath, cancellationToken)
             .ConfigureAwait(false);
         var settings = await repository.LoadAsync(cancellationToken).ConfigureAwait(false);
 

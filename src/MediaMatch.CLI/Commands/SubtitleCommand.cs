@@ -58,7 +58,7 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
         _providers = providers.ToList();
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         SubtitleSettings settings,
         CancellationToken cancellationToken)

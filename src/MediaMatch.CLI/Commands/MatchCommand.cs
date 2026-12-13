@@ -59,7 +59,7 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
         _analysisService = analysisService;
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         MatchSettings settings,
         CancellationToken cancellationToken)

@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
+using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Unix.Persistence;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
@@ -173,6 +177,99 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task LegacyConfig_CustomRenamePatternConflict_PreservesEncryptedRecovery()
+    {
+        const string marker = "LEGACY-CUSTOM-SERIES-PATTERN";
+        using var fixture = new CliProcessFixture();
+        var typedSetup = await fixture.RunAsync(
+            "config",
+            "set",
+            "movies_root",
+            Path.Combine(fixture.Root, "typed-movies"));
+        typedSetup.ExitCode.Should().Be(0);
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "config.json"),
+            JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["rename_pattern"] = marker
+            }));
+
+        var result = await fixture.RunAsync(
+            "config",
+            "get",
+            "series_pattern",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().NotBe(marker);
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+        var recovery = Directory
+            .GetFiles(fixture.SettingsDirectory, "config.json.*.recovery.json")
+            .Should()
+            .ContainSingle()
+            .Subject;
+        var recoveryJson = await File.ReadAllTextAsync(recovery);
+        recoveryJson.Should().NotContain(marker);
+        var retained = DecryptRecovery(recoveryJson, fixture.SettingsDirectory);
+        retained.Should().Contain("rename_pattern", marker);
+        result.StandardError.Should()
+            .Contain("rename_pattern")
+            .And.Contain("conflicts with typed series_pattern")
+            .And.Contain("No legacy values were written to logs");
+        string.Join(Environment.NewLine, result.StandardError, recoveryJson, fixture.ReadAllLogs())
+            .Should().NotContain(marker);
+    }
+
+    [Fact]
+    public async Task LegacyConfig_UnknownKey_DoesNotBlockHelp()
+    {
+        const string secretMarker = "LEGACY-SECRET-MARKER";
+        const string unsupportedMarker = "UNSUPPORTED-LEGACY-VALUE";
+        using var fixture = new CliProcessFixture();
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "config.json"),
+            JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["tmdb_api_key"] = secretMarker,
+                ["future_option"] = unsupportedMarker
+            }));
+
+        var result = await fixture.RunAsync("--help");
+
+        result.ExitCode.Should().Be(0);
+        result.StandardOutput.Should().Contain("USAGE");
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        settingsJson.Should().NotContain(secretMarker);
+        var recovery = Directory
+            .GetFiles(fixture.SettingsDirectory, "config.json.*.recovery.json")
+            .Should()
+            .ContainSingle()
+            .Subject;
+        var recoveryJson = await File.ReadAllTextAsync(recovery);
+        recoveryJson.Should().NotContain(unsupportedMarker);
+        var retained = DecryptRecovery(recoveryJson, fixture.SettingsDirectory);
+        retained.Should().Contain("future_option", unsupportedMarker);
+        result.StandardError.Should()
+            .Contain("migrated 1 key(s) [tmdb_api_key]")
+            .And.Contain("future_option (unsupported)");
+        string.Join(
+                Environment.NewLine,
+                result.StandardOutput,
+                result.StandardError,
+                settingsJson,
+                recoveryJson,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(secretMarker)
+            .And.NotContain(unsupportedMarker);
+    }
+
+    [Fact]
     public async Task RenameJson_OperationalFailuresReturnErrorAndHonestExitCode()
     {
         using var fixture = new CliProcessFixture();
@@ -214,6 +311,31 @@ public sealed class ProductionEntrypointTests
         };
 
         RenameCommand.GetJsonStatus(results).Should().Be("partial");
+    }
+
+    [Fact]
+    public void RenameJson_PostActionFailureMakesResultUnsuccessful()
+    {
+        var result = new FileOrganizationResult(
+            "one.mkv",
+            "one-renamed.mkv",
+            1,
+            Core.Enums.MediaType.Movie,
+            [],
+            true);
+
+        var updated = RenameCommand.ApplyPostActionOutcomes(
+            result,
+            [
+                new PostProcessActionOutcome("plex-refresh", false),
+                new PostProcessActionOutcome("thumbnail", true)
+            ]);
+
+        updated.Success.Should().BeFalse();
+        updated.NewPath.Should().Be(result.NewPath);
+        updated.Warnings.Should().ContainSingle()
+            .Which.Should().Contain("plex-refresh");
+        RenameCommand.GetJsonStatus([updated]).Should().Be("error");
     }
 
     [Fact]
@@ -304,6 +426,30 @@ public sealed class ProductionEntrypointTests
             .Aggregate(string.Empty, string.Concat);
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+
+    private static Dictionary<string, string> DecryptRecovery(
+        string recoveryJson,
+        string settingsDirectory)
+    {
+        using var document = JsonDocument.Parse(recoveryJson);
+        var payload = document.RootElement.GetProperty("payload").GetString()
+            ?? throw new InvalidDataException("Recovery payload was missing.");
+        ISettingsEncryption encryption;
+        if (OperatingSystem.IsWindows())
+        {
+#pragma warning disable CA1416
+            encryption = new SettingsEncryption();
+#pragma warning restore CA1416
+        }
+        else
+        {
+            encryption = new AesFileEncryption(
+                Path.Combine(settingsDirectory, ".encryption-key"));
+        }
+
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(
+            encryption.Decrypt(payload)) ?? [];
     }
 
     private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);

@@ -9,7 +9,9 @@ namespace MediaMatch.ShellExtension;
 public static class Program
 {
     /// <summary>Runs a shell extension command.</summary>
-    public static int Main(string[] args)
+    public static int Main(string[] args) => Run(args, ShellSettings.Load());
+
+    internal static int Run(string[] args, ShellSettings settings)
     {
         if (args.Length == 0)
         {
@@ -18,7 +20,6 @@ public static class Program
         }
 
         var command = args[0].ToLowerInvariant();
-        var settings = ShellSettings.Load();
 
         return command switch
         {
@@ -26,7 +27,7 @@ public static class Program
             "uninstall" => HandleUninstall(),
             "rename" => HandleCliCommand("rename", args[1..], settings, dryRun: true),
             "match" => HandleCliCommand("match", args[1..], settings, dryRun: false),
-            "organize" => HandleCliCommand("rename", args[1..], settings, dryRun: false),
+            "organize" => HandleOrganize(args[1..], settings),
             "preset" => HandlePreset(args[1..], settings),
             _ => HandleUnknown(command)
         };
@@ -124,9 +125,26 @@ public static class Program
             return 1;
         }
 
+        if (preset.PostActions.Count > 0)
+        {
+            Console.Error.WriteLine(
+                "Preset is running in preview-only mode; configured post-actions are not executed.");
+        }
+
         return LaunchCli(
             ResolveCliPath(settings.CliPath),
             BuildPresetArguments(preset, files));
+    }
+
+    private static int HandleOrganize(string[] filePaths, ShellSettings settings)
+    {
+        if (!TryBuildOrganizeArguments(settings, filePaths, out var arguments, out var error))
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+
+        return LaunchCli(ResolveCliPath(settings.CliPath), arguments);
     }
 
     internal static IReadOnlyList<string> BuildCliArguments(
@@ -159,13 +177,66 @@ public static class Program
             arguments.Add(preset.OutputFolder);
         }
 
-        if (preset.PostActions.Count > 0)
-        {
-            arguments.Add("--apply");
-            arguments.Add(string.Join(',', preset.PostActions));
-        }
+        arguments.Add("--dry-run");
 
         return arguments;
+    }
+
+    internal static bool TryBuildOrganizeArguments(
+        ShellSettings settings,
+        IEnumerable<string> paths,
+        out IReadOnlyList<string> arguments,
+        out string error)
+    {
+        var inputPaths = paths.ToArray();
+        if (inputPaths.Length == 0)
+        {
+            arguments = Array.Empty<string>();
+            error = "No files specified.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.LibraryRoot))
+        {
+            arguments = Array.Empty<string>();
+            error = "Organize requires a configured LibraryRoot; no files were modified.";
+            return false;
+        }
+
+        if (settings.LibraryRoot.IndexOfAny(['\0', '\r', '\n']) >= 0)
+        {
+            arguments = Array.Empty<string>();
+            error = "Organize LibraryRoot is invalid; no files were modified.";
+            return false;
+        }
+
+        if (!Path.IsPathRooted(settings.LibraryRoot))
+        {
+            arguments = Array.Empty<string>();
+            error = "Organize LibraryRoot must be an absolute path; no files were modified.";
+            return false;
+        }
+
+        string outputRoot;
+        try
+        {
+            outputRoot = Path.GetFullPath(settings.LibraryRoot);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            arguments = Array.Empty<string>();
+            error = "Organize LibraryRoot is invalid; no files were modified.";
+            return false;
+        }
+
+        var values = new List<string> { "rename" };
+        AddPaths(values, inputPaths);
+        values.Add("--output");
+        values.Add(outputRoot);
+        values.Add("--dry-run");
+        arguments = values;
+        error = string.Empty;
+        return true;
     }
 
     internal static string ResolveCliPath(string configured, string? installDirectory = null)

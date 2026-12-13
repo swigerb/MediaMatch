@@ -55,8 +55,7 @@ public sealed class ProgramTests
             "{n} \"{y}\"",
             "--output",
             @"D:\TV Library\",
-            "--apply",
-            "plex-refresh,thumbnail");
+            "--dry-run");
     }
 
     [Fact]
@@ -81,6 +80,102 @@ public sealed class ProgramTests
             root.Delete(recursive: true);
             decoy.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void TryBuildOrganizeArguments_WithoutLibraryRoot_RejectsMutation()
+    {
+        var success = Program.TryBuildOrganizeArguments(
+            new ShellSettings(),
+            [@"C:\Input\Show.mkv"],
+            out var arguments,
+            out var error);
+
+        success.Should().BeFalse();
+        arguments.Should().BeEmpty();
+        error.Should().Contain("configured LibraryRoot");
+        error.Should().Contain("no files were modified");
+    }
+
+    [Fact]
+    public void Run_OrganizeWithoutLibraryRoot_RejectsBeforeLaunchingCli()
+    {
+        var exitCode = Program.Run(
+            ["organize", @"C:\Input\Show.mkv"],
+            new ShellSettings { CliPath = "missing-cli.exe" });
+
+        exitCode.Should().Be(1);
+    }
+
+    [Fact]
+    public void TryBuildOrganizeArguments_UsesConfiguredRootAndDryRun()
+    {
+        var settings = new ShellSettings { LibraryRoot = @"D:\Media Library" };
+
+        var success = Program.TryBuildOrganizeArguments(
+            settings,
+            [@"C:\Input\Show.mkv"],
+            out var arguments,
+            out var error);
+
+        success.Should().BeTrue();
+        error.Should().BeEmpty();
+        arguments.Should().Equal(
+            "rename",
+            "--path",
+            @"C:\Input\Show.mkv",
+            "--output",
+            Path.GetFullPath(settings.LibraryRoot),
+            "--dry-run");
+    }
+
+    [Fact]
+    public void TryBuildOrganizeArguments_InvalidLibraryRoot_RejectsMutation()
+    {
+        var success = Program.TryBuildOrganizeArguments(
+            new ShellSettings { LibraryRoot = "\0invalid" },
+            [@"C:\Input\Show.mkv"],
+            out var arguments,
+            out var error);
+
+        success.Should().BeFalse();
+        arguments.Should().BeEmpty();
+        error.Should().Contain("LibraryRoot is invalid");
+    }
+
+    [Fact]
+    public void TryBuildOrganizeArguments_RelativeLibraryRoot_RejectsMutation()
+    {
+        var success = Program.TryBuildOrganizeArguments(
+            new ShellSettings { LibraryRoot = @"library\tv" },
+            [@"C:\Input\Show.mkv"],
+            out var arguments,
+            out var error);
+
+        success.Should().BeFalse();
+        arguments.Should().BeEmpty();
+        error.Should().Contain("absolute path");
+    }
+
+    [Fact]
+    public void BuildPresetCommand_EscapesQuotesWithoutCreatingNewArguments()
+    {
+        var exe = @"C:\Program Files\MediaMatch\MediaMatch.ShellExtension.exe";
+        var name = "TV \"Plex\" & --apply dangerous\\";
+
+        var command = RegistryManager.BuildPresetCommand(exe, name);
+
+        command.Should().Be(
+            "\"C:\\Program Files\\MediaMatch\\MediaMatch.ShellExtension.exe\" " +
+            "\"preset\" \"--name\" \"TV \\\"Plex\\\" & --apply dangerous\\\\\" \"%1\"");
+    }
+
+    [Fact]
+    public void QuoteWindowsArgument_ControlCharactersAreRejected()
+    {
+        var action = () => RegistryManager.QuoteWindowsArgument("preset\r\nmalicious");
+
+        action.Should().Throw<ArgumentException>();
     }
 
     [Fact]
@@ -110,7 +205,7 @@ public sealed class ProgramTests
         {
             "match" => Program.BuildCliArguments("match", [source], dryRun: false),
             "rename" => Program.BuildCliArguments("rename", [source], dryRun: true),
-            "organize" => Program.BuildCliArguments("rename", [source], dryRun: false),
+            "organize" => BuildOrganizeArguments(source, fixture.Root),
             "preset" => Program.BuildPresetArguments(
                 new PresetDefinition
                 {
@@ -123,8 +218,6 @@ public sealed class ProgramTests
 
         var productionArguments = new List<string> { fixture.CliAssemblyPath };
         productionArguments.AddRange(arguments);
-        if (shellVerb is "organize" or "preset")
-            productionArguments.Add("--dry-run");
         productionArguments.Add("--format");
         productionArguments.Add("json");
 
@@ -134,6 +227,16 @@ public sealed class ProgramTests
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("status").GetString()
             .Should().BeOneOf("success", "error", "partial");
+    }
+
+    private static IReadOnlyList<string> BuildOrganizeArguments(string source, string root)
+    {
+        Program.TryBuildOrganizeArguments(
+            new ShellSettings { LibraryRoot = root },
+            [source],
+            out var arguments,
+            out var error).Should().BeTrue(error);
+        return arguments;
     }
 
     [Fact]

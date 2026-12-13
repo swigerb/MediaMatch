@@ -234,6 +234,11 @@ Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are e
 
 **Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.2` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
 
+When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
+`%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are
+also suppressed until the reviewed-plan identity gate is available; the shell extension never
+silently uses an input file's parent as a library destination.
+
 ---
 
 ## Keyboard Shortcuts

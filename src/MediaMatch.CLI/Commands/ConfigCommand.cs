@@ -113,7 +113,7 @@ internal sealed class ConfigSetCommand : AsyncCommand<ConfigSetSettings>
         _liveSettings = liveSettings;
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         ConfigSetSettings settings,
         CancellationToken cancellationToken)
@@ -162,7 +162,7 @@ internal sealed class ConfigGetCommand : AsyncCommand<ConfigGetSettings>
         _repository = repository;
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         ConfigGetSettings settings,
         CancellationToken cancellationToken)
@@ -210,7 +210,7 @@ internal sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
         _paths = paths;
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         ConfigListSettings settings,
         CancellationToken cancellationToken)
@@ -273,7 +273,7 @@ internal sealed class ConfigCheckCommand : Command<ConfigCheckSettings>
         _subtitleProviders = subtitleProviders.ToList();
     }
 
-    protected override int Execute(
+    public override int Execute(
         CommandContext context,
         ConfigCheckSettings settings,
         CancellationToken cancellationToken)

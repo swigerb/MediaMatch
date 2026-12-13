@@ -131,7 +131,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         _appSettings = appSettings;
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         RenameSettings settings,
         CancellationToken cancellationToken)
@@ -187,10 +187,16 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 
         if (!isDryRun && postActions.Count > 0)
         {
-            foreach (var result in results.Where(result => result.Success))
-                await _postProcessPipeline
-                    .ExecuteAsync(result, postActions, cancellationToken)
+            for (var index = 0; index < results.Length; index++)
+            {
+                if (!results[index].Success)
+                    continue;
+
+                var outcomes = await _postProcessPipeline
+                    .ExecuteAsync(results[index], postActions, cancellationToken)
                     .ConfigureAwait(false);
+                results[index] = ApplyPostActionOutcomes(results[index], outcomes);
+            }
         }
 
         if (isJson)
@@ -383,5 +389,23 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         return failed == 0
             ? "success"
             : failed == results.Count ? "error" : "partial";
+    }
+
+    internal static FileOrganizationResult ApplyPostActionOutcomes(
+        FileOrganizationResult result,
+        IReadOnlyList<PostProcessActionOutcome> outcomes)
+    {
+        var failures = outcomes
+            .Where(outcome => !outcome.Success)
+            .Select(outcome => $"Post-action '{outcome.ActionName}' failed or was unavailable.")
+            .ToArray();
+        if (failures.Length == 0)
+            return result;
+
+        return result with
+        {
+            Success = false,
+            Warnings = result.Warnings.Concat(failures).ToArray()
+        };
     }
 }
