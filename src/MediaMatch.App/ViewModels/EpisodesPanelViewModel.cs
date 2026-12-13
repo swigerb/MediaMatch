@@ -76,14 +76,17 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     /// <summary>
     /// Initializes a new instance of the <see cref="EpisodesPanelViewModel"/> class for design-time use.
     /// </summary>
-    public EpisodesPanelViewModel() : this([], null, null, null) { }
+    public EpisodesPanelViewModel()
+        : this(Array.Empty<IEpisodeProvider>(), null, null, null) { }
 
     /// <summary>
     /// Initializes a provider-only instance for compatibility and design-time tests.
     /// </summary>
     public EpisodesPanelViewModel(IEpisodeProvider? episodeProvider, ILogger<EpisodesPanelViewModel>? logger)
         : this(
-            episodeProvider is null ? [] : [episodeProvider],
+            episodeProvider is null
+                ? Array.Empty<IEpisodeProvider>()
+                : new[] { episodeProvider },
             null,
             null,
             logger)
