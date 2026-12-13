@@ -582,4 +582,113 @@ public sealed class BatchOperationsE2ETests : IDisposable
         File.ReadAllText(sessionBOriginal).Should().Be("b-original");
         File.ReadAllText(sessionBDestination).Should().Be("b-original");
     }
+
+    [Fact]
+    public async Task UndoService_Interrupted150FileBatch_RecoversAndUndoesEveryEntry()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
+        var fileSystem = new PhysicalFileSystem();
+        var interrupted = new UndoService(fileSystem, journalPath: journalPath);
+        var sessionId = Guid.NewGuid();
+        var files = new List<(string Source, string Destination)>();
+
+        for (var index = 0; index < 150; index++)
+        {
+            var source = Path.Combine(tempDir.RootPath, $"source-{index:D3}.mkv");
+            var destination = Path.Combine(
+                tempDir.RootPath,
+                "renamed",
+                $"destination-{index:D3}.mkv");
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await File.WriteAllTextAsync(source, $"content-{index:D3}");
+            await ((IUndoJournalService)interrupted).RecordPendingAsync(
+                new UndoEntry(
+                    source,
+                    destination,
+                    DateTimeOffset.UtcNow,
+                    MediaType.Movie,
+                    Action: RenameAction.Move),
+                sessionId);
+            fileSystem.MoveFile(source, destination);
+            files.Add((source, destination));
+        }
+
+        var recovered = new UndoService(fileSystem, journalPath: journalPath);
+        var recoveredJournal = await recovered.GetJournalAsync();
+        recoveredJournal.Should().HaveCount(150);
+        recoveredJournal.Should().OnlyContain(entry =>
+            entry.State == UndoEntryState.Committed &&
+            entry.StateReason!.Contains(
+                "interrupted",
+                StringComparison.OrdinalIgnoreCase));
+
+        var result = await recovered.UndoSessionAsync(sessionId);
+
+        result.SucceededCount.Should().Be(150);
+        files.Should().OnlyContain(file =>
+            File.Exists(file.Source) && !File.Exists(file.Destination));
+        (await recovered.GetJournalAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UndoService_CancelledUndo_PersistsCompletedTransitionBeforeStopping()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
+        var firstOriginal = Path.Combine(tempDir.RootPath, "first-original.mkv");
+        var firstDestination = Path.Combine(tempDir.RootPath, "first-new.mkv");
+        var secondOriginal = Path.Combine(tempDir.RootPath, "second-original.mkv");
+        var secondDestination = Path.Combine(tempDir.RootPath, "second-new.mkv");
+        await File.WriteAllTextAsync(firstDestination, "first");
+        await File.WriteAllTextAsync(secondDestination, "second");
+        using var cancellation = new CancellationTokenSource();
+        var physical = new PhysicalFileSystem();
+        var fileSystem = new Mock<IFileSystem>();
+        fileSystem
+            .Setup(service => service.FileExists(It.IsAny<string>()))
+            .Returns<string>(File.Exists);
+        fileSystem
+            .Setup(service => service.GetFileArtifactIdentity(It.IsAny<string>()))
+            .Returns<string>(physical.GetFileArtifactIdentity);
+        fileSystem
+            .Setup(service => service.CreateDirectory(It.IsAny<string>()))
+            .Callback<string>(physical.CreateDirectory);
+        fileSystem
+            .Setup(service => service.MoveFile(
+                It.IsAny<string>(),
+                It.IsAny<string>()))
+            .Callback<string, string>((source, destination) =>
+            {
+                physical.MoveFile(source, destination);
+                if (source == secondDestination)
+                    cancellation.Cancel();
+            });
+        var session = new UndoService(fileSystem.Object, journalPath: journalPath);
+        var sessionId = Guid.NewGuid();
+        await session.RecordAsync(
+        [
+            new UndoEntry(
+                firstOriginal,
+                firstDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie),
+            new UndoEntry(
+                secondOriginal,
+                secondDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie)
+        ], sessionId);
+
+        var act = () => session.UndoSessionAsync(sessionId, cancellation.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        File.Exists(firstOriginal).Should().BeFalse();
+        (await File.ReadAllTextAsync(firstDestination)).Should().Be("first");
+        (await File.ReadAllTextAsync(secondOriginal)).Should().Be("second");
+        File.Exists(secondDestination).Should().BeFalse();
+        var restarted = new UndoService(fileSystem.Object, journalPath: journalPath);
+        var journal = await restarted.GetJournalAsync();
+        journal.Should().ContainSingle().Which.OriginalPath.Should().Be(firstOriginal);
+    }
 }

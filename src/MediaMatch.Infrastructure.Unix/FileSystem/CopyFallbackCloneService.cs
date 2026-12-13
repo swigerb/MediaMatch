@@ -33,9 +33,27 @@ public sealed class CopyFallbackCloneService : IFileCloneService
             Directory.CreateDirectory(destDir);
 
         _ = _hardLinkHandler;
-        File.Copy(source, destination, overwrite: false);
+        CopyWithoutClobber(source, destination);
         _logger.LogDebug("Used standard copy for {Source}", source);
         return CloneCapability.Copy;
     }
 
+    private static void CopyWithoutClobber(string source, string destination)
+    {
+        var destinationDirectory =
+            Path.GetDirectoryName(destination) ?? Directory.GetCurrentDirectory();
+        var temporaryPath = Path.Combine(
+            destinationDirectory,
+            $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(source, temporaryPath, overwrite: false);
+            File.Move(temporaryPath, destination, overwrite: false);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
+    }
 }
