@@ -39,7 +39,8 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Provider selection/retries | **Preview** — selected datasources query only supported providers; AniDB title search stays disabled without a verified title index, and unconfigured AniDB makes no requests |
 | Live settings | **Preview.2** — provider keys and datasource apply to the next GUI match without restarting ([#17](https://github.com/swigerb/MediaMatch/issues/17)); the CLI does not share this behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
 | Undo journal | **Improved** — write-ahead records support crash reconciliation and cancellation; undo steps themselves are not write-ahead, and 100-entry limit is removed ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
-| Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
+| Companion plans | **Preview** — a reviewed video plan includes matching subtitle language/forced variants, NFO/XML, artwork, and supported sidecars with exact destinations; the unit applies and undoes together |
+| Collision preflight | **Preview** — whole-plan source and destination collisions, including companion-unit targets, are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
 | CLI contract | **Gated** — validate commands against source and current behavior ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
@@ -163,7 +164,7 @@ The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. It installs unde
 1. Open **Settings**, enter a TMDb or TVDB key, and save.
 2. Open **Home**, add files, and start Match/Preview.
 3. Review each matched title/year or season/episode and provider ID.
-4. Tick only the reviewed rows you want to apply.
+4. Review the exact destinations for the video and its displayed companion rows, then tick the reviewed unit to apply.
 5. Choose Move, Copy, Symlink, or Test, then Apply.
 
 Without a provider key, files do not match and Apply remains disabled. Symlinks may require Windows Developer Mode or administrator access.

@@ -42,7 +42,15 @@ public sealed class RenamePreviewService : IRenamePreviewService
         ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
 
         var results = await PreviewAsync(filePaths, renamePattern, outputRoot, ct).ConfigureAwait(false);
-        return new FileOrganizationPlan(Guid.NewGuid(), Path.GetFullPath(outputRoot), action, results);
+        var planItems = CompanionPlanBuilder.Expand(
+            results,
+            includeSubtitles: true,
+            includeSidecars: true);
+        return new FileOrganizationPlan(
+            Guid.NewGuid(),
+            Path.GetFullPath(outputRoot),
+            action,
+            planItems);
     }
 
     /// <inheritdoc/>

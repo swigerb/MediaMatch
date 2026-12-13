@@ -264,6 +264,56 @@ public sealed class RenamePreviewServiceTests
         }
     }
 
+    [Fact]
+    public async Task PreviewPlanAsync_ReviewedVideo_ExpandsCompanionDestinations()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_companion_preview_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Inception.2010.mkv");
+            var subtitle = Path.Combine(root, "Inception.2010.en.forced.srt");
+            var nfo = Path.Combine(root, "Inception.2010.nfo");
+            var artwork = Path.Combine(root, "Inception.2010-poster.jpg");
+            await File.WriteAllTextAsync(source, "video");
+            await File.WriteAllTextAsync(subtitle, "subtitle");
+            await File.WriteAllTextAsync(nfo, "nfo");
+            await File.WriteAllTextAsync(artwork, "artwork");
+            var outputRoot = Path.Combine(root, "library");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "TMDb",
+                    Movie: new Movie("Inception", 2010, TmdbId: 27205)));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n} ({y})",
+                outputRoot,
+                RenameAction.Move);
+
+            plan.Items.Should().HaveCount(4);
+            plan.Items.Single(item => item.OriginalPath == source).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010).mkv"));
+            plan.Items.Single(item => item.OriginalPath == subtitle).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010).en.forced.srt"));
+            plan.Items.Single(item => item.OriginalPath == nfo).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010).nfo"));
+            plan.Items.Single(item => item.OriginalPath == artwork).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010)-poster.jpg"));
+            _pipeline.Verify(
+                pipeline => pipeline.ProcessAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("../escape")]
     [InlineData("nested//escape")]
