@@ -379,7 +379,16 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         JsonArray existing,
         JsonArray replacement)
     {
-        var existingByKey = existing
+        var existingByKey = GetUniqueArrayItems(existing);
+        foreach (var (key, replacementValue) in GetUniqueArrayItems(replacement))
+        {
+            if (existingByKey.TryGetValue(key, out var existingValue))
+                PreserveUnknownProperties(existingValue, replacementValue);
+        }
+    }
+
+    private static Dictionary<ArrayKey, JsonNode?> GetUniqueArrayItems(JsonArray items) =>
+        items
             .Select(node => (Key: TryGetStableArrayKey(node), Node: node))
             .Where(candidate => candidate.Key is not null)
             .GroupBy(candidate => candidate.Key!.Value)
@@ -388,21 +397,13 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                 group => group.Key,
                 group => group.Single().Node);
 
-        foreach (var replacementValue in replacement)
-        {
-            var replacementKey = TryGetStableArrayKey(replacementValue);
-            if (replacementKey is not null &&
-                existingByKey.TryGetValue(replacementKey.Value, out var existingValue))
-                PreserveUnknownProperties(existingValue, replacementValue);
-        }
-    }
-
     private static ArrayKey? TryGetStableArrayKey(JsonNode? node)
     {
         if (node is not JsonObject item)
             return null;
 
-        foreach (var name in new[] { "id", "name" })
+        // Current settings lists use Name; an unknown future ID must not mask it.
+        foreach (var name in new[] { "name", "id" })
         {
             if (item.TryGetPropertyValue(name, out var valueNode) &&
                 valueNode is JsonValue value &&

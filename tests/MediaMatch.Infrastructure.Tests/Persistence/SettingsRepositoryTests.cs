@@ -593,6 +593,7 @@ public sealed class SettingsRepositoryTests
             var path = Path.Combine(dir, "settings.json");
             var document = JsonNode.Parse(
                 await File.ReadAllTextAsync(path))!.AsObject();
+            document["presets"]![0]!["id"] = "future-identity";
             document["presets"]![0]!["futureMetadata"] = JsonNode.Parse("""
                 {
                   "owner": "B",
@@ -616,6 +617,34 @@ public sealed class SettingsRepositoryTests
                 .GetValue<bool>().Should().BeTrue();
             persisted["presets"]![0]!["renamePattern"]!
                 .GetValue<string>().Should().Be("after");
+            persisted["presets"]![0]!["id"]!
+                .GetValue<string>().Should().Be("future-identity");
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_NewDuplicateName_DoesNotCopyUnknownDataIntoAnotherPreset()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(path, """
+                { "presets": [{ "name": "A", "futureField": "belongs-to-original-A" }] }
+                """);
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            await repo.UpdateAsync(settings =>
+                settings.Presets.Add(new PresetDefinitionSettings { Name = "A" }));
+
+            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            var presets = persisted["presets"]!.AsArray();
+            presets.Should().HaveCount(2);
+            presets.Should().OnlyContain(item => !item!.AsObject().ContainsKey("futureField"));
         }
         finally
         {
