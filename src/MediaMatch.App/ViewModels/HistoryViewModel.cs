@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 #if !MEDIAMATH_TESTS
@@ -229,7 +230,7 @@ public partial class HistoryViewModel : ViewModelBase
             XamlRoot = App.MainWindow.Content.XamlRoot
         };
 
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
     }
 
     private static async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
@@ -244,7 +245,7 @@ public partial class HistoryViewModel : ViewModelBase
             XamlRoot = App.MainWindow.Content.XamlRoot
         };
 
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
     }
 #else
     private static Task<bool> ConfirmClearHistoryAsync() =>

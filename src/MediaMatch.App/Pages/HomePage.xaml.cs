@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
@@ -229,42 +230,67 @@ public sealed partial class HomePage : Page
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    protected override void OnKeyboardAcceleratorInvoked(KeyboardAcceleratorInvokedEventArgs args)
+    private void PageKeyboardAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
     {
-        var accel = args.KeyboardAccelerator;
-        switch (accel.Key)
+        var isTextEntryFocused = IsTextEntryFocused();
+        var preservesTextEditing = isTextEntryFocused &&
+            sender.Modifiers == VirtualKeyModifiers.Control &&
+            sender.Key is VirtualKey.A or VirtualKey.Z;
+        preservesTextEditing |= isTextEntryFocused &&
+            sender.Modifiers == VirtualKeyModifiers.None &&
+            sender.Key == VirtualKey.Delete;
+        if (preservesTextEditing)
+            return;
+
+        switch (sender.Key)
         {
-            case VirtualKey.A when accel.Modifiers == VirtualKeyModifiers.Control:
+            case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (ViewModel.SelectAllCommand.CanExecute(null))
                     ViewModel.SelectAllCommand.Execute(null);
                 args.Handled = true;
                 break;
 
-            case VirtualKey.Delete:
+            case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.None:
                 if (ViewModel.RemoveSelectedCommand.CanExecute(null))
                     ViewModel.RemoveSelectedCommand.Execute(null);
                 args.Handled = true;
                 break;
 
-            case VirtualKey.Z when accel.Modifiers == VirtualKeyModifiers.Control:
+            case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (ViewModel.UndoLastCommand.CanExecute(null))
                     ViewModel.UndoLastCommand.Execute(null);
+                else
+                    ViewModel.StatusMessage = "Nothing to undo.";
                 args.Handled = true;
                 break;
 
-            case VirtualKey.F5:
+            case VirtualKey.F5 when sender.Modifiers == VirtualKeyModifiers.None:
                 if (ViewModel.RefreshCommand.CanExecute(null))
                     ViewModel.RefreshCommand.Execute(null);
                 args.Handled = true;
                 break;
 
-            case VirtualKey.F1:
+            case VirtualKey.F1 when sender.Modifiers == VirtualKeyModifiers.None:
                 _ = ShowKeyboardShortcutsAsync();
                 args.Handled = true;
                 break;
         }
+    }
 
-        base.OnKeyboardAcceleratorInvoked(args);
+    private bool IsTextEntryFocused()
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused)
+            return false;
+
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return true;
+        }
+
+        return false;
     }
 
     private async Task ShowKeyboardShortcutsAsync()
@@ -273,7 +299,7 @@ public sealed partial class HomePage : Page
         {
             XamlRoot = this.XamlRoot
         };
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)
@@ -288,6 +314,6 @@ public sealed partial class HomePage : Page
         {
             XamlRoot = this.XamlRoot
         };
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
     }
 }

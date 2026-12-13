@@ -116,6 +116,114 @@ public sealed class WinUiSafetyRegressionTests
             "GoToState(Page, ...) resolves groups on the page's content root, not the Page");
     }
 
+    [Fact]
+    public void HomePage_ShortNarrowLayoutPreservesCompleteReviewRowsAtWidthTransitions()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var presentationNamespace = document.Root!.Name.Namespace;
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var narrow = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "NarrowPageLayout");
+        var wide = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "WidePageLayout");
+        ((string?)narrow.Descendants(presentationNamespace + "AdaptiveTrigger")
+            .Single().Attribute("MinWindowWidth")).Should().Be("0");
+        ((string?)wide.Descendants(presentationNamespace + "AdaptiveTrigger")
+            .Single().Attribute("MinWindowWidth")).Should().Be("1000",
+            "999 DIP is narrow and 1000 DIP is the wide transition");
+
+        var shortState = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
+        shortState.Descendants(presentationNamespace + "Setter")
+            .Should().Contain(element =>
+                (string?)element.Attribute("Target") == "WorkflowGuidanceBar.Visibility" &&
+                (string?)element.Attribute("Value") == "Collapsed");
+        shortState.Descendants(presentationNamespace + "Setter")
+            .Should().Contain(element =>
+                (string?)element.Attribute("Target") == "CompactWorkflowGuidanceBorder.Visibility" &&
+                (string?)element.Attribute("Value") == "Visible");
+        narrow.ToString().Should().NotContain(".MinHeight");
+
+        var reviewList = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "RenamePreviewList");
+        reviewList.Ancestors(presentationNamespace + "ScrollViewer").Should().BeEmpty(
+            "a nested outer ScrollViewer would disable bounded list virtualization");
+        document.Descendants(presentationNamespace + "CheckBox")
+            .Where(element => (string?)element.Attribute("MinHeight") is not null)
+            .Should().HaveCountGreaterThanOrEqualTo(2)
+            .And.OnlyContain(element => (string?)element.Attribute("MinHeight") == "32");
+    }
+
+    [Fact]
+    public void HomePage_PageAcceleratorsUseExplicitInvocationAndPreserveTextEditing()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var accelerators = document.Descendants()
+            .Where(element => element.Name.LocalName == "KeyboardAccelerator")
+            .Where(element =>
+                element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
+            .ToList();
+
+        accelerators.Should().HaveCount(5);
+        accelerators.Should().OnlyContain(element =>
+            (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
+        codeBehind.Should().Contain("PageKeyboardAccelerator_Invoked");
+        codeBehind.Should().Contain("IsTextEntryFocused");
+        codeBehind.Should().Contain("FocusManager.GetFocusedElement");
+        codeBehind.Should().NotContain("override void OnKeyboardAcceleratorInvoked");
+        codeBehind.Should().Contain("\"Nothing to undo.\"");
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoLastApplyButton\"");
+        xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+    }
+
+    [Fact]
+    public void ContentDialogsUseSharedAppThemeBeforeShowing()
+    {
+        var helper = Read("src/MediaMatch.App/Services/ContentDialogExtensions.cs");
+        helper.Should().Contain("new AccessibilitySettings().HighContrast");
+        helper.Should().Contain("dialog.XamlRoot?.Content is FrameworkElement");
+        helper.Should().Contain("dialog.RequestedTheme = content.ActualTheme");
+        helper.Should().Contain("dialog.ShowAsync()");
+
+        var callSites = new[]
+        {
+            "src/MediaMatch.App/MainWindow.xaml.cs",
+            "src/MediaMatch.App/Pages/HomePage.xaml.cs",
+            "src/MediaMatch.App/Dialogs/PresetManagerDialog.xaml.cs",
+            "src/MediaMatch.App/ViewModels/HomeViewModel.cs",
+            "src/MediaMatch.App/ViewModels/HistoryViewModel.cs"
+        };
+        foreach (var callSite in callSites)
+        {
+            var source = Read(callSite);
+            source.Should().Contain("ShowThemedAsync", callSite);
+            source.Should().NotContain(".ShowAsync()", callSite);
+        }
+    }
+
+    [Fact]
+    public void ExpressionEditor_BoundsScrollableSectionsWithoutClippingFilterRows()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var examples = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ExamplesListView");
+
+        ((int?)examples.Attribute("MaxHeight")).Should().BeLessThanOrEqualTo(160);
+        xaml.Should().Contain("VerticalScrollBarVisibility=\"Auto\"");
+        xaml.Should().Contain("<RadioButton Content=\"Common\"");
+    }
+
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
 

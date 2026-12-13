@@ -13,7 +13,7 @@
     mc:Ignorable="d">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="680">
-    <StackPanel MinWidth="0" MaxWidth="760" Spacing="14">
+    <StackPanel MinWidth="0" MaxWidth="760" Spacing="12">
 
         <!-- Live preview banner -->
         <Border
@@ -91,7 +91,7 @@
                 CornerRadius="4">
                 <ListView
                     x:Name="ExamplesListView"
-                    MaxHeight="180"
+                    MaxHeight="160"
                     SelectionMode="Single"
                     ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
                     SelectionChanged="ExamplesListView_SelectionChanged"

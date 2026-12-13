@@ -1,4 +1,5 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -38,7 +39,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
     /// </summary>
     public Task<ContentDialogResult> ShowManagedAsync()
     {
-        _ = ShowAsync();
+        _ = this.ShowThemedAsync();
         return _finalResult.Task;
     }
 
@@ -71,14 +72,14 @@ public sealed partial class PresetManagerDialog : ContentDialog
         _suppressNextClose = true;
         Hide();
 
-        var result = await editor.ShowAsync();
+        var result = await editor.ShowThemedAsync();
         if (result == ContentDialogResult.Primary)
         {
             _presets.Add(editor.Preset);
         }
 
         RefreshList();
-        _ = ShowAsync();
+        _ = this.ShowThemedAsync();
     }
 
     private async void EditPreset_Click(object sender, RoutedEventArgs e)
@@ -96,14 +97,14 @@ public sealed partial class PresetManagerDialog : ContentDialog
         _suppressNextClose = true;
         Hide();
 
-        var result = await editor.ShowAsync();
+        var result = await editor.ShowThemedAsync();
         if (result == ContentDialogResult.Primary)
         {
             _presets[index] = editor.Preset;
         }
 
         RefreshList();
-        _ = ShowAsync();
+        _ = this.ShowThemedAsync();
     }
 
     private void DeletePreset_Click(object sender, RoutedEventArgs e)

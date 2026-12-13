@@ -29,11 +29,11 @@
     </Page.Resources>
 
     <Page.KeyboardAccelerators>
-        <KeyboardAccelerator Key="A" Modifiers="Control" />
-        <KeyboardAccelerator Key="Delete" />
-        <KeyboardAccelerator Key="Z" Modifiers="Control" />
-        <KeyboardAccelerator Key="F5" />
-        <KeyboardAccelerator Key="F1" />
+        <KeyboardAccelerator Key="A" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Delete" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="F5" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="F1" Invoked="PageKeyboardAccelerator_Invoked" />
     </Page.KeyboardAccelerators>
 
     <Grid
@@ -98,8 +98,6 @@
                         <Setter Target="PreviewPane.(Grid.Column)" Value="0" />
                         <Setter Target="PreviewPane.(Grid.RowSpan)" Value="1" />
                         <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SourcePane.MinHeight" Value="120" />
-                        <Setter Target="PreviewPane.MinHeight" Value="120" />
                         <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
@@ -124,7 +122,12 @@
             <VisualStateGroup x:Name="PageHeightStates">
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
-                        <Setter Target="WorkflowGuidanceBar.Message" Value="" />
+                        <Setter Target="HomeLayoutRoot.RowSpacing" Value="4" />
+                        <Setter Target="RenamePanel.RowSpacing" Value="4" />
+                        <Setter Target="WorkflowGuidanceBar.Visibility" Value="Collapsed" />
+                        <Setter Target="CompactWorkflowGuidanceBorder.Visibility" Value="Visible" />
+                        <Setter Target="MatchModeBannerBackground.Padding" Value="8,4" />
+                        <Setter Target="MatchModeIndicatorGrid.Padding" Value="8,4" />
                         <Setter Target="EmptyStateContent.Spacing" Value="2" />
                         <Setter Target="EmptyStateIcon.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
@@ -361,6 +364,14 @@
 
             <CommandBar.SecondaryCommands>
                 <AppBarButton
+                    Icon="Undo"
+                    Label="Undo last apply"
+                    Command="{x:Bind ViewModel.UndoLastCommand}"
+                    ToolTipService.ToolTip="Undo the latest applied session (Ctrl+Z)"
+                    AutomationProperties.Name="Undo last apply"
+                    AutomationProperties.AcceleratorKey="Control+Z"
+                    AutomationProperties.AutomationId="UndoLastApplyButton" />
+                <AppBarButton
                     Label="Add individual files…"
                     Command="{x:Bind ViewModel.AddFilesCommand}"
                     AutomationProperties.Name="Add individual files"
@@ -447,7 +458,7 @@
             </Grid>
         </StackPanel>
 
-        <StackPanel Grid.Row="4" Spacing="8">
+        <StackPanel Grid.Row="4">
             <InfoBar
                 x:Name="WorkflowGuidanceBar"
                 IsOpen="True"
@@ -457,6 +468,20 @@
                 Message="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.Name="{x:Bind ViewModel.WorkflowStepTitle, Mode=OneWay}"
                 AutomationProperties.AutomationId="WorkflowGuidanceBar" />
+            <Border
+                x:Name="CompactWorkflowGuidanceBorder"
+                Padding="8,4"
+                CornerRadius="4"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                Visibility="Collapsed"
+                AutomationProperties.Name="Workflow guidance">
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    MaxLines="1"
+                    AutomationProperties.Name="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}" />
+            </Border>
         </StackPanel>
 
         <!-- Match Mode Indicator Banner -->
@@ -469,6 +494,7 @@
             Opacity="0.15"
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <Grid
+            x:Name="MatchModeIndicatorGrid"
             Grid.Row="5"
             Padding="12,8"
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
@@ -607,6 +633,8 @@
                                     </Grid.ColumnDefinitions>
                                     <CheckBox
                                         Grid.Column="0"
+                                        MinHeight="32"
+                                        VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
                                         AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
                                     <TextBlock
@@ -688,6 +716,8 @@
                                     <CheckBox
                                         Grid.Column="0"
                                         Grid.RowSpan="3"
+                                        MinHeight="32"
+                                        VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
                                         IsEnabled="{x:Bind IsMatched, Mode=OneWay}"
                                         AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />

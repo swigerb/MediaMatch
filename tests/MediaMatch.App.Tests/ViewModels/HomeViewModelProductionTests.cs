@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using FluentAssertions;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
@@ -14,24 +15,154 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
-    public async Task UndoLastCommand_CtrlZScope_UndoesExactlyLatestJournalEntry()
+    public async Task UndoLastCommand_Confirm_RevertsOnlyLatestSession()
     {
+        var olderSession = Guid.NewGuid();
+        var latestSession = Guid.NewGuid();
+        var older = new UndoEntry(
+            @"C:\source-a.mkv",
+            @"C:\output\a.mkv",
+            DateTimeOffset.UtcNow.AddMinutes(-2),
+            MediaType.Movie,
+            SessionId: olderSession);
+        var latest = new UndoEntry(
+            @"C:\source-b.mkv",
+            @"C:\output\b.mkv",
+            DateTimeOffset.UtcNow,
+            MediaType.Movie,
+            SessionId: latestSession);
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.UndoAsync(1, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(1);
-        undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(true);
+        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync([older, latest]);
+        undo.Setup(service => service.UndoSessionAsync(latestSession, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(
+            [
+                new UndoEntryResult(
+                    latest.EntryId,
+                    latest.OriginalPath,
+                    latest.NewPath,
+                    true,
+                    "Copy destination removed.")
+            ]));
+        HistorySessionViewModel? confirmed = null;
         var vm = new HomeViewModel(
             null,
             undo.Object,
             null,
-            NullLogger<HomeViewModel>.Instance);
+            NullLogger<HomeViewModel>.Instance,
+            confirmUndoSession: session =>
+            {
+                confirmed = session;
+                return Task.FromResult(true);
+            });
+
+        await vm.UndoLastCommand.ExecuteAsync(null);
+
+        confirmed.Should().NotBeNull();
+        confirmed!.SessionId.Should().Be(latestSession);
+        undo.Verify(
+            service => service.UndoSessionAsync(latestSession, It.IsAny<CancellationToken>()),
+            Times.Once);
+        undo.Verify(
+            service => service.UndoSessionAsync(olderSession, It.IsAny<CancellationToken>()),
+            Times.Never);
+        undo.Verify(
+            service => service.UndoAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        vm.LastUndoResults.Should().ContainSingle().Which.Should().Contain("Reverted");
+        vm.StatusMessage.Should().Be("Reverted 1 operation(s).");
+    }
+
+    [Fact]
+    public async Task UndoLastCommand_Cancel_DoesNotMutateJournal()
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = new UndoEntry(
+            @"C:\source.mkv",
+            @"C:\output\copy.mkv",
+            DateTimeOffset.UtcNow,
+            MediaType.Movie,
+            SessionId: sessionId,
+            Action: RenameAction.Copy);
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync([entry]);
+        var vm = new HomeViewModel(
+            null,
+            undo.Object,
+            null,
+            NullLogger<HomeViewModel>.Instance,
+            confirmUndoSession: _ => Task.FromResult(false));
 
         await vm.UndoLastCommand.ExecuteAsync(null);
 
         undo.Verify(
-            service => service.UndoAsync(1, It.IsAny<CancellationToken>()),
-            Times.Once);
-        vm.StatusMessage.Should().Contain("latest journal entry");
+            service => service.UndoSessionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task UndoLastCommand_Copy_RevertsLatestDestinationAndPreservesSources()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_undo_").FullName;
+        try
+        {
+            var sourceA = Path.Combine(root, "source-a.mkv");
+            var sourceB = Path.Combine(root, "source-b.mkv");
+            var destinationA = Path.Combine(root, "destination-a.mkv");
+            var destinationB = Path.Combine(root, "destination-b.mkv");
+            await File.WriteAllTextAsync(sourceA, "source-a");
+            await File.WriteAllTextAsync(sourceB, "source-b");
+            await File.WriteAllTextAsync(destinationA, "source-a");
+            await File.WriteAllTextAsync(destinationB, "source-b");
+            var sourceHash = Convert.ToHexString(
+                SHA256.HashData(await File.ReadAllBytesAsync(sourceB)));
+            var sessionA = Guid.NewGuid();
+            var sessionB = Guid.NewGuid();
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: Path.Combine(root, "undo.json"));
+            await undo.RecordAsync(
+                [new UndoEntry(
+                    sourceA,
+                    destinationA,
+                    DateTimeOffset.UtcNow.AddMinutes(-2),
+                    MediaType.Movie,
+                    Action: RenameAction.Copy)],
+                sessionA);
+            await undo.RecordAsync(
+                [new UndoEntry(
+                    sourceB,
+                    destinationB,
+                    DateTimeOffset.UtcNow,
+                    MediaType.Movie,
+                    Action: RenameAction.Copy)],
+                sessionB);
+            var vm = new HomeViewModel(
+                null,
+                undo,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                confirmUndoSession: session =>
+                {
+                    session.SessionId.Should().Be(sessionB);
+                    return Task.FromResult(true);
+                });
+
+            await vm.UndoLastCommand.ExecuteAsync(null);
+
+            File.Exists(destinationA).Should().BeTrue();
+            File.Exists(destinationB).Should().BeFalse();
+            File.Exists(sourceA).Should().BeTrue();
+            File.Exists(sourceB).Should().BeTrue();
+            Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(sourceB)))
+                .Should().Be(sourceHash);
+            (await undo.GetJournalAsync()).Should()
+                .ContainSingle(entry => entry.SessionId == sessionA);
+            vm.StatusMessage.Should().Be("Reverted 1 operation(s).");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

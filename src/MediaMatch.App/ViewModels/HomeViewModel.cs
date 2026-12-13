@@ -79,6 +79,7 @@ public partial class HomeViewModel : ViewModelBase
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
     private readonly ILogger<HomeViewModel> _logger;
+    private readonly Func<HistorySessionViewModel, Task<bool>> _confirmUndoSession;
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
@@ -114,6 +115,12 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets or sets a value indicating whether an undo operation is available.</summary>
     [ObservableProperty]
     public partial bool CanUndo { get; set; }
+
+    /// <summary>Gets the per-entry outcomes from the latest page undo.</summary>
+    public ObservableCollection<string> LastUndoResults { get; } = [];
+
+    /// <summary>Gets whether the page may undo the latest applied session.</summary>
+    public bool CanUndoLast => CanUndo && !IsProcessing;
 
     /// <summary>Gets or sets the selected matching mode index.</summary>
     [ObservableProperty]
@@ -280,13 +287,15 @@ public partial class HomeViewModel : ViewModelBase
     /// <param name="logger">The logger instance.</param>
     /// <param name="settingsRepository">The settings repository for loading presets.</param>
     /// <param name="previewService">The immutable rename-plan preview service.</param>
+    /// <param name="confirmUndoSession">Optional session-revert confirmation used by tests.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
         IUndoService? undoService,
         IMatchingPipeline? matchingPipeline,
         ILogger<HomeViewModel>? logger,
         ISettingsRepository? settingsRepository = null,
-        IRenamePreviewService? previewService = null)
+        IRenamePreviewService? previewService = null,
+        Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null)
     {
         _batchService = batchService;
         _undoService = undoService;
@@ -294,6 +303,7 @@ public partial class HomeViewModel : ViewModelBase
         _settingsRepository = settingsRepository;
         _previewService = previewService;
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
+        _confirmUndoSession = confirmUndoSession ?? ConfirmUndoSessionAsync;
 
         OriginalFiles.CollectionChanged += (_, _) =>
         {
@@ -360,6 +370,14 @@ public partial class HomeViewModel : ViewModelBase
     partial void OnIsProcessingChanged(bool value)
     {
         NotifyReviewStateChanged();
+        OnPropertyChanged(nameof(CanUndoLast));
+        UndoLastCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnCanUndoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanUndoLast));
+        UndoLastCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -608,7 +626,7 @@ public partial class HomeViewModel : ViewModelBase
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
             var dialog = new ExpressionEditorDialog(expressionEngine) { XamlRoot = App.MainWindow.Content.XamlRoot };
-            await dialog.ShowAsync();
+            await dialog.ShowThemedAsync();
         }
         catch (Exception ex)
         {
@@ -765,7 +783,7 @@ public partial class HomeViewModel : ViewModelBase
         StatusMessage = "Cancelling...";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUndoLast))]
     private async Task UndoLastAsync()
     {
         if (_undoService is null)
@@ -774,13 +792,47 @@ public partial class HomeViewModel : ViewModelBase
             return;
         }
 
+        HistorySessionViewModel? session;
+        try
+        {
+            session = await GetLatestUndoSessionAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Undo failed");
+            StatusMessage = $"Undo error: {ex.Message}";
+            CanUndo = false;
+            return;
+        }
+
+        if (session is null)
+        {
+            StatusMessage = "Nothing to undo.";
+            CanUndo = false;
+            return;
+        }
+
+        if (!await _confirmUndoSession(session))
+            return;
+
         IsProcessing = true;
         try
         {
-            int undone = await _undoService.UndoAsync(1);
-            StatusMessage = undone > 0
-                ? $"Undid the latest journal entry ({undone})."
-                : "Nothing to undo.";
+            var result = await _undoService.UndoSessionAsync(session.SessionId);
+            LastUndoResults.Clear();
+            foreach (var entry in result.Entries)
+            {
+                LastUndoResults.Add(
+                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {entry.Reason}");
+            }
+
+            StatusMessage = result.NotUndoneCount == 0
+                ? $"Reverted {result.SucceededCount} operation(s)."
+                : $"Reverted {result.SucceededCount} operation(s); {result.NotUndoneCount} not undone.";
+            if (result.NotUndoneCount == 0)
+                _notificationService?.ShowSuccess(StatusMessage);
+            else
+                _notificationService?.ShowWarning(StatusMessage);
         }
         catch (Exception ex)
         {
@@ -1083,7 +1135,7 @@ public partial class HomeViewModel : ViewModelBase
         {
             try
             {
-                CanUndo = await _undoService.CanUndoAsync();
+                CanUndo = await GetLatestUndoSessionAsync() is not null;
             }
             catch
             {
@@ -1092,10 +1144,42 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
+    private async Task<HistorySessionViewModel?> GetLatestUndoSessionAsync()
+    {
+        if (_undoService is null)
+            return null;
+
+        var journal = await _undoService.GetJournalAsync();
+        var latest = journal
+            .Where(entry =>
+                entry.SessionId != Guid.Empty &&
+                entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed)
+            .GroupBy(entry => entry.SessionId)
+            .OrderByDescending(group => group.Max(entry => entry.Timestamp))
+            .FirstOrDefault();
+
+        return latest is null ? null : new HistorySessionViewModel(latest.ToList());
+    }
+
     /// <summary>
     /// Shows the conflict resolution dialog when a target file already exists.
     /// </summary>
 #if !MEDIAMATH_TESTS
+    private static async Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Revert this session?",
+            Content = $"Revert {session.FileCount} operation(s) from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
+            PrimaryButtonText = "Revert",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = App.MainWindow.Content.XamlRoot
+        };
+
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+    }
+
     public async Task<ConflictResolution> ShowConflictDialogAsync(string sourcePath, string targetPath)
     {
         var vm = new ConflictDialogViewModel();
@@ -1106,7 +1190,7 @@ public partial class HomeViewModel : ViewModelBase
             XamlRoot = App.MainWindow.Content.XamlRoot
         };
 
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
         return vm.Resolution;
     }
 
@@ -1125,9 +1209,13 @@ public partial class HomeViewModel : ViewModelBase
             XamlRoot = App.MainWindow.Content.XamlRoot
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await dialog.ShowThemedAsync();
         return result == ContentDialogResult.Primary ? vm.SelectedMatch : null;
     }
+#endif
+#if MEDIAMATH_TESTS
+    private static Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session) =>
+        Task.FromResult(false);
 #endif
 
     // ── Preset support ──────────────────────────────────────────────
