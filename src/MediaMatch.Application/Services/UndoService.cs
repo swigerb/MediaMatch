@@ -154,7 +154,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         long? destinationLength,
         DateTime? destinationLastWriteTimeUtc,
         CancellationToken ct = default,
-        DateTime? destinationCreationTimeUtc = null) =>
+        DateTime? destinationCreationTimeUtc = null,
+        IReadOnlyList<string>? createdDirectories = null) =>
         UpdateEntryAsync(
             entryId,
             entry => entry with
@@ -164,7 +165,10 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 DestinationLastWriteTimeUtc = destinationLastWriteTimeUtc,
                 State = UndoEntryState.Committed,
                 StateReason = null,
-                MutationLeaseId = null
+                MutationLeaseId = null,
+                CreatedDirectories = createdDirectories is null
+                    ? entry.CreatedDirectories
+                    : [.. createdDirectories]
             },
             ct);
 
@@ -478,6 +482,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     _fileSystem.CreateDirectory(dir);
 
                 _fileSystem.MoveFile(entry.NewPath, entry.OriginalPath);
+                CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Moved destination back to the original path.");
             }
 
@@ -492,6 +497,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     return Result(entry, false, "Destination identity was not recorded; unsafe to delete.");
 
                 _fileSystem.DeleteFile(entry.NewPath);
+                CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Removed the unchanged destination; original preserved.");
             }
 
@@ -506,6 +512,48 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private static UndoEntryResult Result(UndoEntry entry, bool success, string reason) =>
         new(entry.EntryId, entry.OriginalPath, entry.NewPath, success, reason);
+
+    private void CleanupOwnedDirectories(UndoEntry entry)
+    {
+        if (entry.CreatedDirectories is null)
+            return;
+
+        foreach (var directory in entry.CreatedDirectories
+            .Where(directory => IsDestinationAncestor(entry.NewPath, directory))
+            .Select(Path.GetFullPath)
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .OrderByDescending(directory => directory.Length))
+        {
+            try
+            {
+                _fileSystem.DeleteDirectoryIfEmpty(directory);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not remove operation-owned directory {Directory}",
+                    directory);
+            }
+        }
+    }
+
+    private static bool IsDestinationAncestor(string destination, string directory)
+    {
+        var current = Path.GetDirectoryName(Path.GetFullPath(destination));
+        var candidate = Path.GetFullPath(directory);
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (DestinationPathSafety.PathsReferToSameLocation(current, candidate))
+                return true;
+
+            current = Path.GetDirectoryName(current);
+        }
+
+        return false;
+    }
 
     private async Task<List<UndoEntry>> LoadJournalAsync()
     {

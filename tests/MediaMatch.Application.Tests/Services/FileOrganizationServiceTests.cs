@@ -275,7 +275,9 @@ public sealed class FileOrganizationServiceTests
             entryId,
             It.IsAny<long?>(),
             It.IsAny<DateTime?>(),
-            It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<CancellationToken>(),
+            It.IsAny<DateTime?>(),
+            It.IsAny<IReadOnlyList<string>?>()), Times.Once);
     }
 
     [Fact]
@@ -476,6 +478,195 @@ public sealed class FileOrganizationServiceTests
                     It.IsAny<string>(),
                     It.IsAny<CancellationToken>()),
                 Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(RenameAction.Move)]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Hardlink)]
+    [InlineData(RenameAction.Reflink)]
+    [InlineData(RenameAction.Clone)]
+    public async Task ApplyAsync_AbsentOutputRoot_CreatesOwnedRootAndUndoRemovesIt(
+        RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_absent_output_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "input", "The.Matrix.1999.mkv");
+            var outputRoot = Path.Combine(root, "movie-output");
+            var destination = Path.Combine(outputRoot, "The Matrix (1999).mkv");
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            var bytes = "matrix bytes"u8.ToArray();
+            await File.WriteAllBytesAsync(source, bytes);
+            var hardLinkHandler = new Mock<IHardLinkHandler>();
+            hardLinkHandler
+                .Setup(handler => handler.TryCreateHardLink(
+                    It.IsAny<string>(),
+                    It.IsAny<string>()))
+                .Returns<string, string>((linkPath, targetPath) =>
+                {
+                    File.Copy(targetPath, linkPath);
+                    return true;
+                });
+            var fileSystem = new PhysicalFileSystem(hardLinkHandler.Object);
+            var journalPath = Path.Combine(root, "undo.json");
+            using var undo = new UndoService(fileSystem, journalPath: journalPath);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                action,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem,
+                undoJournal: undo);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle().Which.Success.Should().BeTrue();
+            File.Exists(destination).Should().BeTrue();
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(bytes);
+            Directory.Exists(outputRoot).Should().BeTrue();
+            File.Exists(source).Should().Be(action != RenameAction.Move);
+            var journal = await undo.GetJournalAsync();
+            journal.Should().ContainSingle().Which.CreatedDirectories
+                .Should().Contain(outputRoot);
+
+            var undone = await undo.UndoSessionAsync(plan.Id);
+
+            undone.SucceededCount.Should().Be(1);
+            File.Exists(destination).Should().BeFalse();
+            (await File.ReadAllBytesAsync(source)).Should().Equal(bytes);
+            Directory.Exists(outputRoot).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_AbsentNestedOutputFolders_UndoPreservesPreExistingRoot()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_nested_output_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "input", "Movie.mkv");
+            var outputRoot = Directory.CreateDirectory(
+                Path.Combine(root, "movie-output")).FullName;
+            var nested = Path.Combine(outputRoot, "The Matrix (1999)");
+            var destination = Path.Combine(nested, "The Matrix (1999).mkv");
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            await File.WriteAllTextAsync(source, "movie");
+            var fileSystem = new PhysicalFileSystem();
+            using var undo = new UndoService(
+                fileSystem,
+                journalPath: Path.Combine(root, "undo.json"));
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                RenameAction.Move,
+                [new FileOrganizationResult(
+                    source,
+                    destination,
+                    1,
+                    MediaType.Movie,
+                    [],
+                    true)]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem,
+                undoJournal: undo);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle().Which.Success.Should().BeTrue();
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.CreatedDirectories.Should().Contain(nested)
+                .And.NotContain(outputRoot);
+
+            (await undo.UndoSessionAsync(plan.Id)).SucceededCount.Should().Be(1);
+            File.Exists(source).Should().BeTrue();
+            Directory.Exists(nested).Should().BeFalse();
+            Directory.Exists(outputRoot).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_MidPlanFailure_RollsBackAndRemovesOperationOwnedOutputRoot()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_rollback_output_").FullName;
+        try
+        {
+            var source1 = Path.Combine(root, "input", "first.mkv");
+            var source2 = Path.Combine(root, "input", "second.mkv");
+            var outputRoot = Path.Combine(root, "movie-output");
+            var destination1 = Path.Combine(outputRoot, "First.mkv");
+            var destination2 = Path.Combine(outputRoot, "Second.mkv");
+            Directory.CreateDirectory(Path.GetDirectoryName(source1)!);
+            await File.WriteAllTextAsync(source1, "first");
+            await File.WriteAllTextAsync(source2, "second");
+            var physical = new PhysicalFileSystem();
+            var fileSystem = CreatePhysicalFileSystemMock(physical);
+            fileSystem
+                .Setup(service => service.MoveFile(source2, destination2))
+                .Throws(new IOException("Injected mid-plan failure."));
+            using var undo = new UndoService(
+                fileSystem.Object,
+                journalPath: Path.Combine(root, "undo.json"));
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source1,
+                        destination1,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true),
+                    new FileOrganizationResult(
+                        source2,
+                        destination2,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem.Object,
+                undoJournal: undo);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().OnlyContain(result => !result.Success);
+            results[0].Warnings.Should().Contain(warning =>
+                warning.Contains("rolled back", StringComparison.OrdinalIgnoreCase));
+            (await File.ReadAllTextAsync(source1)).Should().Be("first");
+            (await File.ReadAllTextAsync(source2)).Should().Be("second");
+            File.Exists(destination1).Should().BeFalse();
+            Directory.Exists(outputRoot).Should().BeFalse();
+            (await undo.GetJournalAsync()).Should().ContainSingle(entry =>
+                entry.State == UndoEntryState.Failed);
         }
         finally
         {

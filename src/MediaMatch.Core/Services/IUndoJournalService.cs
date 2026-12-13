@@ -17,7 +17,8 @@ public interface IUndoJournalService
         long? destinationLength,
         DateTime? destinationLastWriteTimeUtc,
         CancellationToken ct = default,
-        DateTime? destinationCreationTimeUtc = null);
+        DateTime? destinationCreationTimeUtc = null,
+        IReadOnlyList<string>? createdDirectories = null);
 
     /// <summary>Marks a pending entry as failed without removing its audit record.</summary>
     Task MarkFailedAsync(

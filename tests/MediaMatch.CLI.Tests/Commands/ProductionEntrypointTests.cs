@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
@@ -816,6 +817,101 @@ public sealed class ProductionEntrypointTests
         applied.ExitCode.Should().Be(CliExitCodes.Success, applied.StandardError);
         (await File.ReadAllTextAsync(destination!)).Should().Be("reviewed source");
         File.Exists(movie).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_AbsentOutputRoot_AppliesCompanionsAndUndoRestoresSources()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Path.Combine(fixture.Root, "input");
+        var output = Path.Combine(fixture.Root, "movie-output");
+        var planPath = Path.Combine(fixture.Root, "movie-nfo-plan.json");
+        var movie = Path.Combine(input, "The.Matrix.1999.1080p.mkv");
+        var nfo = Path.ChangeExtension(movie, ".nfo");
+        Directory.CreateDirectory(input);
+        var movieBytes = Enumerable.Range(0, 4096)
+            .Select(index => (byte)(index % 251))
+            .ToArray();
+        var nfoBytes =
+            "<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>"u8
+                .ToArray();
+        await File.WriteAllBytesAsync(movie, movieBytes);
+        await File.WriteAllBytesAsync(nfo, nfoBytes);
+        var movieHash = Convert.ToHexString(SHA256.HashData(movieBytes));
+        var nfoHash = Convert.ToHexString(SHA256.HashData(nfoBytes));
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            movie,
+            "--pattern",
+            "{n} ({y})",
+            "--output",
+            output,
+            "--action",
+            "move",
+            "--no-cache",
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+
+        saved.ExitCode.Should().Be(CliExitCodes.Success,
+            saved.StandardOutput + saved.StandardError);
+        Directory.Exists(output).Should().BeFalse();
+        using var savedDocument = JsonDocument.Parse(saved.StandardOutput);
+        var savedItems = savedDocument.RootElement.GetProperty("items");
+        var planId = savedItems.GetProperty("planId").GetGuid();
+        var destinations = savedItems.GetProperty("items")
+            .EnumerateArray()
+            .Select(item => (
+                Source: item.GetProperty("original").GetString()!,
+                Destination: item.GetProperty("newPath").GetString()!))
+            .ToDictionary(item => item.Source, item => item.Destination);
+        destinations.Should().HaveCount(2);
+        destinations.Keys.Should().BeEquivalentTo([movie, nfo]);
+
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            planPath,
+            "--yes",
+            "--format",
+            "json");
+
+        applied.ExitCode.Should().Be(CliExitCodes.Success,
+            applied.StandardOutput + applied.StandardError);
+        File.Exists(movie).Should().BeFalse();
+        File.Exists(nfo).Should().BeFalse();
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(destinations[movie]))).Should().Be(movieHash);
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(destinations[nfo]))).Should().Be(nfoHash);
+        using (var journalDocument = JsonDocument.Parse(await File.ReadAllTextAsync(
+                   Path.Combine(fixture.SettingsDirectory, "undo.json"))))
+        {
+            var entries = journalDocument.RootElement.EnumerateArray().ToArray();
+            entries.Should().HaveCount(2).And.OnlyContain(entry =>
+                entry.GetProperty("state").GetInt32() ==
+                (int)UndoEntryState.Committed);
+            entries.Should().Contain(entry =>
+                entry.GetProperty("createdDirectories").EnumerateArray()
+                    .Any(directory => directory.GetString() == output));
+        }
+
+        using var undo = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(fixture.SettingsDirectory, "undo.json"));
+        var restored = await undo.UndoSessionAsync(planId);
+
+        restored.SucceededCount.Should().Be(2);
+        File.Exists(destinations[movie]).Should().BeFalse();
+        File.Exists(destinations[nfo]).Should().BeFalse();
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(movie))).Should().Be(movieHash);
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(nfo))).Should().Be(nfoHash);
+        Directory.Exists(output).Should().BeFalse();
     }
 
     [Fact]

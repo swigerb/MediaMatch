@@ -18,6 +18,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="State">The durability state of the entry.</param>
 /// <param name="StateReason">Diagnostic context for non-committed entries.</param>
 /// <param name="MutationLeaseId">The live owner lease for an in-progress mutation.</param>
+/// <param name="CreatedDirectories">Directories created for the mutation and safe to remove when empty.</param>
 public sealed record UndoEntry(
     string OriginalPath,
     string NewPath,
@@ -31,4 +32,5 @@ public sealed record UndoEntry(
     DateTime? DestinationLastWriteTimeUtc = null,
     UndoEntryState State = UndoEntryState.Committed,
     string? StateReason = null,
-    Guid? MutationLeaseId = null);
+    Guid? MutationLeaseId = null,
+    IReadOnlyList<string>? CreatedDirectories = null);

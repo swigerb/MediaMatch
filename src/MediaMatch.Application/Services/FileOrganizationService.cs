@@ -157,7 +157,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             identity?.Length,
                             identity?.LastWriteTimeUtc,
                             CancellationToken.None,
-                            identity?.CreationTimeUtc).ConfigureAwait(false);
+                            identity?.CreationTimeUtc,
+                            createdDirectories).ConfigureAwait(false);
                     }
 
                     finalResults.Add(item);
@@ -396,7 +397,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out var error))
             throw new IOException(error);
 
-        EnsureOwnedDirectories(destination, outputRoot, createdDirectories);
+        EnsureOwnedDirectories(
+            source,
+            destination,
+            outputRoot,
+            createdDirectories);
 
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out error))
             throw new IOException(error);
@@ -591,6 +596,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     }
 
     private void EnsureOwnedDirectories(
+        string source,
         string destination,
         string outputRoot,
         ICollection<string> createdDirectories)
@@ -599,14 +605,26 @@ public sealed class FileOrganizationService : IFileOrganizationService
         var current = Path.GetDirectoryName(destination);
         var missing = new Stack<string>();
 
-        while (!string.IsNullOrEmpty(current) &&
-            !DestinationPathSafety.PathsReferToSameLocation(
-                Path.GetFullPath(current),
-                root))
+        while (!string.IsNullOrEmpty(current))
         {
             if (!_fileSystem.DirectoryExists(current))
                 missing.Push(current);
+
+            if (DestinationPathSafety.PathsReferToSameLocation(
+                Path.GetFullPath(current),
+                root))
+            {
+                break;
+            }
+
             current = Path.GetDirectoryName(current);
+        }
+
+        if (missing.Count > 0 &&
+            _fileSystem.FileExists(destination) &&
+            !DestinationPathSafety.PathsReferToSameLocation(source, destination))
+        {
+            throw new IOException($"Destination already exists: {destination}");
         }
 
         while (missing.TryPop(out var directory))
