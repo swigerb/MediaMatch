@@ -7,13 +7,8 @@ on:
       - 'global.json'
       - 'Directory.Build.props'
       - '.github/workflows/cross-platform.yml'
-      - 'src/MediaMatch.App.macOS/**'
-      - 'src/MediaMatch.App.Linux/**'
-      - 'src/MediaMatch.App.Web/**'
-      - 'src/MediaMatch.Infrastructure.Unix/**'
-      - 'src/MediaMatch.Core/**'
-      - 'src/MediaMatch.Application/**'
-      - 'src/MediaMatch.Infrastructure/**'
+      - 'src/**'
+      - 'tests/**'
   pull_request:
     branches: [master, main, develop]
   workflow_dispatch:
@@ -21,122 +16,217 @@ on:
 permissions:
   contents: read
 
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
 jobs:
-  # Build shared libraries on all platforms to verify cross-platform compatibility
+  dependency-audit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 11.0.100
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+
+      - name: Restore every project
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem src,tests -Recurse -Filter *.csproj |
+            Sort-Object FullName |
+            ForEach-Object {
+              dotnet restore $_.FullName -p:EnableWindowsTargeting=true
+              if ($LASTEXITCODE -ne 0) { throw "Restore failed for $($_.FullName)" }
+            }
+
+      - name: Audit direct and transitive dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem src,tests -Recurse -Filter *.csproj |
+            Sort-Object FullName |
+            ForEach-Object {
+              $output = dotnet list $_.FullName package --vulnerable --include-transitive --no-restore 2>&1 | Out-String
+              if ($LASTEXITCODE -ne 0) { throw "Vulnerability audit failed for $($_.FullName):`n$output" }
+              Write-Host $output
+              if ($output -match 'has the following vulnerable packages') {
+                Write-Host "::error file=$($_.FullName)::Vulnerable package detected"
+                throw "Vulnerable package detected in $($_.FullName)"
+              }
+            }
+
   shared-libs:
+    needs: dependency-audit
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    
+
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Setup .NET 11
+
+      - name: Setup .NET 11.0.100
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-      
-      - name: Build Core
-        run: dotnet build src/MediaMatch.Core -c Release
-      
-      - name: Build Application
-        run: dotnet build src/MediaMatch.Application -c Release
-      
-      - name: Build Infrastructure
-        run: dotnet build src/MediaMatch.Infrastructure -c Release
-      
-      - name: Build Infrastructure.Unix
-        run: dotnet build src/MediaMatch.Infrastructure.Unix -c Release
-      
+          dotnet-version: '11.0.100'
+
+      - name: Build shared libraries
+        run: |
+          dotnet build src/MediaMatch.Core -c Release
+          dotnet build src/MediaMatch.Application -c Release
+          dotnet build src/MediaMatch.Infrastructure -c Release
+          dotnet build src/MediaMatch.Infrastructure.Unix -c Release
+
       - name: Test Core
-        run: dotnet test tests/MediaMatch.Core.Tests -c Release --verbosity normal
-      
+        run: dotnet test tests/MediaMatch.Core.Tests -c Release
+
       - name: Test Application
         if: runner.os == 'Windows'
-        run: dotnet test tests/MediaMatch.Application.Tests -c Release --verbosity normal
-      
-      - name: Test Infrastructure.Unix
-        run: dotnet test tests/MediaMatch.Infrastructure.Unix.Tests -c Release --verbosity normal
+        run: dotnet test tests/MediaMatch.Application.Tests -c Release
 
-  # macOS head build (requires maccatalyst workload)
+      - name: Test Infrastructure.Unix
+        run: dotnet test tests/MediaMatch.Infrastructure.Unix.Tests -c Release
+
   macos:
-    runs-on: macos-26
     needs: shared-libs
-    
+    runs-on: macos-26
+    env:
+      MACOS_XCODE_VERSION: '26.6'
+
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Setup .NET 11
+
+      - name: Setup .NET 11.0.100
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-      
-      - name: Install Mac Catalyst workload
-        run: dotnet workload install maccatalyst
-      
-      - name: Build macOS head
+          dotnet-version: '11.0.100'
+
+      - name: Select pinned Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          developer_dir="/Applications/Xcode_${MACOS_XCODE_VERSION}.app/Contents/Developer"
+          test -d "$developer_dir"
+          sudo xcode-select -s "$developer_dir"
+          xcodebuild -version | grep -F "Xcode ${MACOS_XCODE_VERSION}"
+
+      - name: Build macOS desktop head
         run: dotnet build src/MediaMatch.App.macOS -c Release
-      
+
+      - name: Run macOS startup and preview smoke
+        timeout-minutes: 2
+        run: MEDIAMATCH_RUNTIME_SMOKE=1 dotnet run --project src/MediaMatch.App.macOS -c Release --no-build
+
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
         if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: mediamatch-macos
           path: src/MediaMatch.App.macOS/bin/Release/
           retention-days: 14
 
-  # Linux head build
   linux:
-    runs-on: ubuntu-latest
     needs: shared-libs
-    
+    runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Setup .NET 11
+
+      - name: Setup .NET 11.0.100
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-      
-      - name: Install X11 dependencies
+          dotnet-version: '11.0.100'
+
+      - name: Install Linux desktop dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
-      
-      - name: Build Linux head
+          sudo apt-get install -y \
+            dbus \
+            libfontconfig1 \
+            libgl1 \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxinerama-dev \
+            libxrandr-dev \
+            xvfb
+
+      - name: Build Linux desktop head
         run: dotnet build src/MediaMatch.App.Linux -c Release
-      
+
+      - name: Audit Linux direct and transitive dependencies
+        run: |
+          dotnet list src/MediaMatch.App.Linux/MediaMatch.App.Linux.csproj package \
+            --vulnerable \
+            --include-transitive \
+            --no-restore \
+            | tee linux-vulnerability-audit.log
+          ! grep -q "has the following vulnerable packages" linux-vulnerability-audit.log
+
+      - name: Run Linux startup and preview smoke
+        timeout-minutes: 2
+        run: |
+          dbus-run-session -- \
+            xvfb-run -a \
+            env MEDIAMATCH_RUNTIME_SMOKE=1 \
+            dotnet run --project src/MediaMatch.App.Linux -c Release --no-build
+
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
         if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: mediamatch-linux
           path: src/MediaMatch.App.Linux/bin/Release/
           retention-days: 14
 
-  # WebAssembly head build (Uno Platform WASM)
   wasm:
-    runs-on: ubuntu-latest
     needs: shared-libs
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 11
+      - name: Setup .NET 11.0.100
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: '11.0.100'
 
-      - name: Install wasm-tools workload
-        run: dotnet workload install wasm-tools
+      - name: Install pinned WebAssembly workload
+        run: dotnet workload install wasm-tools --version 11.0.100
 
-      - name: Build WASM head
+      - name: Build browser head
         run: dotnet build src/MediaMatch.App.Web -c Release
 
-      - name: Upload WASM artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish browser head
+        run: dotnet publish src/MediaMatch.App.Web -c Release -f net11.0-browserwasm --no-build
+
+      - name: Run browser picker-to-preview smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser_root="$(
+            find src/MediaMatch.App.Web/bin/Release \
+              -type f \
+              -name index.html \
+              -path '*/publish/wwwroot/*' \
+              -printf '%h\n' |
+              head -n 1
+          )"
+          test -n "$browser_root"
+          python3 -m pip install --disable-pip-version-check playwright==1.57.0
+          python3 -m http.server 5000 --directory "$browser_root" \
+            > browser-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          python3 scripts/smoke/browser-picker-preview.py
+
+      - name: Upload browser artifact
         if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: mediamatch-wasm
           path: src/MediaMatch.App.Web/bin/Release/
