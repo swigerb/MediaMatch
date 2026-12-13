@@ -80,6 +80,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 ### Expression Editor
 - **Visual Expression Builder** — Construct rename patterns with syntax highlighting and token insertion
 - **Scriban Templates** — Flexible rename patterns (`{n} - {s00e00} - {t}`)
+- **Optional Token Cleanup** — Unavailable bound values and their empty separators/punctuation are removed during production preview (for example, `Dune ()` becomes `Dune`)
 - **Rich Binding Tokens** — `{jellyfin}` (Jellyfin-compatible naming), `{acf}` (audio channel format: 5.1/7.1), `{dovi}` (Dolby Vision), `{hdr}` (HDR format), `{resolution}` (4K/1080p), `{bitdepth}` (10-bit/8-bit)
 - **Live Preview** — See formatted output update in real time as you edit expressions
 
@@ -90,6 +91,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 ### Preset System
 - **Save & Load Presets** — Store datasource, language, episode order, match mode, rename action, and expression format
+- **Shared Input Filters** — Preset `IncludeFilter` values are available to GUI discovery and consumed by CLI `match --preset`; an explicitly empty filter includes all files. Excluded directory names match complete path segments, so excluding `Sample` does not exclude `Samples`.
 - **Toolbar Dropdown** — Quick preset switching directly from the main toolbar
 - **Keyboard Shortcuts** — Assign hotkeys to your most-used presets
 
@@ -217,6 +219,9 @@ dotnet run --project src\MediaMatch.CLI -- match --path "Dune.2021.mkv" --provid
 # Preview rename behavior without applying changes
 dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run
 
+# Use a saved preset's input filter while detecting media
+dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --preset "Movies" --recursive
+
 # Inspect the shared App and CLI configuration store
 dotnet run --project src\MediaMatch.CLI -- config list
 ```
@@ -230,6 +235,10 @@ CLI contract and provider-backed behavior requirements.
 Rename JSON reports overall `success` separately from `renameSucceeded` and
 nullable `postActionsSucceeded`. Check the file-operation result before retrying
 a move after a post-action failure; the overall command still exits with code 1.
+R3's shared pattern selector distinguishes `null` overrides from explicit empty
+values and selects the configured movie, series, anime, or music default per media
+type. Host integrations can therefore preserve an explicitly empty pattern instead
+of replacing it with a fallback.
 
 ---
 

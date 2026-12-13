@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Spectre.Console;
@@ -53,6 +55,11 @@ internal sealed class MatchSettings : CommandSettings
             ProviderId,
             CandidateIndex);
     }
+
+    /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
+    [CommandOption("--preset <NAME>")]
+    [Description("Use the named preset's input filter")]
+    public string? Preset { get; set; }
 
     public override ValidationResult Validate()
     {
@@ -106,14 +113,17 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
 {
     private readonly IMediaAnalysisService _analysisService;
     private readonly IMatchingPipeline _matchingPipeline;
+    private readonly AppSettings _appSettings;
 
     /// <summary>Initializes the command.</summary>
     public MatchCommand(
         IMediaAnalysisService analysisService,
-        IMatchingPipeline matchingPipeline)
+        IMatchingPipeline matchingPipeline,
+        AppSettings appSettings)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
+        _appSettings = appSettings;
     }
 
     public override async Task<int> ExecuteAsync(
@@ -122,9 +132,13 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
         CancellationToken cancellationToken)
     {
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
+        var preset = ProductionWorkflowSettings.FindPreset(_appSettings, settings.Preset);
+        if (settings.Preset is not null && preset is null)
+            return WritePresetError(isJson, settings.Preset);
         var files = MediaFileScanner.ScanMany(
             settings.Paths.Select(Path.GetFullPath),
-            settings.Recursive);
+            settings.Recursive,
+            preset);
 
         if (files.Count == 0)
         {
@@ -205,6 +219,16 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
                 .ConfigureAwait(false)
             : null;
         return new CommandMatchResult(analysis, match);
+    }
+
+    private static int WritePresetError(bool isJson, string presetName)
+    {
+        var message = $"Preset not found: {presetName}.";
+        if (isJson)
+            CliJsonOutput.WriteError("match", message);
+        else
+            Console.Error.WriteLine($"Error: {message}");
+        return CliExitCodes.UsageOrConfiguration;
     }
 
     private static void RenderTable(List<CommandMatchResult> results)

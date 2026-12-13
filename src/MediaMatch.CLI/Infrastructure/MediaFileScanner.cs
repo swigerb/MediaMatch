@@ -1,3 +1,6 @@
+using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
+
 namespace MediaMatch.CLI.Infrastructure;
 
 /// <summary>
@@ -5,14 +8,8 @@ namespace MediaMatch.CLI.Infrastructure;
 /// </summary>
 internal static class MediaFileScanner
 {
-    private static readonly HashSet<string> MediaExtensions =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ".mkv", ".mp4", ".avi", ".wmv", ".flv", ".mov", ".m4v",
-            ".mpg", ".mpeg", ".ts", ".m2ts", ".vob", ".webm", ".ogv",
-            ".srt", ".sub", ".ssa", ".ass", ".idx", ".vtt",
-            ".mp3", ".flac", ".m4a", ".ogg", ".wav", ".wma", ".aac", ".opus",
-        };
+    private static readonly MediaFileDiscovery Discovery =
+        new(new MediaPathFilter());
 
     /// <summary>
     /// Scans the specified path for media files using known extensions.
@@ -20,38 +17,21 @@ internal static class MediaFileScanner
     /// <param name="path">A file path or directory to scan.</param>
     /// <param name="recursive">When <c>true</c>, scan subdirectories recursively.</param>
     /// <returns>A sorted list of media file paths.</returns>
-    public static IReadOnlyList<string> Scan(string path, bool recursive)
-    {
-        if (File.Exists(path))
-            return [path];
-
-        if (!Directory.Exists(path))
-            return [];
-
-        var option = recursive
-            ? SearchOption.AllDirectories
-            : SearchOption.TopDirectoryOnly;
-
-        return Directory.EnumerateFiles(path, "*.*", option)
-            .Where(f => MediaExtensions.Contains(Path.GetExtension(f)))
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
+    public static IReadOnlyList<string> Scan(
+        string path,
+        bool recursive,
+        MediaPathFilterOptions? options = null) =>
+        Discovery.Scan(path, recursive, options);
 
     /// <summary>Scans multiple paths and returns distinct files.</summary>
-    public static IReadOnlyList<string> ScanMany(IEnumerable<string> paths, bool recursive)
-    {
-        var files = new List<string>();
-        foreach (var path in paths)
-            files.AddRange(Scan(path, recursive));
-
-        return files
-            .Distinct(OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal)
-            .OrderBy(path => path, OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal)
-            .ToArray();
-    }
+    public static IReadOnlyList<string> ScanMany(
+        IEnumerable<string> paths,
+        bool recursive,
+        PresetDefinitionSettings? preset = null) =>
+        Discovery.ScanMany(
+            paths,
+            recursive,
+            path => ProductionWorkflowSettings.CreateFilterOptions(
+                File.Exists(path) ? Path.GetDirectoryName(path)! : path,
+                preset));
 }

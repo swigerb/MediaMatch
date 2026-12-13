@@ -40,7 +40,7 @@ public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectio
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentNullException.ThrowIfNull(renamePattern);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
 
         var results = await PreviewAsync(filePaths, renamePattern, outputRoot, ct).ConfigureAwait(false);
@@ -62,7 +62,7 @@ public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectio
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentNullException.ThrowIfNull(renamePattern);
 
         var groups = new List<FileOrganizationResult>(filePaths.Count);
         foreach (var filePath in filePaths)

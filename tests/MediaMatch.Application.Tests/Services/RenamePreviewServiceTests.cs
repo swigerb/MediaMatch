@@ -71,6 +71,65 @@ public sealed class RenamePreviewServiceTests
     }
 
     [Fact]
+    public async Task PreviewPlanAsync_UnavailableOptionalToken_CleansEmptyPunctuation()
+    {
+        _pipeline
+            .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(
+                MediaType.TvSeries,
+                0.9f,
+                "TestProvider",
+                Episode: new Episode("Show", 1, 1, string.Empty)));
+        var root = Directory.CreateTempSubdirectory("mediamatch_optional_").FullName;
+        try
+        {
+            var result = await CreateService().PreviewPlanAsync(
+                [Path.Combine(root, "Show.S01E01.mkv")],
+                "{n} - {s00e00} - {t}",
+                root,
+                RenameAction.Move);
+
+            result.Items.Should().ContainSingle();
+            result.Items[0].Success.Should().BeTrue();
+            result.Items[0].NewPath.Should().Be(
+                Path.Combine(root, "Show - S01E01.mkv"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_ExplicitEmptyPattern_DoesNotFallBack()
+    {
+        _pipeline
+            .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(
+                MediaType.Movie,
+                0.9f,
+                "TestProvider",
+                Movie: new Movie("Dune", 2021)));
+        var root = Directory.CreateTempSubdirectory("mediamatch_empty_pattern_").FullName;
+        try
+        {
+            var result = await CreateService().PreviewPlanAsync(
+                [Path.Combine(root, "Dune.2021.mkv")],
+                string.Empty,
+                root,
+                RenameAction.Test);
+
+            result.Items.Should().ContainSingle();
+            result.Items[0].Success.Should().BeFalse();
+            result.Items[0].Warnings.Should().Contain("Pattern produced empty result");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PreviewAsync_NoMatch_ReturnsFailedResult()
     {
         _pipeline

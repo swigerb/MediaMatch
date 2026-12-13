@@ -7,6 +7,18 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class MediaPathFilter
 {
+    private static readonly HashSet<string> SubtitleExtensions =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".srt", ".sub", ".ssa", ".ass", ".idx", ".vtt",
+        };
+
+    private static readonly HashSet<string> SidecarExtensions =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".nfo", ".xml", ".jpg", ".jpeg", ".png", ".webp",
+        };
+
     /// <summary>
     /// Gets whether a path is included by the explicit filter options.
     /// </summary>
@@ -18,11 +30,14 @@ public sealed class MediaPathFilter
         ArgumentNullException.ThrowIfNull(options);
 
         var fullPath = Path.GetFullPath(filePath);
-        if (options.ExcludeDirectories.Any(directory =>
-                ContainsExactDirectorySegment(fullPath, directory)))
-        {
+        if (IsDirectoryExcluded(fullPath, options))
             return false;
-        }
+
+        var extension = Path.GetExtension(fullPath);
+        if (!options.IncludeSubtitles && SubtitleExtensions.Contains(extension))
+            return false;
+        if (!options.IncludeSidecars && SidecarExtensions.Contains(extension))
+            return false;
 
         var relativeName = Path.GetRelativePath(options.RootPath, fullPath);
         if (options.ExcludePatterns.Any(pattern => MatchesPattern(relativeName, pattern)))
@@ -30,6 +45,21 @@ public sealed class MediaPathFilter
 
         return options.IncludePatterns.Count == 0 ||
             options.IncludePatterns.Any(pattern => MatchesPattern(relativeName, pattern));
+    }
+
+    /// <summary>
+    /// Gets whether a directory path contains an explicitly excluded segment.
+    /// </summary>
+    public bool IsDirectoryExcluded(
+        string directoryPath,
+        MediaPathFilterOptions options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
+        ArgumentNullException.ThrowIfNull(options);
+
+        var fullPath = Path.GetFullPath(directoryPath);
+        return options.ExcludeDirectories.Any(directory =>
+            ContainsExactDirectorySegment(fullPath, directory));
     }
 
     private static bool ContainsExactDirectorySegment(string path, string directory)
@@ -50,7 +80,8 @@ public sealed class MediaPathFilter
         if (string.IsNullOrWhiteSpace(pattern))
             return false;
 
-        var regex = "^" + Regex.Escape(pattern.Trim())
+        var trimmedPattern = pattern.Trim();
+        var regex = "^" + Regex.Escape(trimmedPattern)
             .Replace("\\*\\*", ".*", StringComparison.Ordinal)
             .Replace("\\*", "[^/\\\\\\\\]*", StringComparison.Ordinal)
             .Replace("\\?", "[^/\\\\\\\\]", StringComparison.Ordinal) + "$";
@@ -63,6 +94,9 @@ public sealed class MediaPathFilter
         var normalizedPattern = pattern.Replace(
             Path.DirectorySeparatorChar,
             Path.AltDirectorySeparatorChar);
+        var targetPath = trimmedPattern.IndexOfAny(['/', '\\']) < 0
+            ? Path.GetFileName(path)
+            : normalizedPath;
         if (!string.Equals(pattern, normalizedPattern, StringComparison.Ordinal))
         {
             regex = "^" + Regex.Escape(normalizedPattern.Trim())
@@ -71,7 +105,7 @@ public sealed class MediaPathFilter
                 .Replace("\\?", "[^/]", StringComparison.Ordinal) + "$";
         }
 
-        return Regex.IsMatch(normalizedPath, regex, options, TimeSpan.FromSeconds(1));
+        return Regex.IsMatch(targetPath, regex, options, TimeSpan.FromSeconds(1));
     }
 }
 
