@@ -351,6 +351,43 @@ public sealed class WinUiSafetyRegressionTests
         appCode.Should().Contain("MainWindow.NavigateToHome();");
     }
 
+    [Theory]
+    [InlineData("MediaMatch.App.macOS")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.Web")]
+    public void UnoNavigation_ExposesStableContractAndSelectsInitializedHome(string appName)
+    {
+        var xaml = XDocument.Parse(Read($"src/{appName}/MainWindow.xaml"));
+        var codeBehind = Read($"src/{appName}/MainWindow.xaml.cs");
+        var normalizedCodeBehind = codeBehind.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var items = xaml.Descendants()
+            .Where(element => element.Name.LocalName == "NavigationViewItem")
+            .ToList();
+        var home = items.Single(element => (string?)element.Attribute("Tag") == "home");
+        var history = items.Single(element => (string?)element.Attribute("Tag") == "history");
+
+        ((string?)home.Attribute(xamlNamespace + "Name")).Should().Be("HomeNavigationItem");
+        ((string?)home.Attribute("AutomationProperties.Name")).Should().Be("Home page");
+        ((string?)home.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("MainNavigationHome");
+        ((string?)history.Attribute("AutomationProperties.Name")).Should().Be("History page");
+        ((string?)history.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("MainNavigationHistory");
+        home.Attribute("IsSelected").Should().BeNull(
+            "startup selection must wait until InitializeComponent has created the frame");
+
+        codeBehind.IndexOf("InitializeComponent();", StringComparison.Ordinal)
+            .Should().BeLessThan(
+                codeBehind.IndexOf("NavigateToHome();", StringComparison.Ordinal));
+        codeBehind.Should().Contain("SetSelectedItem(HomeNavigationItem);");
+        codeBehind.Should().Contain("SetSelectedItem(NavView.SettingsItem);");
+        codeBehind.Should().Contain("if (_isProgrammaticSelection)");
+        normalizedCodeBehind.Should().Contain(
+            "SetSelectedItem(HomeNavigationItem);\n        ContentFrame.Navigate(typeof(HomePage));");
+        codeBehind.Should().Contain("NavView.SelectedItem = item;");
+    }
+
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
 
