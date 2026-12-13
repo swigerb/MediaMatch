@@ -23,6 +23,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private readonly ILogger<FileOrganizationService> _logger;
     private readonly IUndoJournalService? _undoJournal;
     private readonly ReviewedPlanExecutionGuard? _reviewedPlanGuard;
+    private readonly IMutationBoundary? _mutationBoundary;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileOrganizationService"/> class.
@@ -36,7 +37,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
         IFileSystem fileSystem,
         ILogger<FileOrganizationService>? logger = null,
         IUndoJournalService? undoJournal = null,
-        ReviewedPlanExecutionGuard? reviewedPlanGuard = null)
+        ReviewedPlanExecutionGuard? reviewedPlanGuard = null,
+        IMutationBoundary? mutationBoundary = null)
     {
         ArgumentNullException.ThrowIfNull(previewService);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -46,6 +48,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         _logger = logger ?? NullLogger<FileOrganizationService>.Instance;
         _undoJournal = undoJournal;
         _reviewedPlanGuard = reviewedPlanGuard;
+        _mutationBoundary = mutationBoundary;
     }
 
     /// <inheritdoc/>
@@ -72,6 +75,17 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (plan.Action == RenameAction.Test)
             return plan.Items;
 
+        return _mutationBoundary is null
+            ? await ApplyMutatingPlanAsync(plan, ct).ConfigureAwait(false)
+            : await _mutationBoundary
+                .ExecuteAsync(token => ApplyMutatingPlanAsync(plan, token), ct)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<FileOrganizationResult>> ApplyMutatingPlanAsync(
+        FileOrganizationPlan plan,
+        CancellationToken ct)
+    {
         var preflight = Preflight(plan);
         if (preflight is not null)
             return preflight;

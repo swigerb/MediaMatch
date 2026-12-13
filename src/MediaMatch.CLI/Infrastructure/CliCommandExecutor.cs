@@ -17,10 +17,19 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
             MatchRequest match => match.Language,
             _ => null
         };
+        var requestContext =
+            services.GetService<MediaMatch.Core.Configuration.IMetadataRequestContext>();
+        if (requestedLanguage is not null && requestContext is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Invocation-local metadata language is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
         using var languageScope = requestedLanguage is null
             ? null
-            : services.GetService<MediaMatch.Core.Configuration.IMetadataRequestContext>()
-                ?.BeginLanguage(requestedLanguage);
+            : requestContext!.BeginLanguage(requestedLanguage);
         var exitCode = request switch
         {
             ScanRequest scan => await ExecuteMatchAsync(
@@ -140,9 +149,7 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = request.ProviderSelection is null
-            ? null
-            : ConvertSelection(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
         var settings = new MatchSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -172,9 +179,7 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = request.ProviderSelection is null
-            ? null
-            : ConvertSelection(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
         var settings = new MatchSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -203,9 +208,7 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = request.ProviderSelection is null
-            ? null
-            : ConvertSelection(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
         var settings = new RenameSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -265,23 +268,6 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
 
     private T Create<T>() where T : class =>
         ActivatorUtilities.CreateInstance<T>(services);
-
-    private static MediaMatch.Application.Matching.MatchSelection ConvertSelection(
-        ProviderSelectionOptions selection)
-    {
-        var provider = selection.Provider
-            ?? selection.MovieProvider
-            ?? selection.EpisodeProvider;
-        var providerId = selection.ProviderId
-            ?? selection.TmdbId?.ToString()
-            ?? selection.TvdbId?.ToString()
-            ?? selection.TvmazeId?.ToString()
-            ?? selection.ImdbId;
-        return new MediaMatch.Application.Matching.MatchSelection(
-            provider!,
-            providerId,
-            selection.CandidateIndex);
-    }
 
     private static string[] ResolvePaths(
         IReadOnlyList<string> paths,

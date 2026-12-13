@@ -660,12 +660,12 @@ public sealed class MediaMatchCommandLine
         };
         var verbose = new Option<bool>("--verbose")
         {
-            Description = "Emit verbose structured progress.",
+            Description = "Compatibility flag; current native and terminal output verbosity is unchanged.",
             Recursive = true
         };
         var noStyle = new Option<bool>("--no-style")
         {
-            Description = "Disable terminal styling.",
+            Description = "Disable terminal styling; native structured output is already unstyled.",
             Recursive = true
         };
         var batch = new Option<bool>("--batch", "--non-interactive")
@@ -964,8 +964,12 @@ public sealed class MediaMatchCommandLine
                 new[] { tmdbId.HasValue, tvdbId.HasValue, tvmazeId.HasValue }.Count(value => value);
             if (idCount > 1)
                 result.AddError("Use only one provider or external ID option.");
-            if (idCount > 0 && providerCount == 0)
+            if (idCount > 0 &&
+                providerCount == 0 &&
+                !string.IsNullOrWhiteSpace(providerId))
+            {
                 result.AddError("An explicit ID requires --provider, --movie-api, or --episode-api.");
+            }
             if (candidate.HasValue && providerCount == 0)
                 result.AddError("--candidate requires an explicit provider option.");
             if (candidate < 1)

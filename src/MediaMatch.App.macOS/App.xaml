@@ -7,6 +7,11 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+
+            <FontFamily x:Key="ConsoleMonospaceFontFamily">Menlo</FontFamily>
+            <Style x:Key="ConsoleMonospaceTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource ConsoleMonospaceFontFamily}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

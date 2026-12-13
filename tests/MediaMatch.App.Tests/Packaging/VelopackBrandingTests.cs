@@ -8,15 +8,15 @@ public sealed class VelopackBrandingTests
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Fact]
-    public void ProjectMetadata_UsesFriendlyMediaMatchNameAndPreview4()
+    public void ProjectMetadata_UsesFriendlyMediaMatchNameAndPreview5()
     {
         var project = XDocument.Load(
             Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "MediaMatch.App.csproj"));
         var properties = project.Root!.Element("PropertyGroup")!;
 
-        properties.Element("Version")!.Value.Should().Be("0.3.0-preview.4");
-        properties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.4");
-        properties.Element("FileVersion")!.Value.Should().Be("0.3.0.4");
+        properties.Element("Version")!.Value.Should().Be("0.3.0-preview.5");
+        properties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.5");
+        properties.Element("FileVersion")!.Value.Should().Be("0.3.0.5");
         properties.Element("AssemblyTitle")!.Value.Should().Be("Media Match");
         properties.Element("Product")!.Value.Should().Be("Media Match");
         properties.Element("ApplicationIcon")!.Value.Should().Be(@"Assets\AppIcon.ico");

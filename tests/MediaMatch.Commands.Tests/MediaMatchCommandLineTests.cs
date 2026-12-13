@@ -288,6 +288,78 @@ public sealed class MediaMatchCommandLineTests
         valid.Should().Be(MediaMatchExitCodes.Success);
     }
 
+    [Theory]
+    [InlineData("--id-tmdb", "438631", "tmdb", "438631")]
+    [InlineData("--id-tvdb", "81189", "tvdb", "81189")]
+    [InlineData("--id-tvmaze", "82", "tvmaze", "82")]
+    [InlineData("--id-imdb", "tt0133093", "omdb", "tt0133093")]
+    public async Task InvokeAsync_ExternalIdOnly_InfersCanonicalProvider(
+        string option,
+        string identifier,
+        string expectedProvider,
+        string expectedId)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var catalog = new RegisteredDataSourceCatalog(
+            [new MovieProvider("tmdb"), new MovieProvider("OMDb")],
+            [new EpisodeProvider("tvdb"), new EpisodeProvider("tvmaze")]);
+        var runner = new MediaMatchCommandLine(executor, catalog);
+
+        var exitCode = await runner.InvokeAsync(
+            ["match", "--path", directory.Path, option, identifier],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var selection = ProviderSelectionConverter.Convert(
+            ((MatchRequest)executor.Request!).ProviderSelection);
+        selection!.ProviderName.Should().Be(expectedProvider);
+        selection.ProviderId.Should().Be(expectedId);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_DetectOnlyWithProviderSelection_IsRejectedBeforeExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "match", "--path", directory.Path, "--detect-only",
+                "--provider", "tmdb", "--candidate", "1"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RenameHits_IsRejectedBeforeExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--path", directory.Path, "--hits", "2", "--dry-run"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+    }
+
     [Fact]
     public async Task InvokeAsync_MalformedIgnoreRegex_ReturnsUsageWithoutExecution()
     {

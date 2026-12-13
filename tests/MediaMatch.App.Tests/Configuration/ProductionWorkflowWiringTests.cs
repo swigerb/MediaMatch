@@ -9,6 +9,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Commands;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -275,6 +276,11 @@ public sealed class ProductionWorkflowWiringTests
             });
 
             provider.GetRequiredService<HomeViewModel>().HasFiles.Should().BeFalse();
+            provider.GetRequiredService<IMutationBoundary>().Should()
+                .BeSameAs(provider.GetRequiredService<IMutationBoundary>());
+            provider.GetRequiredService<ICommandExecutor>().Should()
+                .BeOfType<ApplicationCommandExecutor>();
+            provider.GetRequiredService<MediaMatchCommandLine>().Should().NotBeNull();
             provider.GetRequiredService<SettingsViewModel>().Should().NotBeNull();
             provider.GetRequiredService<SfvPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<EpisodesPanelViewModel>().Should().NotBeNull();

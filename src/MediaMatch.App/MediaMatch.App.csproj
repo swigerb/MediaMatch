@@ -15,9 +15,9 @@
     <!-- WinUIAnalyzer 0.8.0 WUI2003 falsely rejects Pivot/PivotItem present in WinAppSDK 2.7.0.
          Keep the warning visible, but do not let TreatWarningsAsErrors turn it into a build failure. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);WUI2003</WarningsNotAsErrors>
-    <Version>0.3.0-preview.4</Version>
-    <AssemblyVersion>0.3.0.4</AssemblyVersion>
-    <FileVersion>0.3.0.4</FileVersion>
+    <Version>0.3.0-preview.5</Version>
+    <AssemblyVersion>0.3.0.5</AssemblyVersion>
+    <FileVersion>0.3.0.5</FileVersion>
     <AssemblyTitle>Media Match</AssemblyTitle>
     <Product>Media Match</Product>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
@@ -115,7 +115,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
+    <ProjectReference Include="..\MediaMatch.Commands\MediaMatch.Commands.csproj" />
     <ProjectReference Include="..\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Uno\ConsolePresentation.cs" Link="Shared\ConsolePresentation.cs" />
+    <Compile Include="..\Shared\Uno\ConsoleHostAdapter.cs" Link="Shared\ConsoleHostAdapter.cs" />
+    <Compile Include="..\Shared\Uno\ApplicationCommandExecutor.cs" Link="Shared\ApplicationCommandExecutor.cs" />
+    <Compile Include="..\Shared\Uno\NativeConsoleInteraction.cs" Link="Shared\NativeConsoleInteraction.cs" />
   </ItemGroup>
 
   <!--

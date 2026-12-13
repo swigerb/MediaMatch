@@ -164,14 +164,77 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "help smoke failed for ${{ matrix.rid }}"
           }
-          $scan = & $entry scan --path (Join-Path $profile 'input') --json
-          $check = & $entry config check --quiet --json
-          if (($scan | ConvertFrom-Json).exitCode -ne 0) {
-            throw "scan smoke failed for ${{ matrix.rid }}"
+          & $entry --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "version smoke failed for ${{ matrix.rid }}"
           }
-          if (($check | ConvertFrom-Json).exitCode -ne 0) {
-            throw "config smoke failed for ${{ matrix.rid }}"
+          function Invoke-CliJson {
+            param([string[]]$Arguments)
+            $json = & $entry @Arguments
+            if ($LASTEXITCODE -ne 0) {
+              throw "CLI command failed: $($Arguments[0]) (exit $LASTEXITCODE)"
+            }
+            $result = $json | ConvertFrom-Json
+            if ($result.exitCode -ne 0) {
+              throw "CLI result failed: $($Arguments[0])"
+            }
+            return $result
           }
+          $null = Invoke-CliJson -Arguments @('scan', '--path', (Join-Path $profile 'input'), '--json')
+          $null = Invoke-CliJson -Arguments @('config', 'check', '--quiet', '--json')
+
+          # Deliberately synthetic media and explicit local NFO metadata, not a live provider test.
+          $inputDirectory = Join-Path $profile ('input with spaces ' + [char]0xE9)
+          New-Item -ItemType Directory -Path $inputDirectory | Out-Null
+          $movie = Join-Path $inputDirectory 'The.Matrix.1999.1080p.mkv'
+          $nfo = [IO.Path]::ChangeExtension($movie, '.nfo')
+          [IO.File]::WriteAllBytes($movie, [byte[]](0..255))
+          [IO.File]::WriteAllText(
+            $nfo, '<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>')
+          $output = Join-Path $profile 'new output directory'
+          $plan = Join-Path $profile 'reviewed plan.json'
+          $hashes = @{}
+          foreach ($source in @($movie, $nfo)) {
+            $hashes[$source] = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          }
+          $saved = Invoke-CliJson -Arguments @(
+            'rename', '--path', $movie, '--pattern', '{n} ({y})',
+            '--output', $output, '--action', 'move', '--no-cache',
+            '--save-plan', $plan, '--batch', '--json')
+          $rows = @($saved.items.items)
+          if ($rows.Count -ne 2 -or
+              (Compare-Object @($movie, $nfo) @($rows.original)) -or
+              ($rows | Where-Object { -not $_.success }) -or
+              @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).mkv') -or
+              @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).nfo')) {
+            throw 'Saved plan did not preserve the exact movie and companion destinations.'
+          }
+          $planHash = (Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash
+          $preview = Invoke-CliJson -Arguments @('rename', '--plan', $plan, '--dry-run', '--batch', '--json')
+          if ($preview.items.applied -ne $false -or (Test-Path -LiteralPath $output)) {
+            throw 'Dry run mutated the output directory.'
+          }
+          foreach ($source in @($movie, $nfo)) {
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $hashes[$source]) {
+              throw "Dry run changed source bytes: $source"
+            }
+          }
+          $applied = Invoke-CliJson -Arguments @('rename', '--plan', $plan, '--yes', '--batch', '--json')
+          if ($applied.items.applied -ne $true) { throw 'Reviewed plan was not applied.' }
+          foreach ($row in $rows) {
+            if ((Test-Path -LiteralPath $row.original) -or
+                (Get-FileHash -LiteralPath $row.newPath -Algorithm SHA256).Hash -ne $hashes[$row.original]) {
+              throw "Move did not preserve reviewed bytes: $($row.original)"
+            }
+          }
+          if ((Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash -ne $planHash) {
+            throw 'Applying the reviewed plan changed its bytes.'
+          }
+          $journal = @(Get-Content -LiteralPath (Join-Path (Join-Path $profile 'settings') 'undo.json') -Raw | ConvertFrom-Json)
+          if ($journal.Count -ne 2 -or ($journal | Where-Object { $_.state -ne 1 })) {
+            throw 'Expected two committed undo entries for the movie and companion.'
+          }
+          Write-Host 'Native CLI reviewed NFO plan, dry-run and byte-preserving move passed.'
 
       - name: Archive CLI
         shell: pwsh

@@ -10,7 +10,11 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
+
+            <FontFamily x:Key="ConsoleMonospaceFontFamily">Cascadia Mono</FontFamily>
+            <Style x:Key="ConsoleMonospaceTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource ConsoleMonospaceFontFamily}" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

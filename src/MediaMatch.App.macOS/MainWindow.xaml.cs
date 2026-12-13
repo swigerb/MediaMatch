@@ -1,6 +1,10 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using MediaMatch.App.macOS.Pages;
+using MediaMatch.App.macOS.Services;
+using MediaMatch.Commands;
+using Windows.System;
 
 namespace MediaMatch.App.macOS;
 
@@ -11,11 +15,24 @@ namespace MediaMatch.App.macOS;
 public sealed partial class MainWindow : Window
 {
     private bool _isProgrammaticSelection;
+    private DependencyObject? _consoleReturnFocus;
 
     public MainWindow()
     {
         InitializeComponent();
         Title = "MediaMatch";
+        if (Content is UIElement contentElement)
+        {
+            var consoleAccelerator = new KeyboardAccelerator
+            {
+                Key = VirtualKey.C,
+                Modifiers = VirtualKeyModifiers.Windows | VirtualKeyModifiers.Shift
+            };
+            consoleAccelerator.Invoked += ConsoleAccelerator_Invoked;
+            contentElement.KeyboardAccelerators.Add(consoleAccelerator);
+        }
+        Closed += (_, _) => ConsolePane.ViewModel.Dispose();
+        ConfigureConsole();
 
         NavigateToHome();
     }
@@ -75,5 +92,53 @@ public sealed partial class MainWindow : Window
         {
             _isProgrammaticSelection = false;
         }
+    }
+
+    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))
+            ToggleConsoleVisibility();
+    }
+
+    private void ConsoleAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        ToggleConsoleVisibility();
+        args.Handled = true;
+    }
+
+    private void ToggleConsoleVisibility()
+    {
+        if (ConsolePane.Visibility == Visibility.Collapsed)
+        {
+            if (Content is FrameworkElement { XamlRoot: { } xamlRoot })
+                _consoleReturnFocus =
+                    FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
+            ConsolePane.Visibility = Visibility.Visible;
+            ConsolePane.ViewModel.IsExpanded = true;
+            DispatcherQueue.TryEnqueue(ConsolePane.FocusInput);
+            return;
+        }
+
+        ConsolePane.Visibility = Visibility.Collapsed;
+        if (_consoleReturnFocus is Control control)
+            control.Focus(FocusState.Programmatic);
+    }
+
+    private void ConfigureConsole()
+    {
+        var workingDirectory = Environment.GetFolderPath(
+            Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(workingDirectory))
+            workingDirectory = AppContext.BaseDirectory;
+
+        var interaction = new NativeConsoleInteraction(
+            DispatcherQueue,
+            () => ConsolePane.XamlRoot);
+        ConsolePane.SetExecutor(new ConsoleCommandExecutorAdapter(
+            App.GetService<MediaMatchCommandLine>(),
+            interaction,
+            workingDirectory));
     }
 }

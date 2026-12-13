@@ -5,6 +5,33 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class WinUiSafetyRegressionTests
 {
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    public void MainWindow_ConsoleFooterUsesSemanticInvocationWithoutChangingPageSelection(string project)
+    {
+        var document = XDocument.Parse(Read($"src/{project}/MainWindow.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var item = document.Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId")
+                == "MainNavigationConsole");
+        var navigation = item.Ancestors()
+            .Single(element => element.Name.LocalName == "NavigationView");
+
+        ((string?)item.Attribute(xamlNamespace + "Name")).Should().Be("ConsoleNavigationItem");
+        ((string?)item.Attribute("SelectsOnInvoked")).Should().Be("False");
+        item.Attribute("Tapped").Should().BeNull("keyboard and automation activation must also work");
+        ((string?)navigation.Attribute("ItemInvoked")).Should().Be("NavView_ItemInvoked");
+
+        var codeBehind = Read($"src/{project}/MainWindow.xaml.cs");
+        codeBehind.Should()
+            .Contain("if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))")
+            .And.Contain("DispatcherQueue.TryEnqueue(ConsolePane.FocusInput)")
+            .And.NotContain("ConsoleNavigationItem_Tapped")
+            .And.NotContain("ConsolePane.ViewModel.IsExpanded = false");
+    }
+
     [Fact]
     public void MainWindow_TitleBarUsesThePackagedBrandMark()
     {

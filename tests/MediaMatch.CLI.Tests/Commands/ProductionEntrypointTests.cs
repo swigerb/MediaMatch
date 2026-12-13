@@ -1216,6 +1216,40 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task ReviewedPlan_ExistingDestination_DoesNotClobberSourceOrDestination()
+    {
+        using var fixture = new CliProcessFixture();
+        var saved = await SaveReviewedPlanAsync(fixture);
+        var sourceBytes = saved.Entries.ToDictionary(
+            item => item.SourcePath,
+            item => File.ReadAllBytes(item.SourcePath));
+        var entry = saved.Entries[0];
+        Directory.CreateDirectory(Path.GetDirectoryName(entry.DestinationPath)!);
+        await File.WriteAllTextAsync(entry.DestinationPath, "existing");
+
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            saved.PlanPath,
+            "--yes",
+            "--format",
+            "json");
+
+        applied.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var result = JsonDocument.Parse(applied.StandardOutput);
+        result.RootElement.GetProperty("status").GetString().Should().Be("error");
+        result.RootElement.GetProperty("errors")[0].GetString().Should()
+            .Contain("Reviewed destination is now occupied");
+        foreach (var item in saved.Entries)
+        {
+            (await File.ReadAllBytesAsync(item.SourcePath)).Should().Equal(sourceBytes[item.SourcePath]);
+            if (item.DestinationPath != entry.DestinationPath)
+                File.Exists(item.DestinationPath).Should().BeFalse();
+        }
+        (await File.ReadAllTextAsync(entry.DestinationPath)).Should().Be("existing");
+    }
+
+    [Fact]
     public async Task ReadmeExamples_NonemptyOfflineFixtures_DetectPreviewAndListConfiguration()
     {
         using var fixture = new CliProcessFixture();

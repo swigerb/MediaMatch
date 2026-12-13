@@ -3,11 +3,14 @@ using MediaMatch.App.Dialogs;
 using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Commands;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Serilog;
+using Windows.System;
 
 namespace MediaMatch.App;
 
@@ -18,6 +21,7 @@ public sealed partial class MainWindow : Window
 
     private readonly DispatcherTimer _splashTimer;
     private FrameworkElement? _windowContent;
+    private DependencyObject? _consoleReturnFocus;
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
 
@@ -36,6 +40,16 @@ public sealed partial class MainWindow : Window
             _windowContent.Loaded += Content_Loaded;
         }
         Closed += MainWindow_Closed;
+        if (Content is UIElement contentElement)
+        {
+            var consoleAccelerator = new KeyboardAccelerator
+            {
+                Key = VirtualKey.C,
+                Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift
+            };
+            consoleAccelerator.Invoked += ConsoleAccelerator_Invoked;
+            contentElement.KeyboardAccelerators.Add(consoleAccelerator);
+        }
         NavView.Loaded += (_, _) =>
         {
             if (NavView.SettingsItem is DependencyObject settingsItem)
@@ -54,6 +68,7 @@ public sealed partial class MainWindow : Window
         // Wire navigation service to the frame
         var navigationService = App.GetService<NavigationService>();
         navigationService.SetFrame(NavFrame);
+        ConfigureConsole();
 
         // Start splash fade-out timer
         _splashTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.8) };
@@ -99,6 +114,7 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        ConsolePane.ViewModel.Dispose();
         if (_windowContent is not null)
             _windowContent.Loaded -= Content_Loaded;
 
@@ -124,6 +140,54 @@ public sealed partial class MainWindow : Window
     private void TitleBar_BackRequested(TitleBar sender, object args)
     {
         NavFrame.GoBack();
+    }
+
+    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))
+            ToggleConsoleVisibility();
+    }
+
+    private void ConsoleAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        ToggleConsoleVisibility();
+        args.Handled = true;
+    }
+
+    private void ToggleConsoleVisibility()
+    {
+        if (ConsolePane.Visibility == Visibility.Collapsed)
+        {
+            if (Content is FrameworkElement { XamlRoot: { } xamlRoot })
+                _consoleReturnFocus =
+                    FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
+            ConsolePane.Visibility = Visibility.Visible;
+            ConsolePane.ViewModel.IsExpanded = true;
+            DispatcherQueue.TryEnqueue(ConsolePane.FocusInput);
+            return;
+        }
+
+        ConsolePane.Visibility = Visibility.Collapsed;
+        if (_consoleReturnFocus is Control control)
+            control.Focus(FocusState.Programmatic);
+    }
+
+    private void ConfigureConsole()
+    {
+        var workingDirectory = Environment.GetFolderPath(
+            Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(workingDirectory))
+            workingDirectory = AppContext.BaseDirectory;
+
+        var interaction = new NativeConsoleInteraction(
+            DispatcherQueue,
+            () => ConsolePane.XamlRoot);
+        ConsolePane.SetExecutor(new ConsoleCommandExecutorAdapter(
+            App.GetService<MediaMatchCommandLine>(),
+            interaction,
+            workingDirectory));
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

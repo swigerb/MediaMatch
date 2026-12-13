@@ -22,6 +22,10 @@ internal static class CommandRequestValidator
                 ValidatePaths(match.Paths, workingDirectory, errors);
                 ValidateFilter(match.Mask, match.IgnorePatterns, match.MediaType, errors);
                 ValidateProvider(match.ProviderSelection, dataSources, errors);
+                if (match.DetectOnly && match.ProviderSelection is not null)
+                    errors.Add("--detect-only cannot be combined with provider selection.");
+                if (match.Language is not null && string.IsNullOrWhiteSpace(match.Language))
+                    errors.Add("--language cannot be empty.");
                 break;
             case RenameRequest rename:
                 ValidateRename(rename, dataSources, workingDirectory, errors);
@@ -92,6 +96,8 @@ internal static class CommandRequestValidator
             errors.Add("--save-plan cannot be combined with --apply.");
         if (request.SavePlanPath is not null && request.Confirmed)
             errors.Add("--yes is not valid with --save-plan.");
+        if (request.HitsSpecified)
+            errors.Add("--hits is not supported for rename; use --candidate for an exact search candidate.");
         if (request.PostActions is not null && string.IsNullOrWhiteSpace(request.PostActions))
             errors.Add("--apply requires at least one action name.");
         if (request.Pattern is not null && string.IsNullOrWhiteSpace(request.Pattern))
@@ -214,7 +220,39 @@ internal static class CommandRequestValidator
 
         var provider = selection.Provider
             ?? selection.MovieProvider
-            ?? selection.EpisodeProvider;
+            ?? selection.EpisodeProvider
+            ?? ProviderSelectionConverter.InferProvider(selection);
+        var explicitProviderCount = new[]
+            {
+                selection.Provider,
+                selection.MovieProvider,
+                selection.EpisodeProvider
+            }
+            .Count(value => !string.IsNullOrWhiteSpace(value));
+        if (explicitProviderCount > 1)
+            errors.Add("Use only one of --provider, --movie-api, or --episode-api.");
+        var explicitIdCount =
+            new[] { selection.ProviderId, selection.ImdbId }
+                .Count(value => !string.IsNullOrWhiteSpace(value)) +
+            new[]
+                {
+                    selection.TmdbId.HasValue,
+                    selection.TvdbId.HasValue,
+                    selection.TvmazeId.HasValue
+                }
+                .Count(value => value);
+        if (explicitIdCount > 1)
+            errors.Add("Use only one provider or external ID option.");
+        if (explicitIdCount > 0 &&
+            explicitProviderCount == 0 &&
+            !string.IsNullOrWhiteSpace(selection.ProviderId))
+        {
+            errors.Add("--provider-id requires an explicit provider option.");
+        }
+        if (selection.CandidateIndex.HasValue && explicitProviderCount == 0)
+            errors.Add("--candidate requires an explicit provider option.");
+        if (selection.CandidateIndex.HasValue && explicitIdCount > 0)
+            errors.Add("--candidate cannot be combined with a provider ID.");
         var hasExplicitId =
             !string.IsNullOrWhiteSpace(selection.ProviderId) ||
             !string.IsNullOrWhiteSpace(selection.ImdbId) ||
@@ -257,6 +295,24 @@ internal static class CommandRequestValidator
         ValidateProviderNamespace(provider, "tvdb", selection.TvdbId.HasValue, errors);
         ValidateProviderNamespace(provider, "tvmaze", selection.TvmazeId.HasValue, errors);
         ValidateProviderNamespace(provider, "omdb", selection.ImdbId is not null, errors);
+        if (explicitProviderCount == 0 && provider is not null)
+        {
+            var registered = provider.Equals("tmdb", StringComparison.OrdinalIgnoreCase)
+                ? dataSources.TryResolveMovie(provider, out _)
+                : provider.Equals("omdb", StringComparison.OrdinalIgnoreCase)
+                    ? dataSources.TryResolveMovie(provider, out _)
+                    : dataSources.TryResolveEpisode(provider, out _);
+            if (!registered)
+                errors.Add($"Inferred provider '{provider}' is not registered.");
+        }
+        try
+        {
+            _ = ProviderSelectionConverter.Convert(selection);
+        }
+        catch (ArgumentException ex)
+        {
+            errors.Add(ex.Message);
+        }
     }
 
     private static void ValidateProviderNamespace(

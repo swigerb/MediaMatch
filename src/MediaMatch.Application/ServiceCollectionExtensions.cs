@@ -17,6 +17,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IChecksumService, Services.ChecksumService>();
         services.AddSingleton<Services.ReviewedPlanExecutionGuard>();
         services.AddSingleton<Services.ReviewedPlanService>();
+        services.AddSingleton<IMutationBoundary, Services.MutationBoundary>();
         services.AddSingleton<IParallelFileScanner, Services.ParallelFileScanner>();
         services.AddSingleton<ILazyMetadataResolver, Services.LazyMetadataResolver>();
         services.AddSingleton<Detection.MediaDetector>();

@@ -1,4 +1,5 @@
 using MediaMatch.Application.Detection;
+using MediaMatch.Application;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
@@ -13,6 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Serilog;
+using MediaMatch.Commands;
+using MediaMatch.App.macOS.Services;
 
 namespace MediaMatch.App.macOS;
 
@@ -147,6 +150,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddUnixInfrastructure();
 
         // Application-layer services
+        services.AddMediaMatchApplication();
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
@@ -162,6 +166,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
+        services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
+        services.AddSingleton<MediaMatchCommandLine>();
 
         return services.BuildServiceProvider();
     }

@@ -23,6 +23,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     private readonly ILogger<UndoService> _logger;
     private readonly string _journalPath;
     private readonly string _journalLockPath;
+    private readonly IMutationBoundary? _mutationBoundary;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly object _mutationLeaseSync = new();
     private readonly Guid _mutationLeaseId = Guid.NewGuid();
@@ -33,11 +34,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     public UndoService(
         IFileSystem fileSystem,
         ILogger<UndoService>? logger = null,
-        string? journalPath = null)
+        string? journalPath = null,
+        IMutationBoundary? mutationBoundary = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<UndoService>.Instance;
+        _mutationBoundary = mutationBoundary;
         _journalPath = journalPath ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "MediaMatch",
@@ -268,6 +271,15 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         if (count <= 0)
             return 0;
 
+        return _mutationBoundary is null
+            ? await UndoCoreAsync(count, ct).ConfigureAwait(false)
+            : await _mutationBoundary
+                .ExecuteAsync(token => UndoCoreAsync(count, token), ct)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<int> UndoCoreAsync(int count, CancellationToken ct)
+    {
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
@@ -334,6 +346,19 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         if (sessionId == Guid.Empty)
             throw new ArgumentException("Session id is required.", nameof(sessionId));
 
+        return _mutationBoundary is null
+            ? await UndoSessionCoreAsync(sessionId, ct).ConfigureAwait(false)
+            : await _mutationBoundary
+                .ExecuteAsync(
+                    token => UndoSessionCoreAsync(sessionId, token),
+                    ct)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<UndoSessionResult> UndoSessionCoreAsync(
+        Guid sessionId,
+        CancellationToken ct)
+    {
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
