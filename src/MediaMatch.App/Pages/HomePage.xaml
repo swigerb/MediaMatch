@@ -428,21 +428,21 @@
         <StackPanel
             Grid.Row="3"
             Spacing="4"
-            Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+            Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
             AutomationProperties.Name="Batch progress"
             AutomationProperties.LiveSetting="Polite">
             <ProgressBar
                 Maximum="100"
-                Value="{x:Bind ViewModel.BatchProgress.ProgressPercent, Mode=OneWay}" />
+                Value="{x:Bind ViewModel.BatchProgress.ProgressPercent, Mode=OneWay, FallbackValue=0}" />
             <Grid>
                 <TextBlock
                     HorizontalAlignment="Left"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.BatchProgress.ProgressText, Mode=OneWay}" />
+                    Text="{x:Bind ViewModel.BatchProgress.ProgressText, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock
                     HorizontalAlignment="Right"
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="{x:Bind ViewModel.BatchProgress.CurrentFile, Mode=OneWay}"
+                    Text="{x:Bind ViewModel.BatchProgress.CurrentFile, Mode=OneWay, FallbackValue=''}"
                     TextTrimming="CharacterEllipsis" />
             </Grid>
         </StackPanel>
