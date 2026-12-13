@@ -18,6 +18,44 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
+    public async Task SourceSelection_SelectAllThenRemove_ActsOnlyOnCheckedRows()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_checkbox_selection_").FullName;
+        try
+        {
+            var sources = new List<string>();
+            for (var index = 1; index <= 3; index++)
+            {
+                var path = Path.Combine(root, $"source-{index}.mkv");
+                await File.WriteAllTextAsync(path, $"payload-{index}");
+                sources.Add(path);
+            }
+
+            var undo = new Mock<IUndoService>();
+            undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+            var vm = new HomeViewModel(
+                null,
+                undo.Object,
+                null,
+                NullLogger<HomeViewModel>.Instance);
+            vm.AddFiles(sources);
+
+            vm.SelectAllCommand.Execute(null);
+            vm.OriginalFiles.Should().OnlyContain(file => file.IsSelected);
+
+            vm.OriginalFiles[1].IsSelected = false;
+            vm.RemoveSelectedCommand.Execute(null);
+
+            vm.OriginalFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(sources[1]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_CandidateTwo_ReviewsAndAppliesExactCandidateWithoutResearching()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_selection_").FullName;

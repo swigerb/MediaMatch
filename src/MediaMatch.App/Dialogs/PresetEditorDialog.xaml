@@ -11,8 +11,7 @@
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MinWidth="560" Spacing="16" Padding="0,0,16,0">
+    <StackPanel MinWidth="0" MaxWidth="760" Spacing="16">
 
             <!-- Name -->
             <StackPanel Spacing="4">
@@ -44,6 +43,8 @@
                         AutomationProperties.Name="Input folder path" />
                     <Button
                         Grid.Column="1"
+                        MinWidth="32"
+                        MinHeight="32"
                         Content="Browse"
                         Click="BrowseInputFolder_Click"
                         AutomationProperties.Name="Browse input folder" />
@@ -88,6 +89,7 @@
             </StackPanel>
 
             <InfoBar
+                HorizontalAlignment="Stretch"
                 IsClosable="False"
                 IsOpen="True"
                 Severity="Warning"
@@ -206,12 +208,13 @@
                         AutomationProperties.Name="Output folder path" />
                     <Button
                         Grid.Column="1"
+                        MinWidth="32"
+                        MinHeight="32"
                         Content="Browse"
                         Click="BrowseOutputFolder_Click"
                         AutomationProperties.Name="Browse output folder" />
                 </Grid>
             </StackPanel>
 
-        </StackPanel>
-    </ScrollViewer>
+    </StackPanel>
 </ContentDialog>

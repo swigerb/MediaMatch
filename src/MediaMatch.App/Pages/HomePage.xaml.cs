@@ -230,6 +230,27 @@ public sealed partial class HomePage : Page
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void SourceFilesListView_KeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != VirtualKey.Space)
+            return;
+
+        var focused = args.OriginalSource as DependencyObject
+            ?? FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return;
+
+            if (element is ListViewItem { Content: FileItemViewModel file })
+            {
+                file.IsSelected = !file.IsSelected;
+                args.Handled = true;
+                return;
+            }
+        }
+    }
+
     private void PageKeyboardAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
@@ -304,7 +325,8 @@ public sealed partial class HomePage : Page
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)
     {
-        await ShowMediaInfoInspectorAsync(filePath: null);
+        var selected = ViewModel.OriginalFiles.Where(file => file.IsSelected).ToList();
+        await ShowMediaInfoInspectorAsync(selected.Count == 1 ? selected[0].FilePath : null);
     }
 
     private async Task ShowMediaInfoInspectorAsync(string? filePath)
