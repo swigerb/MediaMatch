@@ -33,6 +33,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Native Windows GUI | **Preview** — included in the test prerelease |
 | Automatic matching | **Preview** — wrong-season and filename-identity results remain gated ([#18](https://github.com/swigerb/MediaMatch/issues/18), [#21](https://github.com/swigerb/MediaMatch/issues/21)); every preview row is unchecked and requires review |
 | Local NFO/XML and offline metadata | **Gated in the UI** — preview only; not complete for release ([#31](https://github.com/swigerb/MediaMatch/issues/31)) |
+| Stale local-matching copy | **Known UI mismatch** — Settings and the datasource menu still contain preview-only disabled claims even after runtime fixes; exact strings are tracked for the parent review rather than edited in this documentation increment |
 | Subtitles | **Gated** — download/discovery behavior is incomplete ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
 | Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Gated** — preview behavior only ([#29](https://github.com/swigerb/MediaMatch/issues/29)) |
@@ -195,15 +196,16 @@ dotnet test
 ### CLI Usage
 
 ```powershell
-# Detect media in a folder
-MediaMatch.CLI.exe match --path "D:\TV Shows" --recursive
-
-# Music mode
-MediaMatch.CLI.exe match --path "D:\Music" --mode music
+# Detect media types in a folder
+MediaMatch.CLI.exe match --path "D:\TV Shows" --recursive --format table
 
 # Preview a rename
 MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
 ```
+
+These examples cover the current CLI parser. Provider-backed matching, live settings, subtitle
+providers, and the portable reviewed-plan contract remain gated or separately tracked in
+[#22](https://github.com/swigerb/MediaMatch/issues/22).
 
 ---
 

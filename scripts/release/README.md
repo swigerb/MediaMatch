@@ -31,6 +31,12 @@ The root `LICENSE` file is included as `LICENSE.txt` in the build and publish pa
 Before a release, verify that file in the package's `lib\app` payload and in the installed current
 directory.
 
+The license file is first-party MIT metadata, not a third-party notice bundle. Every release still
+requires a payload-derived third-party notice inventory: package references, build-only tools,
+runtime DLLs, Windows App SDK components, and any separately licensed assets must be classified
+before distribution. Do not treat build-tool packages or private analysis tools as redistributed
+components, and do not claim missing upstream license text is available.
+
 ## Visual evidence in Windows Sandbox
 
 The visual harness starts a fresh disposable Windows Sandbox, maps the published payload and release
