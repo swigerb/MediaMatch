@@ -54,9 +54,7 @@
 - [#28](https://github.com/swigerb/MediaMatch/issues/28): Checksum behavior remains gated.
 - [#29](https://github.com/swigerb/MediaMatch/issues/29): Template edge cases remain gated.
 - [#31](https://github.com/swigerb/MediaMatch/issues/31): Local NFO/XML matching was revised on the integrated follow-up baseline; it was not part of the historical preview.2 package source at commit `594b2bba`.
-- Settings and datasource-menu text still says local matching is disabled or preview-only. This documentation increment does not change runtime UI:
-  - Welcome banner: `Add API keys below to unlock online providers. Local NFO/XML matching is preview-only in this release and is not enabled.`
-  - Datasource item tooltip: `Local identity validation is not enabled yet. This selection remains review-only.`
+- On the integrated follow-up source, Settings explains that local NFO/XML matching runs before online providers. The separate local-only datasource preview remains unavailable; use Match for the production local-first path.
 - The exact native Windows UI Copy-to-root, subtitle picker, SFV, and history behaviors are approved runtime revisions in separate work. This preview.2 document does not claim that every later branch revision is in the packaged source or payload.
 - The CLI and Windows Explorer shell extension are not included.
 - Linux, macOS, and Uno/WebAssembly heads are not included.

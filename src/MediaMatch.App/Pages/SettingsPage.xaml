@@ -49,7 +49,7 @@
             <InfoBar
                 IsClosable="True"
                 IsOpen="{x:Bind ViewModel.ShowWelcomeBanner, Mode=TwoWay}"
-                Message="Add API keys below to unlock online providers. Local NFO/XML matching is preview-only in this release and is not enabled."
+                Message="Local NFO/XML matching runs before online providers. Add API keys below to enable online matching."
                 Severity="Success"
                 Title="Welcome to MediaMatch!"
                 Visibility="{x:Bind ViewModel.ShowWelcomeBanner, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"

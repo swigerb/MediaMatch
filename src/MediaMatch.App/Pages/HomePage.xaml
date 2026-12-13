@@ -279,10 +279,10 @@
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutItem
-                            Text="Local NFO/XML (Preview)"
+                            Text="Local NFO/XML (automatic)"
                             IsEnabled="False"
-                            AutomationProperties.Name="Local NFO/XML (Preview)"
-                            ToolTipService.ToolTip="Local identity validation is not enabled yet. This selection remains review-only." />
+                            AutomationProperties.Name="Local NFO/XML (automatic)"
+                            ToolTipService.ToolTip="Match checks local NFO/XML automatically. A separate local-only datasource preview is not available." />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutSubItem Text="TV Episodes" AutomationProperties.Name="TV Episodes">
                             <MenuFlyoutSubItem.Icon>
