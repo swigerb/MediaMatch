@@ -379,7 +379,8 @@ public partial class SfvFileItemViewModel : ViewModelBase
     /// <summary>Gets a display icon representing the current verification state.</summary>
     public string StateIcon => State switch
     {
-        SfvState.Match or SfvState.Calculated => "\uE73E",
+        SfvState.Calculated => "\uE8EF",
+        SfvState.Match => "\uE73E",
         SfvState.Mismatch or SfvState.Missing => "\uE7BA",
         SfvState.Failed => "\uE783",
         SfvState.InProgress => "\uE895",
@@ -399,8 +400,17 @@ public partial class SfvFileItemViewModel : ViewModelBase
     };
 
     /// <summary>Gets the accessible row summary.</summary>
-    public string AutomationName =>
-        $"{FileName}, {StateLabel}, {HashValue}{(State == SfvState.Mismatch ? $", expected {ExpectedHash}" : string.Empty)}";
+    public string AutomationName
+    {
+        get
+        {
+            var actual = string.IsNullOrEmpty(HashValue) ? string.Empty : $", actual {HashValue}";
+            var expected = State == SfvState.Mismatch && !string.IsNullOrEmpty(ExpectedHash)
+                ? $", expected {ExpectedHash}"
+                : string.Empty;
+            return $"{FileName}, {StateLabel}{actual}{expected}";
+        }
+    }
 }
 
 /// <summary>

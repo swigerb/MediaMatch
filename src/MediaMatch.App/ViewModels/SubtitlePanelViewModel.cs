@@ -78,6 +78,23 @@ public partial class SubtitlePanelViewModel : ViewModelBase
         !string.IsNullOrWhiteSpace(DestinationFolder) &&
         Results.Any(result => result.IsSelected);
 
+    /// <summary>Explains why the download command is currently unavailable.</summary>
+    public string DownloadHint
+    {
+        get
+        {
+            if (_downloadService is null)
+                return "Subtitle downloads are not available in this configuration.";
+            if (IsDownloading)
+                return "Wait for the current download to finish.";
+            if (string.IsNullOrWhiteSpace(DestinationFolder))
+                return "Choose a destination folder, then select subtitles to download.";
+            if (!Results.Any(result => result.IsSelected))
+                return "Select at least one subtitle to download.";
+            return string.Empty;
+        }
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SubtitlePanelViewModel"/> class for design-time use.
     /// </summary>
@@ -248,6 +265,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase
     private void NotifyDownloadStateChanged()
     {
         OnPropertyChanged(nameof(CanDownload));
+        OnPropertyChanged(nameof(DownloadHint));
         DownloadSelectedCommand.NotifyCanExecuteChanged();
     }
 }

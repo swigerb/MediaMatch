@@ -8,6 +8,37 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SfvPanelViewModelTests
 {
+    [Fact]
+    public void CalculatedState_UsesNeutralIconAndDescribesActualChecksum()
+    {
+        var item = new SfvFileItemViewModel
+        {
+            FileName = "episode.mkv",
+            State = SfvState.Calculated,
+            HashValue = "ABC123"
+        };
+
+        item.StateLabel.Should().Be("Calculated");
+        item.StateIcon.Should().Be("\uE8EF");
+        item.AutomationName.Should().Be("episode.mkv, Calculated, actual ABC123");
+    }
+
+    [Fact]
+    public void MismatchState_DescribesActualAndExpectedChecksums()
+    {
+        var item = new SfvFileItemViewModel
+        {
+            FileName = "episode.mkv",
+            State = SfvState.Mismatch,
+            HashValue = "ACTUAL",
+            ExpectedHash = "EXPECTED"
+        };
+
+        item.StateLabel.Should().Be("Mismatch");
+        item.AutomationName.Should().Be(
+            "episode.mkv, Mismatch, actual ACTUAL, expected EXPECTED");
+    }
+
     [Theory]
     [InlineData("expected", SfvState.Match)]
     [InlineData("different", SfvState.Mismatch)]

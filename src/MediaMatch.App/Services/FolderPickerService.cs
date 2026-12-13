@@ -2,7 +2,7 @@ using Windows.Storage.Pickers;
 
 namespace MediaMatch.App.Services;
 
-/// <summary>Uses the Windows App SDK folder picker for destination selection.</summary>
+/// <summary>Uses the Windows Storage folder picker for destination selection.</summary>
 public sealed class FolderPickerService : IFolderPickerService
 {
     /// <inheritdoc />

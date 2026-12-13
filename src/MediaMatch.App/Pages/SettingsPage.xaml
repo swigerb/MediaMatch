@@ -35,7 +35,7 @@
             Grid.Row="1"
             Margin="24,0,24,0"
             IsOpen="False"
-            IsClosable="True"
+            IsClosable="False"
             AutomationProperties.Name="Settings notification"
             AutomationProperties.LiveSetting="Assertive" />
 
@@ -290,7 +290,6 @@
                     TabIndex="16"
                     Command="{x:Bind ViewModel.SaveSettingsCommand}"
                     Content="Save Settings"
-                    IsEnabled="{x:Bind ViewModel.CanSaveSettings, Mode=OneWay}"
                     Style="{StaticResource AccentButtonStyle}"
                     AutomationProperties.Name="Save all settings"
                     AutomationProperties.AutomationId="SettingsSaveButton" />

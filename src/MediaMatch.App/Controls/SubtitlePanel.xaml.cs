@@ -1,6 +1,6 @@
 using MediaMatch.App.ViewModels;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Serilog;
 
 namespace MediaMatch.App.Controls;
 
@@ -10,16 +10,8 @@ public sealed partial class SubtitlePanel : UserControl
 
     public SubtitlePanel()
     {
-        InitializeComponent();
         ViewModel = new SubtitlePanelViewModel();
-        try
-        {
-            Bindings.Update();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "SubtitlePanel binding initialization failed");
-        }
+        InitializeComponent();
     }
 
     public void SetViewModel(SubtitlePanelViewModel vm)
@@ -36,4 +28,10 @@ public sealed partial class SubtitlePanel : UserControl
             SubtitleDownloadSummary.Error => InfoBarSeverity.Error,
             _ => InfoBarSeverity.Informational
         };
+
+    public static Visibility ShowDownloadHint(bool canDownload) =>
+        canDownload ? Visibility.Collapsed : Visibility.Visible;
+
+    public static Visibility ShowStatusMessage(bool hasDownloadSummary) =>
+        hasDownloadSummary ? Visibility.Collapsed : Visibility.Visible;
 }

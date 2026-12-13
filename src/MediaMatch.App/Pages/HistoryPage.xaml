@@ -265,27 +265,32 @@
                                     </Grid.RowDefinitions>
 
                                     <!-- Original → New file names -->
-                                    <StackPanel
-                                        Grid.Row="0"
-                                        Orientation="Horizontal"
-                                        Spacing="8">
+                                    <Grid Grid.Row="0" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
                                         <TextBlock
+                                            Grid.Column="0"
+                                            MinWidth="0"
                                             VerticalAlignment="Center"
                                             Text="{x:Bind OriginalPath}"
-                                            TextTrimming="CharacterEllipsis"
-                                            MaxWidth="400" />
+                                            TextTrimming="CharacterEllipsis" />
                                         <FontIcon
+                                            Grid.Column="1"
                                             VerticalAlignment="Center"
                                             FontSize="12"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                             Glyph="&#xE72A;" />
                                         <TextBlock
+                                            Grid.Column="2"
+                                            MinWidth="0"
                                             VerticalAlignment="Center"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                             Text="{x:Bind NewPath}"
-                                            TextTrimming="CharacterEllipsis"
-                                            MaxWidth="400" />
-                                    </StackPanel>
+                                            TextTrimming="CharacterEllipsis" />
+                                    </Grid>
 
                                     <!-- Timestamp + media type -->
                                     <StackPanel

@@ -9,6 +9,29 @@
     mc:Ignorable="d">
 
     <Grid RowSpacing="8">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="SubtitleToolbarStates">
+                <VisualState x:Name="NarrowSubtitleToolbar">
+                    <VisualState.Setters>
+                        <Setter Target="SearchTextBox.(Grid.Row)" Value="0" />
+                        <Setter Target="SearchTextBox.(Grid.Column)" Value="0" />
+                        <Setter Target="SearchTextBox.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="LanguageSelector.(Grid.Row)" Value="1" />
+                        <Setter Target="LanguageSelector.(Grid.Column)" Value="0" />
+                        <Setter Target="FindSubtitlesButton.(Grid.Row)" Value="1" />
+                        <Setter Target="FindSubtitlesButton.(Grid.Column)" Value="1" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="WideSubtitleToolbar">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -19,8 +42,20 @@
         </Grid.RowDefinitions>
 
         <!-- Toolbar -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Padding="12,8">
+        <Grid Grid.Row="0" Padding="12,8" ColumnSpacing="8" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <TextBox
+                x:Name="SearchTextBox"
+                Grid.Row="0"
+                Grid.Column="0"
                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 PlaceholderText="Search subtitles..."
                 Header="Search"
@@ -29,6 +64,9 @@
                 MinWidth="260" />
 
             <ComboBox
+                x:Name="LanguageSelector"
+                Grid.Row="0"
+                Grid.Column="1"
                 ItemsSource="{x:Bind ViewModel.LanguageOptions}"
                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
                 Header="Language"
@@ -37,6 +75,10 @@
                 MinWidth="140" />
 
             <Button
+                x:Name="FindSubtitlesButton"
+                Grid.Row="0"
+                Grid.Column="2"
+                VerticalAlignment="Bottom"
                 Command="{x:Bind ViewModel.FindCommand}"
                 AutomationProperties.Name="Find subtitles"
                 AutomationProperties.AutomationId="FindSubtitlesButton"
@@ -46,7 +88,7 @@
                     <TextBlock Text="Find" />
                 </StackPanel>
             </Button>
-        </StackPanel>
+        </Grid>
 
         <!-- Save destination -->
         <Grid Grid.Row="1" Padding="12,0" ColumnSpacing="8">
@@ -154,8 +196,13 @@
         </Border>
 
         <!-- Action buttons -->
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" Padding="12,4">
+        <Grid Grid.Row="4" Padding="12,4" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <Button
+                Grid.Column="0"
                 Command="{x:Bind ViewModel.DownloadSelectedCommand}"
                 AutomationProperties.Name="Download selected subtitles"
                 AutomationProperties.AutomationId="DownloadSelectedSubtitlesButton"
@@ -165,7 +212,16 @@
                     <TextBlock Text="Download Selected" />
                 </StackPanel>
             </Button>
-        </StackPanel>
+            <TextBlock
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind ViewModel.DownloadHint, Mode=OneWay}"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind local:SubtitlePanel.ShowDownloadHint(ViewModel.CanDownload), Mode=OneWay}"
+                AutomationProperties.Name="Subtitle download availability"
+                AutomationProperties.LiveSetting="Polite" />
+        </Grid>
 
         <!-- Status bar -->
         <StackPanel Grid.Row="5" Spacing="4">
@@ -173,6 +229,7 @@
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}"
                 AutomationProperties.LiveSetting="Polite" />
             <InfoBar
                 IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"

@@ -120,7 +120,7 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="8"
-            Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+            Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.ShowEmptyState), Mode=OneWay}">
             <FontIcon Glyph="&#xE73E;" FontSize="36" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
                 <TextBlock
@@ -165,7 +165,7 @@
                     Icon="Cancel"
                     Label="Cancel"
                     Command="{x:Bind ViewModel.CancelCommand}"
-                    Visibility="{x:Bind ViewModel.IsVerifying, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                    Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.IsVerifying), Mode=OneWay}"
                     AutomationProperties.Name="Cancel checksum operation"
                     AutomationProperties.AutomationId="CancelChecksumButton" />
                 <AppBarButton
