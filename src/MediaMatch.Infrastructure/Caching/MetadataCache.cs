@@ -260,9 +260,14 @@ public sealed class MetadataCache
 
     /// <summary>
     /// Clears all memory and persistent metadata entries owned by this cache.
+    /// In-flight readers may still complete using the previous generation.
     /// </summary>
     /// <param name="ct">Cancellation token.</param>
-    public async Task ClearAsync(CancellationToken ct = default)
+    /// <returns>
+    /// True when persistent invalidation and removal both succeeded. False means
+    /// persistent entries could not be fully cleared, even if memory was cleared.
+    /// </returns>
+    public async Task<bool> ClearAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
 
@@ -273,7 +278,7 @@ public sealed class MetadataCache
         }
 
         if (!TryEnsurePersistentDirectory())
-            return;
+            return false;
 
         try
         {
@@ -281,14 +286,15 @@ public sealed class MetadataCache
                 Path.Combine(_persistentDirectory, "generation.lock"),
                 ct).ConfigureAwait(false);
             if (generationLock is null)
-                return;
+                return false;
 
             var generation = await TryReadGenerationAsync(ct).ConfigureAwait(false);
             if (!generation.Succeeded)
-                return;
+                return false;
 
             await WriteGenerationAsync(generation.Value + 1, ct).ConfigureAwait(false);
 
+            var cleared = true;
             foreach (var file in Directory.EnumerateFiles(
                 _persistentDirectory,
                 "*",
@@ -296,8 +302,12 @@ public sealed class MetadataCache
             {
                 ct.ThrowIfCancellationRequested();
                 if (IsOwnedCacheFile(Path.GetFileName(file)))
-                    TryDeleteFile(file);
+                    cleared &= TryDeleteFile(file);
             }
+
+            if (!cleared)
+                _logger.LogWarning("Some persistent metadata cache files could not be removed.");
+            return cleared;
         }
         catch (Exception ex) when (IsPersistentAccessFailure(ex))
         {
@@ -305,6 +315,7 @@ public sealed class MetadataCache
                 ex,
                 "Unable to clear persistent metadata cache data in {Directory}.",
                 _persistentDirectory);
+            return false;
         }
     }
 
@@ -590,19 +601,22 @@ public sealed class MetadataCache
         }
     }
 
-    private void TryDeleteFile(string path)
+    private bool TryDeleteFile(string path)
     {
         try
         {
             File.Delete(path);
+            return true;
         }
         catch (IOException ex)
         {
             _logger.LogDebug(ex, "Unable to delete metadata cache file {Path}.", path);
+            return false;
         }
         catch (UnauthorizedAccessException ex)
         {
             _logger.LogWarning(ex, "Unable to delete metadata cache file {Path}.", path);
+            return false;
         }
     }
 
