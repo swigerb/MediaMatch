@@ -4,3 +4,6 @@
 .squad/log/** merge=union
 .squad/orchestration-log/** merge=union
 .squad/casting/*.json text eol=lf
+
+# Preserve upstream license bytes and their inventory hashes.
+THIRD_PARTY_LICENSES/** -text

@@ -4,38 +4,44 @@ MediaMatch's [MIT license](LICENSE) applies to first-party code and documentatio
 It does not relicense dependencies, platform components, tools, or third-party
 assets. Keep upstream license, copyright, and NOTICE files intact.
 
-## Package-source licenses
+## Windows package inventory
 
 The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
-texts from the resolved NuGet packages listed below. These files, not a rewritten
-summary of MIT, BSD, or Apache terms, are the applicable license references.
+texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
+[The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
+records 62 package/version entries from the Windows App and CLI dependency
+graphs at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including
+the self-contained Windows x64 runtime and Windows SDK reference pack found in
+the publish output. It includes direct, transitive, and build-only packages;
+inclusion does not imply that every package is redistributed.
 
-| Package | Version | Retained source files |
-|---|---|---|
-| CommunityToolkit.Mvvm | 8.4.2 | [License.md](THIRD_PARTY_LICENSES/CommunityToolkit.Mvvm-8.4.2-License.md), [ThirdPartyNotices.txt](THIRD_PARTY_LICENSES/CommunityToolkit.Mvvm-8.4.2-ThirdPartyNotices.txt) |
-| Microsoft.WindowsAppSDK | 1.8.260416003 | [license.txt](THIRD_PARTY_LICENSES/Microsoft.WindowsAppSDK-1.8.260416003-license.txt), [NOTICE.txt](THIRD_PARTY_LICENSES/Microsoft.WindowsAppSDK-1.8.260416003-NOTICE.txt) |
-| OpenTelemetry | 1.15.3 | [LICENSE.TXT](THIRD_PARTY_LICENSES/OpenTelemetry-1.15.3-LICENSE.TXT), [THIRD-PARTY-NOTICES.TXT](THIRD_PARTY_LICENSES/OpenTelemetry-1.15.3-THIRD-PARTY-NOTICES.TXT) |
-| OpenTelemetry.Api | 1.15.3 | [LICENSE.TXT](THIRD_PARTY_LICENSES/OpenTelemetry.Api-1.15.3-LICENSE.TXT), [THIRD-PARTY-NOTICES.TXT](THIRD_PARTY_LICENSES/OpenTelemetry.Api-1.15.3-THIRD-PARTY-NOTICES.TXT) |
+Each entry records the package's declared license and copyright metadata,
+upstream repository/commit when available, and the retained license/NOTICE
+filenames with SHA-256 hashes. Files come from the resolved NuGet package or its
+declared upstream commit. Identical texts are shared by hash rather than copied
+under every package name. Git preserves their original bytes.
 
-This is a partial, version-specific inventory, not proof of complete notice
-coverage for a publish output. Dependency upgrades require refreshing it against
-the resolved and redistributed package graph, including transitive dependencies,
-self-contained runtimes, and applicable platform notices.
+The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.0,
+Microsoft.Extensions 11.0.1, OpenTelemetry 1.21.0, Serilog 4.4.2,
+Scriban 7.6.1, Spectre.Console 0.57.2, Velopack 1.2.161, and their resolved
+dependencies. The [Windows SDK terms](THIRD_PARTY_LICENSES/WindowsSDK-sdk_license.rtf)
+are retained in their original RTF format from the official download referenced
+by package metadata.
 
-Other direct dependencies currently include Microsoft.Extensions packages,
-System.IO.Hashing, System.Security.Cryptography.ProtectedData, and Velopack
-(MIT); Scriban (BSD-2-Clause); and Serilog and OpenTelemetry components
-(Apache-2.0). Their package-specific copyright and license/NOTICE files must be
-included when their code is redistributed. The Windows SDK Build Tools have
-separate [license terms](https://aka.ms/WinSDKLicenseURL); a build-only dependency
-is not automatically part of the shipped application.
+Older Windows App SDK 1.8 and OpenTelemetry 1.15.3 notice files remain for earlier
+dependency snapshots; the JSON inventory identifies the current upgrade
+snapshot. This Windows-specific inventory does not certify experimental Uno,
+NAS, development-tool, or test-runner distributions. Refresh the inventory when
+their actual release payloads or these dependency versions change.
 
 ## Distribution status
 
 - Preview.2 contains the authoritative first-party `LICENSE.txt`. That existing
   draft package has not been modified by this inventory.
 - The next publish output must include the notices required by its actual
-  redistributed components. The files above alone do not establish completeness.
+  redistributed components. Compare that output's resolved graph and runtime
+  packs with the inventory, and verify copied notice hashes before packaging.
+  This source inventory does not by itself certify a future installer.
 - Preserve third-party notices rather than replacing them with MediaMatch's
   first-party license or generic license summaries.
 
