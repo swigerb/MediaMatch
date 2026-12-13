@@ -10,12 +10,19 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="coverlet.collector" Version="6.0.4" />
-    <PackageReference Include="FluentAssertions" Version="8.9.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="Moq" Version="4.20.72" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="FluentAssertions" Version="8.11.0" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +31,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MediaMatch.Core\MediaMatch.Core.csproj" />
+    <ProjectReference Include="..\..\src\MediaMatch.Application\MediaMatch.Application.csproj" />
+    <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
   </ItemGroup>
 
   <!-- Link ViewModel source files for unit testing (App project can't be referenced due to WinUI TFM) -->
@@ -33,15 +42,22 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistorySessionViewModel.cs" Link="LinkedSources\HistorySessionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FileItemViewModel.cs" Link="LinkedSources\FileItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.cs" Link="LinkedSources\HomeViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\BatchProgressViewModel.cs" Link="LinkedSources\BatchProgressViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\AboutViewModel.cs" Link="LinkedSources\AboutViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PresetEditorViewModel.cs" Link="LinkedSources\PresetEditorViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaInfoInspectorViewModel.cs" Link="LinkedSources\MediaInfoInspectorViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ExpressionEditorViewModel.cs" Link="LinkedSources\ExpressionEditorViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\UpdateViewModel.cs" Link="LinkedSources\UpdateViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\UpdateCheckService.cs" Link="LinkedSources\UpdateCheckService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\TokenInfo.cs" Link="LinkedSources\TokenInfo.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FilterPanelViewModel.cs" Link="LinkedSources\FilterPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.cs" Link="LinkedSources\EpisodesPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SubtitlePanelViewModel.cs" Link="LinkedSources\SubtitlePanelViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\IFolderPickerService.cs" Link="LinkedSources\IFolderPickerService.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\SfvPanelViewModel.cs" Link="LinkedSources\SfvPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ListPanelViewModel.cs" Link="LinkedSources\ListPanelViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
   </ItemGroup>
 
 </Project>

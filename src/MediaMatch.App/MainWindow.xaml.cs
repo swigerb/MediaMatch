@@ -181,7 +181,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var dialog = new LogViewerDialog { XamlRoot = Content.XamlRoot };
-            await dialog.ShowAsync();
+            await dialog.ShowThemedAsync();
         }
         catch (Exception ex)
         {

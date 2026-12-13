@@ -28,4 +28,25 @@ public interface IUndoJournalService
     Task MarkRolledBackAsync(
         Guid entryId,
         CancellationToken ct = default);
+
+    /// <summary>Durably records that an undo is about to mutate the filesystem.</summary>
+    Task MarkUndoingAsync(
+        Guid entryId,
+        CancellationToken ct = default);
+
+    /// <summary>Durably records that an undo mutation completed.</summary>
+    Task MarkUndoneAsync(
+        Guid entryId,
+        CancellationToken ct = default);
+
+    /// <summary>Durably records that rollback is about to mutate the filesystem.</summary>
+    Task MarkRollbackPendingAsync(
+        Guid entryId,
+        CancellationToken ct = default);
+
+    /// <summary>Records a rollback refusal or failure while retaining a recoverable entry.</summary>
+    Task MarkRollbackFailedAsync(
+        Guid entryId,
+        string reason,
+        CancellationToken ct = default);
 }

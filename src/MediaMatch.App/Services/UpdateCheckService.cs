@@ -5,9 +5,7 @@ namespace MediaMatch.App.Services;
 
 /// <summary>
 /// Checks for application updates using Velopack.
-/// Currently a stub implementation — Velopack integration will be wired
-/// once the NuGet package is confirmed available for .NET 10 + WinUI 3.
-/// The interface (<see cref="IUpdateCheckService"/>) is ready for binding.
+/// Returns an explicit unsupported result until a real updater is integrated.
 /// </summary>
 public sealed class UpdateCheckService : IUpdateCheckService
 {
@@ -28,27 +26,14 @@ public sealed class UpdateCheckService : IUpdateCheckService
     }
 
     /// <inheritdoc />
-    public async Task<bool> CheckForUpdatesAsync(CancellationToken ct = default)
+    public Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
-        try
-        {
-            _logger.LogInformation("Checking for application updates...");
-
-            // Stub: simulate no update available
-            await Task.Delay(100, ct); // Simulate network call
-            IsUpdateAvailable = false;
-            LatestVersion = null;
-            ReleaseNotes = null;
-
-            _logger.LogInformation("Update check complete. Available: {IsAvailable}", IsUpdateAvailable);
-            return IsUpdateAvailable;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Update check failed — continuing without update");
-            IsUpdateAvailable = false;
-            return false;
-        }
+        ct.ThrowIfCancellationRequested();
+        IsUpdateAvailable = false;
+        LatestVersion = null;
+        ReleaseNotes = null;
+        _logger.LogInformation("Application update checks are not supported by this build");
+        return Task.FromResult(new UpdateCheckResult(UpdateCheckStatus.Unsupported));
     }
 
     /// <inheritdoc />

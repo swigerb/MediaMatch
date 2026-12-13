@@ -35,7 +35,7 @@
             Grid.Row="1"
             Margin="24,0,24,0"
             IsOpen="False"
-            IsClosable="True"
+            IsClosable="False"
             AutomationProperties.Name="Settings notification"
             AutomationProperties.LiveSetting="Assertive" />
 
@@ -65,7 +65,7 @@
                 <ComboBox
                     Header="Theme"
                     TabIndex="1"
-                    ItemsSource="{x:Bind ViewModel.ThemeOptions}"
+                    ItemsSource="{x:Bind ViewModel.ThemeOptions, Mode=OneTime}"
                     SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}"
                     AutomationProperties.Name="Theme selector" />
 
@@ -73,7 +73,7 @@
                     <TextBlock Text="Font Size" />
                     <ComboBox
                         TabIndex="2"
-                        ItemsSource="{x:Bind ViewModel.FontScaleOptions}"
+                        ItemsSource="{x:Bind ViewModel.FontScaleOptions, Mode=OneTime}"
                         SelectedIndex="{x:Bind ViewModel.SelectedFontScaleIndex, Mode=TwoWay}"
                         AutomationProperties.Name="Font size selector" />
                 </StackPanel>

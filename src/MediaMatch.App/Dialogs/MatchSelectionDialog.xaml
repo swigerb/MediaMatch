@@ -12,7 +12,7 @@
     PrimaryButtonText="Apply"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="560" Spacing="12">
+    <StackPanel MinWidth="0" MaxWidth="560" Spacing="12">
         <TextBlock
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
@@ -23,6 +23,8 @@
 
         <ListView
             x:Name="SuggestionsList"
+            AutomationProperties.Name="Match suggestions"
+            AutomationProperties.AutomationId="MatchSuggestionsList"
             MaxHeight="400"
             ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
             SelectionMode="Single">
@@ -54,17 +56,17 @@
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                             <TextBlock
                                 FontWeight="SemiBold"
-                                Text="{x:Bind Title}"
+                                Text="{x:Bind Title, Mode=OneTime}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind ProviderName}" />
+                                Text="{x:Bind ProviderName, Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                 MaxLines="2"
                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                Text="{x:Bind Description}"
+                                Text="{x:Bind Description, Mode=OneTime}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="Wrap" />
                         </StackPanel>
@@ -74,10 +76,10 @@
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 FontWeight="SemiBold"
-                                Text="{x:Bind ConfidenceText}" />
+                                Text="{x:Bind ConfidenceText, Mode=OneTime}" />
                             <ProgressBar
                                 Maximum="100"
-                                Value="{x:Bind ConfidencePercent}" />
+                                Value="{x:Bind ConfidencePercent, Mode=OneTime}" />
                         </StackPanel>
                     </Grid>
                 </DataTemplate>

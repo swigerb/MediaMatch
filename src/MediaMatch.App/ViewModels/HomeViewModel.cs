@@ -1,9 +1,7 @@
-#if !MEDIAMATH_TESTS
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
-using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -11,6 +9,8 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+#if !MEDIAMATH_TESTS
+using MediaMatch.App.Dialogs;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 #endif
@@ -68,8 +68,6 @@ public static class HomeWorkflowState
         return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
     }
 }
-
-#if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the Home page — manages dual-pane file matching, rename, and undo.
 /// </summary>
@@ -81,6 +79,7 @@ public partial class HomeViewModel : ViewModelBase
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
     private readonly ILogger<HomeViewModel> _logger;
+    private readonly Func<HistorySessionViewModel, Task<bool>> _confirmUndoSession;
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
@@ -116,6 +115,12 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets or sets a value indicating whether an undo operation is available.</summary>
     [ObservableProperty]
     public partial bool CanUndo { get; set; }
+
+    /// <summary>Gets the per-entry outcomes from the latest page undo.</summary>
+    public ObservableCollection<string> LastUndoResults { get; } = [];
+
+    /// <summary>Gets whether the page may undo the latest applied session.</summary>
+    public bool CanUndoLast => CanUndo && !IsProcessing;
 
     /// <summary>Gets or sets the selected matching mode index.</summary>
     [ObservableProperty]
@@ -282,13 +287,15 @@ public partial class HomeViewModel : ViewModelBase
     /// <param name="logger">The logger instance.</param>
     /// <param name="settingsRepository">The settings repository for loading presets.</param>
     /// <param name="previewService">The immutable rename-plan preview service.</param>
+    /// <param name="confirmUndoSession">Optional session-revert confirmation used by tests.</param>
     public HomeViewModel(
         IBatchOperationService? batchService,
         IUndoService? undoService,
         IMatchingPipeline? matchingPipeline,
         ILogger<HomeViewModel>? logger,
         ISettingsRepository? settingsRepository = null,
-        IRenamePreviewService? previewService = null)
+        IRenamePreviewService? previewService = null,
+        Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null)
     {
         _batchService = batchService;
         _undoService = undoService;
@@ -296,6 +303,7 @@ public partial class HomeViewModel : ViewModelBase
         _settingsRepository = settingsRepository;
         _previewService = previewService;
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
+        _confirmUndoSession = confirmUndoSession ?? ConfirmUndoSessionAsync;
 
         OriginalFiles.CollectionChanged += (_, _) =>
         {
@@ -362,6 +370,14 @@ public partial class HomeViewModel : ViewModelBase
     partial void OnIsProcessingChanged(bool value)
     {
         NotifyReviewStateChanged();
+        OnPropertyChanged(nameof(CanUndoLast));
+        UndoLastCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnCanUndoChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanUndoLast));
+        UndoLastCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -375,6 +391,7 @@ public partial class HomeViewModel : ViewModelBase
             SelectedRenameActionIndex = selected.index;
     }
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task AddFolderAsync()
     {
@@ -410,6 +427,7 @@ public partial class HomeViewModel : ViewModelBase
             UpdateStatusMessage();
         }
     }
+#endif
 
     [RelayCommand]
     private void RemoveSelected()
@@ -431,6 +449,7 @@ public partial class HomeViewModel : ViewModelBase
         UpdateStatusMessage();
     }
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task AddFilesAsync()
     {
@@ -447,6 +466,7 @@ public partial class HomeViewModel : ViewModelBase
         AddFiles(files.Select(f => f.Path));
         UpdateStatusMessage();
     }
+#endif
 
     [RelayCommand]
     private void SelectAll()
@@ -497,7 +517,7 @@ public partial class HomeViewModel : ViewModelBase
                 var original = i < OriginalFiles.Count ? OriginalFiles[i] : null;
                 var matchedItem = FileItemViewModel.FromPreview(preview, original);
 
-                App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
+                Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
             var previewCount = plan.Items.Count(item => item.Success);
@@ -578,7 +598,7 @@ public partial class HomeViewModel : ViewModelBase
                     IsSelected = false
                 };
 
-                App.MainWindow.DispatcherQueue.TryEnqueue(() => MatchedFiles.Add(matchedItem));
+                Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
             var matchCount = results.Count(r => r.IsMatch);
@@ -598,6 +618,7 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task EditFormatAsync()
     {
@@ -605,7 +626,7 @@ public partial class HomeViewModel : ViewModelBase
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
             var dialog = new ExpressionEditorDialog(expressionEngine) { XamlRoot = App.MainWindow.Content.XamlRoot };
-            await dialog.ShowAsync();
+            await dialog.ShowThemedAsync();
         }
         catch (Exception ex)
         {
@@ -626,6 +647,7 @@ public partial class HomeViewModel : ViewModelBase
             }
         }
     }
+#endif
 
     [RelayCommand(CanExecute = nameof(CanApplyRenames))]
     private async Task RenameAsync()
@@ -653,18 +675,35 @@ public partial class HomeViewModel : ViewModelBase
                 .ToList()
         };
 
+        var progressGate = new object();
+        var acceptsProgress = true;
         var progress = new Progress<BatchProgress>(p =>
         {
-            App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+            Enqueue(() =>
             {
-                BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
-                StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
+                lock (progressGate)
+                {
+                    if (!acceptsProgress) return;
+                    BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
+                    StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
+                }
             });
         });
 
         try
         {
-            var job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
+            BatchJob job;
+            try
+            {
+                job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
+            }
+            finally
+            {
+                // Reports already queued by Progress<T> must not replace terminal state.
+                lock (progressGate)
+                    acceptsProgress = false;
+            }
+            BatchProgress.Update(approvedPlan.Items.Count, job.CompletedCount, job.FailedCount, null);
 
             if (_undoService is not null)
             {
@@ -744,7 +783,7 @@ public partial class HomeViewModel : ViewModelBase
         StatusMessage = "Cancelling...";
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUndoLast))]
     private async Task UndoLastAsync()
     {
         if (_undoService is null)
@@ -753,13 +792,47 @@ public partial class HomeViewModel : ViewModelBase
             return;
         }
 
+        HistorySessionViewModel? session;
+        try
+        {
+            session = await GetLatestUndoSessionAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Undo failed");
+            StatusMessage = $"Undo error: {ex.Message}";
+            CanUndo = false;
+            return;
+        }
+
+        if (session is null)
+        {
+            StatusMessage = "Nothing to undo.";
+            CanUndo = false;
+            return;
+        }
+
+        if (!await _confirmUndoSession(session))
+            return;
+
         IsProcessing = true;
         try
         {
-            int undone = await _undoService.UndoAsync(1);
-            StatusMessage = undone > 0
-                ? $"Undid the latest journal entry ({undone})."
-                : "Nothing to undo.";
+            var result = await _undoService.UndoSessionAsync(session.SessionId);
+            LastUndoResults.Clear();
+            foreach (var entry in result.Entries)
+            {
+                LastUndoResults.Add(
+                    $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {entry.Reason}");
+            }
+
+            StatusMessage = result.NotUndoneCount == 0
+                ? $"Reverted {result.SucceededCount} operation(s)."
+                : $"Reverted {result.SucceededCount} operation(s); {result.NotUndoneCount} not undone.";
+            if (result.NotUndoneCount == 0)
+                _notificationService?.ShowSuccess(StatusMessage);
+            else
+                _notificationService?.ShowWarning(StatusMessage);
         }
         catch (Exception ex)
         {
@@ -938,7 +1011,7 @@ public partial class HomeViewModel : ViewModelBase
                     MatchConfidence = 0
                 };
 
-                App.MainWindow.DispatcherQueue.TryEnqueue(() => OriginalFiles.Add(item));
+                Enqueue(() => OriginalFiles.Add(item));
             }
         });
     }
@@ -1062,7 +1135,7 @@ public partial class HomeViewModel : ViewModelBase
         {
             try
             {
-                CanUndo = await _undoService.CanUndoAsync();
+                CanUndo = await GetLatestUndoSessionAsync() is not null;
             }
             catch
             {
@@ -1071,9 +1144,42 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
+    private async Task<HistorySessionViewModel?> GetLatestUndoSessionAsync()
+    {
+        if (_undoService is null)
+            return null;
+
+        var journal = await _undoService.GetJournalAsync();
+        var latest = journal
+            .Where(entry =>
+                entry.SessionId != Guid.Empty &&
+                entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed)
+            .GroupBy(entry => entry.SessionId)
+            .OrderByDescending(group => group.Max(entry => entry.Timestamp))
+            .FirstOrDefault();
+
+        return latest is null ? null : new HistorySessionViewModel(latest.ToList());
+    }
+
     /// <summary>
     /// Shows the conflict resolution dialog when a target file already exists.
     /// </summary>
+#if !MEDIAMATH_TESTS
+    private static async Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session)
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Revert this session?",
+            Content = $"Revert {session.FileCount} operation(s) from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
+            PrimaryButtonText = "Revert",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = App.MainWindow.Content.XamlRoot
+        };
+
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+    }
+
     public async Task<ConflictResolution> ShowConflictDialogAsync(string sourcePath, string targetPath)
     {
         var vm = new ConflictDialogViewModel();
@@ -1084,7 +1190,7 @@ public partial class HomeViewModel : ViewModelBase
             XamlRoot = App.MainWindow.Content.XamlRoot
         };
 
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
         return vm.Resolution;
     }
 
@@ -1103,9 +1209,14 @@ public partial class HomeViewModel : ViewModelBase
             XamlRoot = App.MainWindow.Content.XamlRoot
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await dialog.ShowThemedAsync();
         return result == ContentDialogResult.Primary ? vm.SelectedMatch : null;
     }
+#endif
+#if MEDIAMATH_TESTS
+    private static Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session) =>
+        Task.FromResult(false);
+#endif
 
     // ── Preset support ──────────────────────────────────────────────
 
@@ -1190,6 +1301,7 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     /// <summary>Opens the preset editor dialog to manage presets.</summary>
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task EditPresetsAsync()
     {
@@ -1212,6 +1324,7 @@ public partial class HomeViewModel : ViewModelBase
             _notificationService?.ShowSuccess("Presets saved");
         }
     }
+#endif
 
     /// <summary>
     /// Maps a datasource string to its mode category and display label.
@@ -1230,5 +1343,13 @@ public partial class HomeViewModel : ViewModelBase
         "xattr"    => ("smart", "Attributes"),
         _          => ("smart", datasource)
     };
-}
+
+    private static void Enqueue(Action action)
+    {
+#if MEDIAMATH_TESTS
+        action();
+#else
+        App.MainWindow.DispatcherQueue.TryEnqueue(() => action());
 #endif
+    }
+}

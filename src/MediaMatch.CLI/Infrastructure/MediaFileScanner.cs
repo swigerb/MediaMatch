@@ -37,4 +37,21 @@ internal static class MediaFileScanner
             .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>Scans multiple paths and returns distinct files.</summary>
+    public static IReadOnlyList<string> ScanMany(IEnumerable<string> paths, bool recursive)
+    {
+        var files = new List<string>();
+        foreach (var path in paths)
+            files.AddRange(Scan(path, recursive));
+
+        return files
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .OrderBy(path => path, OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .ToArray();
+    }
 }

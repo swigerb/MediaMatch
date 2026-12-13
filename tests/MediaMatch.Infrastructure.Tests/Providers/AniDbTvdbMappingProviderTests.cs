@@ -5,6 +5,7 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -14,21 +15,21 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class AniDbTvdbMappingProviderTests
 {
-    private const string MappingXml = @"<anime-list>
+    private const string _mappingXml = @"<anime-list>
         <anime anidbid=""1"" tvdbid=""100"" />
         <anime anidbid=""2"" tvdbid=""200"" />
         <anime anidbid=""3"" tvdbid=""0"" />
         <anime anidbid=""bad"" tvdbid=""abc"" />
     </anime-list>";
 
-    private static AniDbConfiguration DefaultConfig => new()
+    private static AniDbConfiguration CreateDefaultConfig() => new()
     {
         TvdbMappingUrl = "http://test.example/mapping.xml",
         MappingCacheHours = 24
     };
 
     private static (AniDbTvdbMappingProvider provider, Mock<IEpisodeProvider> tvdb) CreateProvider(
-        string mappingXml = MappingXml)
+        string mappingXml = _mappingXml)
     {
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
@@ -40,7 +41,7 @@ public sealed class AniDbTvdbMappingProviderTests
             });
 
         var httpClient = new HttpClient(handler.Object);
-        var cache = new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
+        var cache = MetadataCacheTestFactory.Create();
 
         var tvdbProvider = new Mock<IEpisodeProvider>();
         tvdbProvider.Setup(p => p.Name).Returns("TVDb");
@@ -55,7 +56,7 @@ public sealed class AniDbTvdbMappingProviderTests
             .ReturnsAsync(new SeriesInfo("Mapped Show", "100", null, null, null, null, null, new List<string>()));
 
         var provider = new AniDbTvdbMappingProvider(
-            httpClient, cache, DefaultConfig,
+            httpClient, cache, CreateDefaultConfig(),
             new[] { tvdbProvider.Object },
             NullLogger<AniDbTvdbMappingProvider>.Instance);
 
@@ -149,13 +150,13 @@ public sealed class AniDbTvdbMappingProviderTests
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(MappingXml)
+                Content = new StringContent(_mappingXml)
             });
 
         var provider = new AniDbTvdbMappingProvider(
             new HttpClient(handler.Object),
-            new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
-            DefaultConfig,
+            MetadataCacheTestFactory.Create(),
+            CreateDefaultConfig(),
             Enumerable.Empty<IEpisodeProvider>(),
             NullLogger<AniDbTvdbMappingProvider>.Instance);
 
@@ -172,13 +173,13 @@ public sealed class AniDbTvdbMappingProviderTests
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(MappingXml)
+                Content = new StringContent(_mappingXml)
             });
 
         var provider = new AniDbTvdbMappingProvider(
             new HttpClient(handler.Object),
-            new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
-            DefaultConfig,
+            MetadataCacheTestFactory.Create(),
+            CreateDefaultConfig(),
             Enumerable.Empty<IEpisodeProvider>(),
             NullLogger<AniDbTvdbMappingProvider>.Instance);
 

@@ -73,14 +73,17 @@ public sealed class OpportunisticMatcherTests
             new ReleaseInfo("Movie.2024.mkv", "Movie", null, 2024,
                 VideoQuality.HD1080p, null, null, null, null, null), 0.70f);
 
-        var mp = CreateMovieProvider("TMDb");
+        var mp = CreateMovieProvider(
+            "TMDb",
+            [new Movie("Movie", 2024)],
+            new MovieInfo("Movie", 2024, null, null, null, null, null, 7.5, null, null, [], [], []));
         var matcher = new OpportunisticMatcher(
             Array.Empty<IEpisodeProvider>(),
             new[] { mp.Object });
 
         var suggestions = await matcher.SuggestAsync("movie.mkv", movieDetection);
         suggestions.Should().NotBeEmpty();
-        suggestions[0].Title.Should().Be("Test Movie");
+        suggestions[0].Title.Should().Be("Movie");
     }
 
     [Fact]

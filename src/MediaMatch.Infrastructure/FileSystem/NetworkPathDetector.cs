@@ -55,16 +55,26 @@ public sealed partial class NetworkPathDetector : INetworkPathDetector
 
             return isRemote;
         }
+        catch (Exception ex) when (IsNativeBindingFailure(ex))
+        {
+            _logger.LogError(
+                ex,
+                "Windows native API GetDriveTypeW is unavailable; drive path will be treated as local");
+            return false;
+        }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Failed to detect drive type for {Path}, assuming local", path);
+            _logger.LogWarning(ex, "Failed to detect drive type for {Path}, assuming local", path);
             return false;
         }
     }
 
+    private static bool IsNativeBindingFailure(Exception exception) =>
+        exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException;
+
     private static partial class NativeMethods
     {
-        [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+        [LibraryImport("kernel32.dll", EntryPoint = "GetDriveTypeW", StringMarshalling = StringMarshalling.Utf16)]
         internal static partial uint GetDriveType(string lpRootPathName);
     }
 }

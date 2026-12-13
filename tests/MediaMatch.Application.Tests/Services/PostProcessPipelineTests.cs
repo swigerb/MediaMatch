@@ -67,10 +67,11 @@ public sealed class PostProcessPipelineTests
         var succeeding = CreateAction("succeeding");
         var pipeline = new PostProcessPipeline(new[] { failing.Object, succeeding.Object });
 
-        await pipeline.Invoking(p => p.ExecuteAsync(SuccessResult))
-            .Should().NotThrowAsync();
+        var outcomes = await pipeline.ExecuteAsync(SuccessResult);
 
-        // Succeeding should still run even though failing threw
+        outcomes.Should().Equal(
+            new PostProcessActionOutcome("failing", false),
+            new PostProcessActionOutcome("succeeding", true));
         succeeding.Verify(a => a.ExecuteAsync(SuccessResult, It.IsAny<CancellationToken>()), Times.Once);
     }
 

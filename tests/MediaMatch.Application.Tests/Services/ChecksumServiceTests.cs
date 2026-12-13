@@ -28,6 +28,62 @@ public sealed class ChecksumServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("", "00000000")]
+    [InlineData("123456789", "cbf43926")]
+    public async Task ComputeAsync_Crc32_ReturnsStandardVector(string content, string expected)
+    {
+        var tempFile = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, content);
+
+            var hash = await _service.ComputeAsync(tempFile, ChecksumAlgorithm.Crc32);
+
+            hash.Should().Be(expected);
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task ComputeAsync_Crc32_MultipleBuffers_ReturnsStandardHash()
+    {
+        var tempFile = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllBytesAsync(tempFile, new byte[200_000]);
+
+            var hash = await _service.ComputeAsync(tempFile, ChecksumAlgorithm.Crc32);
+
+            hash.Should().Be("5ce0587b");
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task ComputeAsync_Sha3_UsesSha3_256Vector()
+    {
+        var tempFile = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, "abc");
+
+            var hash = await _service.ComputeAsync(tempFile, ChecksumAlgorithm.Sha3);
+
+            hash.Should().Be("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532");
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
     [Fact]
     public async Task ComputeAsync_ReportsProgress()
     {
@@ -111,6 +167,7 @@ public sealed class ChecksumServiceTests
     [InlineData(ChecksumAlgorithm.Sha1)]
     [InlineData(ChecksumAlgorithm.Sha256)]
     [InlineData(ChecksumAlgorithm.Sha512)]
+    [InlineData(ChecksumAlgorithm.Sha3)]
     public async Task ComputeAsync_AllAlgorithms_ReturnDeterministicHash(ChecksumAlgorithm algorithm)
     {
         var tempFile = Path.GetTempFileName();

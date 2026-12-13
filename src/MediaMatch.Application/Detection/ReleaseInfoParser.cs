@@ -39,8 +39,12 @@ public sealed partial class ReleaseInfoParser
     private static partial Regex AbsoluteRangeRegex();
 
     // Episode 42 (absolute numbering)
-    [GeneratedRegex(@"(?<![Ss]eason\s{0,4})[Ee](?:pisode)?\s*(\d{1,4})(?!\s*[xX])", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<![Ss]eason\s{0,4})[Ee](?:pisode)?\s*(\d{1,4})(?!\s*[xX])", RegexOptions.Compiled)]
     private static partial Regex AbsoluteEpisodeRegex();
+
+    // Fansub convention: "[Group] Title - 01" (leading group required).
+    [GeneratedRegex(@"^\[[^\]]+\].*?(?<separator>\s-\s)(?<episode>\d{1,3})(?:v\d+)?(?=[\s\[\].-]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex FansubEpisodeRegex();
 
     // ── Quality ─────────────────────────────────────────────────────────
 
@@ -128,7 +132,7 @@ public sealed partial class ReleaseInfoParser
 
     // ── Year ────────────────────────────────────────────────────────────
 
-    [GeneratedRegex(@"[\(\[\.\s]((?:19|20)\d{2})[\)\]\.\s]", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<!\d)((?:19|20)\d{2})(?!\d|[xX]\d{3,4})", RegexOptions.Compiled)]
     private static partial Regex YearRegex();
 
     // ── Language ─────────────────────────────────────────────────────────
@@ -266,6 +270,13 @@ public sealed partial class ReleaseInfoParser
             return new SeasonEpisodeMatch(Season: 1, Episode: abs, AbsoluteNumber: abs);
         }
 
+        m = FansubEpisodeRegex().Match(name);
+        if (m.Success)
+        {
+            int abs = int.Parse(m.Groups["episode"].Value);
+            return new SeasonEpisodeMatch(Season: 1, Episode: abs, AbsoluteNumber: abs);
+        }
+
         return null;
     }
 
@@ -276,8 +287,16 @@ public sealed partial class ReleaseInfoParser
     /// <returns>The year if found; otherwise, <see langword="null"/>.</returns>
     public int? ParseYear(string fileName)
     {
-        var m = YearRegex().Match(StripExtension(fileName));
-        return m.Success ? int.Parse(m.Groups[1].Value) : null;
+        var name = StripExtension(fileName);
+        var latestPlausibleYear = DateTime.UtcNow.Year + 1;
+        foreach (var match in YearRegex().Matches(name).Cast<Match>().Reverse())
+        {
+            var year = int.Parse(match.Groups[1].Value);
+            if (year >= 1888 && year <= latestPlausibleYear && match.Index > 0)
+                return year;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -393,35 +412,55 @@ public sealed partial class ReleaseInfoParser
     public string CleanTitle(string fileName)
     {
         var name = StripExtension(fileName);
+        var fansubMatch = FansubEpisodeRegex().Match(name);
+        var releaseGroupMatch = ReleaseGroupBracketRegex().Match(name);
 
         // Remove bracketed groups at start (e.g. [SubGroup])
         name = ReleaseGroupBracketRegex().Replace(name, "");
 
-        // Remove season/episode markers and everything after
-        var seMatch = SxxExxRegex().Match(name);
-        if (seMatch.Success)
-            name = name[..seMatch.Index];
+        var boundary = name.Length;
+        if (fansubMatch.Success)
+        {
+            SetBoundary(
+                fansubMatch.Groups["separator"].Index - releaseGroupMatch.Length,
+                ref boundary);
+        }
 
-        seMatch = NxNNRegex().Match(name);
-        if (seMatch.Success)
-            name = name[..seMatch.Index];
+        SetFirstBoundary(SxxExxSxxExxRegex().Match(name), ref boundary);
+        SetFirstBoundary(SxxExxRegex().Match(name), ref boundary);
+        SetFirstBoundary(NxNNRangeRegex().Match(name), ref boundary);
+        SetFirstBoundary(NxNNRegex().Match(name), ref boundary);
+        SetFirstBoundary(EpisodeRangeWordRegex().Match(name), ref boundary);
+        SetFirstBoundary(SeasonEpisodeWordRegex().Match(name), ref boundary);
+        SetFirstBoundary(AbsoluteRangeRegex().Match(name), ref boundary);
+        SetFirstBoundary(AbsoluteEpisodeRegex().Match(name), ref boundary);
 
-        seMatch = SeasonEpisodeWordRegex().Match(name);
-        if (seMatch.Success)
-            name = name[..seMatch.Index];
+        if (FindPlausibleYearMatch(name) is { Index: > 0 } yearMatch)
+            SetYearBoundary(name, yearMatch, ref boundary);
 
-        // Remove year and everything after it (for movies)
-        var ym = YearRegex().Match(name);
-        if (ym.Success)
-            name = name[..ym.Index];
+        SetFirstBoundary(Quality8KRegex().Match(name), ref boundary);
+        SetFirstBoundary(Quality4KRegex().Match(name), ref boundary);
+        SetFirstBoundary(Quality1080Regex().Match(name), ref boundary);
+        SetFirstBoundary(Quality720Regex().Match(name), ref boundary);
+        SetFirstBoundary(QualitySDRegex().Match(name), ref boundary);
+        SetFirstBoundary(SourceBluRayRegex().Match(name), ref boundary);
+        SetFirstBoundary(SourceWebRegex().Match(name), ref boundary);
+        SetFirstBoundary(SourceHDTVRegex().Match(name), ref boundary);
+        SetFirstBoundary(SourceDVDRegex().Match(name), ref boundary);
+        SetFirstBoundary(SourceHDRipRegex().Match(name), ref boundary);
+        SetFirstBoundary(CodecH265Regex().Match(name), ref boundary);
+        SetFirstBoundary(CodecH264Regex().Match(name), ref boundary);
+        SetFirstBoundary(CodecAV1Regex().Match(name), ref boundary);
+        SetFirstBoundary(CodecVP9Regex().Match(name), ref boundary);
+        SetFirstBoundary(AudioDTSRegex().Match(name), ref boundary);
+        SetFirstBoundary(AudioTrueHDRegex().Match(name), ref boundary);
+        SetFirstBoundary(AudioAACRegex().Match(name), ref boundary);
+        SetFirstBoundary(AudioAC3Regex().Match(name), ref boundary);
+        SetFirstBoundary(AudioFLACRegex().Match(name), ref boundary);
+        SetFirstBoundary(AudioMP3Regex().Match(name), ref boundary);
 
-        // Remove quality / source / codec noise
-        name = NoiseTokenRegex().Replace(name, "");
-        name = Quality4KRegex().Replace(name, "");
-        name = Quality1080Regex().Replace(name, "");
-        name = Quality720Regex().Replace(name, "");
-        name = QualitySDRegex().Replace(name, "");
-        name = Quality8KRegex().Replace(name, "");
+        if (boundary < name.Length)
+            name = name[..boundary];
 
         // Replace dots / underscores with spaces and collapse whitespace
         name = name.Replace('.', ' ').Replace('_', ' ');
@@ -542,6 +581,42 @@ public sealed partial class ReleaseInfoParser
     private static bool IsKnownToken(string value)
     {
         return NoiseTokens.Contains(value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void SetFirstBoundary(Match match, ref int boundary)
+    {
+        if (match.Success && match.Index < boundary)
+            boundary = match.Index;
+    }
+
+    private static void SetBoundary(int index, ref int boundary)
+    {
+        if (index >= 0 && index < boundary)
+            boundary = index;
+    }
+
+    private static void SetYearBoundary(string name, Match match, ref int boundary)
+    {
+        var index = match.Index;
+        if (index > 0 && char.IsWhiteSpace(name[index - 1]))
+            index--;
+        if (index > 0 && name[index - 1] is '(' or '[')
+            index--;
+
+        SetBoundary(index, ref boundary);
+    }
+
+    private static Match? FindPlausibleYearMatch(string name)
+    {
+        var latestPlausibleYear = DateTime.UtcNow.Year + 1;
+        foreach (var match in YearRegex().Matches(name).Cast<Match>().Reverse())
+        {
+            var year = int.Parse(match.Groups[1].Value);
+            if (year >= 1888 && year <= latestPlausibleYear)
+                return match;
+        }
+
+        return null;
     }
 
     private static readonly HashSet<string> KnownExtensions =

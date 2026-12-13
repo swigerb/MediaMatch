@@ -1,4 +1,5 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -11,11 +12,13 @@ namespace MediaMatch.App.macOS.Pages;
 public sealed partial class SettingsPage : Page
 {
     private readonly ISettingsRepository _settingsRepo;
+    private readonly ILiveSettingsService _liveSettings;
 
     public SettingsPage()
     {
         InitializeComponent();
         _settingsRepo = App.GetService<ISettingsRepository>();
+        _liveSettings = App.GetService<ILiveSettingsService>();
         _ = LoadSettingsAsync();
     }
 
@@ -46,6 +49,17 @@ public sealed partial class SettingsPage : Page
             settings.ThemeMode = (Core.Configuration.ThemeMode)ThemeComboBox.SelectedIndex;
 
             await _settingsRepo.SaveAsync(settings);
+            try
+            {
+                await _liveSettings.ApplySavedAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                ShowNotification(
+                    "Settings saved, but the persistent cache could not be fully cleared.",
+                    InfoBarSeverity.Warning);
+                return;
+            }
             ShowNotification("Settings saved.", InfoBarSeverity.Success);
         }
         catch
@@ -54,15 +68,20 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void ClearCache_Click(object sender, RoutedEventArgs e)
+    private async void ClearCache_Click(object sender, RoutedEventArgs e)
     {
         try
         {
+            var cleared = await App.GetService<MetadataCache>().ClearAsync();
             var cache = App.GetService<IMemoryCache>();
             if (cache is MemoryCache mc)
                 mc.Compact(1.0);
 
-            ShowNotification("Cache cleared.", InfoBarSeverity.Success);
+            ShowNotification(
+                cleared
+                    ? "Cache cleared."
+                    : "Cache purge was incomplete. Some persistent entries may remain.",
+                cleared ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         }
         catch
         {

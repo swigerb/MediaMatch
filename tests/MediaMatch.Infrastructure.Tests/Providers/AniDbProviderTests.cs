@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Net;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -13,7 +15,7 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class AniDbProviderTests
 {
-    private static AniDbConfiguration DefaultConfig => new()
+    private static AniDbConfiguration CreateDefaultConfig() => new()
     {
         BaseUrl = "http://api.anidb.test/httpapi",
         ClientName = "testclient",
@@ -37,8 +39,8 @@ public sealed class AniDbProviderTests
             });
 
         var httpClient = new HttpClient(handler.Object) { BaseAddress = new Uri("http://api.anidb.test/") };
-        var cache = new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
-        var provider = new AniDbProvider(httpClient, cache, DefaultConfig, NullLogger<AniDbProvider>.Instance);
+        var cache = MetadataCacheTestFactory.Create();
+        var provider = new AniDbProvider(httpClient, cache, CreateDefaultConfig(), NullLogger<AniDbProvider>.Instance);
         return (provider, handler);
     }
 
@@ -50,7 +52,7 @@ public sealed class AniDbProviderTests
     }
 
     [Fact]
-    public async Task SearchAnimeAsync_WithResults_ReturnsSearchResults()
+    public async Task SearchAnimeAsync_ConfiguredClient_RemainsDisabledWithoutTitleIndex()
     {
         var xml = @"<animetitles>
             <anime id=""1"">
@@ -62,13 +64,15 @@ public sealed class AniDbProviderTests
             </anime>
         </animetitles>";
 
-        var (provider, _) = CreateProvider(content: xml);
+        var (provider, handler) = CreateProvider(content: xml);
         var results = await provider.SearchAnimeAsync("Cowboy Bebop");
 
-        results.Should().HaveCount(2);
-        results[0].Name.Should().Be("Cowboy Bebop");
-        results[0].Id.Should().Be(1);
-        results[0].AliasNames.Should().Contain("カウボーイビバップ");
+        results.Should().BeEmpty();
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
     }
 
     [Fact]
@@ -85,7 +89,7 @@ public sealed class AniDbProviderTests
         var (provider, handler) = CreateProvider();
         provider = new AniDbProvider(
             new HttpClient(handler.Object),
-            new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+            MetadataCacheTestFactory.Create(),
             new AniDbConfiguration { ClientName = string.Empty },
             NullLogger<AniDbProvider>.Instance);
 
@@ -178,13 +182,17 @@ public sealed class AniDbProviderTests
     }
 
     [Fact]
-    public async Task SearchAsync_DelegatesTo_SearchAnimeAsync()
+    public async Task SearchAsync_DoesNotInventTitleLookupEndpoint()
     {
         var xml = @"<animetitles><anime id=""10""><title type=""main"">Test</title></anime></animetitles>";
-        var (provider, _) = CreateProvider(content: xml);
+        var (provider, handler) = CreateProvider(content: xml);
         var results = await provider.SearchAsync("Test");
-        results.Should().HaveCount(1);
-        results[0].Name.Should().Be("Test");
+        results.Should().BeEmpty();
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
     }
 
     [Fact]
@@ -201,25 +209,196 @@ public sealed class AniDbProviderTests
     }
 
     [Fact]
-    public async Task SearchAnimeAsync_HttpFailure_WithMaxRetriesZero_Throws()
+    public async Task GetAnimeEpisodesAsync_HttpFailure_WithMaxRetriesZero_Throws()
     {
         var (provider, _) = CreateProvider(HttpStatusCode.InternalServerError, "error");
-        await provider.Invoking(p => p.SearchAnimeAsync("Test"))
+        await provider.Invoking(p => p.GetAnimeEpisodesAsync(1))
             .Should().ThrowAsync<HttpRequestException>();
     }
 
     [Fact]
-    public async Task SearchAnimeAsync_CachesResults()
+    public async Task SearchAnimeAsync_DisabledPath_MakesNoCachedRequest()
     {
         var xml = @"<animetitles><anime id=""1""><title type=""main"">Cached</title></anime></animetitles>";
         var (provider, handler) = CreateProvider(content: xml);
 
-        var r1 = await provider.SearchAnimeAsync("Cached");
-        var r2 = await provider.SearchAnimeAsync("Cached");
+        var first = await provider.SearchAnimeAsync("Cached");
+        var second = await provider.SearchAnimeAsync("Cached");
 
-        r1.Should().BeSameAs(r2);
+        first.Should().BeEmpty();
+        second.Should().BeEmpty();
         handler.Protected()
-            .Verify("SendAsync", Times.Once(),
+            .Verify("SendAsync", Times.Never(),
                 ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_RateLimited_UsesOneInitialAttemptAndConfiguredRetries()
+    {
+        var config = CreateDefaultConfig();
+        config.MaxRetries = 2;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return response;
+            });
+        var provider = new AniDbProvider(
+            new HttpClient(handler.Object),
+            MetadataCacheTestFactory.Create(),
+            config,
+            NullLogger<AniDbProvider>.Instance);
+
+        var result = await provider.GetAnimeEpisodesAsync(1);
+
+        result.Should().BeEmpty();
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Exactly(3),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_RetryAfter_RateLimitsEveryAttempt()
+    {
+        var config = CreateDefaultConfig();
+        config.MaxRetries = 2;
+        config.RateLimitIntervalMs = 50;
+        var stopwatch = Stopwatch.StartNew();
+        var attemptTimes = new List<TimeSpan>();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                attemptTimes.Add(stopwatch.Elapsed);
+                if (attemptTimes.Count <= 2)
+                {
+                    var retry = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                    retry.Headers.RetryAfter =
+                        new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMilliseconds(20));
+                    return retry;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "<anime><episode><epno type=\"1\">1</epno><title>Retry success</title></episode></anime>")
+                };
+            });
+        var provider = new AniDbProvider(
+            new HttpClient(handler.Object),
+            MetadataCacheTestFactory.Create(),
+            config,
+            NullLogger<AniDbProvider>.Instance);
+
+        var result = await provider.GetAnimeEpisodesAsync(1);
+
+        result.Should().ContainSingle();
+        attemptTimes.Should().HaveCount(3);
+        (attemptTimes[1] - attemptTimes[0]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(40));
+        (attemptTimes[2] - attemptTimes[1]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(40));
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_DtdDeclaration_ReturnsEmpty()
+    {
+        var (provider, _) = CreateProvider(content: """
+            <!DOCTYPE anime [
+              <!ENTITY exposed "expanded">
+            ]>
+            <anime><episode><epno type="1">1</epno><title>&exposed;</title></episode></anime>
+            """);
+
+        var result = await provider.GetAnimeEpisodesAsync(1);
+
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_UnconfiguredClient_MakesZeroRequests()
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        var provider = new AniDbProvider(
+            new HttpClient(handler.Object),
+            MetadataCacheTestFactory.Create(),
+            new AniDbConfiguration { ClientName = string.Empty },
+            NullLogger<AniDbProvider>.Instance);
+
+        var result = await provider.GetAnimeEpisodesAsync(1);
+
+        result.Should().BeEmpty();
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_CancellationBeforeRateLimit_MakesZeroRequests()
+    {
+        var (provider, handler) = CreateProvider();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await provider
+            .Invoking(p => p.GetAnimeEpisodesAsync(1, cts.Token))
+            .Should().ThrowAsync<OperationCanceledException>();
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_InternalTimeout_ReturnsEmptyWithoutCancelingCaller()
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ThrowsAsync(new TaskCanceledException("simulated HttpClient deadline"));
+        var provider = new AniDbProvider(
+            new HttpClient(handler.Object),
+            MetadataCacheTestFactory.Create(),
+            CreateDefaultConfig(),
+            NullLogger<AniDbProvider>.Instance);
+        using var cts = new CancellationTokenSource();
+
+        var result = await provider.GetAnimeEpisodesAsync(1, cts.Token);
+
+        result.Should().BeEmpty();
+        cts.IsCancellationRequested.Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetRetryAfter_DeltaAndDate_AreBounded()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var deltaResponse = new HttpResponseMessage();
+        deltaResponse.Headers.RetryAfter =
+            new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(10));
+        var dateResponse = new HttpResponseMessage();
+        dateResponse.Headers.RetryAfter =
+            new System.Net.Http.Headers.RetryConditionHeaderValue(now.AddHours(1));
+
+        AniDbProvider.GetRetryAfter(deltaResponse, now).Should().Be(TimeSpan.FromSeconds(30));
+        AniDbProvider.GetRetryAfter(dateResponse, now).Should().Be(TimeSpan.FromSeconds(30));
     }
 }

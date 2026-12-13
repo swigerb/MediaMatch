@@ -70,7 +70,9 @@ public sealed class FirstRunWorkflowE2ETests
                 TmdbApiKey = initialSettings.ApiKeys.TmdbApiKey
             };
             var memoryCache = new MemoryCache(new MemoryCacheOptions());
-            var metadataCache = new MetadataCache(memoryCache);
+            var metadataCache = new MetadataCache(
+                memoryCache,
+                persistentCacheDirectory: Path.Combine(root, "metadata-cache"));
             var liveConfiguration = new LiveProviderConfiguration(config, initialSettings);
             var provider = new TmdbMovieProvider(
                 new MediaMatchHttpClient(
@@ -84,7 +86,8 @@ public sealed class FirstRunWorkflowE2ETests
             var liveSettings = new LiveSettingsService(
                 repository,
                 liveConfiguration,
-                memoryCache);
+                memoryCache,
+                metadataCache);
             await provider.SearchAsync("Inception");
             await repository.UpdateAsync(
                 settings => settings.ApiKeys.TmdbApiKey = "SYNTHETIC_TMDB_KEY");

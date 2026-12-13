@@ -160,7 +160,9 @@ public sealed class OpportunisticMatcher
 
                 foreach (var movie in movies.Take(5))
                 {
-                    var confidence = (double)ComputeMovieConfidence(detection, movie);
+                    var confidence = (double)MatchEvidence.MovieConfidence(
+                        detection.ReleaseInfo,
+                        movie);
 
                     if (confidence >= OpportunisticThreshold)
                     {
@@ -198,22 +200,6 @@ public sealed class OpportunisticMatcher
             .Take(MaxSuggestions)
             .ToList()
             .AsReadOnly();
-    }
-
-    private static float ComputeMovieConfidence(DetectionResult detection, Movie movie)
-    {
-        float confidence = detection.Confidence;
-        var releaseInfo = detection.ReleaseInfo;
-
-        if (releaseInfo.Year.HasValue && releaseInfo.Year.Value == movie.Year)
-            confidence = Math.Min(confidence + 0.15f, 1.0f);
-
-        var cleanDetected = Normalization.NormalizeName(releaseInfo.CleanTitle);
-        var cleanMovie = Normalization.NormalizeName(movie.Name);
-        if (string.Equals(cleanDetected, cleanMovie, StringComparison.OrdinalIgnoreCase))
-            confidence = Math.Min(confidence + 0.2f, 1.0f);
-
-        return confidence;
     }
 
     private static string BuildEpisodeSummary(Episode ep, SeriesInfo? info)

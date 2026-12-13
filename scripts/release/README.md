@@ -13,7 +13,8 @@ artifacts therefore go under `artifacts\preview.2\publish\win-x64` and
 `artifacts\preview.2\velopack`.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
-stops before restore or publish. The package ID remains `MediaMatch.Desktop`.
+stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default
+release directory. The package ID remains `MediaMatch.Desktop`.
 
 The Velopack package ID is `MediaMatch.Desktop`, so the installer owns only
 `%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
@@ -21,15 +22,18 @@ use `%LOCALAPPDATA%\MediaMatch`, outside the directory Velopack removes during u
 
 The script expects `dotnet.exe` under `$env:ProgramFiles\dotnet` and `vpk.exe` under
 `$env:USERPROFILE\.dotnet\tools`. Both paths can be overridden with `-DotNetPath` and `-VpkPath`.
+The `vpk` major/minor/build version must exactly match the pinned `Velopack` package reference;
+the script stops before restore or publish when the tool and library differ.
 
 The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
 is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass
 that warning.
 
-The root `LICENSE` file is included as `LICENSE.txt` in the build and publish payload when present.
-Before a release, verify that file in the package's `lib\app` payload and in the installed current
-directory.
+The root `LICENSE`, `THIRD_PARTY_NOTICES.md`, and every file under `THIRD_PARTY_LICENSES` are copied
+verbatim into the publish payload. Packaging fails if any source is missing, if a published file
+hash differs from its source, or if the corresponding Velopack `lib\app` entry is absent or changed.
+The same fail-closed notice checks apply to Windows CLI ZIP and NAS package inputs.
 
 The license file is first-party MIT metadata, not a third-party notice bundle. Every release still
 requires a payload-derived third-party notice inventory: package references, build-only tools,

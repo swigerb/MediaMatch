@@ -7,6 +7,7 @@ using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -16,9 +17,9 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class TvdbEpisodeProviderTests
 {
-    private const string LoginResponse = """{"status":"success","data":{"token":"fake-token"}}""";
+    private const string _loginResponse = """{"status":"success","data":{"token":"fake-token"}}""";
 
-    private static readonly ApiConfiguration DefaultConfig = new()
+    private static readonly ApiConfiguration _defaultConfig = new()
     {
         TvdbApiKey = "tvdb-test-key",
         TvdbBaseUrl = "https://api4.thetvdb.com/v4",
@@ -28,18 +29,21 @@ public sealed class TvdbEpisodeProviderTests
         Language = "en-US"
     };
 
-    private static TvdbEpisodeProvider CreateProvider(HttpMessageHandler handler, MetadataCache? cache = null)
+    private static TvdbEpisodeProvider CreateProvider(
+        HttpMessageHandler handler,
+        MetadataCache? cache = null,
+        ApiConfiguration? config = null)
     {
         var httpClient = new HttpClient(handler);
         var mmHttp = new MediaMatchHttpClient(
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        cache ??= new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
+        cache ??= MetadataCacheTestFactory.Create();
         return new TvdbEpisodeProvider(
             mmHttp,
             cache,
-            DefaultConfig,
+            config ?? _defaultConfig,
             NullLogger<TvdbEpisodeProvider>.Instance);
     }
 
@@ -101,7 +105,7 @@ public sealed class TvdbEpisodeProviderTests
                     loginBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
                 else
                     authorization = req.Headers.Authorization?.ToString();
-                string json = url.Contains("/login") ? LoginResponse : searchJson;
+                string json = url.Contains("/login") ? _loginResponse : searchJson;
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json, Encoding.UTF8, "application/json")
@@ -122,6 +126,7 @@ public sealed class TvdbEpisodeProviderTests
         requestLog[1].Should().Contain("/search");
         loginBody.Should().Contain("\"apikey\":\"tvdb-test-key\"");
         loginBody.Should().NotContain("Apikey");
+        loginBody.Should().NotContain("\"pin\"");
         authorization.Should().Be("Bearer fake-token");
     }
 
@@ -145,7 +150,7 @@ public sealed class TvdbEpisodeProviderTests
                 {
                     Content = new StringContent(
                         request.RequestUri!.ToString().Contains("/login", StringComparison.Ordinal)
-                            ? LoginResponse
+                            ? _loginResponse
                             : searchJson,
                         Encoding.UTF8,
                         "application/json")
@@ -156,7 +161,7 @@ public sealed class TvdbEpisodeProviderTests
         var baseConfiguration = new ApiConfiguration
         {
             TvdbApiKey = "old-key",
-            TvdbBaseUrl = DefaultConfig.TvdbBaseUrl
+            TvdbBaseUrl = _defaultConfig.TvdbBaseUrl
         };
         var liveConfiguration = new LiveProviderConfiguration(baseConfiguration, settings);
         var memoryCache = new MemoryCache(new MemoryCacheOptions());
@@ -165,7 +170,7 @@ public sealed class TvdbEpisodeProviderTests
                 new HttpClient(handler.Object),
                 NullLogger<MediaMatchHttpClient>.Instance,
                 maxRetries: 0),
-            new MetadataCache(memoryCache),
+            MetadataCacheTestFactory.Create(memoryCache),
             baseConfiguration,
             NullLogger<TvdbEpisodeProvider>.Instance,
             liveConfiguration);
@@ -183,11 +188,53 @@ public sealed class TvdbEpisodeProviderTests
     }
 
     [Fact]
+    public async Task SearchAsync_ConfiguredPin_SendsSchemaFaithfulLoginFields()
+    {
+        string? loginBody = null;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                var isLogin = request.RequestUri!.ToString()
+                    .Contains("/login", StringComparison.Ordinal);
+                if (isLogin)
+                    loginBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        isLogin
+                            ? _loginResponse
+                            : """{"status":"success","data":[]}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var config = new ApiConfiguration
+        {
+            TvdbApiKey = "tvdb-test-key",
+            TvdbPin = "1234",
+            TvdbBaseUrl = _defaultConfig.TvdbBaseUrl
+        };
+
+        await CreateProvider(handler.Object, config: config).SearchAsync("Show");
+
+        loginBody.Should().Contain("\"apikey\":\"tvdb-test-key\"");
+        loginBody.Should().Contain("\"pin\":\"1234\"");
+        loginBody.Should().NotContain("Apikey");
+        loginBody.Should().NotContain("Pin");
+    }
+
+    [Fact]
     public async Task SearchAsync_NullResponse_ReturnsEmpty()
     {
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
         {
-            { "/login", LoginResponse },
+            { "/login", _loginResponse },
             { "/search", """{"status":"success","data":null}""" }
         });
         var provider = CreateProvider(handler);
@@ -203,7 +250,7 @@ public sealed class TvdbEpisodeProviderTests
         const string episodesJson = """{"status":"success","data":{"episodes":[{"seasonNumber":1,"number":1,"name":"Pilot","aired":"2008-01-20","absoluteNumber":1}]}}""";
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
         {
-            { "/login", LoginResponse },
+            { "/login", _loginResponse },
             { "/series/1/episodes/", episodesJson }
         });
         var provider = CreateProvider(handler);
@@ -225,7 +272,7 @@ public sealed class TvdbEpisodeProviderTests
         const string emptyJson = """{"status":"success","data":{"episodes":[]}}""";
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
         {
-            { "/login", LoginResponse },
+            { "/login", _loginResponse },
             { "/series/1/episodes/", emptyJson }
         });
         var provider = CreateProvider(handler);
@@ -255,7 +302,7 @@ public sealed class TvdbEpisodeProviderTests
             """;
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
         {
-            { "/login", LoginResponse },
+            { "/login", _loginResponse },
             { "/series/1/extended", extendedJson }
         });
         var provider = CreateProvider(handler);
@@ -280,7 +327,7 @@ public sealed class TvdbEpisodeProviderTests
     {
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
         {
-            { "/login", LoginResponse },
+            { "/login", _loginResponse },
             { "/series/1/extended", """{"status":"success","data":null}""" }
         });
         var provider = CreateProvider(handler);
@@ -302,7 +349,7 @@ public sealed class TvdbEpisodeProviderTests
             .Verifiable();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TvdbEpisodeProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TvdbEpisodeProvider>.Instance);
+        var provider = new TvdbEpisodeProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TvdbEpisodeProvider>.Instance);
 
         var results = await provider.SearchAsync("Breaking Bad");
 
@@ -317,7 +364,7 @@ public sealed class TvdbEpisodeProviderTests
         var handler = new Mock<HttpMessageHandler>();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TvdbEpisodeProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TvdbEpisodeProvider>.Instance);
+        var provider = new TvdbEpisodeProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TvdbEpisodeProvider>.Instance);
 
         var results = await provider.GetEpisodesAsync(new SearchResult("Test", 1));
 
@@ -331,7 +378,7 @@ public sealed class TvdbEpisodeProviderTests
         var handler = new Mock<HttpMessageHandler>();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TvdbEpisodeProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TvdbEpisodeProvider>.Instance);
+        var provider = new TvdbEpisodeProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TvdbEpisodeProvider>.Instance);
 
         var info = await provider.GetSeriesInfoAsync(new SearchResult("Test Show", 42));
 

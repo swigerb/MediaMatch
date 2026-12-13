@@ -115,6 +115,19 @@ internal static partial class DestinationPathSafety
         string destination,
         out string error)
     {
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(outputRoot))
+        {
+            error = "Output root is required.";
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(destination))
+        {
+            error = "Destination is required.";
+            return false;
+        }
+
         try
         {
             var root = Path.GetFullPath(outputRoot);
@@ -131,7 +144,6 @@ internal static partial class DestinationPathSafety
                 return false;
             }
 
-            error = string.Empty;
             return true;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
@@ -141,16 +153,38 @@ internal static partial class DestinationPathSafety
         }
     }
 
+    public static bool PathsReferToSameLocation(string left, string right)
+    {
+        var leftFull = Path.GetFullPath(left);
+        var rightFull = Path.GetFullPath(right);
+        if (string.Equals(leftFull, rightFull, StringComparison.Ordinal))
+            return true;
+
+        if (!string.Equals(leftFull, rightFull, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var existingAncestor = Path.GetDirectoryName(leftFull);
+        while (!string.IsNullOrEmpty(existingAncestor) && !Directory.Exists(existingAncestor))
+            existingAncestor = Path.GetDirectoryName(existingAncestor);
+
+        return !UsesCaseSensitiveNames(existingAncestor);
+    }
+
     private static bool IsContained(string root, string destination)
     {
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var rootWithSeparator = root.TrimEnd(
+        var normalizedRoot = root.TrimEnd(
             Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            Path.AltDirectorySeparatorChar);
+        if (destination.Length <= normalizedRoot.Length + 1)
+            return false;
 
-        return destination.StartsWith(rootWithSeparator, comparison);
+        var separator = destination[normalizedRoot.Length];
+        if (separator != Path.DirectorySeparatorChar &&
+            separator != Path.AltDirectorySeparatorChar)
+            return false;
+
+        var destinationRoot = destination[..normalizedRoot.Length];
+        return PathsReferToSameLocation(normalizedRoot, destinationRoot);
     }
 
     private static bool HasEmptyPathSegment(string path)
@@ -196,5 +230,74 @@ internal static partial class DestinationPathSafety
         }
 
         return false;
+    }
+
+    private static bool UsesCaseSensitiveNames(string? existingDirectory)
+    {
+        if (string.IsNullOrEmpty(existingDirectory))
+            return !OperatingSystem.IsWindows();
+
+        var normalized = Path.GetFullPath(existingDirectory);
+        try
+        {
+            foreach (var child in Directory.EnumerateFileSystemEntries(normalized))
+            {
+                var childName = Path.GetFileName(child);
+                var changedName = ToggleAsciiCase(childName);
+                if (string.Equals(changedName, childName, StringComparison.Ordinal))
+                    continue;
+
+                var changedPath = Path.Combine(normalized, changedName);
+                return !File.Exists(changedPath) && !Directory.Exists(changedPath);
+            }
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            UnauthorizedAccessException)
+        {
+            // Fall back to probing the directory component itself.
+        }
+
+        var current = normalized;
+        while (true)
+        {
+            var name = Path.GetFileName(current.TrimEnd(
+                Path.DirectorySeparatorChar,
+                Path.AltDirectorySeparatorChar));
+            var parent = Path.GetDirectoryName(current);
+            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(parent))
+            {
+                var changedName = ToggleAsciiCase(name);
+                if (!string.Equals(changedName, name, StringComparison.Ordinal))
+                    return !Directory.Exists(Path.Combine(parent, changedName));
+            }
+
+            if (string.IsNullOrEmpty(parent) ||
+                string.Equals(parent, current, StringComparison.Ordinal))
+                return !OperatingSystem.IsWindows();
+
+            current = parent;
+        }
+    }
+
+    private static string ToggleAsciiCase(string value)
+    {
+        var chars = value.ToCharArray();
+        for (var index = 0; index < chars.Length; index++)
+        {
+            if (chars[index] is >= 'a' and <= 'z')
+            {
+                chars[index] = char.ToUpperInvariant(chars[index]);
+                return new string(chars);
+            }
+
+            if (chars[index] is >= 'A' and <= 'Z')
+            {
+                chars[index] = char.ToLowerInvariant(chars[index]);
+                return new string(chars);
+            }
+        }
+
+        return value;
     }
 }
