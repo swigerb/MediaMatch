@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
@@ -19,6 +20,9 @@ public sealed class MediaMatchHttpClient
     private readonly HttpClient _http;
     private readonly ILogger<MediaMatchHttpClient> _logger;
     private readonly int _maxRetries;
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _operationTimeout;
+    private readonly TimeSpan _maxRetryDelay;
 
     // Simple sliding-window rate limiter: TMDb allows 40 req / 10 sec.
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
@@ -32,11 +36,28 @@ public sealed class MediaMatchHttpClient
     /// <param name="http">The underlying <see cref="HttpClient"/> to use for requests.</param>
     /// <param name="logger">Logger for diagnostics and retry information.</param>
     /// <param name="maxRetries">Maximum number of retries for transient failures.</param>
-    public MediaMatchHttpClient(HttpClient http, ILogger<MediaMatchHttpClient> logger, int maxRetries = 3)
+    /// <param name="timeProvider">Clock used for deadlines, throttling and retry delays.</param>
+    /// <param name="operationTimeout">Total operation budget, including retries; defaults to 30 seconds.</param>
+    /// <param name="maxRetryDelay">Maximum individual backoff; defaults to 30 seconds.</param>
+    public MediaMatchHttpClient(
+        HttpClient http,
+        ILogger<MediaMatchHttpClient> logger,
+        int maxRetries = 3,
+        TimeProvider? timeProvider = null,
+        TimeSpan? operationTimeout = null,
+        TimeSpan? maxRetryDelay = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
         _http = http;
         _logger = logger;
         _maxRetries = maxRetries;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _operationTimeout = operationTimeout ?? TimeSpan.FromSeconds(30);
+        _maxRetryDelay = maxRetryDelay ?? TimeSpan.FromSeconds(Math.Min(30, _operationTimeout.TotalSeconds));
+        if (_operationTimeout <= TimeSpan.Zero || _operationTimeout.TotalMilliseconds > uint.MaxValue - 1)
+            throw new ArgumentOutOfRangeException(nameof(operationTimeout));
+        if (_maxRetryDelay < TimeSpan.Zero || _maxRetryDelay > _operationTimeout)
+            throw new ArgumentOutOfRangeException(nameof(maxRetryDelay));
 
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
@@ -52,49 +73,13 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a GET request with optional custom headers and deserialises the JSON response.
     /// </summary>
-    public async Task<T?> GetAsync<T>(string url, IDictionary<string, string>? headers, CancellationToken ct = default)
-    {
-        await EnforceRateLimitAsync(ct).ConfigureAwait(false);
-
-        int attempt = 0;
-        while (true)
+    public Task<T?> GetAsync<T>(string url, IDictionary<string, string>? headers, CancellationToken ct = default)
+        => SendAsync<T>(url, () =>
         {
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                ApplyHeaders(request, headers);
-
-                using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-
-                if (response.StatusCode == HttpStatusCode.TooManyRequests)
-                {
-                    var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
-                    _logger.LogWarning(
-                        "Rate limited on {Url}. Backing off {Seconds}s",
-                        SensitiveDataRedactor.RedactUrl(url),
-                        retryAfter.TotalSeconds);
-                    await Task.Delay(retryAfter, ct).ConfigureAwait(false);
-                    continue;
-                }
-
-                response.EnsureSuccessStatusCode();
-                return await response.Content.ReadFromJsonAsync<T>(JsonOptions, ct).ConfigureAwait(false);
-            }
-            catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
-            {
-                attempt++;
-                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
-                _logger.LogWarning(
-                    "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s: {Error}",
-                    SensitiveDataRedactor.RedactUrl(url),
-                    attempt,
-                    _maxRetries,
-                    delay.TotalSeconds,
-                    SensitiveDataRedactor.RedactText(ex.Message));
-                await Task.Delay(delay, ct).ConfigureAwait(false);
-            }
-        }
-    }
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            ApplyHeaders(request, headers);
+            return request;
+        }, ct);
 
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
@@ -105,55 +90,75 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a POST request with a JSON body and optional custom headers, then deserialises the response.
     /// </summary>
-    public async Task<TResponse?> PostAsync<TRequest, TResponse>(
+    public Task<TResponse?> PostAsync<TRequest, TResponse>(
         string url,
         TRequest body,
         IDictionary<string, string>? headers,
         CancellationToken ct = default)
-    {
-        await EnforceRateLimitAsync(ct).ConfigureAwait(false);
-
-        int attempt = 0;
-        while (true)
+        => SendAsync<TResponse>(url, () =>
         {
+            var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = JsonContent.Create(body, options: JsonOptions)
+            };
+            ApplyHeaders(request, headers);
+            return request;
+        }, ct);
+
+    private async Task<T?> SendAsync<T>(string url, Func<HttpRequestMessage> createRequest, CancellationToken ct)
+    {
+        using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        var token = cancellation.Token;
+
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            await EnforceRateLimitAsync(token).ConfigureAwait(false);
+            TimeSpan delay;
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, url)
-                {
-                    Content = JsonContent.Create(body, options: JsonOptions)
-                };
-                ApplyHeaders(request, headers);
+                using var request = createRequest();
+                using var response = await _http.SendAsync(request, token).ConfigureAwait(false);
 
-                using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
-
-                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < _maxRetries)
                 {
-                    var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
+                    delay = GetRetryDelay(response.Headers.RetryAfter, attempt);
                     _logger.LogWarning(
-                        "Rate limited on {Url}. Backing off {Seconds}s",
+                        "Rate limited on {Url}, retry {Attempt}/{Max} in {Seconds}s",
                         SensitiveDataRedactor.RedactUrl(url),
-                        retryAfter.TotalSeconds);
-                    await Task.Delay(retryAfter, ct).ConfigureAwait(false);
-                    continue;
+                        attempt + 1,
+                        _maxRetries,
+                        delay.TotalSeconds);
                 }
-
-                response.EnsureSuccessStatusCode();
-                return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
+                else
+                {
+                    response.EnsureSuccessStatusCode();
+                    return await response.Content.ReadFromJsonAsync<T>(JsonOptions, token).ConfigureAwait(false);
+                }
             }
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
             {
-                attempt++;
-                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                delay = GetRetryDelay(null, attempt);
                 _logger.LogWarning(
                     "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s: {Error}",
                     SensitiveDataRedactor.RedactUrl(url),
-                    attempt,
+                    attempt + 1,
                     _maxRetries,
                     delay.TotalSeconds,
                     SensitiveDataRedactor.RedactText(ex.Message));
-                await Task.Delay(delay, ct).ConfigureAwait(false);
             }
+            await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
         }
+    }
+
+    private TimeSpan GetRetryDelay(RetryConditionHeaderValue? retryAfter, int attempt)
+    {
+        var delay = retryAfter?.Delta ??
+            (retryAfter?.Date - _timeProvider.GetUtcNow()) ??
+            TimeSpan.FromSeconds(Math.Pow(2, Math.Min(attempt + 1, 20)));
+        return delay < TimeSpan.Zero ? TimeSpan.Zero :
+            delay > _maxRetryDelay ? _maxRetryDelay : delay;
     }
 
     private static void ApplyHeaders(HttpRequestMessage request, IDictionary<string, string>? headers)
@@ -171,7 +176,7 @@ public sealed class MediaMatchHttpClient
         await _rateLimitGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = _timeProvider.GetUtcNow();
             var cutoff = now.AddSeconds(-RateLimitWindow);
 
             while (_requestTimestamps.Count > 0 && _requestTimestamps.Peek() < cutoff)
@@ -182,10 +187,10 @@ public sealed class MediaMatchHttpClient
                 var oldest = _requestTimestamps.Peek();
                 var waitTime = oldest.AddSeconds(RateLimitWindow) - now;
                 if (waitTime > TimeSpan.Zero)
-                    await Task.Delay(waitTime, ct).ConfigureAwait(false);
+                    await Task.Delay(waitTime, _timeProvider, ct).ConfigureAwait(false);
             }
 
-            _requestTimestamps.Enqueue(DateTimeOffset.UtcNow);
+            _requestTimestamps.Enqueue(_timeProvider.GetUtcNow());
         }
         finally
         {

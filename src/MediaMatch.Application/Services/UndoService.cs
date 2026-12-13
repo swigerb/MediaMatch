@@ -76,10 +76,12 @@ public sealed class UndoService : IUndoService, IUndoJournalService
 
                 var duplicate = journal.FindIndex(existing =>
                     existing.SessionId == effectiveSessionId &&
-                    string.Equals(existing.OriginalPath, normalized.OriginalPath,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(existing.NewPath, normalized.NewPath,
-                        StringComparison.OrdinalIgnoreCase) &&
+                    DestinationPathSafety.PathsReferToSameLocation(
+                        existing.OriginalPath,
+                        normalized.OriginalPath) &&
+                    DestinationPathSafety.PathsReferToSameLocation(
+                        existing.NewPath,
+                        normalized.NewPath) &&
                     existing.Action == normalized.Action &&
                     existing.State is UndoEntryState.Pending or UndoEntryState.Committed);
 
@@ -182,6 +184,56 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             ct);
 
     /// <inheritdoc />
+    public Task MarkUndoingAsync(Guid entryId, CancellationToken ct = default) =>
+        UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.Undoing,
+                StateReason = "Undo mutation pending."
+            },
+            ct);
+
+    /// <inheritdoc />
+    public Task MarkUndoneAsync(Guid entryId, CancellationToken ct = default) =>
+        UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.Undone,
+                StateReason = "Undo completed."
+            },
+            ct);
+
+    /// <inheritdoc />
+    public Task MarkRollbackPendingAsync(Guid entryId, CancellationToken ct = default) =>
+        UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.RollbackPending,
+                StateReason = "Rollback mutation pending."
+            },
+            ct);
+
+    /// <inheritdoc />
+    public Task MarkRollbackFailedAsync(
+        Guid entryId,
+        string reason,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return UpdateEntryAsync(
+            entryId,
+            entry => entry with
+            {
+                State = UndoEntryState.RollbackFailed,
+                StateReason = reason
+            },
+            ct);
+    }
+
+    /// <inheritdoc />
     public async Task<int> UndoAsync(int count = 1, CancellationToken ct = default)
     {
         if (count <= 0)
@@ -192,33 +244,49 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             var journal = await LoadJournalAsync().ConfigureAwait(false);
             var selected = journal
                 .Select((entry, index) => (entry, index))
-                .Where(candidate => candidate.entry.State == UndoEntryState.Committed)
+                .Where(candidate => IsUndoable(candidate.entry.State))
                 .OrderByDescending(candidate => candidate.index)
                 .Take(count)
                 .ToList();
-            var succeededIndexes = new HashSet<int>();
+            var succeeded = 0;
+            var results = new List<UndoEntryResult>(selected.Count);
 
-            try
+            foreach (var (entry, index) in selected)
             {
-                foreach (var (entry, index) in selected)
+                ct.ThrowIfCancellationRequested();
+                var undoing = entry with
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (TryUndoEntry(entry).Success)
-                        succeededIndexes.Add(index);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                await SaveJournalAsync(journal
-                    .Where((_, index) => !succeededIndexes.Contains(index))
-                    .ToList()).ConfigureAwait(false);
-                throw;
+                    State = UndoEntryState.Undoing,
+                    StateReason = "Undo mutation pending."
+                };
+                journal[index] = undoing;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
+
+                var result = TryUndoEntry(undoing);
+                var recovered = ReconcileInterruptedUndo(undoing);
+                if (recovered.State == UndoEntryState.Undone)
+                    result = Result(
+                        undoing,
+                        true,
+                        "Undo completed; the filesystem state was verified.");
+                else if (result.Success)
+                    recovered = recovered with
+                    {
+                        State = UndoEntryState.Undone,
+                        StateReason = "Undo completed."
+                    };
+                else
+                    recovered = recovered with { StateReason = result.Reason };
+
+                results.Add(result);
+                journal[index] = recovered;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
+
+                if (result.Success)
+                    succeeded++;
             }
 
-            await SaveJournalAsync(journal
-                .Where((_, index) => !succeededIndexes.Contains(index))
-                .ToList()).ConfigureAwait(false);
-            return succeededIndexes.Count;
+            return succeeded;
         }, ct).ConfigureAwait(false);
     }
 
@@ -239,36 +307,43 @@ public sealed class UndoService : IUndoService, IUndoJournalService
             var journal = await LoadJournalAsync().ConfigureAwait(false);
             var selected = journal
                 .Select((entry, index) => (entry, index))
-                .Where(candidate => candidate.entry.SessionId == sessionId)
+                .Where(candidate =>
+                    candidate.entry.SessionId == sessionId &&
+                    IsUndoable(candidate.entry.State))
                 .OrderByDescending(candidate => candidate.index)
                 .ToList();
-            var succeededIndexes = new HashSet<int>();
             var results = new List<UndoEntryResult>(selected.Count);
 
-            try
+            foreach (var (entry, index) in selected)
             {
-                foreach (var (entry, index) in selected)
+                ct.ThrowIfCancellationRequested();
+                var undoing = entry with
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var result = TryUndoEntry(entry);
-                    results.Add(result);
-                    if (result.Success)
-                        succeededIndexes.Add(index);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                await SaveJournalAsync(journal
-                    .Where((_, index) => !succeededIndexes.Contains(index))
-                    .ToList()).ConfigureAwait(false);
-                throw;
-            }
+                    State = UndoEntryState.Undoing,
+                    StateReason = "Undo mutation pending."
+                };
+                journal[index] = undoing;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
 
-            if (selected.Count > 0)
-            {
-                await SaveJournalAsync(journal
-                    .Where((_, index) => !succeededIndexes.Contains(index))
-                    .ToList()).ConfigureAwait(false);
+                var result = TryUndoEntry(undoing);
+                var recovered = ReconcileInterruptedUndo(undoing);
+                if (recovered.State == UndoEntryState.Undone)
+                    result = Result(
+                        undoing,
+                        true,
+                        "Undo completed; the filesystem state was verified.");
+                else if (result.Success)
+                    recovered = recovered with
+                    {
+                        State = UndoEntryState.Undone,
+                        StateReason = "Undo completed."
+                    };
+                else
+                    recovered = recovered with { StateReason = result.Reason };
+
+                results.Add(result);
+                journal[index] = recovered;
+                await SaveJournalAsync(journal).ConfigureAwait(false);
             }
 
             return new UndoSessionResult(results);
@@ -291,7 +366,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
-            return journal.Any(entry => entry.State == UndoEntryState.Committed);
+            return journal.Any(entry => IsUndoable(entry.State));
         }, default).ConfigureAwait(false);
     }
 
@@ -301,6 +376,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
+            journal.RemoveAll(entry =>
+                entry.State is UndoEntryState.Undone or UndoEntryState.RolledBack);
             journal.Reverse();
             return (IReadOnlyList<UndoEntry>)journal;
         }, default).ConfigureAwait(false);
@@ -328,7 +405,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService
 
     private UndoEntryResult TryUndoEntry(UndoEntry entry)
     {
-        if (entry.State != UndoEntryState.Committed)
+        if (!IsUndoable(entry.State) && entry.State != UndoEntryState.Undoing)
             return Result(
                 entry,
                 false,
@@ -422,10 +499,17 @@ public sealed class UndoService : IUndoService, IUndoJournalService
         var changed = false;
         for (var index = 0; index < journal.Count; index++)
         {
-            if (journal[index].State != UndoEntryState.Pending)
+            var recovered = journal[index].State switch
+            {
+                UndoEntryState.Pending => ReconcilePending(journal[index]),
+                UndoEntryState.Undoing => ReconcileInterruptedUndo(journal[index]),
+                UndoEntryState.RollbackPending => ReconcileInterruptedRollback(journal[index]),
+                _ => journal[index]
+            };
+            if (ReferenceEquals(recovered, journal[index]))
                 continue;
 
-            journal[index] = ReconcilePending(journal[index]);
+            journal[index] = recovered;
             changed = true;
         }
 
@@ -479,6 +563,97 @@ public sealed class UndoService : IUndoService, IUndoJournalService
                 : "Interrupted mutation left neither source nor destination; files require recovery."
         };
     }
+
+    private UndoEntry ReconcileInterruptedUndo(UndoEntry entry)
+    {
+        var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+
+        if (entry.Action == RenameAction.Move)
+        {
+            if (sourceExists && !destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.Undone,
+                    StateReason = "Recovered completed undo after interruption."
+                };
+
+            if (!sourceExists && destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.Committed,
+                    StateReason = "Undo was not observed; the entry remains recoverable."
+                };
+
+            return entry with
+            {
+                State = UndoEntryState.Failed,
+                StateReason = sourceExists
+                    ? "Interrupted undo left both source and destination."
+                    : "Interrupted undo left neither source nor destination."
+            };
+        }
+
+        if (!destinationExists)
+            return entry with
+            {
+                State = UndoEntryState.Undone,
+                StateReason = "Recovered completed undo after interruption."
+            };
+
+        return entry with
+        {
+            State = UndoEntryState.Committed,
+            StateReason = "Undo was not observed; the entry remains recoverable."
+        };
+    }
+
+    private UndoEntry ReconcileInterruptedRollback(UndoEntry entry)
+    {
+        var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
+        var destinationExists = _fileSystem.FileExists(entry.NewPath);
+
+        if (entry.Action == RenameAction.Move)
+        {
+            if (sourceExists && !destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.RolledBack,
+                    StateReason = "Recovered completed rollback after interruption."
+                };
+
+            if (!sourceExists && destinationExists)
+                return entry with
+                {
+                    State = UndoEntryState.RollbackFailed,
+                    StateReason = "Rollback was not observed; the committed mutation remains recoverable."
+                };
+
+            return entry with
+            {
+                State = UndoEntryState.RollbackFailed,
+                StateReason = sourceExists
+                    ? "Interrupted rollback left both source and destination."
+                    : "Interrupted rollback left neither source nor destination."
+            };
+        }
+
+        if (!destinationExists)
+            return entry with
+            {
+                State = UndoEntryState.RolledBack,
+                StateReason = "Recovered completed rollback after interruption."
+            };
+
+        return entry with
+        {
+            State = UndoEntryState.RollbackFailed,
+            StateReason = "Rollback was not observed; the committed mutation remains recoverable."
+        };
+    }
+
+    private static bool IsUndoable(UndoEntryState state) =>
+        state is UndoEntryState.Committed or UndoEntryState.RollbackFailed;
 
     private async Task SaveJournalAsync(List<UndoEntry> journal)
     {
