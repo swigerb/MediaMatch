@@ -56,33 +56,77 @@ public sealed class SubtitleDownloadService : ISubtitleDownloadService
             throw new DirectoryNotFoundException($"Subtitle destination directory not found: {root}");
 
         var fileName = GetSafeFileName(subtitle);
-        var outputPath = GetAvailablePath(root, fileName);
+        var outputPath = Path.Combine(root, fileName);
         if (!DestinationPathSafety.TryValidateDestination(root, outputPath, out var pathError))
             throw new IOException(pathError);
 
-        var stream = await provider.DownloadAsync(subtitle, ct).ConfigureAwait(false);
-        await using var _ = stream.ConfigureAwait(false);
+        var temporaryPath = Path.Combine(
+            root,
+            $".mediamatch-subtitle-{Guid.NewGuid():N}.tmp");
+        var temporaryFileCreated = false;
 
-        using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
-        var content = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-        var detectedEncoding = reader.CurrentEncoding;
+        string detectedEncodingName;
+        try
+        {
+            var stream = await provider.DownloadAsync(subtitle, ct).ConfigureAwait(false);
+            await using var _ = stream.ConfigureAwait(false);
 
-        await using var output = new FileStream(
-            outputPath,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            4096,
-            useAsync: true);
-        await using var writer = new StreamWriter(
-            output,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
-            leaveOpen: false);
-        await writer.WriteAsync(content.AsMemory(), ct).ConfigureAwait(false);
+            using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+            var content = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+            detectedEncodingName = reader.CurrentEncoding.EncodingName;
+
+            await using (var temporaryOutput = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                4096,
+                useAsync: true))
+            {
+                temporaryFileCreated = true;
+                await using (var writer = new StreamWriter(
+                    temporaryOutput,
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: true),
+                    leaveOpen: true))
+                {
+                    await writer.WriteAsync(content.AsMemory(), ct).ConfigureAwait(false);
+                    await writer.FlushAsync(ct).ConfigureAwait(false);
+                }
+
+                temporaryOutput.Flush(flushToDisk: true);
+            }
+
+            outputPath = MoveToAvailablePath(temporaryPath, root, fileName);
+            temporaryFileCreated = false;
+        }
+        finally
+        {
+            if (temporaryFileCreated && File.Exists(temporaryPath))
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (IOException ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not remove temporary subtitle file {TemporaryPath}",
+                        temporaryPath);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Could not remove temporary subtitle file {TemporaryPath}",
+                        temporaryPath);
+                }
+            }
+        }
 
         _logger.LogInformation(
             "Saved subtitle to {OutputPath} (detected encoding: {Encoding})",
-            outputPath, detectedEncoding.EncodingName);
+            outputPath, detectedEncodingName);
 
         return outputPath;
     }
@@ -126,16 +170,28 @@ public sealed class SubtitleDownloadService : ISubtitleDownloadService
         return $"{baseName}{extension}";
     }
 
-    private static string GetAvailablePath(string directory, string fileName)
+    private static string MoveToAvailablePath(
+        string temporaryPath,
+        string directory,
+        string fileName)
     {
         var baseName = Path.GetFileNameWithoutExtension(fileName);
         var extension = Path.GetExtension(fileName);
-        var candidate = Path.Combine(directory, fileName);
-
-        for (var index = 2; File.Exists(candidate); index++)
-            candidate = Path.Combine(directory, $"{baseName} ({index}){extension}");
-
-        return candidate;
+        for (var index = 1; ; index++)
+        {
+            var candidateName = index == 1
+                ? fileName
+                : $"{baseName} ({index}){extension}";
+            var candidate = Path.Combine(directory, candidateName);
+            try
+            {
+                File.Move(temporaryPath, candidate, overwrite: false);
+                return candidate;
+            }
+            catch (IOException) when (File.Exists(candidate))
+            {
+            }
+        }
     }
 
     private static string GetExtension(SubtitleFormat format, string fileName)

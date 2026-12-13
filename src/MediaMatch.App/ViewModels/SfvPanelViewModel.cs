@@ -38,6 +38,10 @@ public partial class SfvPanelViewModel : ViewModelBase
     [ObservableProperty]
     public partial string TotalProgressText { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets user-visible checksum manifest feedback.</summary>
+    [ObservableProperty]
+    public partial string StatusMessage { get; set; } = string.Empty;
+
     /// <summary>Gets the available hash algorithm labels.</summary>
     public string[] AlgorithmOptions { get; } =
         System.Security.Cryptography.SHA3_256.IsSupported
@@ -166,7 +170,14 @@ public partial class SfvPanelViewModel : ViewModelBase
         var manifest = await picker.PickSingleFileAsync();
         if (manifest is null) return;
 
-        AddChecksumManifest(manifest.Path);
+        try
+        {
+            AddChecksumManifest(manifest.Path);
+        }
+        catch (Exception ex) when (IsManifestLoadFailure(ex))
+        {
+            // AddChecksumManifest records and logs the user-visible failure.
+        }
     }
 #endif
 
@@ -174,52 +185,76 @@ public partial class SfvPanelViewModel : ViewModelBase
     public void AddChecksumManifest(string manifestPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(manifestPath);
-        if (!File.Exists(manifestPath))
-            throw new FileNotFoundException("Checksum manifest not found.", manifestPath);
-
-        SelectedAlgorithmIndex = Path.GetExtension(manifestPath).ToLowerInvariant() switch
+        try
         {
-            ".sfv" => 0,
-            ".md5" => 1,
-            ".sha1" => 2,
-            ".sha256" => 3,
-            ".sha512" => 4,
-            _ => throw new InvalidDataException("Unsupported checksum manifest extension.")
-        };
+            if (!File.Exists(manifestPath))
+                throw new FileNotFoundException("Checksum manifest not found.", manifestPath);
 
-        var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath))
-            ?? throw new InvalidDataException("Checksum manifest has no containing directory.");
-
-        Files.Clear();
-        foreach (var line in File.ReadLines(manifestPath))
-        {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0 || trimmed.StartsWith(';'))
-                continue;
-
-            var (expected, relativeName) = SelectedAlgorithmIndex == 0
-                ? ParseSfvLine(trimmed)
-                : ParseHashLine(trimmed);
-            var fullPath = Path.GetFullPath(Path.Combine(root, relativeName));
-            if (!fullPath.StartsWith(
-                    root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
-                    OperatingSystem.IsWindows()
-                        ? StringComparison.OrdinalIgnoreCase
-                        : StringComparison.Ordinal))
+            var algorithmIndex = Path.GetExtension(manifestPath).ToLowerInvariant() switch
             {
-                throw new InvalidDataException($"Checksum manifest path escapes its directory: {relativeName}");
+                ".sfv" => 0,
+                ".md5" => 1,
+                ".sha1" => 2,
+                ".sha256" => 3,
+                ".sha512" => 4,
+                _ => throw new InvalidDataException("Unsupported checksum manifest extension.")
+            };
+
+            var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath))
+                ?? throw new InvalidDataException("Checksum manifest has no containing directory.");
+            var parsedFiles = new List<SfvFileItemViewModel>();
+
+            foreach (var line in File.ReadLines(manifestPath))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.Length == 0 || trimmed.StartsWith(';'))
+                    continue;
+
+                var (expected, relativeName) = algorithmIndex == 0
+                    ? ParseSfvLine(trimmed)
+                    : ParseHashLine(trimmed);
+                var fullPath = Path.GetFullPath(Path.Combine(root, relativeName));
+                if (!fullPath.StartsWith(
+                        root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                        OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"Checksum manifest path escapes its directory: {relativeName}");
+                }
+
+                var file = new FileInfo(fullPath);
+                parsedFiles.Add(new SfvFileItemViewModel
+                {
+                    FileName = relativeName,
+                    FilePath = file.FullName,
+                    ExpectedHash = expected,
+                    State = file.Exists ? SfvState.Pending : SfvState.Missing
+                });
             }
 
-            var file = new FileInfo(fullPath);
-            Files.Add(new SfvFileItemViewModel
-            {
-                FileName = relativeName,
-                FilePath = file.FullName,
-                ExpectedHash = expected,
-                State = file.Exists ? SfvState.Pending : SfvState.Missing
-            });
+            SelectedAlgorithmIndex = algorithmIndex;
+            Files.Clear();
+            foreach (var file in parsedFiles)
+                Files.Add(file);
+            StatusMessage = $"{parsedFiles.Count} checksum manifest entries loaded.";
+            TotalProgressText = StatusMessage;
+        }
+        catch (Exception ex) when (IsManifestLoadFailure(ex))
+        {
+            StatusMessage = $"Checksum manifest could not be loaded: {ex.Message}";
+            TotalProgressText = StatusMessage;
+            _logger.LogWarning(
+                ex,
+                "Checksum manifest load failed for {ManifestPath}",
+                manifestPath);
+            throw;
         }
     }
+
+    private static bool IsManifestLoadFailure(Exception ex) =>
+        ex is IOException or InvalidDataException or UnauthorizedAccessException;
 
     [RelayCommand(CanExecute = nameof(CanProcess))]
     private async Task VerifyAllAsync()

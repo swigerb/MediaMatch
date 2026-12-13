@@ -169,4 +169,58 @@ public sealed class SfvPanelViewModelTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task AddChecksumManifest_ParseFailure_PreservesFilesAlgorithmAndReportsStatus()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sfv_manifest_").FullName;
+        try
+        {
+            var existingFile = Path.Combine(root, "existing.mkv");
+            var manifest = Path.Combine(root, "checksums.md5");
+            await File.WriteAllTextAsync(existingFile, "content");
+            await File.WriteAllTextAsync(
+                manifest,
+                """
+                00000000000000000000000000000000 existing.mkv
+                malformed-line
+                """);
+            var vm = new SfvPanelViewModel(
+                Mock.Of<IChecksumService>(), NullLogger<SfvPanelViewModel>.Instance);
+            vm.AddFiles([existingFile]);
+            vm.SelectedAlgorithmIndex = 4;
+            var originalItem = vm.Files.Single();
+
+            var act = () => vm.AddChecksumManifest(manifest);
+
+            act.Should().Throw<InvalidDataException>();
+            vm.SelectedAlgorithmIndex.Should().Be(4);
+            vm.Files.Should().ContainSingle().Which.Should().BeSameAs(originalItem);
+            vm.StatusMessage.Should().Contain("could not be loaded");
+            vm.StatusMessage.Should().Contain("Invalid checksum entry");
+            vm.TotalProgressText.Should().Be(vm.StatusMessage);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AddChecksumManifest_MissingFile_PreservesStateAndReportsStatus()
+    {
+        var vm = new SfvPanelViewModel();
+        var originalPath = Path.Combine(
+            Path.GetTempPath(),
+            $"missing-checksum-{Guid.NewGuid():N}.md5");
+        vm.AddFiles([]);
+        vm.SelectedAlgorithmIndex = 3;
+
+        var act = () => vm.AddChecksumManifest(originalPath);
+
+        act.Should().Throw<FileNotFoundException>();
+        vm.SelectedAlgorithmIndex.Should().Be(3);
+        vm.Files.Should().BeEmpty();
+        vm.StatusMessage.Should().Contain("Checksum manifest not found");
+    }
 }
