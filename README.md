@@ -24,7 +24,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 **Provider key required for online matching** — enter a TMDb or TVDB key in Settings and save it; provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can match offline without a provider key. The Settings save confirms **Saved — applies to the next match.**
 
-> **Preview status:** The Windows 11 `0.3.0-preview.3` is a local-test Velopack prerelease, not a stable release. Several features below remain component-only, gated, or incomplete; see the [release notes](docs/releases/windows-0.3.0-preview.3.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
+> **Preview status:** The Windows 11 `0.3.0-preview.3` is a local-test Velopack prerelease, not a stable release. A successful maintainer-side install and startup is reported, but the broader native matrix and some UI behavior remain unverified; see the [release notes](docs/releases/windows-0.3.0-preview.3.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
 
 ### Preview feature status
 
@@ -155,7 +155,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.3`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.3.md).
 
-The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe displays the new logo and progress, not MSI wizard pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` (verified for preview.2; preview.3 native acceptance is still pending).
+The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe displays the new logo and progress, not MSI wizard pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` (verified for preview.2). Preview.3 was installed with the Velopack installer and the splash and app startup were observed; this is successful user preview evidence, not a completed full native matrix.
 
 **First run**
 

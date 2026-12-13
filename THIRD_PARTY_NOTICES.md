@@ -90,10 +90,14 @@ Commit provenance does not independently establish third-party reuse rights.
 | `src/MediaMatch.App/Assets/MediaMatch_Logo.png` and `assets/MediaMatch_Logo.png` | Regenerated from `site/assets/media-match-logo.jpg` for the preview.3 branding update; the replaced assets entered the repository in `968b2707ea8fe29c3dfaee8012ea197a721e68d3` |
 | `src/MediaMatch.App/Assets/AppIcon.ico`, `assets/MediaMatch.ico`, and Square/Store/Wide/Splash variants | Regenerated from `site/assets/media-match-mark.png` and `site/assets/media-match-logo.jpg` for the preview.3 branding update; the replaced icon set was generated in `0718ac88d42c20fc70da58513ef0def3e8755a96` |
 
-No external source or separate font, stock-image, or icon license is recorded
-for these branded assets. Maintainer confirmation of their origin and rights
-remains part of the distribution review; this inventory asserts neither that
-they are third-party works nor that their rights have been independently verified.
+On December 13, 2026, the maintainer confirmed that the logo and branded assets introduced with
+the preview.3 artwork were created with Google Gemini and that the maintainer
+owns the resulting output and distribution rights. This confirmation attributes
+the assets to their creator and resolves the repository's provenance-rights
+question; it is not an independent review or certification of Google's service
+terms. Commit `a35fcf8ee035cf527ff8debed0d2bb284602ad9a` remains the source
+asset provenance record. No separate third-party font, stock-image, or icon
+rights are recorded.
 
 ## Clean-room comparison
 

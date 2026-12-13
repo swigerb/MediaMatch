@@ -47,13 +47,30 @@ identity.
 ## Current verification limits
 
 The startup regression was reproduced through the actual desktop registration method,
-then corrected. This is source and automated-test evidence, not installed-app acceptance.
-The next native Windows 11 debug deployment was stopped by Smart App Control/Application
-Control (`0x800711C7`, Code Integrity events 3077/3033); the desktop was unlocked.
-No security policy was changed or bypassed. Final preview.3 installation and native UI
-acceptance require an approved signing/test environment.
+then corrected. The maintainer subsequently installed preview.3 with the Velopack
+installer, saw the splash screen, and reported that the app fired up without a security
+alert. This establishes successful user install/startup on that host. It is not a full
+native Windows matrix and does not independently certify every UI workflow or platform
+feature.
+
+An earlier debug deployment in the separate Windows Sandbox test target
+was stopped by Smart App Control/Application Control (`0x800711C7`, Code Integrity
+events 3077/3033). No security policy was changed or bypassed. That debug-target
+denial is distinct from the normal Velopack installation and startup now reported on
+the maintainer's host.
+
+The reported [folder drag/drop failure](https://github.com/swigerb/MediaMatch/issues/39)
+and [stale two-arrow titlebar glyph](https://github.com/swigerb/MediaMatch/issues/37)
+remain outstanding and are not marked resolved by this installation report. Issue
+[#32](https://github.com/swigerb/MediaMatch/issues/32) remains open for documentation
+and feature-truthfulness work across the native app, CLI examples, and the broader
+platform/status matrix.
 
 Linux/macOS Uno file-picker-to-preview checks remain experimental work under
 [#8](https://github.com/swigerb/MediaMatch/issues/8), not a prerequisite for installing
-the Windows package. Asset provenance still needs maintainer confirmation under
-[#33](https://github.com/swigerb/MediaMatch/issues/33); no infringement is alleged.
+the Windows package. On December 13, 2026, the maintainer confirmed that the preview.3
+logo was created with Google Gemini and that they own the artwork and distribution
+rights. This resolves the previously missing logo provenance confirmation in
+[#33](https://github.com/swigerb/MediaMatch/issues/33). The attestation does not replace
+the existing third-party dependency notices and license obligations. It is not an
+independent legal opinion about Google's service terms.
