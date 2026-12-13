@@ -324,17 +324,24 @@ public sealed class ProductionEntrypointTests
             .And.NotContain(unsupportedMarker);
     }
 
-    [Fact]
-    public async Task RenameJson_OperationalFailuresReturnErrorAndHonestExitCode()
+    [Theory]
+    [InlineData(false, "error")]
+    [InlineData(true, "partial")]
+    public async Task RenameJson_UnmatchedFilesReturnHonestStatusAndExitCode(
+        bool includeMatch,
+        string expectedStatus)
     {
         using var fixture = new CliProcessFixture();
         var matched = Path.Combine(fixture.Root, "Matched.Movie.2020.mkv");
         var missed = Path.Combine(fixture.Root, "No.Match.mkv");
         await File.WriteAllTextAsync(matched, string.Empty);
         await File.WriteAllTextAsync(missed, string.Empty);
-        await File.WriteAllTextAsync(
-            Path.Combine(fixture.Root, "Matched.Movie.2020.nfo"),
-            "<movie><title>Matched Movie</title><year>2020</year></movie>");
+        if (includeMatch)
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(fixture.Root, "Matched.Movie.2020.nfo"),
+                "<movie><title>Matched Movie</title><year>2020</year></movie>");
+        }
 
         var output = Path.Combine(fixture.Root, "library");
         var result = await fixture.RunAsync(
@@ -351,9 +358,16 @@ public sealed class ProductionEntrypointTests
 
         result.ExitCode.Should().Be(1);
         using var document = JsonDocument.Parse(result.StandardOutput);
-        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("status").GetString().Should().Be(expectedStatus);
         var items = document.RootElement.GetProperty("items");
         items.EnumerateArray().Should().HaveCount(2);
+        items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == matched)
+            .GetProperty("success").GetBoolean().Should().Be(includeMatch);
+        items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == missed)
+            .GetProperty("success").GetBoolean().Should().BeFalse();
+        File.Exists(matched).Should().BeTrue();
+        File.Exists(missed).Should().BeTrue();
+        Directory.Exists(output).Should().BeFalse();
     }
 
     [Fact]
