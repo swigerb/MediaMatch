@@ -65,6 +65,15 @@ def enable_accessibility(driver):
     )
 
 
+def navigate_home(driver):
+    home = WebDriverWait(driver, 30).until(
+        lambda current: current.find_element(
+            By.CSS_SELECTOR, '[role="option"][aria-label="Home"]'
+        )
+    )
+    driver.execute_script("arguments[0].click()", home)
+
+
 def wait_for_server(url, timeout=60):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -97,6 +106,7 @@ def main():
         wait_for_server(APP_URL)
         driver.get(APP_URL)
         enable_accessibility(driver)
+        navigate_home(driver)
 
         with tempfile.NamedTemporaryFile(
             suffix=".mkv", prefix="MediaMatch.Smoke.2026.", delete=False
