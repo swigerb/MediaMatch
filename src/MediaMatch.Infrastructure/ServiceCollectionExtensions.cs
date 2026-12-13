@@ -65,7 +65,13 @@ public static class ServiceCollectionExtensions
         services.AddLogging();
 
         // HTTP infrastructure
-        services.AddSingleton<MediaMatchHttpClient>();
+        services.AddSingleton<MediaMatchHttpClient>(sp => new MediaMatchHttpClient(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(),
+            sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+            apiConfig.MaxRetries,
+            timeProvider: sp.GetService<TimeProvider>(),
+            operationTimeout: TimeSpan.FromSeconds(apiConfig.TimeoutSeconds),
+            maxRetryDelay: TimeSpan.FromSeconds(Math.Min(30, apiConfig.TimeoutSeconds))));
 
         // Metadata cache
         services.AddSingleton<MetadataCache>(sp =>

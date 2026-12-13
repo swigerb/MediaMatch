@@ -14,6 +14,9 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddMediaMatchApplication(this IServiceCollection services)
     {
+        services.AddSingleton<IChecksumService, Services.ChecksumService>();
+        services.AddSingleton<Services.ReviewedPlanExecutionGuard>();
+        services.AddSingleton<Services.ReviewedPlanService>();
         services.AddSingleton<IParallelFileScanner, Services.ParallelFileScanner>();
         services.AddSingleton<ILazyMetadataResolver, Services.LazyMetadataResolver>();
 
