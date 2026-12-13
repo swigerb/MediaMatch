@@ -21,11 +21,14 @@ public sealed class VelopackBrandingTests
         properties.Element("Product")!.Value.Should().Be("Media Match");
         properties.Element("ApplicationIcon")!.Value.Should().Be(@"Assets\AppIcon.ico");
 
-        project
-            .Descendants("Content")
-            .Single(element => (string?)element.Attribute("Include") == @"Assets\AppIcon.ico")
-            .Attribute("CopyToPublishDirectory")!.Value
-            .Should().Be("PreserveNewest");
+        foreach (var asset in new[] { @"Assets\AppIcon.ico", @"Assets\StoreLogo.png" })
+        {
+            project
+                .Descendants("Content")
+                .Single(element => (string?)element.Attribute("Include") == asset)
+                .Attribute("CopyToPublishDirectory")!.Value
+                .Should().Be("PreserveNewest");
+        }
     }
 
     [Fact]
@@ -45,6 +48,7 @@ public sealed class VelopackBrandingTests
         script.Should().NotContain("'--instReadme'");
         script.Should().NotContain("'--instConclusion'");
         script.Should().Contain(@"site\assets\media-match-logo.jpg");
+        script.Should().Contain("'Assets\\StoreLogo.png' = Join-Path");
     }
 
     [Fact]

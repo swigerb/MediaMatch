@@ -172,6 +172,7 @@ $mainExecutableIcon.Dispose()
 
 $brandingAssets = @{
     'Assets\AppIcon.ico' = $IconPath
+    'Assets\StoreLogo.png' = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\StoreLogo.png'
     'Assets\MediaMatch_Logo.png' = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\MediaMatch_Logo.png'
 }
 foreach ($relativePath in $brandingAssets.Keys) {
