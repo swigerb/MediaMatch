@@ -99,7 +99,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Preview/gated** — CRC32, MD5, SHA1, SHA256, and SHA512 checksum behavior remains gated ([#28](https://github.com/swigerb/MediaMatch/issues/28))
 
 ### File Handling
-- **File Clone Operations** — Move, Copy, Symlink, and Test are available. Hard Link, ReFS Clone, and Auto Clone are visible but disabled with **Unavailable in this preview (#20)**.
+- **File Operations** — The Windows GUI offers Move, Copy, Symlink, and Test; its Hard Link, ReFS Clone, and Auto Clone choices remain disabled pending GUI acceptance. The CLI supports hard links and independent clone copies: native NTFS hard-link and copy-fallback behavior is verified, but ReFS copy-on-write remains unverified ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Clone fallback creates an independent copy, never a hard link.
 - **Music Mode** — ID3v2/Vorbis tag parsing, featuring-artist detection, multi-disc folder organization
 - **Subtitle Support (gated)** — Subtitle discovery and rename behavior is not complete for release ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 
@@ -339,7 +339,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
-| **File Operations** | Preview support for move, copy, symlink, and test; hard link, ReFS clone, and auto-clone remain disabled |
+| **File Operations** | GUI: move, copy, symlink, and test; other choices remain gated. CLI: hard link and independent clone-copy fallback are available; ReFS copy-on-write remains unverified |
 | **Checksums** | Preview/gated; algorithms remain incomplete |
 | **Media Information** | ffprobe analysis with per-stream tabs |
 | **History** | Rename history with session tracking and revert |
