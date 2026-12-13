@@ -9,7 +9,7 @@ assets. Keep upstream license, copyright, and NOTICE files intact.
 The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
 texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
 [The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
-records 62 package/version entries from the Windows App and CLI dependency
+records 63 package/version entries from the Windows App, Commands, and CLI dependency
 graphs at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including
 the self-contained Windows x64 runtime and Windows SDK reference pack found in
 the publish output. It includes direct, transitive, and build-only packages;
@@ -30,7 +30,7 @@ claim that every package is redistributed or independently supported.
 
 The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.0,
 Microsoft.Extensions 11.0.1, OpenTelemetry 1.21.0, Serilog 4.4.2,
-Scriban 7.6.1, Spectre.Console 0.57.2, Velopack 1.2.161, and their resolved
+Scriban 7.6.1, Spectre.Console 0.57.2, System.CommandLine 3.0.1, Velopack 1.2.161, and their resolved
 dependencies. The [Windows SDK terms](THIRD_PARTY_LICENSES/WindowsSDK-sdk_license.rtf)
 are retained in their original RTF format from the official download referenced
 by package metadata.

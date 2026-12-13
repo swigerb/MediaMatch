@@ -1,0 +1,221 @@
+namespace MediaMatch.Commands;
+
+public static class MediaMatchExitCodes
+{
+    public const int Success = 0;
+    public const int OperationalFailure = 1;
+    public const int UsageOrConfiguration = 2;
+    public const int Cancelled = 130;
+}
+
+public enum CommandOutputFormat
+{
+    Table,
+    Json
+}
+
+public enum CommandMessageSeverity
+{
+    Information,
+    Success,
+    Warning,
+    Error
+}
+
+public enum CommandItemState
+{
+    Pending,
+    Succeeded,
+    Failed,
+    Skipped
+}
+
+public sealed record CommandOutputOptions(
+    CommandOutputFormat Format = CommandOutputFormat.Table,
+    bool Quiet = false,
+    bool Verbose = false,
+    bool NoStyle = false,
+    bool Batch = false,
+    bool IgnoreConfiguration = false);
+
+public interface IConsoleOutput
+{
+    ValueTask WriteAsync(CommandOutputEvent outputEvent, CancellationToken cancellationToken = default);
+}
+
+public interface ICommandInteraction
+{
+    Task<bool> ConfirmAsync(
+        string prompt,
+        bool defaultValue = false,
+        CancellationToken cancellationToken = default);
+
+    Task<string?> SelectAsync(
+        string prompt,
+        IReadOnlyList<CommandSelectionOption> options,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record CommandSelectionOption(
+    string Value,
+    string Label,
+    string? Detail = null);
+
+public abstract record CommandOutputEvent(
+    Guid OperationId,
+    long Sequence,
+    DateTimeOffset TimestampUtc)
+{
+    public static CommandMessageEvent CreateMessage(
+        Guid operationId,
+        long sequence,
+        string message,
+        CommandMessageSeverity severity = CommandMessageSeverity.Information) =>
+        new(operationId, sequence, DateTimeOffset.UtcNow, message, severity);
+}
+
+public sealed record CommandMessageEvent(
+    Guid OperationId,
+    long Sequence,
+    DateTimeOffset TimestampUtc,
+    string Message,
+    CommandMessageSeverity Severity)
+    : CommandOutputEvent(OperationId, Sequence, TimestampUtc);
+
+public sealed record CommandProgressEvent(
+    Guid OperationId,
+    long Sequence,
+    DateTimeOffset TimestampUtc,
+    string Operation,
+    int Completed,
+    int Total,
+    string? CurrentItem = null)
+    : CommandOutputEvent(OperationId, Sequence, TimestampUtc);
+
+public sealed record CommandDiffEvent(
+    Guid OperationId,
+    long Sequence,
+    DateTimeOffset TimestampUtc,
+    string OriginalPath,
+    string? NewPath,
+    CommandItemState State,
+    double? Confidence = null,
+    IReadOnlyList<string>? Messages = null)
+    : CommandOutputEvent(OperationId, Sequence, TimestampUtc);
+
+public sealed record CommandResultEvent(
+    Guid OperationId,
+    long Sequence,
+    DateTimeOffset TimestampUtc,
+    CommandExecutionResult Result)
+    : CommandOutputEvent(OperationId, Sequence, TimestampUtc);
+
+public sealed record CommandExecutionResult(
+    string Command,
+    string Status,
+    int ExitCode,
+    object? Items = null,
+    IReadOnlyList<string>? Errors = null,
+    string? Message = null)
+{
+    public IReadOnlyList<string> EffectiveErrors => Errors ?? [];
+
+    public static CommandExecutionResult Success(
+        string command,
+        object? items = null,
+        string? message = null) =>
+        new(command, "success", MediaMatchExitCodes.Success, items, [], message);
+
+    public static CommandExecutionResult Failure(
+        string command,
+        string message,
+        int exitCode = MediaMatchExitCodes.OperationalFailure) =>
+        new(command, "error", exitCode, Errors: [message], Message: message);
+}
+
+public sealed record CommandExecutionContext(
+    Guid OperationId,
+    string WorkingDirectory,
+    CommandOutputOptions OutputOptions,
+    IConsoleOutput Output,
+    ICommandInteraction Interaction);
+
+public interface ICommandExecutor
+{
+    Task<CommandExecutionResult> ExecuteAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class CommandEventWriter
+{
+    private readonly CommandExecutionContext _context;
+    private long _sequence;
+
+    public CommandEventWriter(CommandExecutionContext context)
+    {
+        _context = context;
+    }
+
+    public ValueTask WriteMessageAsync(
+        string message,
+        CommandMessageSeverity severity = CommandMessageSeverity.Information,
+        CancellationToken cancellationToken = default) =>
+        _context.Output.WriteAsync(
+            CommandOutputEvent.CreateMessage(
+                _context.OperationId,
+                Next(),
+                message,
+                severity),
+            cancellationToken);
+
+    public ValueTask WriteProgressAsync(
+        string operation,
+        int completed,
+        int total,
+        string? currentItem = null,
+        CancellationToken cancellationToken = default) =>
+        _context.Output.WriteAsync(
+            new CommandProgressEvent(
+                _context.OperationId,
+                Next(),
+                DateTimeOffset.UtcNow,
+                operation,
+                completed,
+                total,
+                currentItem),
+            cancellationToken);
+
+    public ValueTask WriteDiffAsync(
+        string originalPath,
+        string? newPath,
+        CommandItemState state,
+        double? confidence = null,
+        IReadOnlyList<string>? messages = null,
+        CancellationToken cancellationToken = default) =>
+        _context.Output.WriteAsync(
+            new CommandDiffEvent(
+                _context.OperationId,
+                Next(),
+                DateTimeOffset.UtcNow,
+                originalPath,
+                newPath,
+                state,
+                confidence,
+                messages),
+            cancellationToken);
+
+    public ValueTask CompleteAsync(
+        CommandExecutionResult result,
+        CancellationToken cancellationToken = default) =>
+        _context.Output.WriteAsync(
+            new CommandResultEvent(
+                _context.OperationId,
+                Next(),
+                DateTimeOffset.UtcNow,
+                result),
+            cancellationToken);
+
+    private long Next() => Interlocked.Increment(ref _sequence);
+}

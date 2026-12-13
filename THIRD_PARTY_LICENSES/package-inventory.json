@@ -1100,6 +1100,23 @@
     ]
   },
   {
+    "id": "System.CommandLine",
+    "version": "3.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
     "id": "System.Diagnostics.EventLog",
     "version": "11.0.1",
     "license": "MIT",
