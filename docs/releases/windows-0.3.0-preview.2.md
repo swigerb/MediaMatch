@@ -4,7 +4,7 @@
 
 - **Version:** 0.3.0-preview.2
 - **License:** MIT ([LICENSE](../../LICENSE), included in the app folder as `LICENSE.txt`)
-- **Setup SHA-256:** `02886C636BE7EF183326C4304E78C0418B1DE725AFA04D814739CAE354742EA6` (`MediaMatch.Desktop-win-x64-preview-Setup.exe`)
+- **Historical preview.2 setup SHA-256:** `02886C636BE7EF183326C4304E78C0418B1DE725AFA04D814739CAE354742EA6` (`MediaMatch.Desktop-win-x64-preview-Setup.exe`)
 
 ## Fixed
 
@@ -93,11 +93,14 @@ Windows CLI and Sandbox screenshots evidence layout behavior only and are not fu
 
 ## License and notice reconciliation
 
-- **First-party license:** MIT is authoritative for MediaMatch first-party code. `LICENSE.txt` is present in the verified preview.2 package and installed payload.
-- **Third-party payload inventory:** The exact final package/license/hash inventory is not complete. It must be reconciled against the parent-approved final source SHA and redistributable payload; do not infer it from build or restore metadata alone.
+- **Private candidate:** Source `4bd36fd382b9fcb48a97b83deff4192195cc077d` produced this private payload; it is pending native runtime approval and is not a public release or publication approval.
+- **Candidate artifacts:** Full nupkg SHA-256 `F5CD064FF5A4F6C839531ACFF82379DC901F6731F4F048A6F4F59F7CD9D537CB`; Setup SHA-256 `1A7E62104AEE7C6E07D7CE6912265B634EA920E630D543326808B7772E95CD7E`; Portable ZIP SHA-256 `DBB9A510A4D5943912C6C5E6DEEC3367F55EB2E70FE80F489E1DAFCC7E46870F`; `RELEASES-win-x64-preview` SHA-256 `6966F3F6741E78CDBF5A91FD4679A9314784C715015C52BE586C6F46892A4723`.
+- **First-party license:** MIT is authoritative for MediaMatch first-party code. `LICENSE.txt` is present in the candidate publish payload and full nupkg.
+- **Resolved payload:** `MediaMatch.App.deps.json` records the resolved direct/transitive package graph. The publish payload contains 327 `.dll` files, 172 `.mui` resource files, 53 WinMD metadata files, three executables, and five PRI resource files; native/runtime/native-dependency components are included in the actual payload rather than inferred from project references.
+- **Third-party payload inventory:** The existing machine-readable Windows inventory has 62 package/version entries from the source graph upgrade baseline. Candidate payload/license hashes were reconciled against `deps.json`, the publish payload, repository copies, and `lib/app` entries in the full nupkg. The inventory remains an inventory, not certification of native runtime approval or public distribution.
 - **Build-only versus shipped:** A package reference or build tool is not evidence that it is redistributed. The current manifest records `Microsoft.Windows.SDK.BuildTools` and `Microsoft.WindowsAppSDK`; neither should be described as shipped until present in or excluded by the final payload manifest.
-- **Integrated manifest:** The integrated app manifest references `Microsoft.WindowsAppSDK` 2.7.0 and `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` 0.8.0 with `PrivateAssets=all`. The analyzer is build-only and must not be described as redistributed. The preview.2 package is historical at source `594b2bba`; the parent must supply the final approved SHA/payload for a final Windows payload reconciliation.
-- **Existing notice inventory:** The integrated source retains a 62-entry machine-readable Windows inventory at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`; it is an inventory, not certification of the next or historical installer payload. `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/package-inventory.json` are the source of truth for the recorded packages and hashes.
+- **Integrated manifest:** The integrated app manifest references `Microsoft.WindowsAppSDK` 2.7.0 and `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` 0.8.0 with `PrivateAssets=all`. The analyzer is build-only and must not be described as redistributed.
+- **Existing notice inventory:** The integrated source retains a 62-entry machine-readable Windows inventory at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`. `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/package-inventory.json` are the source of truth for recorded packages and hashes; exact candidate notice and license copies are present under `THIRD_PARTY_LICENSES` in the publish payload and `lib/app` in the nupkg.
 - **License text gap:** Existing package metadata or exact upstream license files may be inventoried, but missing third-party license or notice text must not be reconstructed or guessed. The protected `microsoft/winappCli` source request is out of scope and was not retried.
 - **Branded assets:** The repository history identifies generated/introduced assets, but not distribution rights or third-party provenance:
   - `assets/MediaMatch_Logo.png` and `src/MediaMatch.App/Assets/MediaMatch_Logo.png` were added by commit `968b270`.

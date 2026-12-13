@@ -56,6 +56,20 @@ their actual release payloads or these dependency versions change.
 
 ## Distribution status
 
+- Private candidate source `4bd36fd382b9fcb48a97b83deff4192195cc077d` is
+  reconciled against the supplied publish payload and full nupkg. The full
+  nupkg SHA-256 is `F5CD064FF5A4F6C839531ACFF82379DC901F6731F4F048A6F4F59F7CD9D537CB`.
+  The candidate is pending native runtime approval; it is neither published nor
+  approved for public release.
+- The candidate publish payload contains 327 `.dll` files, 172 `.mui`
+  resource files, 53 WinMD metadata files, three executables, and five PRI
+  resource files. `MediaMatch.App.deps.json` establishes the resolved package
+  graph; native/runtime/native-dependency presence is determined from the actual
+  payload, not from build references alone.
+- Candidate notices and license text are copied at exact payload bytes into
+  the repository notice directory where historical 1.8/OpenTelemetry/community
+  snapshot files differed. Payload and `lib/app` nupkg copies were verified to
+  match byte-for-byte for the same notice filenames.
 - Preview.2 contains the authoritative first-party `LICENSE.txt`. That existing
   draft package has not been modified by this inventory.
 - The next publish output must include the notices required by its actual
