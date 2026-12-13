@@ -113,6 +113,20 @@ public sealed class MatchingPipeline : IMatchingPipeline
 
         // Stage 1: Detect media type
         var detection = _detector.Detect(filePath);
+        var episodeHint = EpisodeIdentityHint.Parse(filePath);
+        if (detection.MediaType == MediaType.Movie && episodeHint.HasIdentity)
+        {
+            detection = detection with
+            {
+                MediaType = MediaType.TvSeries,
+                ReleaseInfo = detection.ReleaseInfo with
+                {
+                    CleanTitle = episodeHint.SeriesTitle ??
+                        detection.ReleaseInfo.CleanTitle
+                }
+            };
+        }
+
         activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
             detection.MediaType, Path.GetFileName(filePath), detection.Confidence);

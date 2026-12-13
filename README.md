@@ -31,7 +31,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Area | Status |
 |------|--------|
 | Native Windows GUI | **Preview** — included in the test prerelease |
-| Automatic matching | **Preview** — exact filename season/episode and title/year evidence are required before a plan becomes apply-ready; every preview row remains unchecked and requires review |
+| Automatic matching | **Preview** — exact filename season/episode or daily air-date identity, or an exact immediate `Show/Season 02/03.mkv` layout, is required for TV matches; explicit filename identity wins over folder hints; every preview row remains unchecked and requires review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
 | Subtitles | **Gated** — download/discovery behavior is incomplete ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
 | Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
@@ -62,6 +62,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 ### Smart Matching
 - **Heuristic Engine** — Edit-distance, Jaccard similarity, and bigram overlap for accurate file identification
 - **Opportunistic Matching** — Fallback mode when strict matching fails; presents ranked suggestions (0.60 confidence threshold) for user selection via `MatchSelectionDialog`
+- **Daily and Numeric Folder Episodes** — `Show.2026-12-12.mkv` uses the exact air date; only `Show/Season 02/03.mkv` can supply folder-based season/episode identity, and explicit filename dates or `SxxExx` always take precedence
 - **Multi-Episode Support** — 6 regex patterns for multi-episode detection with Plex/Jellyfin naming output (`S01E01-E02`)
 - **Confidence Thresholds** — 0.85 strict / 0.60 opportunistic, fully configurable
 

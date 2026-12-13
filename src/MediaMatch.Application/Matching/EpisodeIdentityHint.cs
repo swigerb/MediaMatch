@@ -14,6 +14,10 @@ public sealed partial record EpisodeIdentityHint(
     DateOnly? AirDate,
     bool IsExplicitFilenameIdentity)
 {
+    /// <summary>Gets whether the hint identifies a specific episode.</summary>
+    public bool HasIdentity => AirDate.HasValue ||
+        (Season.HasValue && EpisodeNumber.HasValue);
+
     /// <summary>
     /// Builds episode identity hints without allowing folders to override an
     /// explicit season/episode or date in the filename.
@@ -157,7 +161,7 @@ public sealed partial record EpisodeIdentityHint(
     private static partial Regex SeasonFolderRegex();
 
     [GeneratedRegex(
-        @"^\s*(\d{1,3})(?:\s*[-._]|$)",
+        @"^\s*(\d{1,3})\s*$",
         RegexOptions.Compiled)]
     private static partial Regex LeadingEpisodeRegex();
 }

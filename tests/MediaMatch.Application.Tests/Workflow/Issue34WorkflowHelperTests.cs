@@ -58,6 +58,18 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
         hint.IsExplicitFilenameIdentity.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("Extras")]
+    [InlineData("03.1080p")]
+    public void EpisodeIdentityHint_NonExactFolderShape_DoesNotInferIdentity(string leaf)
+    {
+        var path = string.Equals(leaf, "Extras", StringComparison.Ordinal)
+            ? Path.Combine(_directory, "Example.Show", "Season 02", leaf, "03.mkv")
+            : Path.Combine(_directory, "Example.Show", "Season 02", $"{leaf}.mkv");
+
+        EpisodeIdentityHint.Parse(path).HasIdentity.Should().BeFalse();
+    }
+
     [Fact]
     public void EpisodeIdentityHint_DateFilename_SelectsExactAirDate()
     {
