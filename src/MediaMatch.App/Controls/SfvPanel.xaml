@@ -202,22 +202,43 @@
         </Grid>
 
         <!-- Total progress bar -->
-        <Grid Grid.Row="3" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" ColumnSpacing="12">
+        <Grid
+            Grid.Row="3"
+            Padding="12,6"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            ColumnSpacing="12"
+            RowSpacing="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ProgressBar
+                Grid.Row="0"
                 Grid.Column="0"
                 Value="{x:Bind ViewModel.TotalProgress, Mode=OneWay}"
                 Maximum="100"
                 Visibility="{x:Bind ViewModel.IsVerifying, Mode=OneWay}" />
             <TextBlock
+                Grid.Row="0"
                 Grid.Column="1"
                 Text="{x:Bind ViewModel.TotalProgressText, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                VerticalAlignment="Center" />
+                VerticalAlignment="Center"
+                Visibility="{x:Bind ViewModel.IsVerifying, Mode=OneWay}" />
+            <TextBlock
+                Grid.Row="1"
+                Grid.Column="0"
+                Grid.ColumnSpan="2"
+                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                TextWrapping="WrapWholeWords"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                AutomationProperties.LiveSetting="Polite" />
         </Grid>
     </Grid>
 </UserControl>

@@ -162,6 +162,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase
             return;
         }
 
+        NeedsLogin = false;
         IsSearching = true;
         Results.Clear();
         var language = LanguageCodes[Math.Clamp(
@@ -199,11 +200,20 @@ public partial class SubtitlePanelViewModel : ViewModelBase
     private async Task ChooseDestinationAsync()
     {
         if (_folderPicker is null) return;
-        var folder = await _folderPicker.PickFolderAsync();
-        if (!string.IsNullOrWhiteSpace(folder))
+
+        try
         {
-            DestinationFolder = Path.GetFullPath(folder);
-            StatusMessage = $"Subtitles will be saved to {DestinationFolder}.";
+            var folder = await _folderPicker.PickFolderAsync();
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                DestinationFolder = Path.GetFullPath(folder);
+                StatusMessage = $"Subtitles will be saved to {DestinationFolder}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Subtitle destination selection failed");
+            StatusMessage = "Could not open the subtitle destination picker. Try again.";
         }
     }
 
@@ -217,6 +227,13 @@ public partial class SubtitlePanelViewModel : ViewModelBase
         {
             StatusMessage = "No subtitles selected.";
             return;
+        }
+
+        DownloadSummary = SubtitleDownloadSummary.None;
+        foreach (var sub in selected)
+        {
+            sub.OutputPath = string.Empty;
+            sub.DownloadState = SubtitleDownloadState.NotStarted;
         }
 
         StatusMessage = $"Downloading {selected.Count} subtitle(s)...";

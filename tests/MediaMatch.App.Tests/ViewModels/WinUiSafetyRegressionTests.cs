@@ -37,6 +37,50 @@ public sealed class WinUiSafetyRegressionTests
                 codeBehind.IndexOf("InitializeComponent()", StringComparison.Ordinal));
         codeBehind.Should().NotContain("catch (Exception ex)");
         codeBehind.Should().NotContain("Log.Error");
+
+        xaml.Should().Contain("AutomationProperties.LiveSetting=\"Polite\"");
+        xaml.Should().Contain("Text=\"{x:Bind ViewModel.StatusMessage, Mode=OneWay}\"");
+        xaml.Should().Contain("TextWrapping=\"WrapWholeWords\"");
+        xaml.Should().Contain("Grid.ColumnSpan=\"2\"");
+    }
+
+    [Fact]
+    public void OwnedWorkflowPanels_BindProductionCommandsAndAccessibleNames()
+    {
+        var history = Read("src/MediaMatch.App/Pages/HistoryPage.xaml");
+        var subtitles = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
+        var checksums = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
+
+        history.Should().Contain("Command=\"{x:Bind ViewModel.RevertSelectedCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.ClearHistoryCommand}\"");
+        history.Should().Contain("AutomationProperties.AutomationId=\"UndoSelectedSessionButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"");
+
+        subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.DownloadSelectedCommand}\"");
+        subtitles.Should().Contain("AutomationProperties.AutomationId=\"FindSubtitlesButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"ChooseSubtitleFolderButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"DownloadSelectedSubtitlesButton\"");
+
+        checksums.Should().Contain("Command=\"{x:Bind ViewModel.VerifyAllCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.LoadFilesCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.LoadChecksumFileCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.ClearCommand}\"");
+        checksums.Should().Contain("AutomationProperties.AutomationId=\"CalculateChecksumsButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"OpenChecksumManifestButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"ClearChecksumFilesButton\"");
+    }
+
+    [Fact]
+    public void HistoryConfirmations_StateJournalAndSessionBoundaries()
+    {
+        var viewModel = Read("src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
+
+        viewModel.Should().Contain("This removes history records only.")
+            .And.Contain("It will not undo, move, copy, delete, or otherwise change any files.");
+        viewModel.Should().Contain(
+            "Files from other history sessions will not be changed.");
     }
 
     [Fact]
