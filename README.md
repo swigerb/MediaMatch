@@ -143,7 +143,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
 | **Windows 11 x64 GUI** | 🧪 Private/draft prerelease | [preview.3 release notes](docs/releases/windows-0.3.0-preview.3.md); the unsigned Velopack package is not publicly released |
-| **macOS** | 🧪 In Development | Uno Platform head — build from source (requires maccatalyst workload) |
+| **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
 
@@ -171,7 +171,7 @@ Without a provider key, files do not match and Apply remains disabled. Symlinks 
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.100 or a later .NET 11 SDK; see `global.json`)
 - **Windows**: Windows 10 (1809+) or Windows 11
-- **macOS**: `dotnet workload install maccatalyst` + Xcode
+- **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK 1.8+
 - `ffprobe` on `PATH` (optional — required for MediaInfo Inspector and `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}` tokens)

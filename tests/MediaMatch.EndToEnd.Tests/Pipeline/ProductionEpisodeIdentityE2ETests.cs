@@ -1,12 +1,18 @@
+using System.Net;
+using System.Text;
 using FluentAssertions;
+using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
+using MediaMatch.Application.Services;
 using MediaMatch.EndToEnd.Tests.Fixtures;
+using MediaMatch.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -14,6 +20,70 @@ namespace MediaMatch.EndToEnd.Tests.Pipeline;
 
 public sealed class ProductionEpisodeIdentityE2ETests
 {
+    [Fact]
+    public async Task DailyDate_ProductionCompositionAndTvdbFixture_ProducesExactPreview()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile(
+            Path.Combine("Wrong Show", "Season 09", "Daily.Show.2026-12-12.mkv"));
+        using var services = CreateProductionComposition(
+            temp,
+            "Daily Show",
+            [
+                EpisodeFixture(18, 100, "First Broadcast", "2026-12-11"),
+                EpisodeFixture(18, 101, "Second Broadcast", "2026-12-12")
+            ],
+            "2026-01-01");
+
+        var match = await services.GetRequiredService<IMatchingPipeline>().ProcessAsync(filePath);
+        var previews = await services.GetRequiredService<IRenamePreviewService>().PreviewAsync(
+            [filePath],
+            "{n} - {s00e00} - {t}");
+
+        match.IsApplyReady.Should().BeTrue();
+        match.Episode!.Season.Should().Be(18);
+        match.Episode.EpisodeNumber.Should().Be(101);
+        match.Episode.AirDate.Should().Be(new SimpleDate(2026, 12, 12));
+        previews.Should().ContainSingle();
+        previews[0].Success.Should().BeTrue();
+        previews[0].NewPath.Should().Be(
+            Path.Combine(
+                temp.RootPath,
+                "Wrong Show",
+                "Season 09",
+                "Daily Show - S18E101 - Second Broadcast.mkv"));
+    }
+
+    [Fact]
+    public async Task BoundedFolderHint_ProductionCompositionAndTvdbFixture_ProducesExactPreview()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile(
+            Path.Combine("Show", "Season 02", "03.mkv"));
+        using var services = CreateProductionComposition(
+            temp,
+            "Show",
+            [EpisodeFixture(2, 3, "Third Episode", "2026-05-03")],
+            "2026-01-01");
+
+        var match = await services.GetRequiredService<IMatchingPipeline>().ProcessAsync(filePath);
+        var previews = await services.GetRequiredService<IRenamePreviewService>().PreviewAsync(
+            [filePath],
+            "{n} - {s00e00} - {t}");
+
+        match.IsApplyReady.Should().BeTrue();
+        match.Episode!.Season.Should().Be(2);
+        match.Episode.EpisodeNumber.Should().Be(3);
+        previews.Should().ContainSingle();
+        previews[0].Success.Should().BeTrue();
+        previews[0].NewPath.Should().Be(
+            Path.Combine(
+                temp.RootPath,
+                "Show",
+                "Season 02",
+                "Show - S02E03 - Third Episode.mkv"));
+    }
+
     [Fact]
     public async Task DailyDate_ResolvedFromProductionDi_MatchesExactAirDate()
     {
@@ -218,6 +288,87 @@ public sealed class ProductionEpisodeIdentityE2ETests
 
         result.IsApplyReady.Should().BeFalse();
         provider.SearchQueries.Should().BeEmpty();
+    }
+
+    private static ServiceProvider CreateProductionComposition(
+            TempDirectoryFixture temp,
+            string seriesName,
+            IReadOnlyList<string> episodeFixtures,
+            string firstAired)
+    {
+        var handler = new TvdbFixtureHandler(
+            seriesName,
+            episodeFixtures,
+            firstAired);
+        var settings = new AppSettings();
+        settings.ApiKeys.TvdbApiKey = "offline-fixture-key";
+        var config = new ApiConfiguration
+        {
+            TvdbApiKey = "offline-fixture-key",
+            TvdbBaseUrl = "https://fixture.invalid/v4",
+            TvdbPin = "",
+            Language = "en-US",
+            CacheTtlMinutes = 60,
+            MaxRetries = 0
+        };
+
+        var services = new ServiceCollection();
+        services.AddHttpClient(string.Empty)
+            .ConfigurePrimaryHttpMessageHandler(() => handler);
+        services.AddMediaMatchInfrastructure(
+            config: config,
+            appSettings: settings,
+            persistentCacheDirectory: temp.RootPath);
+        services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
+        services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+
+        return services.BuildServiceProvider();
+    }
+
+    private static string EpisodeFixture(
+        int season,
+        int episode,
+        string title,
+        string aired) =>
+        $$"""{"seasonNumber":{{season}},"number":{{episode}},"name":"{{title}}","aired":"{{aired}}","absoluteNumber":{{episode}}}""";
+
+    private sealed class TvdbFixtureHandler : HttpMessageHandler
+    {
+        private readonly string _seriesName;
+        private readonly IReadOnlyList<string> _episodes;
+        private readonly string _firstAired;
+
+        public TvdbFixtureHandler(
+            string seriesName,
+            IReadOnlyList<string> episodes,
+            string firstAired)
+        {
+            _seriesName = seriesName;
+            _episodes = episodes;
+            _firstAired = firstAired;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            var json = url.Contains("/login", StringComparison.Ordinal)
+                ? """{"status":"success","data":{"token":"offline-fixture-token"}}"""
+                : url.Contains("/search", StringComparison.Ordinal)
+                    ? "{\"status\":\"success\",\"data\":[{\"tvdb_id\":\"42\",\"name\":\"" + _seriesName + "\",\"aliases\":[]}]}"
+                    : url.Contains("/episodes/", StringComparison.Ordinal)
+                        ? "{\"status\":\"success\",\"data\":{\"episodes\":[" + string.Join(",", _episodes) + "]}}"
+                        : url.Contains("/extended", StringComparison.Ordinal)
+                            ? "{\"status\":\"success\",\"data\":{\"name\":\"" + _seriesName + "\",\"firstAired\":\"" + _firstAired + "\",\"genres\":[],\"aliases\":[]}}"
+                            : throw new InvalidOperationException($"Unexpected offline TVDB request: {url}");
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            });
+        }
     }
 
     private static IMatchingPipeline CreatePipeline(FixtureEpisodeProvider provider)
