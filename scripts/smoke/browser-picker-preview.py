@@ -12,6 +12,8 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 APP_URL = os.environ.get("MEDIAMATCH_BROWSER_URL", "http://127.0.0.1:5000")
 CHROMEDRIVER = os.environ["CHROMEWEBDRIVER"]
+if os.path.isdir(CHROMEDRIVER):
+    CHROMEDRIVER = os.path.join(CHROMEDRIVER, "chromedriver")
 
 
 def accessible_text(driver):
