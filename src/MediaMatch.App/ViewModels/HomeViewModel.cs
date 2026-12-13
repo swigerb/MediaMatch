@@ -657,18 +657,35 @@ public partial class HomeViewModel : ViewModelBase
                 .ToList()
         };
 
+        var progressGate = new object();
+        var acceptsProgress = true;
         var progress = new Progress<BatchProgress>(p =>
         {
             Enqueue(() =>
             {
-                BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
-                StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
+                lock (progressGate)
+                {
+                    if (!acceptsProgress) return;
+                    BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
+                    StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
+                }
             });
         });
 
         try
         {
-            var job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
+            BatchJob job;
+            try
+            {
+                job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
+            }
+            finally
+            {
+                // Reports already queued by Progress<T> must not replace terminal state.
+                lock (progressGate)
+                    acceptsProgress = false;
+            }
+            BatchProgress.Update(approvedPlan.Items.Count, job.CompletedCount, job.FailedCount, null);
 
             if (_undoService is not null)
             {

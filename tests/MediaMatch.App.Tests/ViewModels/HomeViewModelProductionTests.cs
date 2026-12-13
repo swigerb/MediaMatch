@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using FluentAssertions;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
@@ -119,9 +120,73 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RenameCommand_LateProgress_PreservesTerminalStatus(bool fails)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_progress_").FullName;
+        try
+        {
+            var sources = await CreateSourcesAsync(root, 1);
+            var destination = Path.Combine(root, "output", "preview.mkv");
+            var plan = CreatePlan(Path.GetDirectoryName(destination)!, RenameAction.Test, sources, [destination]);
+            IProgress<BatchProgress>? capturedProgress = null;
+            var batch = new Mock<IBatchOperationService>();
+            batch.Setup(service => service.ExecuteAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<IProgress<BatchProgress>>(),
+                    It.IsAny<CancellationToken>()))
+                .Callback<FileOrganizationPlan, IProgress<BatchProgress>, CancellationToken>(
+                    (_, progress, _) => capturedProgress = progress)
+                .Returns(() => fails
+                    ? Task.FromException<BatchJob>(new IOException("synthetic batch failure"))
+                    : Task.FromResult(new BatchJob
+                    {
+                        Status = BatchStatus.Completed,
+                        CompletedCount = 1,
+                        Files = [new BatchFileItem { FilePath = sources[0], NewPath = destination, Status = BatchFileStatus.Success }]
+                    }));
+            var (vm, _) = CreateViewModel(plan.OutputRoot, plan, batch.Object);
+            vm.SelectedRenameActionIndex = 6;
+            vm.AddFiles(sources);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles[0].IsSelected = true;
+
+            var queued = new QueuedSynchronizationContext();
+            var previousContext = SynchronizationContext.Current;
+            Task rename;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(queued);
+                rename = vm.RenameCommand.ExecuteAsync(null);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previousContext);
+            }
+            await rename;
+            var terminalStatus = vm.StatusMessage;
+            terminalStatus.Should().Contain(fails ? "synthetic batch failure" : "no files changed");
+
+            capturedProgress.Should().NotBeNull();
+            capturedProgress!.Report(new BatchProgress(1, 0, 0, "late-progress.mkv"));
+            queued.Drain();
+
+            vm.StatusMessage.Should().Be(terminalStatus);
+            vm.BatchProgress.IsRunning.Should().BeFalse();
+            vm.BatchProgress.CompletedFiles.Should().Be(fails ? 0 : 1);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static (HomeViewModel ViewModel, Mock<IRenamePreviewService> Preview) CreateViewModel(
         string outputRoot,
-        FileOrganizationPlan plan)
+        FileOrganizationPlan plan,
+        IBatchOperationService? batchService = null)
     {
         var preview = new Mock<IRenamePreviewService>();
         preview
@@ -152,7 +217,7 @@ public sealed class HomeViewModelProductionTests
         var organization = new FileOrganizationService(
             preview.Object,
             new PhysicalFileSystem());
-        var batch = new BatchOperationService(organization);
+        var batch = batchService ?? new BatchOperationService(organization);
         var vm = new HomeViewModel(
             batch,
             undo.Object,
@@ -162,6 +227,20 @@ public sealed class HomeViewModelProductionTests
             preview.Object);
 
         return (vm, preview);
+    }
+
+    private sealed class QueuedSynchronizationContext : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _callbacks = new();
+
+        public override void Post(SendOrPostCallback callback, object? state) =>
+            _callbacks.Enqueue((callback, state));
+
+        public void Drain()
+        {
+            while (_callbacks.TryDequeue(out var work))
+                work.Callback(work.State);
+        }
     }
 
     private static async Task<IReadOnlyList<string>> CreateSourcesAsync(string root, int count)
