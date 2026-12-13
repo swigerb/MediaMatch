@@ -68,7 +68,7 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(nfoPath);
+            var doc = SafeXmlParser.Load(nfoPath);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "movie")
@@ -77,12 +77,13 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                 if (string.IsNullOrWhiteSpace(title))
                     return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
-                var yearStr = root.Element("year")?.Value;
-                var year = ParseInt(yearStr) ?? 0;
+                var year = ParseInt(root.Element("year")?.Value);
+                if (year is null or <= 0)
+                    return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
                 var movie = new Movie(
                     Name: title,
-                    Year: year,
+                    Year: year.Value,
                     TmdbId: ParseInt(root.Element("tmdbid")?.Value),
                     ImdbId: ParseImdbId(root.Element("id")?.Value));
 
@@ -110,7 +111,7 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(nfoPath);
+            var doc = SafeXmlParser.Load(nfoPath);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "movie")
@@ -119,9 +120,13 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                 if (string.IsNullOrWhiteSpace(title))
                     return Task.FromResult<MovieInfo?>(null);
 
+                var year = ParseInt(root.Element("year")?.Value);
+                if (year is null or <= 0)
+                    return Task.FromResult<MovieInfo?>(null);
+
                 var info = new MovieInfo(
                     Name: title,
-                    Year: ParseInt(root.Element("year")?.Value) ?? 0,
+                    Year: year.Value,
                     TmdbId: ParseInt(root.Element("tmdbid")?.Value),
                     ImdbId: root.Element("id")?.Value,
                     Overview: root.Element("plot")?.Value,
@@ -190,7 +195,7 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(nfoPath);
+            var doc = SafeXmlParser.Load(nfoPath);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "episodedetails")
@@ -251,7 +256,7 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(tvShowNfo);
+            var doc = SafeXmlParser.Load(tvShowNfo);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "tvshow")

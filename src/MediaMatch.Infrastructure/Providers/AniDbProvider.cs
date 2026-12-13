@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -208,10 +209,10 @@ public sealed class AniDbProvider : IAniDbProvider
 
         var maximumAttempts = Math.Max(1, _config.MaxRetries + 1);
         var attempt = 0;
-        await EnforceRateLimitAsync(ct).ConfigureAwait(false);
 
         while (attempt < maximumAttempts)
         {
+            await EnforceRateLimitAsync(ct).ConfigureAwait(false);
             attempt++;
             try
             {
@@ -239,7 +240,7 @@ public sealed class AniDbProvider : IAniDbProvider
                 if (string.IsNullOrWhiteSpace(content))
                     return null;
 
-                var doc = XDocument.Parse(content);
+                var doc = SafeXmlParser.Parse(content);
 
                 // AniDB returns <error> element on failures
                 var errorElement = doc.Root?.Element("error");
@@ -273,6 +274,11 @@ public sealed class AniDbProvider : IAniDbProvider
                     ex,
                     "AniDB request timed out after {Attempts} attempts; stopping request",
                     maximumAttempts);
+                return null;
+            }
+            catch (XmlException ex)
+            {
+                _logger.LogWarning(ex, "AniDB returned invalid XML");
                 return null;
             }
         }

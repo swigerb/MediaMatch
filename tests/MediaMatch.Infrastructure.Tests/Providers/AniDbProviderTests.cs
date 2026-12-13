@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
@@ -262,6 +263,66 @@ public sealed class AniDbProviderTests
             Times.Exactly(3),
             ItExpr.IsAny<HttpRequestMessage>(),
             ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_RetryAfter_RateLimitsEveryAttempt()
+    {
+        var config = DefaultConfig;
+        config.MaxRetries = 2;
+        config.RateLimitIntervalMs = 50;
+        var stopwatch = Stopwatch.StartNew();
+        var attemptTimes = new List<TimeSpan>();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                attemptTimes.Add(stopwatch.Elapsed);
+                if (attemptTimes.Count <= 2)
+                {
+                    var retry = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                    retry.Headers.RetryAfter =
+                        new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMilliseconds(20));
+                    return retry;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        "<anime><episode><epno type=\"1\">1</epno><title>Retry success</title></episode></anime>")
+                };
+            });
+        var provider = new AniDbProvider(
+            new HttpClient(handler.Object),
+            new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+            config,
+            NullLogger<AniDbProvider>.Instance);
+
+        var result = await provider.GetAnimeEpisodesAsync(1);
+
+        result.Should().ContainSingle();
+        attemptTimes.Should().HaveCount(3);
+        (attemptTimes[1] - attemptTimes[0]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(40));
+        (attemptTimes[2] - attemptTimes[1]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(40));
+    }
+
+    [Fact]
+    public async Task GetAnimeEpisodesAsync_DtdDeclaration_ReturnsEmpty()
+    {
+        var (provider, _) = CreateProvider(content: """
+            <!DOCTYPE anime [
+              <!ENTITY exposed "expanded">
+            ]>
+            <anime><episode><epno type="1">1</epno><title>&exposed;</title></episode></anime>
+            """);
+
+        var result = await provider.GetAnimeEpisodesAsync(1);
+
+        result.Should().BeEmpty();
     }
 
     [Fact]

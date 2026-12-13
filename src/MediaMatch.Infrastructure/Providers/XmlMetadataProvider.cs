@@ -65,7 +65,7 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(xmlPath);
+            var doc = SafeXmlParser.Load(xmlPath);
             var root = doc.Root;
 
             var mediaElement = FindMovieElement(root);
@@ -110,7 +110,7 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(xmlPath);
+            var doc = SafeXmlParser.Load(xmlPath);
             var root = doc.Root;
             var el = FindMovieElement(root);
             if (el is null) return Task.FromResult<MovieInfo?>(null);
@@ -187,7 +187,7 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(xmlPath);
+            var doc = SafeXmlParser.Load(xmlPath);
             var root = doc.Root;
 
             var el = FindEpisodeElement(root);
