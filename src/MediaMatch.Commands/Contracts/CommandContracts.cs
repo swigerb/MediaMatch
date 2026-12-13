@@ -22,7 +22,8 @@ public enum CommandMessageSeverity
     Information,
     Success,
     Warning,
-    Error
+    Error,
+    Diagnostic
 }
 
 public enum CommandItemState
@@ -195,6 +196,14 @@ public sealed class CommandEventWriter
                 Next(),
                 message,
                 severity),
+            cancellationToken);
+
+    public ValueTask WriteDiagnosticAsync(
+        string message,
+        CancellationToken cancellationToken = default) =>
+        WriteMessageAsync(
+            message,
+            CommandMessageSeverity.Diagnostic,
             cancellationToken);
 
     public ValueTask WriteProgressAsync(

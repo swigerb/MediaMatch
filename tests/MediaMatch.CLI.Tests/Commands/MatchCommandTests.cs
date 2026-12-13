@@ -70,7 +70,7 @@ public sealed class MatchCommandTests
     }
 
     [Fact]
-    public void Validate_ProviderWithoutSelection_ReturnsError()
+    public void Validate_ProviderWithoutSelection_AllowsRestrictedSearch()
     {
         var settings = new MatchSettings
         {
@@ -78,7 +78,8 @@ public sealed class MatchCommandTests
             Provider = "TMDb"
         };
 
-        settings.Validate().Successful.Should().BeFalse();
+        settings.Validate().Successful.Should().BeTrue();
+        settings.CreateSelection()!.IsProviderOnly.Should().BeTrue();
     }
 
     [Fact]

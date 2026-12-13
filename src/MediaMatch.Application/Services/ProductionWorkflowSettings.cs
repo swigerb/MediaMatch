@@ -47,7 +47,8 @@ public sealed class ProductionWorkflowSettings
         AppSettings settings,
         string filePath,
         string? explicitOverride = null,
-        PresetDefinitionSettings? preset = null)
+        PresetDefinitionSettings? preset = null,
+        MediaType? resolvedMediaType = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -62,7 +63,7 @@ public sealed class ProductionWorkflowSettings
                 overrideValue,
                 overrideValue,
                 overrideValue);
-        var mediaType = _detector.DetectMediaType(filePath);
+        var mediaType = resolvedMediaType ?? _detector.DetectMediaType(filePath);
         if (mediaType is not MediaType.Movie
             and not MediaType.TvSeries
             and not MediaType.Anime

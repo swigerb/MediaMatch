@@ -40,6 +40,8 @@ internal sealed class MatchSettings
 
     internal string? MediaTypeOverride { get; set; }
 
+    internal MediaType? ProviderMediaType { get; set; }
+
     /// <summary>Gets or sets the output format.</summary>
     [Description("Output format: table or json")]
     [DefaultValue("table")]
@@ -62,10 +64,14 @@ internal sealed class MatchSettings
         if (string.IsNullOrWhiteSpace(Provider))
             return null;
 
+        if (string.IsNullOrWhiteSpace(ProviderId) && !CandidateIndex.HasValue)
+            return MatchSelection.ForProvider(Provider, ProviderMediaType);
+
         return new MatchSelection(
             Provider,
             ProviderId,
-            CandidateIndex);
+            CandidateIndex,
+            mediaType: ProviderMediaType);
     }
 
     /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
@@ -90,14 +96,6 @@ internal sealed class MatchSettings
         if (!Format.Equals("table", StringComparison.OrdinalIgnoreCase) &&
             !Format.Equals("json", StringComparison.OrdinalIgnoreCase))
             return CliCommandValidation.Error("--format must be either table or json");
-
-        if (!string.IsNullOrWhiteSpace(Provider) &&
-            string.IsNullOrWhiteSpace(ProviderId) &&
-            !CandidateIndex.HasValue)
-        {
-            return CliCommandValidation.Error(
-                "--provider requires --provider-id or --candidate");
-        }
 
         if ((ProviderId is not null || CandidateIndex.HasValue) &&
             string.IsNullOrWhiteSpace(Provider))

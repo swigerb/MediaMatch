@@ -13,7 +13,13 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
     private MediaBindings() { }
 
     /// <summary>Create bindings for an episode file.</summary>
-    public static MediaBindings ForEpisode(Episode episode, SeriesInfo? seriesInfo = null, string? filePath = null, MediaTechnicalInfo? techInfo = null, int? endEpisode = null)
+    public static MediaBindings ForEpisode(
+        Episode episode,
+        SeriesInfo? seriesInfo = null,
+        string? filePath = null,
+        MediaTechnicalInfo? techInfo = null,
+        int? endEpisode = null,
+        string? parsedOriginalFileNameStem = null)
     {
         var b = new MediaBindings();
         endEpisode ??= episode.EndEpisode;
@@ -47,14 +53,19 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
             b.SetValue("y", seriesInfo.StartDate?.Year, readOnly: false);
         }
 
-        SetFileBindings(b, filePath);
+        SetFileBindings(b, filePath, parsedOriginalFileNameStem);
         SetTechnicalBindings(b, techInfo);
         SetJellyfinBinding(b, episode, seriesInfo, endEpisode);
         return b;
     }
 
     /// <summary>Create bindings for a movie file.</summary>
-    public static MediaBindings ForMovie(Movie movie, MovieInfo? movieInfo = null, string? filePath = null, MediaTechnicalInfo? techInfo = null)
+    public static MediaBindings ForMovie(
+        Movie movie,
+        MovieInfo? movieInfo = null,
+        string? filePath = null,
+        MediaTechnicalInfo? techInfo = null,
+        string? parsedOriginalFileNameStem = null)
     {
         var b = new MediaBindings();
 
@@ -74,7 +85,7 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
             b.SetValue("tmdb", movieInfo.TmdbId, readOnly: false);
         }
 
-        SetFileBindings(b, filePath);
+        SetFileBindings(b, filePath, parsedOriginalFileNameStem);
         SetTechnicalBindings(b, techInfo);
         SetJellyfinBinding(b, movie);
         return b;
@@ -106,11 +117,17 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
 
     // ── helpers ─────────────────────────────────────────────────
 
-    private static void SetFileBindings(MediaBindings b, string? filePath)
+    private static void SetFileBindings(
+        MediaBindings b,
+        string? filePath,
+        string? parsedOriginalFileNameStem = null)
     {
         if (filePath is not null)
         {
-            b.SetValue("fn", Path.GetFileNameWithoutExtension(filePath), readOnly: false);
+            b.SetValue(
+                "fn",
+                parsedOriginalFileNameStem ?? Path.GetFileNameWithoutExtension(filePath),
+                readOnly: false);
             b.SetValue("ext", Path.GetExtension(filePath), readOnly: false);
             b.SetValue("extension", Path.GetExtension(filePath), readOnly: false);
             b.SetValue("file", filePath, readOnly: false);

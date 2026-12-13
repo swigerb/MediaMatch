@@ -56,10 +56,22 @@ public sealed class MetadataProviderChain
         string filePath,
         float baseConfidence,
         CancellationToken ct = default)
+        => await MatchMovieAsync(
+                filePath,
+                _releaseParser.Parse(Path.GetFileName(filePath)),
+                baseConfidence,
+                ct)
+            .ConfigureAwait(false);
+
+    internal async Task<MatchResult> MatchMovieAsync(
+        string filePath,
+        ReleaseInfo releaseInfo,
+        float baseConfidence,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(releaseInfo);
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.movie");
-        var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
 
         foreach (var provider in _movieProviders)
         {
@@ -142,11 +154,30 @@ public sealed class MetadataProviderChain
         MediaType mediaType,
         CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
         var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
+        return await MatchEpisodeAsync(
+                filePath,
+                releaseInfo,
+                EpisodeIdentityHint.Parse(filePath),
+                baseConfidence,
+                mediaType,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    internal async Task<MatchResult> MatchEpisodeAsync(
+        string filePath,
+        ReleaseInfo releaseInfo,
+        EpisodeIdentityHint hint,
+        float baseConfidence,
+        MediaType mediaType,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(releaseInfo);
+        ArgumentNullException.ThrowIfNull(hint);
+        using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
         var fileIdentity = releaseInfo.SeasonEpisode;
-        var hint = EpisodeIdentityHint.Parse(filePath);
         if (fileIdentity is null && !hint.HasIdentity)
             return MatchResult.NoMatch(mediaType);
 

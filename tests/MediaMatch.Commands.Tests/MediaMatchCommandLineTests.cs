@@ -24,8 +24,12 @@ public sealed class MediaMatchCommandLineTests
         var argv = new[]
         {
             "rename", "--path", movie, "--output", directory.Path,
+            "--movie-format", "{n} ({y})", "--movie-directory", directory.Path,
             "--movie-api", "tmdb", "--id-tmdb", "438631",
-            "--dry-run", "--format", "json"
+            "--dry-run", "--lower", "--scene",
+            "--replace-before", " =_", "--replace-after", "The=Release",
+            "--language", "fr", "--config-ignore", "--verbose",
+            "--format", "json"
         };
 
         var argvExit = await argvRunner.InvokeAsync(
@@ -49,6 +53,8 @@ public sealed class MediaMatchCommandLineTests
         argvExecutor.Request.Should().BeEquivalentTo(stringExecutor.Request);
         argvExecutor.Request.Should().BeOfType<RenameRequest>()
             .Which.Output.Format.Should().Be(CommandOutputFormat.Json);
+        argvExecutor.Request.Should().BeOfType<RenameRequest>()
+            .Which.Output.IgnoreConfiguration.Should().BeTrue();
     }
 
     [Fact]
@@ -119,7 +125,7 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
-    public async Task InvokeAsync_ProviderWithoutExactSelection_IsRejectedUnattended()
+    public async Task InvokeAsync_ProviderWithoutExactSelection_RestrictsNormalSearch()
     {
         using var directory = TempDirectory.Create();
         var executor = new RecordingExecutor();
@@ -128,13 +134,72 @@ public sealed class MediaMatchCommandLineTests
             Catalog("tmdb", episodeProviders: []));
 
         var exitCode = await runner.InvokeAsync(
-            ["match", "--path", directory.Path, "--provider", "tmdb"],
+            ["match", "--path", directory.Path, "--movie-api", "tmdb"],
             new RecordingOutput(),
             new RecordingInteraction(),
             directory.Path);
 
-        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
-        executor.Request.Should().BeNull();
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var selection = executor.Request.Should().BeOfType<MatchRequest>()
+            .Which.ProviderSelection!;
+        selection.MovieProvider.Should().Be("tmdb");
+        ProviderSelectionConverter.Convert(selection)!.MediaType
+            .Should().Be(MediaType.Movie);
+    }
+
+    [Theory]
+    [InlineData(false, MediaMatchExitCodes.UsageOrConfiguration)]
+    [InlineData(true, MediaMatchExitCodes.Success)]
+    public async Task InvokeAsync_ProviderOnlyRename_RequiresReviewMode(
+        bool dryRun,
+        int expectedExitCode)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+        var arguments = new List<string>
+        {
+            "rename",
+            "--path",
+            directory.Path,
+            "--provider",
+            "tmdb"
+        };
+        if (dryRun)
+            arguments.AddRange(["--dry-run", "--no-guess"]);
+
+        var exitCode = await runner.InvokeAsync(
+            arguments,
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(expectedExitCode);
+        (executor.Request is not null).Should().Be(dryRun);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_Verbose_EmitsTypedDiagnosticWithoutChangingResult()
+    {
+        using var directory = TempDirectory.Create();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            new RecordingExecutor(),
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["scan", "--path", directory.Path, "--verbose"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        output.Events.OfType<CommandMessageEvent>().Should().ContainSingle(message =>
+            message.Severity == CommandMessageSeverity.Diagnostic &&
+            message.Message.Contains("command=scan", StringComparison.Ordinal) &&
+            message.Message.Contains("configuration=persisted", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -162,6 +227,38 @@ public sealed class MediaMatchCommandLineTests
         exitCode.Should().Be(MediaMatchExitCodes.Success);
         ((MatchRequest)executor.Request!).ProviderSelection!.MovieProvider
             .Should().Be("Future Provider");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RenameReplaceBefore_PreservesOrderedRulesAndTemplate()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "rename",
+                "--path",
+                directory.Path,
+                "--dry-run",
+                "--replace-before",
+                "Matrixx=MATRIX",
+                "--replace-before",
+                "MATRIX=Matrix",
+                "--movie-format",
+                "{n} ({y})"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
+        request.ReplacementsBefore.Should().Equal("Matrixx=MATRIX", "MATRIX=Matrix");
+        request.MovieFormat.Should().Be("{n} ({y})");
     }
 
     [Fact]

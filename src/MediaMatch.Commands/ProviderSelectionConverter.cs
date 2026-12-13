@@ -1,5 +1,6 @@
 using System.Globalization;
 using MediaMatch.Application.Matching;
+using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Commands;
 
@@ -29,16 +30,27 @@ public static class ProviderSelectionConverter
         if (string.IsNullOrWhiteSpace(providerId) &&
             !options.CandidateIndex.HasValue)
         {
-            throw new ArgumentException(
-                "A provider ID or candidate index is required.",
-                nameof(options));
+            return MatchSelection.ForProvider(provider, GetMediaType(options));
         }
 
         return new MatchSelection(
             provider,
             providerId,
-            options.CandidateIndex);
+            options.CandidateIndex,
+            mediaType: GetMediaType(options));
     }
+
+    public static bool IsProviderOnly(ProviderSelectionOptions? options) =>
+        options is not null &&
+        (options.Provider is not null ||
+            options.MovieProvider is not null ||
+            options.EpisodeProvider is not null) &&
+        string.IsNullOrWhiteSpace(options.ProviderId) &&
+        string.IsNullOrWhiteSpace(options.ImdbId) &&
+        !options.TmdbId.HasValue &&
+        !options.TvdbId.HasValue &&
+        !options.TvmazeId.HasValue &&
+        !options.CandidateIndex.HasValue;
 
     public static string? InferProvider(ProviderSelectionOptions options)
     {
@@ -53,4 +65,13 @@ public static class ProviderSelectionConverter
             return "omdb";
         return null;
     }
+
+    private static MediaType? GetMediaType(ProviderSelectionOptions options) =>
+        options.Provider is null
+            ? options.MovieProvider is not null
+                ? MediaType.Movie
+                : options.EpisodeProvider is not null
+                    ? MediaType.TvSeries
+                    : null
+            : null;
 }

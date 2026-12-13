@@ -86,17 +86,52 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
         try
         {
-            var language = request is MatchRequest languageRequest
-                ? languageRequest.Language
+            var invocationSettings = request.Output.IgnoreConfiguration
+                ? new AppSettings()
                 : null;
+            var invocationContext =
+                _metadataRequestContext as IInvocationSettingsContext;
+            if (invocationSettings is not null &&
+                invocationContext is null &&
+                request is ScanRequest or MatchRequest or RenameRequest or SubtitleRequest or CacheClearRequest)
+            {
+                return CommandExecutionResult.Failure(
+                    request.Command,
+                    "Invocation-local configuration isolation is unavailable on this host.",
+                    MediaMatchExitCodes.UsageOrConfiguration);
+            }
+            using var settingsScope = invocationSettings is null
+                ? null
+                : invocationContext?.BeginSettings(invocationSettings);
+            var language = request switch
+            {
+                MatchRequest match => match.Language,
+                RenameRequest rename => rename.Language,
+                _ => null
+            };
             using var languageScope = language is null
                 ? null
                 : _metadataRequestContext.BeginLanguage(language);
             return request switch
             {
-                ScanRequest scan => await ExecuteScanAsync(scan, context, writer, cancellationToken),
-                MatchRequest match => await ExecuteMatchAsync(match, context, writer, cancellationToken),
-                RenameRequest rename => await ExecuteRenameAsync(rename, context, writer, cancellationToken),
+                ScanRequest scan => await ExecuteScanAsync(
+                    scan,
+                    context,
+                    writer,
+                    invocationSettings,
+                    cancellationToken),
+                MatchRequest match => await ExecuteMatchAsync(
+                    match,
+                    context,
+                    writer,
+                    invocationSettings,
+                    cancellationToken),
+                RenameRequest rename => await ExecuteRenameAsync(
+                    rename,
+                    context,
+                    writer,
+                    invocationSettings,
+                    cancellationToken),
                 SubtitleRequest subtitle => await ExecuteSubtitleAsync(subtitle, context, writer, cancellationToken),
                 CacheClearRequest cache => await ExecuteCacheClearAsync(cache, writer, cancellationToken),
                 ConfigSetRequest set => await ExecuteConfigSetAsync(set, writer, cancellationToken),
@@ -143,6 +178,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         ScanRequest request,
         CommandExecutionContext context,
         CommandEventWriter writer,
+        AppSettings? invocationSettings,
         CancellationToken ct)
     {
         using var bypass = request.NoCache ? _cache.BeginBypassScope() : null;
@@ -153,7 +189,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             request.Mask,
             request.IgnorePatterns,
             context.WorkingDirectory,
-            ct);
+            ct,
+            invocationSettings);
         var items = new List<object>(files.Count);
 
         for (var index = 0; index < files.Count; index++)
@@ -185,6 +222,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         MatchRequest request,
         CommandExecutionContext context,
         CommandEventWriter writer,
+        AppSettings? invocationSettings,
         CancellationToken ct)
     {
         using var bypass = request.NoCache ? _cache.BeginBypassScope() : null;
@@ -195,7 +233,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             request.Mask,
             request.IgnorePatterns,
             context.WorkingDirectory,
-            ct);
+            ct,
+            invocationSettings);
         var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
         var exactPipeline = selection is null
             ? null
@@ -224,7 +263,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                         .ProcessAsync(files[index], ct)
                         .ConfigureAwait(false);
             if (match is not null &&
-                selection is null &&
+                (selection is null || selection.IsProviderOnly) &&
                 match.IsAmbiguous &&
                 !request.Output.Batch)
             {
@@ -284,18 +323,14 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         RenameRequest request,
         CommandExecutionContext context,
         CommandEventWriter writer,
+        AppSettings? invocationSettings,
         CancellationToken ct)
     {
-        if (request.ReplacementsBefore.Count > 0 ||
-            request.ReplacementsAfter.Count > 0 ||
-            request.Lowercase ||
-            request.Scene ||
-            request.Language is not null ||
-            request.PostActions is not null)
+        if (request.PostActions is not null)
         {
             return CommandExecutionResult.Failure(
                 request.Command,
-                "This host does not support post-actions or formatting rewrites yet; no files were changed.",
+                "This host does not support post-actions yet; no files were changed.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -303,7 +338,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             return await ExecuteReviewedPlanAsync(request, context, writer, ct);
 
         using var bypass = request.NoCache ? _cache.BeginBypassScope() : null;
-        var settings = await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
+        var settings = invocationSettings ??
+            await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
         var files = await DiscoverAsync(
             request.Paths,
             request.Recursive,
@@ -687,26 +723,57 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     if (_previewService is not IMatchSelectionPreviewService exact)
                         throw new InvalidOperationException(
                             "Exact provider selection is unavailable.");
-                    results.Add(await exact
+                    var selected = await ParsedMetadataRenamePreviewInvoker
                         .PreviewSelectedAsync(
+                            exact,
                             file,
                             selection,
                             group.Key.Pattern,
                             group.Key.OutputRoot,
+                            new ParsedMetadataTransformOptions(
+                                request.ReplacementsBefore),
                             ct)
-                        .ConfigureAwait(false));
+                        .ConfigureAwait(false);
+                    if (selection.IsProviderOnly &&
+                        selected.Candidates is { Count: > 1 } &&
+                        !request.Output.Batch)
+                    {
+                        var candidate = await SelectCandidateAsync(
+                            context,
+                            file,
+                            selected.Candidates,
+                            ct);
+                        if (candidate is not null)
+                        {
+                            selected = await ParsedMetadataRenamePreviewInvoker
+                                .PreviewSelectedAsync(
+                                    exact,
+                                    file,
+                                    candidate.ToSelection(),
+                                    group.Key.Pattern,
+                                    group.Key.OutputRoot,
+                                    new ParsedMetadataTransformOptions(
+                                        request.ReplacementsBefore),
+                                    ct)
+                                .ConfigureAwait(false);
+                        }
+                    }
+                    results.Add(selected);
                 }
                 else
                 {
-                    var plan = await _previewService
+                    var previewPlan = await ParsedMetadataRenamePreviewInvoker
                         .PreviewPlanAsync(
+                            _previewService,
                             new[] { file },
                             group.Key.Pattern,
                             group.Key.OutputRoot,
                             request.Action,
+                            new ParsedMetadataTransformOptions(
+                                request.ReplacementsBefore),
                             ct)
                         .ConfigureAwait(false);
-                    foreach (var item in plan.Items)
+                    foreach (var item in previewPlan.Items)
                     {
                         if (item.Candidates is not { Count: > 1 } ||
                             request.Output.Batch)
@@ -729,26 +796,35 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                         if (_previewService is not IMatchSelectionPreviewService exact)
                             throw new InvalidOperationException(
                                 "Exact provider selection is unavailable.");
-                        results.Add(await exact
+                        results.Add(await ParsedMetadataRenamePreviewInvoker
                             .PreviewSelectedAsync(
+                                exact,
                                 item.OriginalPath,
                                 selectedCandidate.ToSelection(),
                                 group.Key.Pattern,
                                 group.Key.OutputRoot,
+                                new ParsedMetadataTransformOptions(
+                                    request.ReplacementsBefore),
                                 ct)
                             .ConfigureAwait(false));
                     }
                 }
             }
 
-            plans.Add(new FileOrganizationPlan(
+            var plan = new FileOrganizationPlan(
                 Guid.NewGuid(),
                 group.Key.OutputRoot,
                 request.Action,
                 CompanionPlanBuilder.Expand(
                     results,
                     includeSubtitles: true,
-                    includeSidecars: true)));
+                    includeSidecars: true));
+            plans.Add(RenamePathTransformer.Apply(
+                plan,
+                new RenamePathTransformOptions(
+                    request.Lowercase,
+                    request.Scene,
+                    request.ReplacementsAfter)));
         }
 
         return plans;
@@ -759,18 +835,19 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         AppSettings settings,
         string file)
     {
-        var mediaType = _mediaDetector.DetectMediaType(file);
-        var pattern = request.Pattern;
-        if (mediaType == MediaType.Movie && request.MovieFormat is not null)
-            pattern = request.MovieFormat;
-        else if (mediaType is MediaType.TvSeries or MediaType.Anime &&
-                 request.EpisodeFormat is not null)
-            pattern = request.EpisodeFormat;
+        var mediaType = TryParseMediaType(request.MediaType, out var overrideType)
+            ? overrideType
+            : _mediaDetector.DetectMediaType(file);
+        var pattern = request.Pattern ??
+            (mediaType == MediaType.Movie
+                ? request.MovieFormat
+                : request.EpisodeFormat);
         return _workflowSettings.SelectRenamePattern(
             settings,
             file,
             pattern,
-            ProductionWorkflowSettings.FindPreset(settings, request.Preset));
+            ProductionWorkflowSettings.FindPreset(settings, request.Preset),
+            mediaType);
     }
 
     private string GetOutputRoot(
@@ -779,7 +856,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         string file,
         string workingDirectory)
     {
-        var mediaType = _mediaDetector.DetectMediaType(file);
+        var mediaType = TryParseMediaType(request.MediaType, out var overrideType)
+            ? overrideType
+            : _mediaDetector.DetectMediaType(file);
         var configured = mediaType == MediaType.Movie
             ? request.MovieOutputRoot
             : request.EpisodeOutputRoot;
@@ -880,13 +959,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private static CommandExecutionResult? ValidateNativeOptions(CommandRequest request)
     {
         if (request.Output.IgnoreConfiguration &&
-            request is not ConfigGetRequest and
-                not ConfigListRequest and
-                not ConfigDumpRequest)
+            request is ConfigSetRequest or
+                ConfigCheckRequest or
+                ConfigRecoveryShowRequest)
         {
             return CommandExecutionResult.Failure(
                 request.Command,
-                "--config-ignore is supported natively only for config get, config list, and config dump.",
+                "--config-ignore cannot be combined with this configuration command.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -922,11 +1001,15 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             }
 
             if (rename.NoGuess &&
-                rename.ProviderSelection is null)
+                !rename.DryRun &&
+                rename.Action != RenameAction.Test &&
+                rename.SavePlanPath is null &&
+                (rename.ProviderSelection is null ||
+                    ProviderSelectionConverter.IsProviderOnly(rename.ProviderSelection)))
             {
                 return CommandExecutionResult.Failure(
                     request.Command,
-                    "--no-guess requires an exact provider selection; no files or providers were used.",
+                    "--no-guess requires an exact provider selection; provider-only search is review-only.",
                     MediaMatchExitCodes.UsageOrConfiguration);
             }
         }

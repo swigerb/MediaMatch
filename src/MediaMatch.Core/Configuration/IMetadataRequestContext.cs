@@ -6,3 +6,10 @@ public interface IMetadataRequestContext
 
     IDisposable BeginLanguage(string language);
 }
+
+public interface IInvocationSettingsContext
+{
+    AppSettings? Settings { get; }
+
+    IDisposable BeginSettings(AppSettings settings);
+}

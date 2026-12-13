@@ -54,8 +54,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(settings.Jellyfin);
         services.AddSingleton(settings.Performance);
         services.AddSingleton<IMetadataRequestContext, Configuration.MetadataRequestContext>();
-        services.AddSingleton<ILiveProviderConfiguration>(
-            new LiveProviderConfiguration(apiConfig, settings));
+        services.AddSingleton<ILiveProviderConfiguration>(sp =>
+            new LiveProviderConfiguration(
+                apiConfig,
+                settings,
+                sp.GetRequiredService<IMetadataRequestContext>()));
         services.AddSingleton<ILiveSettingsService, LiveSettingsService>();
 
         // Register HttpClientFactory with named clients

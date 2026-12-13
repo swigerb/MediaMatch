@@ -92,6 +92,14 @@ internal static class CommandRequestValidator
             errors.Add(
                 "--no-guess direct apply requires --provider with an exact ID/candidate or a reviewed plan.");
         }
+        if (!request.DryRun &&
+            request.Action != MediaMatch.Core.Enums.RenameAction.Test &&
+            ProviderSelectionConverter.IsProviderOnly(request.ProviderSelection) &&
+            request.SavePlanPath is null)
+        {
+            errors.Add(
+                "Provider-only rename is restricted to --dry-run or --save-plan review; specify an exact ID/candidate to apply directly.");
+        }
         if (request.SavePlanPath is not null && request.PostActions is not null)
             errors.Add("--save-plan cannot be combined with --apply.");
         if (request.SavePlanPath is not null && request.Confirmed)
@@ -253,19 +261,6 @@ internal static class CommandRequestValidator
             errors.Add("--candidate requires an explicit provider option.");
         if (selection.CandidateIndex.HasValue && explicitIdCount > 0)
             errors.Add("--candidate cannot be combined with a provider ID.");
-        var hasExplicitId =
-            !string.IsNullOrWhiteSpace(selection.ProviderId) ||
-            !string.IsNullOrWhiteSpace(selection.ImdbId) ||
-            selection.TmdbId.HasValue ||
-            selection.TvdbId.HasValue ||
-            selection.TvmazeId.HasValue;
-        if (provider is not null &&
-            !hasExplicitId &&
-            !selection.CandidateIndex.HasValue)
-        {
-            errors.Add(
-                "--provider/--movie-api/--episode-api requires --provider-id, --candidate, or a provider ID namespace option.");
-        }
         if (selection.ProviderId is not null &&
             (!Regex.IsMatch(
                 selection.ProviderId,

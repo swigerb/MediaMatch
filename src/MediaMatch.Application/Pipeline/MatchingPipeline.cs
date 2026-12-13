@@ -19,7 +19,10 @@ namespace MediaMatch.Application.Pipeline;
 /// Configurable pipeline with short-circuit on high-confidence match.
 /// Falls back to opportunistic matching when strict matching fails.
 /// </summary>
-public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
+public sealed class MatchingPipeline :
+    IMatchingPipeline,
+    IExactMatchingPipeline,
+    IParsedMetadataMatchingPipeline
 {
     private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
 
@@ -100,18 +103,76 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
             _episodeProviders,
             _movieProviders,
             _opportunisticMatcher,
+            ParsedMetadataTransformOptions.None,
+            ct).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<MatchResult> ProcessAsync(
+        string filePath,
+        ParsedMetadataTransformOptions options,
+        CancellationToken ct = default)
+        => await ProcessAsync(
+            filePath,
+            _episodeProviders,
+            _movieProviders,
+            _opportunisticMatcher,
+            options,
             ct).ConfigureAwait(false);
 
     /// <summary>Matches one file from an explicit provider candidate or provider ID.</summary>
     public async Task<MatchResult> ProcessAsync(
         string filePath,
         MatchSelection selection,
+        CancellationToken ct = default) =>
+        await ProcessAsync(
+            filePath,
+            selection,
+            ParsedMetadataTransformOptions.None,
+            ct).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<MatchResult> ProcessAsync(
+        string filePath,
+        MatchSelection selection,
+        ParsedMetadataTransformOptions options,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(options);
 
-        var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath);
+        if (selection.IsProviderOnly)
+        {
+            var movieProviders = _movieProviders
+                .Where(provider =>
+                    selection.MediaType != MediaType.TvSeries &&
+                    selection.MediaType != MediaType.Anime &&
+                    provider.Name.Equals(
+                        selection.ProviderName,
+                        StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var episodeProviders = _episodeProviders
+                .Where(provider =>
+                    selection.MediaType != MediaType.Movie &&
+                    provider.Name.Equals(
+                        selection.ProviderName,
+                        StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var opportunisticMatcher = new OpportunisticMatcher(
+                episodeProviders,
+                movieProviders,
+                logger: null);
+            return await ProcessAsync(
+                    filePath,
+                    episodeProviders,
+                    movieProviders,
+                    opportunisticMatcher,
+                    options,
+                    ct)
+                .ConfigureAwait(false);
+        }
+
+        var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath, options);
         var releaseInfo = detection.ReleaseInfo;
         var mediaType = selection.MediaType is not null and not MediaType.Unknown
             ? selection.MediaType.Value
@@ -219,6 +280,7 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
         IReadOnlyList<IEpisodeProvider> episodeProviders,
         IReadOnlyList<IMovieProvider> movieProviders,
         OpportunisticMatcher opportunisticMatcher,
+        ParsedMetadataTransformOptions options,
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -227,7 +289,7 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
         activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
 
         // Stage 1: Detect media type
-        var (detection, _) = DetectWithEpisodeIdentity(filePath);
+        var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath, options);
 
         activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
@@ -244,12 +306,15 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
             MediaType.TvSeries or MediaType.Anime =>
                 await providerChain.MatchEpisodeAsync(
                     filePath,
+                    detection.ReleaseInfo,
+                    episodeHint,
                     detection.Confidence,
                     detection.MediaType,
                     ct).ConfigureAwait(false),
             MediaType.Movie =>
                 await providerChain.MatchMovieAsync(
                     filePath,
+                    detection.ReleaseInfo,
                     detection.Confidence,
                     ct).ConfigureAwait(false),
             _ =>
@@ -291,15 +356,15 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
     }
 
     private (DetectionResult Detection, EpisodeIdentityHint EpisodeHint)
-        DetectWithEpisodeIdentity(string filePath)
+        DetectWithEpisodeIdentity(
+            string filePath,
+            ParsedMetadataTransformOptions options)
     {
         var detection = _detector.Detect(filePath);
         var episodeHint = EpisodeIdentityHint.Parse(filePath);
-        if (detection.MediaType != MediaType.Movie || !episodeHint.HasIdentity)
-            return (detection, episodeHint);
-
-        return (
-            detection with
+        if (detection.MediaType == MediaType.Movie && episodeHint.HasIdentity)
+        {
+            detection = detection with
             {
                 MediaType = MediaType.TvSeries,
                 ReleaseInfo = detection.ReleaseInfo with
@@ -307,8 +372,12 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
                     CleanTitle = episodeHint.SeriesTitle ??
                         detection.ReleaseInfo.CleanTitle
                 }
-            },
-            episodeHint);
+            };
+        }
+
+        return (
+            ParsedMetadataTransformer.Apply(detection, options),
+            ParsedMetadataTransformer.Apply(episodeHint, options));
     }
 
     /// <inheritdoc/>
@@ -356,6 +425,7 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
                 episodeProviders,
                 movieProviders,
                 opportunisticMatcher,
+                ParsedMetadataTransformOptions.None,
                 ct).ConfigureAwait(false);
         }
 

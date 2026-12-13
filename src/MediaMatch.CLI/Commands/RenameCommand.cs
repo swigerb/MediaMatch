@@ -65,6 +65,8 @@ internal sealed class RenameSettings
 
     internal string? MediaTypeOverride { get; set; }
 
+    internal MediaType? ProviderMediaType { get; set; }
+
     internal ICommandInteraction? Interaction { get; set; }
 
     /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
@@ -180,13 +182,6 @@ internal sealed class RenameSettings
         if (Apply is not null && string.IsNullOrWhiteSpace(Apply))
             return CliCommandValidation.Error("--apply requires at least one action name");
 
-        if (!string.IsNullOrWhiteSpace(Provider) &&
-            string.IsNullOrWhiteSpace(ProviderId) &&
-            !CandidateIndex.HasValue)
-        {
-            return CliCommandValidation.Error("--provider requires --provider-id or --candidate");
-        }
-
         if ((ProviderId is not null || CandidateIndex.HasValue) &&
             string.IsNullOrWhiteSpace(Provider))
         {
@@ -199,13 +194,31 @@ internal sealed class RenameSettings
         if (CandidateIndex < 1)
             return CliCommandValidation.Error("--candidate must be at least 1");
 
+        if (!DryRun &&
+            !string.Equals(Action, "test", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrWhiteSpace(ProviderId) &&
+            !CandidateIndex.HasValue &&
+            !string.IsNullOrWhiteSpace(Provider) &&
+            SavePlan is null &&
+            Plan is null)
+        {
+            return CliCommandValidation.Error(
+                "Provider-only rename is restricted to --dry-run or --save-plan review; specify an exact ID/candidate to apply directly.");
+        }
+
         return CliCommandValidation.Success();
     }
 
     internal MatchSelection? CreateSelection() =>
         string.IsNullOrWhiteSpace(Provider)
             ? null
-            : new MatchSelection(Provider, ProviderId, CandidateIndex);
+            : string.IsNullOrWhiteSpace(ProviderId) && !CandidateIndex.HasValue
+                ? MatchSelection.ForProvider(Provider, ProviderMediaType)
+                : new MatchSelection(
+                    Provider,
+                    ProviderId,
+                    CandidateIndex,
+                    mediaType: ProviderMediaType);
 
     internal static bool TryParseAction(string value, out RenameAction action)
     {
@@ -296,7 +309,8 @@ internal sealed class RenameCommand
         var isDryRun = settings.DryRun || action == RenameAction.Test;
         if (settings.NoGuess &&
             !isDryRun &&
-            settings.CreateSelection() is null &&
+            (settings.CreateSelection() is null ||
+                settings.CreateSelection()!.IsProviderOnly) &&
             settings.SavePlan is null)
         {
             return WriteUsageError(
@@ -440,8 +454,9 @@ internal sealed class RenameCommand
             var selectedResults = new List<FileOrganizationResult>(files.Count);
             foreach (var file in files)
             {
-                selectedResults.Add(await selectionPreview
+                selectedResults.Add(await ParsedMetadataRenamePreviewInvoker
                     .PreviewSelectedAsync(
+                        selectionPreview,
                         file,
                         selection,
                         SelectRenamePattern(
@@ -449,10 +464,11 @@ internal sealed class RenameCommand
                             settings.Pattern,
                             settings.MovieFormat,
                             settings.EpisodeFormat,
-                            settings.ReplacementsBefore,
                             settings.MediaTypeOverride,
                             preset),
                         outputRoot,
+                        new ParsedMetadataTransformOptions(
+                            settings.ReplacementsBefore),
                         cancellationToken)
                     .ConfigureAwait(false));
             }
@@ -474,16 +490,17 @@ internal sealed class RenameCommand
                          settings.Pattern,
                          settings.MovieFormat,
                          settings.EpisodeFormat,
-                         settings.ReplacementsBefore,
                          settings.MediaTypeOverride,
                          preset),
                      StringComparer.Ordinal))
         {
-            plans.Add(await _previewService.PreviewPlanAsync(
+            plans.Add(await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
+                _previewService,
                 group.ToList(),
                 group.Key,
                 outputRoot,
                 action,
+                new ParsedMetadataTransformOptions(settings.ReplacementsBefore),
                 cancellationToken).ConfigureAwait(false));
         }
 
@@ -733,7 +750,6 @@ internal sealed class RenameCommand
         string? explicitPattern,
         string? movieFormat,
         string? episodeFormat,
-        IReadOnlyList<string> replacementsBefore,
         string? mediaTypeOverride,
         PresetDefinitionSettings? preset)
     {
@@ -764,13 +780,8 @@ internal sealed class RenameCommand
         }
 
         var selected = RenamePatternSelector.Select(_appSettings, mediaType, overrides);
-        return ApplyBeforeTemplate(selected, replacementsBefore);
+        return selected;
     }
-
-    private static string ApplyBeforeTemplate(
-        string pattern,
-        IReadOnlyList<string> replacements) =>
-        RenamePathTransformer.ApplyBeforeTemplate(pattern, replacements);
 
     private bool TryResolveOutputRoot(
         RenameSettings settings,

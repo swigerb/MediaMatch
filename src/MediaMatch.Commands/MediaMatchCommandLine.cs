@@ -605,6 +605,15 @@ public sealed class MediaMatchCommandLine
             return result.ExitCode;
         }
 
+        if (request.Output.Verbose)
+        {
+            await writer
+                .WriteDiagnosticAsync(
+                    DescribeInvocation(request, workingDirectory),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         CommandExecutionResult executionResult;
         try
         {
@@ -660,7 +669,7 @@ public sealed class MediaMatchCommandLine
         };
         var verbose = new Option<bool>("--verbose")
         {
-            Description = "Compatibility flag; current native and terminal output verbosity is unchanged.",
+            Description = "Emit a redacted invocation summary (CLI: standard error).",
             Recursive = true
         };
         var noStyle = new Option<bool>("--no-style")
@@ -834,6 +843,39 @@ public sealed class MediaMatchCommandLine
             ? Directory.GetCurrentDirectory()
             : workingDirectory;
         return Path.GetFullPath(selected);
+    }
+
+    private static string DescribeInvocation(
+        CommandRequest request,
+        string workingDirectory)
+    {
+        var provider = request switch
+        {
+            ScanRequest { ProviderSelection: { } scan } =>
+                ProviderSelectionConverter.Convert(scan)?.ProviderName,
+            MatchRequest { ProviderSelection: { } match } =>
+                ProviderSelectionConverter.Convert(match)?.ProviderName,
+            RenameRequest { ProviderSelection: { } rename } =>
+                ProviderSelectionConverter.Convert(rename)?.ProviderName,
+            _ => null
+        };
+        var pathCount = request switch
+        {
+            ScanRequest scan => scan.Paths.Count,
+            MatchRequest match => match.Paths.Count,
+            RenameRequest rename => rename.Paths.Count,
+            SubtitleRequest => 1,
+            _ => 0
+        };
+        return string.Join(
+            "; ",
+            $"command={request.Command}",
+            $"paths={pathCount}",
+            $"workingDirectory={workingDirectory}",
+            $"format={request.Output.Format.ToString().ToLowerInvariant()}",
+            $"configuration={(request.Output.IgnoreConfiguration ? "defaults" : "persisted")}",
+            $"batch={request.Output.Batch}",
+            provider is null ? "provider=auto" : $"provider={provider}");
     }
 
     private sealed record CommonOptions(

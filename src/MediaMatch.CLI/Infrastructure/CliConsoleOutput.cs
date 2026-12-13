@@ -1,4 +1,5 @@
 using MediaMatch.Commands;
+using MediaMatch.Infrastructure.Http;
 using Spectre.Console;
 
 namespace MediaMatch.CLI.Infrastructure;
@@ -60,6 +61,13 @@ internal sealed class CliConsoleOutput(bool json) : IConsoleOutput
 
     private void WriteMessage(CommandMessageEvent message)
     {
+        if (message.Severity == CommandMessageSeverity.Diagnostic)
+        {
+            Console.Error.WriteLine(
+                SensitiveDataRedactor.RedactText(message.Message));
+            return;
+        }
+
         if (json)
         {
             CliJsonOutput.Write(

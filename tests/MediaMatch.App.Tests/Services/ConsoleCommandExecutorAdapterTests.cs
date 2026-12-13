@@ -103,6 +103,38 @@ public sealed class ConsoleCommandExecutorAdapterTests
         entries.Should().OnlyContain(entry => entry.IsSensitive);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_VerboseDiagnostic_RedactsBeforePresentation()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_console_verbose_");
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "sample.mkv"), "media");
+        var commandLine = new MediaMatchCommandLine(
+            new DiagnosticCommandExecutor(),
+            new RegisteredDataSourceCatalog(
+                Array.Empty<IMovieProvider>(),
+                Array.Empty<IEpisodeProvider>()));
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            root.FullName);
+
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync("scan sample.mkv --verbose"));
+
+            entries.Should().Contain(entry =>
+                entry.Kind == ConsoleEntryKind.Info &&
+                entry.Text.Contains("redacted", StringComparison.OrdinalIgnoreCase));
+            entries.Select(entry => entry.Text)
+                .Should().NotContain(text => text.Contains("super-secret", StringComparison.Ordinal));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     private static async Task<IReadOnlyList<ConsoleEntry>> ReadAsync(
         IAsyncEnumerable<ConsoleEntry> entries)
     {
@@ -176,6 +208,20 @@ public sealed class ConsoleCommandExecutorAdapterTests
             await writer.WriteMessageAsync(
                 "tmdb_api_key = raw-value",
                 cancellationToken: cancellationToken);
+            return CommandExecutionResult.Success(request.Command);
+        }
+    }
+
+    private sealed class DiagnosticCommandExecutor : ICommandExecutor
+    {
+        public async Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            await new CommandEventWriter(context).WriteDiagnosticAsync(
+                "token=super-secret",
+                cancellationToken);
             return CommandExecutionResult.Success(request.Command);
         }
     }

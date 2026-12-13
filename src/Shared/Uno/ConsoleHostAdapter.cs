@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using MediaMatch.Commands;
+using MediaMatch.Infrastructure.Http;
 
 #if MEDIAMATCH_UNO_LINUX
 using MediaMatch.App.Linux.ViewModels;
@@ -94,7 +95,9 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         {
             CommandMessageEvent message => new ConsoleEntry(
                 Map(message.Severity),
-                message.Message,
+                message.Severity == CommandMessageSeverity.Diagnostic
+                    ? SensitiveDataRedactor.RedactText(message.Message)
+                    : message.Message,
                 timestamp: message.TimestampUtc,
                 isSensitive: isSensitive),
             CommandProgressEvent progress => new ConsoleEntry(

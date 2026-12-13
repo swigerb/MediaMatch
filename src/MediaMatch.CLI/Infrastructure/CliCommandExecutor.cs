@@ -30,6 +30,10 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
         using var languageScope = requestedLanguage is null
             ? null
             : requestContext!.BeginLanguage(requestedLanguage);
+        using var settingsScope = context.OutputOptions.IgnoreConfiguration &&
+            requestContext is Core.Configuration.IInvocationSettingsContext invocationContext
+                ? invocationContext.BeginSettings(new Core.Configuration.AppSettings())
+                : null;
         var exitCode = request switch
         {
             ScanRequest scan => await ExecuteMatchAsync(
@@ -159,6 +163,7 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
             IgnorePatterns = request.IgnorePatterns,
             Preset = request.Preset,
             Provider = selection?.ProviderName,
+            ProviderMediaType = selection?.MediaType,
             ProviderId = selection?.ProviderId,
             CandidateIndex = selection?.CandidateIndex,
             Format = Format(context.OutputOptions),
@@ -189,6 +194,7 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
             IgnorePatterns = request.IgnorePatterns,
             Preset = request.Preset,
             Provider = selection?.ProviderName,
+            ProviderMediaType = selection?.MediaType,
             ProviderId = selection?.ProviderId,
             CandidateIndex = selection?.CandidateIndex,
             Format = Format(context.OutputOptions),
@@ -232,6 +238,7 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
             ReplacementsAfter = request.ReplacementsAfter,
             Preset = request.Preset,
             Provider = selection?.ProviderName,
+            ProviderMediaType = selection?.MediaType,
             ProviderId = selection?.ProviderId,
             CandidateIndex = selection?.CandidateIndex,
             Format = Format(context.OutputOptions),

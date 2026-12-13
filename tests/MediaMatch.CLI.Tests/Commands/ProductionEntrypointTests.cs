@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using MediaMatch.Commands;
 using MediaMatch.Application.Services;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Configuration;
@@ -180,6 +183,29 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task VerboseJson_KeepsStdoutValidAndWritesDiagnosticsToStderr()
+    {
+        using var fixture = new CliProcessFixture();
+        var movie = Path.Combine(fixture.Root, "Verbose.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+
+        var result = await fixture.RunAsync(
+            "match",
+            "--path",
+            movie,
+            "--detect-only",
+            "--verbose",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        var parse = () => JsonDocument.Parse(result.StandardOutput);
+        parse.Should().NotThrow();
+        result.StandardError.Should().Contain("command=match");
+        result.StandardError.Should().Contain("configuration=persisted");
+        result.StandardOutput.Should().NotContain("command=match");
+    }
+
+    [Fact]
     public async Task RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths()
     {
         using var fixture = new CliProcessFixture();
@@ -217,6 +243,45 @@ public sealed class ProductionEntrypointTests
             .GetProperty("newPath").GetString()
             .Should().Be(Path.Combine(output, "release.movie.2020.mkv"));
         File.ReadAllText(movie).Should().Be("synthetic");
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameReplaceBefore_ProductionProcessUsesTransformedFnAndPreservesNfoSource()
+    {
+        using var fixture = new CliProcessFixture();
+        var output = Path.Combine(fixture.Root, "output");
+        var movie = Path.Combine(fixture.Root, "The.Matrixx.1999.mkv");
+        var nfo = Path.ChangeExtension(movie, ".nfo");
+        await File.WriteAllBytesAsync(movie, [0x31, 0x32, 0x33]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var sourceBytes = await File.ReadAllBytesAsync(movie);
+        var nfoBytes = await File.ReadAllBytesAsync(nfo);
+
+        var result = await fixture.RunAsync(
+            "rename",
+            movie,
+            "--pattern",
+            "{fn}",
+            "--movie-directory",
+            output,
+            "--replace-before",
+            "Matrixx=Matrix",
+            "--dry-run",
+            "--quiet",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var item = document.RootElement.GetProperty("items").EnumerateArray()
+            .Single(value => value.GetProperty("original").GetString() == movie);
+        item.GetProperty("success").GetBoolean().Should().BeTrue();
+        item.GetProperty("newPath").GetString()
+            .Should().Be(Path.Combine(output, "The.Matrix.1999.mkv"));
+        (await File.ReadAllBytesAsync(movie)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBytes);
         Directory.Exists(output).Should().BeFalse();
     }
 
@@ -798,6 +863,112 @@ public sealed class ProductionEntrypointTests
         };
 
         RenameCommand.GetJsonStatus(results).Should().Be("partial");
+    }
+
+    [Theory]
+    [InlineData(
+        "movie",
+        "Breaking.Bad.S01E01.1080p.mkv",
+        "<movie><title>Movie Override</title><year>2020</year></movie>",
+        "MOVIE-Movie Override-2020.mkv")]
+    [InlineData(
+        "episode",
+        "The.Movie.2020.mkv",
+        "<episodedetails><showtitle>Series Override</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>",
+        "SERIES\\Series Override\\Season 01\\Series Override - S01E01 - Pilot.mkv")]
+    public async Task RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint(
+        string mediaOverride,
+        string sourceName,
+        string nfoContents,
+        string expectedRelativePath)
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, sourceName);
+        await File.WriteAllBytesAsync(source, [0x43, 0x4c, 0x49, 0x2d, 0x4d, 0x45, 0x44, 0x49, 0x41]);
+        await File.WriteAllTextAsync(Path.ChangeExtension(source, ".nfo"), nfoContents);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var nfoBytes = await File.ReadAllBytesAsync(Path.ChangeExtension(source, ".nfo"));
+        var movieRoot = Path.Combine(fixture.Root, "DISTINCT-MOVIE-ROOT");
+        var seriesRoot = Path.Combine(fixture.Root, "DISTINCT-SERIES-ROOT");
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            RenamePatterns = new Core.Configuration.RenameSettings
+            {
+                MoviePattern = "MOVIE-{n}-{y}{extension}",
+                SeriesPattern = "SERIES/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+            },
+            OutputFolders = new OutputFolderSettings
+            {
+                MoviesRoot = movieRoot,
+                SeriesRoot = seriesRoot
+            }
+        });
+
+        var pipeline = new Mock<IMatchingPipeline>();
+        pipeline.Setup(value => value.ProcessAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(mediaOverride == "movie"
+                ? new MatchResult(
+                    MediaType.Movie,
+                    1,
+                    "synthetic",
+                    Movie: new Movie("Movie Override", 2020))
+                : new MatchResult(
+                    MediaType.TvSeries,
+                    1,
+                    "synthetic",
+                    Episode: new Episode("Series Override", 1, 1, "Pilot"),
+                    SeriesInfo: new SeriesInfo(
+                        "Series Override", "1", null, null, null, null, null, [])));
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var preview = new RenamePreviewService(
+            pipeline.Object,
+            new ScribanExpressionEngine());
+        var observedPreview = new ObservingRenamePreview(preview);
+        services.AddSingleton<IRenamePreviewService>(observedPreview);
+        services.AddSingleton(pipeline.Object);
+        using var provider = services.BuildServiceProvider();
+        var output = new RecordingCommandOutput();
+        var commandLine = new MediaMatchCommandLine(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>()));
+        var exitCode = await commandLine.InvokeAsync(
+            [
+                "rename",
+                "--path",
+                source,
+                "--media",
+                mediaOverride,
+                "--dry-run",
+                "--format",
+                "json"
+            ],
+            output,
+            new CliCommandInteraction(),
+            fixture.Root);
+
+        exitCode.Should().Be(CliExitCodes.Success);
+        var expectedRoot = mediaOverride == "movie" ? movieRoot : seriesRoot;
+        var expectedDestination = Path.Combine(
+            expectedRoot,
+            expectedRelativePath.Replace('\\', Path.DirectorySeparatorChar));
+        observedPreview.Pattern.Should().Be(
+            mediaOverride == "movie"
+                ? "MOVIE-{n}-{y}{extension}"
+                : "SERIES/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}");
+        observedPreview.OutputRoot.Should().Be(expectedRoot);
+        var sourceItem = observedPreview.Plan!.Items
+            .Single(item => item.OriginalPath == source);
+        sourceItem.NewPath.Should().Be(expectedDestination);
+        sourceItem.Success.Should().BeTrue();
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(Path.ChangeExtension(source, ".nfo"))).Should().Equal(nfoBytes);
+        Directory.Exists(movieRoot).Should().BeFalse();
+        Directory.Exists(seriesRoot).Should().BeFalse();
     }
 
     [Fact]
@@ -1467,6 +1638,53 @@ public sealed class ProductionEntrypointTests
             warning.Contains("source changed", StringComparison.OrdinalIgnoreCase));
         File.Exists(destination).Should().BeFalse();
         File.Exists(source).Should().BeTrue();
+    }
+
+    private sealed class RecordingCommandOutput : IConsoleOutput
+    {
+        public List<CommandOutputEvent> Events { get; } = [];
+
+        public ValueTask WriteAsync(
+            CommandOutputEvent outputEvent,
+            CancellationToken cancellationToken = default)
+        {
+            Events.Add(outputEvent);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class ObservingRenamePreview(
+        IRenamePreviewService inner) : IRenamePreviewService
+    {
+        public string? Pattern { get; private set; }
+
+        public string? OutputRoot { get; private set; }
+
+        public FileOrganizationPlan? Plan { get; private set; }
+
+        public async Task<FileOrganizationPlan> PreviewPlanAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            string outputRoot,
+            RenameAction action,
+            CancellationToken ct = default)
+        {
+            Pattern = renamePattern;
+            OutputRoot = outputRoot;
+            Plan = await inner.PreviewPlanAsync(
+                filePaths,
+                renamePattern,
+                outputRoot,
+                action,
+                ct);
+            return Plan;
+        }
+
+        public Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            CancellationToken ct = default) =>
+            inner.PreviewAsync(filePaths, renamePattern, ct);
     }
 
     private sealed class CliProcessFixture : IDisposable

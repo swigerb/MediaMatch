@@ -15,7 +15,17 @@ public static class RenamePathTransformer
         IReadOnlyList<string> replacements)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
-        return ApplyReplacements(pattern, replacements);
+        return ApplyReplacementRules(pattern, replacements);
+    }
+
+    /// <summary>Applies ordered, bounded regular-expression replacement rules.</summary>
+    public static string ApplyReplacementRules(
+        string value,
+        IReadOnlyList<string> replacements)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(replacements);
+        return ApplyReplacements(value, replacements);
     }
 
     public static FileOrganizationPlan Apply(

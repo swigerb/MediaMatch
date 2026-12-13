@@ -6,20 +6,28 @@ namespace MediaMatch.Infrastructure.Configuration;
 public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
 {
     private readonly ApiConfiguration _baseConfiguration;
+    private readonly IInvocationSettingsContext? _requestContext;
     private ProviderConfiguration _current;
 
     /// <summary>Initializes the live configuration from the startup configuration and settings.</summary>
-    public LiveProviderConfiguration(ApiConfiguration baseConfiguration, AppSettings settings)
+    public LiveProviderConfiguration(
+        ApiConfiguration baseConfiguration,
+        AppSettings settings,
+        IMetadataRequestContext? requestContext = null)
     {
         ArgumentNullException.ThrowIfNull(baseConfiguration);
         ArgumentNullException.ThrowIfNull(settings);
 
         _baseConfiguration = baseConfiguration;
+        _requestContext = requestContext as IInvocationSettingsContext;
         _current = CreateSnapshot(settings);
     }
 
     /// <inheritdoc />
-    public ProviderConfiguration Current => Volatile.Read(ref _current);
+    public ProviderConfiguration Current =>
+        _requestContext?.Settings is { } invocationSettings
+            ? CreateSnapshot(invocationSettings)
+            : Volatile.Read(ref _current);
 
     /// <inheritdoc />
     public void Apply(AppSettings settings)
