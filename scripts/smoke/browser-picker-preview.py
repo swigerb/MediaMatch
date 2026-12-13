@@ -37,6 +37,17 @@ def click_by_automation_id(driver, automation_id):
     return element
 
 
+def enable_accessibility(driver):
+    WebDriverWait(driver, 120).until(
+        lambda current: current.execute_script(
+            "return document.getElementById('uno-enable-accessibility') !== null"
+        )
+    )
+    driver.execute_script(
+        "document.getElementById('uno-enable-accessibility').click()"
+    )
+
+
 def wait_for_server(url, timeout=60):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -68,6 +79,7 @@ def main():
         )
         wait_for_server(APP_URL)
         driver.get(APP_URL)
+        enable_accessibility(driver)
 
         with tempfile.NamedTemporaryFile(
             suffix=".mkv", prefix="MediaMatch.Smoke.2026.", delete=False
