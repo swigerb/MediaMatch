@@ -1223,23 +1223,23 @@
   },
   {
     "id": "Microsoft.NETCore.App.Runtime.win-x64",
-    "version": "11.0.0",
+    "version": "11.0.1",
     "license": "MIT",
     "licenseType": "expression",
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "repository": "https://github.com/dotnet/dotnet",
-    "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
     "licenseUrl": "https://licenses.nuget.org/MIT",
     "files": [
       {
         "sourceFile": "LICENSE.TXT",
-        "file": "Microsoft.NETCore.App.Runtime.win-x64-11.0.0-LICENSE.TXT",
+        "file": "Microsoft.NETCore.App.Runtime.win-x64-11.0.1-LICENSE.TXT",
         "sha256": "D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B"
       },
       {
         "sourceFile": "THIRD-PARTY-NOTICES.TXT",
-        "file": "Microsoft.NETCore.App.Runtime.win-x64-11.0.0-THIRD-PARTY-NOTICES.TXT",
-        "sha256": "E3A241A6CF35167D82BF7E081DE9641C59D10D2DBD8824409817BED31980D407"
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
       }
     ]
   },

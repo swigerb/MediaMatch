@@ -23,12 +23,12 @@ All Uno heads use the Uno 7 single-project SDK:
 
 `global.json` pins:
 
-- .NET SDK `11.0.100`
+- .NET SDK `11.0.101`
 - `Uno.Sdk` `7.0.22`, which resolves the supported Uno runtime packages to `7.0.65`
 
 Uno 7 removed Mac Catalyst, so macOS uses `net11.0-desktop`; the macOS CI job does
 not install an unconstrained `maccatalyst` workload. Browser CI pins the
-`wasm-tools` workload set to `11.0.100`.
+`wasm-tools` workload set to `11.0.101`.
 
 ## Dependency auditing
 

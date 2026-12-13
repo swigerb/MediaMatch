@@ -19,7 +19,7 @@ jobs:
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
 
       - name: Verify explicit deterministic package versions
         shell: pwsh

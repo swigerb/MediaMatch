@@ -97,7 +97,7 @@ else {
         }
 
         foreach ($sdkName in @(([string]$root.GetAttribute('Sdk') -split '[;,]') | Where-Object {
-                -not [string]::IsNullOrWhiteSpace($_) -and $_ -ne 'Microsoft.NET.Sdk'
+                -not [string]::IsNullOrWhiteSpace($_) -and $_ -notlike 'Microsoft.NET.Sdk*'
             })) {
             if (-not $msbuildSdkNames.ContainsKey($sdkName)) {
                 $relativePath = [System.IO.Path]::GetRelativePath(

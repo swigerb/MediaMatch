@@ -1,11 +1,12 @@
 # Direct package license and support policy
 
 Recorded for the direct package references in every tracked `src` and `tests`
-project at review head `399d73aa8a8f0eb9f2a90eee44ad777e16072caf`. This record
-supplements, but does not replace,
+project, starting at review head `399d73aa8a8f0eb9f2a90eee44ad777e16072caf`
+and updated for .NET servicing and the shared Commands library. This record
+contains 39 direct package/SDK version pairs and supplements, but does not replace,
 [`package-inventory.json`](package-inventory.json). The inventory preserves
 upstream license, copyright and NOTICE bytes for the audited Windows App and
-CLI graphs; this document additionally covers direct test and build-only
+Commands and CLI graphs; this document additionally covers direct test and build-only
 dependencies without claiming that they are redistributed.
 
 ## Support decision
@@ -14,13 +15,17 @@ dependencies without claiming that they are redistributed.
   [.NET support policy](https://dotnet.microsoft.com/platform/support/policy/dotnet-core)
   identifies .NET 11 as Standard Term Support (STS), released November 10,
   2026 and ending support November 14, 2028. Support requires the latest
-  servicing patch.
+  servicing patch. The repository pins SDK 11.0.101 and publishes runtime
+  11.0.1.
 - **W2**: The Windows App SDK 2.x servicing line is current. Microsoft's
   [release channels](https://learn.microsoft.com/windows/apps/windows-app-sdk/release-channels)
   list 2.7.2 as the latest patch and April 29, 2027 as the line's end of
   servicing. The reviewed 2.7.0 package is not the latest servicing patch;
-  upgrade to 2.7.2 and refresh the inventory before a final Windows release.
-- **MTOOL**: A Microsoft build or test package with no separately published
+  the approved corporate NuGet feed did not contain 2.7.2 on December 13,
+  2026, so the package remains at 2.7.0 without claiming current servicing.
+  Upgrade to 2.7.2, refresh the inventory and rerun package smokes when the
+  approved feed publishes it; do not substitute an unapproved source.
+- **MTOOL**: A Microsoft build, test or command-line package with no separately published
   package-level end-of-support date. Keep an exact version, audit direct and
   transitive advisories, and update as one tested tooling family; this is a
   repository policy, not a Microsoft support promise.
@@ -74,6 +79,7 @@ the policy file is first-party documentation and has no upstream hash.
 | Serilog.Sinks.File | 8.0.0 | Apache-2.0 expression | UP |
 | Spectre.Console | 0.57.2 | MIT expression | UP |
 | Spectre.Console.Cli | 0.57.2 | MIT expression | UP |
+| System.CommandLine | 3.0.1 | MIT expression | MTOOL; standalone command-line library |
 | System.IO.Hashing | 11.0.1 | MIT expression | D11 |
 | System.Security.Cryptography.ProtectedData | 11.0.1 | MIT expression | D11 |
 | Uno.Sdk | 7.0.22 | Apache-2.0 expression | UP; MSBuild SDK |

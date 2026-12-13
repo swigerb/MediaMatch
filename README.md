@@ -173,7 +173,7 @@ Validated adjacent NFO/XML sidecars can match without a provider key. Online TMD
 
 ### Prerequisites
 
-- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.100 or a later .NET 11 SDK; see `global.json`)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
 - **Windows**: Windows 10 (1809+) or Windows 11
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`

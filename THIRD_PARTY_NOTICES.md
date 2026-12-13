@@ -10,10 +10,12 @@ The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
 texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
 [The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
 records 63 package/version entries from the Windows App, Commands, and CLI dependency
-graphs at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including
-the self-contained Windows x64 runtime and Windows SDK reference pack found in
-the publish output. It includes direct, transitive, and build-only packages;
-inclusion does not imply that every package is redistributed.
+graphs originally captured at upgrade commit
+`02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including the self-contained
+Windows x64 runtime and Windows SDK reference pack. The runtime entry was
+refreshed from a .NET 11.0.101 self-contained publish to 11.0.1. The inventory
+includes direct, transitive, and build-only packages; inclusion does not imply
+that every package is redistributed.
 
 Each entry records the package's declared license and copyright metadata,
 upstream repository/commit when available, and the retained license/NOTICE
@@ -28,7 +30,7 @@ graph. It identifies the .NET 11 STS end date and the support limitations of
 third-party, tooling and file-licensed packages. It is a review record, not a
 claim that every package is redistributed or independently supported.
 
-The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.0,
+The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.1,
 Microsoft.Extensions 11.0.1, OpenTelemetry 1.21.0, Serilog 4.4.2,
 Scriban 7.6.1, Spectre.Console 0.57.2, System.CommandLine 3.0.1, Velopack 1.2.161, and their resolved
 dependencies. The [Windows SDK terms](THIRD_PARTY_LICENSES/WindowsSDK-sdk_license.rtf)

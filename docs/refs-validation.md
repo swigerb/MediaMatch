@@ -2,10 +2,11 @@
 
 The normal Windows infrastructure suite must not claim ReFS support from an
 NTFS-only machine. `WindowsNativeInteropTests` reports the opt-in test as
-**Skipped** unless `MEDIAMATCH_REFS_TEST_ROOT` names an existing directory.
-When the variable is present, the test fails if the directory is missing, the
-volume is not ReFS, `FileCloneService` falls back to `Copy`, cloned bytes differ,
-or source/destination modification is not independent.
+**Skipped** only when `MEDIAMATCH_REFS_TEST_ROOT` is unset. When the variable is
+supplied, a missing directory fails the test rather than converting it to a
+skip. A supplied existing directory also fails if its volume is not ReFS,
+`FileCloneService` falls back to `Copy`, cloned bytes differ, or
+source/destination modification is not independent.
 
 The test uses the production clone path on a multi-megabyte file. It never
 creates or formats a volume. Run it from an existing suitable ReFS directory:
