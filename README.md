@@ -230,6 +230,9 @@ Rename JSON reports overall `success`, `renameSucceeded`, and nullable `postActi
 separately. Check the file-operation result before retrying a move after a post-action failure;
 the overall command still exits with code 1. Plan apply requires an interactive confirmation unless
 `--yes` is supplied; JSON and other noninteractive apply requests without `--yes` are rejected.
+Without `--output`, rename uses the configured movie or series root and the matching per-media
+pattern. Inputs that require different configured roots are rejected instead of silently choosing
+one; supply `--output` for an explicit common destination.
 
 ---
 

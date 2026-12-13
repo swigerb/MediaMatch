@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Providers;
-using MediaMatch.Infrastructure.Providers;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -65,7 +64,7 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
     {
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         var configuredProviders = _providers
-            .Where(IsConfigured)
+            .Where(IsAvailable)
             .ToArray();
         if (configuredProviders.Length == 0)
         {
@@ -147,8 +146,7 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
         return errors.Count == 0 ? CliExitCodes.Success : CliExitCodes.Failure;
     }
 
-    private static bool IsConfigured(ISubtitleProvider provider) =>
-        provider is not OpenSubtitlesProvider openSubtitles || openSubtitles.IsConfigured;
+    internal static bool IsAvailable(ISubtitleProvider provider) => provider.IsAvailable;
 
     private static async Task SearchAsync(
         IEnumerable<ISubtitleProvider> providers,

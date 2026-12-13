@@ -58,6 +58,7 @@ internal static class CliComposition
             persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
+        services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();

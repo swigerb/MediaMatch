@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using MediaMatch.Application.Detection;
+using MediaMatch.Application.Matching;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Configuration;
@@ -43,6 +45,21 @@ internal sealed class RenameSettings : CommandSettings
     [Description("Use the named preset's input filter")]
     public string? Preset { get; set; }
 
+    /// <summary>Gets or sets the provider for an explicit reviewed match.</summary>
+    [CommandOption("--provider <PROVIDER>")]
+    [Description("Provider name for an exact candidate or provider ID")]
+    public string? Provider { get; set; }
+
+    /// <summary>Gets or sets a provider-specific ID that bypasses search.</summary>
+    [CommandOption("--provider-id <ID>")]
+    [Description("Provider-specific ID; bypasses metadata search")]
+    public string? ProviderId { get; set; }
+
+    /// <summary>Gets or sets the one-based provider candidate index.</summary>
+    [CommandOption("--candidate <INDEX>")]
+    [Description("One-based provider search candidate; requires --provider")]
+    public int? CandidateIndex { get; set; }
+
     /// <summary>Gets or sets the output format.</summary>
     [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
@@ -84,11 +101,14 @@ internal sealed class RenameSettings : CommandSettings
                 Output is not null ||
                 Action is not null ||
                 Recursive ||
-                Apply is not null)
+                Apply is not null ||
+                Provider is not null ||
+                ProviderId is not null ||
+                CandidateIndex.HasValue)
             {
                 return ValidationResult.Error(
                     "--plan cannot be combined with --save-plan, --path, --pattern, --output, " +
-                    "--action, --recursive, or --apply.");
+                    "--action, --recursive, --apply, or provider selection options.");
             }
 
             if (string.IsNullOrWhiteSpace(Plan))
@@ -142,8 +162,32 @@ internal sealed class RenameSettings : CommandSettings
         if (Apply is not null && string.IsNullOrWhiteSpace(Apply))
             return ValidationResult.Error("--apply requires at least one action name");
 
+        if (!string.IsNullOrWhiteSpace(Provider) &&
+            string.IsNullOrWhiteSpace(ProviderId) &&
+            !CandidateIndex.HasValue)
+        {
+            return ValidationResult.Error("--provider requires --provider-id or --candidate");
+        }
+
+        if ((ProviderId is not null || CandidateIndex.HasValue) &&
+            string.IsNullOrWhiteSpace(Provider))
+        {
+            return ValidationResult.Error("--provider is required with --provider-id or --candidate");
+        }
+
+        if (ProviderId is not null && CandidateIndex.HasValue)
+            return ValidationResult.Error("--provider-id and --candidate cannot be used together");
+
+        if (CandidateIndex < 1)
+            return ValidationResult.Error("--candidate must be at least 1");
+
         return ValidationResult.Success();
     }
+
+    internal MatchSelection? CreateSelection() =>
+        string.IsNullOrWhiteSpace(Provider)
+            ? null
+            : new MatchSelection(Provider, ProviderId, CandidateIndex);
 
     internal static bool TryParseAction(string value, out RenameAction action)
     {
@@ -188,6 +232,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     private readonly IFileOrganizationService _organizationService;
     private readonly PostProcessPipeline _postProcessPipeline;
     private readonly ReviewedPlanService _reviewedPlanService;
+    private readonly MediaDetector _mediaDetector;
     private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly AppSettings _appSettings;
 
@@ -197,6 +242,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         IFileOrganizationService organizationService,
         PostProcessPipeline postProcessPipeline,
         ReviewedPlanService reviewedPlanService,
+        MediaDetector mediaDetector,
         IEnumerable<IPostProcessAction> postActions,
         AppSettings appSettings)
     {
@@ -204,6 +250,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         _organizationService = organizationService;
         _postProcessPipeline = postProcessPipeline;
         _reviewedPlanService = reviewedPlanService;
+        _mediaDetector = mediaDetector;
         _postActions = postActions.ToList();
         _appSettings = appSettings;
     }
@@ -230,7 +277,6 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             settings.Paths.Select(Path.GetFullPath),
             settings.Recursive,
             preset);
-        var pattern = settings.Pattern ?? _appSettings.RenamePatterns.SeriesPattern;
 
         if (!TryParsePostActions(settings.Apply, isDryRun, out var postActions, out var actionError))
             return WriteUsageError(isJson, actionError!);
@@ -254,22 +300,26 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             return CliExitCodes.Success;
         }
 
-        var outputRoot = settings.Output is null
-            ? TryGetSharedRoot(files)
-            : Path.GetFullPath(settings.Output);
-        if (outputRoot is null)
-        {
+        if (!TryResolveOutputRoot(settings, preset, files, out var outputRoot, out var outputError))
             return WriteUsageError(
                 isJson,
-                "Input files span unrelated roots. Specify --output to authorize one explicit destination root.");
-        }
+                outputError!);
 
-        var plan = await _previewService.PreviewPlanAsync(
-            files,
-            pattern,
-            outputRoot,
-            action,
-            cancellationToken).ConfigureAwait(false);
+        FileOrganizationPlan plan;
+        try
+        {
+            plan = await BuildPreviewPlanAsync(
+                files,
+                settings,
+                preset,
+                outputRoot,
+                action,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return WriteUsageError(isJson, ex.Message);
+        }
         if (settings.SavePlan is not null)
         {
             await _reviewedPlanService
@@ -329,6 +379,65 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         }
 
         return exitCode;
+    }
+
+    private async Task<FileOrganizationPlan> BuildPreviewPlanAsync(
+        IReadOnlyList<string> files,
+        RenameSettings settings,
+        PresetDefinitionSettings? preset,
+        string outputRoot,
+        RenameAction action,
+        CancellationToken cancellationToken)
+    {
+        var selection = settings.CreateSelection();
+        if (selection is not null)
+        {
+            if (_previewService is not IMatchSelectionPreviewService selectionPreview)
+                throw new InvalidOperationException("Exact provider selection is unavailable.");
+
+            var selectedResults = new List<FileOrganizationResult>(files.Count);
+            foreach (var file in files)
+            {
+                selectedResults.Add(await selectionPreview
+                    .PreviewSelectedAsync(
+                        file,
+                        selection,
+                        SelectRenamePattern(file, settings.Pattern, preset),
+                        outputRoot,
+                        cancellationToken)
+                    .ConfigureAwait(false));
+            }
+
+            return CompanionPlanBuilder.Expand(
+                new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    outputRoot,
+                    action,
+                    selectedResults),
+                includeSubtitles: true,
+                includeSidecars: true);
+        }
+
+        var plans = new List<FileOrganizationPlan>();
+        foreach (var group in files.GroupBy(
+                     file => SelectRenamePattern(file, settings.Pattern, preset),
+                     StringComparer.Ordinal))
+        {
+            plans.Add(await _previewService.PreviewPlanAsync(
+                group.ToList(),
+                group.Key,
+                outputRoot,
+                action,
+                cancellationToken).ConfigureAwait(false));
+        }
+
+        return plans.Count == 1
+            ? plans[0]
+            : new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                action,
+                plans.SelectMany(item => item.Items).ToArray());
     }
 
     private async Task<FileOrganizationResult[]> ExecuteOperationAsync(
@@ -545,6 +654,104 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         if (string.Equals(candidate, root, comparison))
             return null;
         return candidate;
+    }
+
+    private string SelectRenamePattern(
+        string filePath,
+        string? explicitPattern,
+        PresetDefinitionSettings? preset)
+    {
+        var overrideValue = explicitPattern ?? preset?.RenamePattern;
+        var overrides = overrideValue is null
+            ? null
+            : new RenamePatternOverrides(
+                overrideValue,
+                overrideValue,
+                overrideValue,
+                overrideValue);
+        var mediaType = _mediaDetector.DetectMediaType(filePath);
+        if (mediaType is not MediaType.Movie
+            and not MediaType.TvSeries
+            and not MediaType.Anime
+            and not MediaType.Music)
+        {
+            mediaType = MediaType.TvSeries;
+        }
+
+        return RenamePatternSelector.Select(_appSettings, mediaType, overrides);
+    }
+
+    private bool TryResolveOutputRoot(
+        RenameSettings settings,
+        PresetDefinitionSettings? preset,
+        IReadOnlyList<string> files,
+        out string outputRoot,
+        out string? error)
+    {
+        if (settings.Output is not null)
+            return TryNormalizeOutputRoot(settings.Output, out outputRoot, out error);
+
+        if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
+            return TryNormalizeOutputRoot(preset.OutputFolder, out outputRoot, out error);
+
+        var configuredRoots = files
+            .Select(file => _mediaDetector.DetectMediaType(file) == MediaType.Movie
+                ? _appSettings.OutputFolders.MoviesRoot
+                : _appSettings.OutputFolders.SeriesRoot)
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .ToArray();
+        if (configuredRoots.All(string.IsNullOrWhiteSpace))
+        {
+            var sharedRoot = TryGetSharedRoot(files);
+            outputRoot = sharedRoot ?? string.Empty;
+            if (!string.IsNullOrEmpty(sharedRoot))
+            {
+                error = null;
+                return true;
+            }
+
+            error =
+                "Input files span unrelated roots. Specify --output to authorize one explicit destination root.";
+            return false;
+        }
+
+        if (configuredRoots.Any(string.IsNullOrWhiteSpace) || configuredRoots.Length > 1)
+        {
+            outputRoot = string.Empty;
+            error =
+                "Movies and TV files require different output roots. Specify --output or process each media type separately.";
+            return false;
+        }
+
+        return TryNormalizeOutputRoot(configuredRoots[0], out outputRoot, out error);
+    }
+
+    private static bool TryNormalizeOutputRoot(
+        string path,
+        out string outputRoot,
+        out string? error)
+    {
+        try
+        {
+            outputRoot = Path.GetFullPath(path);
+            if (File.Exists(outputRoot))
+            {
+                error = $"Output path is a file: {outputRoot}";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+        catch (Exception ex) when (
+            ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            outputRoot = string.Empty;
+            error = $"Output root is invalid: {ex.Message}";
+            return false;
+        }
     }
 
     private bool TryParsePostActions(
