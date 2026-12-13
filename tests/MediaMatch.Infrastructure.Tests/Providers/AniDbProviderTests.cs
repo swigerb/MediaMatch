@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Threading.Channels;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -280,7 +281,7 @@ public sealed class AniDbProviderTests
         var config = CreateDefaultConfig();
         config.MaxRetries = 2;
         config.RateLimitIntervalMs = 50;
-        var time = new FakeTimeProvider();
+        var time = new TimerObservingFakeTimeProvider();
         var attemptTimes = new List<DateTimeOffset>();
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
@@ -313,17 +314,46 @@ public sealed class AniDbProviderTests
             timeProvider: time);
 
         var operation = provider.GetAnimeEpisodesAsync(1);
-        for (var index = 0; index < 10 && !operation.IsCompleted; index++)
-        {
-            time.Advance(TimeSpan.FromMilliseconds(50));
-            await Task.Yield();
-        }
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(20));
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(30));
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(20));
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(30));
         var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
 
         result.Should().ContainSingle();
         attemptTimes.Should().HaveCount(3);
         (attemptTimes[1] - attemptTimes[0]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50));
         (attemptTimes[2] - attemptTimes[1]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50));
+    }
+
+    private sealed class TimerObservingFakeTimeProvider : FakeTimeProvider
+    {
+        private readonly Channel<TimeSpan> _timerRegistrations = Channel.CreateUnbounded<TimeSpan>();
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            _timerRegistrations.Writer.TryWrite(dueTime);
+            return timer;
+        }
+
+        public async Task AdvanceToTimerAsync(TimeSpan expectedDueTime)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (true)
+            {
+                var dueTime = await _timerRegistrations.Reader.ReadAsync(timeout.Token);
+                if (dueTime == expectedDueTime)
+                {
+                    Advance(expectedDueTime);
+                    return;
+                }
+            }
+        }
     }
 
     [Fact]
