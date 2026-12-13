@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Concurrent;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
@@ -759,18 +760,25 @@ public partial class HomeViewModel : ViewModelBase
                 .ToList()
         };
 
-        var progress = new Progress<BatchProgress>(p =>
+        var progressUpdates = new ConcurrentBag<Task>();
+        var progress = new SynchronousProgress<BatchProgress>(p =>
         {
-            Enqueue(() =>
-            {
-                BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
-                StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
-            });
+            progressUpdates.Add(EnqueueAndWaitAsync(() =>
+                {
+                    BatchProgress.Update(
+                        p.TotalFiles,
+                        p.CompletedFiles,
+                        p.FailedFiles,
+                        p.CurrentFile);
+                    StatusMessage =
+                        $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
+                }));
         });
 
         try
         {
             var job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
+            await Task.WhenAll(progressUpdates);
 
             if (_undoService is not null)
             {
@@ -1348,5 +1356,39 @@ public partial class HomeViewModel : ViewModelBase
 #else
         App.MainWindow.DispatcherQueue.TryEnqueue(() => action());
 #endif
+    }
+
+    private static Task EnqueueAndWaitAsync(Action action)
+    {
+#if MEDIAMATH_TESTS
+        action();
+        return Task.CompletedTask;
+#else
+        var completion = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    action();
+                    completion.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    completion.SetException(ex);
+                }
+            }))
+        {
+            completion.SetException(
+                new InvalidOperationException("Could not enqueue batch progress update."));
+        }
+
+        return completion.Task;
+#endif
+    }
+
+    private sealed class SynchronousProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 }
