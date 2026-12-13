@@ -27,7 +27,17 @@ public sealed class WinUiSafetyRegressionTests
         var history = Read("src/MediaMatch.App/Pages/HistoryPage.xaml");
 
         subtitle.Should().Contain("MinWindowWidth=\"720\"");
-        subtitle.Should().Contain("Target=\"SearchTextBox.(Grid.ColumnSpan)\" Value=\"2\"");
+        var subtitleDocument = XDocument.Parse(subtitle);
+        var presentationNamespace = subtitleDocument.Root!.Name.Namespace;
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var searchBox = subtitleDocument.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "SearchTextBox");
+        var toolbarColumnCount = searchBox.Parent!
+            .Element(presentationNamespace + "Grid.ColumnDefinitions")!.Elements().Count();
+        var searchSpan = subtitleDocument.Descendants(presentationNamespace + "Setter")
+            .Single(element => (string?)element.Attribute("Target") == "SearchTextBox.(Grid.ColumnSpan)");
+        ((int?)searchSpan.Attribute("Value")).Should().Be(toolbarColumnCount,
+            "the narrow search row should span the entire toolbar");
         subtitle.Should().Contain("Target=\"LanguageSelector.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().Contain("Target=\"FindSubtitlesButton.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().NotContain("<StackPanel Grid.Row=\"0\" Orientation=\"Horizontal\"");

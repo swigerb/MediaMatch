@@ -15,7 +15,7 @@
                     <VisualState.Setters>
                         <Setter Target="SearchTextBox.(Grid.Row)" Value="0" />
                         <Setter Target="SearchTextBox.(Grid.Column)" Value="0" />
-                        <Setter Target="SearchTextBox.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="SearchTextBox.(Grid.ColumnSpan)" Value="3" />
                         <Setter Target="LanguageSelector.(Grid.Row)" Value="1" />
                         <Setter Target="LanguageSelector.(Grid.Column)" Value="0" />
                         <Setter Target="FindSubtitlesButton.(Grid.Row)" Value="1" />

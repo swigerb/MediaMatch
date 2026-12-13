@@ -64,7 +64,7 @@
                     <VisualState.Setters>
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
-                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCautionBrush}" />
                         <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCautionBrush}" />
                     </VisualState.Setters>
@@ -73,7 +73,7 @@
                     <VisualState.Setters>
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                         <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                     </VisualState.Setters>
@@ -82,7 +82,7 @@
                     <VisualState.Setters>
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
                         <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
                     </VisualState.Setters>
