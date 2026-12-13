@@ -210,23 +210,32 @@ dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline"
 
 # Inspect the shared App and CLI configuration store
 dotnet run --project src\MediaMatch.CLI -- config list
+
+# Preview and save an exact reviewed plan without mutation
+dotnet run --project src\MediaMatch.CLI -- rename --path "D:\Incoming" --output "D:\Library" --save-plan ".\plan.json"
+
+# Revalidate and inspect a saved plan without matching or mutation
+dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --dry-run
+
+# Apply the displayed plan noninteractively after explicit authorization
+dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --yes
 ```
 
-These examples were exercised against an empty offline fixture; each command
-exited successfully and returned the documented no-media/no-configuration result.
-Provider-backed and real-file rename behavior is not claimed as verified by this smoke check.
-See [#22](https://github.com/swigerb/MediaMatch/issues/22) for the remaining
-CLI contract and provider-backed behavior requirements.
+The match and configuration examples were exercised against an empty offline fixture; each command
+exited successfully and returned the documented no-media/no-configuration result. Provider-backed
+behavior is not claimed as verified by that smoke check. The reviewed-plan examples have dedicated
+production entry-point coverage.
 
-Rename JSON reports overall `success` separately from `renameSucceeded` and
-nullable `postActionsSucceeded`. Check the file-operation result before retrying
-a move after a post-action failure; the overall command still exits with code 1.
+Rename JSON reports overall `success`, `renameSucceeded`, and nullable `postActionsSucceeded`
+separately. Check the file-operation result before retrying a move after a post-action failure;
+the overall command still exits with code 1. Plan apply requires an interactive confirmation unless
+`--yes` is supplied; JSON and other noninteractive apply requests without `--yes` are rejected.
 
 ---
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|

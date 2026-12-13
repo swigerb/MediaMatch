@@ -10,6 +10,7 @@ internal static class CliConfigurationKeys
     [
         "tmdb_api_key",
         "tvdb_api_key",
+        "tvdb_pin",
         "opensubtitles_api_key",
         "acoustid_api_key",
         "movie_pattern",
@@ -36,6 +37,7 @@ internal static class CliConfigurationKeys
     {
         "tmdb_api_key" or
         "tvdb_api_key" or
+        "tvdb_pin" or
         "opensubtitles_api_key" or
         "acoustid_api_key" or
         "plex_token" or
@@ -50,6 +52,7 @@ internal static class CliConfigurationKeys
     {
         "tmdb_api_key" => settings.ApiKeys.TmdbApiKey,
         "tvdb_api_key" => settings.ApiKeys.TvdbApiKey,
+        "tvdb_pin" => settings.ApiKeys.TvdbPin,
         "opensubtitles_api_key" => settings.ApiKeys.OpenSubtitlesApiKey,
         "acoustid_api_key" => settings.ApiKeys.AcoustIdApiKey,
         "movie_pattern" => settings.RenamePatterns.MoviePattern,
@@ -79,6 +82,9 @@ internal static class CliConfigurationKeys
                 break;
             case "tvdb_api_key":
                 settings.ApiKeys.TvdbApiKey = value;
+                break;
+            case "tvdb_pin":
+                settings.ApiKeys.TvdbPin = value;
                 break;
             case "opensubtitles_api_key":
                 settings.ApiKeys.OpenSubtitlesApiKey = value;

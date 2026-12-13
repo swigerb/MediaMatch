@@ -632,6 +632,11 @@ public sealed class ReviewedPlanServiceTests : IDisposable
 
         public void CreateDirectory(string path) => inner.CreateDirectory(path);
 
+        public bool DirectoryExists(string path) => inner.DirectoryExists(path);
+
+        public void DeleteDirectoryIfEmpty(string path) =>
+            inner.DeleteDirectoryIfEmpty(path);
+
         public Task CloneFileAsync(
             string source,
             string destination,

@@ -23,6 +23,12 @@ internal sealed class CliPaths
             Path.Combine(defaultDirectory, "logs"));
     }
 
+    internal CliPaths(string settingsDirectory, string logDirectory)
+    {
+        SettingsDirectory = Path.GetFullPath(settingsDirectory);
+        LogDirectory = Path.GetFullPath(logDirectory);
+    }
+
     /// <summary>Gets the directory containing <c>settings.json</c>.</summary>
     public string SettingsDirectory { get; }
 

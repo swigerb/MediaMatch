@@ -407,7 +407,9 @@ public sealed class ReviewedPlanService
                         "season",
                         "episodeNumber",
                         "episodeTitle",
-                        "providerId"
+                        "providerId",
+                        "endEpisode",
+                        "confidence"
                     ]);
                 RequireNonNull(identity, identityPath, "mediaType");
                 RequireNonNull(identity, identityPath, "title");
