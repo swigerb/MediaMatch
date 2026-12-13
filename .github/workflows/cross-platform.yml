@@ -7,6 +7,7 @@ on:
       - 'global.json'
       - 'Directory.Build.props'
       - '.github/workflows/cross-platform.yml'
+      - 'scripts/smoke/**'
       - 'src/**'
       - 'tests/**'
   pull_request:
@@ -117,9 +118,47 @@ jobs:
       - name: Build macOS desktop head
         run: dotnet build src/MediaMatch.App.macOS -c Release
 
-      - name: Run macOS startup and preview smoke
+      - name: Run macOS Release startup and preview smoke
         timeout-minutes: 2
         run: MEDIAMATCH_RUNTIME_SMOKE=1 dotnet run --project src/MediaMatch.App.macOS -c Release --no-build
+
+      - name: Build Debug-native smoke host
+        run: dotnet build src/MediaMatch.App.macOS -c Debug
+
+      - name: Run macOS AppKit picker-to-preview smoke
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture_dir="$RUNNER_TEMP/mediamatch-native-picker"
+          fixture_file="$fixture_dir/Native.Smoke.2026.mkv"
+          mkdir -p "$fixture_dir"
+          : > "$fixture_file"
+
+          export MEDIAMATCH_NATIVE_PICKER_SMOKE=1
+          export MEDIAMATCH_NATIVE_PICKER_SMOKE_FILE="$fixture_file"
+          export MEDIAMATCH_NATIVE_PICKER_SMOKE_FOLDER="$fixture_dir"
+          dotnet run --project src/MediaMatch.App.macOS -c Debug --no-build \
+            > macos-native-picker.log 2>&1 &
+          app_pid=$!
+          trap 'cat macos-native-picker.log; kill "$app_pid" 2>/dev/null || true' EXIT
+
+          osascript scripts/smoke/macos-native-picker.applescript \
+            "$fixture_file" \
+            "$fixture_dir"
+          for _ in {1..120}; do
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          if kill -0 "$app_pid" 2>/dev/null; then
+            echo "MediaMatch did not exit cleanly after the native picker smoke." >&2
+            exit 1
+          fi
+          wait "$app_pid"
+          grep -F 'MediaMatch native file picker preview passed:' macos-native-picker.log
+          grep -F 'MediaMatch native file/folder picker smoke passed.' macos-native-picker.log
 
       - name: Upload macOS artifact
         if: success()
@@ -153,10 +192,16 @@ jobs:
             libxi-dev \
             libxinerama-dev \
             libxrandr-dev \
+            xdg-desktop-portal \
+            xdg-desktop-portal-gtk \
+            xdotool \
             xvfb
 
       - name: Build Linux desktop head
         run: dotnet build src/MediaMatch.App.Linux -c Release
+
+      - name: Build Debug-native smoke host
+        run: dotnet build src/MediaMatch.App.Linux -c Debug
 
       - name: Audit Linux direct and transitive dependencies
         run: |
@@ -167,13 +212,27 @@ jobs:
             | tee linux-vulnerability-audit.log
           ! grep -q "has the following vulnerable packages" linux-vulnerability-audit.log
 
-      - name: Run Linux startup and preview smoke
+      - name: Run Linux Release startup and preview smoke
         timeout-minutes: 2
         run: |
           dbus-run-session -- \
             xvfb-run -a \
             env MEDIAMATCH_RUNTIME_SMOKE=1 \
             dotnet run --project src/MediaMatch.App.Linux -c Release --no-build
+
+      - name: Run Linux D-Bus portal picker-to-preview smoke
+        timeout-minutes: 2
+        run: |
+          fixture_dir="$RUNNER_TEMP/mediamatch-native-picker"
+          fixture_file="$fixture_dir/Native.Smoke.2026.mkv"
+          mkdir -p "$fixture_dir"
+          : > "$fixture_file"
+          dbus-run-session -- \
+            xvfb-run -a \
+            bash scripts/smoke/linux-native-picker.sh \
+              src/MediaMatch.App.Linux \
+              "$fixture_file" \
+              "$fixture_dir"
 
       - name: Upload Linux artifact
         if: success()

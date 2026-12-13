@@ -48,6 +48,29 @@ public partial class App : Microsoft.UI.Xaml.Application
         MainWindow = new MainWindow();
         MainWindow.Activate();
 
+#if DEBUG
+        if (MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled)
+        {
+            try
+            {
+                await MediaMatch.Uno.PortableHomePageCoordinator.RunNativePickerSmokeAsync(
+                    _serviceProvider);
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                Environment.ExitCode = 1;
+                Log.Fatal(ex, "MediaMatch native picker smoke failed");
+            }
+            finally
+            {
+                Microsoft.UI.Xaml.Application.Current.Exit();
+            }
+
+            return;
+        }
+#endif
+
         if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
         {
             try
@@ -145,7 +168,11 @@ public partial class App : Microsoft.UI.Xaml.Application
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         Log.Fatal(e.Exception, "Unhandled exception");
-        if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
+        var isSmoke = MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled;
+#if DEBUG
+        isSmoke |= MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled;
+#endif
+        if (isSmoke)
         {
             Environment.ExitCode = 1;
             e.Handled = false;

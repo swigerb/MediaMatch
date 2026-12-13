@@ -6,10 +6,10 @@ The Uno heads remain **experimental**. Cross-platform compilation, dependency
 auditing, dependency injection, and automated startup/preview checks are CI gates.
 They do not establish release readiness.
 
-Native file-picker automation, a successful metadata match from a real platform
-selection, and an end-to-end rename preview with user-visible evidence still need
-to pass on each target. A separate manual or UI-test gate is required before any
-Uno head can be promoted from experimental.
+Native file- and folder-picker round trips and rename preview are automated with
+Debug-only test hooks. A successful metadata-provider match from a real platform
+selection still needs to pass. These heads remain experimental until the
+supporting behavior and release evidence are independently reviewed.
 
 ## Supported Uno stack
 
@@ -59,14 +59,27 @@ The cross-platform workflow runs:
 - all-project direct/transitive vulnerability audit;
 - shared Core, Application, and Infrastructure builds and tests;
 - Linux and macOS Uno 7 builds;
-- Linux and macOS startup/DI/temporary-file preview smoke tests;
+- Linux and macOS Release startup/DI/temporary-file preview smoke tests;
+- Linux and macOS native file/folder picker-to-preview smoke tests using
+  Debug-only app hooks;
 - a browser WebAssembly build with the pinned workload;
 - a Chrome-driven browser picker-to-preview smoke test.
 
-The startup smoke creates a temporary local sample, resolves the current DI
-graph, and calls the rename-preview service. It does not open a native file
-picker, interact with the rendered controls, or verify a successful remote
-metadata match.
+The native smoke launches the real Debug head, waits for Uno to open the platform
+picker, selects a temporary local file and folder through the operating-system
+UI, and calls the production rename-preview service with the returned file path.
+Linux drives the GTK XDG desktop-portal implementation under Xvfb, verifies
+that the FileChooser portal is exported on the private D-Bus session, and
+requires each driven dialog's owning executable to be
+`xdg-desktop-portal-gtk`. macOS
+drives AppKit's native open panel through accessibility UI events. The smoke
+hook is compiled only in Debug builds, so it is absent from Release artifacts.
+It does not activate picker controls through the rendered Home toolbar or
+verify a successful remote metadata match.
+
+The separate Release startup smoke still launches the shipped Release build
+and resolves the production DI/preview graph. Native picker hooks are Debug-only;
+the existing explicitly enabled Release startup hook is retained.
 
 The browser smoke runs against the published static payload. It forces Uno's
 upload fallback, selects a real temporary `.mkv`, clicks the rendered Upload and
@@ -92,8 +105,6 @@ Before closing the portability issues:
 1. Dispatch the committed branch through `.github/workflows/cross-platform.yml`
    on Linux, macOS, and browser runners.
 2. Capture native startup logs and package graphs from each successful job.
-3. Capture native Linux/macOS file-picker and rendered Home-page evidence.
-4. Verify D-Bus file-dialog integration on a Linux session with an actual
-   desktop portal.
-5. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
+3. Capture successful metadata-provider matches from native selections.
+4. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
    are independently accepted.

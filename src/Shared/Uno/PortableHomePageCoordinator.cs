@@ -4,6 +4,9 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
+#if DEBUG
+using Windows.Storage.Pickers;
+#endif
 
 namespace MediaMatch.Uno;
 
@@ -112,4 +115,80 @@ internal sealed class PortableHomePageCoordinator
             Directory.Delete(root, recursive: true);
         }
     }
+
+#if DEBUG
+    public static bool IsNativePickerSmokeEnabled =>
+        string.Equals(
+            Environment.GetEnvironmentVariable("MEDIAMATCH_NATIVE_PICKER_SMOKE"),
+            "1",
+            StringComparison.Ordinal);
+
+    public static async Task RunNativePickerSmokeAsync(
+        IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
+        var expectedFile = GetRequiredPath("MEDIAMATCH_NATIVE_PICKER_SMOKE_FILE");
+        var expectedFolder = GetRequiredPath("MEDIAMATCH_NATIVE_PICKER_SMOKE_FOLDER");
+
+        var filePicker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.ComputerFolder
+        };
+        filePicker.FileTypeFilter.Add("*");
+
+        Console.WriteLine("MediaMatch native picker smoke requesting file.");
+        var files = await filePicker.PickMultipleFilesAsync();
+        var selectedFile = files.SingleOrDefault()?.Path
+            ?? throw new InvalidOperationException(
+                "Native file picker did not return exactly one path.");
+        ValidateSelectedPath("file", selectedFile, expectedFile);
+
+        var coordinator = new PortableHomePageCoordinator(
+            services.GetRequiredService<IRenamePreviewService>(),
+            services.GetRequiredService<ISettingsRepository>());
+        var previews = await coordinator.PreviewAsync([selectedFile], cancellationToken);
+        if (previews.Count != 1
+            || string.IsNullOrWhiteSpace(previews[0])
+            || previews[0].StartsWith("Preview failed:", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "Native file picker selection did not produce a usable rename preview.");
+        }
+
+        Console.WriteLine($"MediaMatch native file picker preview passed: {previews[0]}");
+
+        var folderPicker = new FolderPicker
+        {
+            SuggestedStartLocation = PickerLocationId.ComputerFolder
+        };
+        folderPicker.FileTypeFilter.Add("*");
+
+        Console.WriteLine("MediaMatch native picker smoke requesting folder.");
+        var folder = await folderPicker.PickSingleFolderAsync();
+        var selectedFolder = folder?.Path
+            ?? throw new InvalidOperationException("Native folder picker did not return a path.");
+        ValidateSelectedPath("folder", selectedFolder, expectedFolder);
+
+        Console.WriteLine("MediaMatch native file/folder picker smoke passed.");
+    }
+
+    private static string GetRequiredPath(string variable)
+    {
+        var path = Environment.GetEnvironmentVariable(variable);
+        if (string.IsNullOrWhiteSpace(path))
+            throw new InvalidOperationException($"{variable} is required for the native picker smoke.");
+
+        return Path.GetFullPath(path);
+    }
+
+    private static void ValidateSelectedPath(string kind, string selected, string expected)
+    {
+        var normalizedSelected = Path.GetFullPath(selected);
+        if (!string.Equals(normalizedSelected, expected, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"Native {kind} picker returned '{normalizedSelected}' instead of '{expected}'.");
+        }
+    }
+#endif
 }

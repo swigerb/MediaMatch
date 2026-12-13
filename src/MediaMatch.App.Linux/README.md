@@ -17,14 +17,18 @@ CI installs the exact required packages and starts the app under Xvfb.
 
 ## Implemented experimental surfaces
 
-- Expose the Uno file-picker integration; native portal behavior is not yet
-  automated or release-validated.
+- Exercise the Uno file and folder pickers through the GTK XDG desktop portal
+  in the Cross-Platform Build workflow.
 - Construct a rename preview through the current application services; a
   successful provider match is not guaranteed by the automated smoke.
 - Read the existing undo journal on the History page.
 - Resolve Unix encryption, hard-link, clone, and network-detection services.
 - Keep Rename apply disabled pending the separate clone/undo safety gates.
 
-The automated runtime smoke validates DI and preview construction from a
-temporary file. It does not automate a real portal-backed picker or prove a
-successful metadata-provider match. Both remain required before release.
+The Debug-only native smoke launches the real portal-backed picker, selects a
+temporary file and folder, and validates preview construction with the selected
+file path. It does not prove a successful metadata-provider match. The smoke
+hook is absent from Release builds.
+Each driven dialog must be owned by `xdg-desktop-portal-gtk`; merely having
+the D-Bus service installed does not pass. A separate startup/DI/preview smoke
+still executes the Release build.
