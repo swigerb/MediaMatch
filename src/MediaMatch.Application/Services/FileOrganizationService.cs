@@ -1,9 +1,9 @@
 using System.Diagnostics;
+using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
-using MediaMatch.Application.Expressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -16,12 +16,13 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class FileOrganizationService : IFileOrganizationService
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
+    private static readonly ActivitySource _activity = new("MediaMatch", "0.1.0");
 
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<FileOrganizationService> _logger;
     private readonly IUndoJournalService? _undoJournal;
+    private readonly ReviewedPlanExecutionGuard? _reviewedPlanGuard;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileOrganizationService"/> class.
@@ -34,7 +35,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
         IRenamePreviewService previewService,
         IFileSystem fileSystem,
         ILogger<FileOrganizationService>? logger = null,
-        IUndoJournalService? undoJournal = null)
+        IUndoJournalService? undoJournal = null,
+        ReviewedPlanExecutionGuard? reviewedPlanGuard = null)
     {
         ArgumentNullException.ThrowIfNull(previewService);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -43,6 +45,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<FileOrganizationService>.Instance;
         _undoJournal = undoJournal;
+        _reviewedPlanGuard = reviewedPlanGuard;
     }
 
     /// <inheritdoc/>
@@ -68,6 +71,9 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
         if (plan.Action == RenameAction.Test)
             return plan.Items;
+
+        if (_reviewedPlanGuard is not null)
+            await _reviewedPlanGuard.ValidateAsync(plan, ct).ConfigureAwait(false);
 
         var preflight = Preflight(plan);
         if (preflight is not null)
@@ -106,6 +112,13 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
                 try
                 {
+                    if (_reviewedPlanGuard is not null)
+                    {
+                        await _reviewedPlanGuard
+                            .ValidateItemAsync(plan, item, ct)
+                            .ConfigureAwait(false);
+                    }
+
                     if (!DestinationPathSafety.TryValidateDestination(
                         plan.OutputRoot, item.NewPath, out var pathError))
                         throw new IOException(pathError);
@@ -208,7 +221,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (filePaths.Count == 0)
             return [];
 
-        using var activity = Activity.StartActivity("mediamatch.rename");
+        using var activity = _activity.StartActivity("mediamatch.rename");
         activity?.SetTag("mediamatch.file_count", filePaths.Count);
         activity?.SetTag("mediamatch.action", action.ToString());
 
