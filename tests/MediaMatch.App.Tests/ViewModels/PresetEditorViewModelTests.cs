@@ -36,7 +36,8 @@ public sealed class PresetEditorViewModelTests
             "TVmaze",
             "TheTVDB",
             "TheMovieDB (TV)",
-            "TheMovieDB (Movies)");
+            "TheMovieDB (Movies)",
+            "Wikidata");
     }
 
     [Fact]

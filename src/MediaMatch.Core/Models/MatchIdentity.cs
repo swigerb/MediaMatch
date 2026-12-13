@@ -22,7 +22,8 @@ public sealed record MatchIdentity(
     {
         if (result.Movie is not null)
         {
-            var providerId = result.Movie.TmdbId?.ToString()
+            var providerId = result.Movie.ProviderId
+                ?? result.Movie.TmdbId?.ToString()
                 ?? result.Movie.ImdbId;
             return new MatchIdentity(
                 result.MediaType,

@@ -88,6 +88,102 @@ public sealed class MatchingPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_NoKeyedMovieResult_FallsBackToWikidata()
+    {
+        var tmdb = new Mock<IMovieProvider>();
+        tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        tmdb.Setup(provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var movie = new Movie(
+            "The Matrix",
+            1999,
+            603,
+            "tt0133093",
+            ProviderId: "Q83495");
+        var info = new MovieInfo(
+            "The Matrix",
+            1999,
+            603,
+            "tt0133093",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            [],
+            [],
+            ProviderId: "Q83495");
+        var wikidata = new Mock<IMovieProvider>();
+        wikidata.SetupGet(provider => provider.Name).Returns("Wikidata");
+        wikidata.Setup(provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([movie]);
+        wikidata.Setup(provider => provider.GetMovieInfoAsync(
+                movie,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(info);
+        var pipeline = new MatchingPipeline([], [tmdb.Object, wikidata.Object]);
+
+        var result = await pipeline.ProcessAsync("The.Matrix.1999.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.ProviderSource.Should().Be("Wikidata");
+        result.Movie!.ProviderId.Should().Be("Q83495");
+        result.Candidates.Should().ContainSingle()
+            .Which.ProviderId.Should().Be("Q83495");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MultipleYearlessWikidataMatches_RequiresReview()
+    {
+        var movies = new[]
+        {
+            new Movie("The Matrix", 1999, ProviderId: "Q83495"),
+            new Movie("The Matrix", 2003, ProviderId: "Q10003")
+        };
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrix",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(movies);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) =>
+                new MovieInfo(
+                    movie.Name,
+                    movie.Year,
+                    movie.TmdbId,
+                    movie.ImdbId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    [],
+                    [],
+                    [],
+                    ProviderId: movie.ProviderId));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        var result = await pipeline.ProcessAsync("The.Matrix.mkv");
+
+        result.IsApplyReady.Should().BeFalse();
+        result.IsAmbiguous.Should().BeTrue();
+        result.Candidates.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task ProcessAsync_UnknownType_ReturnsNoMatch()
     {
         var pipeline = CreatePipeline();
@@ -212,6 +308,36 @@ public sealed class MatchingPipelineTests
             It.IsAny<CancellationToken>()), Times.AtLeastOnce);
         anidb.Verify(provider => provider.SearchAsync(
             It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SelectedWikidataProvider_DoesNotQueryTmdb()
+    {
+        var tmdb = new Mock<IMovieProvider>();
+        tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        var wikidata = new Mock<IMovieProvider>();
+        wikidata.SetupGet(provider => provider.Name).Returns("Wikidata");
+        wikidata.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [tmdb.Object, wikidata.Object]);
+
+        await pipeline.ProcessBatchAsync(
+            ["The.Matrix.1999.mkv"],
+            "wikidata");
+
+        wikidata.Verify(provider => provider.SearchAsync(
+            "The Matrix",
+            1999,
+            It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        tmdb.Verify(provider => provider.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<int?>(),
             It.IsAny<CancellationToken>()), Times.Never);
     }
 

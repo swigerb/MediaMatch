@@ -10,6 +10,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -207,6 +208,8 @@ public sealed class ProductionWorkflowWiringTests
             var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
             exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
             exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("Wikidata",
+                "the numeric exact-ID dialog cannot accept Wikidata QIDs");
 
             var result = await pipeline.ProcessBatchAsync(
                 ["Breaking.Bad.S01E01.1080p.mkv"],
@@ -279,6 +282,10 @@ public sealed class ProductionWorkflowWiringTests
             provider.GetRequiredService<FilterPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<ListPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<MediaInfoInspectorViewModel>().Should().NotBeNull();
+            provider.GetServices<IMovieProvider>()
+                .OfType<WikidataMovieProvider>()
+                .Should().ContainSingle()
+                .Which.IsConfigured.Should().BeTrue();
         }
         finally
         {

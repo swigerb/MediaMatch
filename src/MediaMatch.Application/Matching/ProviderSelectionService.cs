@@ -44,21 +44,31 @@ public sealed class ProviderSelectionService
         Movie selected;
         if (selection.ProviderId is not null)
         {
-            if (!int.TryParse(
-                    selection.ProviderId,
-                    System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var providerId))
+            var usesStringId = provider is IProviderStringIdMovieProvider;
+            int? numericId = null;
+            if (!usesStringId)
             {
-                throw new ArgumentException(
-                    "The selected movie provider ID must be an integer.",
-                    nameof(selection));
+                if (!int.TryParse(
+                        selection.ProviderId,
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var parsedId))
+                {
+                    throw new ArgumentException(
+                        "The selected movie provider ID must be an integer.",
+                        nameof(selection));
+                }
+
+                numericId = parsedId;
             }
 
             selected = new Movie(
                 selection.Title ?? query,
                 selection.Year ?? year ?? 0,
-                TmdbId: providerId);
+                TmdbId: numericId,
+                ProviderId: usesStringId
+                    ? selection.ProviderId
+                    : null);
         }
         else
         {
@@ -78,7 +88,8 @@ public sealed class ProviderSelectionService
             info.Year > 0 ? info.Year : selected.Year,
             info.TmdbId ?? selected.TmdbId,
             info.ImdbId ?? selected.ImdbId,
-            selected.Language);
+            selected.Language,
+            info.ProviderId ?? selected.ProviderId);
         return new SelectedMovie(provider.Name, resolvedMovie, info);
     }
 

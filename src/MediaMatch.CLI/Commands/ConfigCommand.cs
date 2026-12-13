@@ -297,6 +297,11 @@ internal sealed class ConfigCheckCommand : Command<ConfigCheckSettings>
             },
             new
             {
+                name = "wikidata",
+                configured = _movieProviders.OfType<WikidataMovieProvider>().Any(provider => provider.IsConfigured)
+            },
+            new
+            {
                 name = "opensubtitles",
                 configured = _subtitleProviders.OfType<OpenSubtitlesProvider>().Any(provider => provider.IsConfigured)
             }

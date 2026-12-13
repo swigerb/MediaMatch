@@ -26,6 +26,9 @@ public sealed class ApiConfiguration
     /// <summary>TVmaze public API base URL.</summary>
     public string TvMazeBaseUrl { get; set; } = "https://api.tvmaze.com";
 
+    /// <summary>Wikidata public API base URL.</summary>
+    public string WikidataBaseUrl { get; set; } = "https://www.wikidata.org/w/api.php";
+
     /// <summary>Total metadata HTTP operation timeout, including throttling and retries, in seconds.</summary>
     public int TimeoutSeconds { get; set; } = 30;
 

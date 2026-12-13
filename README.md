@@ -20,9 +20,9 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVmaze, TMDb, TVDB, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVmaze, Wikidata, TMDb, TVDB, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
-**TV matching works without a provider key** — TVmaze's free public API is available on fresh installs for TV episodes. Movies and keyed TMDb/TVDB lookups still require their respective credentials; provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
+**TV and movie matching work without a provider key** — TVmaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDB providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
 
 > **Preview status:** This source prepares Windows 11 `0.3.0-preview.4`, a private local-test Velopack candidate, not a stable or Store release. The maintainer successfully installed and started preview.3; that does not certify preview.4. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.4.md).
 
@@ -69,6 +69,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 ### Metadata Providers
 - **TVmaze** — Keyless public-API TV series and episode metadata; results remain subject to exact title and season/episode identity checks
 - **TMDb** — Movies and TV series with artwork
+- **Wikidata** — Keyless movie identity, release-year disambiguation, and IMDb/TMDb IDs (CC0)
 - **TVDb** — TV series fallback with episode-level metadata
 - **AniDB** — Registered-client ID lookup and XML episode/info parsing with bounded retries and a dedicated 1-req/2s rate limiter; title-to-ID search is disabled until a verified title index is available
 - **OpenSubtitles** — Subtitle search and download
@@ -163,13 +164,13 @@ The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata
 
 **First run**
 
-1. TV episodes can use the built-in TVmaze datasource without setup. For movie or keyed TV matching, open **Settings**, enter a TMDb or TVDB key, and save. A valid local NFO/XML sidecar also needs no key.
+1. Start matching with TVmaze for TV episodes or Wikidata for movies; no key is required. Optionally open **Settings** and save a TMDb or TVDB key to use those providers. A valid local NFO/XML sidecar also works without a key.
 2. Open **Home**, add files, and start Match/Preview.
 3. Review each matched title/year or season/episode and provider ID.
 4. Tick only the reviewed rows you want to apply.
 5. Choose Move, Copy, Symlink, or Test, then Apply.
 
-Validated adjacent NFO/XML sidecars can match without a provider key. Online TMDb/TVDB matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
+Validated adjacent NFO/XML sidecars, TVmaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDB matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
 ### Prerequisites
 
@@ -262,7 +263,7 @@ one; supply `--output` for an explicit common destination.
 
 ## Configuration
 
-TVmaze is enabled for TV matching without setup or credentials. For online TMDb/TVDB matching, configure the provider key in **Settings** or with `mediamatch config set`. Valid local NFO/XML sidecars do not need a key. TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+TVmaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb/TVDB matching, configure the provider key in **Settings** or with `mediamatch config set`. TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 Only exact old shipped rename defaults migrate automatically. Custom patterns remain unchanged;
 unsupported tokens must be corrected before saving settings. The settings preview uses the same
@@ -271,6 +272,7 @@ template engine as file organization and names invalid tokens instead of silentl
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
 | TVmaze | No key | Free public API for TV series and episodes; exact provider identities remain required | [tvmaze.com/api](https://www.tvmaze.com/api) |
+| Wikidata | No key | Movie identity, release year, IMDb/TMDb IDs (CC0) | [wikidata.org](https://www.wikidata.org/) |
 | TMDb | Required for TMDb matching | Movies & TV | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
 | TVDB | Required for TVDB matching | TV series | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
 | AniDB | Optional | Anime (HTTP API) | [anidb.net/perl-bin/animedb.pl?show=account](https://anidb.net/perl-bin/animedb.pl?show=account) |

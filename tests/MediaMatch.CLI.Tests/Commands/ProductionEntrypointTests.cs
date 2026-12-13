@@ -200,6 +200,9 @@ public sealed class ProductionEntrypointTests
             .GetProperty("configured")
             .GetBoolean()
             .Should().BeTrue();
+        checkDocument.RootElement.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "wikidata")
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
 
         string.Join(
                 Environment.NewLine,

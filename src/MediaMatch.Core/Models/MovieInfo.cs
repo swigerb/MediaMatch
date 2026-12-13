@@ -21,6 +21,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="Revenue">The total box-office revenue in USD.</param>
 /// <param name="Budget">The production budget in USD.</param>
 /// <param name="Collection">The name of the collection the movie belongs to.</param>
+/// <param name="ProviderId">The provider-native stable identifier.</param>
 public sealed record MovieInfo(
     string Name,
     int Year,
@@ -39,4 +40,5 @@ public sealed record MovieInfo(
     string? OriginalTitle = null,
     long? Revenue = null,
     long? Budget = null,
-    string? Collection = null);
+    string? Collection = null,
+    string? ProviderId = null);

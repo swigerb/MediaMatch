@@ -137,7 +137,9 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
                 null,
                 null,
                 selected.ProviderName,
-                selected.Movie.TmdbId?.ToString() ?? selected.Movie.ImdbId,
+                selected.Movie.ProviderId ??
+                    selected.Movie.TmdbId?.ToString() ??
+                    selected.Movie.ImdbId,
                 Confidence: 1f);
             return new MatchResult(
                 MediaType.Movie,
@@ -378,6 +380,7 @@ public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
             "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" =>
                 ("TMDb", UseMovies: false, UseEpisodes: true),
             "tmdb" or "themoviedb" => ("TMDb", UseMovies: true, UseEpisodes: false),
+            "wikidata" => ("Wikidata", UseMovies: true, UseEpisodes: false),
             "anidb" => throw new NotSupportedException(
                 "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel."),
             _ => null

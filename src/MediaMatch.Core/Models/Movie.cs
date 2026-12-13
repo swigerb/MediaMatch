@@ -8,9 +8,11 @@ namespace MediaMatch.Core.Models;
 /// <param name="TmdbId">The TMDb identifier, or <c>null</c> if unavailable.</param>
 /// <param name="ImdbId">The IMDb identifier (e.g., <c>"tt0137523"</c>), or <c>null</c> if unavailable.</param>
 /// <param name="Language">The original language code, or <c>null</c> if unknown.</param>
+/// <param name="ProviderId">The provider-native stable identifier, when it is not an IMDb or TMDb ID.</param>
 public sealed record Movie(
     string Name,
     int Year,
     int? TmdbId = null,
     string? ImdbId = null,
-    string? Language = null);
+    string? Language = null,
+    string? ProviderId = null);

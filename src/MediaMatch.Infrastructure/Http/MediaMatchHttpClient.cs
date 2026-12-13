@@ -65,7 +65,8 @@ public sealed class MediaMatchHttpClient
         if (_maxRetryDelay < TimeSpan.Zero || _maxRetryDelay > _operationTimeout)
             throw new ArgumentOutOfRangeException(nameof(maxRetryDelay));
 
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
+        if (_http.DefaultRequestHeaders.UserAgent.Count == 0)
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
 

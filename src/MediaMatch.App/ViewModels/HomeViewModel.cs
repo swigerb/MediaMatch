@@ -1770,7 +1770,7 @@ public partial class HomeViewModel : ViewModelBase
 
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
     private static readonly string[] SupportedDatasourceValues =
-        ["auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb"];
+        ["auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"];
     private static readonly RenameAction[] RenameActionValues =
         [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
             RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];
@@ -1921,6 +1921,7 @@ public partial class HomeViewModel : ViewModelBase
         "tvdb"     => ("episode", "TheTVDB"),
         "tmdb_tv"  => ("episode", "TheMovieDB (TV)"),
         "tmdb"     => ("movie", "TheMovieDB (Movies)"),
+        "wikidata" => ("movie", "Wikidata"),
         "auto"     => ("smart", "Automatic"),
         _          => ("smart", datasource)
     };

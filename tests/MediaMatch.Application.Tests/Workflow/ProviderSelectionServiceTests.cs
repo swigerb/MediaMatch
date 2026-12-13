@@ -101,6 +101,55 @@ public sealed class ProviderSelectionServiceTests
     }
 
     [Fact]
+    public async Task SelectMovieAsync_WikidataProviderId_PreservesQidWithoutNumericConversion()
+    {
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.As<IProviderStringIdMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        provider
+            .Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie =>
+                    movie.ProviderId == "Q83495" &&
+                    movie.TmdbId == null &&
+                    movie.Name == "Direct"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                "tt0133093",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                [],
+                ProviderId: "Q83495"));
+        var service = new ProviderSelectionService([provider.Object], []);
+
+        var selected = await service.SelectMovieAsync(
+            "ignored query",
+            null,
+            new MatchSelection(
+                "Wikidata",
+                providerId: "Q83495",
+                title: "Direct"));
+
+        selected!.Movie.ProviderId.Should().Be("Q83495");
+        selected.Movie.TmdbId.Should().Be(603);
+        selected.Movie.ImdbId.Should().Be("tt0133093");
+        provider.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task SelectSeriesAsync_ProviderId_BypassesSearch()
     {
         var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);

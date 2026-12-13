@@ -59,6 +59,9 @@ public static class ServiceCollectionExtensions
 
         // Register HttpClientFactory with named clients
         services.AddHttpClient();
+        services.AddHttpClient("Wikidata", client =>
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                "MediaMatch/1.0 (https://github.com/swigerb/MediaMatch)"));
 
         // Register memory cache
         services.AddMemoryCache();
@@ -91,6 +94,25 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMovieProvider, NfoMetadataProvider>();
         services.AddSingleton<IMovieProvider, XmlMetadataProvider>();
         services.AddSingleton<IMovieProvider, TmdbMovieProvider>();
+        services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            var timeout = TimeSpan.FromSeconds(apiConfig.TimeoutSeconds);
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("Wikidata"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                Math.Min(2, apiConfig.MaxRetries),
+                timeProvider: sp.GetService<TimeProvider>(),
+                operationTimeout: timeout,
+                maxRetryDelay: TimeSpan.FromSeconds(
+                    Math.Min(10, apiConfig.TimeoutSeconds)));
+            return new WikidataMovieProvider(
+                httpClient,
+                sp.GetRequiredService<MetadataCache>(),
+                apiConfig,
+                sp.GetRequiredService<ILogger<WikidataMovieProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
+        });
 
         // Episode providers — local first, then online
         services.AddSingleton<IEpisodeProvider, NfoMetadataProvider>();

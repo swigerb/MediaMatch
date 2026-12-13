@@ -57,6 +57,13 @@ excluded from warnings-as-errors; the app project does not suppress it.
 No analyzer is removed, and every other WUI rule remains build-breaking under
 the repository's existing warnings-as-errors policy.
 
+## Metadata attribution
+
+MediaMatch uses Wikidata structured data through the public Action API for
+keyless movie identity. Wikidata's structured data is dedicated to the public
+domain under [CC0 1.0](https://www.wikidata.org/wiki/Wikidata:Licensing).
+This data-source attribution does not change the MediaMatch code license.
+
 Older Windows App SDK 1.8 and OpenTelemetry 1.15.3 notice files remain for earlier
 dependency snapshots; the JSON inventory identifies the current upgrade
 snapshot. This Windows-specific inventory does not certify experimental Uno,

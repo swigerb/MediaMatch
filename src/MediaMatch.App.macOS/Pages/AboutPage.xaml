@@ -34,7 +34,8 @@
             <!-- GitHub link -->
             <HyperlinkButton Content="View on GitHub"
                              HorizontalAlignment="Center"
-                             Command="{Binding OpenGitHubCommand}"/>
+                             Command="{Binding OpenGitHubCommand}"
+                             AutomationProperties.Name="Open GitHub repository in browser"/>
 
             <!-- License -->
             <TextBlock Text="{Binding License}"
@@ -47,6 +48,26 @@
                        Style="{ThemeResource CaptionTextBlockStyle}"
                        HorizontalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+
+            <TextBlock Text="Metadata powered by TVmaze, TMDB, TVDB, and Wikidata."
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"/>
+            <HyperlinkButton Content="TVmaze"
+                             HorizontalAlignment="Center"
+                             NavigateUri="https://www.tvmaze.com/"
+                             AutomationProperties.Name="TVmaze"
+                             AutomationProperties.AutomationId="TvMazeSourceLink"/>
+            <HyperlinkButton Content="TVmaze API data · CC BY-SA 4.0"
+                             HorizontalAlignment="Center"
+                             NavigateUri="https://creativecommons.org/licenses/by-sa/4.0/"
+                             AutomationProperties.Name="TVmaze API data · CC BY-SA 4.0"
+                             AutomationProperties.AutomationId="TvMazeLicenseLink"/>
+            <HyperlinkButton Content="Wikidata data · CC0 1.0"
+                             HorizontalAlignment="Center"
+                             NavigateUri="https://www.wikidata.org/wiki/Wikidata:Licensing"
+                             AutomationProperties.Name="Wikidata data · CC0 1.0"
+                             AutomationProperties.AutomationId="WikidataLicenseLink"/>
         </StackPanel>
     </ScrollViewer>
 </Page>

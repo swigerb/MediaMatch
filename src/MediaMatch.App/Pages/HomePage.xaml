@@ -292,6 +292,7 @@
                                 <FontIcon Glyph="&#xE8B2;" />
                             </MenuFlyoutSubItem.Icon>
                             <MenuFlyoutItem Text="TheMovieDB (Movies)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB (Movies)" />
+                            <MenuFlyoutItem Text="Wikidata" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="wikidata" AutomationProperties.Name="Wikidata" AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
                         </MenuFlyoutSubItem>
                     </MenuFlyout>
                 </AppBarButton.Flyout>

@@ -114,7 +114,9 @@ public sealed class MetadataProviderChain
                             null,
                             null,
                             provider.Name,
-                            movie.TmdbId?.ToString() ?? movie.ImdbId,
+                            movie.ProviderId ??
+                                movie.TmdbId?.ToString() ??
+                                movie.ImdbId,
                             Confidence: candidate.Confidence),
                         candidate.Confidence,
                         provider.Name,

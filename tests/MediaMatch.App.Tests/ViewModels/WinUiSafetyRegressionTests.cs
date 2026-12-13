@@ -173,19 +173,47 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("Use {Name}, {Year}");
     }
 
-    [Fact]
-    public void HomePage_ExposesTvMazeForOneOffEpisodeMatching()
+    [Theory]
+    [InlineData("tvmaze", "TV Episodes", "MatchWithTvMazeMenuItem")]
+    [InlineData("wikidata", "Movies", "MatchWithWikidataMenuItem")]
+    public void HomePage_ExposesKeylessProviderForOneOffMatching(
+        string datasource,
+        string category,
+        string automationId)
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var item = document.Descendants()
             .Single(element => element.Name.LocalName == "MenuFlyoutItem"
-                && (string?)element.Attribute("CommandParameter") == "tvmaze");
+                && (string?)element.Attribute("CommandParameter") == datasource);
 
         ((string?)item.Attribute("Command")).Should()
             .Be("{x:Bind ViewModel.MatchWithDatasourceCommand}");
-        ((string?)item.Parent!.Attribute("Text")).Should().Be("TV Episodes");
+        ((string?)item.Parent!.Attribute("Text")).Should().Be(category);
         ((string?)item.Attribute("AutomationProperties.Name")).Should()
             .Be((string?)item.Attribute("Text"));
+        ((string?)item.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be(automationId);
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    [InlineData("MediaMatch.App.Web")]
+    public void AboutPage_KeylessAttributionLinksRetainTheirVisibleAccessibleNames(string project)
+    {
+        var document = XDocument.Parse(Read($"src/{project}/Pages/AboutPage.xaml"));
+        foreach (var id in new[] { "TvMazeSourceLink", "TvMazeLicenseLink", "WikidataLicenseLink" })
+        {
+            var link = document.Descendants()
+                .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+
+            link.Name.LocalName.Should().Be("HyperlinkButton");
+            ((string?)link.Attribute("NavigateUri")).Should().StartWith("https://");
+            ((string?)link.Attribute("Content")).Should().NotBeNullOrWhiteSpace();
+            ((string?)link.Attribute("AutomationProperties.Name")).Should()
+                .Be((string?)link.Attribute("Content"));
+        }
     }
 
     [Fact]
