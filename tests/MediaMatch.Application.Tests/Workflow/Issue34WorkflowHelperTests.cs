@@ -1,0 +1,189 @@
+using FluentAssertions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
+
+namespace MediaMatch.Application.Tests.Workflow;
+
+public sealed class Issue34WorkflowHelperTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(
+        Path.GetTempPath(),
+        "MediaMatch",
+        nameof(Issue34WorkflowHelperTests),
+        Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void EpisodeIdentityHint_ExplicitSeasonEpisode_IgnoresFolderHint()
+    {
+        var path = Path.Combine(_directory, "Other.Show", "Season 99", "Real.Show.S02E03.mkv");
+
+        var hint = EpisodeIdentityHint.Parse(path);
+
+        hint.SeriesTitle.Should().Be("Real Show");
+        hint.Season.Should().Be(2);
+        hint.EpisodeNumber.Should().Be(3);
+        hint.AirDate.Should().BeNull();
+        hint.IsExplicitFilenameIdentity.Should().BeTrue();
+    }
+
+    [Fact]
+    public void EpisodeIdentityHint_DateFilename_UsesDateAndDoesNotUseFolderSeason()
+    {
+        var path = Path.Combine(_directory, "Wrong Show", "Season 02", "Daily.Show.2026-12-12.mkv");
+
+        var hint = EpisodeIdentityHint.Parse(path);
+
+        hint.SeriesTitle.Should().Be("Daily Show");
+        hint.AirDate.Should().Be(new DateOnly(2026, 12, 12));
+        hint.Season.Should().BeNull();
+        hint.EpisodeNumber.Should().BeNull();
+        hint.IsExplicitFilenameIdentity.Should().BeTrue();
+    }
+
+    [Fact]
+    public void EpisodeIdentityHint_SeasonFolderAndEpisodeFilename_UsesBoundedFolderHint()
+    {
+        var path = Path.Combine(_directory, "Example.Show", "Season 02", "03.mkv");
+
+        var hint = EpisodeIdentityHint.Parse(path);
+
+        hint.SeriesTitle.Should().Be("Example Show");
+        hint.Season.Should().Be(2);
+        hint.EpisodeNumber.Should().Be(3);
+        hint.IsExplicitFilenameIdentity.Should().BeFalse();
+    }
+
+    [Fact]
+    public void MediaPathFilter_ExcludingSamples_DoesNotExcludeSampledAncestor()
+    {
+        var filter = new MediaPathFilter();
+        var options = new MediaPathFilterOptions(
+            _directory,
+            [],
+            [],
+            ["Samples"],
+            IncludeSubtitles: true,
+            IncludeSidecars: false);
+        var sampled = Path.Combine(_directory, "Sampled TV", "episode.mkv");
+        var exactSample = Path.Combine(_directory, "Samples", "episode.mkv");
+
+        filter.IsIncluded(sampled, options).Should().BeTrue();
+        filter.IsIncluded(exactSample, options).Should().BeFalse();
+    }
+
+    [Fact]
+    public void MediaPathFilter_ExplicitEmptyIncludeList_MeansAllFiles()
+    {
+        var filter = new MediaPathFilter();
+        var options = new MediaPathFilterOptions(
+            _directory,
+            [],
+            [],
+            [],
+            IncludeSubtitles: false,
+            IncludeSidecars: false);
+
+        filter.IsIncluded(
+                Path.Combine(_directory, "unrelated.bin"),
+                options)
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public void MediaPathFilter_GlobPatterns_AreRelativeAndPlatformNormalized()
+    {
+        var filter = new MediaPathFilter();
+        var options = new MediaPathFilterOptions(
+            _directory,
+            ["movies/**/*.mkv"],
+            ["**/extras/**"],
+            [],
+            IncludeSubtitles: false,
+            IncludeSidecars: false);
+
+        filter.IsIncluded(
+                Path.Combine(_directory, "movies", "Drama", "film.mkv"),
+                options)
+            .Should().BeTrue();
+        filter.IsIncluded(
+                Path.Combine(_directory, "movies", "extras", "bonus.mkv"),
+                options)
+            .Should().BeFalse();
+        filter.IsIncluded(
+                Path.Combine(_directory, "tv", "episode.mkv"),
+                options)
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void RenamePatternSelector_ExplicitEmptyOverride_DoesNotFallback()
+    {
+        var settings = new AppSettings();
+        var overrides = new RenamePatternOverrides(Movie: string.Empty);
+
+        RenamePatternSelector.Select(settings, MediaType.Movie, overrides)
+            .Should().BeEmpty();
+        RenamePatternSelector.Select(settings, MediaType.TvSeries, overrides)
+            .Should().Be(settings.RenamePatterns.SeriesPattern);
+    }
+
+    [Fact]
+    public void CompanionFileMatcher_DiscoversLanguageForcedAndSidecarsOnly()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Movie.2026.mkv");
+        var english = WriteFile("Movie.2026.en.srt");
+        var forced = WriteFile("Movie.2026.en.forced.ass");
+        var nfo = WriteFile("Movie.2026.nfo");
+        var artwork = WriteFile("Movie.2026-poster.jpg");
+        WriteFile("Movie.2027.en.srt");
+        WriteFile("Other.nfo");
+
+        var all = CompanionFileMatcher.Find(
+            primary,
+            includeSubtitles: true,
+            includeSidecars: true);
+        var subtitlesOnly = CompanionFileMatcher.Find(
+            primary,
+            includeSubtitles: true,
+            includeSidecars: false);
+        var sidecarsOnly = CompanionFileMatcher.Find(
+            primary,
+            includeSubtitles: false,
+            includeSidecars: true);
+
+        all.Should().BeEquivalentTo([english, forced, nfo, artwork]);
+        subtitlesOnly.Should().BeEquivalentTo([english, forced]);
+        sidecarsOnly.Should().BeEquivalentTo([nfo, artwork]);
+    }
+
+    [Fact]
+    public void CompanionFileMatcher_ExplicitFalse_ExcludesThatCompanionKind()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Episode.S01E01.mkv");
+        WriteFile("Episode.S01E01.en.srt");
+        WriteFile("Episode.S01E01.nfo");
+
+        CompanionFileMatcher.Find(
+                primary,
+                includeSubtitles: false,
+                includeSidecars: false)
+            .Should().BeEmpty();
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+            Directory.Delete(_directory, recursive: true);
+    }
+
+    private string WriteFile(string name)
+    {
+        var path = Path.Combine(_directory, name);
+        File.WriteAllText(path, name);
+        return path;
+    }
+}
