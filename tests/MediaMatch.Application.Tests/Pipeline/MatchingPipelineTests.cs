@@ -402,18 +402,62 @@ public sealed class MatchingPipelineTests
         result.IsMatch.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task ProcessBatchAsync_UnsupportedDatasource_MakesZeroRequests()
+    [Theory]
+    [InlineData("tvmaze")]
+    [InlineData("omdb")]
+    [InlineData("xattr")]
+    public async Task ProcessBatchAsync_UnsupportedDatasource_ThrowsExplicitError(
+        string datasource)
     {
         var provider = new Mock<IEpisodeProvider>();
         provider.Setup(p => p.Name).Returns("TVDb");
         var pipeline = new MatchingPipeline([provider.Object], []);
 
-        var result = await pipeline.ProcessBatchAsync(
+        var act = () => pipeline.ProcessBatchAsync(
             ["Show.S01E01.mkv"],
-            "tvmaze");
+            datasource);
 
-        result[0].IsMatch.Should().BeFalse();
+        await act.Should().ThrowAsync<NotSupportedException>()
+            .WithMessage($"*{datasource}*not supported*");
+        provider.Verify(p => p.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_UnconfiguredDatasource_ThrowsBeforeRequest()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.As<IConfiguredMetadataProvider>()
+            .SetupGet(candidate => candidate.IsConfigured)
+            .Returns(false);
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var act = () => pipeline.ProcessBatchAsync(
+            ["Show.S01E01.mkv"],
+            "tvdb");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*TVDb*not configured*");
+        provider.Verify(p => p.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_AniDbFilenameDatasource_ExplainsTitleIndexLimitation()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("AniDB");
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var act = () => pipeline.ProcessBatchAsync(
+            ["Cowboy.Bebop.S01E01.mkv"],
+            "anidb");
+
+        await act.Should().ThrowAsync<NotSupportedException>()
+            .WithMessage("*title matching is unavailable*");
         provider.Verify(p => p.SearchAsync(
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);

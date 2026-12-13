@@ -95,7 +95,7 @@ public sealed class PresetDefinitionSettings
     /// <summary>Optional post-rename actions.</summary>
     public List<string> PostActions { get; set; } = [];
 
-    /// <summary>Metadata datasource: auto, tmdb, tvdb, anidb, musicbrainz.</summary>
+    /// <summary>Automatic matching datasource: auto, tmdb, tmdb_tv, or tvdb.</summary>
     public string Datasource { get; set; } = "auto";
 
     /// <summary>ISO language code for metadata lookups.</summary>

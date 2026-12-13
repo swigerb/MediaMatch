@@ -13,7 +13,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Episode/series provider backed by TheTVDB API v4.
 /// Requires a valid API key for bearer-token authentication.
 /// </summary>
-public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
+public sealed partial class TvdbEpisodeProvider : IEpisodeProvider, IConfiguredMetadataProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;

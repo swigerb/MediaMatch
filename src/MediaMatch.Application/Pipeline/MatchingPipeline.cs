@@ -342,43 +342,61 @@ public sealed class MatchingPipeline : IMatchingPipeline
         SelectProviders(string? datasource)
     {
         if (string.IsNullOrWhiteSpace(datasource) ||
-            string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(datasource, "xattr", StringComparison.OrdinalIgnoreCase))
+            string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
             return (_episodeProviders, _movieProviders);
 
         var normalized = datasource
             .Replace(" ", string.Empty, StringComparison.Ordinal)
             .Replace("::", "_", StringComparison.Ordinal)
             .ToLowerInvariant();
-        string? providerName = normalized switch
+        (string ProviderName, bool UseMovies, bool UseEpisodes)? selection = normalized switch
         {
-            "tvdb" => "TVDb",
-            "thetvdb" => "TVDb",
-            "tmdb_tv" => "TMDb",
-            "tmdbtv" => "TMDb",
-            "themoviedb_tv" => "TMDb",
-            "themoviedbtv" => "TMDb",
-            "tmdb" => "TMDb",
-            "themoviedb" => "TMDb",
-            "anidb" => "AniDB",
+            "tvdb" or "thetvdb" => ("TVDb", UseMovies: false, UseEpisodes: true),
+            "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" =>
+                ("TMDb", UseMovies: false, UseEpisodes: true),
+            "tmdb" or "themoviedb" => ("TMDb", UseMovies: true, UseEpisodes: false),
+            "anidb" => throw new NotSupportedException(
+                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel."),
             _ => null
         };
-        if (providerName is null)
-            return (Array.Empty<IEpisodeProvider>(), Array.Empty<IMovieProvider>());
+        if (!selection.HasValue)
+            throw new NotSupportedException(
+                $"Datasource '{datasource}' is not supported by automatic matching.");
+
+        var providerSelection = selection.Value;
+        var providerName = providerSelection.ProviderName;
+        var episodeProviders = providerSelection.UseEpisodes
+            ? _episodeProviders
+                .Where(provider => string.Equals(
+                    provider.Name,
+                    providerName,
+                    StringComparison.OrdinalIgnoreCase))
+                .Where(IsConfigured)
+                .ToList()
+            : [];
+        var movieProviders = providerSelection.UseMovies
+            ? _movieProviders
+                .Where(provider => string.Equals(
+                    provider.Name,
+                    providerName,
+                    StringComparison.OrdinalIgnoreCase))
+                .Where(IsConfigured)
+                .ToList()
+            : [];
+
+        if (episodeProviders.Count == 0 && movieProviders.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"Datasource '{providerName}' is not configured for this media type.");
+        }
 
         return (
-            _episodeProviders
-                .Where(provider => string.Equals(
-                    provider.Name,
-                    providerName,
-                    StringComparison.OrdinalIgnoreCase))
-                .ToList(),
-            _movieProviders
-                .Where(provider => string.Equals(
-                    provider.Name,
-                    providerName,
-                    StringComparison.OrdinalIgnoreCase))
-                .ToList());
+            episodeProviders,
+            movieProviders);
     }
+
+    private static bool IsConfigured(object provider) =>
+        provider is not IConfiguredMetadataProvider configured ||
+        configured.IsConfigured;
 
 }

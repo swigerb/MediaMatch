@@ -101,13 +101,21 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IEpisodeProvider, AniDbProvider>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AniDB");
+            var timeProvider = sp.GetService<TimeProvider>();
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("AniDB"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                aniDbConf.MaxRetries,
+                timeProvider,
+                TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds),
+                TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)));
             return new AniDbProvider(
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),
                 aniDbConf,
                 sp.GetRequiredService<ILogger<AniDbProvider>>(),
-                sp.GetRequiredService<ILiveProviderConfiguration>());
+                sp.GetRequiredService<ILiveProviderConfiguration>(),
+                timeProvider);
         });
         services.AddSingleton<IAniDbProvider>(sp =>
             sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First());
@@ -116,7 +124,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AniDbTvdbMappingProvider>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AniDBMapping");
+            var timeProvider = sp.GetService<TimeProvider>();
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("AniDBMapping"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                aniDbConf.MaxRetries,
+                timeProvider,
+                TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds),
+                TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)));
             return new AniDbTvdbMappingProvider(
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),

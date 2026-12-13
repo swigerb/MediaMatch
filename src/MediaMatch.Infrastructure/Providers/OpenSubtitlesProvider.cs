@@ -117,16 +117,8 @@ public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
         if (response?.Link is null)
             throw new InvalidOperationException("Failed to obtain download link from OpenSubtitles.");
 
-        // Fetch the actual subtitle file as a stream
-        using var httpClient = new HttpClient();
-        httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
-        using var fileResponse = await httpClient.GetAsync(response.Link, ct).ConfigureAwait(false);
-        fileResponse.EnsureSuccessStatusCode();
-        // Copy to a MemoryStream so the HttpClient can be disposed
-        var memStream = new MemoryStream();
-        await fileResponse.Content.CopyToAsync(memStream, ct).ConfigureAwait(false);
-        memStream.Position = 0;
-        return memStream;
+        return await _http.GetStreamAsync(response.Link, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("OpenSubtitles returned an empty download response.");
     }
 
     private async Task<IReadOnlyList<SubtitleDescriptor>> SearchInternalAsync(

@@ -1,5 +1,7 @@
 using FluentAssertions;
+using System.Net;
 using MediaMatch.Application;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.App.Services;
@@ -7,6 +9,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -14,6 +17,58 @@ namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Fact]
+    public async Task ProductionDi_ExplicitTmdbSelectionUsesOnlyConfiguredMovieProvider()
+    {
+        var requests = new List<Uri>();
+        var services = new ServiceCollection();
+        services.AddMediaMatchInfrastructure(
+            new ApiConfiguration
+            {
+                MaxRetries = 0
+            },
+            appSettings: new AppSettings
+            {
+                EnableOpportunisticMode = false,
+                ApiKeys = new ApiKeySettings
+                {
+                    TmdbApiKey = "configured",
+                    TvdbApiKey = string.Empty
+                }
+            });
+        services.AddSingleton<IHttpClientFactory>(
+            new RecordingHttpClientFactory(request =>
+            {
+                requests.Add(request.RequestUri!);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"results":[]}""",
+                        System.Text.Encoding.UTF8,
+                        "application/json")
+                };
+            }));
+        services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+        using var provider = services.BuildServiceProvider();
+        var pipeline = provider.GetRequiredService<IMatchingPipeline>();
+
+        await pipeline.ProcessBatchAsync(
+            ["Selected.Movie.2020.mkv"],
+            "tmdb");
+
+        requests.Should().ContainSingle()
+            .Which.AbsolutePath.Should().Contain("/search/movie");
+        var unsupported = () => pipeline.ProcessBatchAsync(
+            ["Selected.Movie.2020.mkv"],
+            "tvmaze");
+        await unsupported.Should().ThrowAsync<NotSupportedException>();
+        var unconfigured = () => pipeline.ProcessBatchAsync(
+            ["Selected.Show.S01E01.mkv"],
+            "tvdb");
+        await unconfigured.Should().ThrowAsync<InvalidOperationException>();
+        requests.Should().ContainSingle();
+    }
+
     [Fact]
     public void AddDesktopWorkflows_ExistingProfile_ResolvesHomeAndEveryModePanel()
     {
@@ -166,6 +221,22 @@ public sealed class ProductionWorkflowWiringTests
         finally
         {
             tempDir.Delete(recursive: true);
+        }
+    }
+
+    private sealed class RecordingHttpClientFactory(
+        Func<HttpRequestMessage, HttpResponseMessage> respond) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) =>
+            new(new RecordingHandler(respond));
+
+        private sealed class RecordingHandler(
+            Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancellationToken) =>
+                Task.FromResult(respond(request));
         }
     }
 }

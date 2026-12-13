@@ -124,6 +124,41 @@ public sealed class MediaMatchHttpClient
     }
 
     /// <summary>
+    /// Sends a GET request and reads the response body as text.
+    /// </summary>
+    public Task<string?> GetStringAsync(
+        string url,
+        CancellationToken ct = default) =>
+        GetStringAsync(url, beforeAttempt: null, ct);
+
+    /// <summary>
+    /// Sends a GET request and reads the response body as text after applying an
+    /// optional per-attempt throttle.
+    /// </summary>
+    public Task<string?> GetStringAsync(
+        string url,
+        Func<CancellationToken, Task>? beforeAttempt,
+        CancellationToken ct = default) =>
+        SendAsync(
+            url,
+            () => new HttpRequestMessage(HttpMethod.Get, url),
+            ReadStringAsync,
+            ct,
+            beforeAttempt);
+
+    /// <summary>
+    /// Sends a GET request and buffers the response body into an owned stream.
+    /// </summary>
+    public Task<Stream?> GetStreamAsync(
+        string url,
+        CancellationToken ct = default) =>
+        SendAsync(
+            url,
+            () => new HttpRequestMessage(HttpMethod.Get, url),
+            ReadStreamAsync,
+            ct);
+
+    /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
     /// </summary>
     [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
@@ -199,7 +234,8 @@ public sealed class MediaMatchHttpClient
         string url,
         Func<HttpRequestMessage> createRequest,
         Func<HttpContent, CancellationToken, Task<T?>> readResponse,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<CancellationToken, Task>? beforeAttempt = null)
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
@@ -209,6 +245,8 @@ public sealed class MediaMatchHttpClient
         {
             token.ThrowIfCancellationRequested();
             await EnforceRateLimitAsync(token).ConfigureAwait(false);
+            if (beforeAttempt is not null)
+                await beforeAttempt(token).ConfigureAwait(false);
             TimeSpan delay;
             try
             {
@@ -245,6 +283,29 @@ public sealed class MediaMatchHttpClient
             await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
         }
     }
+
+    private static async Task<Stream?> ReadStreamAsync(
+        HttpContent content,
+        CancellationToken ct)
+    {
+        var stream = new MemoryStream();
+        try
+        {
+            await content.CopyToAsync(stream, ct).ConfigureAwait(false);
+            stream.Position = 0;
+            return stream;
+        }
+        catch
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static async Task<string?> ReadStringAsync(
+        HttpContent content,
+        CancellationToken ct) =>
+        await content.ReadAsStringAsync(ct).ConfigureAwait(false);
 
     private TimeSpan GetRetryDelay(RetryConditionHeaderValue? retryAfter, int attempt)
     {
