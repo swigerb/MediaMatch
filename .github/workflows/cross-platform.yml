@@ -202,7 +202,7 @@ jobs:
         run: dotnet build src/MediaMatch.App.Web -c Release
 
       - name: Publish browser head
-        run: dotnet publish src/MediaMatch.App.Web -c Release --no-build
+        run: dotnet publish src/MediaMatch.App.Web -c Release -f net11.0-browserwasm --no-build
 
       - name: Run browser picker-to-preview smoke
         shell: bash
