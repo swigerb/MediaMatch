@@ -51,7 +51,7 @@
                 IsOpen="{x:Bind ViewModel.ShowWelcomeBanner, Mode=TwoWay}"
                 Message="Local NFO/XML matching runs before online providers. Add API keys below to enable online matching."
                 Severity="Success"
-                Title="Welcome to MediaMatch!"
+                Title="Welcome to Media Match!"
                 Visibility="{x:Bind ViewModel.ShowWelcomeBanner, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                 AutomationProperties.Name="Welcome banner" />
 

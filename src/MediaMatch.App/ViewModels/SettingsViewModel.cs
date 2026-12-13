@@ -140,7 +140,7 @@ public partial class SettingsViewModel : ViewModelBase
     public string[] FontScaleOptions { get; } = ["Small (12px)", "Medium (14px)", "Large (16px)", "Extra Large (18px)"];
 
     /// <summary>Preview text showing current font scale.</summary>
-    public string FontPreviewText => "The quick brown fox jumps over the lazy dog. MediaMatch renames your media files automatically.";
+    public string FontPreviewText => "The quick brown fox jumps over the lazy dog. Media Match renames your media files automatically.";
 
     /// <summary>Font size in pixels for the preview TextBlock.</summary>
     public double FontPreviewSize => SelectedFontScaleIndex switch
