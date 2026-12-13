@@ -512,6 +512,46 @@ public sealed class BatchOperationsE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task UndoSessionAsync_ReplacedCopyWithMatchingLengthAndWriteTime_SkipsSafely()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var original = Path.Combine(tempDir.RootPath, "original.mkv");
+        var destination = Path.Combine(tempDir.RootPath, "copy.mkv");
+        var created = new FileArtifactIdentity(
+            Length: 8,
+            CreationTimeUtc: DateTime.UtcNow.AddMinutes(-1),
+            LastWriteTimeUtc: DateTime.UtcNow.AddSeconds(-30));
+        var replacement = created with
+        {
+            CreationTimeUtc = created.CreationTimeUtc.AddSeconds(1)
+        };
+        var fileSystem = new Mock<IFileSystem>();
+        fileSystem.Setup(service => service.FileExists(destination)).Returns(true);
+        fileSystem
+            .SetupSequence(service => service.GetFileArtifactIdentity(destination))
+            .Returns(created)
+            .Returns(replacement);
+        using var service = new UndoService(
+            fileSystem.Object,
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+            [new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy)],
+            sessionId);
+
+        var result = await service.UndoSessionAsync(sessionId);
+
+        result.SucceededCount.Should().Be(0);
+        result.Entries[0].Reason.Should().Contain("changed");
+        fileSystem.Verify(service => service.DeleteFile(destination), Times.Never);
+    }
+
+    [Fact]
     public async Task UndoSessionAsync_MoveWithOccupiedOriginalRefusesRestoration()
     {
         using var tempDir = new TempDirectoryFixture();

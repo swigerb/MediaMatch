@@ -1,6 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Configuration;
@@ -37,6 +40,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly MetadataCache? _metadataCache;
     private readonly IUpdateCheckService? _updateCheckService;
     private readonly ILiveSettingsService? _liveSettingsService;
+    private readonly IExpressionEngine _expressionEngine;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
@@ -52,15 +56,18 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets or sets the movie rename pattern template.</summary>
     [ObservableProperty]
-    public partial string MovieRenamePattern { get; set; } = "{Name} ({Year})/{Name} ({Year}){extension}";
+    public partial string MovieRenamePattern { get; set; } =
+        RenameSettings.DefaultMoviePattern;
 
     /// <summary>Gets or sets the TV series rename pattern template.</summary>
     [ObservableProperty]
-    public partial string SeriesRenamePattern { get; set; } = "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
+    public partial string SeriesRenamePattern { get; set; } =
+        RenameSettings.DefaultSeriesPattern;
 
     /// <summary>Gets or sets the anime rename pattern template.</summary>
     [ObservableProperty]
-    public partial string AnimeRenamePattern { get; set; } = "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
+    public partial string AnimeRenamePattern { get; set; } =
+        RenameSettings.DefaultAnimePattern;
 
     /// <summary>Gets or sets the output folder for renamed movies.</summary>
     [ObservableProperty]
@@ -181,18 +188,21 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="updateCheckService">The update check service.</param>
     /// <param name="liveSettingsService">Applies successfully persisted settings to live providers.</param>
     /// <param name="metadataCache">Persistent metadata cache to clear.</param>
+    /// <param name="expressionEngine">Expression engine used to validate rename patterns.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
         IUpdateCheckService? updateCheckService = null,
         ILiveSettingsService? liveSettingsService = null,
-        MetadataCache? metadataCache = null)
+        MetadataCache? metadataCache = null,
+        IExpressionEngine? expressionEngine = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
         _liveSettingsService = liveSettingsService;
         _metadataCache = metadataCache;
+        _expressionEngine = expressionEngine ?? new ScribanExpressionEngine();
         UpdateRenamePreview();
     }
 
@@ -251,6 +261,14 @@ public partial class SettingsViewModel : ViewModelBase
 
         if (!ValidateApiKeys())
             return;
+
+        if (!TryValidateRenamePatterns(out var renamePatternError))
+        {
+            SetStatus(
+                $"Settings were not changed. {renamePatternError}",
+                SettingsStatusSeverity.Error);
+            return;
+        }
 
         IsSaving = true;
 
@@ -464,19 +482,78 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void UpdateRenamePreview()
     {
-        var movieExample = MovieRenamePattern
-            .Replace("{Name}", "Inception")
-            .Replace("{Year}", "2010")
-            .Replace("{extension}", ".mkv");
+        var bindings = CreateRenamePreviewBindings();
+        RenamePreview = string.Join(
+            '\n',
+            FormatRenamePreview("Movie", MovieRenamePattern, bindings.Movie),
+            FormatRenamePreview("Series", SeriesRenamePattern, bindings.Episode),
+            FormatRenamePreview("Anime", AnimeRenamePattern, bindings.Episode));
+    }
 
-        var seriesExample = SeriesRenamePattern
-            .Replace("{SeriesName}", "Breaking Bad")
-            .Replace("{Season}", "01").Replace("{Season:D2}", "01")
-            .Replace("{Episode}", "01").Replace("{Episode:D2}", "01")
-            .Replace("{Title}", "Pilot")
-            .Replace("{extension}", ".mkv");
+    private bool TryValidateRenamePatterns(out string? error)
+    {
+        var bindings = CreateRenamePreviewBindings();
+        foreach (var candidate in new[]
+        {
+            ("Movie", MovieRenamePattern, bindings.Movie),
+            ("Series", SeriesRenamePattern, bindings.Episode),
+            ("Anime", AnimeRenamePattern, bindings.Episode)
+        })
+        {
+            if (!TryRenderRenamePattern(
+                candidate.Item1,
+                candidate.Item2,
+                candidate.Item3,
+                out _,
+                out error))
+                return false;
+        }
 
-        RenamePreview = $"Movie: {movieExample}\nSeries: {seriesExample}";
+        error = null;
+        UpdateRenamePreview();
+        return true;
+    }
+
+    private string FormatRenamePreview(
+        string label,
+        string pattern,
+        IMediaBindings bindings) =>
+        TryRenderRenamePattern(label, pattern, bindings, out var preview, out var error)
+            ? $"{label}: {preview}"
+            : $"{label}: Error — {error}";
+
+    private bool TryRenderRenamePattern(
+        string label,
+        string pattern,
+        IMediaBindings bindings,
+        out string preview,
+        out string? error)
+    {
+        if (!_expressionEngine.Validate(pattern, bindings, out error))
+        {
+            error = $"{label} pattern is invalid. {error}";
+            preview = string.Empty;
+            return false;
+        }
+
+        preview = _expressionEngine.Evaluate(pattern, bindings);
+        if (!string.IsNullOrWhiteSpace(preview))
+            return true;
+
+        error = $"{label} pattern produced an empty result.";
+        preview = string.Empty;
+        return false;
+    }
+
+    private static (IMediaBindings Movie, IMediaBindings Episode) CreateRenamePreviewBindings()
+    {
+        var movie = MediaBindings.ForMovie(
+            new Movie("Inception", 2010),
+            filePath: "Inception.2010.mkv");
+        var episode = MediaBindings.ForEpisode(
+            new Episode("Breaking Bad", 1, 1, "Pilot"),
+            filePath: "Breaking.Bad.S01E01.mkv");
+        return (movie, episode);
     }
 
     private void SetStatus(string message, SettingsStatusSeverity severity =

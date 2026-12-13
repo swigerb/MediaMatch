@@ -147,18 +147,28 @@ public sealed class ApiKeySettings
 
 /// <summary>
 /// Default rename patterns for each media type.
-/// Tokens like {Name}, {Year}, {SeriesName}, {Season}, {Episode}, {Title} are replaced at rename time.
+/// Uses Scriban shorthand tokens such as {n}, {y}, {s00}, {s00e00}, and {t}.
 /// </summary>
 public sealed class RenameSettings
 {
+    /// <summary>The supported default movie rename pattern.</summary>
+    public const string DefaultMoviePattern = "{n} ({y})/{n} ({y}){extension}";
+
+    /// <summary>The supported default TV series rename pattern.</summary>
+    public const string DefaultSeriesPattern =
+        "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
+
+    /// <summary>The supported default anime rename pattern.</summary>
+    public const string DefaultAnimePattern = DefaultSeriesPattern;
+
     /// <summary>Gets or sets the rename pattern for movie files.</summary>
-    public string MoviePattern { get; set; } = "{n} ({y})/{n} ({y}){extension}";
+    public string MoviePattern { get; set; } = DefaultMoviePattern;
 
     /// <summary>Gets or sets the rename pattern for TV series episodes.</summary>
-    public string SeriesPattern { get; set; } = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
+    public string SeriesPattern { get; set; } = DefaultSeriesPattern;
 
     /// <summary>Gets or sets the rename pattern for anime episodes.</summary>
-    public string AnimePattern { get; set; } = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
+    public string AnimePattern { get; set; } = DefaultAnimePattern;
 }
 
 /// <summary>

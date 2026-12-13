@@ -156,7 +156,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             entryId,
                             identity?.Length,
                             identity?.LastWriteTimeUtc,
-                            CancellationToken.None).ConfigureAwait(false);
+                            CancellationToken.None,
+                            identity?.CreationTimeUtc).ConfigureAwait(false);
                     }
 
                     finalResults.Add(item);
@@ -488,9 +489,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
+                if (operation.Identity is null)
+                {
+                    const string reason =
+                        "Rollback refused because destination ownership could not be established.";
+                    _logger.LogWarning("{Reason} {Destination}", reason, operation.To);
+                    await MarkRollbackFailedAsync(operation, reason).ConfigureAwait(false);
+                    outcomes.Add(new RollbackOutcome(operation, false, reason));
+                    continue;
+                }
+
                 var currentIdentity = _fileSystem.GetFileArtifactIdentity(operation.To);
-                if (operation.Identity is not null &&
-                    (currentIdentity is null || currentIdentity != operation.Identity))
+                if (currentIdentity != operation.Identity)
                 {
                     const string reason =
                         "Rollback refused because destination ownership changed.";

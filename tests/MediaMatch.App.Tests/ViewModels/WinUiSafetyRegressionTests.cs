@@ -129,6 +129,19 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void SettingsRenameHelp_UsesSupportedEngineTokens()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+
+        xaml.Should().Contain("PlaceholderText=\"{}{n} ({y})/");
+        xaml.Should().Contain("{n}/Season {s00}/{n} - {s00e00}");
+        xaml.Should().Contain("Supported tokens include {n}, {s00}");
+        xaml.Should().NotContain("{SeriesName}");
+        xaml.Should().NotContain("{Season:D2}");
+        xaml.Should().NotContain("Use {Name}, {Year}");
+    }
+
+    [Fact]
     public void HomePage_UsesThemeStatesAndNamesEveryStaticMenuItem()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");

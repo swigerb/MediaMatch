@@ -13,6 +13,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="SessionId">The stable identity of the batch containing this rename.</param>
 /// <param name="Action">The action that created the destination.</param>
 /// <param name="DestinationLength">The destination length captured after the operation.</param>
+/// <param name="DestinationCreationTimeUtc">The destination creation time captured after the operation.</param>
 /// <param name="DestinationLastWriteTimeUtc">The destination write time captured after the operation.</param>
 /// <param name="State">The durability state of the entry.</param>
 /// <param name="StateReason">Diagnostic context for non-committed entries.</param>
@@ -26,6 +27,7 @@ public sealed record UndoEntry(
     Guid SessionId = default,
     RenameAction Action = RenameAction.Move,
     long? DestinationLength = null,
+    DateTime? DestinationCreationTimeUtc = null,
     DateTime? DestinationLastWriteTimeUtc = null,
     UndoEntryState State = UndoEntryState.Committed,
     string? StateReason = null,

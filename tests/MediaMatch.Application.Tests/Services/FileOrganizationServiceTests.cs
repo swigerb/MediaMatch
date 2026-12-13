@@ -150,6 +150,8 @@ public sealed class FileOrganizationServiceTests
             .Returns(false)
             .Returns(false)
             .Returns(true);
+        _fileSystem.Setup(f => f.GetFileArtifactIdentity("new1.mkv"))
+            .Returns(new FileArtifactIdentity(10, DateTime.UtcNow, DateTime.UtcNow));
 
         var sut = CreateService();
         var results = await sut.OrganizeAsync(["file1.mkv", "file2.mkv"], "{n}");
@@ -700,6 +702,65 @@ public sealed class FileOrganizationServiceTests
             File.Exists(destination1).Should().BeFalse();
             (await undo.GetJournalAsync()).Should().NotContain(entry =>
                 entry.State == UndoEntryState.RollbackFailed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_RollbackWithoutArtifactIdentity_RefusesDestinationDeletion()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_rollback_no_identity_").FullName;
+        try
+        {
+            var source1 = Path.Combine(root, "source1.mkv");
+            var source2 = Path.Combine(root, "source2.mkv");
+            var destination1 = Path.Combine(root, "destination1.mkv");
+            var destination2 = Path.Combine(root, "destination2.mkv");
+            await File.WriteAllTextAsync(source1, "source-1");
+            await File.WriteAllTextAsync(source2, "source-2");
+            var physical = new PhysicalFileSystem();
+            var fileSystem = CreatePhysicalFileSystemMock(physical);
+            fileSystem
+                .Setup(service => service.GetFileArtifactIdentity(
+                    It.IsAny<string>()))
+                .Returns((FileArtifactIdentity?)null);
+            fileSystem
+                .Setup(service => service.CopyFile(source2, destination2))
+                .Throws(new IOException("Injected mutation failure."));
+            using var undo = new UndoService(
+                fileSystem.Object,
+                journalPath: Path.Combine(root, "undo.json"));
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Copy,
+                [
+                    new FileOrganizationResult(
+                        source1, destination1, 1, MediaType.Movie, [], true),
+                    new FileOrganizationResult(
+                        source2, destination2, 1, MediaType.Movie, [], true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem.Object,
+                undoJournal: undo);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().OnlyContain(result => !result.Success);
+            results[0].Warnings.Should().Contain(warning =>
+                warning.Contains("ownership", StringComparison.OrdinalIgnoreCase));
+            (await File.ReadAllTextAsync(destination1)).Should().Be("source-1");
+            (await File.ReadAllTextAsync(source1)).Should().Be("source-1");
+            (await File.ReadAllTextAsync(source2)).Should().Be("source-2");
+            (await undo.GetJournalAsync()).Should().ContainSingle(entry =>
+                entry.State == UndoEntryState.RollbackFailed);
+            fileSystem.Verify(
+                service => service.DeleteFile(destination1),
+                Times.Never);
         }
         finally
         {

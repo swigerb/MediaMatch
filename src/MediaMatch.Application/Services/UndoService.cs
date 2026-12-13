@@ -72,6 +72,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     EntryId = input.EntryId == Guid.Empty ? Guid.NewGuid() : input.EntryId,
                     SessionId = effectiveSessionId,
                     DestinationLength = input.DestinationLength ?? identity?.Length,
+                    DestinationCreationTimeUtc =
+                        input.DestinationCreationTimeUtc ?? identity?.CreationTimeUtc,
                     DestinationLastWriteTimeUtc =
                         input.DestinationLastWriteTimeUtc ?? identity?.LastWriteTimeUtc,
                     State = UndoEntryState.Committed,
@@ -134,6 +136,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 EntryId = entryId,
                 SessionId = sessionId,
                 DestinationLength = null,
+                DestinationCreationTimeUtc = null,
                 DestinationLastWriteTimeUtc = null,
                 State = UndoEntryState.Pending,
                 StateReason = "Mutation pending.",
@@ -150,12 +153,14 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         Guid entryId,
         long? destinationLength,
         DateTime? destinationLastWriteTimeUtc,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        DateTime? destinationCreationTimeUtc = null) =>
         UpdateEntryAsync(
             entryId,
             entry => entry with
             {
                 DestinationLength = destinationLength,
+                DestinationCreationTimeUtc = destinationCreationTimeUtc,
                 DestinationLastWriteTimeUtc = destinationLastWriteTimeUtc,
                 State = UndoEntryState.Committed,
                 StateReason = null,
@@ -455,7 +460,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 var current = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
                 if (current is null ||
                     current.Length != entry.DestinationLength ||
-                    current.LastWriteTimeUtc != entry.DestinationLastWriteTimeUtc)
+                    current.LastWriteTimeUtc != entry.DestinationLastWriteTimeUtc ||
+                    entry.DestinationCreationTimeUtc is not null &&
+                    current.CreationTimeUtc != entry.DestinationCreationTimeUtc)
                 {
                     return Result(entry, false, "Destination changed after it was created.");
                 }
@@ -581,6 +588,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                         "Destination appeared during an uncommitted copy-like mutation; ownership requires manual review.",
                     MutationLeaseId = null,
                     DestinationLength = null,
+                    DestinationCreationTimeUtc = null,
                     DestinationLastWriteTimeUtc = null
                 };
             }
@@ -589,6 +597,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             return entry with
             {
                 DestinationLength = identity?.Length,
+                DestinationCreationTimeUtc = identity?.CreationTimeUtc,
                 DestinationLastWriteTimeUtc = identity?.LastWriteTimeUtc,
                 State = UndoEntryState.Committed,
                 StateReason = "Recovered after an interrupted mutation.",

@@ -20,6 +20,10 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
 {
     private static readonly TimeSpan CrossProcessLockTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CrossProcessLockRetryDelay = TimeSpan.FromMilliseconds(25);
+    private const string LegacyMoviePattern =
+        "{Name} ({Year})/{Name} ({Year}){extension}";
+    private const string LegacyEpisodePattern =
+        "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
     private static readonly string DefaultSettingsDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaMatch");
 
@@ -64,7 +68,10 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             if (!File.Exists(_settingsPath))
                 return new AppSettings();
 
-            var (_, settings) = await LoadDocumentAsync(ct).ConfigureAwait(false);
+            var (document, settings, migrated) =
+                await LoadDocumentAsync(ct).ConfigureAwait(false);
+            if (migrated)
+                await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
             return settings;
         }
         finally
@@ -84,7 +91,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             await using var processLock = await AcquireCrossProcessLockAsync(ct).ConfigureAwait(false);
             JsonObject? existingDocument = null;
             if (File.Exists(_settingsPath))
-                (existingDocument, _) = await LoadDocumentAsync(ct).ConfigureAwait(false);
+                (existingDocument, _, _) = await LoadDocumentAsync(ct).ConfigureAwait(false);
 
             var clone = CloneSettings(settings);
             EncryptApiKeys(clone);
@@ -117,7 +124,8 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             JsonObject? existingDocument = null;
             AppSettings before;
             if (File.Exists(_settingsPath))
-                (existingDocument, before) = await LoadDocumentAsync(ct).ConfigureAwait(false);
+                (existingDocument, before, _) =
+                    await LoadDocumentAsync(ct).ConfigureAwait(false);
             else
                 before = new AppSettings();
 
@@ -213,7 +221,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         }
     }
 
-    private async Task<(JsonObject Document, AppSettings Settings)> LoadDocumentAsync(
+    private async Task<(JsonObject Document, AppSettings Settings, bool Migrated)> LoadDocumentAsync(
         CancellationToken ct)
     {
         try
@@ -234,7 +242,8 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                     ?? throw new JsonException("Settings document could not be deserialized.");
 
                 DecryptApiKeys(settings);
-                return (document, settings);
+                var migrated = MigrateLegacyRenamePatterns(document, settings);
+                return (document, settings, migrated);
             }
         }
         catch (OperationCanceledException)
@@ -254,6 +263,54 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                 $"Settings could not be read safely from '{_settingsPath}'.",
                 ex);
         }
+    }
+
+    private static bool MigrateLegacyRenamePatterns(
+        JsonObject document,
+        AppSettings settings)
+    {
+        if (document["renamePatterns"] is not JsonObject renamePatterns)
+            return false;
+
+        var migrated = false;
+        migrated |= MigrateLegacyPattern(
+            renamePatterns,
+            "moviePattern",
+            settings.RenamePatterns.MoviePattern,
+            LegacyMoviePattern,
+            RenameSettings.DefaultMoviePattern,
+            value => settings.RenamePatterns.MoviePattern = value);
+        migrated |= MigrateLegacyPattern(
+            renamePatterns,
+            "seriesPattern",
+            settings.RenamePatterns.SeriesPattern,
+            LegacyEpisodePattern,
+            RenameSettings.DefaultSeriesPattern,
+            value => settings.RenamePatterns.SeriesPattern = value);
+        migrated |= MigrateLegacyPattern(
+            renamePatterns,
+            "animePattern",
+            settings.RenamePatterns.AnimePattern,
+            LegacyEpisodePattern,
+            RenameSettings.DefaultAnimePattern,
+            value => settings.RenamePatterns.AnimePattern = value);
+        return migrated;
+    }
+
+    private static bool MigrateLegacyPattern(
+        JsonObject document,
+        string propertyName,
+        string currentValue,
+        string legacyValue,
+        string replacementValue,
+        Action<string> updateSettings)
+    {
+        if (!string.Equals(currentValue, legacyValue, StringComparison.Ordinal))
+            return false;
+
+        document[propertyName] = replacementValue;
+        updateSettings(replacementValue);
+        return true;
     }
 
     private async Task WriteDocumentAtomicallyAsync(JsonObject document, CancellationToken ct)
