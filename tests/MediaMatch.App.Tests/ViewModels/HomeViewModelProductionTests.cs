@@ -19,6 +19,92 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MatchCommand_MultipleAsyncReviews_KeepsDialogCallbacksOnUiContext(
+        bool asynchronousSelection)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_review_context_").FullName;
+        try
+        {
+            var sources = await CreateSourcesAsync(root, 2);
+            var output = Path.Combine(root, "output");
+            var plan = CreatePlan(
+                output,
+                RenameAction.Move,
+                sources,
+                sources.Select(source => Path.Combine(output, Path.GetFileName(source))).ToArray());
+            var candidates = plan.Items.Select(item => item.Identity!).ToArray();
+            plan = plan with
+            {
+                Items = plan.Items.Select(item => item with { Candidates = candidates }).ToArray()
+            };
+            var selection = MatchSelection.FromIdentity(candidates[0]);
+            var firstSelection = new TaskCompletionSource<MatchSelection?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstPreview = new TaskCompletionSource<FileOrganizationResult>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            preview.As<IMatchSelectionPreviewService>()
+                .Setup(service => service.PreviewSelectedAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()))
+                .Returns((string path, MatchSelection _, string _, string _, CancellationToken _) =>
+                    path == sources[0] && !asynchronousSelection
+                        ? firstPreview.Task
+                        : Task.FromResult(plan.Items.Single(item => item.OriginalPath == path)));
+            var vm = CreateProductionSelectionViewModel(preview.Object, output);
+            var dialogContexts = new List<SynchronizationContext?>();
+            vm.MatchSelectionSelector = (_, _, _) =>
+            {
+                dialogContexts.Add(SynchronizationContext.Current);
+                return dialogContexts.Count == 1 && asynchronousSelection
+                    ? firstSelection.Task
+                    : Task.FromResult<MatchSelection?>(selection);
+            };
+            vm.AddFiles(sources);
+
+            var uiContext = new QueuedSynchronizationContext();
+            var previousContext = SynchronizationContext.Current;
+            Task command;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(uiContext);
+                command = vm.MatchCommand.ExecuteAsync(null);
+                firstSelection.SetResult(selection);
+                firstPreview.SetResult(plan.Items[0]);
+                SpinWait.SpinUntil(() =>
+                {
+                    uiContext.Drain();
+                    return command.IsCompleted;
+                }, TimeSpan.FromSeconds(10)).Should().BeTrue("the review should complete");
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(previousContext);
+            }
+
+            await command;
+            dialogContexts.Should().Equal(uiContext, uiContext);
+            vm.MatchedFiles.Should().HaveCount(2);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]

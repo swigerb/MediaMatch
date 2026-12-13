@@ -656,7 +656,7 @@ public partial class HomeViewModel : ViewModelBase
                     preview.Candidates,
                     preview.MediaType,
                     ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
             if (selection is null)
                 continue;
 
@@ -667,7 +667,7 @@ public partial class HomeViewModel : ViewModelBase
                     patterns[preview.OriginalPath],
                     outputRoot,
                     ct)
-                .ConfigureAwait(false);
+                .ConfigureAwait(true);
         }
 
         return plan with { Items = reviewedItems };
