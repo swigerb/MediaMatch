@@ -217,7 +217,7 @@ jobs:
               head -n 1
           )"
           test -n "$browser_root"
-          python3 -m pip install --disable-pip-version-check selenium==4.38.0
+          python3 -m pip install --disable-pip-version-check playwright==1.57.0
           python3 -m http.server 5000 --directory "$browser_root" \
             > browser-server.log 2>&1 &
           server_pid=$!

@@ -3,75 +3,43 @@ import tempfile
 import time
 import urllib.request
 
-from selenium import webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-from selenium.common.exceptions import TimeoutException
-from selenium.webdriver.support.ui import WebDriverWait
+from playwright.sync_api import sync_playwright
 
 
 APP_URL = os.environ.get("MEDIAMATCH_BROWSER_URL", "http://127.0.0.1:5000")
-CHROMEDRIVER = os.environ["CHROMEWEBDRIVER"]
-if os.path.isdir(CHROMEDRIVER):
-    CHROMEDRIVER = os.path.join(CHROMEDRIVER, "chromedriver")
 
 
-def accessible_text(driver):
-    return driver.execute_script(
+def accessible_text(page):
+    return page.evaluate(
         """
-        const labels = [...document.querySelectorAll('[aria-label]')]
-            .map(element => element.getAttribute('aria-label') ?? '')
-            .join('\\n');
-        return `${document.body.innerText}\\n${labels}`;
+        () => {
+            const labels = [...document.querySelectorAll('[aria-label]')]
+                .map(element => element.getAttribute('aria-label') ?? '')
+                .join('\\n');
+            return `${document.body.innerText}\\n${labels}`;
+        }
         """
     )
 
 
-def click_by_automation_id(driver, automation_id, accessible_name):
-    try:
-        element = WebDriverWait(driver, 120).until(
-            lambda current: next(
-                (
-                    match
-                    for match in current.find_elements(
-                        By.CSS_SELECTOR,
-                        (
-                            f'[xamlautomationid="{automation_id}"], '
-                            f'[aria-label="{accessible_name}"]'
-                        ),
-                    )
-                    if match.is_enabled()
-                ),
-                None,
-            )
-        )
-    except TimeoutException:
-        print(driver.page_source[:20000])
-        print(accessible_text(driver))
-        raise
-    driver.execute_script("arguments[0].click()", element)
-    return element
+def control(page, automation_id, accessible_name):
+    locator = page.locator(
+        f'[xamlautomationid="{automation_id}"], '
+        f'[aria-label="{accessible_name}"]'
+    ).first
+    locator.wait_for(state="attached", timeout=120_000)
+    return locator
 
 
-def enable_accessibility(driver):
-    WebDriverWait(driver, 120).until(
-        lambda current: current.execute_script(
-            "return document.getElementById('uno-enable-accessibility') !== null"
-        )
-    )
-    driver.execute_script(
-        "document.getElementById('uno-enable-accessibility').click()"
-    )
+def activate(locator):
+    locator.focus()
+    locator.press("Enter")
 
 
-def navigate_home(driver):
-    home = WebDriverWait(driver, 30).until(
-        lambda current: current.find_element(
-            By.CSS_SELECTOR, '[role="option"][aria-label="Home"]'
-        )
-    )
-    driver.execute_script("arguments[0].click()", home)
+def enable_accessibility(page):
+    accessibility = page.locator("#uno-enable-accessibility")
+    accessibility.wait_for(state="attached", timeout=120_000)
+    accessibility.click(force=True)
 
 
 def wait_for_server(url, timeout=60):
@@ -86,66 +54,71 @@ def wait_for_server(url, timeout=60):
 
 
 def main():
-    options = Options()
-    options.add_argument("--headless=new")
-    options.add_argument("--no-sandbox")
-    options.add_argument("--disable-dev-shm-usage")
-    options.add_argument("--window-size=1280,900")
+    wait_for_server(APP_URL)
 
-    driver = webdriver.Chrome(service=Service(CHROMEDRIVER), options=options)
+    with tempfile.NamedTemporaryFile(
+        suffix=".mkv", prefix="MediaMatch.Smoke.2026.", delete=False
+    ) as sample:
+        sample_path = sample.name
+        sample.write(b"browser picker smoke")
+
+    sample_name = os.path.basename(sample_path)
     try:
-        driver.execute_cdp_cmd(
-            "Page.addScriptToEvaluateOnNewDocument",
-            {
-                "source": (
-                    "Object.defineProperty(window, 'showOpenFilePicker', "
-                    "{ value: undefined, configurable: true });"
-                )
-            },
-        )
-        wait_for_server(APP_URL)
-        driver.get(APP_URL)
-        enable_accessibility(driver)
-        navigate_home(driver)
-
-        with tempfile.NamedTemporaryFile(
-            suffix=".mkv", prefix="MediaMatch.Smoke.2026.", delete=False
-        ) as sample:
-            sample_path = sample.name
-            sample.write(b"browser picker smoke")
-
-        sample_name = os.path.basename(sample_path)
-        try:
-            click_by_automation_id(
-                driver, "UploadFilesButton", "Upload files"
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(
+                executable_path="/usr/bin/google-chrome",
+                headless=True,
+                args=["--no-sandbox", "--disable-dev-shm-usage"],
             )
-            file_input = WebDriverWait(driver, 30).until(
-                lambda current: current.find_element(By.CSS_SELECTOR, 'input[type="file"]')
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.add_init_script(
+                """
+                Object.defineProperty(window, 'showOpenFilePicker', {
+                    value: undefined,
+                    configurable: true
+                });
+                """
             )
-            file_input.send_keys(sample_path)
+            page.goto(APP_URL, wait_until="domcontentloaded")
+            enable_accessibility(page)
 
-            WebDriverWait(driver, 30).until(
-                lambda current: sample_name in accessible_text(current)
-            )
+            home = page.locator('[role="option"][aria-label="Home"]').first
+            home.wait_for(state="attached", timeout=30_000)
+            activate(home)
 
-            click_by_automation_id(driver, "PreviewButton", "Preview")
-            WebDriverWait(driver, 60).until(
-                lambda current: any(
-                    marker in accessible_text(current)
-                    for marker in (
-                        "No match found from any provider",
-                        "Preview failed:",
-                    )
-                )
+            upload = control(page, "UploadFilesButton", "Upload files")
+            with page.expect_file_chooser(timeout=30_000) as chooser_info:
+                activate(upload)
+            chooser_info.value.set_files(sample_path)
+
+            page.wait_for_function(
+                "(name) => "
+                "(`${document.body.innerText}\\n` + "
+                "[...document.querySelectorAll('[aria-label]')]"
+                ".map(element => element.getAttribute('aria-label') ?? '')"
+                ".join('\\n')).includes(name)",
+                arg=sample_name,
+                timeout=30_000,
             )
 
-            print(
-                f"Browser picker-to-preview smoke passed for {sample_name}."
+            preview = control(page, "PreviewButton", "Preview")
+            activate(preview)
+            page.wait_for_function(
+                "() => {"
+                "const text = `${document.body.innerText}\\n` + "
+                "[...document.querySelectorAll('[aria-label]')]"
+                ".map(element => element.getAttribute('aria-label') ?? '')"
+                ".join('\\n');"
+                "return text.includes('No match found from any provider') "
+                "|| text.includes('Preview failed:');"
+                "}",
+                timeout=60_000,
             )
-        finally:
-            os.unlink(sample_path)
+
+            print(f"Browser picker-to-preview smoke passed for {sample_name}.")
+            browser.close()
     finally:
-        driver.quit()
+        os.unlink(sample_path)
 
 
 if __name__ == "__main__":
