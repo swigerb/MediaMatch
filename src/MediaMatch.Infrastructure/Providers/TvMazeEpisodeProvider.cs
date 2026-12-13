@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace MediaMatch.Infrastructure.Providers;
 
 /// <summary>Episode and series provider backed by the unauthenticated TVmaze public API.</summary>
-public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfiguredMetadataProvider
+public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfiguredMetadataProvider, IExactIdMetadataProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;

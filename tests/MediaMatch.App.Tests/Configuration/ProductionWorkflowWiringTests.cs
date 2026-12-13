@@ -203,11 +203,14 @@ public sealed class ProductionWorkflowWiringTests
             services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
             using var serviceProvider = services.BuildServiceProvider();
 
-            var result = await serviceProvider
-                .GetRequiredService<IMatchingPipeline>()
-                .ProcessBatchAsync(
-                    ["Breaking.Bad.S01E01.1080p.mkv"],
-                    datasource ?? "auto");
+            var pipeline = serviceProvider.GetRequiredService<IMatchingPipeline>();
+            var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
+
+            var result = await pipeline.ProcessBatchAsync(
+                ["Breaking.Bad.S01E01.1080p.mkv"],
+                datasource ?? "auto");
 
             result.Should().ContainSingle();
             result[0].IsMatch.Should().BeTrue();

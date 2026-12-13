@@ -285,6 +285,7 @@
                             </MenuFlyoutSubItem.Icon>
                             <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" AutomationProperties.Name="TheTVDB" />
                             <MenuFlyoutItem Text="TheMovieDB (TV)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB (TV)" />
+                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" AutomationProperties.Name="TVmaze" AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSubItem Text="Movies" AutomationProperties.Name="Movies">
                             <MenuFlyoutSubItem.Icon>

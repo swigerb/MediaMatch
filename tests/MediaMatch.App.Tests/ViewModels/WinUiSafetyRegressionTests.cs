@@ -174,6 +174,21 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void HomePage_ExposesTvMazeForOneOffEpisodeMatching()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var item = document.Descendants()
+            .Single(element => element.Name.LocalName == "MenuFlyoutItem"
+                && (string?)element.Attribute("CommandParameter") == "tvmaze");
+
+        ((string?)item.Attribute("Command")).Should()
+            .Be("{x:Bind ViewModel.MatchWithDatasourceCommand}");
+        ((string?)item.Parent!.Attribute("Text")).Should().Be("TV Episodes");
+        ((string?)item.Attribute("AutomationProperties.Name")).Should()
+            .Be((string?)item.Attribute("Text"));
+    }
+
+    [Fact]
     public void HomePage_UsesThemeStatesAndNamesEveryStaticMenuItem()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
