@@ -298,6 +298,136 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
     }
 
     [Fact]
+    public void CompanionPlanBuilder_ReviewedAmbiguousPrimary_AbsorbsScannedCompanionIdempotently()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Movie.2026.mkv");
+        var subtitle = WriteFile("Movie.2026.en.forced.srt");
+        var reviewedIdentity = new MatchIdentity(
+            MediaType.Movie,
+            "Movie",
+            2026,
+            null,
+            null,
+            null,
+            "TMDb",
+            "34",
+            Confidence: 1);
+        var reviewedPrimary = new FileOrganizationResult(
+            primary,
+            Path.Combine(_directory, "library", "Movie (2026).mkv"),
+            1,
+            MediaType.Movie,
+            [],
+            Success: true,
+            reviewedIdentity);
+        var scannedSubtitle = FileOrganizationResult.Failed(
+            subtitle,
+            "Ambiguous match requires explicit manual selection");
+        var plan = new FileOrganizationPlan(
+            Guid.NewGuid(),
+            _directory,
+            RenameAction.Move,
+            [reviewedPrimary, scannedSubtitle]);
+
+        var expanded = CompanionPlanBuilder.Expand(
+            plan,
+            includeSubtitles: true,
+            includeSidecars: true);
+        var repeated = CompanionPlanBuilder.Expand(
+            expanded,
+            includeSubtitles: true,
+            includeSidecars: true);
+
+        expanded.Id.Should().Be(plan.Id);
+        expanded.Items.Should().HaveCount(2);
+        repeated.Items.Should().HaveCount(2);
+        expanded.Items.Should().OnlyContain(item =>
+            item.UnitId != Guid.Empty);
+        expanded.Items.Select(item => item.UnitId)
+            .Should().OnlyContain(unitId =>
+                unitId == expanded.Items[0].UnitId);
+        repeated.Items.Should().BeEquivalentTo(expanded.Items);
+        var plannedSubtitle = expanded.Items.Single(item =>
+            item.OriginalPath == subtitle);
+        plannedSubtitle.Success.Should().BeTrue();
+        plannedSubtitle.NewPath.Should().Be(Path.Combine(
+            _directory,
+            "library",
+            "Movie (2026).en.forced.srt"));
+    }
+
+    [Fact]
+    public void CompanionPlanBuilder_DuplicateGroupedPrimary_IsPlannedOnce()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Movie.2026.mkv");
+        WriteFile("Movie.2026.en.srt");
+        var primaryItem = new FileOrganizationResult(
+            primary,
+            Path.Combine(_directory, "library", "Movie (2026).mkv"),
+            1,
+            MediaType.Movie,
+            [],
+            Success: true);
+
+        var expanded = CompanionPlanBuilder.Expand(
+            [primaryItem, primaryItem],
+            includeSubtitles: true,
+            includeSidecars: true);
+
+        expanded.Should().HaveCount(2);
+        expanded.Select(item => item.OriginalPath)
+            .Should().OnlyHaveUniqueItems();
+    }
+
+    [Theory]
+    [InlineData("Movie.2026.mkv")]
+    [InlineData("Movie.2026.en.srt")]
+    public void CompanionPlanBuilder_SelectUnits_SelectedMemberIncludesWholeUnit(
+        string selectedFile)
+    {
+        var unitId = Guid.NewGuid();
+        var otherUnitId = Guid.NewGuid();
+        var items = new[]
+        {
+            new FileOrganizationResult(
+                "Movie.2026.mkv",
+                "Movie (2026).mkv",
+                1,
+                MediaType.Movie,
+                [],
+                true,
+                UnitId: unitId),
+            new FileOrganizationResult(
+                "Movie.2026.en.srt",
+                "Movie (2026).en.srt",
+                1,
+                MediaType.Movie,
+                [],
+                true,
+                UnitId: unitId),
+            new FileOrganizationResult(
+                "Other.2026.mkv",
+                "Other (2026).mkv",
+                1,
+                MediaType.Movie,
+                [],
+                true,
+                UnitId: otherUnitId)
+        };
+
+        var selected = CompanionPlanBuilder.SelectUnits(
+            items,
+            new HashSet<string>([selectedFile], StringComparer.Ordinal));
+
+        selected.Select(item => item.OriginalPath)
+            .Should().BeEquivalentTo(
+                "Movie.2026.mkv",
+                "Movie.2026.en.srt");
+    }
+
+    [Fact]
     public async Task CompanionPlanBuilder_Conflict_RejectsWholeUnitBeforeMutation()
     {
         Directory.CreateDirectory(_directory);

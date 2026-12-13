@@ -306,6 +306,86 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task RenameCommand_SelectedCompanionMember_AppliesWholeUnit(
+        int selectedIndex)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_unit_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var video = Path.Combine(root, "Movie.2026.mkv");
+            var subtitle = Path.Combine(root, "Movie.2026.en.forced.srt");
+            await File.WriteAllTextAsync(video, "video");
+            await File.WriteAllTextAsync(subtitle, "subtitle");
+            var unitId = Guid.NewGuid();
+            var identity = new MatchIdentity(
+                MediaType.Movie,
+                "Movie",
+                2026,
+                null,
+                null,
+                null,
+                "fixture",
+                "34");
+            var destinations = new[]
+            {
+                Path.Combine(output, "Movie (2026).mkv"),
+                Path.Combine(output, "Movie (2026).en.forced.srt")
+            };
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Copy,
+                [
+                    new FileOrganizationResult(
+                        video,
+                        destinations[0],
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true,
+                        identity,
+                        UnitId: unitId),
+                    new FileOrganizationResult(
+                        subtitle,
+                        destinations[1],
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true,
+                        identity,
+                        UnitId: unitId)
+                ]);
+            var (vm, preview) = CreateViewModel(output, plan);
+
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles([video, subtitle]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles[selectedIndex].IsSelected = true;
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            destinations.Should().OnlyContain(path => File.Exists(path));
+            (await File.ReadAllTextAsync(destinations[0])).Should().Be("video");
+            (await File.ReadAllTextAsync(destinations[1])).Should().Be("subtitle");
+            preview.Verify(
+                service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Copy,
+                    It.IsAny<CancellationToken>()),
+                Times.Exactly(2));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static (HomeViewModel ViewModel, Mock<IRenamePreviewService> Preview) CreateViewModel(
         string outputRoot,
         FileOrganizationPlan plan)

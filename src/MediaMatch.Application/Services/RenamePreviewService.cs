@@ -44,15 +44,15 @@ public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectio
         ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
 
         var results = await PreviewAsync(filePaths, renamePattern, outputRoot, ct).ConfigureAwait(false);
-        var planItems = CompanionPlanBuilder.Expand(
-            results,
-            includeSubtitles: true,
-            includeSidecars: true);
-        return new FileOrganizationPlan(
+        var plan = new FileOrganizationPlan(
             Guid.NewGuid(),
             Path.GetFullPath(outputRoot),
             action,
-            planItems);
+            results);
+        return CompanionPlanBuilder.Expand(
+            plan,
+            includeSubtitles: true,
+            includeSidecars: true);
     }
 
     /// <inheritdoc/>

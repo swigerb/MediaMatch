@@ -83,6 +83,13 @@ public static class CompanionFileMatcher
         candidateName.StartsWith(
             primaryBase + "-",
             StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsCompanionPath(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return _subtitleExtensions.Contains(extension) ||
+            _sidecarExtensions.Contains(extension);
+    }
 }
 
 /// <summary>
@@ -100,17 +107,36 @@ public static class CompanionPlanBuilder
         bool includeSidecars)
     {
         ArgumentNullException.ThrowIfNull(primaryItems);
-        var items = new List<FileOrganizationResult>(primaryItems);
-        var plannedSources = new HashSet<string>(
-            primaryItems.Select(item => Normalize(item.OriginalPath)),
-            OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal);
-
-        foreach (var primary in primaryItems)
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var items = new List<FileOrganizationResult>();
+        foreach (var item in primaryItems)
         {
-            if (!primary.Success || string.IsNullOrWhiteSpace(primary.NewPath))
+            var existingIndex = IndexOfSource(items, item.OriginalPath, comparer);
+            if (existingIndex < 0)
+            {
+                items.Add(item);
+            }
+            else if (!items[existingIndex].Success && item.Success)
+            {
+                items[existingIndex] = item;
+            }
+        }
+
+        var claimedCompanions = new HashSet<string>(comparer);
+
+        foreach (var primary in items.ToList())
+        {
+            if (!primary.Success ||
+                string.IsNullOrWhiteSpace(primary.NewPath) ||
+                IsCompanionPath(primary.OriginalPath))
                 continue;
+
+            var unitId = primary.UnitId == Guid.Empty ? Guid.NewGuid() : primary.UnitId;
+            var primaryIndex = IndexOfSource(items, primary.OriginalPath, comparer);
+            if (primaryIndex >= 0)
+                items[primaryIndex] = items[primaryIndex] with { UnitId = unitId };
 
             var sourceBase = Path.GetFileNameWithoutExtension(primary.OriginalPath);
             var destinationDirectory = Path.GetDirectoryName(primary.NewPath);
@@ -123,8 +149,8 @@ public static class CompanionPlanBuilder
                          includeSubtitles,
                          includeSidecars))
             {
-                var normalizedSource = Normalize(companion);
-                if (!plannedSources.Add(normalizedSource))
+                var normalizedSource = Path.GetFullPath(companion);
+                if (!claimedCompanions.Add(normalizedSource))
                     continue;
 
                 var companionBase = Path.GetFileNameWithoutExtension(companion);
@@ -134,19 +160,83 @@ public static class CompanionPlanBuilder
                 var destination = Path.Combine(
                     destinationDirectory,
                     destinationBase + suffix + Path.GetExtension(companion));
-                items.Add(new FileOrganizationResult(
+                var companionItem = new FileOrganizationResult(
                     companion,
                     destination,
                     primary.MatchConfidence,
                     primary.MediaType,
                     [.. primary.Warnings],
                     Success: true,
-                    primary.Identity));
+                    primary.Identity,
+                    UnitId: unitId);
+                var existingIndex = IndexOfSource(items, companion, comparer);
+                if (existingIndex >= 0)
+                    items[existingIndex] = companionItem;
+                else
+                    items.Add(companionItem);
             }
         }
 
         return items;
     }
 
-    private static string Normalize(string path) => Path.GetFullPath(path);
+    /// <summary>
+    /// Expands all reviewed items in a plan while preserving plan identity and action.
+    /// </summary>
+    public static FileOrganizationPlan Expand(
+        FileOrganizationPlan plan,
+        bool includeSubtitles,
+        bool includeSidecars)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return plan with
+        {
+            Items = Expand(plan.Items, includeSubtitles, includeSidecars)
+        };
+    }
+
+    /// <summary>
+    /// Selects every stored plan member belonging to a selected unit.
+    /// </summary>
+    public static IReadOnlyList<FileOrganizationResult> SelectUnits(
+        IReadOnlyList<FileOrganizationResult> items,
+        IReadOnlySet<string> selectedPaths)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(selectedPaths);
+        var selectedItems = items
+            .Where(item => selectedPaths.Contains(item.OriginalPath))
+            .ToList();
+        var selectedUnitIds = selectedItems
+            .Select(item => item.UnitId)
+            .Where(unitId => unitId != Guid.Empty)
+            .ToHashSet();
+
+        return items
+            .Where(item =>
+                selectedPaths.Contains(item.OriginalPath) ||
+                item.UnitId != Guid.Empty && selectedUnitIds.Contains(item.UnitId))
+            .ToList();
+    }
+
+    private static int IndexOfSource(
+        IReadOnlyList<FileOrganizationResult> items,
+        string source,
+        StringComparer comparer)
+    {
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (comparer.Equals(
+                    Path.GetFullPath(items[index].OriginalPath),
+                    Path.GetFullPath(source)))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsCompanionPath(string path) =>
+        CompanionFileMatcher.IsCompanionPath(path);
 }

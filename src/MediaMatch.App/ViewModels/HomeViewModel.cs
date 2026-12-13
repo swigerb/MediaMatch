@@ -527,12 +527,20 @@ public partial class HomeViewModel : ViewModelBase
                 patterns,
                 outputRoot,
                 CancellationToken.None);
+            plan = CompanionPlanBuilder.Expand(
+                plan,
+                includeSubtitles: true,
+                includeSidecars: true);
 
             _approvedPlan = plan;
             for (var i = 0; i < plan.Items.Count; i++)
             {
                 var preview = plan.Items[i];
-                var original = i < OriginalFiles.Count ? OriginalFiles[i] : null;
+                var original = OriginalFiles.FirstOrDefault(file =>
+                    string.Equals(
+                        file.FilePath,
+                        preview.OriginalPath,
+                        StringComparison.OrdinalIgnoreCase));
                 var matchedItem = FileItemViewModel.FromPreview(preview, original);
 
                 Enqueue(() => MatchedFiles.Add(matchedItem));
@@ -776,9 +784,9 @@ public partial class HomeViewModel : ViewModelBase
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var approvedPlan = _approvedPlan! with
         {
-            Items = _approvedPlan.Items
-                .Where(item => selectedPaths.Contains(item.OriginalPath))
-                .ToList()
+            Items = CompanionPlanBuilder.SelectUnits(
+                _approvedPlan.Items,
+                selectedPaths)
         };
 
         var progressUpdates = new ConcurrentBag<Task>();
@@ -1269,6 +1277,10 @@ public partial class HomeViewModel : ViewModelBase
 
     private RenameAction GetSelectedRenameAction() =>
         RenameActionValues[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionValues.Length - 1)];
+
+    private static Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
+        FileOrganizationPlan plan) =>
+        Task.FromResult(plan);
 
     private void InvalidateApprovedPlan()
     {
