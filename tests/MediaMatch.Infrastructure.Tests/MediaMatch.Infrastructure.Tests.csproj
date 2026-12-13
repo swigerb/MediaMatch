@@ -23,6 +23,19 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\MediaMatch.SettingsWriterProbe\MediaMatch.SettingsWriterProbe.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopySettingsWriterProbe" AfterTargets="Build">
+    <ItemGroup>
+      <SettingsWriterProbeFiles
+        Include="..\MediaMatch.SettingsWriterProbe\bin\$(Configuration)\$(TargetFramework)\**\*" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(SettingsWriterProbeFiles)"
+      DestinationFiles="@(SettingsWriterProbeFiles->'$(OutDir)SettingsWriterProbe\%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

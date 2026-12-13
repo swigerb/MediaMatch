@@ -6,7 +6,10 @@ namespace MediaMatch.Core.Configuration;
 /// </summary>
 public interface ISettingsRepository
 {
-    /// <summary>Loads settings from disk, falling back to defaults on error.</summary>
+    /// <summary>
+    /// Loads settings from disk, returning defaults only when no settings file exists.
+    /// Read, decrypt, or lock failures are reported to the caller.
+    /// </summary>
     /// <param name="ct">A cancellation token.</param>
     /// <returns>The loaded application settings.</returns>
     Task<AppSettings> LoadAsync(CancellationToken ct = default);
