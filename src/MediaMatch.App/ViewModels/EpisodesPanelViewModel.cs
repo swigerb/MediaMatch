@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -13,7 +15,9 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class EpisodesPanelViewModel : ViewModelBase
 {
-    private readonly IEpisodeProvider? _episodeProvider;
+    private readonly IReadOnlyList<EpisodeDatasource> _datasources;
+    private readonly ILiveProviderConfiguration? _providerConfiguration;
+    private readonly AniDbConfiguration? _aniDbConfiguration;
     private readonly ILogger<EpisodesPanelViewModel> _logger;
 
     /// <summary>Gets the collection of episodes returned by search.</summary>
@@ -52,7 +56,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     public partial string BreadcrumbText { get; set; } = string.Empty;
 
     /// <summary>Gets the available data source labels.</summary>
-    public string[] DatasourceOptions { get; } = ["TheTVDB", "AniDB", "TheMovieDB", "TVmaze"];
+    public string[] DatasourceOptions { get; }
 
     /// <summary>Gets the available season filter labels.</summary>
     public string[] SeasonOptions { get; } = ["All Seasons", "Season 1", "Season 2", "Season 3", "Specials"];
@@ -72,16 +76,32 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     /// <summary>
     /// Initializes a new instance of the <see cref="EpisodesPanelViewModel"/> class for design-time use.
     /// </summary>
-    public EpisodesPanelViewModel() : this(null, null) { }
+    public EpisodesPanelViewModel() : this([], null, null, null) { }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="EpisodesPanelViewModel"/> class.
+    /// Initializes a provider-only instance for compatibility and design-time tests.
     /// </summary>
-    /// <param name="episodeProvider">The episode metadata provider.</param>
-    /// <param name="logger">The logger instance.</param>
     public EpisodesPanelViewModel(IEpisodeProvider? episodeProvider, ILogger<EpisodesPanelViewModel>? logger)
+        : this(
+            episodeProvider is null ? [] : [episodeProvider],
+            null,
+            null,
+            logger)
     {
-        _episodeProvider = episodeProvider;
+    }
+
+    /// <summary>Initializes the production episode browser with all registered providers.</summary>
+    public EpisodesPanelViewModel(
+        IEnumerable<IEpisodeProvider> episodeProviders,
+        ILiveProviderConfiguration? providerConfiguration,
+        AniDbConfiguration? aniDbConfiguration,
+        ILogger<EpisodesPanelViewModel>? logger)
+    {
+        ArgumentNullException.ThrowIfNull(episodeProviders);
+        _providerConfiguration = providerConfiguration;
+        _aniDbConfiguration = aniDbConfiguration;
+        _datasources = BuildDatasources(episodeProviders, providerConfiguration, aniDbConfiguration);
+        DatasourceOptions = _datasources.Select(datasource => datasource.Label).ToArray();
         _logger = logger ?? NullLogger<EpisodesPanelViewModel>.Instance;
 
         Episodes.CollectionChanged += (_, _) =>
@@ -91,14 +111,33 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         };
     }
 
+    /// <summary>Creates the view model from the production host service provider.</summary>
+    public static EpisodesPanelViewModel Create(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return new EpisodesPanelViewModel(
+            services.GetServices<IEpisodeProvider>(),
+            services.GetRequiredService<ILiveProviderConfiguration>(),
+            services.GetRequiredService<AniDbConfiguration>(),
+            services.GetRequiredService<ILogger<EpisodesPanelViewModel>>());
+    }
+
     [RelayCommand]
     private async Task FindAsync()
     {
         if (string.IsNullOrWhiteSpace(SearchQuery)) return;
 
-        if (_episodeProvider is null)
+        if (SelectedDatasourceIndex < 0 ||
+            SelectedDatasourceIndex >= _datasources.Count)
         {
-            StatusMessage = "Episode provider not available.";
+            StatusMessage = "Select a supported, configured datasource.";
+            return;
+        }
+
+        if (SelectedOrderIndex < (int)SortOrder.Airdate ||
+            SelectedOrderIndex > (int)SortOrder.AbsoluteNumber)
+        {
+            StatusMessage = "Select a supported episode order.";
             return;
         }
 
@@ -108,18 +147,42 @@ public partial class EpisodesPanelViewModel : ViewModelBase
 
         try
         {
-            var results = await _episodeProvider.SearchAsync(SearchQuery);
+            var datasource = _datasources[SelectedDatasourceIndex];
+            if (!IsProviderConfigured(
+                    datasource.Provider,
+                    _providerConfiguration,
+                    _aniDbConfiguration))
+            {
+                StatusMessage =
+                    $"The selected datasource ({datasource.Label}) is no longer configured.";
+                return;
+            }
+
+            if (datasource.Provider is IAniDbProvider aniDbProvider)
+            {
+                await FindAniDbAsync(aniDbProvider);
+                return;
+            }
+
+            var results = await datasource.Provider.SearchAsync(SearchQuery);
             if (results.Count == 0)
             {
                 StatusMessage = "No results found.";
                 return;
             }
 
-            // Use the first result to fetch episodes
-            var first = results[0];
-            BreadcrumbText = $"Search Results > {first.Name}";
+            if (results.Count > 1)
+            {
+                StatusMessage =
+                    $"{results.Count} matching series found. Refine the query; no ambiguous result was selected.";
+                return;
+            }
 
-            var episodes = await _episodeProvider.GetEpisodesAsync(first);
+            var selected = results[0];
+            BreadcrumbText = $"Search Results > {selected.Name}";
+            var episodes = await datasource.Provider.GetEpisodesAsync(
+                selected,
+                (SortOrder)SelectedOrderIndex);
             foreach (var ep in episodes)
             {
                 Episodes.Add(ep);
@@ -137,4 +200,73 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             IsSearching = false;
         }
     }
+
+    private async Task FindAniDbAsync(IAniDbProvider provider)
+    {
+        if (!int.TryParse(SearchQuery.Trim(), out var animeId) || animeId <= 0)
+        {
+            StatusMessage =
+                "AniDB title search is unavailable. Enter the configured AniDB anime ID.";
+            return;
+        }
+
+        var episodes = await provider.GetAnimeEpisodesAsync(animeId);
+        foreach (var episode in episodes)
+            Episodes.Add(episode);
+
+        BreadcrumbText = $"AniDB > {animeId}";
+        StatusMessage = $"{Episodes.Count} episode(s) found.";
+    }
+
+    private static IReadOnlyList<EpisodeDatasource> BuildDatasources(
+        IEnumerable<IEpisodeProvider> providers,
+        ILiveProviderConfiguration? providerConfiguration,
+        AniDbConfiguration? aniDbConfiguration)
+    {
+        var datasources = new List<EpisodeDatasource>();
+        foreach (var provider in providers)
+        {
+            if (!IsProviderConfigured(
+                    provider,
+                    providerConfiguration,
+                    aniDbConfiguration) ||
+                datasources.Any(item =>
+                    string.Equals(
+                        item.Provider.Name,
+                        provider.Name,
+                        StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            datasources.Add(new EpisodeDatasource(provider, provider.Name switch
+            {
+                "TMDb" => "TheMovieDB",
+                "TVDb" => "TheTVDB",
+                "AniDB" => "AniDB",
+                _ => provider.Name
+            }));
+        }
+
+        return datasources;
+    }
+
+    private static bool IsProviderConfigured(
+        IEpisodeProvider provider,
+        ILiveProviderConfiguration? providerConfiguration,
+        AniDbConfiguration? aniDbConfiguration) =>
+        provider.Name switch
+        {
+            "TMDb" => !string.IsNullOrWhiteSpace(
+                providerConfiguration?.Current.ApiKeys.TmdbApiKey),
+            "TVDb" => !string.IsNullOrWhiteSpace(
+                providerConfiguration?.Current.ApiKeys.TvdbApiKey),
+            "AniDB" => provider is IAniDbProvider &&
+                !string.IsNullOrWhiteSpace(aniDbConfiguration?.ClientName),
+            _ => false
+        };
+
+    private sealed record EpisodeDatasource(
+        IEpisodeProvider Provider,
+        string Label);
 }

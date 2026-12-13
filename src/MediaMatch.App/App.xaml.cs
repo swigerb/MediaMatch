@@ -180,9 +180,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddTransient<PresetEditorViewModel>();
 
         // Mode panel ViewModels
-        services.AddTransient<EpisodesPanelViewModel>(sp => new EpisodesPanelViewModel(
-            sp.GetService<IEpisodeProvider>(),
-            sp.GetRequiredService<ILogger<EpisodesPanelViewModel>>()));
+        services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);
         services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
             sp.GetService<ISubtitleProvider>(),
             sp.GetRequiredService<ISubtitleDownloadService>(),
