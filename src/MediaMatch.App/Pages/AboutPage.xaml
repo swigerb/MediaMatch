@@ -26,14 +26,14 @@
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource SubtitleTextBlockStyle}"
-                    Text="{x:Bind ViewModel.Version}"
+                    Text="{x:Bind ViewModel.Version, Mode=OneTime}"
                     HorizontalAlignment="Center" />
             </StackPanel>
 
             <!-- Description -->
             <TextBlock
                 Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                Text="{x:Bind ViewModel.Description}"
+                Text="{x:Bind ViewModel.Description, Mode=OneTime}"
                 TextWrapping="WrapWholeWords" />
 
             <!-- Links -->
@@ -57,10 +57,10 @@
                     AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.License}" />
+                    Text="{x:Bind ViewModel.License, Mode=OneTime}" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="{x:Bind ViewModel.Copyright}" />
+                    Text="{x:Bind ViewModel.Copyright, Mode=OneTime}" />
             </StackPanel>
 
             <!-- Credits -->

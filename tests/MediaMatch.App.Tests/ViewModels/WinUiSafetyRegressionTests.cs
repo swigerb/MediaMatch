@@ -5,6 +5,25 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class WinUiSafetyRegressionTests
 {
+    [Theory]
+    [InlineData("ExpressionEditorDialog.xaml")]
+    [InlineData("MatchSelectionDialog.xaml")]
+    public void DialogChoices_ExposeAccessibleNames(string fileName)
+    {
+        var document = XDocument.Parse(Read($"src/MediaMatch.App/Dialogs/{fileName}"));
+        var choices = document.Descendants()
+            .Where(element => element.Name.LocalName is "RadioButton" or "ListView")
+            .ToList();
+
+        choices.Should().NotBeEmpty();
+        foreach (var choice in choices)
+        {
+            var name = (string?)choice.Attribute("AutomationProperties.Name");
+            name.Should().NotBeNullOrWhiteSpace(
+                $"{choice.Name.LocalName} choices in {fileName} must be identifiable to screen readers");
+        }
+    }
+
     [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {

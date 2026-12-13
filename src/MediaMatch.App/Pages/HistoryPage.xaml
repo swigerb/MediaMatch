@@ -186,7 +186,7 @@
                                 <Grid
                                     Padding="12,10"
                                     ColumnSpacing="12"
-                                    AutomationProperties.Name="{x:Bind Summary}">
+                                    AutomationProperties.Name="{x:Bind Summary, Mode=OneTime}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -209,7 +209,7 @@
                                     <TextBlock
                                         Grid.Row="0"
                                         Grid.Column="1"
-                                        Text="{x:Bind FormattedTimestamp}"
+                                        Text="{x:Bind FormattedTimestamp, Mode=OneTime}"
                                         Style="{StaticResource BodyStrongTextBlockStyle}" />
 
                                     <!-- Summary -->
@@ -220,13 +220,13 @@
                                         Spacing="8">
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                            Text="{x:Bind Summary}" />
+                                            Text="{x:Bind Summary, Mode=OneTime}" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                             Text="·" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                            Text="{x:Bind MediaType}" />
+                                            Text="{x:Bind MediaType, Mode=OneTime}" />
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>
@@ -258,7 +258,7 @@
                                 <Grid
                                     Padding="12,8"
                                     RowSpacing="4"
-                                    AutomationProperties.Name="{x:Bind local:HistoryPage.EntryAutomationName(OriginalPath, NewPath), Mode=OneWay}">
+                                    AutomationProperties.Name="{x:Bind local:HistoryPage.EntryAutomationName(OriginalPath, NewPath), Mode=OneTime}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -275,7 +275,7 @@
                                             Grid.Column="0"
                                             MinWidth="0"
                                             VerticalAlignment="Center"
-                                            Text="{x:Bind OriginalPath}"
+                                            Text="{x:Bind OriginalPath, Mode=OneTime}"
                                             TextTrimming="CharacterEllipsis" />
                                         <FontIcon
                                             Grid.Column="1"
@@ -288,7 +288,7 @@
                                             MinWidth="0"
                                             VerticalAlignment="Center"
                                             Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                            Text="{x:Bind NewPath}"
+                                            Text="{x:Bind NewPath, Mode=OneTime}"
                                             TextTrimming="CharacterEllipsis" />
                                     </Grid>
 
@@ -300,7 +300,7 @@
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind MediaType}" />
+                                            Text="{x:Bind MediaType, Mode=OneTime}" />
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>

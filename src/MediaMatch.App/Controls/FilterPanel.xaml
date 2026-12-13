@@ -27,7 +27,7 @@
                 BorderThickness="1"
                 CornerRadius="4">
                 <ListView
-                    ItemsSource="{x:Bind ViewModel.Files}"
+                    ItemsSource="{x:Bind ViewModel.Files, Mode=OneTime}"
                     SelectedItem="{x:Bind ViewModel.SelectedFile, Mode=TwoWay}"
                     SelectionMode="Single"
                     AutomationProperties.Name="File list">
@@ -83,7 +83,7 @@
                     <!-- Tab content: MediaInfo key-value list (shown for MediaInfo tab) -->
                     <ListView
                         Grid.Row="1"
-                        ItemsSource="{x:Bind ViewModel.MediaInfoEntries}"
+                        ItemsSource="{x:Bind ViewModel.MediaInfoEntries, Mode=OneTime}"
                         SelectionMode="None"
                         Visibility="{x:Bind IsMediaInfoTab, Mode=OneTime}"
                         Padding="8,4"
@@ -97,12 +97,12 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock
                                         Grid.Column="0"
-                                        Text="{x:Bind Key}"
+                                        Text="{x:Bind Key, Mode=OneTime}"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <TextBlock
                                         Grid.Column="1"
-                                        Text="{x:Bind Value}"
+                                        Text="{x:Bind Value, Mode=OneTime}"
                                         TextWrapping="Wrap" />
                                 </Grid>
                             </DataTemplate>

@@ -7,12 +7,14 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x86;x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
-    <PublishProfile>win-$(Platform).pubxml</PublishProfile>
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- WinUIAnalyzer 0.8.0 WUI2003 falsely rejects Pivot/PivotItem present in WinAppSDK 2.7.0.
+         Keep the warning visible, but do not let TreatWarningsAsErrors turn it into a build failure. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);WUI2003</WarningsNotAsErrors>
     <Version>0.3.0-preview.2</Version>
     <AssemblyVersion>0.3.0.2</AssemblyVersion>
     <FileVersion>0.3.0.2</FileVersion>

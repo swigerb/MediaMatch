@@ -67,7 +67,7 @@
                 x:Name="LanguageSelector"
                 Grid.Row="0"
                 Grid.Column="1"
-                ItemsSource="{x:Bind ViewModel.LanguageOptions}"
+                ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
                 Header="Language"
                 AutomationProperties.Name="Language"
@@ -129,7 +129,7 @@
                 Margin="12,0">
         <Grid>
             <ListView
-                ItemsSource="{x:Bind ViewModel.Results}"
+                ItemsSource="{x:Bind ViewModel.Results, Mode=OneTime}"
                 Visibility="{x:Bind ViewModel.HasResults, Mode=OneWay}"
                 SelectionMode="None"
                 Padding="0,0"

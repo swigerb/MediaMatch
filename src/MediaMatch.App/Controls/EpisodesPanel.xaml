@@ -17,7 +17,7 @@
         <!-- Toolbar -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Padding="12,8">
             <ComboBox
-                ItemsSource="{x:Bind ViewModel.DatasourceOptions}"
+                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Datasource"
                 MinWidth="140" />
@@ -29,19 +29,19 @@
                 MinWidth="200" />
 
             <ComboBox
-                ItemsSource="{x:Bind ViewModel.SeasonOptions}"
+                ItemsSource="{x:Bind ViewModel.SeasonOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedSeasonIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Season"
                 MinWidth="120" />
 
             <ComboBox
-                ItemsSource="{x:Bind ViewModel.OrderOptions}"
+                ItemsSource="{x:Bind ViewModel.OrderOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedOrderIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Sort order"
                 MinWidth="100" />
 
             <ComboBox
-                ItemsSource="{x:Bind ViewModel.LanguageOptions}"
+                ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Language"
                 MinWidth="110" />
@@ -74,7 +74,7 @@
                 Margin="12,0">
         <Grid>
             <ListView
-                ItemsSource="{x:Bind ViewModel.Episodes}"
+                ItemsSource="{x:Bind ViewModel.Episodes, Mode=OneTime}"
                 Visibility="{x:Bind ViewModel.HasEpisodes, Mode=OneWay}"
                 SelectionMode="Extended"
                 Padding="0,0"
