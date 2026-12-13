@@ -62,6 +62,10 @@ discovery after extraction, not delivery of a real Explorer drag.
 ## Deliberate boundaries
 
 - No public release upload or Store submission is implied.
+- Exact provider-ID entry remains CLI-only. GUI recovery for unmatched or
+  single-candidate rows is not included: its proposed action failed review
+  because a companion-row selection could remove the primary video from the
+  reviewed unit. The rejected code is not in this candidate; #34 remains open.
 - The shell-extension package remains excluded. Native Explorer/registry and
   ReFS copy-on-write acceptance remain unverified.
 - GUI Hard Link, ReFS Clone and Auto Clone choices remain gated. CLI NTFS hard
