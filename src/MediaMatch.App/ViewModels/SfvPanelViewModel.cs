@@ -190,13 +190,13 @@ public partial class SfvPanelViewModel : ViewModelBase
             if (!File.Exists(manifestPath))
                 throw new FileNotFoundException("Checksum manifest not found.", manifestPath);
 
-            var algorithmIndex = Path.GetExtension(manifestPath).ToLowerInvariant() switch
+            var (algorithmIndex, expectedHashLength) = Path.GetExtension(manifestPath).ToLowerInvariant() switch
             {
-                ".sfv" => 0,
-                ".md5" => 1,
-                ".sha1" => 2,
-                ".sha256" => 3,
-                ".sha512" => 4,
+                ".sfv" => (0, 8),
+                ".md5" => (1, 32),
+                ".sha1" => (2, 40),
+                ".sha256" => (3, 64),
+                ".sha512" => (4, 128),
                 _ => throw new InvalidDataException("Unsupported checksum manifest extension.")
             };
 
@@ -213,6 +213,13 @@ public partial class SfvPanelViewModel : ViewModelBase
                 var (expected, relativeName) = algorithmIndex == 0
                     ? ParseSfvLine(trimmed)
                     : ParseHashLine(trimmed);
+                if (expected.Length != expectedHashLength ||
+                    expected.Any(character => !char.IsAsciiHexDigit(character)) ||
+                    string.IsNullOrWhiteSpace(relativeName))
+                {
+                    throw new InvalidDataException($"Invalid checksum entry: {trimmed}");
+                }
+
                 var fullPath = Path.GetFullPath(Path.Combine(root, relativeName));
                 if (!fullPath.StartsWith(
                         root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,

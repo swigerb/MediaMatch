@@ -223,4 +223,79 @@ public sealed class SfvPanelViewModelTests
         vm.Files.Should().BeEmpty();
         vm.StatusMessage.Should().Contain("Checksum manifest not found");
     }
+
+    [Theory]
+    [InlineData(".sfv", "checksum", "this is not a valid")]
+    [InlineData(".sfv", "ABC", "episode.mkv")]
+    [InlineData(".md5", "DEADBEEF", "episode.mkv")]
+    [InlineData(".sha1", "0123456789abcdef0123456789abcdef01234567xz", "episode.mkv")]
+    [InlineData(".sha256", "DEADBEEF", "episode.mkv")]
+    [InlineData(".sha512", "DEADBEEF", "episode.mkv")]
+    [InlineData(".md5", "d41d8cd98f00b204e9800998ecf8427e", "")]
+    public async Task AddChecksumManifest_InvalidDigestOrFileName_PreservesLoadedEntries(
+        string extension, string digest, string fileName)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sfv_manifest_").FullName;
+        try
+        {
+            var existingFile = Path.Combine(root, "existing.mkv");
+            var manifest = Path.Combine(root, $"checksums{extension}");
+            await File.WriteAllTextAsync(existingFile, "content");
+            await File.WriteAllTextAsync(
+                manifest,
+                extension == ".sfv" ? $"{fileName} {digest}" : $"{digest} *{fileName}");
+            var vm = new SfvPanelViewModel(
+                Mock.Of<IChecksumService>(), NullLogger<SfvPanelViewModel>.Instance);
+            vm.AddFiles([existingFile]);
+            vm.SelectedAlgorithmIndex = 4;
+            var originalItem = vm.Files.Single();
+
+            var act = () => vm.AddChecksumManifest(manifest);
+
+            act.Should().Throw<InvalidDataException>().WithMessage("*Invalid checksum entry*");
+            vm.Files.Should().ContainSingle().Which.Should().BeSameAs(originalItem);
+            vm.SelectedAlgorithmIndex.Should().Be(4);
+            vm.TotalProgressText.Should().Contain("could not be loaded");
+            (await File.ReadAllTextAsync(existingFile)).Should().Be("content");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(".sfv", 8)]
+    [InlineData(".md5", 32)]
+    [InlineData(".sha1", 40)]
+    [InlineData(".sha256", 64)]
+    [InlineData(".sha512", 128)]
+    public async Task AddChecksumManifest_ValidDigestAndSpacedFileName_LoadsEntry(
+        string extension, int digestLength)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sfv_manifest_").FullName;
+        try
+        {
+            const string fileName = "episode with spaces.mkv";
+            var file = Path.Combine(root, fileName);
+            var digest = new string('a', digestLength);
+            var manifest = Path.Combine(root, $"checksums{extension}");
+            await File.WriteAllTextAsync(file, "content");
+            await File.WriteAllTextAsync(
+                manifest,
+                extension == ".sfv" ? $"{fileName} {digest}" : $"{digest} *{fileName}");
+            var vm = new SfvPanelViewModel();
+
+            vm.AddChecksumManifest(manifest);
+
+            var item = vm.Files.Should().ContainSingle().Which;
+            item.FilePath.Should().Be(file);
+            item.ExpectedHash.Should().Be(digest);
+            item.State.Should().Be(SfvState.Pending);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
