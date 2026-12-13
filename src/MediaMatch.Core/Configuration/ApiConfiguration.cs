@@ -20,10 +20,10 @@ public sealed class ApiConfiguration
     /// <summary>TVDb API base URL (v4).</summary>
     public string TvdbBaseUrl { get; set; } = "https://api4.thetvdb.com/v4";
 
-    /// <summary>Default HTTP request timeout in seconds.</summary>
+    /// <summary>Total metadata HTTP operation timeout, including throttling and retries, in seconds.</summary>
     public int TimeoutSeconds { get; set; } = 30;
 
-    /// <summary>Maximum retry attempts for transient failures.</summary>
+    /// <summary>Maximum additional attempts for transient failures, including HTTP 429.</summary>
     public int MaxRetries { get; set; } = 3;
 
     /// <summary>Metadata cache TTL in minutes.</summary>

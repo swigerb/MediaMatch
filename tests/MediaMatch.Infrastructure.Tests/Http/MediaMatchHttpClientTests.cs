@@ -2,9 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Infrastructure.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Moq.Protected;
 
@@ -93,6 +96,36 @@ public sealed class MediaMatchHttpClientTests
         callCount.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendAsync_PersistentRateLimit_ConsumesRetryBudget(bool post)
+    {
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                if (++attempts > 4)
+                    throw new InvalidOperationException("Retry budget was ignored.");
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return response;
+            });
+        var sut = CreateClient(handler.Object, maxRetries: 2);
+
+        var act = () => post
+            ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 })
+            : sut.GetAsync<TestPayload>("https://test.local/api");
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        attempts.Should().Be(3);
+    }
+
     [Fact]
     public async Task GetAsync_TooManyRequests_BacksOff()
     {
@@ -109,7 +142,7 @@ public sealed class MediaMatchHttpClientTests
                 if (callCount == 1)
                 {
                     var response429 = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
-                    response429.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMilliseconds(50));
+                    response429.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
                     return response429;
                 }
                 return new HttpResponseMessage(HttpStatusCode.OK)
@@ -181,6 +214,237 @@ public sealed class MediaMatchHttpClientTests
         callCount.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SendAsync_LongRetryAfter_ClampsDeltaAndDateUsingFakeTime(bool post, bool useDate)
+    {
+        var time = new FakeTimeProvider();
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                if (++attempts == 1)
+                {
+                    var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                    response.Headers.RetryAfter = useDate
+                        ? new System.Net.Http.Headers.RetryConditionHeaderValue(time.GetUtcNow().AddHours(1))
+                        : new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromHours(1));
+                    return response;
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new TestPayload("recovered", attempts))
+                };
+            });
+        var sut = new MediaMatchHttpClient(new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance, 1, time,
+            maxRetryDelay: TimeSpan.FromSeconds(3));
+
+        var operation = post
+            ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 })
+            : sut.GetAsync<TestPayload>("https://test.local/api");
+        time.Advance(TimeSpan.FromSeconds(2));
+        attempts.Should().Be(1);
+        operation.IsCompleted.Should().BeFalse();
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        result!.Name.Should().Be("recovered");
+        attempts.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task SendAsync_RetryDelay_ObservesTotalDeadlineAndCallerCancellation(bool post, bool callerCancels)
+    {
+        var time = new FakeTimeProvider();
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                attempts++;
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromDays(1));
+                return response;
+            });
+        var sut = new MediaMatchHttpClient(new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance, 10, time,
+            operationTimeout: TimeSpan.FromSeconds(2));
+        using var cancellation = new CancellationTokenSource();
+
+        var operation = post
+            ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 }, cancellation.Token)
+            : sut.GetAsync<TestPayload>("https://test.local/api", cancellation.Token);
+        if (callerCancels)
+            cancellation.Cancel();
+        else
+            time.Advance(TimeSpan.FromSeconds(2));
+
+        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetAsync_PastRetryAfterDate_RetriesWithoutWaiting()
+    {
+        var time = new FakeTimeProvider();
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                if (++attempts > 1)
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(new TestPayload("past", 1))
+                    };
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(time.GetUtcNow().AddMinutes(-1));
+                return response;
+            });
+        var sut = new MediaMatchHttpClient(new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance, 1, time);
+
+        var result = await sut.GetAsync<TestPayload>("https://test.local/api").WaitAsync(TimeSpan.FromSeconds(5));
+
+        result!.Name.Should().Be("past");
+        attempts.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task InfrastructureRegistration_UsesConfiguredRetryBudget()
+    {
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                attempts++;
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return response;
+            });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler.Object));
+        var services = new ServiceCollection();
+        services.AddMediaMatchInfrastructure(new ApiConfiguration { MaxRetries = 0, TimeoutSeconds = 2 });
+        services.AddSingleton(factory.Object);
+        using var provider = services.BuildServiceProvider();
+
+        var act = () => provider.GetRequiredService<MediaMatchHttpClient>().GetAsync<TestPayload>("https://test.local/api");
+
+        await act.Should().ThrowAsync<HttpRequestException>();
+        attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task InfrastructureRegistration_UsesConfiguredTotalTimeout()
+    {
+        var time = new FakeTimeProvider();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage _, CancellationToken token) =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler.Object));
+        var services = new ServiceCollection();
+        services.AddMediaMatchInfrastructure(new ApiConfiguration { TimeoutSeconds = 2 });
+        services.AddSingleton(factory.Object);
+        services.AddSingleton<TimeProvider>(time);
+        using var provider = services.BuildServiceProvider();
+
+        var operation = provider.GetRequiredService<MediaMatchHttpClient>().GetAsync<TestPayload>("https://test.local/api");
+        time.Advance(TimeSpan.FromSeconds(1));
+        operation.IsCompleted.Should().BeFalse();
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendAsync_MixedTransientAndRateLimitFailures_ShareOneBudget(bool post)
+    {
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() => new HttpResponseMessage(++attempts switch
+            {
+                1 => HttpStatusCode.ServiceUnavailable,
+                2 => HttpStatusCode.TooManyRequests,
+                _ => HttpStatusCode.GatewayTimeout
+            }));
+        var sut = new MediaMatchHttpClient(new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance, 2, maxRetryDelay: TimeSpan.Zero);
+
+        var act = () => post
+            ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 })
+            : sut.GetAsync<TestPayload>("https://test.local/api");
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        exception.Which.StatusCode.Should().Be(HttpStatusCode.GatewayTimeout);
+        attempts.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task GetAsync_Retries_ObeySlidingWindowRateLimit()
+    {
+        var time = new FakeTimeProvider();
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() => ++attempts <= 38
+                ? new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new TestPayload("throttled", attempts))
+                });
+        var sut = new MediaMatchHttpClient(new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance, 38, time, maxRetryDelay: TimeSpan.Zero);
+
+        var operation = sut.GetAsync<TestPayload>("https://test.local/api");
+        attempts.Should().Be(38);
+        time.Advance(TimeSpan.FromSeconds(9));
+        attempts.Should().Be(38);
+        operation.IsCompleted.Should().BeFalse();
+        time.Advance(TimeSpan.FromSeconds(1));
+
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        result!.Value.Should().Be(39);
+        attempts.Should().Be(39);
+    }
+
     [Fact]
     public async Task GetAsync_RateLimitLog_RedactsQueryCredentials()
     {
@@ -212,7 +476,7 @@ public sealed class MediaMatchHttpClientTests
         var sut = new MediaMatchHttpClient(
             new HttpClient(handler.Object),
             logger,
-            maxRetries: 0);
+            maxRetries: 1);
 
         await sut.GetAsync<TestPayload>(
             $"https://test.local/search?api_key={markerSecret}&query=movie");
