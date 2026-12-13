@@ -90,21 +90,39 @@ public sealed class MetadataProviderChain
                 var movies = await provider
                     .SearchAsync(releaseInfo.CleanTitle, releaseInfo.Year, ct)
                     .ConfigureAwait(false);
-                var candidate = movies
+                var rankedCandidates = movies
                     .Select(movie => (Movie: (Movie?)movie, Confidence: MatchEvidence.MovieConfidence(releaseInfo, movie)))
                     .Where(candidate => candidate.Confidence >= 0.85f)
                     .OrderByDescending(candidate => candidate.Confidence)
-                    .FirstOrDefault();
-                if (candidate.Movie is null)
+                    .ToList();
+                if (rankedCandidates.Count == 0)
                     continue;
 
-                var movieInfo = await provider.GetMovieInfoAsync(candidate.Movie, ct).ConfigureAwait(false);
-                return new MatchResult(
-                    MediaType.Movie,
-                    candidate.Confidence,
-                    provider.Name,
-                    Movie: candidate.Movie,
-                    MovieInfo: movieInfo);
+                var matches = new List<MovieCandidate>();
+                var topConfidence = rankedCandidates[0].Confidence;
+                foreach (var candidate in rankedCandidates
+                    .Where(candidate => ScoresEqual(candidate.Confidence, topConfidence)))
+                {
+                    var movie = candidate.Movie!;
+                    var movieInfo = await provider.GetMovieInfoAsync(movie, ct).ConfigureAwait(false);
+                    matches.Add(new MovieCandidate(
+                        new MatchIdentity(
+                            MediaType.Movie,
+                            movie.Name,
+                            movie.Year,
+                            null,
+                            null,
+                            null,
+                            provider.Name,
+                            movie.TmdbId?.ToString() ?? movie.ImdbId,
+                            Confidence: candidate.Confidence),
+                        candidate.Confidence,
+                        provider.Name,
+                        movie,
+                        movieInfo));
+                }
+
+                return CreateMovieResult(matches);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -159,6 +177,7 @@ public sealed class MetadataProviderChain
                 var searchResults = await provider
                     .SearchAsync(releaseInfo.CleanTitle, ct)
                     .ConfigureAwait(false);
+                var matches = new List<EpisodeCandidate>();
 
                 foreach (var series in searchResults)
                 {
@@ -173,14 +192,31 @@ public sealed class MetadataProviderChain
                         continue;
 
                     var seriesInfo = await provider.GetSeriesInfoAsync(series, ct).ConfigureAwait(false);
-                    return new MatchResult(
-                        mediaType,
-                        0.95f,
+                    if (string.IsNullOrWhiteSpace(match.SeriesId))
+                        match = match with { SeriesId = series.Id.ToString() };
+
+                    const float confidence = 0.95f;
+                    matches.Add(new EpisodeCandidate(
+                        new MatchIdentity(
+                            mediaType,
+                            match.SeriesName,
+                            seriesInfo?.StartDate?.Year,
+                            match.Season,
+                            match.EpisodeNumber,
+                            match.Title,
+                            provider.Name,
+                            series.Id.ToString(),
+                            fileIdentity.EndEpisode ?? match.EndEpisode,
+                            confidence),
+                        confidence,
                         provider.Name,
-                        Episode: match,
-                        SeriesInfo: seriesInfo,
-                        EndEpisode: fileIdentity.EndEpisode ?? match.EndEpisode);
+                        match,
+                        seriesInfo,
+                        fileIdentity.EndEpisode ?? match.EndEpisode));
                 }
+
+                if (matches.Count > 0)
+                    return CreateEpisodeResult(mediaType, matches);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -190,6 +226,100 @@ public sealed class MetadataProviderChain
 
         return MatchResult.NoMatch(mediaType);
     }
+
+    private static MatchResult CreateMovieResult(IReadOnlyList<MovieCandidate> matches)
+    {
+        var topMatches = SelectTopMatches(matches, match => match.Confidence, match => match.Identity);
+        if (topMatches.Count == 0)
+            return MatchResult.NoMatch(MediaType.Movie);
+
+        var identities = topMatches.Select(match => match.Identity).ToList();
+        if (topMatches.Count > 1)
+        {
+            return new MatchResult(
+                MediaType.Movie,
+                topMatches[0].Confidence,
+                GetProviderSource(identities),
+                Candidates: identities);
+        }
+
+        var selected = topMatches[0];
+        return new MatchResult(
+            MediaType.Movie,
+            selected.Confidence,
+            selected.ProviderSource,
+            Movie: selected.Movie,
+            MovieInfo: selected.MovieInfo,
+            Candidates: identities);
+    }
+
+    private static MatchResult CreateEpisodeResult(
+        MediaType mediaType,
+        IReadOnlyList<EpisodeCandidate> matches)
+    {
+        var topMatches = SelectTopMatches(matches, match => match.Confidence, match => match.Identity);
+        if (topMatches.Count == 0)
+            return MatchResult.NoMatch(mediaType);
+
+        var identities = topMatches.Select(match => match.Identity).ToList();
+        if (topMatches.Count > 1)
+        {
+            return new MatchResult(
+                mediaType,
+                topMatches[0].Confidence,
+                GetProviderSource(identities),
+                Candidates: identities);
+        }
+
+        var selected = topMatches[0];
+        return new MatchResult(
+            mediaType,
+            selected.Confidence,
+            selected.ProviderSource,
+            Episode: selected.Episode,
+            SeriesInfo: selected.SeriesInfo,
+            EndEpisode: selected.EndEpisode,
+            Candidates: identities);
+    }
+
+    private static IReadOnlyList<T> SelectTopMatches<T>(
+        IReadOnlyList<T> matches,
+        Func<T, float> confidenceSelector,
+        Func<T, MatchIdentity> identitySelector)
+    {
+        if (matches.Count == 0)
+            return [];
+
+        var topConfidence = matches.Max(confidenceSelector);
+        return matches
+            .Where(match => ScoresEqual(confidenceSelector(match), topConfidence))
+            .DistinctBy(match =>
+            {
+                var identity = identitySelector(match);
+                return string.Join(
+                    "|",
+                    identity.ProviderSource,
+                    identity.ProviderId,
+                    identity.Title,
+                    identity.Year,
+                    identity.Season,
+                    identity.EpisodeNumber,
+                    identity.EndEpisode);
+            }, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string GetProviderSource(IReadOnlyList<MatchIdentity> identities)
+    {
+        var providers = identities
+            .Select(identity => identity.ProviderSource)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return providers.Count == 1 ? providers[0] : "multiple";
+    }
+
+    private static bool ScoresEqual(float left, float right) =>
+        Math.Abs(left - right) < 0.0001f;
 
     private static bool MatchesIdentity(SeasonEpisodeMatch identity, Episode episode)
     {
@@ -281,4 +411,19 @@ public sealed class MetadataProviderChain
             })
             .ToList();
     }
+
+    private sealed record MovieCandidate(
+        MatchIdentity Identity,
+        float Confidence,
+        string ProviderSource,
+        Movie Movie,
+        MovieInfo? MovieInfo);
+
+    private sealed record EpisodeCandidate(
+        MatchIdentity Identity,
+        float Confidence,
+        string ProviderSource,
+        Episode Episode,
+        SeriesInfo? SeriesInfo,
+        int? EndEpisode);
 }

@@ -14,7 +14,8 @@ public sealed record MatchIdentity(
     string? EpisodeTitle,
     string ProviderSource,
     string? ProviderId,
-    int? EndEpisode = null)
+    int? EndEpisode = null,
+    float? Confidence = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -31,7 +32,8 @@ public sealed record MatchIdentity(
                 null,
                 null,
                 result.ProviderSource,
-                providerId);
+                providerId,
+                Confidence: result.Confidence);
         }
 
         if (result.Episode is not null)
@@ -45,7 +47,8 @@ public sealed record MatchIdentity(
                 result.Episode.Title,
                 result.ProviderSource,
                 result.Episode.SeriesId,
-                result.EndEpisode ?? result.Episode.EndEpisode);
+                result.EndEpisode ?? result.Episode.EndEpisode,
+                result.Confidence);
         }
 
         return new MatchIdentity(

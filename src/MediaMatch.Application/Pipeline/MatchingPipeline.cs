@@ -143,9 +143,22 @@ public sealed class MatchingPipeline : IMatchingPipeline
         activity?.SetTag("mediamatch.confidence", result.Confidence);
         activity?.SetTag("mediamatch.provider", result.ProviderSource);
 
-        // Opportunistic fallback when strict matching fails
-        if (result.Confidence < HighConfidenceThreshold && _enableOpportunisticMode)
+        if (result.IsAmbiguous)
         {
+            LastSuggestions = result.Candidates!
+                .Select(candidate => new MatchSuggestion(
+                    candidate.ProviderSource,
+                    candidate.Confidence ?? result.Confidence,
+                    candidate.Title,
+                    candidate.Year,
+                    candidate.DisplayText,
+                    candidate.ProviderId))
+                .ToList();
+            activity?.SetTag("mediamatch.ambiguous_candidates", LastSuggestions.Count);
+        }
+        else if (result.Confidence < HighConfidenceThreshold && _enableOpportunisticMode)
+        {
+            // Opportunistic fallback when strict matching fails.
             _logger.LogInformation("Strict matching below threshold ({Confidence:F2}), trying opportunistic mode",
                 result.Confidence);
             LastSuggestions = await opportunisticMatcher

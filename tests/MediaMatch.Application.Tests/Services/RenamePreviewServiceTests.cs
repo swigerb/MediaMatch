@@ -123,6 +123,33 @@ public sealed class RenamePreviewServiceTests
     }
 
     [Fact]
+    public async Task PreviewAsync_AmbiguousMatch_PreservesCandidatesAndBlocksPreview()
+    {
+        var candidates = new List<MatchIdentity>
+        {
+            new(MediaType.Movie, "Dune", 1984, null, null, null, "TMDb", "841", Confidence: 0.86f),
+            new(MediaType.Movie, "Dune", 2021, null, null, null, "TMDb", "438631", Confidence: 0.86f)
+        };
+        _pipeline
+            .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(
+                MediaType.Movie,
+                0.86f,
+                "TMDb",
+                Candidates: candidates));
+
+        var results = await CreateService().PreviewAsync(["Dune.mkv"], "{n} ({y})");
+
+        results.Should().ContainSingle();
+        results[0].Success.Should().BeFalse();
+        results[0].NewPath.Should().BeNull();
+        results[0].Identity.Should().BeNull();
+        results[0].Candidates.Should().BeEquivalentTo(candidates);
+        results[0].Warnings.Should().ContainSingle(
+            warning => warning.Contains("Ambiguous", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public async Task PreviewAsync_MultipleFiles_ReturnsResultsForEach()
     {
         var episodeMatch = new MatchResult(
