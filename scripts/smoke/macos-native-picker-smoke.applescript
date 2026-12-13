@@ -1,19 +1,43 @@
 on findByIdentifier(owner, wanted)
     tell application "System Events"
-        repeat with candidate in UI elements of entire contents of owner
-            try
-                if identifier of candidate is wanted then return candidate
-            end try
-            try
-                if description of candidate is wanted then return candidate
-            end try
-            try
-                if title of candidate is wanted then return candidate
-            end try
-        end repeat
+        set directChildren to UI elements of owner
     end tell
+    repeat with child in directChildren
+        set candidate to contents of child
+        try
+            if identifier of candidate is wanted then return candidate
+        end try
+        try
+            if description of candidate is wanted then return candidate
+        end try
+        try
+            if title of candidate is wanted then return candidate
+        end try
+        try
+            return my findByIdentifier(candidate, wanted)
+        end try
+    end repeat
     error "Could not find native UI element: " & wanted
 end findByIdentifier
+
+on findByText(owner, wanted)
+    tell application "System Events"
+        set directChildren to UI elements of owner
+    end tell
+    repeat with child in directChildren
+        set candidate to contents of child
+        try
+            if name of candidate contains wanted then return candidate
+        end try
+        try
+            if value of candidate contains wanted then return candidate
+        end try
+        try
+            return my findByText(candidate, wanted)
+        end try
+    end repeat
+    error "Could not find rendered text: " & wanted
+end findByText
 
 on run argv
     set filePath to item 1 of argv
@@ -72,23 +96,25 @@ on run argv
     end tell
 
     delay 2
-    tell application "System Events"
-        set renderedNames to name of every UI element of entire contents of appWindow
-    end tell
-    if renderedNames as text does not contain fileName then
+    try
+        my findByText(appWindow, fileName)
+    on error
         error "Selected filename did not appear in the rendered original list."
-    end if
+    end try
 
     set previewButton to my findByIdentifier(appWindow, "PreviewButton")
     tell application "System Events" to click previewButton
     delay 2
 
-    tell application "System Events"
-        set renderedNames to name of every UI element of entire contents of appWindow
-    end tell
-    if renderedNames as text does not contain "No match found from any provider" and renderedNames as text does not contain "Preview failed:" then
-        error "Rendered preview result did not appear."
-    end if
+    try
+        my findByText(appWindow, "No match found from any provider")
+    on error
+        try
+            my findByText(appWindow, "Preview failed:")
+        on error
+            error "Rendered preview result did not appear."
+        end try
+    end try
 
     return "macOS native picker-to-preview smoke passed for " & fileName
 end run

@@ -128,10 +128,10 @@ set_text(filename, FILE_PATH)
 
 open_button = find_node(
     dialog,
-    lambda node: node.getRole() in (
-        pyatspi.ROLE_PUSH_BUTTON,
-        pyatspi.ROLE_BUTTON,
-    ) and (node.name or "").casefold() in ("open", "select"),
+    lambda node: (
+        node.getRole() == pyatspi.ROLE_PUSH_BUTTON
+        and (node.name or "").casefold() in ("open", "select")
+    ),
 )
 if open_button is None:
     raise RuntimeError("Native file chooser has no Open/Select button.")
