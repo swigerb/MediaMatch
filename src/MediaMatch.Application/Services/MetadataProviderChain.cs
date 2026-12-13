@@ -133,7 +133,7 @@ public sealed class MetadataProviderChain
         return MatchResult.NoMatch(MediaType.Movie);
     }
 
-    /// <summary>Matches an episode using file-local metadata or exact filename numbering.</summary>
+    /// <summary>Matches an episode using file-local metadata and exact filename or bounded folder identity.</summary>
     public async Task<MatchResult> MatchEpisodeAsync(
         string filePath,
         float baseConfidence,
@@ -144,7 +144,12 @@ public sealed class MetadataProviderChain
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
         var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
         var fileIdentity = releaseInfo.SeasonEpisode;
-        if (fileIdentity is null)
+        var hint = EpisodeIdentityHint.Parse(filePath);
+        if (fileIdentity is null && !hint.HasIdentity)
+            return MatchResult.NoMatch(mediaType);
+
+        var seriesTitle = hint.SeriesTitle ?? releaseInfo.CleanTitle;
+        if (string.IsNullOrWhiteSpace(seriesTitle))
             return MatchResult.NoMatch(mediaType);
 
         foreach (var provider in _episodeProviders)
@@ -156,8 +161,13 @@ public sealed class MetadataProviderChain
                 if (provider is ILocalMetadataProvider local)
                 {
                     var localEpisode = await local.SearchEpisodeByFileAsync(filePath, ct).ConfigureAwait(false);
-                    if (localEpisode is null || !MatchesIdentity(fileIdentity, localEpisode))
+                    if (localEpisode is null ||
+                        !MatchesEpisodeHint(fileIdentity, hint, localEpisode) ||
+                        (fileIdentity is null &&
+                            MatchEvidence.TitleSimilarity(seriesTitle, localEpisode.SeriesName) < 1f))
+                    {
                         continue;
+                    }
 
                     var localSeries = await local
                         .GetSeriesInfoByFileAsync(filePath, ct)
@@ -168,26 +178,25 @@ public sealed class MetadataProviderChain
                         provider.Name,
                         Episode: localEpisode,
                         SeriesInfo: localSeries,
-                        EndEpisode: fileIdentity.EndEpisode ?? localEpisode.EndEpisode);
+                        EndEpisode: fileIdentity?.EndEpisode ?? localEpisode.EndEpisode);
                 }
 
-                if (string.IsNullOrWhiteSpace(releaseInfo.CleanTitle))
-                    continue;
-
                 var searchResults = await provider
-                    .SearchAsync(releaseInfo.CleanTitle, ct)
+                    .SearchAsync(seriesTitle, ct)
                     .ConfigureAwait(false);
                 var matches = new List<EpisodeCandidate>();
 
                 foreach (var series in searchResults)
                 {
-                    if (!MatchEvidence.SeriesTitleMatches(releaseInfo, series))
+                    if (!MatchEvidence.SeriesTitleMatches(seriesTitle, series))
                         continue;
 
                     var episodes = await provider
                         .GetEpisodesAsync(series, ct: ct)
                         .ConfigureAwait(false);
-                    var match = FindEpisodeRange(fileIdentity, episodes);
+                    var match = fileIdentity is not null
+                        ? FindEpisodeRange(fileIdentity, episodes)
+                        : hint.Match(episodes);
                     if (match is null)
                         continue;
 
@@ -206,13 +215,13 @@ public sealed class MetadataProviderChain
                             match.Title,
                             provider.Name,
                             series.Id.ToString(),
-                            fileIdentity.EndEpisode ?? match.EndEpisode,
+                            fileIdentity?.EndEpisode ?? match.EndEpisode,
                             confidence),
                         confidence,
                         provider.Name,
                         match,
                         seriesInfo,
-                        fileIdentity.EndEpisode ?? match.EndEpisode));
+                        fileIdentity?.EndEpisode ?? match.EndEpisode));
                 }
 
                 if (matches.Count > 0)
@@ -321,6 +330,14 @@ public sealed class MetadataProviderChain
     private static bool ScoresEqual(float left, float right) =>
         Math.Abs(left - right) < 0.0001f;
 
+    private static bool MatchesEpisodeHint(
+        SeasonEpisodeMatch? fileIdentity,
+        EpisodeIdentityHint hint,
+        Episode episode) =>
+        fileIdentity is not null
+            ? MatchesIdentity(fileIdentity, episode)
+            : hint.Match([episode]) is not null;
+
     private static bool MatchesIdentity(SeasonEpisodeMatch identity, Episode episode)
     {
         if (string.IsNullOrWhiteSpace(episode.SeriesName) || episode.EpisodeNumber < 1)
@@ -339,7 +356,7 @@ public sealed class MetadataProviderChain
             identity.Episode == episode.EpisodeNumber;
     }
 
-    private static Episode? FindEpisodeRange(
+    internal static Episode? FindEpisodeRange(
         SeasonEpisodeMatch identity,
         IReadOnlyList<Episode> episodes)
     {
@@ -369,7 +386,8 @@ public sealed class MetadataProviderChain
             return null;
 
         var expectedCount = (identity.EndEpisode ?? identity.Episode) - identity.Episode + 1;
-        if (matches.Select(episode => identity.AbsoluteNumber.HasValue
+        if (matches.Count != expectedCount ||
+            matches.Select(episode => identity.AbsoluteNumber.HasValue
                 ? episode.AbsoluteNumber!.Value
                 : episode.EpisodeNumber)
             .Distinct()

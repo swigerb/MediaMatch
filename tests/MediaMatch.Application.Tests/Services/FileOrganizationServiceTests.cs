@@ -55,6 +55,57 @@ public sealed class FileOrganizationServiceTests
     }
 
     [Fact]
+    public async Task OrganizeAsync_CompanionUnit_MovesExactPlannedFilesTogether()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_organize_companions_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Movie.2026.mkv");
+            var subtitle = Path.Combine(root, "Movie.2026.en.forced.ass");
+            var nfo = Path.Combine(root, "Movie.2026.nfo");
+            var output = Path.Combine(root, "library");
+            await File.WriteAllTextAsync(source, "video");
+            await File.WriteAllTextAsync(subtitle, "subtitle");
+            await File.WriteAllTextAsync(nfo, "nfo");
+            _previewService
+                .Setup(service => service.PreviewAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(
+                [
+                    new FileOrganizationResult(
+                        source,
+                        Path.Combine(output, "Movie (2026).mkv"),
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                new PhysicalFileSystem());
+
+            var results = await sut.OrganizeAsync([source], "{n} ({y})");
+
+            results.Should().HaveCount(3).And.OnlyContain(result => result.Success);
+            File.Exists(source).Should().BeFalse();
+            File.Exists(subtitle).Should().BeFalse();
+            File.Exists(nfo).Should().BeFalse();
+            (await File.ReadAllTextAsync(
+                Path.Combine(output, "Movie (2026).mkv"))).Should().Be("video");
+            (await File.ReadAllTextAsync(
+                Path.Combine(output, "Movie (2026).en.forced.ass"))).Should().Be("subtitle");
+            (await File.ReadAllTextAsync(
+                Path.Combine(output, "Movie (2026).nfo"))).Should().Be("nfo");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task OrganizeAsync_CopyAction_CopiesFiles()
     {
         var previews = new List<FileOrganizationResult>
@@ -423,6 +474,43 @@ public sealed class FileOrganizationServiceTests
                     It.IsAny<string>(),
                     It.IsAny<CancellationToken>()),
                 Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_DuplicateSource_RejectsWholePlanBeforeMutation()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_duplicate_source_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            var firstDestination = Path.Combine(root, "first.mkv");
+            var secondDestination = Path.Combine(root, "second.mkv");
+            await File.WriteAllTextAsync(source, "source-content");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source, firstDestination, 1, MediaType.Movie, [], true),
+                    new FileOrganizationResult(
+                        source, secondDestination, 1, MediaType.Movie, [], true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                new PhysicalFileSystem());
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().OnlyContain(result => !result.Success);
+            (await File.ReadAllTextAsync(source)).Should().Be("source-content");
+            File.Exists(firstDestination).Should().BeFalse();
+            File.Exists(secondDestination).Should().BeFalse();
         }
         finally
         {

@@ -38,6 +38,11 @@ internal sealed class RenameSettings : CommandSettings
     [Description("Scan subdirectories recursively")]
     public bool Recursive { get; set; }
 
+    /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
+    [CommandOption("--preset <NAME>")]
+    [Description("Use the named preset's input filter")]
+    public string? Preset { get; set; }
+
     /// <summary>Gets or sets the output format.</summary>
     [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
@@ -218,9 +223,13 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
                 ? parsed
                 : throw new ArgumentException("The action was validated by Spectre.");
         var isDryRun = settings.DryRun || action == RenameAction.Test;
+        var preset = ProductionWorkflowSettings.FindPreset(_appSettings, settings.Preset);
+        if (settings.Preset is not null && preset is null)
+            return WritePresetError(isJson, settings.Preset);
         var files = MediaFileScanner.ScanMany(
             settings.Paths.Select(Path.GetFullPath),
-            settings.Recursive);
+            settings.Recursive,
+            preset);
         var pattern = settings.Pattern ?? _appSettings.RenamePatterns.SeriesPattern;
 
         if (!TryParsePostActions(settings.Apply, isDryRun, out var postActions, out var actionError))
@@ -583,6 +592,16 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         }
 
         return true;
+    }
+
+    private static int WritePresetError(bool isJson, string presetName)
+    {
+        var message = $"Preset not found: {presetName}.";
+        if (isJson)
+            CliJsonOutput.WriteError("rename", message);
+        else
+            Console.Error.WriteLine($"Error: {message}");
+        return CliExitCodes.UsageOrConfiguration;
     }
 
     private static int WriteUsageError(bool json, string message)

@@ -19,6 +19,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.ReviewedPlanService>();
         services.AddSingleton<IParallelFileScanner, Services.ParallelFileScanner>();
         services.AddSingleton<ILazyMetadataResolver, Services.LazyMetadataResolver>();
+        services.AddSingleton<Detection.MediaDetector>();
+        services.AddSingleton<Services.MediaPathFilter>();
+        services.AddSingleton<Services.MediaFileDiscovery>();
+        services.AddSingleton<Services.ProductionWorkflowSettings>();
 
         return services;
     }

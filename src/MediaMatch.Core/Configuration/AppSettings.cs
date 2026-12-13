@@ -116,6 +116,9 @@ public sealed class PresetDefinitionSettings
     /// <summary>Glob pattern to filter input files (e.g., "*.mkv, *.mp4").</summary>
     public string IncludeFilter { get; set; } = string.Empty;
 
+    /// <summary>Exact directory names to exclude relative to the scan root.</summary>
+    public List<string> ExcludeDirectories { get; set; } = [];
+
     /// <summary>Keyboard shortcut (e.g., "Ctrl+1").</summary>
     public string KeyboardShortcut { get; set; } = string.Empty;
 }

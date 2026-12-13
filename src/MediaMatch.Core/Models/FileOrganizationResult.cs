@@ -14,6 +14,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="Success">A value indicating whether the organization succeeded.</param>
 /// <param name="Identity">The identity evidence that produced the destination, if matched.</param>
 /// <param name="Candidates">All tied top-confidence identities requiring review, if ambiguous.</param>
+/// <param name="UnitId">The stable identity of the atomic companion unit, if assigned.</param>
 public sealed record FileOrganizationResult(
     string OriginalPath,
     string? NewPath,
@@ -22,7 +23,8 @@ public sealed record FileOrganizationResult(
     IReadOnlyList<string> Warnings,
     bool Success,
     MatchIdentity? Identity = null,
-    IReadOnlyList<MatchIdentity>? Candidates = null)
+    IReadOnlyList<MatchIdentity>? Candidates = null,
+    Guid UnitId = default)
 {
     /// <summary>Creates a failed <see cref="FileOrganizationResult"/> with the specified reason.</summary>
     /// <param name="originalPath">The original file path.</param>

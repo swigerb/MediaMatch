@@ -24,6 +24,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
     private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
 
     private readonly MediaDetector _detector;
+    private readonly ReleaseInfoParser _releaseParser;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly OpportunisticMatcher _opportunisticMatcher;
@@ -53,7 +54,8 @@ public sealed class MatchingPipeline : IMatchingPipeline
         ArgumentNullException.ThrowIfNull(episodeProviders);
         ArgumentNullException.ThrowIfNull(movieProviders);
 
-        _detector = new MediaDetector(new ReleaseInfoParser());
+        _releaseParser = new ReleaseInfoParser();
+        _detector = new MediaDetector(_releaseParser);
         _episodeProviders = episodeProviders.ToList();
         _movieProviders = movieProviders.ToList();
         _logger = logger ?? NullLogger<MatchingPipeline>.Instance;
@@ -83,6 +85,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
         ArgumentNullException.ThrowIfNull(releaseParser);
         ArgumentNullException.ThrowIfNull(episodeMatcher);
         _detector = detector;
+        _releaseParser = releaseParser;
         _episodeProviders = episodeProviders.ToList();
         _movieProviders = movieProviders.ToList();
         _logger = logger ?? NullLogger<MatchingPipeline>.Instance;
@@ -99,6 +102,94 @@ public sealed class MatchingPipeline : IMatchingPipeline
             _opportunisticMatcher,
             ct).ConfigureAwait(false);
 
+    /// <summary>Matches one file from an explicit provider candidate or provider ID.</summary>
+    public async Task<MatchResult> ProcessAsync(
+        string filePath,
+        MatchSelection selection,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(selection);
+
+        var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath);
+        var releaseInfo = detection.ReleaseInfo;
+        var selectionService = new ProviderSelectionService(_movieProviders, _episodeProviders);
+        var query = episodeHint.SeriesTitle ?? releaseInfo.CleanTitle;
+        if (string.IsNullOrWhiteSpace(query))
+            query = selection.Title ?? Path.GetFileNameWithoutExtension(filePath);
+
+        if (detection.MediaType == MediaType.Movie)
+        {
+            var selected = await selectionService
+                .SelectMovieAsync(query, releaseInfo.Year, selection, ct)
+                .ConfigureAwait(false);
+            if (selected is null)
+                return MatchResult.NoMatch(MediaType.Movie);
+
+            var movieIdentity = new MatchIdentity(
+                MediaType.Movie,
+                selected.Movie.Name,
+                selected.Movie.Year,
+                null,
+                null,
+                null,
+                selected.ProviderName,
+                selected.Movie.TmdbId?.ToString() ?? selected.Movie.ImdbId,
+                Confidence: 1f);
+            return new MatchResult(
+                MediaType.Movie,
+                1f,
+                selected.ProviderName,
+                Movie: selected.Movie,
+                MovieInfo: selected.Info,
+                Candidates: [movieIdentity]);
+        }
+
+        var fileIdentity = releaseInfo.SeasonEpisode;
+        if (detection.MediaType is not (MediaType.TvSeries or MediaType.Anime) ||
+            (fileIdentity is null && !episodeHint.HasIdentity))
+        {
+            return MatchResult.NoMatch(detection.MediaType);
+        }
+
+        var selectedSeries = await selectionService
+            .SelectSeriesAsync(query, selection, ct)
+            .ConfigureAwait(false);
+        if (selectedSeries is null)
+            return MatchResult.NoMatch(detection.MediaType);
+
+        var selectedEpisode = fileIdentity is not null
+            ? MetadataProviderChain.FindEpisodeRange(
+                fileIdentity,
+                selectedSeries.Episodes)
+            : episodeHint.Match(selectedSeries.Episodes);
+        if (selectedEpisode is null)
+            return MatchResult.NoMatch(detection.MediaType);
+
+        if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
+            selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.Id.ToString() };
+        var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
+        var seriesIdentity = new MatchIdentity(
+            detection.MediaType,
+            selectedEpisode.SeriesName,
+            selectedSeries.Info.StartDate?.Year,
+            selectedEpisode.Season,
+            selectedEpisode.EpisodeNumber,
+            selectedEpisode.Title,
+            selectedSeries.ProviderName,
+            selectedSeries.Series.Id.ToString(),
+            endEpisode,
+            1f);
+        return new MatchResult(
+            detection.MediaType,
+            1f,
+            selectedSeries.ProviderName,
+            Episode: selectedEpisode,
+            SeriesInfo: selectedSeries.Info,
+            EndEpisode: endEpisode,
+            Candidates: [seriesIdentity]);
+    }
+
     private async Task<MatchResult> ProcessAsync(
         string filePath,
         IReadOnlyList<IEpisodeProvider> episodeProviders,
@@ -112,7 +203,8 @@ public sealed class MatchingPipeline : IMatchingPipeline
         activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
 
         // Stage 1: Detect media type
-        var detection = _detector.Detect(filePath);
+        var (detection, _) = DetectWithEpisodeIdentity(filePath);
+
         activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
             detection.MediaType, Path.GetFileName(filePath), detection.Confidence);
@@ -172,6 +264,27 @@ public sealed class MatchingPipeline : IMatchingPipeline
         }
 
         return result;
+    }
+
+    private (DetectionResult Detection, EpisodeIdentityHint EpisodeHint)
+        DetectWithEpisodeIdentity(string filePath)
+    {
+        var detection = _detector.Detect(filePath);
+        var episodeHint = EpisodeIdentityHint.Parse(filePath);
+        if (detection.MediaType != MediaType.Movie || !episodeHint.HasIdentity)
+            return (detection, episodeHint);
+
+        return (
+            detection with
+            {
+                MediaType = MediaType.TvSeries,
+                ReleaseInfo = detection.ReleaseInfo with
+                {
+                    CleanTitle = episodeHint.SeriesTitle ??
+                        detection.ReleaseInfo.CleanTitle
+                }
+            },
+            episodeHint);
     }
 
     /// <inheritdoc/>

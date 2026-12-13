@@ -424,12 +424,13 @@ public sealed class ProductionEntrypointTests
         using var fixture = new CliProcessFixture();
         var matched = Path.Combine(fixture.Root, "Matched.Movie.2020.mkv");
         var missed = Path.Combine(fixture.Root, "No.Match.mkv");
+        var companion = Path.Combine(fixture.Root, "Matched.Movie.2020.nfo");
         await File.WriteAllTextAsync(matched, string.Empty);
         await File.WriteAllTextAsync(missed, string.Empty);
         if (includeMatch)
         {
             await File.WriteAllTextAsync(
-                Path.Combine(fixture.Root, "Matched.Movie.2020.nfo"),
+                companion,
                 "<movie><title>Matched Movie</title><year>2020</year></movie>");
         }
 
@@ -450,11 +451,16 @@ public sealed class ProductionEntrypointTests
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("status").GetString().Should().Be(expectedStatus);
         var items = document.RootElement.GetProperty("items");
-        items.EnumerateArray().Should().HaveCount(2);
+        items.EnumerateArray().Should().HaveCount(includeMatch ? 3 : 2);
         items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == matched)
             .GetProperty("success").GetBoolean().Should().Be(includeMatch);
         items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == missed)
             .GetProperty("success").GetBoolean().Should().BeFalse();
+        if (includeMatch)
+        {
+            items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == companion)
+                .GetProperty("success").GetBoolean().Should().BeTrue();
+        }
         File.Exists(matched).Should().BeTrue();
         File.Exists(missed).Should().BeTrue();
         Directory.Exists(output).Should().BeFalse();
@@ -549,12 +555,11 @@ public sealed class ProductionEntrypointTests
         using var fixture = new CliProcessFixture();
         var saved = await SaveReviewedPlanAsync(fixture);
 
-        saved.Entries.Should().HaveCount(2);
+        saved.Entries.Should().HaveCount(4);
         foreach (var entry in saved.Entries)
         {
             File.Exists(entry.SourcePath).Should().BeTrue();
             File.Exists(entry.DestinationPath).Should().BeFalse();
-            File.Delete(entry.MetadataPath);
         }
 
         var dryRun = await fixture.RunAsync(
@@ -944,7 +949,6 @@ public sealed class ProductionEntrypointTests
             .EnumerateArray()
             .Select(item => new SavedPlanEntry(
                 item.GetProperty("original").GetString()!,
-                Path.ChangeExtension(item.GetProperty("original").GetString(), ".nfo")!,
                 item.GetProperty("newPath").GetString()!))
             .ToArray();
         return new SavedReviewedPlan(
@@ -962,7 +966,6 @@ public sealed class ProductionEntrypointTests
 
     private sealed record SavedPlanEntry(
         string SourcePath,
-        string MetadataPath,
         string DestinationPath);
 
     private sealed class MutatingOrganizationService(

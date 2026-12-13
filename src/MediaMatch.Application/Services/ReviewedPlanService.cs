@@ -59,12 +59,13 @@ public sealed class ReviewedPlanService
         ArgumentException.ThrowIfNullOrWhiteSpace(planPath);
         ct.ThrowIfCancellationRequested();
 
-        ValidatePlanShape(plan);
-        var items = new List<ReviewedPlanItem>(plan.Items.Count);
-        foreach (var item in plan.Items)
+        var persistedPlan = FreezePlan(plan, discardCandidateEvidence: true);
+        ValidatePlanShape(persistedPlan);
+        var items = new List<ReviewedPlanItem>(persistedPlan.Items.Count);
+        foreach (var item in persistedPlan.Items)
         {
             ct.ThrowIfCancellationRequested();
-            ValidatePlanItem(plan, item);
+            ValidatePlanItem(persistedPlan, item);
             var sourceHash = await _checksumService
                 .ComputeAsync(item.OriginalPath, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);
@@ -82,9 +83,9 @@ public sealed class ReviewedPlanService
 
         var document = new ReviewedPlanDocument(
             _currentSchemaVersion,
-            plan.Id,
-            plan.OutputRoot,
-            plan.Action,
+            persistedPlan.Id,
+            persistedPlan.OutputRoot,
+            persistedPlan.Action,
             items);
         var tempPath = Path.Combine(planDirectory, $"{Guid.NewGuid():N}.reviewed-plan.tmp");
         try
@@ -254,12 +255,19 @@ public sealed class ReviewedPlanService
         return new ValidatedReviewedPlan(plan, sourceHashes);
     }
 
-    private static FileOrganizationPlan FreezePlan(FileOrganizationPlan plan)
+    private static FileOrganizationPlan FreezePlan(
+        FileOrganizationPlan plan,
+        bool discardCandidateEvidence = false)
     {
         var items = plan.Items
             .Select(item => item with
             {
-                Warnings = Array.AsReadOnly(item.Warnings.ToArray())
+                Warnings = Array.AsReadOnly(item.Warnings.ToArray()),
+                Candidates = discardCandidateEvidence
+                    ? null
+                    : item.Candidates is null
+                        ? null
+                        : Array.AsReadOnly(item.Candidates.ToArray())
             })
             .ToArray();
         return plan with { Items = Array.AsReadOnly(items) };
@@ -368,6 +376,12 @@ public sealed class ReviewedPlanService
                 $"Reviewed plan contains an unapproved item: {item.OriginalPath}");
         }
 
+        if (item.Candidates is { Count: > 1 })
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed plan contains ambiguous candidate evidence: {item.OriginalPath}");
+        }
+
         if (!Path.IsPathFullyQualified(item.OriginalPath) ||
             !Path.IsPathFullyQualified(item.NewPath))
         {
@@ -435,7 +449,7 @@ public sealed class ReviewedPlanService
                     "warnings",
                     "success"
                 ],
-                ["identity"]);
+                ["identity", "unitId"]);
             foreach (var property in new[]
             {
                 "originalPath",

@@ -31,6 +31,94 @@ public sealed class ReviewedPlanServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAndLoadAsync_SingleExactCandidate_ProjectsEvidenceAndPreservesUnit()
+    {
+        var original = CreatePlan();
+        var unitId = Guid.NewGuid();
+        var selected = original.Items[0].Identity!;
+        var plan = original with
+        {
+            Items =
+            [
+                original.Items[0] with
+                {
+                    Candidates = [selected],
+                    UnitId = unitId
+                }
+            ]
+        };
+        var planPath = GetPlanPath();
+
+        await _sut.SaveAsync(plan, planPath);
+        var loaded = await _sut.LoadAsync(planPath);
+
+        loaded.Items.Should().ContainSingle();
+        loaded.Items[0].Identity.Should().Be(selected);
+        loaded.Items[0].Candidates.Should().BeNull();
+        loaded.Items[0].UnitId.Should().Be(unitId);
+        ((ICollection<FileOrganizationResult>)loaded.Items).IsReadOnly.Should().BeTrue();
+        ((ICollection<string>)loaded.Items[0].Warnings).IsReadOnly.Should().BeTrue();
+        var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+        document["items"]![0]!["result"]!.AsObject()
+            .ContainsKey("candidates").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_CompanionUnit_PreservesSelectionMembership()
+    {
+        var original = CreatePlan(itemCount: 2);
+        var unitId = Guid.NewGuid();
+        var plan = original with
+        {
+            Items = original.Items
+                .Select(item => item with { UnitId = unitId })
+                .ToArray()
+        };
+        var planPath = GetPlanPath();
+
+        await _sut.SaveAsync(plan, planPath);
+        var loaded = await _sut.LoadAsync(planPath);
+        var selected = loaded.Items
+            .Where(item => item.OriginalPath == loaded.Items[0].OriginalPath)
+            .Select(item => item.OriginalPath)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var selectedUnit = CompanionPlanBuilder.SelectUnits(loaded.Items, selected);
+
+        selectedUnit.Should().HaveCount(2);
+        selectedUnit.Should().OnlyContain(item => item.UnitId == unitId);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AmbiguousCandidateItem_RefusesPlan()
+    {
+        var original = CreatePlan();
+        var identity = original.Items[0].Identity!;
+        var other = identity with
+        {
+            Title = "Other candidate",
+            ProviderId = "other"
+        };
+        var plan = original with
+        {
+            Items =
+            [
+                original.Items[0] with
+                {
+                    NewPath = null,
+                    Success = false,
+                    Candidates = [identity, other]
+                }
+            ]
+        };
+
+        var act = () => _sut.SaveAsync(plan, GetPlanPath());
+
+        await act.Should().ThrowAsync<ReviewedPlanValidationException>()
+            .WithMessage("*unapproved*");
+    }
+
+    [Fact]
     public async Task LoadAsync_SourceChangedAfterSave_RefusesPlan()
     {
         var plan = CreatePlan(sourceContents: "old");

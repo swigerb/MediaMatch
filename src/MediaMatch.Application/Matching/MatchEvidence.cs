@@ -40,10 +40,14 @@ public static class MatchEvidence
 
     /// <summary>Checks that a provider's series identity agrees with the parsed filename title.</summary>
     public static bool SeriesTitleMatches(ReleaseInfo releaseInfo, SearchResult series)
+        => SeriesTitleMatches(releaseInfo.CleanTitle, series);
+
+    /// <summary>Checks that a provider's series identity agrees with an exact parsed title.</summary>
+    public static bool SeriesTitleMatches(string expectedTitle, SearchResult series)
     {
         var aliases = series.AliasNames ?? [];
         return TitleSimilarity(
-            releaseInfo.CleanTitle,
+            expectedTitle,
             [series.Name, .. aliases]) >= 1f;
     }
 }

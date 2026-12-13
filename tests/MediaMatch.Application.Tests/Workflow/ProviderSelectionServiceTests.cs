@@ -1,0 +1,180 @@
+using FluentAssertions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+using Moq;
+
+namespace MediaMatch.Application.Tests.Workflow;
+
+public sealed class ProviderSelectionServiceTests
+{
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void AmbiguityPolicy_UnattendedCandidateCount_IsApplySafeOnlyWhenUnique(
+        int candidateCount,
+        bool expected)
+    {
+        MatchAmbiguityPolicy.IsUnattendedSafe(candidateCount, selection: null)
+            .Should().Be(expected);
+    }
+
+    [Fact]
+    public void AmbiguityPolicy_ExplicitCandidateTwo_ResolvesExactIndex()
+    {
+        var selection = new MatchSelection("TMDb", candidateIndex: 2);
+
+        MatchAmbiguityPolicy.ResolveIndex(3, selection).Should().Be(1);
+    }
+
+    [Fact]
+    public void AmbiguityPolicy_OutOfRangeSelection_ReturnsNoCandidate()
+    {
+        var selection = new MatchSelection("TMDb", candidateIndex: 4);
+
+        MatchAmbiguityPolicy.ResolveIndex(3, selection).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SelectMovieAsync_CandidateTwo_AppliesExactlyCandidateTwo()
+    {
+        var first = new Movie("First", 2000, 1);
+        var second = new Movie("Second", 2001, 2);
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Query",
+                2001,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([first, second]);
+        provider
+            .Setup(candidate => candidate.GetMovieInfoAsync(
+                second,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MovieInfo(second));
+        var service = new ProviderSelectionService([provider.Object], []);
+
+        var selected = await service.SelectMovieAsync(
+            "Query",
+            2001,
+            new MatchSelection("TMDb", candidateIndex: 2));
+
+        selected!.Movie.Should().Be(second);
+        provider.Verify(
+            candidate => candidate.GetMovieInfoAsync(
+                second,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        provider.Verify(
+            candidate => candidate.GetMovieInfoAsync(
+                first,
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectMovieAsync_ProviderId_BypassesSearch()
+    {
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider
+            .Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.TmdbId == 42 && movie.Name == "Direct"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MovieInfo(new Movie("Resolved", 2026, 42)));
+        var service = new ProviderSelectionService([provider.Object], []);
+
+        var selected = await service.SelectMovieAsync(
+            "ignored query",
+            null,
+            new MatchSelection("tmdb", providerId: "42", title: "Direct"));
+
+        selected!.Movie.Name.Should().Be("Resolved");
+        provider.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectSeriesAsync_ProviderId_BypassesSearch()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        provider
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                It.Is<SearchResult>(series => series.Id == 7),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<Episode>());
+        provider
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                It.Is<SearchResult>(series => series.Id == 7),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SeriesInfo("Direct", "7"));
+        var service = new ProviderSelectionService([], [provider.Object]);
+
+        var selected = await service.SelectSeriesAsync(
+            "ignored query",
+            new MatchSelection("TVDb", providerId: "7", title: "Direct"));
+
+        selected!.Series.Id.Should().Be(7);
+        provider.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectMovieAsync_CandidateIndexOutOfRange_ReturnsNoSelection()
+    {
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("Only", 2026)]);
+        var service = new ProviderSelectionService([provider.Object], []);
+
+        var selected = await service.SelectMovieAsync(
+            "Query",
+            null,
+            new MatchSelection("TMDb", candidateIndex: 2));
+
+        selected.Should().BeNull();
+    }
+
+    private static MovieInfo MovieInfo(Movie movie) =>
+        new(
+            movie.Name,
+            movie.Year,
+            movie.TmdbId,
+            movie.ImdbId,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            [],
+            []);
+
+    private static SeriesInfo SeriesInfo(string name, string id) =>
+        new(
+            name,
+            id,
+            null,
+            null,
+            null,
+            null,
+            null,
+            []);
+}

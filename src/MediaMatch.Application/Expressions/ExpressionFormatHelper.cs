@@ -41,7 +41,14 @@ public sealed class ExpressionFormatHelper : ScriptObject
     {
         foreach (var v in values)
         {
-            if (!string.IsNullOrEmpty(v)) return v;
+            if (!string.IsNullOrWhiteSpace(v) &&
+                !string.Equals(
+                    v,
+                    ScribanExpressionEngine.OptionalTokenSentinel,
+                    StringComparison.Ordinal))
+            {
+                return v;
+            }
         }
         return string.Empty;
     }

@@ -12,6 +12,8 @@ namespace MediaMatch.Application.Expressions;
 /// </summary>
 public partial class ScribanExpressionEngine : IExpressionEngine
 {
+    internal const string OptionalTokenSentinel = "\uE000";
+
     // Matches single-brace variable references like {n}, {s00e00}, {mm.clean_filename t}
     // but NOT double-brace (already Scriban) or content that looks like literal JSON/code.
     [GeneratedRegex(@"(?<!\{)\{([a-zA-Z_][\w.]*(?:\s[^}]*)?)\}(?!\})", RegexOptions.Compiled)]
@@ -19,6 +21,24 @@ public partial class ScribanExpressionEngine : IExpressionEngine
 
     [GeneratedRegex(@"\{\{\s*([a-zA-Z_][\w.]*)\s*\}\}", RegexOptions.Compiled)]
     private static partial Regex ScribanVarPattern();
+
+    [GeneratedRegex(@"\(\s*\uE000\s*\)", RegexOptions.Compiled)]
+    private static partial Regex OptionalParenthesesPattern();
+
+    [GeneratedRegex(@"\[\s*\uE000\s*\]", RegexOptions.Compiled)]
+    private static partial Regex OptionalSquareBracketsPattern();
+
+    [GeneratedRegex(@"\{\s*\uE000\s*\}", RegexOptions.Compiled)]
+    private static partial Regex OptionalBracesPattern();
+
+    [GeneratedRegex(@"\s+-\s*\uE000", RegexOptions.Compiled)]
+    private static partial Regex OptionalAfterHyphenPattern();
+
+    [GeneratedRegex(@"\uE000\s+-\s*", RegexOptions.Compiled)]
+    private static partial Regex OptionalBeforeHyphenPattern();
+
+    [GeneratedRegex(@"\s{2,}", RegexOptions.Compiled)]
+    private static partial Regex RepeatedWhitespacePattern();
 
     /// <inheritdoc />
     public string Evaluate(string expression, IMediaBindings bindings)
@@ -30,7 +50,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             return string.Empty;
 
         var context = BuildContext(bindings);
-        return template.Render(context).Trim();
+        return CleanOptionalTokenArtifacts(template.Render(context));
     }
 
     /// <inheritdoc />
@@ -70,7 +90,9 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal));
         var missing = shorthandTokens
             .Concat(scribanTokens)
-            .Where(token => !bindings.HasBinding(token) ||
+            .Where(token =>
+                !bindings.HasBinding(token) ||
+                IsRequiredToken(token) &&
                 IsMissingValue(token, bindings.GetValue(token)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -101,19 +123,15 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     private static TemplateContext BuildContext(IMediaBindings bindings)
     {
         var context = new TemplateContext { MemberRenamer = member => member.Name };
-
-        // If the bindings are already a ScriptObject, push directly
-        if (bindings is ScriptObject so)
+        var global = new ScriptObject();
+        foreach (var pair in bindings.GetAllBindings())
         {
-            context.PushGlobal(so);
+            var value = IsMissingValue(pair.Key, pair.Value)
+                ? OptionalTokenSentinel
+                : pair.Value;
+            global.SetValue(pair.Key, value, readOnly: false);
         }
-        else
-        {
-            var global = new ScriptObject();
-            foreach (var kvp in bindings.GetAllBindings())
-                global.SetValue(kvp.Key, kvp.Value, readOnly: false);
-            context.PushGlobal(global);
-        }
+        context.PushGlobal(global);
 
         // Register mm.* helper functions
         var helpers = new ExpressionFormatHelper();
@@ -121,4 +139,33 @@ public partial class ScribanExpressionEngine : IExpressionEngine
 
         return context;
     }
+
+    private static string CleanOptionalTokenArtifacts(string rendered)
+    {
+        if (!rendered.Contains(OptionalTokenSentinel, StringComparison.Ordinal))
+            return rendered.Trim();
+
+        var cleaned = OptionalParenthesesPattern().Replace(rendered, string.Empty);
+        cleaned = OptionalSquareBracketsPattern().Replace(cleaned, string.Empty);
+        cleaned = OptionalBracesPattern().Replace(cleaned, string.Empty);
+        cleaned = OptionalAfterHyphenPattern().Replace(cleaned, string.Empty);
+        cleaned = OptionalBeforeHyphenPattern().Replace(cleaned, string.Empty);
+        cleaned = cleaned.Replace(OptionalTokenSentinel, string.Empty, StringComparison.Ordinal);
+        return RepeatedWhitespacePattern()
+            .Replace(cleaned, " ")
+            .Trim();
+    }
+
+    private static bool IsRequiredToken(string token) =>
+        token is
+            "n" or
+            "y" or
+            "s" or
+            "e" or
+            "s00" or
+            "e00" or
+            "s00e00" or
+            "sxe" or
+            "startEpisode" or
+            "endEpisode";
 }

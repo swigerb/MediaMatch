@@ -254,26 +254,30 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
         // 1. Generate preview (detect + match + template)
         var previews = await _previewService.PreviewAsync(filePaths, renamePattern, ct).ConfigureAwait(false);
+        var planItems = CompanionPlanBuilder.Expand(
+            previews,
+            includeSubtitles: true,
+            includeSidecars: true);
 
         // 2. Apply the reviewed previews with the selected action.
         if (action == RenameAction.Test)
         {
             _logger.LogDebug("Test mode — returning {PreviewCount} previews without applying", previews.Count);
-            return previews;
+            return planItems;
         }
 
-        var outputRoot = GetLegacyOutputRoot(previews);
+        var outputRoot = GetLegacyOutputRoot(planItems);
         if (outputRoot is null)
         {
             const string error =
                 "An explicit output root is required for files from multiple source directories.";
-            return previews
+            return planItems
                 .Select(preview => Failed(preview, error))
                 .ToList();
         }
 
         return await ApplyAsync(
-            new FileOrganizationPlan(Guid.NewGuid(), outputRoot, action, previews),
+            new FileOrganizationPlan(Guid.NewGuid(), outputRoot, action, planItems),
             ct).ConfigureAwait(false);
     }
 
@@ -321,6 +325,15 @@ public sealed class FileOrganizationService : IFileOrganizationService
                 !string.IsNullOrEmpty(entry.item.NewPath))
             .Select(entry => entry.item)
             .ToList();
+        var duplicateSources = new HashSet<FileOrganizationResult>(
+            candidates.SelectMany((left, leftIndex) =>
+                candidates
+                    .Skip(leftIndex + 1)
+                    .Where(right =>
+                        DestinationPathSafety.PathsReferToSameLocation(
+                            left.OriginalPath,
+                            right.OriginalPath))
+                    .SelectMany(right => new[] { left, right })));
         var duplicateDestinations = new HashSet<FileOrganizationResult>(
             candidates.SelectMany((left, leftIndex) =>
                 candidates
@@ -332,6 +345,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     .SelectMany(right => new[] { left, right })));
 
         var hasFailure = failures.Any(entry => !string.IsNullOrEmpty(entry.error)) ||
+            duplicateSources.Count > 0 ||
             duplicateDestinations.Count > 0;
         if (!hasFailure)
             return null;
@@ -344,6 +358,9 @@ public sealed class FileOrganizationService : IFileOrganizationService
 
             if (duplicateDestinations.Contains(item))
                 return Failed(item, $"Destination is duplicated in the plan: {item.NewPath}");
+
+            if (duplicateSources.Contains(item))
+                return Failed(item, $"Source is duplicated in the plan: {item.OriginalPath}");
 
             return item.Success && item.NewPath is not null
                 ? Failed(item, "Skipped because plan preflight failed.")
