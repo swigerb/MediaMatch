@@ -67,7 +67,7 @@ select_path() {
     sleep 0.2
     if xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$window"; then
         xdotool windowfocus --sync "$window"
-        xdotool key --clearmodifiers alt+o
+        xdotool key --clearmodifiers Return
     fi
 }
 
