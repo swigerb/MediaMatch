@@ -28,6 +28,7 @@ public sealed class MetadataCache
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim[] _entryLocks;
     private readonly ConcurrentDictionary<string, byte> _trackedMemoryKeys = new(StringComparer.Ordinal);
+    private bool _persistentReadsDisabled;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MetadataCache"/> class.
@@ -143,6 +144,16 @@ public sealed class MetadataCache
         await entryLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (Volatile.Read(ref _persistentReadsDisabled))
+            {
+                return await GetOrCreateTransientAsync(
+                    memoryKey,
+                    factory,
+                    entryTtl,
+                    predicate,
+                    ct).ConfigureAwait(false);
+            }
+
             if (!TryEnsurePersistentDirectory())
             {
                 return await GetOrCreateTransientAsync(
@@ -265,11 +276,13 @@ public sealed class MetadataCache
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// True when persistent invalidation and removal both succeeded. False means
-    /// persistent entries could not be fully cleared, even if memory was cleared.
+    /// persistent entries could not be fully cleared, even if memory was cleared;
+    /// this cache remains in factory-and-memory-only mode until a later clear succeeds.
     /// </returns>
     public async Task<bool> ClearAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        Volatile.Write(ref _persistentReadsDisabled, true);
 
         foreach (var memoryKey in _trackedMemoryKeys.Keys)
         {
@@ -307,6 +320,9 @@ public sealed class MetadataCache
 
             if (!cleared)
                 _logger.LogWarning("Some persistent metadata cache files could not be removed.");
+            else
+                Volatile.Write(ref _persistentReadsDisabled, false);
+
             return cleared;
         }
         catch (Exception ex) when (IsPersistentAccessFailure(ex))

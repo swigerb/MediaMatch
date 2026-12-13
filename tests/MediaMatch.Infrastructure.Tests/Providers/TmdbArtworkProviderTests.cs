@@ -6,6 +6,7 @@ using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -15,7 +16,7 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class TmdbArtworkProviderTests
 {
-    private static readonly ApiConfiguration DefaultConfig = new()
+    private static readonly ApiConfiguration _defaultConfig = new()
     {
         TmdbApiKey = "test-key",
         TmdbBaseUrl = "https://api.tmdb.org/3",
@@ -23,7 +24,7 @@ public sealed class TmdbArtworkProviderTests
         Language = "en-US"
     };
 
-    private static readonly string ImagesJson = """
+    private static readonly string _imagesJson = """
         {
             "posters":[{"file_path":"/poster.jpg","iso_639_1":"en","vote_average":5.3,"width":500,"height":750}],
             "backdrops":[{"file_path":"/backdrop.jpg","iso_639_1":null,"vote_average":5.0,"width":1920,"height":1080}],
@@ -38,11 +39,11 @@ public sealed class TmdbArtworkProviderTests
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        cache ??= new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
+        cache ??= MetadataCacheTestFactory.Create();
         return new TmdbArtworkProvider(
             mmHttp,
             cache,
-            DefaultConfig,
+            _defaultConfig,
             NullLogger<TmdbArtworkProvider>.Instance);
     }
 
@@ -63,7 +64,7 @@ public sealed class TmdbArtworkProviderTests
     [Fact]
     public async Task GetArtworkAsync_ReturnsAllTypes()
     {
-        var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, ImagesJson));
+        var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, _imagesJson));
 
         var artwork = await provider.GetArtworkAsync(1396);
 
@@ -88,7 +89,7 @@ public sealed class TmdbArtworkProviderTests
     [Fact]
     public async Task GetArtworkAsync_WithTypeFilter_FiltersResults()
     {
-        var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, ImagesJson));
+        var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, _imagesJson));
 
         var artwork = await provider.GetArtworkAsync(1396, ArtworkType.Poster);
 
@@ -110,7 +111,7 @@ public sealed class TmdbArtworkProviderTests
     [Fact]
     public async Task GetMovieArtworkAsync_ReturnsArtwork()
     {
-        var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, ImagesJson));
+        var provider = CreateProvider(CreateMockHandler(HttpStatusCode.OK, _imagesJson));
 
         var artwork = await provider.GetMovieArtworkAsync(550);
 
@@ -141,7 +142,7 @@ public sealed class TmdbArtworkProviderTests
             .Verifiable();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbArtworkProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbArtworkProvider>.Instance);
+        var provider = new TmdbArtworkProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbArtworkProvider>.Instance);
 
         var artwork = await provider.GetArtworkAsync(123);
 
@@ -160,7 +161,7 @@ public sealed class TmdbArtworkProviderTests
             .Verifiable();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbArtworkProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbArtworkProvider>.Instance);
+        var provider = new TmdbArtworkProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbArtworkProvider>.Instance);
 
         var artwork = await provider.GetMovieArtworkAsync(550);
 

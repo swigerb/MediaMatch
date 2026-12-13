@@ -1,5 +1,8 @@
 using MediaMatch.Core.Configuration;
+using MediaMatch.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MediaMatch.Infrastructure.Configuration;
 
@@ -9,12 +12,16 @@ public sealed class LiveSettingsService : ILiveSettingsService
     private readonly ISettingsRepository _settingsRepository;
     private readonly ILiveProviderConfiguration _providerConfiguration;
     private readonly IMemoryCache _memoryCache;
+    private readonly MetadataCache? _metadataCache;
+    private readonly ILogger<LiveSettingsService> _logger;
 
     /// <summary>Initializes the live settings service.</summary>
     public LiveSettingsService(
         ISettingsRepository settingsRepository,
         ILiveProviderConfiguration providerConfiguration,
-        IMemoryCache memoryCache)
+        IMemoryCache memoryCache,
+        MetadataCache? metadataCache = null,
+        ILogger<LiveSettingsService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(settingsRepository);
         ArgumentNullException.ThrowIfNull(providerConfiguration);
@@ -23,6 +30,8 @@ public sealed class LiveSettingsService : ILiveSettingsService
         _settingsRepository = settingsRepository;
         _providerConfiguration = providerConfiguration;
         _memoryCache = memoryCache;
+        _metadataCache = metadataCache;
+        _logger = logger ?? NullLogger<LiveSettingsService>.Instance;
     }
 
     /// <inheritdoc />
@@ -30,6 +39,16 @@ public sealed class LiveSettingsService : ILiveSettingsService
     {
         var settings = await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
         _providerConfiguration.Apply(settings);
+
+        if (_metadataCache is not null &&
+            !await _metadataCache.ClearAsync(ct).ConfigureAwait(false))
+        {
+            _logger.LogWarning(
+                "Saved settings were applied, but persistent metadata cache purge was incomplete.");
+            throw new InvalidOperationException(
+                "Settings were saved, but persistent metadata cache purge was incomplete.");
+        }
+
         if (_memoryCache is MemoryCache cache)
             cache.Compact(1.0);
     }

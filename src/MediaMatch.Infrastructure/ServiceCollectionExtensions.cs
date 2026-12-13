@@ -77,7 +77,11 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MetadataCache>(sp =>
         {
             var cache = sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
-            return new MetadataCache(cache, apiConfig.CacheTtlMinutes);
+            return new MetadataCache(
+                cache,
+                settings.CacheDurationMinutes,
+                logger: sp.GetRequiredService<ILogger<MetadataCache>>(),
+                timeProvider: sp.GetService<TimeProvider>());
         });
 
         // Movie providers — local providers first for chain ordering
@@ -99,7 +103,8 @@ public static class ServiceCollectionExtensions
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),
                 aniDbConf,
-                sp.GetRequiredService<ILogger<AniDbProvider>>());
+                sp.GetRequiredService<ILogger<AniDbProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
         });
         services.AddSingleton<IAniDbProvider>(sp =>
             sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First());

@@ -272,6 +272,16 @@ public sealed class PersistentMetadataCacheTests : IDisposable
             }
 
             (await clear.WaitAsync(TimeSpan.FromSeconds(1))).Should().BeFalse();
+            var callCount = 0;
+            (await cache.GetOrCreateAsync(
+                key,
+                _ =>
+                {
+                    callCount++;
+                    return Task.FromResult("fresh-after-failed-clear");
+                })).Should().Be("fresh-after-failed-clear");
+            callCount.Should().Be(1);
+
             using var otherMemory = new MemoryCache(new MemoryCacheOptions());
             var value = await CreateCache(otherMemory, time).GetOrCreateAsync<string>(
                 key, _ => throw new InvalidOperationException("Entry should still exist."));

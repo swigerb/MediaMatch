@@ -51,6 +51,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         Log.Information("MediaMatch application started");
     }
 
+
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         MainWindow = new MainWindow();
@@ -137,7 +138,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         var apiConfig = new ApiConfiguration
         {
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
-            TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey
+            TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
         // Navigation

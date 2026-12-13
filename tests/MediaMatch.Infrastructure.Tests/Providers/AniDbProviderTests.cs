@@ -4,6 +4,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -13,7 +14,7 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class AniDbProviderTests
 {
-    private static AniDbConfiguration DefaultConfig => new()
+    private static AniDbConfiguration CreateDefaultConfig() => new()
     {
         BaseUrl = "http://api.anidb.test/httpapi",
         ClientName = "testclient",
@@ -37,8 +38,8 @@ public sealed class AniDbProviderTests
             });
 
         var httpClient = new HttpClient(handler.Object) { BaseAddress = new Uri("http://api.anidb.test/") };
-        var cache = new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
-        var provider = new AniDbProvider(httpClient, cache, DefaultConfig, NullLogger<AniDbProvider>.Instance);
+        var cache = MetadataCacheTestFactory.Create();
+        var provider = new AniDbProvider(httpClient, cache, CreateDefaultConfig(), NullLogger<AniDbProvider>.Instance);
         return (provider, handler);
     }
 
@@ -85,7 +86,7 @@ public sealed class AniDbProviderTests
         var (provider, handler) = CreateProvider();
         provider = new AniDbProvider(
             new HttpClient(handler.Object),
-            new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+            MetadataCacheTestFactory.Create(),
             new AniDbConfiguration { ClientName = string.Empty },
             NullLogger<AniDbProvider>.Instance);
 
