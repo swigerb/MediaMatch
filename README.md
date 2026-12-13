@@ -230,6 +230,12 @@ Rename JSON reports overall `success`, `renameSucceeded`, and nullable `postActi
 separately. Check the file-operation result before retrying a move after a post-action failure;
 the overall command still exits with code 1. Plan apply requires an interactive confirmation unless
 `--yes` is supplied; JSON and other noninteractive apply requests without `--yes` are rejected.
+
+Add `--no-cache` to `match` or `rename` to bypass metadata cache reads and writes for that
+operation only. It does not clear existing entries or change other concurrent operations.
+`rename --plan` does not query metadata and rejects `--no-cache`. Use
+`mediamatch cache clear --format json` to clear persistent metadata; a failure returns exit
+code 1 with `items.cleared: false`, rather than claiming success. Media and settings are not deleted.
 Without `--output`, rename uses the configured movie or series root and the matching per-media
 pattern. Inputs that require different configured roots are rejected instead of silently choosing
 one; supply `--output` for an explicit common destination.

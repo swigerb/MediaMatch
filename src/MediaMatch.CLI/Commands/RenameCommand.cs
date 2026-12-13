@@ -7,6 +7,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -39,6 +40,10 @@ internal sealed class RenameSettings : CommandSettings
     [CommandOption("--recursive")]
     [Description("Scan subdirectories recursively")]
     public bool Recursive { get; set; }
+
+    [CommandOption("--no-cache")]
+    [Description("Bypass metadata cache reads and writes for this operation")]
+    public bool NoCache { get; set; }
 
     /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
     [CommandOption("--preset <NAME>")]
@@ -101,6 +106,7 @@ internal sealed class RenameSettings : CommandSettings
                 Output is not null ||
                 Action is not null ||
                 Recursive ||
+                NoCache ||
                 Apply is not null ||
                 Provider is not null ||
                 ProviderId is not null ||
@@ -108,7 +114,7 @@ internal sealed class RenameSettings : CommandSettings
             {
                 return ValidationResult.Error(
                     "--plan cannot be combined with --save-plan, --path, --pattern, --output, " +
-                    "--action, --recursive, --apply, or provider selection options.");
+                    "--action, --recursive, --no-cache, --apply, or provider selection options.");
             }
 
             if (string.IsNullOrWhiteSpace(Plan))
@@ -235,6 +241,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     private readonly MediaDetector _mediaDetector;
     private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly AppSettings _appSettings;
+    private readonly MetadataCache? _cache;
 
     /// <summary>Initializes the production rename command.</summary>
     public RenameCommand(
@@ -244,7 +251,8 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         ReviewedPlanService reviewedPlanService,
         MediaDetector mediaDetector,
         IEnumerable<IPostProcessAction> postActions,
-        AppSettings appSettings)
+        AppSettings appSettings,
+        MetadataCache? cache = null)
     {
         _previewService = previewService;
         _organizationService = organizationService;
@@ -253,6 +261,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         _mediaDetector = mediaDetector;
         _postActions = postActions.ToList();
         _appSettings = appSettings;
+        _cache = cache;
     }
 
     public override async Task<int> ExecuteAsync(
@@ -264,6 +273,9 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         if (settings.Plan is not null)
             return await ExecutePlanAsync(settings, isJson, cancellationToken).ConfigureAwait(false);
 
+        using var cacheScope = settings.NoCache
+            ? (_cache ?? throw new InvalidOperationException("Metadata cache service is unavailable.")).BeginBypassScope()
+            : null;
         var action = settings.Action is null
             ? RenameAction.Move
             : RenameSettings.TryParseAction(settings.Action, out var parsed)

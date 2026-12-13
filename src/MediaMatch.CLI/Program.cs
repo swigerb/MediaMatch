@@ -67,6 +67,13 @@ try
         config.AddCommand<SubtitleCommand>("subtitle")
             .WithDescription("Search configured providers for subtitles")
             .WithExample("subtitle", "--path", "movie.mkv", "--lang", "en");
+
+        config.AddBranch("cache", cache =>
+        {
+            cache.SetDescription("Manage the shared metadata cache");
+            cache.AddCommand<CacheClearCommand>("clear")
+                .WithDescription("Clear memory and persistent metadata cache entries");
+        });
     });
 
     return await app.RunAsync(args).ConfigureAwait(false);

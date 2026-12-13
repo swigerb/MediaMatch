@@ -16,11 +16,118 @@ using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
 public sealed class ProductionEntrypointTests
 {
+    [Theory]
+    [InlineData("match", false)]
+    [InlineData("match", true)]
+    [InlineData("rename", false)]
+    [InlineData("rename", true)]
+    public async Task NoCache_ParsedCommand_ReachesProviderCacheWithoutReplacingIt(string command, bool bypass)
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Sample.Movie.2020.mkv");
+        await File.WriteAllTextAsync(media, "synthetic media");
+        var outputRoot = Directory.CreateDirectory(Path.Combine(fixture.Root, "library")).FullName;
+        var services = await CliComposition.BuildServicesAsync(new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory, persistentCacheDirectory: Path.Combine(fixture.SettingsDirectory, "cache"));
+        var key = new MetadataCacheKey("fixture", "movie", "2020", "en", "test");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("cached"));
+        string? observed = null;
+        var movieProvider = new Mock<IMovieProvider>();
+        movieProvider.SetupGet(value => value.Name).Returns("fixture");
+        movieProvider.Setup(value => value.GetMovieInfoAsync(It.IsAny<Movie>(), It.IsAny<CancellationToken>()))
+            .Returns(async (Movie movie, CancellationToken ct) =>
+            {
+                observed = await cache.GetOrCreateAsync(key, _ => Task.FromResult("fresh"), ct: ct);
+                return new MovieInfo("Sample Movie", 2020, 42, null, null, null, null,
+                    null, null, null, [], [], []);
+            });
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(value => value.PreviewPlanAsync(
+                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<RenameAction>(), It.IsAny<CancellationToken>()))
+            .Returns(async (IReadOnlyList<string> files, string pattern, string root, RenameAction action, CancellationToken ct) =>
+            {
+                observed = await cache.GetOrCreateAsync(key, _ => Task.FromResult("fresh"), ct: ct);
+                return new FileOrganizationPlan(Guid.NewGuid(), root, action,
+                    [new FileOrganizationResult(files[0], Path.Combine(root, "Sample Movie.mkv"), 1, MediaType.Movie, [], true)]);
+            });
+        services.AddSingleton(cache);
+        services.AddSingleton(movieProvider.Object);
+        services.AddSingleton(preview.Object);
+        var app = new CommandApp(new TypeRegistrar(services));
+        app.Configure(config =>
+        {
+            config.PropagateExceptions();
+            config.UseStrictParsing();
+            config.AddCommand<MatchCommand>("match");
+            config.AddCommand<RenameCommand>("rename");
+        });
+        var arguments = new List<string> { command, "--path", media, "--format", "json" };
+        if (command == "rename")
+            arguments.AddRange(["--dry-run", "--output", outputRoot]);
+        else
+            arguments.AddRange(["--provider", "fixture", "--provider-id", "42"]);
+        if (bypass)
+            arguments.Add("--no-cache");
+
+        (await app.RunAsync(arguments.ToArray())).Should().Be(0);
+        observed.Should().Be(bypass ? "fresh" : "cached");
+        movieProvider.Verify(value => value.SearchAsync(
+            It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+        (await cache.GetOrCreateAsync<string>(key, _ => throw new InvalidOperationException("Cache entry was lost.")))
+            .Should().Be("cached");
+        File.ReadAllText(media).Should().Be("synthetic media");
+        Directory.EnumerateFiles(outputRoot).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CacheClear_ProductionEntryPoint_RemovesPersistentMetadataButPreservesMedia()
+    {
+        using var fixture = new CliProcessFixture();
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cacheDirectory = Path.Combine(fixture.SettingsDirectory, "cache");
+        var cache = new MetadataCache(memory, persistentCacheDirectory: cacheDirectory);
+        var key = new MetadataCacheKey("fixture", "movie", "42", "en", "test");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("old"));
+        var media = Path.Combine(fixture.Root, "preserved.mkv");
+        await File.WriteAllTextAsync(media, "media must remain");
+
+        var result = await fixture.RunAsync("cache", "clear", "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("cleared").GetBoolean().Should().BeTrue();
+        using var nextMemory = new MemoryCache(new MemoryCacheOptions());
+        var next = new MetadataCache(nextMemory, persistentCacheDirectory: cacheDirectory);
+        (await next.GetOrCreateAsync(key, _ => Task.FromResult("new"))).Should().Be("new");
+        File.ReadAllText(media).Should().Be("media must remain");
+    }
+
+    [Fact]
+    public async Task CacheClear_InaccessibleCache_ReturnsOperationalFailureWithoutDeletingBlocker()
+    {
+        using var fixture = new CliProcessFixture();
+        var cacheDirectory = Directory.CreateDirectory(Path.Combine(fixture.SettingsDirectory, "cache")).FullName;
+        var blocker = Path.Combine(cacheDirectory, "metadata-v1");
+        await File.WriteAllTextAsync(blocker, "unrelated data");
+
+        var result = await fixture.RunAsync("cache", "clear", "--format", "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Failure, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("items").GetProperty("cleared").GetBoolean().Should().BeFalse();
+        document.RootElement.GetProperty("errors")[0].GetString().Should().Contain("could not be completely cleared");
+        File.ReadAllText(blocker).Should().Be("unrelated data");
+    }
+
     [Fact]
     public async Task MatchJson_EmptyDirectory_ReturnsValidSuccessEnvelope()
     {
@@ -854,6 +961,7 @@ public sealed class ProductionEntrypointTests
 
     public static IEnumerable<object[]> PlanOverrideArguments()
     {
+        yield return [new[] { "--no-cache" }];
         yield return [new[] { "--path", "input.mkv" }];
         yield return [new[] { "--pattern", "{n}" }];
         yield return [new[] { "--output", "output" }];

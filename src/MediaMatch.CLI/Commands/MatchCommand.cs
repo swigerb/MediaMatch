@@ -6,6 +6,7 @@ using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -23,6 +24,10 @@ internal sealed class MatchSettings : CommandSettings
     [CommandOption("--recursive")]
     [Description("Scan subdirectories recursively")]
     public bool Recursive { get; set; }
+
+    [CommandOption("--no-cache")]
+    [Description("Bypass metadata cache reads and writes for this operation")]
+    public bool NoCache { get; set; }
 
     /// <summary>Gets or sets the output format.</summary>
     [CommandOption("--format <FORMAT>")]
@@ -114,6 +119,7 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
     private readonly IMediaAnalysisService _analysisService;
     private readonly IMatchingPipeline _matchingPipeline;
     private readonly AppSettings _appSettings;
+    private readonly MetadataCache? _cache;
 
     /// <summary>Initializes the command with default production workflow settings.</summary>
     public MatchCommand(
@@ -127,11 +133,13 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
     public MatchCommand(
         IMediaAnalysisService analysisService,
         IMatchingPipeline matchingPipeline,
-        AppSettings appSettings)
+        AppSettings appSettings,
+        MetadataCache? cache = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
         _appSettings = appSettings;
+        _cache = cache;
     }
 
     public override async Task<int> ExecuteAsync(
@@ -139,6 +147,9 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
         MatchSettings settings,
         CancellationToken cancellationToken)
     {
+        using var cacheScope = settings.NoCache
+            ? (_cache ?? throw new InvalidOperationException("Metadata cache service is unavailable.")).BeginBypassScope()
+            : null;
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         var preset = ProductionWorkflowSettings.FindPreset(_appSettings, settings.Preset);
         if (settings.Preset is not null && preset is null)
