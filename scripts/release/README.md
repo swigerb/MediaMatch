@@ -35,6 +35,12 @@ verbatim into the publish payload. Packaging fails if any source is missing, if 
 hash differs from its source, or if the corresponding Velopack `lib\app` entry is absent or changed.
 The same fail-closed notice checks apply to Windows CLI ZIP and NAS package inputs.
 
+The license file is first-party MIT metadata, not a third-party notice bundle. Every release still
+requires a payload-derived third-party notice inventory: package references, build-only tools,
+runtime DLLs, Windows App SDK components, and any separately licensed assets must be classified
+before distribution. Do not treat build-tool packages or private analysis tools as redistributed
+components, and do not claim missing upstream license text is available.
+
 ## Visual evidence in Windows Sandbox
 
 The visual harness starts a fresh disposable Windows Sandbox, maps the published payload and release

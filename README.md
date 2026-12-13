@@ -33,6 +33,7 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Native Windows GUI | **Preview** — included in the test prerelease |
 | Automatic matching | **Preview** — exact filename season/episode and title/year evidence are required before a plan becomes apply-ready; every preview row remains unchecked and requires review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
+| Stale local-matching copy | **Known UI mismatch** — Settings and the datasource menu still contain preview-only disabled claims; exact strings require a follow-up UI correction |
 | Subtitles | **Gated** — download/discovery behavior is incomplete ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
 | Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Preview** — plans use the configured per-media template and an explicit output root; contained paths and second-run no-ops are covered by tests |
