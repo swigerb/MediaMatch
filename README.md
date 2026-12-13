@@ -141,10 +141,11 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 | Platform | Status | Install |
 |----------|--------|---------|
-| **Windows 11 x64** | 🧪 Test prerelease | [Windows 11 preview release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not a stable/public release |
+| **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
+| **Windows 11 x64 GUI** | 🧪 Private/draft prerelease | [preview.2 release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not publicly released |
 | **macOS** | 🧪 In Development | Uno Platform head — build from source (requires maccatalyst workload) |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
-| **NAS** | 🔜 Planned | Synology SPK, QNAP QPKG |
+| **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
 
 ---
 
@@ -194,11 +195,26 @@ dotnet test
 
 ### CLI Usage
 
-The standalone CLI is source code and contract work, not part of preview.2.
-Its public command examples are intentionally not published until the CLI contract
-is validated against the real entry point ([#22](https://github.com/swigerb/MediaMatch/issues/22)).
-Do not infer that a ZIP, public winget submission, or preview.2 installer is available
-from the presence of source or manifest templates.
+v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
+The newer master CLI contract remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
+do not treat preview.2 or winget manifest templates as public CLI releases.
+
+The current source entry point accepts these options, verified through its actual `--help` output:
+
+```powershell
+# Detect media in an existing offline directory
+dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --format table
+
+# Preview rename behavior without applying changes
+dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run
+
+# Inspect the local CLI configuration store
+dotnet run --project src\MediaMatch.CLI -- config list
+```
+
+These examples were exercised against an empty offline fixture; each command
+exited successfully and returned the documented no-media/no-configuration result.
+Provider-backed and real-file rename behavior is not claimed as verified by this smoke check.
 
 ---
 
@@ -321,5 +337,5 @@ This project is licensed under the MIT License — see [LICENSE](LICENSE).
 This license applies to first-party MediaMatch source and documentation unless a
 file or third-party package explicitly states another license. It does not
 relicense dependencies, vendor content, provider assets, or third-party packages.
-See [third-party notice status](THIRD_PARTY_NOTICES.md) for the retained-license
-inventory gap and clean-room boundary.
+See [third-party notices](THIRD_PARTY_NOTICES.md) for package-level attribution,
+retained-license obligations, and the clean-room boundary.

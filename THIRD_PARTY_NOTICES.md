@@ -1,7 +1,7 @@
-# Third-Party Notice Status
+# Third-Party Notices
 
-This file identifies the third-party notice obligations MediaMatch has not yet
-completed. It does not grant rights, replace upstream license text, or treat
+This file records third-party packages and notice obligations MediaMatch has
+identified. It does not grant rights, replace upstream license text, or treat
 MIT as a license for third-party dependencies.
 
 ## First-party license
@@ -11,17 +11,49 @@ documentation. The authoritative text is [LICENSE](LICENSE). The package license
 expression and About/site/package declarations align to MIT for first-party
 metadata. This does not license dependency, vendor, asset, or provider content.
 
-## Notice gaps
+## Direct runtime packages in the Windows application
 
-- There is no tracked repository-wide third-party notice inventory.
-- Preview.2 packages the authoritative first-party `LICENSE.txt`, but the package
-  payload does not currently include a complete third-party dependency notice
-  file.
-- NuGet and project dependencies, Uno/WinUI platform packages, provider SDK or
-  HTTP behavior, fonts, icons, images, and build tools need package/source-level
-  license review before distribution claims are made.
-- Existing third-party notices and license texts must be retained. This
-  repository has not completed legal or license-compliance certification.
+The following are direct package references with exact resolved versions and
+locally verifiable NuGet `.nuspec` metadata. License expressions and upstream
+project URLs are retained; they are attribution references, not relicensing.
+
+| Package | Version | Declared license | Source and license reference |
+|---|---:|---|---|
+| CommunityToolkit.Mvvm | 8.4.2 | MIT | [source](https://github.com/CommunityToolkit/dotnet) / [license](https://licenses.nuget.org/MIT) |
+| Microsoft.Extensions.Hosting | 11.0.1 | MIT | [source](https://dot.net/) / [license](https://licenses.nuget.org/MIT) |
+| Microsoft.Windows.SDK.BuildTools | 10.0.28000.1721 | See upstream license | [project](https://aka.ms/WinSDKProjectURL) / [license](https://aka.ms/WinSDKLicenseURL) |
+| Microsoft.WindowsAppSDK | 1.8.260416003 | See package `license.txt` | [source](https://github.com/microsoft/windowsappsdk) / [package license](https://aka.ms/deprecateLicenseUrl) |
+| OpenTelemetry.Extensions.Hosting | 1.15.3 | Apache-2.0 | [source](https://opentelemetry.io/) / [license](https://licenses.nuget.org/Apache-2.0) |
+| OpenTelemetry.Instrumentation.Http | 1.15.1 | Apache-2.0 | [source](https://opentelemetry.io/) / [license](https://licenses.nuget.org/Apache-2.0) |
+| OpenTelemetry.Instrumentation.Runtime | 1.15.1 | Apache-2.0 | [source](https://opentelemetry.io/) / [license](https://licenses.nuget.org/Apache-2.0) |
+| Serilog.Extensions.Hosting | 11.0.1 | Apache-2.0 | [source](https://github.com/serilog/serilog/tree/main/src/Serilog.Extensions.Hosting) / [license](https://licenses.nuget.org/Apache-2.0) |
+| Serilog.Sinks.Debug | 3.0.0 | Apache-2.0 | [source](https://github.com/serilog/serilog-sinks-debug) / [license](https://licenses.nuget.org/Apache-2.0) |
+| Serilog.Sinks.File | 7.0.0 | Apache-2.0 | [source](https://github.com/serilog/serilog-sinks-file) / [license](https://licenses.nuget.org/Apache-2.0) |
+| Velopack | 1.2.0 | MIT | [source](https://github.com/velopack/velopack) / [license](https://licenses.nuget.org/MIT) |
+
+Direct application and infrastructure dependencies also include Scriban 7.2.3
+(BSD-2-Clause), `System.IO.Hashing` 11.0.1 (MIT),
+`Microsoft.Extensions.Caching.Memory` 11.0.1 (MIT),
+`Microsoft.Extensions.Http` 11.0.1 (MIT),
+OpenTelemetry 1.15.3 and OpenTelemetry.Api 1.15.3 (Apache-2.0),
+Serilog 4.2.0 and Serilog sink/enriching packages (Apache-2.0), and
+`System.Security.Cryptography.ProtectedData` 11.0.1 (MIT). Their upstream project
+and license URLs are available from the corresponding NuGet package metadata.
+
+## Packaging obligations
+
+- Preview.2 includes the MIT `LICENSE.txt`, but the repository has not yet
+  verified a complete third-party notice bundle in the installed payload.
+- WindowsAppSDK package metadata requires its own `license.txt` and `NOTICE.txt`;
+  the Windows SDK Build Tools license is separate and has no SPDX expression in
+  the resolved `.nuspec`.
+- Apache-2.0 dependencies require the applicable upstream license and
+  `NOTICE`/attribution terms to be retained. MIT and BSD dependencies require
+  their copyright and permission notices where redistributed.
+- Uno/WinUI, fonts, icons, images, provider assets, and build-tool content require
+  package/source-level rights review before a public cross-platform or GUI claim.
+- Existing third-party notices must be retained; no package may be presented as
+  MIT licensed merely because MediaMatch is MIT licensed.
 
 ## Clean-room boundary
 
