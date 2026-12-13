@@ -44,7 +44,7 @@ jobs:
             -c Release \
             -r ${{ matrix.rid }} \
             --self-contained \
-            --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json \
+            --source https://api.nuget.org/v3/index.json \
             -o publish/${{ matrix.rid }}
 
       - name: Verify NAS publish notices

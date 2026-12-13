@@ -21,21 +21,17 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       
-      - name: Restore and audit all projects
+      # Uno heads are restored and audited with their workloads in cross-platform.yml.
+      - name: Restore and audit Windows solution
         shell: pwsh
         run: |
-          $source = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
-          $projects = Get-ChildItem -Path src,tests -Recurse -Filter *.csproj
-          foreach ($project in $projects) {
-            Write-Host "Restoring and auditing $($project.FullName)"
-            dotnet restore $project.FullName --source $source -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
-            if ($LASTEXITCODE -ne 0) {
-              throw "Restore or vulnerability audit failed for $($project.FullName)"
-            }
-          }
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
+          dotnet list MediaMatch.slnx package --vulnerable --include-transitive --no-restore
       
       - name: Build cross-platform core and test projects
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           dotnet build src/MediaMatch.Core --no-restore -c Release
           dotnet build src/MediaMatch.Application --no-restore -c Release
           dotnet build src/MediaMatch.Infrastructure --no-restore -c Release
@@ -52,6 +48,7 @@ jobs:
 
       - name: Build Windows GUI (Debug and Release x64)
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Debug -p:Platform=x64
           dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64
 
@@ -60,6 +57,7 @@ jobs:
       
       - name: Test
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           dotnet test tests/MediaMatch.Core.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Core.Tests --logger "trx;LogFileName=results.trx"
           dotnet test tests/MediaMatch.Application.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Application.Tests --logger "trx;LogFileName=results.trx"
           dotnet test tests/MediaMatch.Infrastructure.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Infrastructure.Tests --logger "trx;LogFileName=results.trx"
