@@ -28,6 +28,26 @@ dependencies. The [Windows SDK terms](THIRD_PARTY_LICENSES/WindowsSDK-sdk_licens
 are retained in their original RTF format from the official download referenced
 by package metadata.
 
+## Build-only WinUI analyzer
+
+The Windows app references `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer`
+0.8.0 as a `PrivateAssets=all` development dependency. Its restored nuspec
+declares the MIT expression and identifies `microsoft/winappCli` commit
+`e5cedcc04921f6f74535cf45668292203e439d45`. This analyzer runs during builds
+and is not a shipped runtime component, so this metadata does not add an
+analyzer payload to the publish notices. It is not part of the 62-package
+inventory captured at `02cd5ee50173e589516a5de4cb6cb50a931a1dad`.
+
+WinUIAnalyzer 0.8.0 reports WUI2003 for the existing
+`MediaInfoInspectorDialog` `Pivot` and `PivotItem` controls. The restored
+`Microsoft.WindowsAppSDK.WinUI` 2.7.0 reference confirms that both controls
+are present in the supported WinUI API surface. The analyzer's XAML
+`AdditionalFiles` diagnostics do not honor a file-scoped EditorConfig
+exception in this build. WUI2003 therefore remains visible as a warning but is
+excluded from warnings-as-errors; the app project does not suppress it.
+No analyzer is removed, and every other WUI rule remains build-breaking under
+the repository's existing warnings-as-errors policy.
+
 Older Windows App SDK 1.8 and OpenTelemetry 1.15.3 notice files remain for earlier
 dependency snapshots; the JSON inventory identifies the current upgrade
 snapshot. This Windows-specific inventory does not certify experimental Uno,

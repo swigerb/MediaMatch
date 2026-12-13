@@ -117,9 +117,9 @@
                                 <TextBlock
                                     Grid.Column="0"
                                     FontFamily="Cascadia Code, Consolas, Courier New"
-                                    Text="{x:Bind Expression}"
+                                    Text="{x:Bind Expression, Mode=OneTime}"
                                     TextTrimming="CharacterEllipsis"
-                                    ToolTipService.ToolTip="{x:Bind Expression}" />
+                                    ToolTipService.ToolTip="{x:Bind Expression, Mode=OneTime}" />
                                 <TextBlock
                                     Grid.Column="1"
                                     Opacity="0.5"
@@ -127,9 +127,9 @@
                                 <TextBlock
                                     Grid.Column="2"
                                     Opacity="0.75"
-                                    Text="{x:Bind Preview}"
+                                    Text="{x:Bind Preview, Mode=OneTime}"
                                     TextTrimming="CharacterEllipsis"
-                                    ToolTipService.ToolTip="{x:Bind Preview}" />
+                                    ToolTipService.ToolTip="{x:Bind Preview, Mode=OneTime}" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -184,18 +184,18 @@
                                     HorizontalContentAlignment="Left"
                                     Padding="8,6"
                                     Click="TokenButton_Click"
-                                    Tag="{x:Bind Name}"
-                                    AutomationProperties.Name="{x:Bind Name}"
-                                    ToolTipService.ToolTip="{x:Bind Description}">
+                                    Tag="{x:Bind Name, Mode=OneTime}"
+                                    AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                    ToolTipService.ToolTip="{x:Bind Description, Mode=OneTime}">
                                     <StackPanel Spacing="2">
                                         <TextBlock
                                             FontFamily="Cascadia Code, Consolas, Courier New"
                                             FontSize="12"
-                                            Text="{x:Bind Name}" />
+                                            Text="{x:Bind Name, Mode=OneTime}" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind Description}"
+                                            Text="{x:Bind Description, Mode=OneTime}"
                                             TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Button>

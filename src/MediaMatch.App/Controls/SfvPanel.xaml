@@ -34,7 +34,7 @@
             Margin="12,8,12,0">
         <Grid>
         <ListView
-            ItemsSource="{x:Bind ViewModel.Files}"
+            ItemsSource="{x:Bind ViewModel.Files, Mode=OneTime}"
             SelectionMode="None"
             Padding="0,4"
             AutomationProperties.Name="Checksum files list"
@@ -195,7 +195,7 @@
                 Grid.Column="1"
                 Header="Algorithm"
                 MinWidth="180"
-                ItemsSource="{x:Bind ViewModel.AlgorithmOptions}"
+                ItemsSource="{x:Bind ViewModel.AlgorithmOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedAlgorithmIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Checksum algorithm"
                 AutomationProperties.AutomationId="ChecksumAlgorithmSelector" />
