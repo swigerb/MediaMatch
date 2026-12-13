@@ -60,12 +60,19 @@ The cross-platform workflow runs:
 - shared Core, Application, and Infrastructure builds and tests;
 - Linux and macOS Uno 7 builds;
 - Linux and macOS startup/DI/temporary-file preview smoke tests;
-- a browser WebAssembly build with the pinned workload.
+- a browser WebAssembly build with the pinned workload;
+- a Chrome-driven browser picker-to-preview smoke test.
 
 The startup smoke creates a temporary local sample, resolves the current DI
 graph, and calls the rename-preview service. It does not open a native file
 picker, interact with the rendered controls, or verify a successful remote
 metadata match.
+
+The browser smoke runs against the published static payload. It forces Uno's
+upload fallback, selects a real temporary `.mkv`, clicks the rendered Upload and
+Preview controls through mapped automation IDs, and verifies the accessible
+preview result. It proves picker-to-pipeline integration, but not a successful
+remote metadata match.
 
 ## macOS toolchain
 
@@ -83,9 +90,8 @@ Before closing the portability issues:
 1. Dispatch the committed branch through `.github/workflows/cross-platform.yml`
    on Linux, macOS, and browser runners.
 2. Capture native startup logs and package graphs from each successful job.
-3. Add or run interactive evidence for the platform file picker and rendered
-   Home page load-to-preview flow.
-4. Verify D-Bus file dialog integration on a Linux session with an actual
+3. Capture native Linux/macOS file-picker and rendered Home-page evidence.
+4. Verify D-Bus file-dialog integration on a Linux session with an actual
    desktop portal.
 5. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
    are independently accepted.

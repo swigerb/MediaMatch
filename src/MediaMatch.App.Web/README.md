@@ -24,5 +24,6 @@ Local builds require that pinned workload. The browser head is excluded from
   filesystem.
 
 Browser execution is not equivalent to the desktop heads. A browser CI build is
-not startup evidence, and an automated browser interaction still needs to verify
-upload and visible preview results before release.
+not startup evidence. CI additionally drives a real browser upload fallback in
+headless Chrome, selects a temporary media file, and verifies the rendered
+preview result.

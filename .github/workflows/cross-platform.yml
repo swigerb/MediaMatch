@@ -22,7 +22,7 @@ env:
 
 jobs:
   dependency-audit:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -32,28 +32,31 @@ jobs:
           dotnet-version: '11.0.100'
 
       - name: Restore every project
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          while IFS= read -r project; do
-            dotnet restore "$project" -p:EnableWindowsTargeting=true
-          done < <(find src tests -name '*.csproj' -print | sort)
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem src,tests -Recurse -Filter *.csproj |
+            Sort-Object FullName |
+            ForEach-Object {
+              dotnet restore $_.FullName -p:EnableWindowsTargeting=true
+              if ($LASTEXITCODE -ne 0) { throw "Restore failed for $($_.FullName)" }
+            }
 
       - name: Audit direct and transitive dependencies
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          while IFS= read -r project; do
-            output="$(dotnet list "$project" package \
-              --vulnerable \
-              --include-transitive \
-              --no-restore 2>&1)"
-            printf '%s\n' "$output"
-            if grep -q "has the following vulnerable packages" <<<"$output"; then
-              echo "::error file=$project::Vulnerable package detected"
-              exit 1
-            fi
-          done < <(find src tests -name '*.csproj' -print | sort)
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem src,tests -Recurse -Filter *.csproj |
+            Sort-Object FullName |
+            ForEach-Object {
+              $output = dotnet list $_.FullName package --vulnerable --include-transitive --no-restore 2>&1 | Out-String
+              if ($LASTEXITCODE -ne 0) { throw "Vulnerability audit failed for $($_.FullName):`n$output" }
+              Write-Host $output
+              if ($output -match 'has the following vulnerable packages') {
+                Write-Host "::error file=$($_.FullName)::Vulnerable package detected"
+                throw "Vulnerable package detected in $($_.FullName)"
+              }
+            }
 
   shared-libs:
     needs: dependency-audit
@@ -155,6 +158,15 @@ jobs:
       - name: Build Linux desktop head
         run: dotnet build src/MediaMatch.App.Linux -c Release
 
+      - name: Audit Linux direct and transitive dependencies
+        run: |
+          dotnet list src/MediaMatch.App.Linux/MediaMatch.App.Linux.csproj package \
+            --vulnerable \
+            --include-transitive \
+            --no-restore \
+            | tee linux-vulnerability-audit.log
+          ! grep -q "has the following vulnerable packages" linux-vulnerability-audit.log
+
       - name: Run Linux startup and preview smoke
         timeout-minutes: 2
         run: |
@@ -188,6 +200,29 @@ jobs:
 
       - name: Build browser head
         run: dotnet build src/MediaMatch.App.Web -c Release
+
+      - name: Publish browser head
+        run: dotnet publish src/MediaMatch.App.Web -c Release --no-build
+
+      - name: Run browser picker-to-preview smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser_root="$(
+            find src/MediaMatch.App.Web/bin/Release \
+              -type f \
+              -name index.html \
+              -path '*/publish/wwwroot/*' \
+              -printf '%h\n' |
+              head -n 1
+          )"
+          test -n "$browser_root"
+          python3 -m pip install --disable-pip-version-check selenium==4.38.0
+          python3 -m http.server 5000 --directory "$browser_root" \
+            > browser-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          python3 scripts/smoke/browser-picker-preview.py
 
       - name: Upload browser artifact
         if: success()
