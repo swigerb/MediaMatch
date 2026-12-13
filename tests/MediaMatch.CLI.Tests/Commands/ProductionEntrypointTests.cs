@@ -334,12 +334,13 @@ public sealed class ProductionEntrypointTests
         using var fixture = new CliProcessFixture();
         var matched = Path.Combine(fixture.Root, "Matched.Movie.2020.mkv");
         var missed = Path.Combine(fixture.Root, "No.Match.mkv");
+        var companion = Path.Combine(fixture.Root, "Matched.Movie.2020.nfo");
         await File.WriteAllTextAsync(matched, string.Empty);
         await File.WriteAllTextAsync(missed, string.Empty);
         if (includeMatch)
         {
             await File.WriteAllTextAsync(
-                Path.Combine(fixture.Root, "Matched.Movie.2020.nfo"),
+                companion,
                 "<movie><title>Matched Movie</title><year>2020</year></movie>");
         }
 
@@ -360,11 +361,16 @@ public sealed class ProductionEntrypointTests
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("status").GetString().Should().Be(expectedStatus);
         var items = document.RootElement.GetProperty("items");
-        items.EnumerateArray().Should().HaveCount(2);
+        items.EnumerateArray().Should().HaveCount(includeMatch ? 3 : 2);
         items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == matched)
             .GetProperty("success").GetBoolean().Should().Be(includeMatch);
         items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == missed)
             .GetProperty("success").GetBoolean().Should().BeFalse();
+        if (includeMatch)
+        {
+            items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == companion)
+                .GetProperty("success").GetBoolean().Should().BeTrue();
+        }
         File.Exists(matched).Should().BeTrue();
         File.Exists(missed).Should().BeTrue();
         Directory.Exists(output).Should().BeFalse();

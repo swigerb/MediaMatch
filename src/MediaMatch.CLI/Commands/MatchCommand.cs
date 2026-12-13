@@ -115,6 +115,14 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
     private readonly IMatchingPipeline _matchingPipeline;
     private readonly AppSettings _appSettings;
 
+    /// <summary>Initializes the command with default production workflow settings.</summary>
+    public MatchCommand(
+        IMediaAnalysisService analysisService,
+        IMatchingPipeline matchingPipeline)
+        : this(analysisService, matchingPipeline, new AppSettings())
+    {
+    }
+
     /// <summary>Initializes the command.</summary>
     public MatchCommand(
         IMediaAnalysisService analysisService,

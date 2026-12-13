@@ -149,6 +149,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+        services.AddSingleton<MediaPathFilter>();
+        services.AddSingleton<MediaFileDiscovery>();
+        services.AddSingleton<ProductionWorkflowSettings>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
         services.AddSingleton<IBatchOperationService, BatchOperationService>();
@@ -172,7 +175,9 @@ public partial class App : Microsoft.UI.Xaml.Application
             sp.GetRequiredService<IMatchingPipeline>(),
             sp.GetRequiredService<ILogger<HomeViewModel>>(),
             sp.GetRequiredService<ISettingsRepository>(),
-            sp.GetRequiredService<IRenamePreviewService>()));
+            sp.GetRequiredService<IRenamePreviewService>(),
+            sp.GetRequiredService<MediaFileDiscovery>(),
+            sp.GetRequiredService<ProductionWorkflowSettings>()));
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<AboutViewModel>();
         services.AddTransient<HistoryViewModel>();

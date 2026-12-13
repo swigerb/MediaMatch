@@ -1,6 +1,7 @@
 using FluentAssertions;
 using MediaMatch.Application;
 using MediaMatch.Application.Services;
+using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using Microsoft.Extensions.DependencyInjection;
@@ -88,5 +89,34 @@ public sealed class ProductionWorkflowWiringTests
             .Should().Be("series-{n}");
         workflow.SelectRenamePattern(settings, "Track.flac")
             .Should().Be("music-{title}");
+    }
+
+    [Fact]
+    public async Task HomeViewModel_ScanUsesSelectedPresetFilter()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_r3_").FullName;
+        try
+        {
+            var video = Path.Combine(root, "Series.S01E01.mkv");
+            var subtitle = Path.Combine(root, "Series.S01E01.srt");
+            await File.WriteAllTextAsync(video, string.Empty);
+            await File.WriteAllTextAsync(subtitle, string.Empty);
+            var viewModel = new HomeViewModel
+            {
+                SelectedPreset = new PresetDefinitionSettings
+                {
+                    IncludeFilter = "*.mkv"
+                }
+            };
+
+            await viewModel.ScanDroppedFolderAsync(root);
+
+            viewModel.OriginalFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(video);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }

@@ -81,6 +81,8 @@ public partial class HomeViewModel : ViewModelBase
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
+    private readonly MediaFileDiscovery _mediaFileDiscovery;
+    private readonly ProductionWorkflowSettings _workflowSettings;
     private readonly ILogger<HomeViewModel> _logger;
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
@@ -296,13 +298,19 @@ public partial class HomeViewModel : ViewModelBase
         IMatchingPipeline? matchingPipeline,
         ILogger<HomeViewModel>? logger,
         ISettingsRepository? settingsRepository = null,
-        IRenamePreviewService? previewService = null)
+        IRenamePreviewService? previewService = null,
+        MediaFileDiscovery? mediaFileDiscovery = null,
+        ProductionWorkflowSettings? workflowSettings = null)
     {
         _batchService = batchService;
         _undoService = undoService;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
         _previewService = previewService;
+        _mediaFileDiscovery = mediaFileDiscovery ??
+            new MediaFileDiscovery(new MediaPathFilter());
+        _workflowSettings = workflowSettings ??
+            new ProductionWorkflowSettings(new MediaDetector());
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
 
         OriginalFiles.CollectionChanged += (_, _) =>
@@ -1025,22 +1033,20 @@ public partial class HomeViewModel : ViewModelBase
     private async Task ScanFolderAsync(string folderPath)
     {
         InvalidateApprovedPlan();
-        var mediaExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".flv", ".m4v",
-            ".srt", ".sub", ".idx", ".ssa", ".ass"
-        };
+        var options = ProductionWorkflowSettings.CreateFilterOptions(
+            folderPath,
+            SelectedPreset,
+            includeSubtitles: true,
+            includeSidecars: false);
 
         await Task.Run(() =>
         {
-            var dir = new DirectoryInfo(folderPath);
-            if (!dir.Exists) return;
-
-            var mediaFiles = dir.EnumerateFiles("*", SearchOption.AllDirectories)
-                .Where(f => mediaExtensions.Contains(f.Extension));
-
-            foreach (var file in mediaFiles)
+            foreach (var filePath in _mediaFileDiscovery.Scan(
+                         folderPath,
+                         recursive: true,
+                         options))
             {
+                var file = new FileInfo(filePath);
                 var item = new FileItemViewModel
                 {
                     OriginalFileName = file.Name,
@@ -1104,21 +1110,17 @@ public partial class HomeViewModel : ViewModelBase
         var mediaType = filePaths.Count > 0
             ? detector.DetectMediaType(filePaths[0])
             : MediaType.Unknown;
-        var pattern = mediaType switch
-        {
-            MediaType.Movie => settings.RenamePatterns.MoviePattern,
-            MediaType.Anime => settings.RenamePatterns.AnimePattern,
-            MediaType.Music => settings.MusicRenamePattern,
-            _ => settings.RenamePatterns.SeriesPattern
-        };
+        var pattern = _workflowSettings.SelectRenamePattern(
+            settings,
+            filePaths[0],
+            SelectedPreset?.RenamePattern,
+            SelectedPreset);
         var outputRoot = mediaType == MediaType.Movie
             ? settings.OutputFolders.MoviesRoot
             : settings.OutputFolders.SeriesRoot;
 
         if (SelectedPreset is not null)
         {
-            if (!string.IsNullOrWhiteSpace(SelectedPreset.RenamePattern))
-                pattern = SelectedPreset.RenamePattern;
             if (!string.IsNullOrWhiteSpace(SelectedPreset.OutputFolder))
                 outputRoot = SelectedPreset.OutputFolder;
         }
@@ -1299,7 +1301,13 @@ public partial class HomeViewModel : ViewModelBase
         if (!string.IsNullOrWhiteSpace(preset.InputFolder) && Directory.Exists(preset.InputFolder))
         {
             SelectedFolder = preset.InputFolder;
-            AddFiles(Directory.GetFiles(preset.InputFolder, "*.*", SearchOption.AllDirectories).ToList());
+            var options = ProductionWorkflowSettings.CreateFilterOptions(
+                preset.InputFolder,
+                preset);
+            AddFiles(_mediaFileDiscovery.Scan(
+                preset.InputFolder,
+                recursive: true,
+                options));
         }
 
         _notificationService?.ShowSuccess($"Preset \"{preset.Name}\" applied");
