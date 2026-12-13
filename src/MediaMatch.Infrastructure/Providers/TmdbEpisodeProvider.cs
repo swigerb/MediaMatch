@@ -82,6 +82,7 @@ public sealed partial class TmdbEpisodeProvider : IEpisodeProvider
                 .ToList()
                 .AsReadOnly();
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -100,7 +101,7 @@ public sealed partial class TmdbEpisodeProvider : IEpisodeProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-episodes",
-            JsonSerializer.Serialize(new object?[] { series.Id, series.Name, sortOrder }),
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
             config.Language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
@@ -155,6 +156,7 @@ public sealed partial class TmdbEpisodeProvider : IEpisodeProvider
                 _ => episodes.OrderBy(e => e.AirDate).ToList().AsReadOnly()
             };
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -176,10 +178,10 @@ public sealed partial class TmdbEpisodeProvider : IEpisodeProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-info",
-            JsonSerializer.Serialize(new object?[] { series.Id, series.Name }),
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/tv/{series.Id}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=external_ids";
 
@@ -211,6 +213,7 @@ public sealed partial class TmdbEpisodeProvider : IEpisodeProvider
                 Language: detail.OriginalLanguage,
                 AliasNames: detail.OriginCountry);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static info =>

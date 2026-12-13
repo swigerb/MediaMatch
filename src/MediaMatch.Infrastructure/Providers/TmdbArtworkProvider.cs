@@ -63,7 +63,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
             $"{tvdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{type}",
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<IReadOnlyList<Artwork>>(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/tv/{tvdbId}/images?api_key={config.TmdbApiKey}";
 
@@ -75,6 +75,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
                 token).ConfigureAwait(false);
             return MapArtwork(response, type, config);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Artwork>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static artwork => artwork.Count > 0).ConfigureAwait(false);
@@ -96,7 +97,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
             $"{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{type}",
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<IReadOnlyList<Artwork>>(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/movie/{tmdbId}/images?api_key={config.TmdbApiKey}";
 
@@ -108,6 +109,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
                 token).ConfigureAwait(false);
             return MapArtwork(response, type, config);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Artwork>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static artwork => artwork.Count > 0).ConfigureAwait(false);

@@ -71,8 +71,10 @@ metadata match.
 The browser smoke runs against the published static payload. It forces Uno's
 upload fallback, selects a real temporary `.mkv`, clicks the rendered Upload and
 Preview controls through mapped automation IDs, and verifies the accessible
-preview result. It proves picker-to-pipeline integration, but not a successful
-remote metadata match.
+preview result. The gate accepts only the expected
+`No match found from any provider` result for its synthetic sample; a
+`Preview failed:` result exits nonzero. It proves picker-to-pipeline
+integration, but not a successful remote metadata match.
 
 ## macOS toolchain
 

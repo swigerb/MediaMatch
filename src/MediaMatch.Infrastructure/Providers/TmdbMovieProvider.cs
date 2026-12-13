@@ -59,7 +59,7 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "movie-search",
-            JsonSerializer.Serialize(new object?[] { query, year }),
+            MetadataCacheKey.SerializeIdentity(query, year),
             config.Language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(cacheKey, async token =>
@@ -86,6 +86,7 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
                 .ToList()
                 .AsReadOnly();
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -110,10 +111,10 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "movie-info",
-            JsonSerializer.Serialize(new object?[] { movie.TmdbId, movie.Name }),
+            MetadataCacheKey.SerializeIdentity(movie.TmdbId, movie.Name),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<MovieInfo>(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=credits,release_dates";
 
@@ -170,6 +171,7 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
                 Budget: detail.Budget,
                 Collection: detail.BelongsToCollection?.Name);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static info =>

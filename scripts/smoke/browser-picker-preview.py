@@ -115,6 +115,14 @@ def main():
                 timeout=60_000,
             )
 
+            preview_result = accessible_text(page)
+            if "Preview failed:" in preview_result:
+                raise RuntimeError(f"Browser preview failed: {preview_result}")
+            if "No match found from any provider" not in preview_result:
+                raise RuntimeError(
+                    f"Browser preview returned an unexpected result: {preview_result}"
+                )
+
             print(f"Browser picker-to-preview smoke passed for {sample_name}.")
             browser.close()
     finally:

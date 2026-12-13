@@ -1,6 +1,9 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,7 +13,7 @@ namespace MediaMatch.Infrastructure.Caching;
 /// <summary>
 /// Thread-safe metadata cache with process-local memory and optional persistent entries.
 /// </summary>
-public sealed class MetadataCache
+public sealed partial class MetadataCache
 {
     private const int EntryLockCount = 64;
     private const string PersistentDirectoryName = "metadata-v1";
@@ -18,11 +21,6 @@ public sealed class MetadataCache
     private const string ClearLockFileName = "clear.lock";
     private static readonly TimeSpan _fileLockRetryDelay = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan _fileLockTimeout = TimeSpan.FromSeconds(2);
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly IMemoryCache _cache;
     private readonly TimeSpan _defaultTtl;
     private readonly string _persistentDirectory;
@@ -121,9 +119,32 @@ public sealed class MetadataCache
     /// rejects failed or semantically empty provider results.
     /// </param>
     /// <returns>The cached or newly created value.</returns>
+    [RequiresUnreferencedCode(
+        "Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
+    public async Task<T> GetOrCreateAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        MetadataCacheKey key,
+        Func<CancellationToken, Task<T>> factory,
+        bool bypass = false,
+        TimeSpan? ttl = null,
+        CancellationToken ct = default,
+        Func<T, bool>? isCacheable = null)
+        => await GetOrCreateAsync(
+            key,
+            factory,
+            GetReflectionTypeInfo<T>(),
+            bypass,
+            ttl,
+            ct,
+            isCacheable).ConfigureAwait(false);
+
+    /// <summary>
+    /// Gets a persistent cached value using source-generated JSON metadata.
+    /// </summary>
     public async Task<T> GetOrCreateAsync<T>(
         MetadataCacheKey key,
         Func<CancellationToken, Task<T>> factory,
+        JsonTypeInfo<T> valueTypeInfo,
         bool bypass = false,
         TimeSpan? ttl = null,
         CancellationToken ct = default,
@@ -131,6 +152,7 @@ public sealed class MetadataCache
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(valueTypeInfo);
         ct.ThrowIfCancellationRequested();
 
         if (bypass)
@@ -220,6 +242,7 @@ public sealed class MetadataCache
                                     key,
                                     generation,
                                     fileName,
+                                    valueTypeInfo,
                                     predicate,
                                     ct).ConfigureAwait(false);
                                 if (read.Found)
@@ -280,6 +303,7 @@ public sealed class MetadataCache
                     generation,
                     fileName,
                     value,
+                    valueTypeInfo,
                     entryTtl,
                     ct).ConfigureAwait(false);
                 SetMemoryValue(
@@ -417,6 +441,7 @@ public sealed class MetadataCache
         MetadataCacheKey key,
         long generation,
         string fileName,
+        JsonTypeInfo<T> valueTypeInfo,
         Func<T, bool> isCacheable,
         CancellationToken ct)
     {
@@ -430,9 +455,9 @@ public sealed class MetadataCache
                 FileShare.Read,
                 4096,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
-            var envelope = await JsonSerializer.DeserializeAsync<PersistentEnvelope>(
+            var envelope = await JsonSerializer.DeserializeAsync(
                 stream,
-                _jsonOptions,
+                MetadataCacheEnvelopeJsonContext.Default.PersistentEnvelope,
                 ct).ConfigureAwait(false);
             var now = _timeProvider.GetUtcNow();
 
@@ -449,7 +474,7 @@ public sealed class MetadataCache
                 return CacheReadResult<T>.Miss;
             }
 
-            var value = envelope.Value.Deserialize<T>(_jsonOptions);
+            var value = envelope.Value.Deserialize(valueTypeInfo);
             if (value is null || !isCacheable(value))
             {
                 TryDeleteFile(path);
@@ -480,6 +505,7 @@ public sealed class MetadataCache
         long generation,
         string fileName,
         T value,
+        JsonTypeInfo<T> valueTypeInfo,
         TimeSpan ttl,
         CancellationToken ct)
     {
@@ -497,7 +523,7 @@ public sealed class MetadataCache
                 Language = key.Language,
                 SchemaVersion = key.SchemaVersion,
                 ExpiresAt = _timeProvider.GetUtcNow().Add(ttl),
-                Value = JsonSerializer.SerializeToElement(value, _jsonOptions)
+                Value = JsonSerializer.SerializeToElement(value, valueTypeInfo)
             };
 
             await using (var stream = new FileStream(
@@ -508,7 +534,11 @@ public sealed class MetadataCache
                 4096,
                 FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
-                await JsonSerializer.SerializeAsync(stream, envelope, _jsonOptions, ct)
+                await JsonSerializer.SerializeAsync(
+                        stream,
+                        envelope,
+                        MetadataCacheEnvelopeJsonContext.Default.PersistentEnvelope,
+                        ct)
                     .ConfigureAwait(false);
                 await stream.FlushAsync(ct).ConfigureAwait(false);
             }
@@ -539,6 +569,17 @@ public sealed class MetadataCache
             {
                 AbsoluteExpirationRelativeToNow = ttl
             });
+    }
+
+    [RequiresUnreferencedCode(
+        "Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
+    private static JsonTypeInfo<T> GetReflectionTypeInfo<T>()
+    {
+        var options = new JsonSerializerOptions(JsonSerializerOptions.Default)
+        {
+            PropertyNameCaseInsensitive = true
+        };
+        return (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
     }
 
     private TimeSpan GetTtl(TimeSpan? ttl)
@@ -866,4 +907,8 @@ public sealed class MetadataCache
 
         public JsonElement Value { get; init; }
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(PersistentEnvelope))]
+    private partial class MetadataCacheEnvelopeJsonContext : JsonSerializerContext;
 }

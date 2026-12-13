@@ -92,6 +92,7 @@ public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
                 .ToList()
                 .AsReadOnly();
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -110,11 +111,10 @@ public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
         var cacheKey = new MetadataCacheKey(
             "tvdb",
             "episodes",
-            System.Text.Json.JsonSerializer.Serialize(
-                new object?[] { series.Id, series.Name, sortOrder }),
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
         {
             await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
 
@@ -170,6 +170,7 @@ public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
                 _ => episodes.OrderBy(e => e.AirDate).ToList().AsReadOnly()
             };
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -191,11 +192,10 @@ public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
         var cacheKey = new MetadataCacheKey(
             "tvdb",
             "series-info",
-            System.Text.Json.JsonSerializer.Serialize(
-                new object?[] { series.Id, series.Name }),
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
         {
             await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
 
@@ -229,6 +229,7 @@ public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
                 Language: detail.OriginalLanguage,
                 AliasNames: detail.Aliases?.Select(a => a.Name ?? string.Empty).ToList());
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static info => !string.IsNullOrWhiteSpace(info.Id)).ConfigureAwait(false);

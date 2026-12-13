@@ -21,6 +21,8 @@ Local builds require that pinned workload. The browser head is excluded from
   this fallback without claiming native desktop picker parity.
 - Show uploaded names and request a metadata/rename preview without guaranteeing
   a successful remote provider match.
+- Fail the browser smoke on `Preview failed:`; only the expected
+  `No match found from any provider` result passes for its synthetic file.
 - Read browser-sandbox settings and history.
 - Keep Rename apply disabled because the browser has no native destination
   filesystem.

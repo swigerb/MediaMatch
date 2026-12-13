@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Text.Json;
 using FluentAssertions;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Time.Testing;
@@ -802,6 +805,40 @@ public sealed class PersistentMetadataCacheTests : IDisposable
         var persisted = await File.ReadAllTextAsync(entryPath);
         persisted.Should().NotContain(secret);
         entryPath.Should().NotContain("top-secret");
+    }
+
+    [Fact]
+    public void SerializeIdentity_SupportedValues_MatchesJsonSerializerOutput()
+    {
+        object?[] values = ["Series & name", 42, null, SortOrder.DvdOrder];
+
+        var identity = MetadataCacheKey.SerializeIdentity(values);
+
+        identity.Should().Be(JsonSerializer.Serialize(values));
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_SourceGeneratedTypeInfo_RoundTripsPersistentValue()
+    {
+        var key = CreateKey("source-generated");
+        var expected = new List<SearchResult>
+        {
+            new("Example", 42, ["Example Alias"])
+        }.AsReadOnly();
+
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        await CreateCache(firstMemory).GetOrCreateAsync<IReadOnlyList<SearchResult>>(
+            key,
+            _ => Task.FromResult<IReadOnlyList<SearchResult>>(expected),
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>());
+
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var cached = await CreateCache(secondMemory).GetOrCreateAsync<IReadOnlyList<SearchResult>>(
+            key,
+            _ => throw new InvalidOperationException("Persistent entry was not read."),
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>());
+
+        cached.Should().BeEquivalentTo(expected);
     }
 
     public void Dispose()
