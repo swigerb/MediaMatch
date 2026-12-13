@@ -1,0 +1,146 @@
+using System.Text.Json.Nodes;
+using FluentAssertions;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Infrastructure.Persistence;
+using Moq;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class SettingsViewModelTests
+{
+    [Fact]
+    public async Task LoadFailure_DisablesSaveAndPreservesViewModelValues()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository
+            .Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SettingsPersistenceException("locked"));
+        var viewModel = new SettingsViewModel(repository.Object)
+        {
+            TmdbApiKey = "existing-key",
+            MovieRenamePattern = "existing-pattern"
+        };
+
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should().Contain("could not be loaded");
+        viewModel.StatusMessage.Should().Contain("Existing settings were not changed");
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        viewModel.HasLoadedSettings.Should().BeFalse();
+        viewModel.CanSaveSettings.Should().BeFalse();
+        viewModel.TmdbApiKey.Should().Be("existing-key");
+        viewModel.MovieRenamePattern.Should().Be("existing-pattern");
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should().Contain("cannot be saved");
+        repository.Verify(
+            repo => repo.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SaveFailure_ReportsThatPersistedSettingsWereNotChanged()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository
+            .Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        repository
+            .Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SettingsPersistenceException("locked"));
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should().Contain("Settings were not changed");
+        viewModel.CanSaveSettings.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ThemeOnlySave_PreservesPresetsIntegrationsCredentialsAndUnknownFields()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_viewmodel_settings_").FullName;
+        try
+        {
+            var repository = new SettingsRepository(new PassthroughEncryption(), directory);
+            var initial = CreatePopulatedSettings();
+            await repository.SaveAsync(initial);
+
+            var path = Path.Combine(directory, "settings.json");
+            var document = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            document["futureIntegration"] = new JsonObject
+            {
+                ["apiUrl"] = "https://future.invalid"
+            };
+            await File.WriteAllTextAsync(path, document.ToJsonString());
+
+            var viewModel = new SettingsViewModel(repository);
+            await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+            viewModel.CanSaveSettings.Should().BeTrue();
+            viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+            await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+            var loaded = await repository.LoadAsync();
+            loaded.ThemeMode.Should().Be(ThemeMode.Dark);
+            loaded.Presets.Should().ContainSingle().Which.Name.Should().Be("TV Plex");
+            loaded.Plex.Url.Should().Be("https://plex.local");
+            loaded.Plex.Token.Should().Be("plex-token");
+            loaded.Jellyfin.Url.Should().Be("https://jellyfin.local");
+            loaded.Jellyfin.ApiKey.Should().Be("jellyfin-key");
+            loaded.ApiKeys.AcoustIdApiKey.Should().Be("acoust-key");
+            loaded.LlmSettings.OpenAiApiKey.Should().Be("openai-key");
+            loaded.LlmSettings.AzureOpenAiEndpoint.Should().Be("https://azure-openai.local");
+
+            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            persisted["futureIntegration"]!["apiUrl"]!.GetValue<string>()
+                .Should().Be("https://future.invalid");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static AppSettings CreatePopulatedSettings()
+    {
+        var settings = new AppSettings
+        {
+            ThemeMode = ThemeMode.Light,
+            FontScale = FontScale.Large
+        };
+        settings.ApiKeys.TmdbApiKey = "tmdb-key";
+        settings.ApiKeys.TvdbApiKey = "tvdb-key";
+        settings.ApiKeys.OpenSubtitlesApiKey = "subtitles-key";
+        settings.ApiKeys.AcoustIdApiKey = "acoust-key";
+        settings.Presets.Add(new PresetDefinitionSettings
+        {
+            Name = "TV Plex",
+            RenamePattern = "{n}/Season {s00}/{t}"
+        });
+        settings.Plex.Url = "https://plex.local";
+        settings.Plex.Token = "plex-token";
+        settings.Plex.LibrarySectionIds.Add("7");
+        settings.Jellyfin.Url = "https://jellyfin.local";
+        settings.Jellyfin.ApiKey = "jellyfin-key";
+        settings.LlmSettings.OpenAiApiKey = "openai-key";
+        settings.LlmSettings.AzureOpenAiEndpoint = "https://azure-openai.local";
+        return settings;
+    }
+
+    private sealed class PassthroughEncryption : ISettingsEncryption
+    {
+        public string Encrypt(string plainText) => plainText;
+
+        public string Decrypt(string cipherText) => cipherText;
+
+        public bool IsEncrypted(string value) => false;
+    }
+}

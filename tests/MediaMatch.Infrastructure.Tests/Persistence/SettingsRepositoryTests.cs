@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
@@ -338,6 +339,7 @@ public sealed class SettingsRepositoryTests
             };
             var document = JsonSerializer.SerializeToNode(initial, testJsonOptions)!.AsObject();
             document["futureRootSetting"] = "keep-me";
+            document["futureNullSetting"] = null;
             document["outputFolders"]!["futureOutputSetting"] = "keep-this-too";
             await File.WriteAllTextAsync(
                 Path.Combine(dir, "settings.json"),
@@ -359,8 +361,100 @@ public sealed class SettingsRepositoryTests
                 await File.ReadAllTextAsync(Path.Combine(dir, "settings.json")))!
                 .AsObject();
             raw["futureRootSetting"]!.GetValue<string>().Should().Be("keep-me");
+            raw.ContainsKey("futureNullSetting").Should().BeTrue();
+            raw["futureNullSetting"].Should().BeNull();
             raw["outputFolders"]!["futureOutputSetting"]!.GetValue<string>()
                 .Should().Be("keep-this-too");
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ConcurrentProcesses_PreserveAllIndependentChanges()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            await repo.SaveAsync(new AppSettings());
+
+            var startGate = Path.Combine(dir, "start-writers.gate");
+            var probePath = Path.Combine(
+                AppContext.BaseDirectory,
+                "SettingsWriterProbe",
+                "MediaMatch.SettingsWriterProbe.dll");
+            var dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+            var processes = Enumerable.Range(0, 4)
+                .Select(index => StartWriterProcess(
+                    dotnetHost,
+                    probePath,
+                    dir,
+                    startGate,
+                    $"writer-{index}"))
+                .ToArray();
+
+            await File.WriteAllTextAsync(startGate, "start");
+            var errors = new List<string>();
+            foreach (var process in processes)
+            {
+                using (process)
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    await process.WaitForExitAsync(timeout.Token);
+                    var error = await process.StandardError.ReadToEndAsync();
+                    if (process.ExitCode != 0)
+                        errors.Add($"writer exited {process.ExitCode}: {error}");
+                }
+            }
+
+            errors.Should().BeEmpty();
+            var loaded = await repo.LoadAsync();
+            loaded.Plex.LibrarySectionIds.Should()
+                .HaveCount(32)
+                .And.OnlyHaveUniqueItems();
+            for (var writer = 0; writer < 4; writer++)
+            {
+                for (var update = 0; update < 8; update++)
+                {
+                    loaded.Plex.LibrarySectionIds.Should().Contain($"writer-{writer}-{update}");
+                }
+            }
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task SaveAsync_InterruptedReplace_PreservesExistingDocument()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            await repo.SaveAsync(new AppSettings { CacheDurationMinutes = 42 });
+            var settingsPath = Path.Combine(dir, "settings.json");
+            await using var blocker = new FileStream(
+                settingsPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+
+            var act = () => repo.SaveAsync(new AppSettings { CacheDurationMinutes = 99 });
+
+            await act.Should().ThrowAsync<SettingsPersistenceException>();
+            blocker.Position = 0;
+            using var reader = new StreamReader(blocker, leaveOpen: true);
+            var preserved = await reader.ReadToEndAsync();
+            preserved.Should().Contain("\"cacheDurationMinutes\": 42");
+            Directory.GetFiles(dir, "settings.json.*.tmp").Should().BeEmpty();
         }
         finally
         {
@@ -384,6 +478,46 @@ public sealed class SettingsRepositoryTests
             await act.Should().ThrowAsync<SettingsPersistenceException>();
             var contents = await File.ReadAllTextAsync(path);
             contents.Should().Be(corrupt);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task SaveAndUpdate_PreserveUnknownFieldsIncludingArraysAndNulls()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            var initial = new AppSettings();
+            initial.Presets.Add(new PresetDefinitionSettings
+            {
+                Name = "Existing",
+                RenamePattern = "before"
+            });
+            await repo.SaveAsync(initial);
+
+            var settingsPath = Path.Combine(dir, "settings.json");
+            var document = JsonNode.Parse(await File.ReadAllTextAsync(settingsPath))!.AsObject();
+            document["futureNullSetting"] = null;
+            document["presets"]![0]!["futurePresetSetting"] = "keep-extension";
+            await File.WriteAllTextAsync(settingsPath, document.ToJsonString());
+
+            await repo.UpdateAsync(settings =>
+                settings.Presets[0].RenamePattern = "updated");
+            var loaded = await repo.LoadAsync();
+            await repo.SaveAsync(loaded);
+
+            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(settingsPath))!.AsObject();
+            persisted.ContainsKey("futureNullSetting").Should().BeTrue();
+            persisted["futureNullSetting"].Should().BeNull();
+            persisted["presets"]![0]!["renamePattern"]!.GetValue<string>()
+                .Should().Be("updated");
+            persisted["presets"]![0]!["futurePresetSetting"]!.GetValue<string>()
+                .Should().Be("keep-extension");
         }
         finally
         {
@@ -447,5 +581,28 @@ public sealed class SettingsRepositoryTests
             raw.Should().NotContain("jellyfin-super-secret");
         }
         finally { SafeDelete(dir); }
+    }
+
+    private static Process StartWriterProcess(
+        string dotnetHost,
+        string probePath,
+        string settingsDirectory,
+        string startGate,
+        string writerId)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = dotnetHost,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(probePath);
+        startInfo.ArgumentList.Add(settingsDirectory);
+        startInfo.ArgumentList.Add(startGate);
+        startInfo.ArgumentList.Add(writerId);
+
+        return Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Could not start settings writer probe.");
     }
 }

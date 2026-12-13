@@ -37,10 +37,16 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void ShowNotification(string message, InfoBarSeverity severity)
+    private void ShowNotification(string message, SettingsStatusSeverity severity)
     {
         SettingsNotification.Message = message;
-        SettingsNotification.Severity = severity;
+        SettingsNotification.Severity = severity switch
+        {
+            SettingsStatusSeverity.Success => InfoBarSeverity.Success,
+            SettingsStatusSeverity.Warning => InfoBarSeverity.Warning,
+            SettingsStatusSeverity.Error => InfoBarSeverity.Error,
+            _ => InfoBarSeverity.Informational
+        };
         SettingsNotification.IsOpen = true;
     }
 }
