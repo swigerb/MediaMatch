@@ -47,8 +47,8 @@
             AutomationProperties.Name="Main navigation">
             <NavigationView.MenuItems>
                 <NavigationViewItem
+                    x:Name="HomeNavigationItem"
                     Content="Home"
-                    IsSelected="True"
                     Tag="home"
                     AutomationProperties.Name="Home page"
                     AutomationProperties.AutomationId="MainNavigationHome"
@@ -114,7 +114,9 @@
         <Grid x:Name="SplashOverlay"
               Grid.RowSpan="3"
               Canvas.ZIndex="100"
-              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+              AutomationProperties.Name="Application loading splash"
+              AutomationProperties.AutomationId="SplashOverlay">
             <Grid.Resources>
                 <Storyboard x:Name="SplashFadeOut">
                     <DoubleAnimation
@@ -157,7 +159,7 @@
                         VerticalAlignment="Center"
                         Spacing="20">
 
-                        <!-- Logo (source is 5632×3072 wide — text is part of the logo) -->
+                        <!-- Full Media Match logo; the wordmark is part of the source artwork. -->
                         <Image
                             Source="Assets/MediaMatch_Logo.png"
                             MaxWidth="520"

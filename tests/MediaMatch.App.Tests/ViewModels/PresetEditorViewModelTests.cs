@@ -15,6 +15,7 @@ public sealed class PresetEditorViewModelTests
         vm.Name.Should().BeEmpty();
         vm.InputFolder.Should().BeEmpty();
         vm.IncludeFilter.Should().BeEmpty();
+        vm.ExcludeDirectories.Should().BeEmpty();
         vm.RenamePattern.Should().BeEmpty();
         vm.OutputFolder.Should().BeEmpty();
         vm.SelectedShortcutIndex.Should().Be(0); // "None"
@@ -33,6 +34,7 @@ public sealed class PresetEditorViewModelTests
             Name = "TV Shows → Plex",
             InputFolder = @"C:\Downloads",
             IncludeFilter = "*.mkv",
+            ExcludeDirectories = ["Samples", "Extras"],
             RenamePattern = "{SeriesName}/S{Season:D2}E{Episode:D2}",
             OutputFolder = @"D:\Media\TV",
             KeyboardShortcut = "Ctrl+1",
@@ -49,6 +51,7 @@ public sealed class PresetEditorViewModelTests
         vm.Name.Should().Be("TV Shows → Plex");
         vm.InputFolder.Should().Be(@"C:\Downloads");
         vm.IncludeFilter.Should().Be("*.mkv");
+        vm.ExcludeDirectories.Should().Be("Samples, Extras");
         vm.RenamePattern.Should().Be("{SeriesName}/S{Season:D2}E{Episode:D2}");
         vm.OutputFolder.Should().Be(@"D:\Media\TV");
         vm.SelectedShortcutIndex.Should().Be(1); // "Ctrl+1"
@@ -67,6 +70,7 @@ public sealed class PresetEditorViewModelTests
             Name = "Anime",
             InputFolder = @"C:\Anime",
             IncludeFilter = "*.mp4",
+            ExcludeDirectories = "Samples; Extras",
             RenamePattern = "{SeriesName} - {Episode}",
             OutputFolder = @"D:\Anime",
             SelectedShortcutIndex = 2, // Ctrl+2
@@ -82,6 +86,7 @@ public sealed class PresetEditorViewModelTests
         preset.Name.Should().Be("Anime");
         preset.InputFolder.Should().Be(@"C:\Anime");
         preset.IncludeFilter.Should().Be("*.mp4");
+        preset.ExcludeDirectories.Should().Equal("Samples", "Extras");
         preset.RenamePattern.Should().Be("{SeriesName} - {Episode}");
         preset.OutputFolder.Should().Be(@"D:\Anime");
         preset.KeyboardShortcut.Should().Be("Ctrl+2");
@@ -125,6 +130,7 @@ public sealed class PresetEditorViewModelTests
             Name = "Movies",
             InputFolder = @"C:\Input",
             IncludeFilter = "*.mkv, *.avi",
+            ExcludeDirectories = ["Samples", "Extras"],
             RenamePattern = "{Name} ({Year})",
             OutputFolder = @"D:\Output",
             KeyboardShortcut = "Ctrl+3",
@@ -142,6 +148,7 @@ public sealed class PresetEditorViewModelTests
         result.Name.Should().Be(original.Name);
         result.InputFolder.Should().Be(original.InputFolder);
         result.IncludeFilter.Should().Be(original.IncludeFilter);
+        result.ExcludeDirectories.Should().Equal(original.ExcludeDirectories);
         result.RenamePattern.Should().Be(original.RenamePattern);
         result.OutputFolder.Should().Be(original.OutputFolder);
         result.KeyboardShortcut.Should().Be(original.KeyboardShortcut);

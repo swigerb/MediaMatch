@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Infrastructure.Http;
@@ -13,7 +14,7 @@ using Moq.Protected;
 
 namespace MediaMatch.Infrastructure.Tests.Http;
 
-public sealed class MediaMatchHttpClientTests
+public sealed partial class MediaMatchHttpClientTests
 {
     private record TestPayload(string Name, int Value);
 
@@ -120,6 +121,42 @@ public sealed class MediaMatchHttpClientTests
         var act = () => post
             ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 })
             : sut.GetAsync<TestPayload>("https://test.local/api");
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        attempts.Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendAsync_PersistentRateLimit_WithJsonTypeInfo_ConsumesRetryBudget(bool post)
+    {
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                if (++attempts > 4)
+                    throw new InvalidOperationException("Retry budget was ignored.");
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return response;
+            });
+        var sut = CreateClient(handler.Object, maxRetries: 2);
+
+        var act = () => post
+            ? sut.PostAsync(
+                "https://test.local/api",
+                new TestPayload("request", 1),
+                HttpJsonContext.Default.TestPayload,
+                HttpJsonContext.Default.TestPayload)
+            : sut.GetAsync(
+                "https://test.local/api",
+                HttpJsonContext.Default.TestPayload);
 
         var exception = await act.Should().ThrowAsync<HttpRequestException>();
         exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
@@ -495,4 +532,8 @@ public sealed class MediaMatchHttpClientTests
         redacted.Should().NotContain("SYNTHETIC_TOKEN");
         redacted.Should().Contain("****");
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(TestPayload))]
+    private partial class HttpJsonContext : JsonSerializerContext;
 }

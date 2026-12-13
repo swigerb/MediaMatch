@@ -51,7 +51,7 @@ jobs:
       - name: Build Windows GUI (Release x64)
         shell: pwsh
         run: |
-          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64
 
       - name: Collect changed UI files
         shell: pwsh

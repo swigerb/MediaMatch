@@ -11,6 +11,9 @@ public sealed class ShellSettings
     /// <summary>Path to the MediaMatch CLI executable.</summary>
     public string CliPath { get; set; } = "MediaMatch.CLI.exe";
 
+    /// <summary>Configured root for Explorer library organization.</summary>
+    public string LibraryRoot { get; set; } = string.Empty;
+
     /// <summary>Custom presets that appear as sub-menu items in the context menu.</summary>
     public List<PresetDefinition> Presets { get; set; } = [];
 

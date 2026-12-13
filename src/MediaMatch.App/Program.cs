@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
+using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Dispatching;
+using Serilog;
 using Velopack;
 
 namespace MediaMatch.App;
@@ -6,16 +9,75 @@ namespace MediaMatch.App;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static int Main()
     {
-        VelopackApp.Build().Run();
-
-        WinRT.ComWrappersSupport.InitializeComWrappers();
-        Microsoft.UI.Xaml.Application.Start(callbackParams =>
+        var startupPhase = "Logging";
+        var exitCode = 0;
+        try
         {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-            SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App();
-        });
+            var debugMode = string.Equals(
+                Environment.GetEnvironmentVariable("MEDIAMATCH_DEBUG"), "1", StringComparison.Ordinal);
+            SerilogConfig.Initialize(enableConsole: false, debugMode: debugMode);
+            AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            {
+                if (args.ExceptionObject is Exception exception)
+                    SerilogConfig.LogUnhandledException(exception, "AppDomain", args.IsTerminating);
+                if (args.IsTerminating)
+                    Log.CloseAndFlush();
+            };
+            TaskScheduler.UnobservedTaskException += (_, args) =>
+                SerilogConfig.LogUnhandledException(args.Exception, "UnobservedTask", terminating: false);
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                Log.Information("Process exiting with code {ExitCode}", Environment.ExitCode);
+                Log.CloseAndFlush();
+            };
+
+            Log.Information(
+                "Media Match process starting; OS={OperatingSystem}; runtime={Runtime}; architecture={Architecture}; debug={DebugMode}",
+                RuntimeInformation.OSDescription,
+                RuntimeInformation.FrameworkDescription,
+                RuntimeInformation.ProcessArchitecture,
+                debugMode);
+            startupPhase = "Velopack";
+            Log.Information("Startup phase {StartupPhase}", startupPhase);
+            VelopackApp.Build().Run();
+
+            startupPhase = "WinRT";
+            Log.Information("Startup phase {StartupPhase}", startupPhase);
+            WinRT.ComWrappersSupport.InitializeComWrappers();
+            startupPhase = "XAML application";
+            Log.Information("Startup phase {StartupPhase}", startupPhase);
+            Microsoft.UI.Xaml.Application.Start(callbackParams =>
+            {
+                try
+                {
+                    var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                    SynchronizationContext.SetSynchronizationContext(context);
+                    _ = new App();
+                }
+                catch (Exception ex)
+                {
+                    // Persist before WinRT can turn a callback failure into a native fail-fast.
+                    SerilogConfig.LogUnhandledException(ex, "XAML initialization callback");
+                    Log.CloseAndFlush();
+                    throw;
+                }
+            });
+            Log.Information("Application message loop exited normally");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            SerilogConfig.LogUnhandledException(ex, startupPhase);
+            SerilogConfig.WriteLoggingFailure($"Startup failed during {startupPhase}: {ex}");
+            exitCode = 1;
+            return exitCode;
+        }
+        finally
+        {
+            Log.Information("Process stopping with code {ExitCode}", exitCode);
+            Log.CloseAndFlush();
+        }
     }
 }

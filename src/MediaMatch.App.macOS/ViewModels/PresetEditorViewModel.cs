@@ -22,6 +22,10 @@ public partial class PresetEditorViewModel : ViewModelBase
     [ObservableProperty]
     private string _includeFilter = string.Empty;
 
+    /// <summary>Gets or sets comma- or semicolon-separated excluded directory names.</summary>
+    [ObservableProperty]
+    private string _excludeDirectories = string.Empty;
+
     /// <summary>Gets or sets the rename pattern template.</summary>
     [ObservableProperty]
     private string _renamePattern = string.Empty;
@@ -164,6 +168,7 @@ public partial class PresetEditorViewModel : ViewModelBase
         Name = preset.Name;
         InputFolder = preset.InputFolder;
         IncludeFilter = preset.IncludeFilter;
+        ExcludeDirectories = string.Join(", ", preset.ExcludeDirectories);
         RenamePattern = preset.RenamePattern;
         OutputFolder = preset.OutputFolder;
 
@@ -183,6 +188,7 @@ public partial class PresetEditorViewModel : ViewModelBase
         Name = Name,
         InputFolder = InputFolder,
         IncludeFilter = IncludeFilter,
+        ExcludeDirectories = ParseDelimitedList(ExcludeDirectories),
         RenamePattern = RenamePattern,
         OutputFolder = OutputFolder,
         KeyboardShortcut = ShortcutValues[SelectedShortcutIndex],
@@ -192,4 +198,12 @@ public partial class PresetEditorViewModel : ViewModelBase
         MatchMode = MatchModeValues[SelectedMatchModeIndex],
         RenameActionType = RenameActionValues[SelectedRenameActionIndex],
     };
+
+    private static List<string> ParseDelimitedList(string value) =>
+        string.IsNullOrEmpty(value)
+            ? []
+            : value.Split(
+                [',', ';', '\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
 }

@@ -16,7 +16,7 @@
   <mp:PhoneIdentity PhoneProductId="068B8E4E-F82F-4FBA-9AA3-834F5875E615" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>MediaMatch</DisplayName>
+    <DisplayName>Media Match</DisplayName>
     <PublisherDisplayName>AppPublisher</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -35,7 +35,7 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="MediaMatch"
+        DisplayName="Media Match"
         Description="A modern, open-source media file organizer"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

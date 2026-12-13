@@ -19,5 +19,8 @@ public interface ILiveProviderConfiguration
 public interface ILiveSettingsService
 {
     /// <summary>Publishes the latest persisted settings and invalidates metadata caches.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The settings were applied, but persistent metadata cache invalidation was incomplete.
+    /// </exception>
     Task ApplySavedAsync(CancellationToken ct = default);
 }

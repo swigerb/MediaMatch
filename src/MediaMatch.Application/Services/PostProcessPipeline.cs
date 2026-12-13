@@ -6,6 +6,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MediaMatch.Application.Services;
 
+/// <summary>Reports whether one requested post-process action completed.</summary>
+/// <param name="ActionName">The stable action name.</param>
+/// <param name="Success">Whether the action completed successfully.</param>
+public sealed record PostProcessActionOutcome(string ActionName, bool Success);
+
 /// <summary>
 /// Executes configured post-processing actions after each successful rename.
 /// Individual action failures are caught and logged — one failure doesn't stop others.
@@ -33,16 +38,22 @@ public sealed class PostProcessPipeline
     /// <summary>
     /// Execute all configured and available actions for a rename result.
     /// </summary>
-    public async Task ExecuteAsync(FileOrganizationResult result, CancellationToken ct = default)
-    {
-        await ExecuteAsync(result, actionFilter: null, ct).ConfigureAwait(false);
-    }
+    /// <returns>One outcome for every action selected and processed.</returns>
+    public Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteAsync(
+        FileOrganizationResult result,
+        CancellationToken ct = default) =>
+        ExecuteAsync(result, actionFilter: null, ct);
 
     /// <summary>
     /// Execute specific named actions for a rename result.
     /// </summary>
-    public async Task ExecuteAsync(FileOrganizationResult result, IReadOnlySet<string>? actionFilter, CancellationToken ct = default)
+    /// <returns>One outcome for every filtered action processed.</returns>
+    public async Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteAsync(
+        FileOrganizationResult result,
+        IReadOnlySet<string>? actionFilter,
+        CancellationToken ct = default)
     {
+        var outcomes = new List<PostProcessActionOutcome>();
         foreach (var action in _actions)
         {
             ct.ThrowIfCancellationRequested();
@@ -54,6 +65,7 @@ public sealed class PostProcessPipeline
             if (!action.IsAvailable)
             {
                 _logger.LogDebug("Post-process action {Action} is not available, skipping", action.Name);
+                outcomes.Add(new(action.Name, false));
                 continue;
             }
 
@@ -66,14 +78,18 @@ public sealed class PostProcessPipeline
                 _logger.LogInformation("Running post-process action: {Action}", action.Name);
                 await action.ExecuteAsync(result, ct).ConfigureAwait(false);
                 activity?.SetTag("mediamatch.action.success", true);
+                outcomes.Add(new(action.Name, true));
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Post-process action {Action} failed", action.Name);
                 activity?.SetTag("mediamatch.action.success", false);
                 activity?.SetTag("mediamatch.action.error", ex.Message);
+                outcomes.Add(new(action.Name, false));
                 // Continue to next action — don't stop pipeline
             }
         }
+
+        return outcomes;
     }
 }

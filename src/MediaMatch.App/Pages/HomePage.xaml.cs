@@ -1,10 +1,14 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
@@ -15,6 +19,7 @@ public sealed partial class HomePage : Page
     public HomeViewModel ViewModel { get; }
 
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
+    private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
 
     public HomePage()
     {
@@ -38,21 +43,44 @@ public sealed partial class HomePage : Page
         // Store the handler so we can unsubscribe on Unloaded — HomeViewModel is a
         // singleton, so a leaked subscription would keep this page alive forever.
         _presetsChangedHandler = (_, _) => RebuildPresetsFlyout();
-        ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
+        _viewModelPropertyChangedHandler = (_, e) =>
+        {
+            if (e.PropertyName == nameof(HomeViewModel.ActiveMatchMode))
+                UpdateMatchModeVisualState();
+        };
+        Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
-        ActualThemeChanged += HomePage_ActualThemeChanged;
+    }
+
+    private void HomePage_Loaded(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
+        ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
+        ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        UpdateMatchModeVisualState();
         RebuildPresetsFlyout();
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
-        ActualThemeChanged -= HomePage_ActualThemeChanged;
-        Unloaded -= HomePage_Unloaded;
+        ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
     }
 
-    private void HomePage_ActualThemeChanged(FrameworkElement sender, object args) =>
-        Bindings.Update();
+    private void UpdateMatchModeVisualState()
+    {
+        var stateName = ViewModel.ActiveMatchMode switch
+        {
+            "episode" => "EpisodeMatchMode",
+            "movie" => "MovieMatchMode",
+            "music" => "MusicMatchMode",
+            "smart" => "SmartMatchMode",
+            _ => "InactiveMatchMode"
+        };
+        if (!VisualStateManager.GoToState(this, stateName, useTransitions: true))
+            App.GetService<ILogger<HomePage>>().LogWarning("Unable to activate match mode visual state {StateName}", stateName);
+    }
 
     private void RebuildPresetsFlyout()
     {
@@ -67,6 +95,7 @@ public sealed partial class HomePage : Page
                 Tag = preset,
                 Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" }
             };
+            AutomationProperties.SetName(item, item.Text);
             if (isActive)
                 item.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             item.Click += (s, _) =>
@@ -91,6 +120,7 @@ public sealed partial class HomePage : Page
                     Text = "Clear Preset",
                     Icon = new FontIcon { Glyph = "\uE711" }
                 };
+                AutomationProperties.SetName(clearItem, clearItem.Text);
                 clearItem.Click += (_, _) =>
                 {
                     ViewModel.SelectedPreset = null;
@@ -105,6 +135,7 @@ public sealed partial class HomePage : Page
             Text = "Edit Presets\u2026",
             Icon = new FontIcon { Glyph = "\uE70F" }
         };
+        AutomationProperties.SetName(editItem, editItem.Text);
         editItem.Click += async (_, _) =>
         {
             if (ViewModel.EditPresetsCommand.CanExecute(null))
@@ -199,42 +230,88 @@ public sealed partial class HomePage : Page
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    protected override void OnKeyboardAcceleratorInvoked(KeyboardAcceleratorInvokedEventArgs args)
+    private void SourceFilesListView_KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        var accel = args.KeyboardAccelerator;
-        switch (accel.Key)
+        if (args.Key != VirtualKey.Space)
+            return;
+
+        var focused = args.OriginalSource as DependencyObject
+            ?? FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            case VirtualKey.A when accel.Modifiers == VirtualKeyModifiers.Control:
+            if (element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return;
+
+            if (element is ListViewItem { Content: FileItemViewModel file })
+            {
+                file.IsSelected = !file.IsSelected;
+                args.Handled = true;
+                return;
+            }
+        }
+    }
+
+    private void PageKeyboardAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        var isTextEntryFocused = IsTextEntryFocused();
+        var preservesTextEditing = isTextEntryFocused &&
+            sender.Modifiers == VirtualKeyModifiers.Control &&
+            sender.Key is VirtualKey.A or VirtualKey.Z;
+        preservesTextEditing |= isTextEntryFocused &&
+            sender.Modifiers == VirtualKeyModifiers.None &&
+            sender.Key == VirtualKey.Delete;
+        if (preservesTextEditing)
+            return;
+
+        switch (sender.Key)
+        {
+            case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (ViewModel.SelectAllCommand.CanExecute(null))
                     ViewModel.SelectAllCommand.Execute(null);
                 args.Handled = true;
                 break;
 
-            case VirtualKey.Delete:
+            case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.None:
                 if (ViewModel.RemoveSelectedCommand.CanExecute(null))
                     ViewModel.RemoveSelectedCommand.Execute(null);
                 args.Handled = true;
                 break;
 
-            case VirtualKey.Z when accel.Modifiers == VirtualKeyModifiers.Control:
+            case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (ViewModel.UndoLastCommand.CanExecute(null))
                     ViewModel.UndoLastCommand.Execute(null);
+                else
+                    ViewModel.StatusMessage = "Nothing to undo.";
                 args.Handled = true;
                 break;
 
-            case VirtualKey.F5:
+            case VirtualKey.F5 when sender.Modifiers == VirtualKeyModifiers.None:
                 if (ViewModel.RefreshCommand.CanExecute(null))
                     ViewModel.RefreshCommand.Execute(null);
                 args.Handled = true;
                 break;
 
-            case VirtualKey.F1:
+            case VirtualKey.F1 when sender.Modifiers == VirtualKeyModifiers.None:
                 _ = ShowKeyboardShortcutsAsync();
                 args.Handled = true;
                 break;
         }
+    }
 
-        base.OnKeyboardAcceleratorInvoked(args);
+    private bool IsTextEntryFocused()
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused)
+            return false;
+
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return true;
+        }
+
+        return false;
     }
 
     private async Task ShowKeyboardShortcutsAsync()
@@ -243,12 +320,13 @@ public sealed partial class HomePage : Page
         {
             XamlRoot = this.XamlRoot
         };
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)
     {
-        await ShowMediaInfoInspectorAsync(filePath: null);
+        var selected = ViewModel.OriginalFiles.Where(file => file.IsSelected).ToList();
+        await ShowMediaInfoInspectorAsync(selected.Count == 1 ? selected[0].FilePath : null);
     }
 
     private async Task ShowMediaInfoInspectorAsync(string? filePath)
@@ -258,6 +336,6 @@ public sealed partial class HomePage : Page
         {
             XamlRoot = this.XamlRoot
         };
-        await dialog.ShowAsync();
+        await dialog.ShowThemedAsync();
     }
 }

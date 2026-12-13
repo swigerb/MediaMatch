@@ -45,16 +45,30 @@ public sealed partial class HardLinkHandler : IHardLinkHandler
             _logger.LogDebug("CreateHardLink failed (error {Error}) for {Target}", error, targetPath);
             return false;
         }
+        catch (Exception ex) when (IsNativeBindingFailure(ex))
+        {
+            _logger.LogError(
+                ex,
+                "Windows native API CreateHardLinkW is unavailable; verify the process architecture and kernel32 binding");
+            return false;
+        }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Hard link creation failed for {Target}", targetPath);
+            _logger.LogWarning(ex, "Hard link creation failed for {Target}", targetPath);
             return false;
         }
     }
 
+    private static bool IsNativeBindingFailure(Exception exception) =>
+        exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException;
+
     private static partial class NativeMethods
     {
-        [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        [LibraryImport(
+            "kernel32.dll",
+            EntryPoint = "CreateHardLinkW",
+            SetLastError = true,
+            StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool CreateHardLink(
             string lpFileName,

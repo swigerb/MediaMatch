@@ -1,4 +1,5 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+# Generated template only. This manifest is not evidence of a winget submission or public release.
 PackageIdentifier: swigerb.MediaMatch
 PackageVersion: "${VERSION}"
 PackageLocale: en-US
@@ -10,11 +11,10 @@ License: MIT
 LicenseUrl: https://github.com/swigerb/MediaMatch/blob/master/LICENSE
 ShortDescription: Media file organization and rename tool with metadata matching
 Description: |-
-  MediaMatch is a desktop media file organization tool that automatically matches,
-  renames, and organizes your movies, TV episodes, music, and subtitle files.
-  Features include metadata matching from TMDb/TVDb/AniDB/MusicBrainz, expression-based
-  rename patterns, checksum verification (SFV/MD5/SHA), batch operations with undo,
-  and a modern WinUI 3 Fluent 2 interface.
+  MediaMatch source is a media file organization tool with preview/gated matching,
+  renaming, metadata, and checksum components. Availability and behavior differ
+  by platform and release. Preview.2 is a private unsigned Windows test installer,
+  not a stable release or evidence of a public winget installation.
 Moniker: mediamatch
 Tags:
   - media

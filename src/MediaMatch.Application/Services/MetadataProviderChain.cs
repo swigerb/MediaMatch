@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using MediaMatch.Application.Detection;
+using MediaMatch.Application.Matching;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -9,53 +11,38 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Application.Services;
 
 /// <summary>
-/// Ordered metadata provider pipeline: NFO → XML → TMDb → TVDb → AniDB.
-/// Short-circuits on first high-confidence match (≥0.90 for local, ≥0.85 for online).
+/// Ordered metadata provider chain. Valid local sidecars are checked first, then
+/// online candidates are accepted only when filename identity evidence agrees.
 /// </summary>
 public sealed class MetadataProviderChain
 {
     private static readonly ActivitySource ActivitySrc = new("MediaMatch", "0.1.0");
 
-    private const float LocalConfidenceThreshold = 0.90f;
-    private const float OnlineConfidenceThreshold = 0.85f;
-
     private static readonly HashSet<string> LocalProviderNames =
         new(StringComparer.OrdinalIgnoreCase) { "NFO", "XML" };
 
+    private readonly ReleaseInfoParser _releaseParser = new();
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
-    private readonly bool _preferLocalMetadata;
     private readonly ILogger<MetadataProviderChain> _logger;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MetadataProviderChain"/> class.
-    /// </summary>
-    /// <param name="movieProviders">The available movie metadata providers.</param>
-    /// <param name="episodeProviders">The available episode metadata providers.</param>
-    /// <param name="appSettings">Optional application settings controlling provider ordering.</param>
-    /// <param name="logger">Optional logger instance.</param>
+    /// <summary>Initializes a provider chain with optional local-first ordering.</summary>
     public MetadataProviderChain(
         IEnumerable<IMovieProvider> movieProviders,
         IEnumerable<IEpisodeProvider> episodeProviders,
         AppSettings? appSettings = null,
         ILogger<MetadataProviderChain>? logger = null)
     {
-        _preferLocalMetadata = appSettings?.PreferLocalMetadata ?? true;
+        ArgumentNullException.ThrowIfNull(movieProviders);
+        ArgumentNullException.ThrowIfNull(episodeProviders);
+
         _logger = logger ?? NullLogger<MetadataProviderChain>.Instance;
+        var preferLocal = appSettings?.PreferLocalMetadata ?? true;
+        var movies = movieProviders.ToList();
+        var episodes = episodeProviders.ToList();
 
-        var allMovie = movieProviders.ToList();
-        var allEpisode = episodeProviders.ToList();
-
-        if (_preferLocalMetadata)
-        {
-            _movieProviders = OrderProviders(allMovie);
-            _episodeProviders = OrderProviders(allEpisode);
-        }
-        else
-        {
-            _movieProviders = allMovie;
-            _episodeProviders = allEpisode;
-        }
+        _movieProviders = preferLocal ? OrderProviders(movies) : movies;
+        _episodeProviders = preferLocal ? OrderProviders(episodes) : episodes;
     }
 
     /// <summary>All movie providers in priority order.</summary>
@@ -64,13 +51,15 @@ public sealed class MetadataProviderChain
     /// <summary>All episode providers in priority order.</summary>
     public IReadOnlyList<IEpisodeProvider> EpisodeProviders => _episodeProviders;
 
-    /// <summary>
-    /// Match a file against movie providers in priority order.
-    /// </summary>
-    public async Task<MatchResult> MatchMovieAsync(string filePath, float baseConfidence, CancellationToken ct = default)
+    /// <summary>Matches a movie using file-local metadata or identity-checked online results.</summary>
+    public async Task<MatchResult> MatchMovieAsync(
+        string filePath,
+        float baseConfidence,
+        CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.movie");
-        MatchResult? best = null;
+        var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
 
         foreach (var provider in _movieProviders)
         {
@@ -78,56 +67,90 @@ public sealed class MetadataProviderChain
 
             try
             {
-                IReadOnlyList<Movie> movies;
-
                 if (provider is ILocalMetadataProvider local)
-                    movies = await local.SearchByFileAsync(filePath, ct).ConfigureAwait(false);
-                else
-                    movies = await provider.SearchAsync(
-                        Path.GetFileNameWithoutExtension(filePath), null, ct).ConfigureAwait(false);
-
-                if (movies.Count == 0) continue;
-
-                var movie = movies[0];
-                var movieInfo = provider is ILocalMetadataProvider localInfo
-                    ? await localInfo.GetMovieInfoByFileAsync(filePath, ct).ConfigureAwait(false) ?? await provider.GetMovieInfoAsync(movie, ct).ConfigureAwait(false)
-                    : await provider.GetMovieInfoAsync(movie, ct).ConfigureAwait(false);
-                var confidence = ComputeConfidence(baseConfidence, provider.Name);
-
-                var result = new MatchResult(
-                    MediaType.Movie,
-                    confidence,
-                    provider.Name,
-                    Movie: movie,
-                    MovieInfo: movieInfo);
-
-                if (best is null || confidence > best.Confidence)
-                    best = result;
-
-                var threshold = IsLocalProvider(provider.Name) ? LocalConfidenceThreshold : OnlineConfidenceThreshold;
-                if (confidence >= threshold)
                 {
-                    _logger.LogDebug("Provider chain short-circuit: {Provider} confidence={Confidence:F2}",
-                        provider.Name, confidence);
-                    return result;
+                    var localMovies = await local.SearchByFileAsync(filePath, ct).ConfigureAwait(false);
+                    var localMovie = localMovies.FirstOrDefault(movie =>
+                        !string.IsNullOrWhiteSpace(movie.Name) && movie.Year >= 0);
+                    if (localMovie is null)
+                        continue;
+
+                    var localInfo = await local.GetMovieInfoByFileAsync(filePath, ct).ConfigureAwait(false);
+                    return new MatchResult(
+                        MediaType.Movie,
+                        0.95f,
+                        provider.Name,
+                        Movie: localMovie,
+                        MovieInfo: localInfo);
                 }
+
+                if (string.IsNullOrWhiteSpace(releaseInfo.CleanTitle))
+                    continue;
+
+                var movies = await provider
+                    .SearchAsync(releaseInfo.CleanTitle, releaseInfo.Year, ct)
+                    .ConfigureAwait(false);
+                var rankedCandidates = movies
+                    .Select(movie => (Movie: (Movie?)movie, Confidence: MatchEvidence.MovieConfidence(releaseInfo, movie)))
+                    .Where(candidate => candidate.Confidence >= 0.85f)
+                    .OrderByDescending(candidate => candidate.Confidence)
+                    .ToList();
+                if (rankedCandidates.Count == 0)
+                    continue;
+
+                var matches = new List<MovieCandidate>();
+                var topConfidence = rankedCandidates[0].Confidence;
+                foreach (var candidate in rankedCandidates
+                    .Where(candidate => ScoresEqual(candidate.Confidence, topConfidence)))
+                {
+                    var movie = candidate.Movie!;
+                    var movieInfo = await provider.GetMovieInfoAsync(movie, ct).ConfigureAwait(false);
+                    matches.Add(new MovieCandidate(
+                        new MatchIdentity(
+                            MediaType.Movie,
+                            movie.Name,
+                            movie.Year,
+                            null,
+                            null,
+                            null,
+                            provider.Name,
+                            movie.TmdbId?.ToString() ?? movie.ImdbId,
+                            Confidence: candidate.Confidence),
+                        candidate.Confidence,
+                        provider.Name,
+                        movie,
+                        movieInfo));
+                }
+
+                return CreateMovieResult(matches);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Movie provider {Provider} failed in chain", provider.Name);
             }
         }
 
-        return best ?? MatchResult.NoMatch(MediaType.Movie);
+        return MatchResult.NoMatch(MediaType.Movie);
     }
 
-    /// <summary>
-    /// Match a file against episode providers in priority order.
-    /// </summary>
-    public async Task<MatchResult> MatchEpisodeAsync(string filePath, float baseConfidence, MediaType mediaType, CancellationToken ct = default)
+    /// <summary>Matches an episode using file-local metadata and exact filename or bounded folder identity.</summary>
+    public async Task<MatchResult> MatchEpisodeAsync(
+        string filePath,
+        float baseConfidence,
+        MediaType mediaType,
+        CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
-        MatchResult? best = null;
+        var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
+        var fileIdentity = releaseInfo.SeasonEpisode;
+        var hint = EpisodeIdentityHint.Parse(filePath);
+        if (fileIdentity is null && !hint.HasIdentity)
+            return MatchResult.NoMatch(mediaType);
+
+        var seriesTitle = hint.SeriesTitle ?? releaseInfo.CleanTitle;
+        if (string.IsNullOrWhiteSpace(seriesTitle))
+            return MatchResult.NoMatch(mediaType);
 
         foreach (var provider in _episodeProviders)
         {
@@ -135,102 +158,290 @@ public sealed class MetadataProviderChain
 
             try
             {
-                Episode? localEpisode = null;
-                SeriesInfo? localSeriesInfo = null;
-
                 if (provider is ILocalMetadataProvider local)
                 {
-                    localEpisode = await local.SearchEpisodeByFileAsync(filePath, ct).ConfigureAwait(false);
-                    if (localEpisode is not null)
-                        localSeriesInfo = await local.GetSeriesInfoByFileAsync(filePath, ct).ConfigureAwait(false);
-                }
-
-                if (localEpisode is not null)
-                {
-                    var confidence = IsLocalProvider(provider.Name) ? 0.95f : baseConfidence;
-                    var result = new MatchResult(
-                        mediaType,
-                        confidence,
-                        provider.Name,
-                        Episode: localEpisode,
-                        SeriesInfo: localSeriesInfo);
-
-                    if (best is null || confidence > best.Confidence)
-                        best = result;
-
-                    var threshold = IsLocalProvider(provider.Name) ? LocalConfidenceThreshold : OnlineConfidenceThreshold;
-                    if (confidence >= threshold)
+                    var localEpisode = await local.SearchEpisodeByFileAsync(filePath, ct).ConfigureAwait(false);
+                    if (localEpisode is null ||
+                        !MatchesEpisodeHint(fileIdentity, hint, localEpisode) ||
+                        (fileIdentity is null &&
+                            MatchEvidence.TitleSimilarity(seriesTitle, localEpisode.SeriesName) < 1f))
                     {
-                        _logger.LogDebug("Provider chain short-circuit: {Provider} confidence={Confidence:F2}",
-                            provider.Name, confidence);
-                        return result;
+                        continue;
                     }
 
-                    continue;
+                    var localSeries = await local
+                        .GetSeriesInfoByFileAsync(filePath, ct)
+                        .ConfigureAwait(false);
+                    return new MatchResult(
+                        mediaType,
+                        0.95f,
+                        provider.Name,
+                        Episode: localEpisode,
+                        SeriesInfo: localSeries,
+                        EndEpisode: fileIdentity?.EndEpisode ?? localEpisode.EndEpisode);
                 }
 
-                // Standard search for online providers
-                var searchQuery = Path.GetFileNameWithoutExtension(filePath);
-                var searchResults = await provider.SearchAsync(searchQuery, ct).ConfigureAwait(false);
-                if (searchResults.Count == 0) continue;
+                var searchResults = await provider
+                    .SearchAsync(seriesTitle, ct)
+                    .ConfigureAwait(false);
+                var matches = new List<EpisodeCandidate>();
 
-                var series = searchResults[0];
-                var seriesInfo = await provider.GetSeriesInfoAsync(series, ct).ConfigureAwait(false);
+                foreach (var series in searchResults)
+                {
+                    if (!MatchEvidence.SeriesTitleMatches(seriesTitle, series))
+                        continue;
 
-                var onlineResult = new MatchResult(
-                    mediaType,
-                    baseConfidence,
-                    provider.Name,
-                    SeriesInfo: seriesInfo);
+                    var episodes = await provider
+                        .GetEpisodesAsync(series, ct: ct)
+                        .ConfigureAwait(false);
+                    var match = fileIdentity is not null
+                        ? FindEpisodeRange(fileIdentity, episodes)
+                        : hint.Match(episodes);
+                    if (match is null)
+                        continue;
 
-                if (best is null || baseConfidence > best.Confidence)
-                    best = onlineResult;
+                    var seriesInfo = await provider.GetSeriesInfoAsync(series, ct).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(match.SeriesId))
+                        match = match with { SeriesId = series.Id.ToString() };
 
-                if (baseConfidence >= OnlineConfidenceThreshold)
-                    return onlineResult;
+                    const float confidence = 0.95f;
+                    matches.Add(new EpisodeCandidate(
+                        new MatchIdentity(
+                            mediaType,
+                            match.SeriesName,
+                            seriesInfo?.StartDate?.Year,
+                            match.Season,
+                            match.EpisodeNumber,
+                            match.Title,
+                            provider.Name,
+                            series.Id.ToString(),
+                            fileIdentity?.EndEpisode ?? match.EndEpisode,
+                            confidence),
+                        confidence,
+                        provider.Name,
+                        match,
+                        seriesInfo,
+                        fileIdentity?.EndEpisode ?? match.EndEpisode));
+                }
+
+                if (matches.Count > 0)
+                    return CreateEpisodeResult(mediaType, matches);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Episode provider {Provider} failed in chain", provider.Name);
             }
         }
 
-        return best ?? MatchResult.NoMatch(mediaType);
+        return MatchResult.NoMatch(mediaType);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────
+    private static MatchResult CreateMovieResult(IReadOnlyList<MovieCandidate> matches)
+    {
+        var topMatches = SelectTopMatches(matches, match => match.Confidence, match => match.Identity);
+        if (topMatches.Count == 0)
+            return MatchResult.NoMatch(MediaType.Movie);
+
+        var identities = topMatches.Select(match => match.Identity).ToList();
+        if (topMatches.Count > 1)
+        {
+            return new MatchResult(
+                MediaType.Movie,
+                topMatches[0].Confidence,
+                GetProviderSource(identities),
+                Candidates: identities);
+        }
+
+        var selected = topMatches[0];
+        return new MatchResult(
+            MediaType.Movie,
+            selected.Confidence,
+            selected.ProviderSource,
+            Movie: selected.Movie,
+            MovieInfo: selected.MovieInfo,
+            Candidates: identities);
+    }
+
+    private static MatchResult CreateEpisodeResult(
+        MediaType mediaType,
+        IReadOnlyList<EpisodeCandidate> matches)
+    {
+        var topMatches = SelectTopMatches(matches, match => match.Confidence, match => match.Identity);
+        if (topMatches.Count == 0)
+            return MatchResult.NoMatch(mediaType);
+
+        var identities = topMatches.Select(match => match.Identity).ToList();
+        if (topMatches.Count > 1)
+        {
+            return new MatchResult(
+                mediaType,
+                topMatches[0].Confidence,
+                GetProviderSource(identities),
+                Candidates: identities);
+        }
+
+        var selected = topMatches[0];
+        return new MatchResult(
+            mediaType,
+            selected.Confidence,
+            selected.ProviderSource,
+            Episode: selected.Episode,
+            SeriesInfo: selected.SeriesInfo,
+            EndEpisode: selected.EndEpisode,
+            Candidates: identities);
+    }
+
+    private static IReadOnlyList<T> SelectTopMatches<T>(
+        IReadOnlyList<T> matches,
+        Func<T, float> confidenceSelector,
+        Func<T, MatchIdentity> identitySelector)
+    {
+        if (matches.Count == 0)
+            return [];
+
+        var topConfidence = matches.Max(confidenceSelector);
+        return matches
+            .Where(match => ScoresEqual(confidenceSelector(match), topConfidence))
+            .DistinctBy(match =>
+            {
+                var identity = identitySelector(match);
+                return string.Join(
+                    "|",
+                    identity.ProviderSource,
+                    identity.ProviderId,
+                    identity.Title,
+                    identity.Year,
+                    identity.Season,
+                    identity.EpisodeNumber,
+                    identity.EndEpisode);
+            }, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string GetProviderSource(IReadOnlyList<MatchIdentity> identities)
+    {
+        var providers = identities
+            .Select(identity => identity.ProviderSource)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return providers.Count == 1 ? providers[0] : "multiple";
+    }
+
+    private static bool ScoresEqual(float left, float right) =>
+        Math.Abs(left - right) < 0.0001f;
+
+    private static bool MatchesEpisodeHint(
+        SeasonEpisodeMatch? fileIdentity,
+        EpisodeIdentityHint hint,
+        Episode episode) =>
+        fileIdentity is not null
+            ? MatchesIdentity(fileIdentity, episode)
+            : hint.Match([episode]) is not null;
+
+    private static bool MatchesIdentity(SeasonEpisodeMatch identity, Episode episode)
+    {
+        if (string.IsNullOrWhiteSpace(episode.SeriesName) || episode.EpisodeNumber < 1)
+            return false;
+
+        if (identity.IsMultiEpisode &&
+            (!episode.EndEpisode.HasValue || episode.EndEpisode.Value < identity.EndEpisode!.Value))
+        {
+            return false;
+        }
+
+        if (identity.AbsoluteNumber.HasValue && episode.AbsoluteNumber.HasValue)
+            return episode.AbsoluteNumber.Value == identity.AbsoluteNumber.Value;
+
+        return identity.Season == episode.Season &&
+            identity.Episode == episode.EpisodeNumber;
+    }
+
+    internal static Episode? FindEpisodeRange(
+        SeasonEpisodeMatch identity,
+        IReadOnlyList<Episode> episodes)
+    {
+        Episode? start = null;
+        var matches = new List<Episode>();
+
+        foreach (var episode in episodes)
+        {
+            var identityNumber = identity.AbsoluteNumber.HasValue
+                ? episode.AbsoluteNumber
+                : episode.EpisodeNumber;
+            var expectedStart = identity.AbsoluteNumber ?? identity.Episode;
+            var expectedEnd = identity.EndEpisode ?? identity.Episode;
+
+            if (identityNumber.HasValue &&
+                identityNumber.Value >= expectedStart &&
+                identityNumber.Value <= expectedEnd &&
+                (identity.AbsoluteNumber.HasValue || episode.Season == identity.Season))
+            {
+                matches.Add(episode);
+                if (identityNumber.Value == expectedStart)
+                    start = episode;
+            }
+        }
+
+        if (start is null)
+            return null;
+
+        var expectedCount = (identity.EndEpisode ?? identity.Episode) - identity.Episode + 1;
+        if (matches.Count != expectedCount ||
+            matches.Select(episode => identity.AbsoluteNumber.HasValue
+                ? episode.AbsoluteNumber!.Value
+                : episode.EpisodeNumber)
+            .Distinct()
+            .Count() != expectedCount)
+        {
+            return null;
+        }
+
+        var endEpisode = identity.EndEpisode;
+        if (endEpisode is null)
+            return start;
+
+        var mergedTitle = string.Join(
+            " & ",
+            matches
+                .Where(episode => !string.IsNullOrWhiteSpace(episode.Title))
+                .OrderBy(episode => identity.AbsoluteNumber.HasValue
+                    ? episode.AbsoluteNumber
+                    : episode.EpisodeNumber)
+                .Select(episode => episode.Title));
+
+        return start with
+        {
+            Title = string.IsNullOrWhiteSpace(mergedTitle) ? start.Title : mergedTitle,
+            EndEpisode = endEpisode
+        };
+    }
 
     private static bool IsLocalProvider(string name) => LocalProviderNames.Contains(name);
 
     private static List<T> OrderProviders<T>(List<T> providers) where T : class
     {
-        var local = new List<T>();
-        var online = new List<T>();
-
-        foreach (var p in providers)
-        {
-            var name = p switch
+        return providers
+            .OrderByDescending(provider => provider switch
             {
-                IMovieProvider mp => mp.Name,
-                IEpisodeProvider ep => ep.Name,
-                _ => string.Empty
-            };
-
-            if (IsLocalProvider(name))
-                local.Add(p);
-            else
-                online.Add(p);
-        }
-
-        local.AddRange(online);
-        return local;
+                IMovieProvider movie => IsLocalProvider(movie.Name),
+                IEpisodeProvider episode => IsLocalProvider(episode.Name),
+                _ => false
+            })
+            .ToList();
     }
 
-    private static float ComputeConfidence(float baseConfidence, string providerName)
-    {
-        if (IsLocalProvider(providerName))
-            return Math.Min(baseConfidence + 0.30f, 0.95f);
+    private sealed record MovieCandidate(
+        MatchIdentity Identity,
+        float Confidence,
+        string ProviderSource,
+        Movie Movie,
+        MovieInfo? MovieInfo);
 
-        return baseConfidence;
-    }
+    private sealed record EpisodeCandidate(
+        MatchIdentity Identity,
+        float Confidence,
+        string ProviderSource,
+        Episode Episode,
+        SeriesInfo? SeriesInfo,
+        int? EndEpisode);
 }

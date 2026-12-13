@@ -1,0 +1,1022 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FluentAssertions;
+using MediaMatch.Application.Services;
+using MediaMatch.CLI.Commands;
+using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Unix.Persistence;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MediaMatch.CLI.Tests.Commands;
+
+public sealed class ProductionEntrypointTests
+{
+    [Fact]
+    public async Task MatchJson_EmptyDirectory_ReturnsValidSuccessEnvelope()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync("match", "--path", fixture.Root, "--format", "json");
+
+        result.ExitCode.Should().Be(0);
+        result.StandardError.Should().NotContain("SYNTHETIC");
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("command").GetString().Should().Be("match");
+        document.RootElement.GetProperty("status").GetString().Should().Be("success");
+        document.RootElement.GetProperty("items").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task MatchJson_UnsupportedMode_ReturnsUsageJson()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync(
+            "match",
+            "--path",
+            fixture.Root,
+            "--mode",
+            "music",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(2);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("errors")[0].GetString().Should().Contain("mode");
+    }
+
+    [Fact]
+    public async Task ConfigCommands_UseProductionCompositionAndNeverLeakDefaultSecret()
+    {
+        const string marker = "SYNTHETIC-TMDB-MARKER";
+        using var fixture = new CliProcessFixture();
+
+        var set = await fixture.RunAsync(
+            "config",
+            "set",
+            "tmdb_api_key",
+            marker,
+            "--format",
+            "json");
+        var get = await fixture.RunAsync(
+            "config",
+            "get",
+            "tmdb_api_key",
+            "--format",
+            "json");
+        var list = await fixture.RunAsync("config", "list", "--format", "json");
+        var check = await fixture.RunAsync("config", "check", "--format", "json");
+
+        set.ExitCode.Should().Be(0);
+        get.ExitCode.Should().Be(0);
+        list.ExitCode.Should().Be(0);
+        check.ExitCode.Should().Be(0);
+        using var getDocument = JsonDocument.Parse(get.StandardOutput);
+        getDocument.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().Be("****");
+        using var checkDocument = JsonDocument.Parse(check.StandardOutput);
+        checkDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
+
+        string.Join(
+                Environment.NewLine,
+                set.StandardOutput,
+                set.StandardError,
+                get.StandardOutput,
+                get.StandardError,
+                list.StandardOutput,
+                list.StandardError,
+                check.StandardOutput,
+                check.StandardError,
+                await File.ReadAllTextAsync(Path.Combine(fixture.SettingsDirectory, "settings.json")),
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(marker);
+    }
+
+    [Fact]
+    public async Task ConfigSet_IsolatedSettingsDirectory_ClearsOnlyThatProfileCache()
+    {
+        using var profile = new CliProcessFixture();
+        using var otherProfile = new CliProcessFixture();
+        var key = new MetadataCacheKey("tmdb", "movie-search", "profile-isolation", "en-US", "1");
+        foreach (var fixture in new[] { profile, otherProfile })
+        {
+            using var memory = new MemoryCache(new MemoryCacheOptions());
+            var cache = new MetadataCache(
+                memory,
+                persistentCacheDirectory: Path.Combine(fixture.SettingsDirectory, "cache"));
+            await cache.GetOrCreateAsync(key, _ => Task.FromResult("cached"));
+        }
+
+        var result = await profile.RunAsync(
+            "config", "set", "tmdb_api_key", "SYNTHETIC-PROFILE-KEY", "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        (await ReadCacheAsync(profile)).Should().Be("refreshed");
+        (await ReadCacheAsync(otherProfile)).Should().Be("cached");
+
+        async Task<string> ReadCacheAsync(CliProcessFixture fixture)
+        {
+            using var memory = new MemoryCache(new MemoryCacheOptions());
+            var cache = new MetadataCache(
+                memory,
+                persistentCacheDirectory: Path.Combine(fixture.SettingsDirectory, "cache"));
+            return await cache.GetOrCreateAsync(key, _ => Task.FromResult("refreshed"));
+        }
+    }
+
+    [Fact]
+    public async Task ConfigGet_RevealIsExplicitAndShowsSecret()
+    {
+        const string marker = "EXPLICIT-REVEAL-MARKER";
+        using var fixture = new CliProcessFixture();
+        await fixture.RunAsync("config", "set", "tmdb_api_key", marker);
+
+        var result = await fixture.RunAsync(
+            "config",
+            "get",
+            "tmdb_api_key",
+            "--reveal",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().Be(marker);
+    }
+
+    [Fact]
+    public async Task ConfigCommands_TvdbPinIsEncryptedAndRedactedByDefault()
+    {
+        const string marker = "TVDB-PIN-MARKER";
+        using var fixture = new CliProcessFixture();
+
+        var set = await fixture.RunAsync(
+            "config",
+            "set",
+            "tvdb_pin",
+            marker,
+            "--format",
+            "json");
+        var masked = await fixture.RunAsync(
+            "config",
+            "get",
+            "tvdb_pin",
+            "--format",
+            "json");
+        var revealed = await fixture.RunAsync(
+            "config",
+            "get",
+            "tvdb_pin",
+            "--reveal",
+            "--format",
+            "json");
+
+        set.ExitCode.Should().Be(0);
+        masked.ExitCode.Should().Be(0);
+        revealed.ExitCode.Should().Be(0);
+        using var maskedDocument = JsonDocument.Parse(masked.StandardOutput);
+        maskedDocument.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().Be("****");
+        using var revealedDocument = JsonDocument.Parse(revealed.StandardOutput);
+        revealedDocument.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().Be(marker);
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        settingsJson.Should().NotContain(marker);
+        string.Join(
+                Environment.NewLine,
+                set.StandardOutput,
+                set.StandardError,
+                masked.StandardOutput,
+                masked.StandardError,
+                settingsJson,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(marker);
+    }
+
+    [Fact]
+    public async Task LegacyConfig_IsMigratedAndRemoved()
+    {
+        const string marker = "LEGACY-TMDB-MARKER";
+        using var fixture = new CliProcessFixture();
+        Directory.CreateDirectory(fixture.SettingsDirectory);
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "config.json"),
+            JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["tmdb_api_key"] = marker,
+                ["rename_pattern"] = "{n}"
+            }));
+
+        var result = await fixture.RunAsync("config", "check", "--format", "json");
+
+        result.ExitCode.Should().Be(0);
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        settingsJson.Should().NotContain(marker);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items")[0]
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
+        string.Join(Environment.NewLine, result.StandardOutput, result.StandardError, fixture.ReadAllLogs())
+            .Should()
+            .NotContain(marker);
+    }
+
+    [Fact]
+    public async Task LegacyConfig_DoesNotOverrideExistingTypedSecret()
+    {
+        using var fixture = new CliProcessFixture();
+        var initial = await fixture.RunAsync(
+            "config",
+            "set",
+            "tmdb_api_key",
+            "TYPED-WINS-MARKER");
+        initial.ExitCode.Should().Be(0);
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "config.json"),
+            JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["tmdb_api_key"] = "LEGACY-LOSES-MARKER"
+            }));
+
+        var result = await fixture.RunAsync(
+            "config",
+            "get",
+            "tmdb_api_key",
+            "--reveal",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().Be("TYPED-WINS-MARKER");
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+
+        var recoveryMasked = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--format",
+            "json");
+        recoveryMasked.ExitCode.Should().Be(0);
+        recoveryMasked.StandardOutput.Should().Contain("\"value\": \"****\"");
+        recoveryMasked.StandardOutput.Should().NotContain("LEGACY-LOSES-MARKER");
+
+        var recoveryRevealed = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--reveal",
+            "--format",
+            "json");
+        recoveryRevealed.ExitCode.Should().Be(0);
+        recoveryRevealed.StandardOutput.Should().Contain("LEGACY-LOSES-MARKER");
+        string.Join(
+                Environment.NewLine,
+                result.StandardOutput,
+                result.StandardError,
+                recoveryMasked.StandardOutput,
+                recoveryMasked.StandardError,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain("LEGACY-LOSES-MARKER");
+    }
+
+    [Fact]
+    public async Task LegacyConfig_CustomRenamePatternConflict_PreservesEncryptedRecovery()
+    {
+        const string marker = "LEGACY-CUSTOM-SERIES-PATTERN";
+        using var fixture = new CliProcessFixture();
+        var typedSetup = await fixture.RunAsync(
+            "config",
+            "set",
+            "movies_root",
+            Path.Combine(fixture.Root, "typed-movies"));
+        typedSetup.ExitCode.Should().Be(0);
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "config.json"),
+            JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["rename_pattern"] = marker
+            }));
+
+        var result = await fixture.RunAsync(
+            "config",
+            "get",
+            "series_pattern",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("value").GetString()
+            .Should().NotBe(marker);
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+        var recovery = Directory
+            .GetFiles(fixture.SettingsDirectory, "config.json.*.recovery.json")
+            .Should()
+            .ContainSingle()
+            .Subject;
+        var recoveryJson = await File.ReadAllTextAsync(recovery);
+        recoveryJson.Should().NotContain(marker);
+        var retained = DecryptRecovery(recoveryJson, fixture.SettingsDirectory);
+        retained.Should().Contain("rename_pattern", marker);
+        var recoveryShow = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--format",
+            "json");
+        recoveryShow.ExitCode.Should().Be(0);
+        using var recoveryDocument = JsonDocument.Parse(recoveryShow.StandardOutput);
+        var recoveryItem = recoveryDocument.RootElement.GetProperty("items")[0];
+        recoveryItem.GetProperty("key").GetString().Should().Be("rename_pattern");
+        recoveryItem.GetProperty("value").GetString().Should().Be(marker);
+        result.StandardError.Should()
+            .Contain("rename_pattern")
+            .And.Contain("conflicts with typed series_pattern")
+            .And.Contain("No legacy values were written to logs");
+        string.Join(Environment.NewLine, result.StandardError, recoveryJson, fixture.ReadAllLogs())
+            .Should().NotContain(marker);
+    }
+
+    [Fact]
+    public async Task LegacyConfig_UnknownKey_DoesNotBlockHelp()
+    {
+        const string secretMarker = "LEGACY-SECRET-MARKER";
+        const string unsupportedMarker = "UNSUPPORTED-LEGACY-VALUE";
+        using var fixture = new CliProcessFixture();
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "config.json"),
+            JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["tmdb_api_key"] = secretMarker,
+                ["future_option"] = unsupportedMarker
+            }));
+
+        var result = await fixture.RunAsync("--help");
+
+        result.ExitCode.Should().Be(0);
+        result.StandardOutput.Should().Contain("USAGE");
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        settingsJson.Should().NotContain(secretMarker);
+        var recovery = Directory
+            .GetFiles(fixture.SettingsDirectory, "config.json.*.recovery.json")
+            .Should()
+            .ContainSingle()
+            .Subject;
+        var recoveryJson = await File.ReadAllTextAsync(recovery);
+        recoveryJson.Should().NotContain(unsupportedMarker);
+        var retained = DecryptRecovery(recoveryJson, fixture.SettingsDirectory);
+        retained.Should().Contain("future_option", unsupportedMarker);
+        var recoveryShow = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--reveal",
+            "--format",
+            "json");
+        recoveryShow.ExitCode.Should().Be(0);
+        using var recoveryDocument = JsonDocument.Parse(recoveryShow.StandardOutput);
+        var recoveryItem = recoveryDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "future_option");
+        recoveryItem.GetProperty("value").GetString().Should().Be("****");
+        recoveryItem.GetProperty("secret").GetBoolean().Should().BeTrue();
+        result.StandardError.Should()
+            .Contain("migrated 1 key(s) [tmdb_api_key]")
+            .And.Contain("future_option (unsupported)");
+        string.Join(
+                Environment.NewLine,
+                result.StandardOutput,
+                result.StandardError,
+                settingsJson,
+                recoveryJson,
+                recoveryShow.StandardOutput,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(secretMarker)
+            .And.NotContain(unsupportedMarker);
+    }
+
+    [Theory]
+    [InlineData(false, "error")]
+    [InlineData(true, "partial")]
+    public async Task RenameJson_UnmatchedFilesReturnHonestStatusAndExitCode(
+        bool includeMatch,
+        string expectedStatus)
+    {
+        using var fixture = new CliProcessFixture();
+        var matched = Path.Combine(fixture.Root, "Matched.Movie.2020.mkv");
+        var missed = Path.Combine(fixture.Root, "No.Match.mkv");
+        var companion = Path.Combine(fixture.Root, "Matched.Movie.2020.nfo");
+        await File.WriteAllTextAsync(matched, string.Empty);
+        await File.WriteAllTextAsync(missed, string.Empty);
+        if (includeMatch)
+        {
+            await File.WriteAllTextAsync(
+                companion,
+                "<movie><title>Matched Movie</title><year>2020</year></movie>");
+        }
+
+        var output = Path.Combine(fixture.Root, "library");
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            fixture.Root,
+            "--pattern",
+            "{n} ({y})",
+            "--output",
+            output,
+            "--dry-run",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(1);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be(expectedStatus);
+        var items = document.RootElement.GetProperty("items");
+        items.EnumerateArray().Should().HaveCount(includeMatch ? 3 : 2);
+        items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == matched)
+            .GetProperty("success").GetBoolean().Should().Be(includeMatch);
+        items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == missed)
+            .GetProperty("success").GetBoolean().Should().BeFalse();
+        if (includeMatch)
+        {
+            items.EnumerateArray().Single(item => item.GetProperty("original").GetString() == companion)
+                .GetProperty("success").GetBoolean().Should().BeTrue();
+        }
+        File.Exists(matched).Should().BeTrue();
+        File.Exists(missed).Should().BeTrue();
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public void RenameJson_MixedResultsUsePartialStatus()
+    {
+        var results = new[]
+        {
+            new FileOrganizationResult("one.mkv", "one-renamed.mkv", 1, Core.Enums.MediaType.Movie, [], true),
+            FileOrganizationResult.Failed("two.mkv", "No match")
+        };
+
+        RenameCommand.GetJsonStatus(results).Should().Be("partial");
+    }
+
+    [Fact]
+    public void RenameJson_PostActionFailureMakesResultUnsuccessful()
+    {
+        var result = new FileOrganizationResult(
+            "one.mkv",
+            "one-renamed.mkv",
+            1,
+            Core.Enums.MediaType.Movie,
+            [],
+            true);
+
+        var execution = RenameCommand.ApplyPostActionOutcomes(
+            result,
+            [
+                new PostProcessActionOutcome("plex-refresh", false),
+                new PostProcessActionOutcome("thumbnail", true)
+            ]);
+
+        execution.Organization.Success.Should().BeTrue();
+        execution.OverallSuccess.Should().BeFalse();
+        execution.PostActionsSucceeded.Should().BeFalse();
+        execution.Organization.NewPath.Should().Be(result.NewPath);
+        execution.EffectivePostActionWarnings.Should().ContainSingle()
+            .Which.Should().Contain("plex-refresh");
+        var jsonItem = RenameCommand.CreateJsonItem(execution, dryRun: false);
+        jsonItem.Success.Should().BeFalse();
+        jsonItem.RenameSucceeded.Should().BeTrue();
+        jsonItem.PostActionsSucceeded.Should().BeFalse();
+        RenameCommand.GetJsonStatus([execution]).Should().Be("error");
+    }
+
+    [Fact]
+    public async Task RenameJson_UnsupportedPostAction_IsRejectedBeforeProcessing()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            fixture.Root,
+            "--apply",
+            "unsupported-action",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(2);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("Unsupported post-action");
+    }
+
+    [Fact]
+    public async Task RenameJson_DryRunRejectsPostActions()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            fixture.Root,
+            "--dry-run",
+            "--apply",
+            "thumbnail",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(2);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("cannot be used");
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_SaveDryRunAuthorizationAndApply_UsesExactReviewedItems()
+    {
+        using var fixture = new CliProcessFixture();
+        var saved = await SaveReviewedPlanAsync(fixture);
+
+        saved.Entries.Should().HaveCount(4);
+        foreach (var entry in saved.Entries)
+        {
+            File.Exists(entry.SourcePath).Should().BeTrue();
+            File.Exists(entry.DestinationPath).Should().BeFalse();
+        }
+
+        var dryRun = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            saved.PlanPath,
+            "--dry-run",
+            "--format",
+            "json");
+        dryRun.ExitCode.Should().Be(0, dryRun.StandardOutput + dryRun.StandardError);
+        using var dryDocument = JsonDocument.Parse(dryRun.StandardOutput);
+        var dryItems = dryDocument.RootElement.GetProperty("items");
+        dryItems.GetProperty("planId").GetGuid().Should().Be(saved.PlanId);
+        dryItems.GetProperty("outputRoot").GetString().Should().Be(saved.OutputRoot);
+        dryItems.GetProperty("action").GetString().Should().Be("Move");
+        dryItems.GetProperty("applied").GetBoolean().Should().BeFalse();
+        var displayedItems = dryItems.GetProperty("items").EnumerateArray().ToArray();
+        displayedItems.Should().HaveCount(saved.Entries.Count);
+        foreach (var expected in saved.Entries)
+        {
+            displayedItems.Should().Contain(item =>
+                item.GetProperty("original").GetString() == expected.SourcePath &&
+                item.GetProperty("newPath").GetString() == expected.DestinationPath &&
+                item.GetProperty("renameSucceeded").GetBoolean());
+        }
+
+        var unauthorized = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            saved.PlanPath,
+            "--format",
+            "json");
+        unauthorized.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var errorDocument = JsonDocument.Parse(unauthorized.StandardOutput);
+        errorDocument.RootElement.GetProperty("status").GetString().Should().Be("error");
+        errorDocument.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("--yes");
+        saved.Entries.Should().OnlyContain(entry =>
+            File.Exists(entry.SourcePath) && !File.Exists(entry.DestinationPath));
+
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            saved.PlanPath,
+            "--yes",
+            "--format",
+            "json");
+        applied.ExitCode.Should().Be(0, applied.StandardOutput + applied.StandardError);
+        using var applyDocument = JsonDocument.Parse(applied.StandardOutput);
+        var appliedItems = applyDocument.RootElement.GetProperty("items");
+        appliedItems.GetProperty("planId").GetGuid().Should().Be(saved.PlanId);
+        appliedItems.GetProperty("applied").GetBoolean().Should().BeTrue();
+        var appliedItem = appliedItems.GetProperty("items")[0];
+        appliedItem.GetProperty("renameSucceeded").GetBoolean().Should().BeTrue();
+        appliedItem.GetProperty("postActionsSucceeded").ValueKind.Should().Be(JsonValueKind.Null);
+        saved.Entries.Should().OnlyContain(entry =>
+            !File.Exists(entry.SourcePath) && File.Exists(entry.DestinationPath));
+    }
+
+    public static IEnumerable<object[]> PlanOverrideArguments()
+    {
+        yield return [new[] { "--path", "input.mkv" }];
+        yield return [new[] { "--pattern", "{n}" }];
+        yield return [new[] { "--output", "output" }];
+        yield return [new[] { "--action", "move" }];
+        yield return [new[] { "--recursive" }];
+        yield return [new[] { "--apply", "thumbnail" }];
+        yield return [new[] { "--save-plan", "other.json" }];
+    }
+
+    [Theory]
+    [MemberData(nameof(PlanOverrideArguments))]
+    public async Task ReviewedPlan_RejectsEveryPreviewOrMutationOverride(string[] extraArguments)
+    {
+        using var fixture = new CliProcessFixture();
+        var arguments = new List<string>
+        {
+            "rename",
+            "--plan",
+            Path.Combine(fixture.Root, "plan.json")
+        };
+        arguments.AddRange(extraArguments);
+        arguments.Add("--format");
+        arguments.Add("json");
+
+        var result = await fixture.RunAsync(arguments.ToArray());
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_SaveRejectsPostActionsBeforeMutation()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            fixture.Root,
+            "--save-plan",
+            Path.Combine(fixture.Root, "plan.json"),
+            "--apply",
+            "thumbnail",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("--apply");
+        File.Exists(Path.Combine(fixture.Root, "plan.json")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_UserAddedReviewTokenIsRejected()
+    {
+        using var fixture = new CliProcessFixture();
+        var saved = await SaveReviewedPlanAsync(fixture);
+        var document = JsonNode.Parse(await File.ReadAllTextAsync(saved.PlanPath))!.AsObject();
+        document["reviewed"] = true;
+        await File.WriteAllTextAsync(saved.PlanPath, document.ToJsonString());
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            saved.PlanPath,
+            "--yes",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var resultDocument = JsonDocument.Parse(result.StandardOutput);
+        resultDocument.RootElement.GetProperty("status").GetString().Should().Be("error");
+        saved.Entries.Should().OnlyContain(entry =>
+            File.Exists(entry.SourcePath) && !File.Exists(entry.DestinationPath));
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_SwappedDuringApply_ExecutesLoadedCopyPlan()
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, "input", "reviewed-copy.mkv");
+        var destination = Path.Combine(fixture.Root, "library", "Reviewed Copy.mkv");
+        var swappedDestination = Path.Combine(fixture.Root, "library", "SWAPPED-UNREVIEWED.mkv");
+        var planPath = Path.Combine(fixture.Root, "plans", "reviewed-copy.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        await using (var stream = new FileStream(source, FileMode.Create, FileAccess.Write, FileShare.None))
+            stream.SetLength(512L * 1024 * 1024);
+
+        var checksum = new ChecksumService();
+        var guard = new ReviewedPlanExecutionGuard(checksum);
+        var planService = new ReviewedPlanService(checksum, guard);
+        var plan = new FileOrganizationPlan(
+            Guid.NewGuid(),
+            Path.GetDirectoryName(destination)!,
+            RenameAction.Copy,
+            [new FileOrganizationResult(source, destination, 1, MediaType.Movie, [], true)]);
+        await planService.SaveAsync(plan, planPath);
+        var originalPlan = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+
+        var result = await fixture.RunWhileSourceIsReadAsync(
+            source,
+            async () =>
+            {
+                originalPlan["action"] = "Move";
+                originalPlan["items"]![0]!["result"]!["newPath"] = swappedDestination;
+                await File.WriteAllTextAsync(planPath, originalPlan.ToJsonString());
+            },
+            "rename", "--plan", planPath, "--yes", "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var planItems = document.RootElement.GetProperty("items");
+        planItems.GetProperty("planId").GetGuid().Should().Be(plan.Id);
+        planItems.GetProperty("action").GetString().Should().Be("Copy");
+        planItems.GetProperty("items")[0].GetProperty("newPath").GetString().Should().Be(destination);
+        File.Exists(source).Should().BeTrue();
+        File.Exists(destination).Should().BeTrue();
+        File.Exists(swappedDestination).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProductionContainer_ReviewedPlanExecutorUsesRegisteredGuard()
+    {
+        using var fixture = new CliProcessFixture();
+        var paths = new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory);
+        var services = await CliComposition.BuildServicesAsync(paths);
+        services.AddSingleton(paths);
+        using var provider = services.BuildServiceProvider();
+        var reviewedPlanService = provider.GetRequiredService<ReviewedPlanService>();
+        var executor = provider.GetRequiredService<IFileOrganizationService>();
+        provider.GetRequiredService<ReviewedPlanExecutionGuard>()
+            .Should().BeSameAs(provider.GetRequiredService<ReviewedPlanExecutionGuard>());
+
+        var inputDirectory = Path.Combine(fixture.Root, "input");
+        var outputRoot = Path.Combine(fixture.Root, "output");
+        var source = Path.Combine(inputDirectory, "guarded.mkv");
+        var destination = Path.Combine(outputRoot, "Guarded (2026).mkv");
+        var planPath = Path.Combine(fixture.Root, "plans", "guarded.json");
+        Directory.CreateDirectory(inputDirectory);
+        await File.WriteAllTextAsync(source, "approved");
+        var plan = new FileOrganizationPlan(
+            Guid.NewGuid(),
+            outputRoot,
+            RenameAction.Move,
+            [
+                new FileOrganizationResult(
+                    source,
+                    destination,
+                    1,
+                    MediaType.Movie,
+                    [],
+                    true,
+                    new MatchIdentity(
+                        MediaType.Movie,
+                        "Guarded",
+                        2026,
+                        null,
+                        null,
+                        null,
+                        "local",
+                        "guarded",
+                        Confidence: 1))
+            ]);
+        await reviewedPlanService.SaveAsync(plan, planPath);
+        await reviewedPlanService.LoadAsync(planPath);
+
+        var mutatingExecutor = new MutatingOrganizationService(executor, source);
+        var results = await reviewedPlanService.ApplyAsync(planPath, mutatingExecutor);
+
+        results.Should().ContainSingle()
+            .Which.Success.Should().BeFalse();
+        results[0].Warnings.Should().Contain(warning =>
+            warning.Contains("source changed", StringComparison.OrdinalIgnoreCase));
+        File.Exists(destination).Should().BeFalse();
+        File.Exists(source).Should().BeTrue();
+    }
+
+    private sealed class CliProcessFixture : IDisposable
+    {
+        public CliProcessFixture()
+        {
+            Root = Directory.CreateTempSubdirectory("MediaMatch_cli_entry_").FullName;
+            SettingsDirectory = Path.Combine(Root, "settings");
+            LogDirectory = Path.Combine(Root, "logs");
+            Directory.CreateDirectory(SettingsDirectory);
+            Directory.CreateDirectory(LogDirectory);
+        }
+
+        public string Root { get; }
+        public string SettingsDirectory { get; }
+        public string LogDirectory { get; }
+
+        public async Task<ProcessResult> RunAsync(params string[] arguments)
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "dotnet",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add(typeof(MatchCommand).Assembly.Location);
+            foreach (var argument in arguments)
+                startInfo.ArgumentList.Add(argument);
+            startInfo.Environment["MEDIAMATCH_SETTINGS_DIR"] = SettingsDirectory;
+            startInfo.Environment["MEDIAMATCH_LOG_DIR"] = LogDirectory;
+
+            using var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("CLI process did not start.");
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            return new ProcessResult(
+                process.ExitCode,
+                await stdout,
+                await stderr);
+        }
+
+        public async Task<ProcessResult> RunWhileSourceIsReadAsync(
+            string sourcePath,
+            Func<Task> mutate,
+            params string[] arguments)
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "dotnet",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            startInfo.ArgumentList.Add(typeof(MatchCommand).Assembly.Location);
+            foreach (var argument in arguments)
+                startInfo.ArgumentList.Add(argument);
+            startInfo.Environment["MEDIAMATCH_SETTINGS_DIR"] = SettingsDirectory;
+            startInfo.Environment["MEDIAMATCH_LOG_DIR"] = LogDirectory;
+
+            using var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("CLI process did not start.");
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                var observedRead = false;
+                while (!process.HasExited && !timeout.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await using var stream = new FileStream(
+                            sourcePath, FileMode.Open, FileAccess.Read, FileShare.None, 1, FileOptions.SequentialScan);
+                    }
+                    catch (IOException)
+                    {
+                        observedRead = true;
+                        break;
+                    }
+                    await Task.Delay(1, timeout.Token);
+                }
+
+                observedRead.Should().BeTrue("the entry point must hash the reviewed source");
+                await mutate();
+                await process.WaitForExitAsync(timeout.Token);
+                return new ProcessResult(process.ExitCode, await stdout, await stderr);
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync();
+                }
+            }
+        }
+
+        public string ReadAllLogs() => Directory
+            .EnumerateFiles(LogDirectory, "*.log")
+            .Select(File.ReadAllText)
+            .Aggregate(string.Empty, string.Concat);
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+
+    private static async Task<SavedReviewedPlan> SaveReviewedPlanAsync(
+        CliProcessFixture fixture)
+    {
+        var inputDirectory = Path.Combine(fixture.Root, "incoming");
+        var outputRoot = Path.Combine(fixture.Root, "library");
+        var planPath = Path.Combine(fixture.Root, "plans", "reviewed.json");
+        Directory.CreateDirectory(inputDirectory);
+        var sources = new[]
+        {
+            (Path: Path.Combine(inputDirectory, "Sample.Movie.2020.mkv"), Title: "Sample Movie", Year: 2020),
+            (Path: Path.Combine(inputDirectory, "Another.Film.2021.mkv"), Title: "Another Film", Year: 2021)
+        };
+        foreach (var source in sources)
+        {
+            await File.WriteAllTextAsync(source.Path, $"reviewed source bytes: {source.Title}");
+            await File.WriteAllTextAsync(
+                Path.ChangeExtension(source.Path, ".nfo"),
+                $"<movie><title>{source.Title}</title><year>{source.Year}</year></movie>");
+        }
+        Directory.CreateDirectory(outputRoot);
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            inputDirectory,
+            "--output",
+            outputRoot,
+            "--pattern",
+            "{n} ({y})",
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+        saved.ExitCode.Should().Be(0, saved.StandardOutput + saved.StandardError);
+        using var envelope = JsonDocument.Parse(saved.StandardOutput);
+        var planItems = envelope.RootElement.GetProperty("items");
+        planItems.GetProperty("savedPlanPath").GetString().Should().Be(planPath);
+        planItems.GetProperty("applied").GetBoolean().Should().BeFalse();
+        var entries = planItems.GetProperty("items")
+            .EnumerateArray()
+            .Select(item => new SavedPlanEntry(
+                item.GetProperty("original").GetString()!,
+                item.GetProperty("newPath").GetString()!))
+            .ToArray();
+        return new SavedReviewedPlan(
+            planPath,
+            planItems.GetProperty("planId").GetGuid(),
+            outputRoot,
+            entries);
+    }
+
+    private sealed record SavedReviewedPlan(
+        string PlanPath,
+        Guid PlanId,
+        string OutputRoot,
+        IReadOnlyList<SavedPlanEntry> Entries);
+
+    private sealed record SavedPlanEntry(
+        string SourcePath,
+        string DestinationPath);
+
+    private sealed class MutatingOrganizationService(
+        IFileOrganizationService inner,
+        string sourcePath) : IFileOrganizationService
+    {
+        public async Task<IReadOnlyList<FileOrganizationResult>> ApplyAsync(
+            FileOrganizationPlan plan,
+            CancellationToken ct = default)
+        {
+            await File.WriteAllTextAsync(sourcePath, "mutated after reviewed load", ct);
+            return await inner.ApplyAsync(plan, ct);
+        }
+
+        public Task<IReadOnlyList<FileOrganizationResult>> OrganizeAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<FileOrganizationResult>> OrganizeAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            RenameAction action,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+    }
+
+    private static Dictionary<string, string> DecryptRecovery(
+        string recoveryJson,
+        string settingsDirectory)
+    {
+        using var document = JsonDocument.Parse(recoveryJson);
+        var payload = document.RootElement.GetProperty("payload").GetString()
+            ?? throw new InvalidDataException("Recovery payload was missing.");
+        ISettingsEncryption encryption;
+        if (OperatingSystem.IsWindows())
+        {
+#pragma warning disable CA1416
+            encryption = new SettingsEncryption();
+#pragma warning restore CA1416
+        }
+        else
+        {
+            encryption = new AesFileEncryption(
+                Path.Combine(settingsDirectory, ".encryption-key"));
+        }
+
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(
+            encryption.Decrypt(payload)) ?? [];
+    }
+
+    private sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
+}

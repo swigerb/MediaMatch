@@ -116,6 +116,9 @@ public sealed class PresetDefinitionSettings
     /// <summary>Glob pattern to filter input files (e.g., "*.mkv, *.mp4").</summary>
     public string IncludeFilter { get; set; } = string.Empty;
 
+    /// <summary>Exact directory names to exclude relative to the scan root.</summary>
+    public List<string> ExcludeDirectories { get; set; } = [];
+
     /// <summary>Keyboard shortcut (e.g., "Ctrl+1").</summary>
     public string KeyboardShortcut { get; set; } = string.Empty;
 }
@@ -131,6 +134,9 @@ public sealed class ApiKeySettings
 
     /// <summary>Gets or sets the TVDb API key.</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional TVDb subscriber PIN.</summary>
+    public string TvdbPin { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     public string OpenSubtitlesApiKey { get; set; } = string.Empty;

@@ -19,6 +19,7 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _splashTimer;
     private FrameworkElement? _windowContent;
     private XamlRoot? _observedXamlRoot;
+    private bool _isProgrammaticSelection;
 
     public MainWindow()
     {
@@ -53,16 +54,6 @@ public sealed partial class MainWindow : Window
         // Wire navigation service to the frame
         var navigationService = App.GetService<NavigationService>();
         navigationService.SetFrame(NavFrame);
-
-        // Navigate to Home on startup
-        try
-        {
-            NavFrame.Navigate(typeof(HomePage));
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to navigate to HomePage on startup");
-        }
 
         // Start splash fade-out timer
         _splashTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.8) };
@@ -137,6 +128,9 @@ public sealed partial class MainWindow : Window
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_isProgrammaticSelection)
+            return;
+
         try
         {
             if (args.IsSettingsSelected)
@@ -169,11 +163,36 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Programmatically navigates to the Settings page (used for first-run detection).
+    /// Programmatically navigates to the Home page.
+    /// </summary>
+    public void NavigateToHome()
+    {
+        SetSelectedItem(HomeNavigationItem);
+        NavFrame.Navigate(typeof(HomePage));
+    }
+
+    /// <summary>
+    /// Programmatically navigates to the Settings page.
     /// </summary>
     public void NavigateToSettings(bool firstRun = false)
     {
+        if (NavView.SettingsItem is { } settingsItem)
+            SetSelectedItem(settingsItem);
+
         NavFrame.Navigate(typeof(SettingsPage), firstRun ? "first-run" : null);
+    }
+
+    private void SetSelectedItem(object item)
+    {
+        _isProgrammaticSelection = true;
+        try
+        {
+            NavView.SelectedItem = item;
+        }
+        finally
+        {
+            _isProgrammaticSelection = false;
+        }
     }
 
     private async void LogViewer_Click(object sender, RoutedEventArgs e)
@@ -181,7 +200,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var dialog = new LogViewerDialog { XamlRoot = Content.XamlRoot };
-            await dialog.ShowAsync();
+            await dialog.ShowThemedAsync();
         }
         catch (Exception ex)
         {

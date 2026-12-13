@@ -35,7 +35,7 @@
             Grid.Row="1"
             Margin="24,0,24,0"
             IsOpen="False"
-            IsClosable="True"
+            IsClosable="False"
             AutomationProperties.Name="Settings notification"
             AutomationProperties.LiveSetting="Assertive" />
 
@@ -49,9 +49,9 @@
             <InfoBar
                 IsClosable="True"
                 IsOpen="{x:Bind ViewModel.ShowWelcomeBanner, Mode=TwoWay}"
-                Message="Add API keys below to unlock online providers. Local NFO/XML matching is preview-only in this release and is not enabled."
+                Message="Local NFO/XML matching runs before online providers. Add API keys below to enable online matching."
                 Severity="Success"
-                Title="Welcome to MediaMatch!"
+                Title="Welcome to Media Match!"
                 Visibility="{x:Bind ViewModel.ShowWelcomeBanner, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                 AutomationProperties.Name="Welcome banner" />
 
@@ -65,7 +65,7 @@
                 <ComboBox
                     Header="Theme"
                     TabIndex="1"
-                    ItemsSource="{x:Bind ViewModel.ThemeOptions}"
+                    ItemsSource="{x:Bind ViewModel.ThemeOptions, Mode=OneTime}"
                     SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}"
                     AutomationProperties.Name="Theme selector" />
 
@@ -73,7 +73,7 @@
                     <TextBlock Text="Font Size" />
                     <ComboBox
                         TabIndex="2"
-                        ItemsSource="{x:Bind ViewModel.FontScaleOptions}"
+                        ItemsSource="{x:Bind ViewModel.FontScaleOptions, Mode=OneTime}"
                         SelectedIndex="{x:Bind ViewModel.SelectedFontScaleIndex, Mode=TwoWay}"
                         AutomationProperties.Name="Font size selector" />
                 </StackPanel>

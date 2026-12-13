@@ -11,9 +11,12 @@
 
         <!-- Toolbar -->
         <CommandBar Grid.Row="0" DefaultLabelPosition="Right">
-            <AppBarButton Icon="OpenFile" Label="Load" Click="LoadFiles_Click" />
-            <AppBarButton Icon="Play" Label="Match" />
-            <AppBarButton Icon="Rename" Label="Rename" />
+            <AppBarButton Icon="OpenFile" Label="Load" Click="LoadFiles_Click"
+                          AutomationProperties.Name="Load files" />
+            <AppBarButton Icon="Preview" Label="Preview" Click="Preview_Click"
+                          AutomationProperties.Name="Preview" />
+            <AppBarButton Icon="Rename" Label="Rename" IsEnabled="False"
+                          AutomationProperties.Name="Rename" />
         </CommandBar>
 
         <!-- Dual-pane file list -->
@@ -33,7 +36,8 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Original" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,8" />
-                    <ListView Grid.Row="1" x:Name="OriginalList" />
+                    <ListView Grid.Row="1" x:Name="OriginalList"
+                              AutomationProperties.Name="Original file names" />
                 </Grid>
             </Border>
 
@@ -46,7 +50,8 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="New Names" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,8" />
-                    <ListView Grid.Row="1" x:Name="NewNamesList" />
+                    <ListView Grid.Row="1" x:Name="NewNamesList"
+                              AutomationProperties.Name="New file names" />
                 </Grid>
             </Border>
         </Grid>

@@ -49,6 +49,98 @@ function Set-RunnerTheme {
     Set-ItemProperty -Path $personalizeKey -Name SystemUsesLightTheme -Type DWord -Value $value
 }
 
+function Get-UiAutomationElements {
+    param([AllowNull()]$Element)
+    if ($null -eq $Element) { return }
+    $Element
+    foreach ($child in @($Element.children)) {
+        foreach ($nested in @(Get-UiAutomationElements -Element $child)) {
+            $nested
+        }
+    }
+}
+
+function Get-CaptureReadiness {
+    param(
+        [Parameter(Mandatory)]$Inspection,
+        [bool]$SplashWasObserved = $false
+    )
+    $windows = @($Inspection.windows)
+    if ($windows.Count -eq 0) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'No UIA window is available yet.'
+            splashObserved = $SplashWasObserved
+        }
+    }
+
+    $elements = @(
+        foreach ($window in $windows) {
+            foreach ($element in @(Get-UiAutomationElements -Element $window)) {
+                $element
+            }
+            foreach ($element in @($window.elements)) {
+                foreach ($nested in @(Get-UiAutomationElements -Element $element)) {
+                    $nested
+                }
+            }
+        }
+    )
+    $splashElements = @(
+        $elements | Where-Object { [string]$_.automationId -eq 'SplashOverlay' }
+    )
+    $splashObserved = $SplashWasObserved -or $splashElements.Count -gt 0
+    $occludingSplash = @(
+        $splashElements | Where-Object {
+            $hasExplicitlyNoArea =
+                $null -ne $_.width -and $null -ne $_.height -and
+                ([int]$_.width -le 0 -or [int]$_.height -le 0)
+            $isCollapsed =
+                $_.visibility -eq 'Collapsed' -or
+                $_.isVisible -eq $false
+            -not ($_.isOffscreen -eq $true -or $hasExplicitlyNoArea -or $isCollapsed)
+        }
+    )
+    if ($occludingSplash.Count -gt 0) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'SplashOverlay still occludes the Home UI.'
+            splashObserved = $splashObserved
+        }
+    }
+
+    if (-not $splashObserved) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'SplashOverlay has not been observed; its dismissal cannot be established.'
+            splashObserved = $false
+        }
+    }
+
+    $visibleHomeLandmarks = @(
+        $elements | Where-Object {
+            [string]$_.automationId -eq 'MainNavigationHome' -and
+            $_.isOffscreen -eq $false -and
+            $_.isEnabled -eq $true -and
+            $null -ne $_.width -and [int]$_.width -gt 0 -and
+            $null -ne $_.height -and [int]$_.height -gt 0
+        }
+    )
+    if ($visibleHomeLandmarks.Count -eq 0) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'The Home landmark is not enabled and visible after the splash cleared.'
+            splashObserved = $true
+        }
+    }
+
+    return [pscustomobject]@{
+        ready = $true
+        detail = 'Splash dismissal was observed and the Home landmark is enabled and visible.'
+        splashObserved = $true
+    }
+}
+
 function Capture-Theme {
     param([ValidateSet('Light', 'Dark')][string]$Theme)
     $themeDirectory = Join-Path $ArtifactDirectory $Theme
@@ -66,9 +158,9 @@ function Capture-Theme {
     try {
         Set-RunnerTheme -Theme $Theme
         $launchJson = @(Invoke-WinApp @(
-            'run', $Project, '-c', 'Release', '--arch', 'x64', '--no-restore', '--no-build',
-            '--detach', '--json'
-        ) -join "`n")
+            'run', $Project, '-c', 'Release', '--arch', 'x64', '-p', 'Platform=x64', '--no-restore',
+            '--no-build', '--detach', '--json'
+        )) -join "`n"
         Set-Content -LiteralPath (Join-Path $themeDirectory 'launch.json') -Value $launchJson -Encoding utf8
         $launch = $launchJson | ConvertFrom-Json
         $pidValue = [int]$launch.ProcessId
@@ -78,8 +170,29 @@ function Capture-Theme {
 
         $inspectPath = Join-Path $themeDirectory 'inspect.json'
         $screenshotPath = Join-Path $themeDirectory 'default.png'
-        $inspectOutput = @(Invoke-WinApp @('ui', 'inspect', '-a', "$pidValue", '--interactive', '--json') -join "`n")
-        Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
+        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+        $lastReadiness = $null
+        $splashWasObserved = $false
+        do {
+            if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
+                throw "MediaMatch PID $pidValue exited before its UIA window appeared."
+            }
+            $inspectOutput = @(Invoke-WinApp @(
+                'ui', 'inspect', '-a', "$pidValue", '--depth', '8', '--json'
+            )) -join "`n"
+            Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
+            $entry.inspect = $inspectPath
+            $inspection = $inspectOutput | ConvertFrom-Json
+            $lastReadiness = Get-CaptureReadiness `
+                -Inspection $inspection `
+                -SplashWasObserved $splashWasObserved
+            $splashWasObserved = $lastReadiness.splashObserved
+            if ($lastReadiness.ready) { break }
+            if ([DateTimeOffset]::UtcNow -ge $deadline) {
+                throw "Timed out waiting for MediaMatch capture readiness for PID $pidValue. $($lastReadiness.detail)"
+            }
+            Start-Sleep -Milliseconds 250
+        } while ($true)
         Invoke-WinApp @(
             'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath, '--capture-screen', '--json'
         ) | Out-File -LiteralPath (Join-Path $themeDirectory 'screenshot.json') -Encoding utf8

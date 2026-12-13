@@ -11,7 +11,10 @@
     DefaultButton="Close"
     mc:Ignorable="d">
 
-    <Grid MinWidth="640" MinHeight="420">
+    <Grid
+        x:Name="InspectorRoot"
+        MinWidth="0"
+        MaxWidth="760">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -26,7 +29,9 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
+                x:Name="FilePathText"
                 Grid.Column="0"
+                MinWidth="0"
                 VerticalAlignment="Center"
                 Text="{x:Bind ViewModel.FilePath, Mode=OneWay}"
                 TextTrimming="CharacterEllipsis"
@@ -35,10 +40,14 @@
                 IsTextSelectionEnabled="True"
                 AutomationProperties.Name="File path" />
             <Button
+                x:Name="OpenFileButton"
                 Grid.Column="1"
-                Content="Open File…"
+                MinHeight="32"
+                Content="Open file"
                 Click="OpenFile_Click"
-                AutomationProperties.Name="Open a different file" />
+                Style="{ThemeResource AccentButtonStyle}"
+                AutomationProperties.Name="Open file"
+                AutomationProperties.AutomationId="OpenFileButton" />
         </Grid>
 
         <!-- Loading indicator -->
@@ -86,13 +95,13 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
                                     Grid.Column="0"
-                                    Text="{x:Bind Key}"
+                                    Text="{x:Bind Key, Mode=OneTime}"
                                     FontWeight="SemiBold"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     TextTrimming="CharacterEllipsis" />
                                 <TextBlock
                                     Grid.Column="1"
-                                    Text="{x:Bind Value}"
+                                    Text="{x:Bind Value, Mode=OneTime}"
                                     IsTextSelectionEnabled="True"
                                     TextWrapping="Wrap" />
                             </Grid>
@@ -111,10 +120,10 @@
                         <DataTemplate x:DataType="vm:StreamGroup">
                             <StackPanel Spacing="4" Margin="0,0,0,12">
                                 <TextBlock
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind Name, Mode=OneTime}"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Margin="0,4,0,4" />
-                                <ItemsRepeater ItemsSource="{x:Bind Properties}">
+                                <ItemsRepeater ItemsSource="{x:Bind Properties, Mode=OneTime}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
@@ -124,13 +133,13 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
-                                                    Text="{x:Bind Key}"
+                                                    Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Text="{x:Bind Value}"
+                                                    Text="{x:Bind Value, Mode=OneTime}"
                                                     IsTextSelectionEnabled="True"
                                                     TextWrapping="Wrap" />
                                             </Grid>
@@ -153,10 +162,10 @@
                         <DataTemplate x:DataType="vm:StreamGroup">
                             <StackPanel Spacing="4" Margin="0,0,0,12">
                                 <TextBlock
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind Name, Mode=OneTime}"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Margin="0,4,0,4" />
-                                <ItemsRepeater ItemsSource="{x:Bind Properties}">
+                                <ItemsRepeater ItemsSource="{x:Bind Properties, Mode=OneTime}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
@@ -166,13 +175,13 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
-                                                    Text="{x:Bind Key}"
+                                                    Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Text="{x:Bind Value}"
+                                                    Text="{x:Bind Value, Mode=OneTime}"
                                                     IsTextSelectionEnabled="True"
                                                     TextWrapping="Wrap" />
                                             </Grid>
@@ -195,10 +204,10 @@
                         <DataTemplate x:DataType="vm:StreamGroup">
                             <StackPanel Spacing="4" Margin="0,0,0,12">
                                 <TextBlock
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind Name, Mode=OneTime}"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Margin="0,4,0,4" />
-                                <ItemsRepeater ItemsSource="{x:Bind Properties}">
+                                <ItemsRepeater ItemsSource="{x:Bind Properties, Mode=OneTime}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
@@ -208,13 +217,13 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
-                                                    Text="{x:Bind Key}"
+                                                    Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Text="{x:Bind Value}"
+                                                    Text="{x:Bind Value, Mode=OneTime}"
                                                     IsTextSelectionEnabled="True"
                                                     TextWrapping="Wrap" />
                                             </Grid>
@@ -227,6 +236,25 @@
                 </ListView>
             </PivotItem>
         </Pivot>
+
+        <StackPanel
+            Grid.Row="2"
+            MinHeight="120"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="8"
+            Visibility="{x:Bind EmptyStateVisibility(ViewModel.HasResult, ViewModel.IsLoading, ViewModel.ErrorMessage), Mode=OneWay}">
+            <FontIcon
+                HorizontalAlignment="Center"
+                Glyph="&#xE8B7;"
+                FontSize="32"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Text="No media file selected"
+                TextAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
 
         <!-- Bottom toolbar: Copy to Clipboard -->
         <StackPanel

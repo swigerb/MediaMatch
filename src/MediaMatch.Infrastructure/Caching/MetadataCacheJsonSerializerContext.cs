@@ -1,0 +1,23 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using MediaMatch.Core.Models;
+
+namespace MediaMatch.Infrastructure.Caching;
+
+[JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+[JsonSerializable(typeof(IReadOnlyList<SearchResult>))]
+[JsonSerializable(typeof(IReadOnlyList<Episode>))]
+[JsonSerializable(typeof(IReadOnlyList<Movie>))]
+[JsonSerializable(typeof(IReadOnlyList<Artwork>))]
+[JsonSerializable(typeof(MovieInfo))]
+[JsonSerializable(typeof(SeriesInfo))]
+[JsonSerializable(typeof(Dictionary<int, int>))]
+internal partial class MetadataCacheJsonSerializerContext : JsonSerializerContext
+{
+    public static JsonTypeInfo<T> GetTypeInfo<T>()
+    {
+        return (JsonTypeInfo<T>)(Default.GetTypeInfo(typeof(T))
+            ?? throw new JsonException($"No source-generated JSON metadata for {typeof(T)}."));
+    }
+}

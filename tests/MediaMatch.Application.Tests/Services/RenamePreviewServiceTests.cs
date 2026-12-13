@@ -1,10 +1,13 @@
 using FluentAssertions;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Moq;
 
@@ -68,6 +71,65 @@ public sealed class RenamePreviewServiceTests
     }
 
     [Fact]
+    public async Task PreviewPlanAsync_UnavailableOptionalToken_CleansEmptyPunctuation()
+    {
+        _pipeline
+            .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(
+                MediaType.TvSeries,
+                0.9f,
+                "TestProvider",
+                Episode: new Episode("Show", 1, 1, string.Empty)));
+        var root = Directory.CreateTempSubdirectory("mediamatch_optional_").FullName;
+        try
+        {
+            var result = await CreateService().PreviewPlanAsync(
+                [Path.Combine(root, "Show.S01E01.mkv")],
+                "{n} - {s00e00} - {t}",
+                root,
+                RenameAction.Move);
+
+            result.Items.Should().ContainSingle();
+            result.Items[0].Success.Should().BeTrue();
+            result.Items[0].NewPath.Should().Be(
+                Path.Combine(root, "Show - S01E01.mkv"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_ExplicitEmptyPattern_DoesNotFallBack()
+    {
+        _pipeline
+            .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(
+                MediaType.Movie,
+                0.9f,
+                "TestProvider",
+                Movie: new Movie("Dune", 2021)));
+        var root = Directory.CreateTempSubdirectory("mediamatch_empty_pattern_").FullName;
+        try
+        {
+            var result = await CreateService().PreviewPlanAsync(
+                [Path.Combine(root, "Dune.2021.mkv")],
+                string.Empty,
+                root,
+                RenameAction.Test);
+
+            result.Items.Should().ContainSingle();
+            result.Items[0].Success.Should().BeFalse();
+            result.Items[0].Warnings.Should().Contain("Pattern produced empty result");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PreviewAsync_NoMatch_ReturnsFailedResult()
     {
         _pipeline
@@ -118,7 +180,99 @@ public sealed class RenamePreviewServiceTests
         var sut = CreateService();
         var results = await sut.PreviewAsync(["maybe.mkv"], "{n} ({y})");
 
+        results[0].Success.Should().BeFalse();
         results[0].Warnings.Should().Contain(w => w.Contains("Low confidence"));
+    }
+
+    [Fact]
+    public async Task PreviewAsync_AmbiguousMatch_PreservesCandidatesAndBlocksPreview()
+    {
+        var candidates = new List<MatchIdentity>
+        {
+            new(MediaType.Movie, "Dune", 1984, null, null, null, "TMDb", "841", Confidence: 0.86f),
+            new(MediaType.Movie, "Dune", 2021, null, null, null, "TMDb", "438631", Confidence: 0.86f)
+        };
+        _pipeline
+            .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MatchResult(
+                MediaType.Movie,
+                0.86f,
+                "TMDb",
+                Candidates: candidates));
+
+        var results = await CreateService().PreviewAsync(["Dune.mkv"], "{n} ({y})");
+
+        results.Should().ContainSingle();
+        results[0].Success.Should().BeFalse();
+        results[0].NewPath.Should().BeNull();
+        results[0].Identity.Should().BeNull();
+        results[0].Candidates.Should().BeEquivalentTo(candidates);
+        results[0].Warnings.Should().ContainSingle(
+            warning => warning.Contains("Ambiguous", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task PreviewSelectedAsync_ProviderId_UsesExactPipelineWithoutSearch()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_exact_preview_");
+        try
+        {
+            var input = Path.Combine(directory.FullName, "Dune.2021.mkv");
+            await File.WriteAllTextAsync(input, "source");
+            var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider
+                .Setup(candidate => candidate.GetMovieInfoAsync(
+                    It.Is<Movie>(movie =>
+                        movie.TmdbId == 42 &&
+                        movie.Name == "Dune"),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MovieInfo(
+                    "Dune: Exact",
+                    2021,
+                    42,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    [],
+                    [],
+                    []));
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var sut = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+
+            var preview = await ((IMatchSelectionPreviewService)sut)
+                .PreviewSelectedAsync(
+                    input,
+                    new MatchSelection(
+                        "TMDb",
+                        providerId: "42",
+                        title: "Dune",
+                        year: 2021),
+                    "{n} ({y})",
+                    directory.FullName);
+
+            preview.Success.Should().BeTrue();
+            preview.Identity!.ProviderId.Should().Be("42");
+            preview.Identity.Title.Should().Be("Dune: Exact");
+            preview.NewPath.Should().EndWith("Dune- Exact (2021).mkv");
+            preview.Candidates.Should().ContainSingle();
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -236,6 +390,56 @@ public sealed class RenamePreviewServiceTests
         }
     }
 
+    [Fact]
+    public async Task PreviewPlanAsync_ReviewedVideo_ExpandsCompanionDestinations()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_companion_preview_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Inception.2010.mkv");
+            var subtitle = Path.Combine(root, "Inception.2010.en.forced.srt");
+            var nfo = Path.Combine(root, "Inception.2010.nfo");
+            var artwork = Path.Combine(root, "Inception.2010-poster.jpg");
+            await File.WriteAllTextAsync(source, "video");
+            await File.WriteAllTextAsync(subtitle, "subtitle");
+            await File.WriteAllTextAsync(nfo, "nfo");
+            await File.WriteAllTextAsync(artwork, "artwork");
+            var outputRoot = Path.Combine(root, "library");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "TMDb",
+                    Movie: new Movie("Inception", 2010, TmdbId: 27205)));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n} ({y})",
+                outputRoot,
+                RenameAction.Move);
+
+            plan.Items.Should().HaveCount(4);
+            plan.Items.Single(item => item.OriginalPath == source).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010).mkv"));
+            plan.Items.Single(item => item.OriginalPath == subtitle).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010).en.forced.srt"));
+            plan.Items.Single(item => item.OriginalPath == nfo).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010).nfo"));
+            plan.Items.Single(item => item.OriginalPath == artwork).NewPath.Should().Be(
+                Path.Combine(outputRoot, "Inception (2010)-poster.jpg"));
+            _pipeline.Verify(
+                pipeline => pipeline.ProcessAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("../escape")]
     [InlineData("nested//escape")]
@@ -296,16 +500,25 @@ public sealed class RenamePreviewServiceTests
                 pattern,
                 root,
                 RenameAction.Move);
+            var organization = new FileOrganizationService(
+                sut,
+                new PhysicalFileSystem());
+            var firstApply = await organization.ApplyAsync(first);
             var second = await sut.PreviewPlanAsync(
                 [first.Items[0].NewPath!],
                 pattern,
                 root,
                 RenameAction.Move);
+            var secondApply = await organization.ApplyAsync(second);
 
             first.Items[0].Success.Should().BeTrue();
+            firstApply[0].Success.Should().BeTrue();
+            File.Exists(first.Items[0].NewPath).Should().BeTrue();
             second.Items[0].Success.Should().BeTrue();
             second.Items[0].NewPath.Should().Be(first.Items[0].NewPath);
             second.Items[0].NewPath.Should().StartWith(root);
+            secondApply[0].Warnings.Should().Contain(
+                warning => warning.Contains("identical", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {
@@ -338,6 +551,152 @@ public sealed class RenamePreviewServiceTests
             plan.Items[0].Warnings.Should().ContainSingle(
                 warning => warning.Contains("unknown") &&
                     warning.Contains("token", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_UnknownScribanToken_ReturnsActionableFailure()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_scriban_token_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "movie.mkv");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "TMDb",
+                    Movie: new Movie("Movie", 2020)));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{{unknown}}/{n}",
+                root,
+                RenameAction.Move);
+
+            plan.Items[0].Success.Should().BeFalse();
+            plan.Items[0].Warnings.Should().ContainSingle(
+                warning => warning.Contains("unknown") &&
+                    warning.Contains("token", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_MissingRequiredYear_ReturnsActionableFailure()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_missing_year_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "movie.mkv");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "NFO",
+                    Movie: new Movie("Movie", 0)));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n} ({y})",
+                root,
+                RenameAction.Move);
+
+            plan.Items[0].Success.Should().BeFalse();
+            plan.Items[0].Warnings.Should().ContainSingle(
+                warning => warning.Contains("y") &&
+                    warning.Contains("token", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_MultiEpisode_CarriesRangeIntoFinalPath()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_range_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Show.S01E01E03.mkv");
+            var episode = new Episode(
+                "Show",
+                1,
+                1,
+                "First & Second & Third",
+                EndEpisode: 3);
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.TvSeries,
+                    0.95f,
+                    "TVDb",
+                    Episode: episode,
+                    EndEpisode: 3));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n}/Season {s00}/{n} - {s00e00} - {t}",
+                root,
+                RenameAction.Move);
+
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].NewPath.Should().Contain("S01E01-E03");
+            plan.Items[0].Identity!.EndEpisode.Should().Be(3);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PreviewPlanAsync_AllEpisodeDefaults_AreContainedAndIdempotent(bool anime)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_episode_default_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Show.S02E05.mkv");
+            _pipeline
+                .Setup(p => p.ProcessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    anime ? MediaType.Anime : MediaType.TvSeries,
+                    0.95f,
+                    anime ? "AniDB" : "TVDb",
+                    Episode: new Episode("Show", 2, 5, "Episode")));
+            var settings = new AppSettings();
+            var pattern = anime
+                ? settings.RenamePatterns.AnimePattern
+                : settings.RenamePatterns.SeriesPattern;
+            var sut = CreateService();
+
+            var first = await sut.PreviewPlanAsync(
+                [source],
+                pattern,
+                root,
+                RenameAction.Move);
+            var second = await sut.PreviewPlanAsync(
+                [first.Items[0].NewPath!],
+                pattern,
+                root,
+                RenameAction.Move);
+
+            first.Items[0].Success.Should().BeTrue();
+            second.Items[0].Success.Should().BeTrue();
+            second.Items[0].NewPath.Should().Be(first.Items[0].NewPath);
+            Path.GetDirectoryName(second.Items[0].NewPath)!.Should().StartWith(root);
         }
         finally
         {

@@ -11,7 +11,8 @@
 
         <TextBlock Grid.Row="0" Text="History" Style="{ThemeResource TitleTextBlockStyle}" Margin="0,0,0,16" />
 
-        <ListView Grid.Row="1" x:Name="HistoryList">
+        <ListView Grid.Row="1" x:Name="HistoryList"
+                  AutomationProperties.Name="Rename history">
             <ListView.ItemTemplate>
                 <DataTemplate>
                     <Grid Padding="8,4">
@@ -20,8 +21,8 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{Binding OldName}" />
-                        <TextBlock Grid.Column="1" Text="{Binding NewName}" />
+                        <TextBlock Grid.Column="0" Text="{Binding OriginalPath}" />
+                        <TextBlock Grid.Column="1" Text="{Binding NewPath}" />
                         <TextBlock Grid.Column="2" Text="{Binding Timestamp}" Opacity="0.6" />
                     </Grid>
                 </DataTemplate>

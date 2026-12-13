@@ -44,7 +44,9 @@ public sealed class HistoryViewModelTests
             .Setup(s => s.GetJournalAsync())
             .ReturnsAsync(entries);
 
-        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+        var vm = new App.ViewModels.HistoryViewModel(
+            _undoServiceMock.Object,
+            confirmRevertSession: _ => Task.FromResult(true));
         await vm.LoadHistoryCommand.ExecuteAsync(null);
 
         vm.Sessions.Should().HaveCount(2);
@@ -97,7 +99,9 @@ public sealed class HistoryViewModelTests
             .Setup(s => s.UndoSessionAsync(sessionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(results);
 
-        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+        var vm = new App.ViewModels.HistoryViewModel(
+            _undoServiceMock.Object,
+            confirmRevertSession: _ => Task.FromResult(true));
         await vm.LoadHistoryCommand.ExecuteAsync(null);
         vm.SelectedSession = vm.Sessions.Single(session => session.SessionId == sessionId);
         await vm.RevertSelectedCommand.ExecuteAsync(null);
@@ -129,6 +133,25 @@ public sealed class HistoryViewModelTests
             s => s.UndoSessionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
             Times.Never);
         vm.StatusMessage.Should().Contain("no stable identity");
+    }
+
+    [Fact]
+    public async Task RevertSelected_Cancelled_DoesNotUndo()
+    {
+        var sessionId = Guid.NewGuid();
+        _undoServiceMock
+            .Setup(s => s.GetJournalAsync())
+            .ReturnsAsync([CreateEntry(DateTimeOffset.UtcNow, sessionId: sessionId)]);
+        var vm = new App.ViewModels.HistoryViewModel(
+            _undoServiceMock.Object,
+            confirmRevertSession: _ => Task.FromResult(false));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        await vm.RevertSelectedCommand.ExecuteAsync(null);
+
+        _undoServiceMock.Verify(
+            s => s.UndoSessionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -171,6 +194,28 @@ public sealed class HistoryViewModelTests
         _undoServiceMock.Verify(
             s => s.ClearAsync(It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task ClearHistory_ServiceThrows_PreservesSessionsAndReportsError()
+    {
+        var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: Guid.NewGuid());
+        _undoServiceMock
+            .Setup(s => s.GetJournalAsync())
+            .ReturnsAsync([entry]);
+        _undoServiceMock
+            .Setup(s => s.ClearAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("journal is read-only"));
+        var vm = new App.ViewModels.HistoryViewModel(
+            _undoServiceMock.Object,
+            () => Task.FromResult(true));
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        await vm.ClearHistoryCommand.ExecuteAsync(null);
+
+        vm.Sessions.Should().ContainSingle();
+        vm.HasHistory.Should().BeTrue();
+        vm.StatusMessage.Should().Contain("Clear error");
     }
 
     [Fact]

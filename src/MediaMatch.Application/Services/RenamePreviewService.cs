@@ -1,4 +1,6 @@
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
@@ -10,7 +12,7 @@ namespace MediaMatch.Application.Services;
 /// Generates a preview of rename operations without modifying the file system.
 /// Uses the Scriban expression engine and matching pipeline.
 /// </summary>
-public sealed class RenamePreviewService : IRenamePreviewService
+public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectionPreviewService
 {
     private readonly IMatchingPipeline _pipeline;
     private readonly IExpressionEngine _expressionEngine;
@@ -38,11 +40,19 @@ public sealed class RenamePreviewService : IRenamePreviewService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentNullException.ThrowIfNull(renamePattern);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
 
         var results = await PreviewAsync(filePaths, renamePattern, outputRoot, ct).ConfigureAwait(false);
-        return new FileOrganizationPlan(Guid.NewGuid(), Path.GetFullPath(outputRoot), action, results);
+        var plan = new FileOrganizationPlan(
+            Guid.NewGuid(),
+            Path.GetFullPath(outputRoot),
+            action,
+            results);
+        return CompanionPlanBuilder.Expand(
+            plan,
+            includeSubtitles: true,
+            includeSidecars: true);
     }
 
     /// <inheritdoc/>
@@ -52,7 +62,7 @@ public sealed class RenamePreviewService : IRenamePreviewService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentNullException.ThrowIfNull(renamePattern);
 
         var groups = new List<FileOrganizationResult>(filePaths.Count);
         foreach (var filePath in filePaths)
@@ -67,6 +77,49 @@ public sealed class RenamePreviewService : IRenamePreviewService
         }
 
         return groups;
+    }
+
+    /// <inheritdoc/>
+    public async Task<FileOrganizationResult> PreviewSelectedAsync(
+        string filePath,
+        MatchSelection selection,
+        string renamePattern,
+        string outputRoot,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentException.ThrowIfNullOrWhiteSpace(renamePattern);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
+
+        try
+        {
+            if (!_expressionEngine.Validate(renamePattern, out var validationError))
+                return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {validationError}");
+        }
+        catch (Exception ex)
+        {
+            return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {ex.Message}");
+        }
+
+        if (_pipeline is not MatchingPipeline exactPipeline)
+        {
+            return FileOrganizationResult.Failed(
+                filePath,
+                "Exact provider selection is unavailable for this matching pipeline.");
+        }
+
+        try
+        {
+            var matchResult = await exactPipeline
+                .ProcessAsync(filePath, selection, ct)
+                .ConfigureAwait(false);
+            return GeneratePreview(filePath, matchResult, renamePattern, outputRoot);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return FileOrganizationResult.Failed(filePath, ex.Message);
+        }
     }
 
     private async Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(
@@ -120,11 +173,19 @@ public sealed class RenamePreviewService : IRenamePreviewService
         string renamePattern,
         string outputRoot)
     {
-        if (!matchResult.IsMatch)
+        if (!matchResult.IsApplyReady)
         {
+            var reason = matchResult.IsAmbiguous
+                ? "Ambiguous match requires explicit manual selection"
+                : matchResult.IsMatch
+                    ? "Low confidence or incomplete match requires explicit manual approval"
+                    : "No match found from any provider";
             return new FileOrganizationResult(
-                filePath, null, 0f, matchResult.MediaType,
-                ["No match found from any provider"], Success: false);
+                filePath, null, matchResult.Confidence, matchResult.MediaType,
+                [reason],
+                Success: false,
+                Identity: matchResult.IsAmbiguous ? null : MatchIdentity.From(matchResult),
+                Candidates: matchResult.Candidates);
         }
 
         var identity = MatchIdentity.From(matchResult);
@@ -180,13 +241,17 @@ public sealed class RenamePreviewService : IRenamePreviewService
 
         return new FileOrganizationResult(
             filePath, newPath, matchResult.Confidence, matchResult.MediaType,
-            warnings, Success: true, identity);
+            warnings, Success: true, identity, matchResult.Candidates);
     }
 
     private static IMediaBindings CreateBindings(MatchResult matchResult, string filePath)
     {
         if (matchResult.Episode is not null)
-            return MediaBindings.ForEpisode(matchResult.Episode, matchResult.SeriesInfo, filePath);
+            return MediaBindings.ForEpisode(
+                matchResult.Episode,
+                matchResult.SeriesInfo,
+                filePath,
+                endEpisode: matchResult.EndEpisode ?? matchResult.Episode.EndEpisode);
 
         if (matchResult.Movie is not null)
             return MediaBindings.ForMovie(matchResult.Movie, matchResult.MovieInfo, filePath);

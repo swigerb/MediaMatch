@@ -106,6 +106,7 @@ function Invoke-UxStaticAudit {
     $existingUxPaths = [Collections.Generic.List[string]]::new()
     $colorPattern = [regex]'(?i)#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})(?![0-9a-f])'
     $brushAttributes = [regex]'(?i)(?:Background|Foreground|BorderBrush|Stroke|Fill|Brush|Color)$'
+    $staticBrush = [regex]'(?i)^\s*\{StaticResource\s+[^}]*Brush(?:\s*,[^}]*)?\}\s*$'
     $interactive = @(
         'Button', 'AppBarButton', 'ToggleButton', 'RepeatButton', 'SplitButton',
         'DropDownButton', 'HyperlinkButton', 'TextBox', 'PasswordBox', 'ComboBox',
@@ -134,11 +135,13 @@ function Invoke-UxStaticAudit {
         $audited.Add($normalized)
 
         $reader = $null
+        $stream = $null
         $stack = [Collections.Generic.List[object]]::new()
         try {
             $settings = [Xml.XmlReaderSettings]::new()
             $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
-            $reader = [Xml.XmlReader]::Create($fullPath, $settings)
+            $stream = [IO.File]::OpenRead($fullPath)
+            $reader = [Xml.XmlReader]::Create($stream, $settings)
             $lineInfo = [Xml.IXmlLineInfo]$reader
             $depth = -1
             while ($reader.Read()) {
@@ -220,7 +223,7 @@ function Invoke-UxStaticAudit {
                         $findings.Add((New-UxFinding 'hardcoded-color' $normalized $line `
                             "Setter for '$($setterProperty.Value)' contains hardcoded color '$($setterValue.Value)'; use a ThemeResource token."))
                     }
-                    if ($setterValue.Value -match '(?i)\{StaticResource\s+[^}]*Brush(?:\s*,[^}]*)?\}') {
+                    if ($staticBrush.IsMatch($setterValue.Value)) {
                         $findings.Add((New-UxFinding 'static-brush' $normalized $line `
                             "Setter for '$($setterProperty.Value)' uses StaticResource for a brush; use ThemeResource for runtime theme switching."))
                     }
@@ -234,7 +237,7 @@ function Invoke-UxStaticAudit {
                             "$($attribute.Name) contains hardcoded color '$($attribute.Value)'; use a ThemeResource token."))
                     }
                     if ($attribute.LocalName -match '(?i)Brush$|(?:Background|Foreground|BorderBrush|Stroke|Fill)$' -and
-                        $attribute.Value -match '(?i)\{StaticResource\s+[^}]*Brush(?:\s*,[^}]*)?\}') {
+                        $staticBrush.IsMatch($attribute.Value)) {
                         $findings.Add((New-UxFinding 'static-brush' $normalized $line `
                             "$($attribute.Name) uses StaticResource for a brush; use ThemeResource for runtime theme switching."))
                     }
@@ -269,6 +272,7 @@ function Invoke-UxStaticAudit {
                 "XAML audit failed: $($_.Exception.Message)"))
         } finally {
             if ($null -ne $reader) { $reader.Dispose() }
+            if ($null -ne $stream) { $stream.Dispose() }
         }
     }
 

@@ -8,28 +8,49 @@ Run the Windows 11 x64 Velopack packaging route from PowerShell at the repositor
 
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
 an unpackaged self-contained WinUI payload and creates the `win-x64-preview` Velopack release.
-The version comes from the single `<Version>` property in `MediaMatch.App.csproj`. Preview.2
-artifacts therefore go under `artifacts\preview.2\publish\win-x64` and
-`artifacts\preview.2\velopack`.
+The version comes from the single `<Version>` property in `MediaMatch.App.csproj`. Preview.3
+artifacts therefore go under `artifacts\preview.3\publish\win-x64` and
+`artifacts\preview.3\velopack`.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
-stops before restore or publish. The package ID remains `MediaMatch.Desktop`.
+stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default
+release directory. The package ID remains `MediaMatch.Desktop`.
 
-The Velopack package ID is `MediaMatch.Desktop`, so the installer owns only
+The Velopack package ID remains `MediaMatch.Desktop` for upgrade compatibility. The friendly
+package, shortcut, executable, and installer title is `Media Match`. The installer owns only
 `%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
 use `%LOCALAPPDATA%\MediaMatch`, outside the directory Velopack removes during uninstall.
 
+The package uses the newer cyan/blue/purple M artwork from `site/assets`. The M mark is embedded
+in the executable and package icon; the full site logo is used as installer splash artwork. The
+native Velopack Setup.exe also receives a branded progress color and friendly application
+title. It is a per-user splash/progress installer, not a multi-step wizard. Velopack 1.2.161's
+`--instWelcome`, `--instLicense`, `--instReadme`, and `--instConclusion` apply to its optional
+machine-wide MSI bootstrapper, not this Setup.exe. Those switches are deliberately not passed.
+Changing to MSI would require a separate installation/upgrade design and native evaluation;
+the current route preserves the existing per-user upgrade identity. The MIT license and notices
+remain included in the installed payload.
+
 The script expects `dotnet.exe` under `$env:ProgramFiles\dotnet` and `vpk.exe` under
 `$env:USERPROFILE\.dotnet\tools`. Both paths can be overridden with `-DotNetPath` and `-VpkPath`.
+The `vpk` major/minor/build version must exactly match the pinned `Velopack` package reference;
+the script stops before restore or publish when the tool and library differ.
 
 The Velopack route disables trimming and ReadyToRun for WinUI/CsWinRT runtime compatibility. It does
 not remove or modify the MSIX manifest; the existing MSIX route remains the default. The installer
 is unsigned and may trigger a Windows SmartScreen warning. Do not install certificates or bypass
 that warning.
 
-The root `LICENSE` file is included as `LICENSE.txt` in the build and publish payload when present.
-Before a release, verify that file in the package's `lib\app` payload and in the installed current
-directory.
+The root `LICENSE`, `THIRD_PARTY_NOTICES.md`, and every file under `THIRD_PARTY_LICENSES` are copied
+verbatim into the publish payload. Packaging fails if any source is missing, if a published file
+hash differs from its source, or if the corresponding Velopack `lib\app` entry is absent or changed.
+The same fail-closed notice checks apply to Windows CLI ZIP and NAS package inputs.
+
+The license file is first-party MIT metadata, not a third-party notice bundle. Every release still
+requires a payload-derived third-party notice inventory: package references, build-only tools,
+runtime DLLs, Windows App SDK components, and any separately licensed assets must be classified
+before distribution. Do not treat build-tool packages or private analysis tools as redistributed
+components, and do not claim missing upstream license text is available.
 
 ## Visual evidence in Windows Sandbox
 
@@ -64,20 +85,20 @@ High Contrast is enabled through the guest's Windows accessibility state and the
 state cannot be confirmed. `completion.json` is written only after all theme and window-state
 captures succeed.
 
-## Preview.2 upgrade test plan
+## Preview.3 upgrade test plan
 
 Run this plan only inside a fresh Windows Sandbox after receiving the final source commit SHA. Map
-the two preserved preview.1/preview.2 release directories read-only and a result directory
+the preserved preview.2 and candidate preview.3 release directories read-only and a result directory
 read-write; never use the host profile or the user's installed application.
 
-1. Record the source SHA and verify the preserved preview.1 `Setup.exe` SHA-256 is
-   `706EC161B7F80C20BBE6D52C287A3D4D870DA481A043B2134F259D5E0E68192A`. Stop on any mismatch.
-2. Install preview.1 from that `Setup.exe`. In `%LOCALAPPDATA%\MediaMatch`, write deterministic
+1. Record the source SHA and verify the preserved preview.2 `Setup.exe` SHA-256 is
+   `02886C636BE7EF183326C4304E78C0418B1DE725AFA04D814739CAE354742EA6`. Stop on any mismatch.
+2. Install preview.2 from that `Setup.exe`. In `%LOCALAPPDATA%\MediaMatch`, write deterministic
    sentinel `settings.json` and `undo.json` files with unique text, then hash both files and record
    the hashes.
-3. Install preview.2 `Setup.exe` over preview.1. Before launch, confirm that the two sentinel hashes
+3. Install preview.3 `Setup.exe` over preview.2. Before launch, confirm that the two sentinel hashes
    are unchanged.
-4. Extract the preview.2 `*-win-x64-preview-full.nupkg`. Generate SHA-256 manifests for every
+4. Extract the preview.3 `*-win-x64-preview-full.nupkg`. Generate SHA-256 manifests for every
    file under `lib\app` and for the installed current payload under
    `%LOCALAPPDATA%\MediaMatch.Desktop`, allowing only Velopack's expected control files outside
    `lib\app`. Every packaged payload path and hash must match; specifically require `LICENSE.txt`.
@@ -89,11 +110,11 @@ read-write; never use the host profile or the user's installed application.
      -ReleaseGate
    ```
 
-6. Run `sandbox-visual.ps1` against a published preview.2 payload mapped read-only, and retain all
+6. Run `sandbox-visual.ps1` against a published preview.3 payload mapped read-only, and retain all
    PNG, tab-order, and completion JSON files as after evidence.
 7. Uninstall MediaMatch from the guest. Verify `%LOCALAPPDATA%\MediaMatch.Desktop` no longer exists
    and verify the `settings.json` and `undo.json` hashes still exactly match the recorded sentinels.
-8. Record the preview.1/preview.2 installer hashes, package hash, source SHA, payload-manifest hash,
+8. Record the preview.2/preview.3 installer hashes, package hash, source SHA, payload-manifest hash,
    UIA result, High Contrast result, screenshot paths, and sentinel before/after hashes in the
    release evidence.
 

@@ -28,13 +28,15 @@ public static class ServiceCollectionExtensions
     /// <param name="aniDbConfig">Optional AniDB configuration; uses defaults when <see langword="null"/>.</param>
     /// <param name="llmConfig">Optional LLM provider configuration; uses defaults when <see langword="null"/>.</param>
     /// <param name="appSettings">Optional application settings; uses defaults when <see langword="null"/>.</param>
+    /// <param name="persistentCacheDirectory">Optional profile-specific metadata cache root.</param>
     /// <returns>The same <see cref="IServiceCollection"/> for chaining.</returns>
     public static IServiceCollection AddMediaMatchInfrastructure(
         this IServiceCollection services,
         ApiConfiguration? config = null,
         AniDbConfiguration? aniDbConfig = null,
         LlmConfiguration? llmConfig = null,
-        AppSettings? appSettings = null)
+        AppSettings? appSettings = null,
+        string? persistentCacheDirectory = null)
     {
         var apiConfig = config ?? new ApiConfiguration();
         services.AddSingleton(apiConfig);
@@ -77,7 +79,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MetadataCache>(sp =>
         {
             var cache = sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
-            return new MetadataCache(cache, apiConfig.CacheTtlMinutes);
+            return new MetadataCache(
+                cache,
+                settings.CacheDurationMinutes,
+                persistentCacheDirectory: persistentCacheDirectory,
+                logger: sp.GetRequiredService<ILogger<MetadataCache>>(),
+                timeProvider: sp.GetService<TimeProvider>());
         });
 
         // Movie providers — local providers first for chain ordering
@@ -99,7 +106,8 @@ public static class ServiceCollectionExtensions
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),
                 aniDbConf,
-                sp.GetRequiredService<ILogger<AniDbProvider>>());
+                sp.GetRequiredService<ILogger<AniDbProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
         });
         services.AddSingleton<IAniDbProvider>(sp =>
             sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First());

@@ -27,9 +27,14 @@
 
         <!-- Toolbar -->
         <CommandBar Grid.Row="1" DefaultLabelPosition="Right">
-            <AppBarButton Icon="OpenFile" Label="Upload Files" Click="LoadFiles_Click" />
-            <AppBarButton Icon="Play" Label="Match" IsEnabled="False" />
-            <AppBarButton Icon="Rename" Label="Rename" IsEnabled="False" />
+            <AppBarButton Icon="OpenFile" Label="Upload Files" Click="LoadFiles_Click"
+                          AutomationProperties.Name="Upload files"
+                          AutomationProperties.AutomationId="UploadFilesButton" />
+            <AppBarButton Icon="Preview" Label="Preview" Click="Preview_Click"
+                          AutomationProperties.Name="Preview"
+                          AutomationProperties.AutomationId="PreviewButton" />
+            <AppBarButton Icon="Rename" Label="Rename" IsEnabled="False"
+                          AutomationProperties.Name="Rename" />
         </CommandBar>
 
         <!-- Dual-pane file list -->
@@ -49,7 +54,9 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="Original" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,8" />
-                    <ListView Grid.Row="1" x:Name="OriginalList" />
+                    <ListView Grid.Row="1" x:Name="OriginalList"
+                              AutomationProperties.Name="Original file names"
+                              AutomationProperties.AutomationId="OriginalList" />
                 </Grid>
             </Border>
 
@@ -62,7 +69,9 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="New Names" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,0,0,8" />
-                    <ListView Grid.Row="1" x:Name="NewNamesList" />
+                    <ListView Grid.Row="1" x:Name="NewNamesList"
+                              AutomationProperties.Name="New file names"
+                              AutomationProperties.AutomationId="NewNamesList" />
                 </Grid>
             </Border>
         </Grid>

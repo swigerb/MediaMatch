@@ -17,6 +17,9 @@ public sealed class ApiConfiguration
     /// <summary>TVDb API key (v4 auth).</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
 
+    /// <summary>Optional TVDb subscriber PIN sent as <c>pin</c> during v4 login.</summary>
+    public string TvdbPin { get; set; } = string.Empty;
+
     /// <summary>TVDb API base URL (v4).</summary>
     public string TvdbBaseUrl { get; set; } = "https://api4.thetvdb.com/v4";
 

@@ -122,6 +122,51 @@ public sealed class MetadataProviderChainTests
     }
 
     [Fact]
+    public async Task MatchMovieAsync_MultipleTopExactResults_PreservesAmbiguity()
+    {
+        var movies = new List<Movie>
+        {
+            new("Dune", 1984, TmdbId: 841),
+            new("Dune", 2021, TmdbId: 438631)
+        };
+        var provider = CreateMovieProvider("TMDb", movies);
+        var chain = new MetadataProviderChain(
+            [provider.Object],
+            Array.Empty<IEpisodeProvider>());
+
+        var result = await chain.MatchMovieAsync("Dune.mkv", 0.90f);
+
+        result.IsMatch.Should().BeTrue();
+        result.IsAmbiguous.Should().BeTrue();
+        result.IsApplyReady.Should().BeFalse();
+        result.Movie.Should().BeNull();
+        result.Candidates.Should().NotBeNull();
+        result.Candidates!.Select(candidate => candidate.Year)
+            .Should().BeEquivalentTo([1984, 2021]);
+    }
+
+    [Fact]
+    public async Task MatchMovieAsync_YearDisambiguatesExactResults_ReturnsApplyReadyMatch()
+    {
+        var movies = new List<Movie>
+        {
+            new("Dune", 1984, TmdbId: 841),
+            new("Dune", 2021, TmdbId: 438631)
+        };
+        var provider = CreateMovieProvider("TMDb", movies);
+        var chain = new MetadataProviderChain(
+            [provider.Object],
+            Array.Empty<IEpisodeProvider>());
+
+        var result = await chain.MatchMovieAsync("Dune.2021.mkv", 0.90f);
+
+        result.IsAmbiguous.Should().BeFalse();
+        result.IsApplyReady.Should().BeTrue();
+        result.Movie!.Year.Should().Be(2021);
+        result.Candidates.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task MatchMovieAsync_ProviderThrows_ContinuesToNext()
     {
         var failing = new Mock<IMovieProvider>();
@@ -162,6 +207,11 @@ public sealed class MetadataProviderChainTests
         online.Setup(p => p.Name).Returns("TMDb");
         online.Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<SearchResult> { new("Show", 1) });
+        online.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("Show", 1, 1, "Pilot")]);
         online.Setup(p => p.GetSeriesInfoAsync(It.IsAny<SearchResult>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SeriesInfo("Show", "1", null, null, null, null, null, []));
 
@@ -169,8 +219,52 @@ public sealed class MetadataProviderChainTests
             Array.Empty<IMovieProvider>(),
             new[] { online.Object });
 
-        var result = await chain.MatchEpisodeAsync(@"C:\show.mkv", 0.90f, MediaType.TvSeries);
+        var result = await chain.MatchEpisodeAsync(@"C:\Show.S01E01.mkv", 0.90f, MediaType.TvSeries);
         result.IsMatch.Should().BeTrue();
         result.ProviderSource.Should().Be("TMDb");
+    }
+
+    [Fact]
+    public async Task MatchEpisodeAsync_MultipleExactSeries_PreservesAmbiguity()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.Setup(p => p.SearchAsync("The Office", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new SearchResult("The Office", 1001),
+                new SearchResult("The Office", 2002)
+            ]);
+        provider.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("The Office", 1, 1, "Pilot")]);
+        provider.Setup(p => p.GetSeriesInfoAsync(
+                It.Is<SearchResult>(series => series.Id == 1001),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "The Office", "1001", null, null, null, null, null, [],
+                StartDate: new SimpleDate(2001, 1, 1)));
+        provider.Setup(p => p.GetSeriesInfoAsync(
+                It.Is<SearchResult>(series => series.Id == 2002),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "The Office", "2002", null, null, null, null, null, [],
+                StartDate: new SimpleDate(2005, 1, 1)));
+        var chain = new MetadataProviderChain(
+            Array.Empty<IMovieProvider>(),
+            [provider.Object]);
+
+        var result = await chain.MatchEpisodeAsync(
+            "The.Office.S01E01.mkv",
+            0.90f,
+            MediaType.TvSeries);
+
+        result.IsAmbiguous.Should().BeTrue();
+        result.IsApplyReady.Should().BeFalse();
+        result.Episode.Should().BeNull();
+        result.Candidates.Should().HaveCount(2);
+        result.Candidates!.Select(candidate => candidate.ProviderId)
+            .Should().BeEquivalentTo(["1001", "2002"]);
     }
 }

@@ -10,7 +10,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Subtitle provider backed by the OpenSubtitles REST API v1.
 /// </summary>
-public sealed class OpenSubtitlesProvider : ISubtitleProvider
+public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
 {
     private const string BaseUrl = "https://api.opensubtitles.com/api/v1";
 
@@ -25,6 +25,9 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
 
     /// <summary>Returns true if an OpenSubtitles API key has been configured.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(GetApiKey());
+
+    /// <inheritdoc />
+    public bool IsAvailable => IsConfigured;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenSubtitlesProvider"/> class.
@@ -59,7 +62,12 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         }
 
         var encodedQuery = Uri.EscapeDataString(query);
-        var url = $"{BaseUrl}/subtitles?query={encodedQuery}&languages={Uri.EscapeDataString(language)}";
+        var url = $"{BaseUrl}/subtitles?query={encodedQuery}";
+        if (!string.IsNullOrWhiteSpace(language) &&
+            !string.Equals(language, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            url += $"&languages={Uri.EscapeDataString(language)}";
+        }
 
         return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
     }
@@ -75,7 +83,12 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
             return [];
         }
 
-        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}&languages={Uri.EscapeDataString(language)}";
+        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}";
+        if (!string.IsNullOrWhiteSpace(language) &&
+            !string.Equals(language, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            url += $"&languages={Uri.EscapeDataString(language)}";
+        }
 
         return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
     }
@@ -93,10 +106,12 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         _logger.LogInformation("Downloading subtitle {Name} from OpenSubtitles", subtitle.Name);
 
         // OpenSubtitles v1 download endpoint returns a JSON with a link
-        var response = await _http.PostAsync<DownloadRequest, DownloadResponse>(
+        var response = await _http.PostAsync(
             $"{BaseUrl}/download",
             new DownloadRequest(int.Parse(subtitle.DownloadUrl, System.Globalization.CultureInfo.InvariantCulture)),
             AuthHeaders(apiKey),
+            OpenSubtitlesJsonContext.Default.DownloadRequest,
+            OpenSubtitlesJsonContext.Default.DownloadResponse,
             ct).ConfigureAwait(false);
 
         if (response?.Link is null)
@@ -121,7 +136,11 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
     {
         try
         {
-            var response = await _http.GetAsync<SearchResponse>(url, AuthHeaders(apiKey), ct).ConfigureAwait(false);
+            var response = await _http.GetAsync(
+                url,
+                AuthHeaders(apiKey),
+                OpenSubtitlesJsonContext.Default.SearchResponse,
+                ct).ConfigureAwait(false);
             if (response?.Data is null)
                 return [];
 
@@ -142,7 +161,8 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
                     ProviderName: "OpenSubtitles",
                     DownloadUrl: file?.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     Hash: attrs.MovieHashMatch is true ? "hash-match" : null,
-                    Downloads: attrs.DownloadCount));
+                    Downloads: attrs.DownloadCount,
+                    FileName: file?.FileName));
             }
 
             _logger.LogDebug(
@@ -248,4 +268,10 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         [JsonPropertyName("imdb_id")]
         public int? ImdbId { get; set; }
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(DownloadRequest))]
+    [JsonSerializable(typeof(DownloadResponse))]
+    [JsonSerializable(typeof(SearchResponse))]
+    private partial class OpenSubtitlesJsonContext : JsonSerializerContext;
 }

@@ -21,9 +21,7 @@ public sealed class AniDbTvdbMappingProvider
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private readonly ILogger<AniDbTvdbMappingProvider> _logger;
 
-    private readonly SemaphoreSlim _mappingLock = new(1, 1);
     private Dictionary<int, int>? _anidbToTvdbMap;
-    private DateTimeOffset _mappingLoadedAt = DateTimeOffset.MinValue;
 
     /// <summary>Initializes a new instance of the <see cref="AniDbTvdbMappingProvider"/> class.</summary>
     /// <param name="http">The HTTP client used to download the mapping file.</param>
@@ -117,57 +115,60 @@ public sealed class AniDbTvdbMappingProvider
 
     private async Task<Dictionary<int, int>> GetMappingAsync(CancellationToken ct)
     {
-        var cacheExpiry = TimeSpan.FromHours(_config.MappingCacheHours);
-        var now = DateTimeOffset.UtcNow;
-
-        if (_anidbToTvdbMap is not null && (now - _mappingLoadedAt) < cacheExpiry)
-            return _anidbToTvdbMap;
-
-        await _mappingLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // Double-check after acquiring lock
-            if (_anidbToTvdbMap is not null && (now - _mappingLoadedAt) < cacheExpiry)
-                return _anidbToTvdbMap;
-
-            _logger.LogInformation("Downloading AniDB-TVDb mapping file from {Url}", _config.TvdbMappingUrl);
-
-            var response = await _http.GetAsync(_config.TvdbMappingUrl, ct).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            var content = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            var doc = XDocument.Parse(content);
-
-            var map = new Dictionary<int, int>();
-
-            foreach (var anime in doc.Descendants("anime"))
+            var key = new MetadataCacheKey(
+                "anidb",
+                "tvdb-mapping",
+                _config.TvdbMappingUrl,
+                "all",
+                "1");
+            var map = await _cache.GetOrCreateAsync<Dictionary<int, int>>(key, async token =>
             {
-                var anidbIdStr = anime.Attribute("anidbid")?.Value;
-                var tvdbIdStr = anime.Attribute("tvdbid")?.Value;
+                _logger.LogInformation(
+                    "Downloading AniDB-TVDb mapping file from {Url}",
+                    _config.TvdbMappingUrl);
 
-                if (anidbIdStr is not null && tvdbIdStr is not null
-                    && int.TryParse(anidbIdStr, CultureInfo.InvariantCulture, out var anidbId)
-                    && int.TryParse(tvdbIdStr, CultureInfo.InvariantCulture, out var tvdbId)
-                    && tvdbId > 0)
+                var response = await _http.GetAsync(_config.TvdbMappingUrl, token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+
+                var content = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                var doc = SafeXmlParser.Parse(content);
+                var downloadedMap = new Dictionary<int, int>();
+
+                foreach (var anime in doc.Descendants("anime"))
                 {
-                    map[anidbId] = tvdbId;
+                    var anidbIdStr = anime.Attribute("anidbid")?.Value;
+                    var tvdbIdStr = anime.Attribute("tvdbid")?.Value;
+
+                    if (anidbIdStr is not null && tvdbIdStr is not null
+                        && int.TryParse(anidbIdStr, CultureInfo.InvariantCulture, out var anidbId)
+                        && int.TryParse(tvdbIdStr, CultureInfo.InvariantCulture, out var tvdbId)
+                        && tvdbId > 0)
+                    {
+                        downloadedMap[anidbId] = tvdbId;
+                    }
                 }
-            }
+
+                return downloadedMap;
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<Dictionary<int, int>>(),
+            ttl: TimeSpan.FromHours(_config.MappingCacheHours),
+            ct: ct,
+            isCacheable: static downloaded => downloaded.Count > 0).ConfigureAwait(false);
 
             _anidbToTvdbMap = map;
-            _mappingLoadedAt = DateTimeOffset.UtcNow;
-
             _logger.LogInformation("Loaded {Count} AniDB-TVDb mappings", map.Count);
             return map;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to download AniDB-TVDb mapping file");
             return _anidbToTvdbMap ?? new Dictionary<int, int>();
-        }
-        finally
-        {
-            _mappingLock.Release();
         }
     }
 }

@@ -1,0 +1,323 @@
+using MediaMatch.Application.Detection;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
+
+namespace MediaMatch.Application.Services;
+
+/// <summary>
+/// Discovers companion files belonging to one primary media artifact.
+/// Discovery is side-effect free; apply/rollback is owned by the organization executor.
+/// </summary>
+public static class CompanionFileMatcher
+{
+    private static readonly HashSet<string> _subtitleExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".srt", ".sub", ".ssa", ".ass", ".idx", ".vtt" };
+
+    private static readonly HashSet<string> _sidecarExtensions =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".nfo", ".xml", ".jpg", ".jpeg", ".png", ".webp"
+        };
+
+    /// <summary>Finds exact companions adjacent to the primary video path.</summary>
+    public static IReadOnlyList<string> Find(
+        string primaryPath,
+        bool includeSubtitles,
+        bool includeSidecars)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(primaryPath);
+        var fullPath = Path.GetFullPath(primaryPath);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            return [];
+
+        var baseName = Path.GetFileNameWithoutExtension(fullPath);
+        var companions = new List<string>();
+        foreach (var candidate in Directory.EnumerateFiles(directory))
+        {
+            var candidateName = Path.GetFileName(candidate);
+            if (string.Equals(
+                    candidate,
+                    fullPath,
+                    OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var extension = Path.GetExtension(candidate);
+            var matchesType =
+                (includeSubtitles && _subtitleExtensions.Contains(extension)) ||
+                (includeSidecars && _sidecarExtensions.Contains(extension));
+            if (!matchesType)
+                continue;
+
+            var candidateBase = Path.GetFileNameWithoutExtension(candidate);
+            if (BelongsToPrimary(candidateBase, baseName))
+                companions.Add(candidate);
+            else if (includeSidecars && IsArtworkForPrimary(candidateName, baseName))
+                companions.Add(candidate);
+        }
+
+        return companions
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Resolves the input primary that owns an adjacent subtitle or sidecar.
+    /// </summary>
+    public static string? FindOwningPrimary(
+        string companionPath,
+        IEnumerable<string> inputPaths)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(companionPath);
+        ArgumentNullException.ThrowIfNull(inputPaths);
+        if (!IsCompanionPath(companionPath))
+            return companionPath;
+
+        var fullCompanion = Path.GetFullPath(companionPath);
+        var companionDirectory = Path.GetDirectoryName(fullCompanion);
+        var companionName = Path.GetFileName(fullCompanion);
+        var companionBase = Path.GetFileNameWithoutExtension(fullCompanion);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return inputPaths
+            .Select(Path.GetFullPath)
+            .Where(path =>
+                !IsCompanionPath(path) &&
+                string.Equals(
+                    Path.GetDirectoryName(path),
+                    companionDirectory,
+                    comparison) &&
+                (BelongsToPrimary(
+                     companionBase,
+                     Path.GetFileNameWithoutExtension(path)) ||
+                 IsArtworkForPrimary(
+                     companionName,
+                     Path.GetFileNameWithoutExtension(path))))
+            .OrderByDescending(path =>
+                Path.GetFileNameWithoutExtension(path).Length)
+            .FirstOrDefault();
+    }
+
+    private static bool BelongsToPrimary(string candidateBase, string primaryBase)
+    {
+        if (string.Equals(candidateBase, primaryBase, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return candidateBase.StartsWith(
+                primaryBase + ".",
+                StringComparison.OrdinalIgnoreCase) ||
+            candidateBase.StartsWith(
+                primaryBase + "-",
+                StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsArtworkForPrimary(string candidateName, string primaryBase) =>
+        candidateName.StartsWith(
+            primaryBase + "-",
+            StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsCompanionPath(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return _subtitleExtensions.Contains(extension) ||
+            _sidecarExtensions.Contains(extension);
+    }
+}
+
+/// <summary>
+/// Expands reviewed primary results into one plan-level companion unit.
+/// </summary>
+public static class CompanionPlanBuilder
+{
+    /// <summary>
+    /// Adds adjacent companion operations whose destinations preserve language,
+    /// forced flags, and artwork suffixes from each reviewed source.
+    /// </summary>
+    public static IReadOnlyList<FileOrganizationResult> Expand(
+        IReadOnlyList<FileOrganizationResult> primaryItems,
+        bool includeSubtitles,
+        bool includeSidecars)
+    {
+        ArgumentNullException.ThrowIfNull(primaryItems);
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var items = new List<FileOrganizationResult>();
+        foreach (var item in primaryItems)
+        {
+            var existingIndex = IndexOfSource(items, item.OriginalPath, comparer);
+            if (existingIndex < 0)
+            {
+                items.Add(item);
+            }
+            else if (!items[existingIndex].Success && item.Success)
+            {
+                items[existingIndex] = item;
+            }
+        }
+
+        var primaryPaths = GetOwningPrimaryPaths(items, comparer);
+        var claimedCompanions = new HashSet<string>(comparer);
+
+        foreach (var primary in items.ToList())
+        {
+            if (!primary.Success ||
+                string.IsNullOrWhiteSpace(primary.NewPath) ||
+                IsCompanionPath(primary.OriginalPath))
+                continue;
+
+            var unitId = primary.UnitId == Guid.Empty ? Guid.NewGuid() : primary.UnitId;
+            var primaryIndex = IndexOfSource(items, primary.OriginalPath, comparer);
+            if (primaryIndex >= 0)
+                items[primaryIndex] = items[primaryIndex] with { UnitId = unitId };
+
+            var sourceBase = Path.GetFileNameWithoutExtension(primary.OriginalPath);
+            var destinationDirectory = Path.GetDirectoryName(primary.NewPath);
+            var destinationBase = Path.GetFileNameWithoutExtension(primary.NewPath);
+            if (string.IsNullOrEmpty(destinationDirectory))
+                continue;
+
+            foreach (var companion in CompanionFileMatcher.Find(
+                         primary.OriginalPath,
+                         includeSubtitles,
+                         includeSidecars))
+            {
+                var normalizedSource = Path.GetFullPath(companion);
+                var owningPrimary = CompanionFileMatcher.FindOwningPrimary(
+                    normalizedSource,
+                    primaryPaths);
+                if (owningPrimary is null ||
+                    !comparer.Equals(
+                        Path.GetFullPath(owningPrimary),
+                        Path.GetFullPath(primary.OriginalPath)))
+                {
+                    continue;
+                }
+
+                if (!claimedCompanions.Add(normalizedSource))
+                    continue;
+
+                var companionBase = Path.GetFileNameWithoutExtension(companion);
+                var suffix = companionBase.Length >= sourceBase.Length
+                    ? companionBase[sourceBase.Length..]
+                    : string.Empty;
+                var destination = Path.Combine(
+                    destinationDirectory,
+                    destinationBase + suffix + Path.GetExtension(companion));
+                var companionItem = new FileOrganizationResult(
+                    companion,
+                    destination,
+                    primary.MatchConfidence,
+                    primary.MediaType,
+                    [.. primary.Warnings],
+                    Success: true,
+                    primary.Identity,
+                    UnitId: unitId);
+                var existingIndex = IndexOfSource(items, companion, comparer);
+                if (existingIndex >= 0)
+                    items[existingIndex] = companionItem;
+                else
+                    items.Add(companionItem);
+            }
+        }
+
+        return items;
+    }
+
+    private static string[] GetOwningPrimaryPaths(
+        IReadOnlyList<FileOrganizationResult> items,
+        StringComparer comparer)
+    {
+        var paths = items
+            .Where(item => !IsCompanionPath(item.OriginalPath))
+            .Select(item => Path.GetFullPath(item.OriginalPath))
+            .ToHashSet(comparer);
+        var detector = new MediaDetector();
+        var sourceDirectories = paths
+            .Select(Path.GetDirectoryName)
+            .Where(directory => !string.IsNullOrEmpty(directory) && Directory.Exists(directory))
+            .Distinct(comparer)
+            .ToArray();
+        foreach (var directory in sourceDirectories)
+        {
+            foreach (var sibling in Directory.EnumerateFiles(directory!))
+            {
+                if (detector.DetectMediaType(sibling) is
+                    MediaType.Movie or MediaType.TvSeries or MediaType.Anime)
+                {
+                    paths.Add(Path.GetFullPath(sibling));
+                }
+            }
+        }
+
+        return paths.ToArray();
+    }
+
+    /// <summary>
+    /// Expands all reviewed items in a plan while preserving plan identity and action.
+    /// </summary>
+    public static FileOrganizationPlan Expand(
+        FileOrganizationPlan plan,
+        bool includeSubtitles,
+        bool includeSidecars)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return plan with
+        {
+            Items = Expand(plan.Items, includeSubtitles, includeSidecars)
+        };
+    }
+
+    /// <summary>
+    /// Selects every stored plan member belonging to a selected unit.
+    /// </summary>
+    public static IReadOnlyList<FileOrganizationResult> SelectUnits(
+        IReadOnlyList<FileOrganizationResult> items,
+        IReadOnlySet<string> selectedPaths)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(selectedPaths);
+        var selectedItems = items
+            .Where(item => selectedPaths.Contains(item.OriginalPath))
+            .ToList();
+        var selectedUnitIds = selectedItems
+            .Select(item => item.UnitId)
+            .Where(unitId => unitId != Guid.Empty)
+            .ToHashSet();
+
+        return items
+            .Where(item =>
+                selectedPaths.Contains(item.OriginalPath) ||
+                item.UnitId != Guid.Empty && selectedUnitIds.Contains(item.UnitId))
+            .ToList();
+    }
+
+    private static int IndexOfSource(
+        IReadOnlyList<FileOrganizationResult> items,
+        string source,
+        StringComparer comparer)
+    {
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (comparer.Equals(
+                    Path.GetFullPath(items[index].OriginalPath),
+                    Path.GetFullPath(source)))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsCompanionPath(string path) =>
+        CompanionFileMatcher.IsCompanionPath(path);
+}

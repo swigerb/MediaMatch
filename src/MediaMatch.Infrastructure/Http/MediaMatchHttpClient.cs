@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Http;
@@ -67,30 +69,79 @@ public sealed class MediaMatchHttpClient
     /// Sends a GET request and deserialises the JSON response.
     /// Handles transient failures and rate-limit back-off automatically.
     /// </summary>
-    public Task<T?> GetAsync<T>(string url, CancellationToken ct = default)
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
+    public Task<T?> GetAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        string url,
+        CancellationToken ct = default)
         => GetAsync<T>(url, headers: null, ct);
 
     /// <summary>
     /// Sends a GET request with optional custom headers and deserialises the JSON response.
     /// </summary>
-    public Task<T?> GetAsync<T>(string url, IDictionary<string, string>? headers, CancellationToken ct = default)
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
+    public Task<T?> GetAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
+        string url,
+        IDictionary<string, string>? headers,
+        CancellationToken ct = default)
         => SendAsync<T>(url, () =>
         {
             var request = new HttpRequestMessage(HttpMethod.Get, url);
             ApplyHeaders(request, headers);
             return request;
-        }, ct);
+        },
+        (content, token) => content.ReadFromJsonAsync<T>(JsonOptions, token),
+        ct);
+
+    /// <summary>
+    /// Sends a GET request and deserializes the response using source-generated JSON metadata.
+    /// </summary>
+    public Task<T?> GetAsync<T>(
+        string url,
+        JsonTypeInfo<T> jsonTypeInfo,
+        CancellationToken ct = default) =>
+        GetAsync(url, headers: null, jsonTypeInfo, ct);
+
+    /// <summary>
+    /// Sends a GET request with optional headers and source-generated JSON metadata.
+    /// </summary>
+    public Task<T?> GetAsync<T>(
+        string url,
+        IDictionary<string, string>? headers,
+        JsonTypeInfo<T> jsonTypeInfo,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(jsonTypeInfo);
+        return SendAsync<T>(url, () =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            ApplyHeaders(request, headers);
+            return request;
+        },
+        (content, token) => content.ReadFromJsonAsync(jsonTypeInfo, token),
+        ct);
+    }
 
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
     /// </summary>
-    public Task<TResponse?> PostAsync<TRequest, TResponse>(string url, TRequest body, CancellationToken ct = default)
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
+    public Task<TResponse?> PostAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TRequest,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResponse>(
+        string url,
+        TRequest body,
+        CancellationToken ct = default)
         => PostAsync<TRequest, TResponse>(url, body, headers: null, ct);
 
     /// <summary>
     /// Sends a POST request with a JSON body and optional custom headers, then deserialises the response.
     /// </summary>
-    public Task<TResponse?> PostAsync<TRequest, TResponse>(
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
+    public Task<TResponse?> PostAsync<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TRequest,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResponse>(
         string url,
         TRequest body,
         IDictionary<string, string>? headers,
@@ -103,9 +154,52 @@ public sealed class MediaMatchHttpClient
             };
             ApplyHeaders(request, headers);
             return request;
-        }, ct);
+        },
+        (content, token) => content.ReadFromJsonAsync<TResponse>(JsonOptions, token),
+        ct);
 
-    private async Task<T?> SendAsync<T>(string url, Func<HttpRequestMessage> createRequest, CancellationToken ct)
+    /// <summary>
+    /// Sends a POST request using source-generated request and response JSON metadata.
+    /// </summary>
+    public Task<TResponse?> PostAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
+        CancellationToken ct = default) =>
+        PostAsync(url, body, headers: null, requestTypeInfo, responseTypeInfo, ct);
+
+    /// <summary>
+    /// Sends a POST request with optional headers and source-generated JSON metadata.
+    /// </summary>
+    public Task<TResponse?> PostAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        IDictionary<string, string>? headers,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(requestTypeInfo);
+        ArgumentNullException.ThrowIfNull(responseTypeInfo);
+        return SendAsync<TResponse>(url, () =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = JsonContent.Create(body, requestTypeInfo)
+            };
+            ApplyHeaders(request, headers);
+            return request;
+        },
+        (content, token) => content.ReadFromJsonAsync(responseTypeInfo, token),
+        ct);
+    }
+
+    private async Task<T?> SendAsync<T>(
+        string url,
+        Func<HttpRequestMessage> createRequest,
+        Func<HttpContent, CancellationToken, Task<T?>> readResponse,
+        CancellationToken ct)
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
@@ -134,7 +228,7 @@ public sealed class MediaMatchHttpClient
                 else
                 {
                     response.EnsureSuccessStatusCode();
-                    return await response.Content.ReadFromJsonAsync<T>(JsonOptions, token).ConfigureAwait(false);
+                    return await readResponse(response.Content, token).ConfigureAwait(false);
                 }
             }
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))

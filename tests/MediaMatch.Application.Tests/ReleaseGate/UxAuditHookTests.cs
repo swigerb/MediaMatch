@@ -15,6 +15,215 @@ public sealed class UxAuditHookTests
         RepoRoot, ".github", "hooks", "scripts", "ux-audit-static.ps1");
 
     [Theory]
+    [InlineData("Light", false)]
+    [InlineData("Dark", false)]
+    [InlineData("Light", true)]
+    public void CaptureTheme_CommandStartup_WaitsForReadyHomeOrReportsExit(string theme, bool processExited)
+    {
+        using var repo = GitFixture.Create();
+        var script = repo.Write("capture-contract.ps1", """
+            param([string]$CaptureScript, [string]$Theme, [switch]$ProcessExited)
+            $ErrorActionPreference = 'Stop'
+            $ArtifactDirectory = $PWD.Path
+            $Project = 'fixture folder\MediaMatch.App.csproj'
+            $captures = [Collections.Generic.List[object]]::new()
+            $blocked = [Collections.Generic.List[string]]::new()
+            $processIds = [Collections.Generic.List[int]]::new()
+            $stopped = [Collections.Generic.List[int]]::new()
+            $commands = [Collections.Generic.List[object]]::new()
+            $inspectionAttempts = 0
+            function Set-RunnerTheme { param([string]$Theme) }
+            function Stop-UiProcess { param([int]$ProcessId); $stopped.Add($ProcessId) }
+            function Get-Process {
+                [CmdletBinding()]
+                param([int]$Id)
+                if (-not $ProcessExited) { [pscustomobject]@{ Id = $Id } }
+            }
+            function Invoke-WinApp {
+                param([Parameter(Mandatory)][string[]]$Arguments)
+                $commands.Add([pscustomobject]@{ arguments = $Arguments })
+                if ($Arguments[0] -eq 'run') {
+                    '{'; '  "ProcessId": 4242'; '}'
+                } elseif ($Arguments[1] -eq 'inspect') {
+                    $script:inspectionAttempts++
+                    if ($inspectionAttempts -eq 1) {
+                        '{'; '  "windows": [{ "elements": ['
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '  ] }]'; '}'
+                    } elseif ($inspectionAttempts -eq 2) {
+                        '{'; '  "windows": [{ "elements": ['
+                        '    { "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 },'
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '  ] }]'; '}'
+                    } else {
+                        '{'; '  "windows": [{ "elements": ['
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '  ] }]'; '}'
+                    }
+                } elseif ($Arguments[1] -eq 'screenshot') {
+                    if ($inspectionAttempts -lt 3) { throw 'Screenshot attempted while SplashOverlay still covered Home.' }
+                    [IO.File]::WriteAllBytes($Arguments[5], [byte[]]@(1, 2, 3))
+                    '{}'
+                } else {
+                    throw "Unexpected command: $Arguments"
+                }
+            }
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @('Get-UiAutomationElements', 'Get-CaptureReadiness')) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            $capture = $ast.Find({
+                param($node)
+                $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Capture-Theme'
+            }, $true)
+            . ([scriptblock]::Create($capture.Extent.Text))
+            Capture-Theme -Theme $Theme
+            @{ captures = @($captures); commands = @($commands); stopped = @($stopped) } |
+                ConvertTo-Json -Depth 8
+            """);
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+
+        var arguments = new List<string> { "-CaptureScript", captureScript, "-Theme", theme };
+        if (processExited) { arguments.Add("-ProcessExited"); }
+        var process = RunPowerShell(script, arguments.ToArray(), null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        var capture = result.RootElement.GetProperty("captures")[0];
+        capture.GetProperty("status").GetString().Should().Be(processExited ? "BLOCKED" : "CAPTURED", process.Stdout);
+        capture.GetProperty("theme").GetString().Should().Be(theme);
+        capture.GetProperty("processId").GetInt32().Should().Be(4242);
+        result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
+        if (processExited)
+        {
+            capture.GetProperty("detail").GetString().Should().Contain("exited");
+            result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(1);
+            return;
+        }
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(5);
+        result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
+            .Should().Be(@"fixture folder\MediaMatch.App.csproj");
+        var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
+            .EnumerateArray().Select(argument => argument.GetString()).ToArray();
+        launchArguments.Should().ContainInOrder("--arch", "x64", "-p", "Platform=x64");
+        launchArguments.Should().Contain("--no-build",
+            "the workflow prebuilds the same layout without mixing build logs into launch JSON");
+        var inspectCommands = result.RootElement.GetProperty("commands").EnumerateArray()
+            .Where(command => command.GetProperty("arguments").GetArrayLength() > 1 &&
+                command.GetProperty("arguments")[1].GetString() == "inspect")
+            .Select(command => command.GetProperty("arguments").EnumerateArray()
+                .Select(argument => argument.GetString()).ToArray())
+            .ToArray();
+        inspectCommands.Should().HaveCount(3);
+        var expectedInspectArguments = new[]
+        {
+            "ui", "inspect", "-a", "4242", "--depth", "8", "--json"
+        };
+        inspectCommands.Should().OnlyContain(arguments =>
+            arguments.SequenceEqual(expectedInspectArguments),
+            "the readiness query must inspect the full non-interactive UIA tree through SplashOverlay");
+        var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
+        workflow.Should().Contain(
+            "dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64");
+        using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
+        launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
+        using var inspection = JsonDocument.Parse(File.ReadAllText(capture.GetProperty("inspect").GetString()!));
+        var inspectedElements = inspection.RootElement.GetProperty("windows")[0]
+            .GetProperty("elements").EnumerateArray().ToArray();
+        inspectedElements.Should().ContainSingle(element =>
+            element.GetProperty("automationId").GetString() == "MainNavigationHome");
+        inspectedElements.Should().NotContain(element =>
+            element.GetProperty("automationId").GetString() == "SplashOverlay");
+    }
+
+    [Fact]
+    public void CaptureReadiness_RequiresSplashObservationBeforeReadyingHome()
+    {
+        using var repo = GitFixture.Create();
+        var script = repo.Write("readiness-contract.ps1", """
+            param([string]$CaptureScript)
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @('Get-UiAutomationElements', 'Get-CaptureReadiness')) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            $covered = @'
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 },
+                  { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            $hidden = @'
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "SplashOverlay", "isOffscreen": true, "width": 800, "height": 600 },
+                  { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            $ready = @'
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            [ordered]@{
+              absentBeforeObservation = Get-CaptureReadiness -Inspection $ready
+              covered = Get-CaptureReadiness -Inspection $covered
+              hiddenOnFirstObservation = Get-CaptureReadiness -Inspection $hidden
+              readyAfterObservation = Get-CaptureReadiness -Inspection $ready -SplashWasObserved $true
+            } | ConvertTo-Json -Depth 8
+            """);
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+
+        var process = RunPowerShell(script, ["-CaptureScript", captureScript], null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        var absentBeforeObservation = result.RootElement.GetProperty("absentBeforeObservation");
+        absentBeforeObservation.GetProperty("ready").GetBoolean().Should().BeFalse();
+        absentBeforeObservation.GetProperty("splashObserved").GetBoolean().Should().BeFalse();
+        absentBeforeObservation.GetProperty("detail").GetString().Should().Contain("has not been observed");
+        var covered = result.RootElement.GetProperty("covered");
+        covered.GetProperty("ready").GetBoolean().Should().BeFalse();
+        covered.GetProperty("detail").GetString().Should().Contain("SplashOverlay");
+        covered.GetProperty("splashObserved").GetBoolean().Should().BeTrue();
+        var hiddenOnFirstObservation = result.RootElement.GetProperty("hiddenOnFirstObservation");
+        hiddenOnFirstObservation.GetProperty("ready").GetBoolean().Should().BeTrue();
+        hiddenOnFirstObservation.GetProperty("splashObserved").GetBoolean().Should().BeTrue();
+        var readyAfterObservation = result.RootElement.GetProperty("readyAfterObservation");
+        readyAfterObservation.GetProperty("ready").GetBoolean().Should().BeTrue();
+        readyAfterObservation.GetProperty("detail").GetString().Should().Contain("Home landmark");
+    }
+
+    [Fact]
+    public void CaptureReadiness_SplashOverlay_IsObservableByAutomation()
+    {
+        var mainWindow = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "MediaMatch.App", "MainWindow.xaml"));
+
+        mainWindow.Should().MatchRegex(
+            @"(?s)<Grid\s+x:Name=""SplashOverlay"".*AutomationProperties\.AutomationId=""SplashOverlay""");
+    }
+
+    [Theory]
     [InlineData("edit-object")]
     [InlineData("edit-string")]
     [InlineData("create-object")]
@@ -167,6 +376,8 @@ public sealed class UxAuditHookTests
 
     [Theory]
     [InlineData("<TextBlock Foreground=\"{ThemeResource TextFillColorPrimaryBrush}\" />")]
+    [InlineData("<TextBlock Foreground=\"{Binding Mode, Converter={StaticResource MatchModeBrush}}\" />")]
+    [InlineData("<Setter Property=\"Foreground\" Value=\"{Binding Mode, Converter={StaticResource MatchModeBrush}}\" />")]
     [InlineData("<Button AutomationProperties.Name=\"Open\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
     [InlineData("<Button AutomationProperties.Name=\"Open\">Open</Button>")]
     [InlineData("<Button AutomationProperties.LabeledBy=\"LabelId\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
@@ -179,6 +390,28 @@ public sealed class UxAuditHookTests
 
         result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
         result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("<TextBlock Text=\"Ready\" />", "SIGNED_OFF")]
+    [InlineData("<TextBlock Foreground=\"#FFF\" />", "NOT_SIGNED_OFF")]
+    public void StaticAudit_ExtendedWindowsRoot_ReadsXamlWithoutUriFailure(string content, string verdict)
+    {
+        if (!OperatingSystem.IsWindows()) { return; }
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml(content));
+        var root = repo.Root.StartsWith(@"\\?\", StringComparison.Ordinal)
+            ? repo.Root
+            : @"\\?\" + repo.Root;
+
+        var process = RunPowerShell(StaticScript,
+            ["-Root", root, "-Files", "Page.xaml"], null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        result.RootElement.GetProperty("verdict").GetString().Should().Be(verdict);
+        result.RootElement.GetProperty("findings").EnumerateArray()
+            .Should().NotContain(x => x.GetProperty("rule").GetString() == "xaml-audit-error");
     }
 
     [Fact]

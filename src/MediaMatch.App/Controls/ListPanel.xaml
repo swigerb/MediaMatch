@@ -70,7 +70,7 @@
                 Margin="12,0">
         <Grid>
             <ListView
-                ItemsSource="{x:Bind ViewModel.Files}"
+                ItemsSource="{x:Bind ViewModel.Files, Mode=OneTime}"
                 Visibility="{x:Bind ViewModel.HasFiles, Mode=OneWay}"
                 SelectionMode="None"
                 Padding="0,0"
