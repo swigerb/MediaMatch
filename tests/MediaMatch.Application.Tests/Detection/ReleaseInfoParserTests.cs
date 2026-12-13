@@ -431,6 +431,12 @@ public sealed class ReleaseInfoParserTests
     [Theory]
     [InlineData("A.Complete.Unknown.1080p.mkv", "A Complete Unknown", null)]
     [InlineData("Blade.Runner.2049.2017.2160p.BluRay.mkv", "Blade Runner 2049", 2017)]
+    [InlineData("Ocean's.Eleven2001.1080p.mkv", "Ocean's Eleven", 2001)]
+    [InlineData("Top.Gun.-.Maverick.2022.2160p.mkv", "Top Gun - Maverick", 2022)]
+    [InlineData("1917.mkv", "1917", null)]
+    [InlineData("Movie.2010.1920x1080.mkv", "Movie", 2010)]
+    [InlineData("Se7en.1995.mkv", "Se7en", 1995)]
+    [InlineData("Apollo 13 (1995).mkv", "Apollo 13", 1995)]
     [InlineData("The.Complete.Unknown.2024.mkv", "The Complete Unknown", 2024)]
     [InlineData("Movie.Title.2020.mkv", "Movie Title", 2020)]
     public void Parse_ContextualTitles_PreservesLegitimateWordsAndReleaseYear(
@@ -442,6 +448,15 @@ public sealed class ReleaseInfoParserTests
 
         info.CleanTitle.Should().Be(expectedTitle);
         info.Year.Should().Be(expectedYear);
+    }
+
+    [Fact]
+    public void Parse_WesternDashNumber_DoesNotInferAbsoluteEpisodeIdentity()
+    {
+        var info = _parser.Parse("Brooklyn Nine-Nine - 101.mkv");
+
+        info.CleanTitle.Should().Be("Brooklyn Nine-Nine - 101");
+        info.SeasonEpisode.Should().BeNull();
     }
 
     [Theory]
