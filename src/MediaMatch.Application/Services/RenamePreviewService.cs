@@ -122,12 +122,17 @@ public sealed class RenamePreviewService : IRenamePreviewService
     {
         if (!matchResult.IsApplyReady)
         {
-            var reason = matchResult.IsMatch
-                ? "Low confidence or ambiguous match requires explicit manual approval"
-                : "No match found from any provider";
+            var reason = matchResult.IsAmbiguous
+                ? "Ambiguous match requires explicit manual selection"
+                : matchResult.IsMatch
+                    ? "Low confidence or incomplete match requires explicit manual approval"
+                    : "No match found from any provider";
             return new FileOrganizationResult(
                 filePath, null, matchResult.Confidence, matchResult.MediaType,
-                [reason], Success: false, MatchIdentity.From(matchResult));
+                [reason],
+                Success: false,
+                Identity: matchResult.IsAmbiguous ? null : MatchIdentity.From(matchResult),
+                Candidates: matchResult.Candidates);
         }
 
         var identity = MatchIdentity.From(matchResult);
@@ -183,7 +188,7 @@ public sealed class RenamePreviewService : IRenamePreviewService
 
         return new FileOrganizationResult(
             filePath, newPath, matchResult.Confidence, matchResult.MediaType,
-            warnings, Success: true, identity);
+            warnings, Success: true, identity, matchResult.Candidates);
     }
 
     private static IMediaBindings CreateBindings(MatchResult matchResult, string filePath)

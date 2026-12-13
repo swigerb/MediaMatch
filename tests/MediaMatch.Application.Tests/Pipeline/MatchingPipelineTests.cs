@@ -326,6 +326,67 @@ public sealed class MatchingPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_AmbiguousMovie_PreservesCandidatesAsManualSuggestions()
+    {
+        _movieProvider.Setup(provider => provider.Name).Returns("TMDb");
+        _movieProvider.Setup(provider => provider.SearchAsync(
+                "Dune",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Movie("Dune", 1984, TmdbId: 841),
+                new Movie("Dune", 2021, TmdbId: 438631)
+            ]);
+        _movieProvider.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) => new MovieInfo(
+                movie.Name, movie.Year, movie.TmdbId, movie.ImdbId,
+                null, null, null, null, null, null, [], [], []));
+        var pipeline = CreatePipeline();
+
+        var result = await pipeline.ProcessAsync("Dune.mkv");
+
+        result.IsAmbiguous.Should().BeTrue();
+        result.IsApplyReady.Should().BeFalse();
+        result.Candidates.Should().HaveCount(2);
+        pipeline.LastSuggestions.Select(suggestion => suggestion.Year)
+            .Should().BeEquivalentTo([1984, 2021]);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_AmbiguousSeries_PreservesCandidatesAndBlocksApply()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.Setup(p => p.SearchAsync("The Office", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new SearchResult("The Office", 1001),
+                new SearchResult("The Office", 2002)
+            ]);
+        provider.Setup(p => p.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("The Office", 1, 1, "Pilot")]);
+        provider.Setup(p => p.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SearchResult series, CancellationToken _) => new SeriesInfo(
+                series.Name, series.Id.ToString(), null, null, null, null, null, [],
+                StartDate: new SimpleDate(series.Id == 1001 ? 2001 : 2005, 1, 1)));
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync("The.Office.S01E01.mkv");
+
+        result.IsAmbiguous.Should().BeTrue();
+        result.IsApplyReady.Should().BeFalse();
+        result.Candidates.Should().HaveCount(2);
+        pipeline.LastSuggestions.Select(suggestion => suggestion.ProviderId)
+            .Should().BeEquivalentTo(["1001", "2002"]);
+    }
+
+    [Fact]
     public async Task ProcessAsync_LocalRangeWithoutSidecarRange_ReturnsNoMatch()
     {
         var local = new Mock<ILocalEpisodeProvider>();
