@@ -167,6 +167,8 @@ public sealed class UxAuditHookTests
 
     [Theory]
     [InlineData("<TextBlock Foreground=\"{ThemeResource TextFillColorPrimaryBrush}\" />")]
+    [InlineData("<TextBlock Foreground=\"{Binding Mode, Converter={StaticResource MatchModeBrush}}\" />")]
+    [InlineData("<Setter Property=\"Foreground\" Value=\"{Binding Mode, Converter={StaticResource MatchModeBrush}}\" />")]
     [InlineData("<Button AutomationProperties.Name=\"Open\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
     [InlineData("<Button AutomationProperties.Name=\"Open\">Open</Button>")]
     [InlineData("<Button AutomationProperties.LabeledBy=\"LabelId\"><FontIcon Glyph=\"&#xE700;\" /></Button>")]
@@ -179,6 +181,28 @@ public sealed class UxAuditHookTests
 
         result.RootElement.GetProperty("verdict").GetString().Should().Be("SIGNED_OFF");
         result.RootElement.GetProperty("findings").GetArrayLength().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("<TextBlock Text=\"Ready\" />", "SIGNED_OFF")]
+    [InlineData("<TextBlock Foreground=\"#FFF\" />", "NOT_SIGNED_OFF")]
+    public void StaticAudit_ExtendedWindowsRoot_ReadsXamlWithoutUriFailure(string content, string verdict)
+    {
+        if (!OperatingSystem.IsWindows()) { return; }
+        using var repo = GitFixture.Create();
+        repo.Write("Page.xaml", Xaml(content));
+        var root = repo.Root.StartsWith(@"\\?\", StringComparison.Ordinal)
+            ? repo.Root
+            : @"\\?\" + repo.Root;
+
+        var process = RunPowerShell(StaticScript,
+            ["-Root", root, "-Files", "Page.xaml"], null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        result.RootElement.GetProperty("verdict").GetString().Should().Be(verdict);
+        result.RootElement.GetProperty("findings").EnumerateArray()
+            .Should().NotContain(x => x.GetProperty("rule").GetString() == "xaml-audit-error");
     }
 
     [Fact]
