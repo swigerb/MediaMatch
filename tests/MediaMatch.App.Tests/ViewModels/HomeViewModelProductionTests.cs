@@ -228,6 +228,84 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Fact]
+    public async Task MatchCommand_MixedBatchUsesPerMediaPatterns()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_mixed_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var movie = Path.Combine(root, "Movie.2020.mkv");
+            var episode = Path.Combine(root, "Series.S01E01.mkv");
+            await File.WriteAllTextAsync(movie, string.Empty);
+            await File.WriteAllTextAsync(episode, string.Empty);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    IReadOnlyList<string> paths,
+                    string _,
+                    string rootPath,
+                    RenameAction action,
+                    CancellationToken _) =>
+                    new FileOrganizationPlan(
+                        Guid.NewGuid(),
+                        rootPath,
+                        action,
+                        paths.Select(path =>
+                            FileOrganizationResult.Failed(path, "reviewed")).ToList()));
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                RenamePatterns = new RenameSettings
+                {
+                    MoviePattern = "movie-{n}",
+                    SeriesPattern = "series-{s00e00}"
+                },
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var viewModel = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            viewModel.AddFiles([movie, episode]);
+
+            await viewModel.MatchCommand.ExecuteAsync(null);
+
+            preview.Verify(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths =>
+                        paths.SequenceEqual(new[] { movie })),
+                    "movie-{n}",
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            preview.Verify(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths =>
+                        paths.SequenceEqual(new[] { episode })),
+                    "series-{s00e00}",
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static (HomeViewModel ViewModel, Mock<IRenamePreviewService> Preview) CreateViewModel(
         string outputRoot,
         FileOrganizationPlan plan)

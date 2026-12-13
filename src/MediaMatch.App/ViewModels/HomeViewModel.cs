@@ -502,16 +502,29 @@ public partial class HomeViewModel : ViewModelBase
         try
         {
             var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
-            var (pattern, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
-            var plan = await _previewService.PreviewPlanAsync(
-                filePaths,
-                pattern,
+            var (patterns, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
+            var planItems = new List<FileOrganizationResult>();
+            foreach (var group in filePaths.GroupBy(
+                         path => patterns[path],
+                         StringComparer.Ordinal))
+            {
+                var groupPlan = await _previewService.PreviewPlanAsync(
+                    group.ToList(),
+                    group.Key,
+                    outputRoot,
+                    GetSelectedRenameAction(),
+                    CancellationToken.None);
+                planItems.AddRange(groupPlan.Items);
+            }
+
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
                 outputRoot,
                 GetSelectedRenameAction(),
-                CancellationToken.None);
+                planItems);
             plan = await ReviewAmbiguousMatchesAsync(
                 plan,
-                pattern,
+                patterns,
                 outputRoot,
                 CancellationToken.None);
 
@@ -544,7 +557,7 @@ public partial class HomeViewModel : ViewModelBase
 
     private async Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
         FileOrganizationPlan plan,
-        string pattern,
+        IReadOnlyDictionary<string, string> patterns,
         string outputRoot,
         CancellationToken ct)
     {
@@ -581,7 +594,7 @@ public partial class HomeViewModel : ViewModelBase
                 .PreviewSelectedAsync(
                     preview.OriginalPath,
                     MatchSelection.FromIdentity(candidate),
-                    pattern,
+                    patterns[preview.OriginalPath],
                     outputRoot,
                     ct)
                 .ConfigureAwait(false);
@@ -1100,40 +1113,61 @@ public partial class HomeViewModel : ViewModelBase
         return originalFileName;
     }
 
-    private async Task<(string Pattern, string OutputRoot)> GetPreviewConfigurationAsync(
+    private async Task<(
+        IReadOnlyDictionary<string, string> Patterns,
+        string OutputRoot)> GetPreviewConfigurationAsync(
         IReadOnlyList<string> filePaths)
     {
         var settings = _settingsRepository is null
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
+        var patterns = filePaths.ToDictionary(
+            path => path,
+            path => _workflowSettings.SelectRenamePattern(
+                settings,
+                path,
+                SelectedPreset?.RenamePattern,
+                SelectedPreset),
+            OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
         var detector = new MediaDetector();
-        var mediaType = filePaths.Count > 0
-            ? detector.DetectMediaType(filePaths[0])
-            : MediaType.Unknown;
-        var pattern = _workflowSettings.SelectRenamePattern(
-            settings,
-            filePaths[0],
-            SelectedPreset?.RenamePattern,
-            SelectedPreset);
-        var outputRoot = mediaType == MediaType.Movie
-            ? settings.OutputFolders.MoviesRoot
-            : settings.OutputFolders.SeriesRoot;
+        var outputRoots = filePaths
+            .Select(path =>
+                detector.DetectMediaType(path) == MediaType.Movie
+                    ? settings.OutputFolders.MoviesRoot
+                    : settings.OutputFolders.SeriesRoot)
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .ToList();
 
         if (SelectedPreset is not null)
         {
             if (!string.IsNullOrWhiteSpace(SelectedPreset.OutputFolder))
-                outputRoot = SelectedPreset.OutputFolder;
+                outputRoots = [SelectedPreset.OutputFolder];
         }
 
-        if (string.IsNullOrWhiteSpace(outputRoot))
+        if (outputRoots.All(string.IsNullOrWhiteSpace))
         {
-            outputRoot = !string.IsNullOrWhiteSpace(SelectedFolder)
+            var fallbackRoot = !string.IsNullOrWhiteSpace(SelectedFolder)
                 ? SelectedFolder
-                : OriginalFiles.FirstOrDefault()?.OriginalFolder
-                    ?? throw new InvalidOperationException("Select an output folder before previewing.");
+                : OriginalFiles.FirstOrDefault()?.OriginalFolder;
+            outputRoots = [fallbackRoot ?? string.Empty];
+        }
+        else if (outputRoots.Any(string.IsNullOrWhiteSpace) ||
+            outputRoots.Count > 1)
+        {
+            throw new InvalidOperationException(
+                "Movies and TV files require different output roots. Select a preset output folder or process each media type separately.");
         }
 
-        return (pattern, Path.GetFullPath(outputRoot));
+        var outputRoot = outputRoots[0];
+        if (string.IsNullOrWhiteSpace(outputRoot))
+            throw new InvalidOperationException(
+                "Select an output folder before previewing.");
+
+        return (patterns, Path.GetFullPath(outputRoot));
     }
 
     private static string BuildMatchIdentity(MatchResult result)
