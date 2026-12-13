@@ -10,12 +10,22 @@ namespace MediaMatch.App.Linux;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    private bool _isProgrammaticSelection;
+
     public MainWindow()
     {
         InitializeComponent();
         Title = "MediaMatch";
 
-        // Navigate to Home on launch
+        NavigateToHome();
+    }
+
+    /// <summary>
+    /// Navigates to the Home page on launch or by request.
+    /// </summary>
+    public void NavigateToHome()
+    {
+        SetSelectedItem(HomeNavigationItem);
         ContentFrame.Navigate(typeof(HomePage));
     }
 
@@ -24,12 +34,15 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void NavigateToSettings()
     {
-        NavView.SelectedItem = NavView.SettingsItem;
+        SetSelectedItem(NavView.SettingsItem);
         ContentFrame.Navigate(typeof(SettingsPage));
     }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_isProgrammaticSelection)
+            return;
+
         if (args.IsSettingsSelected)
         {
             ContentFrame.Navigate(typeof(SettingsPage));
@@ -48,6 +61,19 @@ public sealed partial class MainWindow : Window
                     ContentFrame.Navigate(typeof(HistoryPage));
                     break;
             }
+        }
+    }
+
+    private void SetSelectedItem(object item)
+    {
+        _isProgrammaticSelection = true;
+        try
+        {
+            NavView.SelectedItem = item;
+        }
+        finally
+        {
+            _isProgrammaticSelection = false;
         }
     }
 }

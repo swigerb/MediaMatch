@@ -14,12 +14,21 @@
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Home" Tag="home">
+                <NavigationViewItem
+                    x:Name="HomeNavigationItem"
+                    Content="Home"
+                    Tag="home"
+                    AutomationProperties.Name="Home page"
+                    AutomationProperties.AutomationId="MainNavigationHome">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="History" Tag="history">
+                <NavigationViewItem
+                    Content="History"
+                    Tag="history"
+                    AutomationProperties.Name="History page"
+                    AutomationProperties.AutomationId="MainNavigationHistory">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE81C;" />
                     </NavigationViewItem.Icon>
