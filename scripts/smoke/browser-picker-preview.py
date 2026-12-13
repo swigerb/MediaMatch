@@ -7,6 +7,7 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.support.ui import WebDriverWait
 
 
@@ -27,12 +28,28 @@ def accessible_text(driver):
     )
 
 
-def click_by_automation_id(driver, automation_id):
-    element = WebDriverWait(driver, 120).until(
-        lambda current: current.find_element(
-            By.CSS_SELECTOR, f'[xamlautomationid="{automation_id}"]'
+def click_by_automation_id(driver, automation_id, accessible_name):
+    try:
+        element = WebDriverWait(driver, 120).until(
+            lambda current: next(
+                (
+                    match
+                    for match in current.find_elements(
+                        By.CSS_SELECTOR,
+                        (
+                            f'[xamlautomationid="{automation_id}"], '
+                            f'[aria-label="{accessible_name}"]'
+                        ),
+                    )
+                    if match.is_enabled()
+                ),
+                None,
+            )
         )
-    )
+    except TimeoutException:
+        print(driver.page_source[:20000])
+        print(accessible_text(driver))
+        raise
     driver.execute_script("arguments[0].click()", element)
     return element
 
@@ -89,7 +106,9 @@ def main():
 
         sample_name = os.path.basename(sample_path)
         try:
-            click_by_automation_id(driver, "UploadFilesButton")
+            click_by_automation_id(
+                driver, "UploadFilesButton", "Upload files"
+            )
             file_input = WebDriverWait(driver, 30).until(
                 lambda current: current.find_element(By.CSS_SELECTOR, 'input[type="file"]')
             )
@@ -99,7 +118,7 @@ def main():
                 lambda current: sample_name in accessible_text(current)
             )
 
-            click_by_automation_id(driver, "PreviewButton")
+            click_by_automation_id(driver, "PreviewButton", "Preview")
             WebDriverWait(driver, 60).until(
                 lambda current: any(
                     marker in accessible_text(current)

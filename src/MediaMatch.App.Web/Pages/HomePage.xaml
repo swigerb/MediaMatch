@@ -28,8 +28,10 @@
         <!-- Toolbar -->
         <CommandBar Grid.Row="1" DefaultLabelPosition="Right">
             <AppBarButton Icon="OpenFile" Label="Upload Files" Click="LoadFiles_Click"
+                          AutomationProperties.Name="Upload files"
                           AutomationProperties.AutomationId="UploadFilesButton" />
             <AppBarButton Icon="Preview" Label="Preview" Click="Preview_Click"
+                          AutomationProperties.Name="Preview"
                           AutomationProperties.AutomationId="PreviewButton" />
             <AppBarButton Icon="Rename" Label="Rename" IsEnabled="False" />
         </CommandBar>
