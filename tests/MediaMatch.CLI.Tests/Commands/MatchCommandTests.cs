@@ -8,7 +8,7 @@ public sealed class MatchCommandTests
     [Fact]
     public void Validate_EmptyPath_ReturnsError()
     {
-        var settings = new MatchSettings { Path = "   " };
+        var settings = new MatchSettings();
 
         var result = settings.Validate();
 
@@ -19,7 +19,7 @@ public sealed class MatchCommandTests
     [Fact]
     public void Validate_NonexistentPath_ReturnsError()
     {
-        var settings = new MatchSettings { Path = @"C:\__nonexistent_path_12345__" };
+        var settings = new MatchSettings { Paths = [@"C:\__nonexistent_path_12345__"] };
 
         var result = settings.Validate();
 
@@ -33,7 +33,7 @@ public sealed class MatchCommandTests
         var tempDir = Directory.CreateTempSubdirectory("MediaMatch_test_");
         try
         {
-            var settings = new MatchSettings { Path = tempDir.FullName };
+            var settings = new MatchSettings { Paths = [tempDir.FullName] };
 
             var result = settings.Validate();
 
@@ -48,7 +48,7 @@ public sealed class MatchCommandTests
     [Fact]
     public void DefaultFormat_IsTable()
     {
-        var settings = new MatchSettings { Path = "dummy" };
+        var settings = new MatchSettings { Paths = ["dummy"] };
 
         settings.Format.Should().Be("table");
     }
@@ -56,7 +56,7 @@ public sealed class MatchCommandTests
     [Fact]
     public void DefaultRecursive_IsFalse()
     {
-        var settings = new MatchSettings { Path = "dummy" };
+        var settings = new MatchSettings { Paths = ["dummy"] };
 
         settings.Recursive.Should().BeFalse();
     }

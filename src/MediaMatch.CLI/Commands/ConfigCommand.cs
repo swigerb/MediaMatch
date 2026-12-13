@@ -1,179 +1,349 @@
 using System.ComponentModel;
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
+using MediaMatch.Infrastructure.Providers;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
-/// <summary>
-/// Command settings for the <c>config set</c> CLI command.
-/// </summary>
-internal sealed class ConfigSetSettings : CommandSettings
+/// <summary>Command settings for a configuration operation with machine-readable output.</summary>
+internal abstract class ConfigOutputSettings : CommandSettings
 {
-    /// <summary>Gets or sets the configuration key to set.</summary>
+    /// <summary>Gets or sets the output format.</summary>
+    [CommandOption("--format <FORMAT>")]
+    [Description("Output format: table or json")]
+    [DefaultValue("table")]
+    public string Format { get; set; } = "table";
+
+    /// <summary>Validates common output settings.</summary>
+    protected ValidationResult ValidateFormat() =>
+        ConfigCommandSupport.IsSupportedFormat(Format)
+            ? ValidationResult.Success()
+            : ValidationResult.Error("--format must be either table or json");
+}
+
+/// <summary>Command settings for <c>config set</c>.</summary>
+internal sealed class ConfigSetSettings : ConfigOutputSettings
+{
+    /// <summary>Gets or sets the configuration key.</summary>
     [CommandArgument(0, "<KEY>")]
-    [Description("Configuration key (e.g. tmdb_api_key, tvdb_api_key, rename_pattern)")]
+    [Description("Typed configuration key")]
     public required string Key { get; set; }
 
-    /// <summary>Gets or sets the value to assign to the key.</summary>
+    /// <summary>Gets or sets the configuration value.</summary>
     [CommandArgument(1, "<VALUE>")]
-    [Description("Value to set")]
+    [Description("Value to persist using encrypted storage when sensitive")]
     public required string Value { get; set; }
-}
 
-/// <summary>
-/// Command settings for the <c>config get</c> CLI command.
-/// </summary>
-internal sealed class ConfigGetSettings : CommandSettings
-{
-    /// <summary>Gets or sets the configuration key to read.</summary>
-    [CommandArgument(0, "<KEY>")]
-    [Description("Configuration key to read")]
-    public required string Key { get; set; }
-}
-
-/// <summary>
-/// CLI command that sets a configuration value.
-/// </summary>
-internal sealed class ConfigSetCommand : Command<ConfigSetSettings>
-{
-    protected override int Execute(CommandContext context, ConfigSetSettings settings, CancellationToken cancellation)
+    /// <inheritdoc />
+    public override ValidationResult Validate()
     {
-        var config = ConfigStore.Load();
-        config[settings.Key] = settings.Value;
-        ConfigStore.Save(config);
+        var format = ValidateFormat();
+        if (!format.Successful)
+            return format;
 
-        AnsiConsole.MarkupLine($"[green]✓[/] Set [blue]{Markup.Escape(settings.Key)}[/] = [yellow]{Markup.Escape(settings.Value)}[/]");
-        return 0;
-    }
-}
-
-/// <summary>
-/// CLI command that reads a configuration value.
-/// </summary>
-internal sealed class ConfigGetCommand : Command<ConfigGetSettings>
-{
-    protected override int Execute(CommandContext context, ConfigGetSettings settings, CancellationToken cancellation)
-    {
-        var config = ConfigStore.Load();
-
-        if (config.TryGetValue(settings.Key, out var value))
-        {
-            AnsiConsole.MarkupLine($"[blue]{Markup.Escape(settings.Key)}[/] = [yellow]{Markup.Escape(value)}[/]");
-        }
-        else
-        {
-            AnsiConsole.MarkupLine($"[yellow]Key '{Markup.Escape(settings.Key)}' not found.[/]");
-            return 1;
-        }
-
-        return 0;
-    }
-}
-
-/// <summary>
-/// Command settings for the <c>config list</c> CLI command.
-/// </summary>
-internal sealed class ConfigListSettings : CommandSettings { }
-
-/// <summary>
-/// CLI command that lists all configuration values.
-/// </summary>
-internal sealed class ConfigListCommand : Command<ConfigListSettings>
-{
-    protected override int Execute(CommandContext context, ConfigListSettings settings, CancellationToken cancellation)
-    {
-        var config = ConfigStore.Load();
-
-        if (config.Count == 0)
-        {
-            AnsiConsole.MarkupLine("[grey]No configuration values set.[/]");
-            AnsiConsole.MarkupLine("[grey]Use 'mediamatch config set <key> <value>' to add settings.[/]");
-            return 0;
-        }
-
-        var table = new Table()
-            .Border(TableBorder.Rounded)
-            .AddColumn("[bold]Key[/]")
-            .AddColumn("[bold]Value[/]");
-
-        foreach (var (key, value) in config.OrderBy(kv => kv.Key))
-        {
-            var display = key.Contains("key", StringComparison.OrdinalIgnoreCase)
-                ? MaskValue(value)
-                : value;
-
-            table.AddRow(
-                Markup.Escape(key),
-                Markup.Escape(display));
-        }
-
-        AnsiConsole.Write(table);
-        AnsiConsole.MarkupLine($"\n[grey]Config file: {Markup.Escape(ConfigStore.ConfigPath)}[/]");
-        return 0;
-    }
-
-    private static string MaskValue(string value) =>
-        value.Length <= 4 ? "****" : string.Concat(value.AsSpan(0, 4), "****");
-}
-
-/// <summary>
-/// Simple JSON-based configuration store at %LOCALAPPDATA%/MediaMatch/config.json.
-/// </summary>
-internal static class ConfigStore
-{
-    /// <summary>Gets the full path to the configuration file.</summary>
-    public static string ConfigPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "MediaMatch", "config.json");
-
-    /// <summary>
-    /// Loads the configuration dictionary from disk.
-    /// </summary>
-    /// <returns>A case-insensitive dictionary of configuration key-value pairs.</returns>
-    public static Dictionary<string, string> Load()
-    {
-        if (!File.Exists(ConfigPath))
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(Key))
+            return ValidationResult.Error("Configuration key is required");
 
         try
         {
-            var json = File.ReadAllText(ConfigPath);
-            var node = JsonNode.Parse(json);
-            if (node is JsonObject obj)
-            {
-                var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var prop in obj)
-                {
-                    if (prop.Value is not null)
-                        dict[prop.Key] = prop.Value.ToString();
-                }
-                return dict;
-            }
+            var normalized = CliConfigurationKeys.Normalize(Key);
+            _ = CliConfigurationKeys.All.Contains(normalized, StringComparer.OrdinalIgnoreCase);
+            if (!CliConfigurationKeys.All.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException();
+            return ValidationResult.Success();
         }
-        catch
+        catch (ArgumentException)
         {
-            // Corrupt file — start fresh
+            return ValidationResult.Error($"Unsupported configuration key '{Key}'.");
         }
+    }
+}
 
-        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+/// <summary>Command settings for <c>config get</c>.</summary>
+internal sealed class ConfigGetSettings : ConfigOutputSettings
+{
+    /// <summary>Gets or sets the configuration key.</summary>
+    [CommandArgument(0, "<KEY>")]
+    [Description("Typed configuration key")]
+    public required string Key { get; set; }
+
+    /// <summary>Gets or sets whether a secret may be shown explicitly.</summary>
+    [CommandOption("--reveal")]
+    [Description("Reveal a configured secret; disabled by default")]
+    public bool Reveal { get; set; }
+
+    /// <inheritdoc />
+    public override ValidationResult Validate() => ValidateFormat();
+}
+
+/// <summary>Command settings for <c>config list</c>.</summary>
+internal sealed class ConfigListSettings : ConfigOutputSettings
+{
+    /// <summary>Gets or sets whether secrets may be shown explicitly.</summary>
+    [CommandOption("--reveal")]
+    [Description("Reveal configured secrets; disabled by default")]
+    public bool Reveal { get; set; }
+
+    /// <inheritdoc />
+    public override ValidationResult Validate() => ValidateFormat();
+}
+
+/// <summary>Command settings for <c>config check</c>.</summary>
+internal sealed class ConfigCheckSettings : ConfigOutputSettings
+{
+    /// <inheritdoc />
+    public override ValidationResult Validate() => ValidateFormat();
+}
+
+/// <summary>Sets a typed shared application setting.</summary>
+internal sealed class ConfigSetCommand : AsyncCommand<ConfigSetSettings>
+{
+    private readonly ISettingsRepository _repository;
+    private readonly ILiveSettingsService _liveSettings;
+
+    /// <summary>Initializes the command with the production settings services.</summary>
+    public ConfigSetCommand(
+        ISettingsRepository repository,
+        ILiveSettingsService liveSettings)
+    {
+        _repository = repository;
+        _liveSettings = liveSettings;
     }
 
-    /// <summary>
-    /// Persists the configuration dictionary to disk.
-    /// </summary>
-    /// <param name="config">The configuration key-value pairs to save.</param>
-    public static void Save(Dictionary<string, string> config)
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context,
+        ConfigSetSettings settings,
+        CancellationToken cancellationToken)
     {
-        var dir = Path.GetDirectoryName(ConfigPath)!;
-        Directory.CreateDirectory(dir);
+        try
+        {
+            var normalized = CliConfigurationKeys.Normalize(settings.Key);
+            await _repository.UpdateAsync(
+                current => CliConfigurationKeys.Set(current, normalized, settings.Value),
+                cancellationToken).ConfigureAwait(false);
+            await _liveSettings.ApplySavedAsync(cancellationToken).ConfigureAwait(false);
 
-        var obj = new JsonObject();
-        foreach (var (key, value) in config.OrderBy(kv => kv.Key))
-            obj[key] = value;
+            if (ConfigCommandSupport.IsJson(settings.Format))
+            {
+                CliJsonOutput.Write(
+                    "config set",
+                    "success",
+                    CliExitCodes.Success,
+                    new { key = normalized, updated = true },
+                    message: "Setting saved.");
+            }
+            else
+            {
+                AnsiConsole.MarkupLine(
+                    $"[green]Set[/] [blue]{Markup.Escape(normalized)}[/]. " +
+                    "[grey]The value is stored in the shared encrypted settings store.[/]");
+            }
 
-        var json = obj.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(ConfigPath, json);
+            return CliExitCodes.Success;
+        }
+        catch (ArgumentException ex)
+        {
+            return ConfigCommandSupport.WriteError(settings.Format, "config set", ex.Message);
+        }
+    }
+}
+
+/// <summary>Reads a typed shared application setting.</summary>
+internal sealed class ConfigGetCommand : AsyncCommand<ConfigGetSettings>
+{
+    private readonly ISettingsRepository _repository;
+
+    /// <summary>Initializes the command with the production settings repository.</summary>
+    public ConfigGetCommand(ISettingsRepository repository)
+    {
+        _repository = repository;
+    }
+
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context,
+        ConfigGetSettings settings,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var normalized = CliConfigurationKeys.Normalize(settings.Key);
+            var config = await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+            var value = CliConfigurationKeys.Get(config, normalized);
+            var display = ConfigCommandSupport.DisplayValue(normalized, value, settings.Reveal);
+
+            if (ConfigCommandSupport.IsJson(settings.Format))
+            {
+                CliJsonOutput.Write(
+                    "config get",
+                    "success",
+                    CliExitCodes.Success,
+                    new { key = normalized, value = display, secret = CliConfigurationKeys.IsSecret(normalized) });
+            }
+            else
+            {
+                AnsiConsole.MarkupLine(
+                    $"[blue]{Markup.Escape(normalized)}[/] = [yellow]{Markup.Escape(display)}[/]");
+            }
+
+            return CliExitCodes.Success;
+        }
+        catch (ArgumentException ex)
+        {
+            return ConfigCommandSupport.WriteError(settings.Format, "config get", ex.Message);
+        }
+    }
+}
+
+/// <summary>Lists supported typed application settings.</summary>
+internal sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
+{
+    private readonly ISettingsRepository _repository;
+    private readonly CliPaths _paths;
+
+    /// <summary>Initializes the command with the production settings services.</summary>
+    public ConfigListCommand(ISettingsRepository repository, CliPaths paths)
+    {
+        _repository = repository;
+        _paths = paths;
+    }
+
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context,
+        ConfigListSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var config = await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var values = CliConfigurationKeys.All
+            .Select(key => new
+            {
+                Key = key,
+                Value = ConfigCommandSupport.DisplayValue(
+                    key,
+                    CliConfigurationKeys.Get(config, key),
+                    settings.Reveal),
+                Secret = CliConfigurationKeys.IsSecret(key)
+            })
+            .ToArray();
+
+        if (ConfigCommandSupport.IsJson(settings.Format))
+        {
+            CliJsonOutput.Write(
+                "config list",
+                "success",
+                CliExitCodes.Success,
+                values);
+        }
+        else
+        {
+            var table = new Table()
+                .Border(TableBorder.Rounded)
+                .AddColumn("[bold]Key[/]")
+                .AddColumn("[bold]Value[/]");
+
+            foreach (var value in values)
+                table.AddRow(Markup.Escape(value.Key), Markup.Escape(value.Value));
+
+            AnsiConsole.Write(table);
+            AnsiConsole.MarkupLine(
+                $"\n[grey]Settings file: {Markup.Escape(Path.Combine(_paths.SettingsDirectory, "settings.json"))}[/]");
+        }
+
+        return CliExitCodes.Success;
+    }
+}
+
+/// <summary>Reports whether production provider instances received effective credentials.</summary>
+internal sealed class ConfigCheckCommand : Command<ConfigCheckSettings>
+{
+    private readonly IReadOnlyList<IMovieProvider> _movieProviders;
+    private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
+    private readonly IReadOnlyList<ISubtitleProvider> _subtitleProviders;
+
+    /// <summary>Initializes the command from the production provider graph.</summary>
+    public ConfigCheckCommand(
+        IEnumerable<IMovieProvider> movieProviders,
+        IEnumerable<IEpisodeProvider> episodeProviders,
+        IEnumerable<ISubtitleProvider> subtitleProviders)
+    {
+        _movieProviders = movieProviders.ToList();
+        _episodeProviders = episodeProviders.ToList();
+        _subtitleProviders = subtitleProviders.ToList();
+    }
+
+    protected override int Execute(
+        CommandContext context,
+        ConfigCheckSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var providers = new[]
+        {
+            new
+            {
+                name = "tmdb",
+                configured = _movieProviders.OfType<TmdbMovieProvider>().Any(provider => provider.IsConfigured)
+            },
+            new
+            {
+                name = "tvdb",
+                configured = _episodeProviders.OfType<TvdbEpisodeProvider>().Any(provider => provider.IsConfigured)
+            },
+            new
+            {
+                name = "opensubtitles",
+                configured = _subtitleProviders.OfType<OpenSubtitlesProvider>().Any(provider => provider.IsConfigured)
+            }
+        };
+
+        if (ConfigCommandSupport.IsJson(settings.Format))
+        {
+            CliJsonOutput.Write(
+                "config check",
+                "success",
+                CliExitCodes.Success,
+                providers);
+        }
+        else
+        {
+            var table = new Table()
+                .AddColumn("Provider")
+                .AddColumn("Configured");
+            foreach (var provider in providers)
+                table.AddRow(
+                    provider.name,
+                    provider.configured ? "[green]yes[/]" : "[yellow]no[/]");
+            AnsiConsole.Write(table);
+        }
+
+        return CliExitCodes.Success;
+    }
+}
+
+internal static class ConfigCommandSupport
+{
+    internal static bool IsJson(string format) =>
+        format.Equals("json", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsSupportedFormat(string format) =>
+        IsJson(format) || format.Equals("table", StringComparison.OrdinalIgnoreCase);
+
+    internal static string DisplayValue(string key, string value, bool reveal)
+    {
+        if (string.IsNullOrEmpty(value))
+            return "<not set>";
+        if (!CliConfigurationKeys.IsSecret(key) || reveal)
+            return value;
+        return "****";
+    }
+
+    internal static int WriteError(string format, string command, string message)
+    {
+        if (IsJson(format))
+            CliJsonOutput.WriteError(command, message);
+        else
+            Console.Error.WriteLine($"Error: {message}");
+        return CliExitCodes.UsageOrConfiguration;
     }
 }

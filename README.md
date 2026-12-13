@@ -198,18 +198,21 @@ dotnet test
 # Detect media in a folder
 MediaMatch.CLI.exe match --path "D:\TV Shows" --recursive
 
-# Music mode
-MediaMatch.CLI.exe match --path "D:\Music" --mode music
+# Include subdirectories and emit machine-readable JSON
+MediaMatch.CLI.exe match --path "D:\Music" --recursive --format json
 
 # Preview a rename
 MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
+
+# Organize into an explicit root and run selected post-actions
+MediaMatch.CLI.exe rename --path "D:\Incoming" --output "D:\Library" --apply plex-refresh
 ```
 
 ---
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings** and save it. Provider keys and the datasource apply to the next GUI match without restarting; the Settings save confirms **Saved — applies to the next match.** The CLI does not share live settings behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)). Without a provider key, files do not match and Apply stays disabled:
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated into typed settings when possible and removed after a successful save; typed settings take precedence. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied.
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|

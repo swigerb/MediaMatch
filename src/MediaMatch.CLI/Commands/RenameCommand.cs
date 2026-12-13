@@ -1,205 +1,387 @@
 using System.ComponentModel;
+using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
-/// <summary>
-/// Command settings for the <c>rename</c> CLI command.
-/// </summary>
+/// <summary>Command settings for the <c>rename</c> CLI command.</summary>
 internal sealed class RenameSettings : CommandSettings
 {
-    /// <summary>Gets or sets the directory or file to rename.</summary>
+    /// <summary>Gets or sets one or more paths to rename.</summary>
     [CommandOption("--path <PATH>")]
-    [Description("Directory or file to rename")]
-    public required string Path { get; set; }
+    [Description("Directory or file to rename; repeat for multiple paths")]
+    public string[] Paths { get; set; } = [];
 
     /// <summary>Gets or sets the rename template pattern.</summary>
     [CommandOption("--pattern <PATTERN>")]
-    [Description("Rename template using shorthand tokens, e.g. \"{n} - {s00e00} - {t}\"")]
-    [DefaultValue("{n} - {s00e00} - {t}")]
-    public string Pattern { get; set; } = "{n} - {s00e00} - {t}";
+    [Description("Rename template; defaults to the configured series pattern")]
+    public string? Pattern { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether to preview only without renaming.</summary>
+    /// <summary>Gets or sets the output root for organized files.</summary>
+    [CommandOption("--output <PATH>")]
+    [Description("Output root; destinations are contained within this directory")]
+    public string? Output { get; set; }
+
+    /// <summary>Gets or sets whether to preview without renaming.</summary>
     [CommandOption("--dry-run")]
-    [Description("Preview only — no files will be renamed")]
-    [DefaultValue(false)]
+    [Description("Preview only; no files or post-actions are executed")]
     public bool DryRun { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether to scan subdirectories recursively.</summary>
+    /// <summary>Gets or sets whether to scan subdirectories recursively.</summary>
     [CommandOption("--recursive")]
     [Description("Scan subdirectories recursively")]
-    [DefaultValue(false)]
     public bool Recursive { get; set; }
 
-    /// <summary>Gets or sets the output format (table or json).</summary>
+    /// <summary>Gets or sets the output format.</summary>
     [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
     [DefaultValue("table")]
     public string Format { get; set; } = "table";
 
-    /// <summary>Gets or sets the file action type (move, copy, clone, hardlink, test).</summary>
+    /// <summary>Gets or sets the file action type.</summary>
     [CommandOption("--action <ACTION>")]
-    [Description("File action: move (default), copy, clone, hardlink, test")]
+    [Description("File action: move, copy, hardlink, clone, test")]
     [DefaultValue("move")]
     public string Action { get; set; } = "move";
 
-    /// <summary>Gets or sets the media detection mode (auto or music).</summary>
-    [CommandOption("--mode <MODE>")]
-    [Description("Media mode: auto (default), music")]
-    [DefaultValue("auto")]
-    public string Mode { get; set; } = "auto";
-
-    /// <summary>Gets or sets the comma-separated post-process actions to run.</summary>
+    /// <summary>Gets or sets explicit comma-separated post-process actions.</summary>
     [CommandOption("--apply <ACTIONS>")]
-    [Description("Comma-separated post-process actions to run (e.g., plex-refresh,thumbnail)")]
+    [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail")]
     public string? Apply { get; set; }
 
     public override ValidationResult Validate()
     {
-        if (string.IsNullOrWhiteSpace(Path))
+        if (Paths.Length == 0)
             return ValidationResult.Error("--path is required");
 
-        var fullPath = System.IO.Path.GetFullPath(Path);
-        if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
-            return ValidationResult.Error($"Path not found: {fullPath}");
+        foreach (var path in Paths)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return ValidationResult.Error("--path cannot be empty");
 
-        if (!Enum.TryParse<MediaMatch.Core.Enums.RenameAction>(Action, ignoreCase: true, out _))
-            return ValidationResult.Error($"Invalid action: {Action}. Valid options: move, copy, clone, hardlink, test");
+            var fullPath = Path.GetFullPath(path);
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
+                return ValidationResult.Error($"Path not found: {fullPath}");
+        }
+
+        if (!Format.Equals("table", StringComparison.OrdinalIgnoreCase) &&
+            !Format.Equals("json", StringComparison.OrdinalIgnoreCase))
+            return ValidationResult.Error("--format must be either table or json");
+
+        if (Pattern is not null && string.IsNullOrWhiteSpace(Pattern))
+            return ValidationResult.Error("--pattern cannot be empty");
+
+        if (!TryParseAction(Action, out _))
+            return ValidationResult.Error(
+                $"Invalid action: {Action}. Valid options: move, copy, hardlink, clone, test");
+
+        if (Output is not null)
+        {
+            var fullOutput = Path.GetFullPath(Output);
+            if (File.Exists(fullOutput))
+                return ValidationResult.Error($"Output path is a file: {fullOutput}");
+        }
+
+        if (Apply is not null && string.IsNullOrWhiteSpace(Apply))
+            return ValidationResult.Error("--apply requires at least one action name");
 
         return ValidationResult.Success();
     }
+
+    internal static bool TryParseAction(string value, out RenameAction action)
+    {
+        var supported = new[] { "move", "copy", "hardlink", "clone", "test" };
+        if (!supported.Contains(value, StringComparer.OrdinalIgnoreCase))
+        {
+            action = default;
+            return false;
+        }
+
+        return Enum.TryParse(value, ignoreCase: true, out action);
+    }
 }
 
-/// <summary>
-/// CLI command that renames media files using metadata lookup.
-/// </summary>
+/// <summary>Renames or organizes media files using metadata lookup.</summary>
 internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 {
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
+    private readonly PostProcessPipeline _postProcessPipeline;
+    private readonly IReadOnlyList<IPostProcessAction> _postActions;
+    private readonly AppSettings _appSettings;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RenameCommand"/> class.
-    /// </summary>
-    /// <param name="previewService">The rename preview service.</param>
-    /// <param name="organizationService">The file organization service.</param>
+    /// <summary>Initializes the production rename command.</summary>
     public RenameCommand(
         IRenamePreviewService previewService,
-        IFileOrganizationService organizationService)
+        IFileOrganizationService organizationService,
+        PostProcessPipeline postProcessPipeline,
+        IEnumerable<IPostProcessAction> postActions,
+        AppSettings appSettings)
     {
         _previewService = previewService;
         _organizationService = organizationService;
+        _postProcessPipeline = postProcessPipeline;
+        _postActions = postActions.ToList();
+        _appSettings = appSettings;
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, RenameSettings settings, CancellationToken cancellation)
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context,
+        RenameSettings settings,
+        CancellationToken cancellationToken)
     {
-        var fullPath = Path.GetFullPath(settings.Path);
-        var files = MediaFileScanner.Scan(fullPath, settings.Recursive);
+        var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
+        RenameSettings.TryParseAction(settings.Action, out var action);
+        var isDryRun = settings.DryRun || action == RenameAction.Test;
+        var files = MediaFileScanner.ScanMany(
+            settings.Paths.Select(Path.GetFullPath),
+            settings.Recursive);
+        var pattern = settings.Pattern ?? _appSettings.RenamePatterns.SeriesPattern;
+
+        if (!TryParsePostActions(settings.Apply, isDryRun, out var postActions, out var actionError))
+            return WriteUsageError(isJson, actionError!);
 
         if (files.Count == 0)
         {
-            AnsiConsole.MarkupLine("[yellow]No media files found.[/]");
-            return 0;
-        }
-
-        var action = Enum.Parse<Core.Enums.RenameAction>(settings.Action, ignoreCase: true);
-        var isDryRun = settings.DryRun || action == Core.Enums.RenameAction.Test;
-
-        var mode = isDryRun ? "[cyan]DRY RUN[/]" : $"[green]{action.ToString().ToUpperInvariant()}[/]";
-        AnsiConsole.MarkupLine($"{mode} — Processing {files.Count} file(s) with pattern [blue]{Markup.Escape(settings.Pattern)}[/]");
-
-        var results = await AnsiConsole.Progress()
-            .AutoClear(true)
-            .HideCompleted(false)
-            .StartAsync(async ctx =>
+            if (isJson)
             {
-                var task = ctx.AddTask("[green]Processing files[/]", maxValue: files.Count);
+                CliJsonOutput.Write(
+                    "rename",
+                    "success",
+                    CliExitCodes.Success,
+                    Array.Empty<object>(),
+                    message: "No media files found.");
+            }
+            else
+            {
+                AnsiConsole.MarkupLine("[yellow]No media files found.[/]");
+            }
 
-                Core.Models.FileOrganizationResult[] items;
-                if (isDryRun)
-                {
-                    var preview = await _previewService.PreviewAsync(files, settings.Pattern).ConfigureAwait(false);
-                    items = preview.ToArray();
-                }
-                else
-                {
-                    var organized = await _organizationService.OrganizeAsync(files, settings.Pattern, action).ConfigureAwait(false);
-                    items = organized.ToArray();
-                }
-
-                task.Value = files.Count;
-                return items;
-            }).ConfigureAwait(false);
-
-        if (settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase))
-        {
-            RenderJson(results, isDryRun);
+            return CliExitCodes.Success;
         }
-        else
+
+        var outputRoot = settings.Output is null
+            ? TryGetSharedRoot(files)
+            : Path.GetFullPath(settings.Output);
+        if (outputRoot is null)
         {
+            return WriteUsageError(
+                isJson,
+                "Input files span unrelated roots. Specify --output to authorize one explicit destination root.");
+        }
+
+        var results = await ExecuteOperationAsync(
+            files,
+            pattern,
+            outputRoot,
+            action,
+            isDryRun,
+            isJson,
+            cancellationToken).ConfigureAwait(false);
+
+        if (!isDryRun && postActions.Count > 0)
+        {
+            foreach (var result in results.Where(result => result.Success))
+                await _postProcessPipeline
+                    .ExecuteAsync(result, postActions, cancellationToken)
+                    .ConfigureAwait(false);
+        }
+
+        if (isJson)
+            WriteJson(results, isDryRun);
+        else
             RenderTable(results, isDryRun);
+
+        var failed = results.Count(result => !result.Success);
+        var exitCode = failed > 0 ? CliExitCodes.Failure : CliExitCodes.Success;
+
+        if (!isJson)
+        {
+            var succeeded = results.Length - failed;
+            var status = failed > 0
+                ? $"\n[green]{succeeded} succeeded[/], [red]{failed} failed[/]"
+                : $"\n[green]All {succeeded} file(s) processed successfully.[/]";
+            AnsiConsole.MarkupLine(status);
         }
 
-        var succeeded = results.Count(r => r.Success);
-        var failed = results.Length - succeeded;
+        return exitCode;
+    }
 
-        if (failed > 0)
-            AnsiConsole.MarkupLine($"\n[green]{succeeded} succeeded[/], [red]{failed} failed[/]");
+    private async Task<FileOrganizationResult[]> ExecuteOperationAsync(
+        IReadOnlyList<string> files,
+        string pattern,
+        string outputRoot,
+        RenameAction action,
+        bool isDryRun,
+        bool isJson,
+        CancellationToken cancellationToken)
+    {
+        var plan = await _previewService
+            .PreviewPlanAsync(files, pattern, outputRoot, action, cancellationToken)
+            .ConfigureAwait(false);
+        if (isDryRun || isJson && action == RenameAction.Test)
+            return plan.Items.ToArray();
+
+        if (isJson)
+            return (await _organizationService.ApplyAsync(plan, cancellationToken).ConfigureAwait(false)).ToArray();
+
+        return await AnsiConsole.Progress()
+            .StartAsync(async progress =>
+            {
+                var task = progress.AddTask("Organizing files", maxValue: files.Count);
+                var results = await _organizationService
+                    .ApplyAsync(plan, cancellationToken)
+                    .ConfigureAwait(false);
+                task.Value = files.Count;
+                return results.ToArray();
+            }).ConfigureAwait(false);
+    }
+
+    private static string? TryGetSharedRoot(IReadOnlyList<string> files)
+    {
+        var directories = files
+            .Select(file => Path.GetDirectoryName(Path.GetFullPath(file)))
+            .Where(directory => !string.IsNullOrEmpty(directory))
+            .Select(directory => directory!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            .ToArray();
+        if (directories.Length == 0)
+            return null;
+
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var candidate = directories[0];
+        while (!directories.All(directory =>
+                   directory.Equals(candidate, comparison) ||
+                   directory.StartsWith(candidate + Path.DirectorySeparatorChar, comparison)))
+        {
+            var parent = Path.GetDirectoryName(candidate);
+            if (string.IsNullOrEmpty(parent) || parent.Equals(candidate, comparison))
+                return null;
+            candidate = parent;
+        }
+
+        var root = Path.GetPathRoot(candidate);
+        if (string.Equals(candidate, root, comparison))
+            return null;
+        return candidate;
+    }
+
+    private bool TryParsePostActions(
+        string? value,
+        bool isDryRun,
+        out HashSet<string> selected,
+        out string? error)
+    {
+        selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        error = null;
+        if (string.IsNullOrWhiteSpace(value))
+            return true;
+
+        if (isDryRun)
+        {
+            error = "--apply cannot be used with --dry-run or --action test.";
+            return false;
+        }
+
+        var names = value.Split(
+            ',',
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var known = _postActions.ToDictionary(action => action.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            if (!known.TryGetValue(name, out var action))
+            {
+                error = $"Unsupported post-action '{name}'. Supported: {string.Join(", ", known.Keys.Order())}.";
+                return false;
+            }
+
+            if (!action.IsAvailable)
+            {
+                error = $"Post-action '{name}' is unavailable. Check its required configuration or tools.";
+                return false;
+            }
+
+            selected.Add(action.Name);
+        }
+
+        if (selected.Count == 0)
+        {
+            error = "--apply requires at least one action name.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static int WriteUsageError(bool json, string message)
+    {
+        if (json)
+            CliJsonOutput.WriteError("rename", message);
         else
-            AnsiConsole.MarkupLine($"\n[green]All {succeeded} file(s) processed successfully.[/]");
-
-        return failed > 0 ? 1 : 0;
+            Console.Error.WriteLine($"Error: {message}");
+        return CliExitCodes.UsageOrConfiguration;
     }
 
     private static void RenderTable(
-        Core.Models.FileOrganizationResult[] results,
+        FileOrganizationResult[] results,
         bool dryRun)
     {
-        var label = dryRun ? "Preview" : "Result";
         var table = new Table()
             .Border(TableBorder.Rounded)
-            .Title($"[bold]{label}[/]")
+            .Title($"[bold]{(dryRun ? "Preview" : "Result")}[/]")
             .AddColumn("[bold]Original[/]")
             .AddColumn("[bold]New Name[/]")
             .AddColumn("[bold]Confidence[/]")
             .AddColumn("[bold]Status[/]");
 
-        foreach (var r in results)
+        foreach (var result in results)
         {
-            var status = r.Success
-                ? "[green]✓[/]"
-                : $"[red]✗ {Markup.Escape(string.Join("; ", r.Warnings))}[/]";
-
+            var status = result.Success
+                ? "[green]success[/]"
+                : $"[red]{Markup.Escape(string.Join("; ", result.Warnings))}[/]";
             table.AddRow(
-                Markup.Escape(Path.GetFileName(r.OriginalPath)),
-                Markup.Escape(r.NewPath is not null ? Path.GetFileName(r.NewPath) : "—"),
-                $"{r.MatchConfidence:P0}",
+                Markup.Escape(Path.GetFileName(result.OriginalPath)),
+                Markup.Escape(result.NewPath is null ? "-" : Path.GetFileName(result.NewPath)),
+                $"{result.MatchConfidence:P0}",
                 status);
         }
 
         AnsiConsole.Write(table);
     }
 
-    private static void RenderJson(
-        Core.Models.FileOrganizationResult[] results,
+    private static void WriteJson(
+        FileOrganizationResult[] results,
         bool dryRun)
     {
-        var items = results.Select(r => new
+        var items = results.Select(result => new
         {
-            original = Path.GetFileName(r.OriginalPath),
-            newName = r.NewPath is not null ? Path.GetFileName(r.NewPath) : null,
-            confidence = Math.Round(r.MatchConfidence, 2),
-            success = r.Success,
-            warnings = r.Warnings,
-            dryRun,
-        });
+            original = result.OriginalPath,
+            newPath = result.NewPath,
+            confidence = Math.Round(result.MatchConfidence, 2),
+            success = result.Success,
+            warnings = result.Warnings,
+            dryRun
+        }).ToArray();
+        var failed = results.Count(result => !result.Success);
+        CliJsonOutput.Write(
+            "rename",
+            GetJsonStatus(results),
+            failed == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
+            items);
+    }
 
-        var json = System.Text.Json.JsonSerializer.Serialize(items,
-            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-        AnsiConsole.WriteLine(json);
+    internal static string GetJsonStatus(IReadOnlyList<FileOrganizationResult> results)
+    {
+        var failed = results.Count(result => !result.Success);
+        return failed == 0
+            ? "success"
+            : failed == results.Count ? "error" : "partial";
     }
 }
