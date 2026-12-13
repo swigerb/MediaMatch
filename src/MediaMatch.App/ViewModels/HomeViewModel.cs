@@ -1129,11 +1129,17 @@ public partial class HomeViewModel : ViewModelBase
         var settings = _settingsRepository is null
             ? new AppSettings()
             : await _settingsRepository.LoadAsync();
+        var identityPaths = filePaths.ToDictionary(
+            path => path,
+            path => CompanionFileMatcher.FindOwningPrimary(path, filePaths) ?? path,
+            OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
         var patterns = filePaths.ToDictionary(
             path => path,
             path => _workflowSettings.SelectRenamePattern(
                 settings,
-                path,
+                identityPaths[path],
                 SelectedPreset?.RenamePattern,
                 SelectedPreset),
             OperatingSystem.IsWindows()
@@ -1142,7 +1148,7 @@ public partial class HomeViewModel : ViewModelBase
         var detector = new MediaDetector();
         var outputRoots = filePaths
             .Select(path =>
-                detector.DetectMediaType(path) == MediaType.Movie
+                detector.DetectMediaType(identityPaths[path]) == MediaType.Movie
                     ? settings.OutputFolders.MoviesRoot
                     : settings.OutputFolders.SeriesRoot)
             .Distinct(OperatingSystem.IsWindows()

@@ -381,6 +381,20 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
             .Should().OnlyHaveUniqueItems();
     }
 
+    [Fact]
+    public void CompanionFileMatcher_FindOwningPrimary_UsesAdjacentVideo()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = Path.Combine(_directory, "Movie.2026.mkv");
+        var subtitle = Path.Combine(_directory, "Movie.2026.en.forced.srt");
+        var unrelated = Path.Combine(_directory, "Movie.2026.Extended.mkv");
+
+        CompanionFileMatcher.FindOwningPrimary(
+                subtitle,
+                [unrelated, subtitle, primary])
+            .Should().Be(primary);
+    }
+
     [Theory]
     [InlineData("Movie.2026.mkv")]
     [InlineData("Movie.2026.en.srt")]

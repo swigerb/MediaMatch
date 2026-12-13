@@ -306,6 +306,79 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Fact]
+    public async Task MatchCommand_CompanionUsesOwningPrimaryPatternAndOutput()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_companion_pattern_").FullName;
+        try
+        {
+            var movieOutput = Directory.CreateDirectory(
+                Path.Combine(root, "movies")).FullName;
+            var seriesOutput = Directory.CreateDirectory(
+                Path.Combine(root, "series")).FullName;
+            var movie = Path.Combine(root, "Movie.2026.mkv");
+            var subtitle = Path.Combine(root, "Movie.2026.en.srt");
+            await File.WriteAllTextAsync(movie, string.Empty);
+            await File.WriteAllTextAsync(subtitle, string.Empty);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    "movie-{n}",
+                    movieOutput,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    IReadOnlyList<string> paths,
+                    string _,
+                    string outputRoot,
+                    RenameAction action,
+                    CancellationToken _) =>
+                    new FileOrganizationPlan(
+                        Guid.NewGuid(),
+                        outputRoot,
+                        action,
+                        paths.Select(path =>
+                            FileOrganizationResult.Failed(path, "reviewed")).ToList()));
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                RenamePatterns = new RenameSettings
+                {
+                    MoviePattern = "movie-{n}",
+                    SeriesPattern = "series-{s00e00}"
+                },
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = movieOutput,
+                    SeriesRoot = seriesOutput
+                }
+            });
+            var viewModel = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            viewModel.AddFiles([movie, subtitle]);
+
+            await viewModel.MatchCommand.ExecuteAsync(null);
+
+            preview.Verify(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths =>
+                        paths.SequenceEqual(new[] { movie, subtitle })),
+                    "movie-{n}",
+                    movieOutput,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

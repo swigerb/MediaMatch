@@ -66,6 +66,44 @@ public static class CompanionFileMatcher
             .ToList();
     }
 
+    /// <summary>
+    /// Resolves the input primary that owns an adjacent subtitle or sidecar.
+    /// </summary>
+    public static string? FindOwningPrimary(
+        string companionPath,
+        IEnumerable<string> inputPaths)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(companionPath);
+        ArgumentNullException.ThrowIfNull(inputPaths);
+        if (!IsCompanionPath(companionPath))
+            return companionPath;
+
+        var fullCompanion = Path.GetFullPath(companionPath);
+        var companionDirectory = Path.GetDirectoryName(fullCompanion);
+        var companionName = Path.GetFileName(fullCompanion);
+        var companionBase = Path.GetFileNameWithoutExtension(fullCompanion);
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return inputPaths
+            .Select(Path.GetFullPath)
+            .Where(path =>
+                !IsCompanionPath(path) &&
+                string.Equals(
+                    Path.GetDirectoryName(path),
+                    companionDirectory,
+                    comparison) &&
+                (BelongsToPrimary(
+                     companionBase,
+                     Path.GetFileNameWithoutExtension(path)) ||
+                 IsArtworkForPrimary(
+                     companionName,
+                     Path.GetFileNameWithoutExtension(path))))
+            .OrderByDescending(path =>
+                Path.GetFileNameWithoutExtension(path).Length)
+            .FirstOrDefault();
+    }
+
     private static bool BelongsToPrimary(string candidateBase, string primaryBase)
     {
         if (string.Equals(candidateBase, primaryBase, StringComparison.OrdinalIgnoreCase))
