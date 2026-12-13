@@ -14,7 +14,9 @@
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Home" Tag="home">
+                <NavigationViewItem Content="Home" Tag="home"
+                                    AutomationProperties.Name="Home"
+                                    AutomationProperties.AutomationId="HomeNavigationItem">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>

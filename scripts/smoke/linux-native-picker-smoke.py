@@ -72,6 +72,14 @@ def set_text(node, value):
         raise RuntimeError(f"Could not type into picker field: {error}") from error
 
 
+def is_editable(node):
+    try:
+        node.queryEditableText()
+        return True
+    except Exception:
+        return False
+
+
 def find_app_control(name):
     media_match = wait_for(app, 30, "MediaMatch application")
     return wait_for(
@@ -111,7 +119,7 @@ filename = find_node(
     dialog,
     lambda node: (
         node.getRole() in (pyatspi.ROLE_ENTRY, pyatspi.ROLE_TEXT)
-        and "name" in (node.name or "").casefold()
+        and is_editable(node)
     ),
 )
 if filename is None:

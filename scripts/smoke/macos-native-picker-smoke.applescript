@@ -1,12 +1,19 @@
-on findByDescription(owner, wanted)
+on findByIdentifier(owner, wanted)
     tell application "System Events"
-        try
-            return first UI element of entire contents of owner whose description is wanted
-        on error
-            return first UI element of entire contents of owner whose title is wanted
-        end try
+        repeat with candidate in UI elements of entire contents of owner
+            try
+                if identifier of candidate is wanted then return candidate
+            end try
+            try
+                if description of candidate is wanted then return candidate
+            end try
+            try
+                if title of candidate is wanted then return candidate
+            end try
+        end repeat
     end tell
-end findByDescription
+    error "Could not find native UI element: " & wanted
+end findByIdentifier
 
 on run argv
     set filePath to item 1 of argv
@@ -37,10 +44,10 @@ on run argv
         set appWindow to window 1 of appProcess
     end tell
 
-    set homeItem to my findByDescription(appWindow, "Home")
+    set homeItem to my findByIdentifier(appWindow, "HomeNavigationItem")
     tell application "System Events" to click homeItem
 
-    set loadButton to my findByDescription(appWindow, "Load files")
+    set loadButton to my findByIdentifier(appWindow, "LoadFilesButton")
     tell application "System Events" to click loadButton
 
     delay 1
@@ -72,7 +79,7 @@ on run argv
         error "Selected filename did not appear in the rendered original list."
     end if
 
-    set previewButton to my findByDescription(appWindow, "Preview")
+    set previewButton to my findByIdentifier(appWindow, "PreviewButton")
     tell application "System Events" to click previewButton
     delay 2
 
