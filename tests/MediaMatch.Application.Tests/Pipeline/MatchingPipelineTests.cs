@@ -403,7 +403,6 @@ public sealed class MatchingPipelineTests
     }
 
     [Theory]
-    [InlineData("tvmaze")]
     [InlineData("omdb")]
     [InlineData("xattr")]
     public async Task ProcessBatchAsync_UnsupportedDatasource_ThrowsExplicitError(

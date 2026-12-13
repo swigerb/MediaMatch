@@ -1,0 +1,280 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
+using Microsoft.Extensions.Logging;
+
+namespace MediaMatch.Infrastructure.Providers;
+
+/// <summary>Episode and series provider backed by the unauthenticated TVmaze public API.</summary>
+public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfiguredMetadataProvider
+{
+    private readonly MediaMatchHttpClient _http;
+    private readonly MetadataCache _cache;
+    private readonly ApiConfiguration _config;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
+    private readonly ILogger<TvMazeEpisodeProvider> _logger;
+
+    /// <inheritdoc />
+    public string Name => "TVMaze";
+
+    /// <summary>TVmaze public API requests do not require credentials.</summary>
+    public bool IsConfigured => true;
+
+    /// <summary>Initializes a new TVmaze provider.</summary>
+    public TvMazeEpisodeProvider(
+        MediaMatchHttpClient http,
+        MetadataCache cache,
+        ApiConfiguration config,
+        ILogger<TvMazeEpisodeProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
+    {
+        _http = http;
+        _cache = cache;
+        _config = config;
+        _logger = logger;
+        _liveConfiguration = liveConfiguration;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<SearchResult>> SearchAsync(
+        string query,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        var config = GetConfiguration();
+        var cacheKey = new MetadataCacheKey(
+            "tvmaze",
+            "series-search",
+            query.Trim(),
+            "none",
+            "1");
+
+        return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(
+            cacheKey,
+            async token =>
+            {
+                var url =
+                    $"{config.TvMazeBaseUrl.TrimEnd('/')}/search/shows?q={Uri.EscapeDataString(query.Trim())}";
+                _logger.LogDebug("TVmaze series search: {Query}", query);
+                var response = await _http
+                    .GetAsync(url, TvMazeJsonContext.Default.ListTvMazeSearchResult, token)
+                    .ConfigureAwait(false);
+                if (response is null)
+                    return Array.Empty<SearchResult>();
+
+                return response
+                    .Where(result =>
+                        result.Show is not null &&
+                        result.Show.Id > 0 &&
+                        !string.IsNullOrWhiteSpace(result.Show.Name))
+                    .Select(result => new SearchResult(
+                        result.Show!.Name!,
+                        result.Show.Id))
+                    .ToList()
+                    .AsReadOnly();
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Episode>> GetEpisodesAsync(
+        SearchResult series,
+        SortOrder sortOrder = SortOrder.Airdate,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ValidateSeriesId(series.Id);
+        if (sortOrder != SortOrder.Airdate)
+        {
+            _logger.LogWarning(
+                "TVmaze does not support {SortOrder} episode ordering; only airdate ordering is available",
+                sortOrder);
+            return Array.Empty<Episode>();
+        }
+
+        var config = GetConfiguration();
+        var cacheKey = new MetadataCacheKey(
+            "tvmaze",
+            "episodes",
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
+            "none",
+            "1");
+
+        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
+            cacheKey,
+            async token =>
+            {
+                var url =
+                    $"{config.TvMazeBaseUrl.TrimEnd('/')}/shows/{series.Id}/episodes";
+                _logger.LogDebug(
+                    "TVmaze fetching episodes for {SeriesId}",
+                    series.Id);
+                var response = await _http
+                    .GetAsync(url, TvMazeJsonContext.Default.ListTvMazeEpisode, token)
+                    .ConfigureAwait(false);
+                if (response is null)
+                    return Array.Empty<Episode>();
+
+                return response
+                    .Where(episode =>
+                        episode.Season.HasValue &&
+                        episode.Season.Value >= 0 &&
+                        episode.Number.HasValue &&
+                        episode.Number.Value > 0 &&
+                        !string.IsNullOrWhiteSpace(episode.Name))
+                    .Select(episode => new Episode(
+                        SeriesName: series.Name,
+                        Season: episode.Season.GetValueOrDefault(),
+                        EpisodeNumber: episode.Number.GetValueOrDefault(),
+                        Title: episode.Name!,
+                        AbsoluteNumber: null,
+                        Special: episode.Season == 0 ? episode.Number : null,
+                        AirDate: SimpleDate.TryParse(episode.Airdate),
+                        SeriesId: series.Id.ToString(CultureInfo.InvariantCulture),
+                        SortOrder: SortOrder.Airdate))
+                    .OrderBy(episode => episode.AirDate ?? new SimpleDate(9999, 12, 31))
+                    .ThenBy(episode => episode.Season)
+                    .ThenBy(episode => episode.EpisodeNumber)
+                    .ToList()
+                    .AsReadOnly();
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static episodes => episodes.Count > 0).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<SeriesInfo> GetSeriesInfoAsync(
+        SearchResult series,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ValidateSeriesId(series.Id);
+        var config = GetConfiguration();
+        var cacheKey = new MetadataCacheKey(
+            "tvmaze",
+            "series-info",
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
+            "none",
+            "1");
+
+        return await _cache.GetOrCreateAsync<SeriesInfo>(
+            cacheKey,
+            async token =>
+            {
+                var url =
+                    $"{config.TvMazeBaseUrl.TrimEnd('/')}/shows/{series.Id}";
+                var response = await _http
+                    .GetAsync(url, TvMazeJsonContext.Default.TvMazeShow, token)
+                    .ConfigureAwait(false)
+                    ?? throw new InvalidOperationException(
+                        $"TVmaze returned no data for series {series.Id}");
+                if (response.Id != series.Id)
+                {
+                    throw new InvalidOperationException(
+                        $"TVmaze returned series {response.Id} for requested series {series.Id}");
+                }
+
+                if (string.IsNullOrWhiteSpace(response.Name))
+                {
+                    throw new InvalidOperationException(
+                        $"TVmaze returned an empty name for series {series.Id}");
+                }
+
+                return new SeriesInfo(
+                    Name: response.Name,
+                    Id: response.Id.ToString(CultureInfo.InvariantCulture),
+                    Overview: response.Summary,
+                    Network: response.Network?.Name ?? response.WebChannel?.Name,
+                    Status: response.Status,
+                    Rating: response.Rating?.Average,
+                    Runtime: response.AverageRuntime ?? response.Runtime,
+                    Genres: response.Genres?
+                        .Where(genre => !string.IsNullOrWhiteSpace(genre))
+                        .ToList() ?? [],
+                    PosterUrl: response.Image?.Original ?? response.Image?.Medium,
+                    StartDate: SimpleDate.TryParse(response.Premiered),
+                    ImdbId: response.Externals?.Imdb,
+                    Language: response.Language,
+                    AliasNames: series.AliasNames);
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static info =>
+                !string.IsNullOrWhiteSpace(info.Id) &&
+                !string.IsNullOrWhiteSpace(info.Name)).ConfigureAwait(false);
+    }
+
+    private ApiConfiguration GetConfiguration() =>
+        _liveConfiguration?.Current.Api ?? _config;
+
+    private static void ValidateSeriesId(int id) =>
+        ArgumentOutOfRangeException.ThrowIfLessThan(id, 1);
+
+    private sealed class TvMazeSearchResult
+    {
+        public TvMazeShow? Show { get; set; }
+    }
+
+    private sealed class TvMazeShow
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public string? Language { get; set; }
+        public string? Status { get; set; }
+        public int? Runtime { get; set; }
+        public int? AverageRuntime { get; set; }
+        public string? Premiered { get; set; }
+        public string? Summary { get; set; }
+        public List<string>? Genres { get; set; }
+        public TvMazeRating? Rating { get; set; }
+        public TvMazeNetwork? Network { get; set; }
+        public TvMazeNetwork? WebChannel { get; set; }
+        public TvMazeImage? Image { get; set; }
+        public TvMazeExternalIds? Externals { get; set; }
+    }
+
+    private sealed class TvMazeEpisode
+    {
+        public int? Season { get; set; }
+        public int? Number { get; set; }
+        public string? Name { get; set; }
+        public string? Airdate { get; set; }
+    }
+
+    private sealed class TvMazeRating
+    {
+        public double? Average { get; set; }
+    }
+
+    private sealed class TvMazeNetwork
+    {
+        public string? Name { get; set; }
+    }
+
+    private sealed class TvMazeImage
+    {
+        public string? Medium { get; set; }
+        public string? Original { get; set; }
+    }
+
+    private sealed class TvMazeExternalIds
+    {
+        public string? Imdb { get; set; }
+    }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(List<TvMazeSearchResult>))]
+    [JsonSerializable(typeof(List<TvMazeEpisode>))]
+    [JsonSerializable(typeof(TvMazeShow))]
+    private partial class TvMazeJsonContext : JsonSerializerContext;
+}

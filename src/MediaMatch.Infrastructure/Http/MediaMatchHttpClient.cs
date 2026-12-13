@@ -26,11 +26,11 @@ public sealed class MediaMatchHttpClient
     private readonly TimeSpan _operationTimeout;
     private readonly TimeSpan _maxRetryDelay;
 
-    // Simple sliding-window rate limiter: TMDb allows 40 req / 10 sec.
+    // The default leaves headroom under TMDb's 40 requests per 10 second limit.
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private readonly Queue<DateTimeOffset> _requestTimestamps = new();
-    private const int RateLimitWindow = 10; // seconds
-    private const int RateLimitMax = 38;    // leave 2-request headroom
+    private readonly int _rateLimitMax;
+    private const int RateLimitWindow = 10;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaMatchHttpClient"/> class.
@@ -41,18 +41,22 @@ public sealed class MediaMatchHttpClient
     /// <param name="timeProvider">Clock used for deadlines, throttling and retry delays.</param>
     /// <param name="operationTimeout">Total operation budget, including retries; defaults to 30 seconds.</param>
     /// <param name="maxRetryDelay">Maximum individual backoff; defaults to 30 seconds.</param>
+    /// <param name="rateLimitMax">Maximum requests retained in the ten-second throttle window.</param>
     public MediaMatchHttpClient(
         HttpClient http,
         ILogger<MediaMatchHttpClient> logger,
         int maxRetries = 3,
         TimeProvider? timeProvider = null,
         TimeSpan? operationTimeout = null,
-        TimeSpan? maxRetryDelay = null)
+        TimeSpan? maxRetryDelay = null,
+        int rateLimitMax = 38)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rateLimitMax, 1);
         _http = http;
         _logger = logger;
         _maxRetries = maxRetries;
+        _rateLimitMax = rateLimitMax;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _operationTimeout = operationTimeout ?? TimeSpan.FromSeconds(30);
         _maxRetryDelay = maxRetryDelay ?? TimeSpan.FromSeconds(Math.Min(30, _operationTimeout.TotalSeconds));
@@ -337,7 +341,7 @@ public sealed class MediaMatchHttpClient
             while (_requestTimestamps.Count > 0 && _requestTimestamps.Peek() < cutoff)
                 _requestTimestamps.Dequeue();
 
-            if (_requestTimestamps.Count >= RateLimitMax)
+            if (_requestTimestamps.Count >= _rateLimitMax)
             {
                 var oldest = _requestTimestamps.Peek();
                 var waitTime = oldest.AddSeconds(RateLimitWindow) - now;

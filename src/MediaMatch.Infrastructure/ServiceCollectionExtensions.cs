@@ -117,6 +117,24 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILiveProviderConfiguration>(),
                 timeProvider);
         });
+        services.AddSingleton<IEpisodeProvider, TvMazeEpisodeProvider>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("TVMaze"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                apiConfig.MaxRetries,
+                timeProvider: sp.GetService<TimeProvider>(),
+                operationTimeout: TimeSpan.FromSeconds(apiConfig.TimeoutSeconds),
+                maxRetryDelay: TimeSpan.FromSeconds(Math.Min(30, apiConfig.TimeoutSeconds)),
+                rateLimitMax: 18);
+            return new TvMazeEpisodeProvider(
+                httpClient,
+                sp.GetRequiredService<MetadataCache>(),
+                apiConfig,
+                sp.GetRequiredService<ILogger<TvMazeEpisodeProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
+        });
         services.AddSingleton<IAniDbProvider>(sp =>
             sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First());
 

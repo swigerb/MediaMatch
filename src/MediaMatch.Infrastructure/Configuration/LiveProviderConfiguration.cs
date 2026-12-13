@@ -38,6 +38,7 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             TvdbBaseUrl = _baseConfiguration.TvdbBaseUrl,
+            TvMazeBaseUrl = _baseConfiguration.TvMazeBaseUrl,
             TimeoutSeconds = _baseConfiguration.TimeoutSeconds,
             MaxRetries = _baseConfiguration.MaxRetries,
             CacheTtlMinutes = settings.CacheDurationMinutes,

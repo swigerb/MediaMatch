@@ -79,8 +79,12 @@
                     TextWrapping="WrapWholeWords" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="Metadata powered by TMDB and TVDB."
+                    Text="Metadata powered by TVmaze, TMDB, and TVDB."
                     TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="TVmaze API data · CC BY-SA 4.0"
+                    NavigateUri="https://creativecommons.org/licenses/by-sa/4.0/"
+                    AutomationProperties.Name="Open the TVmaze data license" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

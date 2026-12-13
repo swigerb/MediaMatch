@@ -23,6 +23,9 @@ public sealed class ApiConfiguration
     /// <summary>TVDb API base URL (v4).</summary>
     public string TvdbBaseUrl { get; set; } = "https://api4.thetvdb.com/v4";
 
+    /// <summary>TVmaze public API base URL.</summary>
+    public string TvMazeBaseUrl { get; set; } = "https://api.tvmaze.com";
+
     /// <summary>Total metadata HTTP operation timeout, including throttling and retries, in seconds.</summary>
     public int TimeoutSeconds { get; set; } = 30;
 

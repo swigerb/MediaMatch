@@ -351,6 +351,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
             .ToLowerInvariant();
         (string ProviderName, bool UseMovies, bool UseEpisodes)? selection = normalized switch
         {
+            "tvmaze" => ("TVMaze", UseMovies: false, UseEpisodes: true),
             "tvdb" or "thetvdb" => ("TVDb", UseMovies: false, UseEpisodes: true),
             "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" =>
                 ("TMDb", UseMovies: false, UseEpisodes: true),

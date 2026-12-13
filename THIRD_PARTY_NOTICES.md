@@ -79,6 +79,15 @@ their actual release payloads or these dependency versions change.
 - Preserve third-party notices rather than replacing them with MediaMatch's
   first-party license or generic license summaries.
 
+## Metadata data source
+
+TV series and episode metadata retrieved from the
+[TVmaze public API](https://www.tvmaze.com/api) is licensed by TVmaze under
+[Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/).
+MediaMatch credits [TVmaze](https://www.tvmaze.com/) as the source in the
+application About page and repository documentation. It uses the public,
+unauthenticated endpoints and does not use TVmaze's separate premium user API.
+
 ## Repository asset provenance
 
 The following records identify where branded assets entered the repository.

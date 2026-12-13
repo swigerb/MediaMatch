@@ -1510,7 +1510,7 @@ public partial class HomeViewModel : ViewModelBase
 
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
     private static readonly string[] SupportedDatasourceValues =
-        ["auto", "tvdb", "tmdb_tv", "tmdb"];
+        ["auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb"];
     private static readonly RenameAction[] RenameActionValues =
         [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
             RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];
@@ -1654,6 +1654,7 @@ public partial class HomeViewModel : ViewModelBase
     /// </summary>
     private static (string Category, string Label) CategorizeDatasource(string datasource) => datasource switch
     {
+        "tvmaze"   => ("episode", "TVmaze"),
         "tvdb"     => ("episode", "TheTVDB"),
         "tmdb_tv"  => ("episode", "TheMovieDB (TV)"),
         "tmdb"     => ("movie", "TheMovieDB (Movies)"),

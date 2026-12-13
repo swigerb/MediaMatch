@@ -194,6 +194,12 @@ public sealed class ProductionEntrypointTests
         using var checkDocument = JsonDocument.Parse(check.StandardOutput);
         checkDocument.RootElement.GetProperty("items")[0]
             .GetProperty("configured").GetBoolean().Should().BeTrue();
+        checkDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "tvmaze")
+            .GetProperty("configured")
+            .GetBoolean()
+            .Should().BeTrue();
 
         string.Join(
                 Environment.NewLine,

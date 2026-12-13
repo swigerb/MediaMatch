@@ -7,6 +7,7 @@ using MediaMatch.App.ViewModels;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -20,53 +21,231 @@ public sealed class ProductionWorkflowWiringTests
     [Fact]
     public async Task ProductionDi_ExplicitTmdbSelectionUsesOnlyConfiguredMovieProvider()
     {
-        var requests = new List<Uri>();
-        var services = new ServiceCollection();
-        services.AddMediaMatchInfrastructure(
-            new ApiConfiguration
-            {
-                MaxRetries = 0
-            },
-            appSettings: new AppSettings
-            {
-                EnableOpportunisticMode = false,
-                ApiKeys = new ApiKeySettings
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tmdb_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
                 {
-                    TmdbApiKey = "configured",
-                    TvdbApiKey = string.Empty
-                }
-            });
-        services.AddSingleton<IHttpClientFactory>(
-            new RecordingHttpClientFactory(request =>
-            {
-                requests.Add(request.RequestUri!);
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                    MaxRetries = 0
+                },
+                appSettings: new AppSettings
                 {
-                    Content = new StringContent(
-                        """{"results":[]}""",
-                        System.Text.Encoding.UTF8,
-                        "application/json")
-                };
-            }));
-        services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
-        using var provider = services.BuildServiceProvider();
-        var pipeline = provider.GetRequiredService<IMatchingPipeline>();
+                    EnableOpportunisticMode = false,
+                    ApiKeys = new ApiKeySettings
+                    {
+                        TmdbApiKey = "configured",
+                        TvdbApiKey = string.Empty
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            """{"results":[]}""",
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var provider = services.BuildServiceProvider();
+            var pipeline = provider.GetRequiredService<IMatchingPipeline>();
 
-        await pipeline.ProcessBatchAsync(
-            ["Selected.Movie.2020.mkv"],
-            "tmdb");
+            await pipeline.ProcessBatchAsync(
+                ["Selected.Movie.2020.mkv"],
+                "tmdb");
 
-        requests.Should().ContainSingle()
-            .Which.AbsolutePath.Should().Contain("/search/movie");
-        var unsupported = () => pipeline.ProcessBatchAsync(
-            ["Selected.Movie.2020.mkv"],
-            "tvmaze");
-        await unsupported.Should().ThrowAsync<NotSupportedException>();
-        var unconfigured = () => pipeline.ProcessBatchAsync(
-            ["Selected.Show.S01E01.mkv"],
-            "tvdb");
-        await unconfigured.Should().ThrowAsync<InvalidOperationException>();
-        requests.Should().ContainSingle();
+            requests.Should().ContainSingle()
+                .Which.AbsolutePath.Should().Contain("/search/movie");
+            var unconfigured = () => pipeline.ProcessBatchAsync(
+                ["Selected.Show.S01E01.mkv"],
+                "tvdb");
+            await unconfigured.Should().ThrowAsync<InvalidOperationException>();
+            requests.Should().ContainSingle();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProductionDi_AutoWithConfiguredTmdbDoesNotRequestTvMaze()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tmdb_tvmaze_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false,
+                    ApiKeys = new ApiKeySettings
+                    {
+                        TmdbApiKey = "configured"
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    var json = request.RequestUri!.AbsolutePath switch
+                    {
+                        "/3/search/tv" =>
+                            """{"results":[{"id":1396,"name":"Breaking Bad"}]}""",
+                        "/3/tv/1396" =>
+                            """
+                            {
+                              "id":1396,
+                              "name":"Breaking Bad",
+                              "first_air_date":"2008-01-20",
+                              "seasons":[{"season_number":1}]
+                            }
+                            """,
+                        "/3/tv/1396/season/1" =>
+                            """
+                            {
+                              "episodes":[{
+                                "episode_number":1,
+                                "name":"Pilot",
+                                "air_date":"2008-01-20"
+                              }]
+                            }
+                            """,
+                        _ => throw new InvalidOperationException(
+                            $"Unexpected request: {request.RequestUri}")
+                    };
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            json,
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var result = await serviceProvider
+                .GetRequiredService<IMatchingPipeline>()
+                .ProcessBatchAsync(
+                    ["Breaking.Bad.S01E01.1080p.mkv"],
+                    "auto");
+
+            result.Should().ContainSingle();
+            result[0].IsMatch.Should().BeTrue();
+            result[0].ProviderSource.Should().Be("TMDb");
+            requests.Should().NotBeEmpty();
+            requests.Should().NotContain(
+                request => request.Host.Equals(
+                    "api.tvmaze.com",
+                    StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("tvmaze")]
+    public async Task ProductionDi_AutomaticAndExplicitTvMazeMatchWithoutCredentials(
+        string? datasource)
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tvmaze_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    var json = request.RequestUri!.AbsolutePath switch
+                    {
+                        "/search/shows" =>
+                            """[{"score":1,"show":{"id":169,"name":"Breaking Bad"}}]""",
+                        "/shows/169/episodes" =>
+                            """[{"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"}]""",
+                        "/shows/169" =>
+                            """{"id":169,"name":"Breaking Bad","premiered":"2008-01-20","genres":["Drama"]}""",
+                        _ => throw new InvalidOperationException(
+                            $"Unexpected TVmaze request: {request.RequestUri}")
+                    };
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            json,
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var result = await serviceProvider
+                .GetRequiredService<IMatchingPipeline>()
+                .ProcessBatchAsync(
+                    ["Breaking.Bad.S01E01.1080p.mkv"],
+                    datasource ?? "auto");
+
+            result.Should().ContainSingle();
+            result[0].IsMatch.Should().BeTrue();
+            result[0].ProviderSource.Should().Be("TVMaze");
+            requests.Select(request => request.AbsolutePath).Should().Equal(
+                "/search/shows",
+                "/shows/169/episodes",
+                "/shows/169");
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProductionDi_FreshProfileRegistersConfiguredTvMazeProvider()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tvmaze_fresh_profile_");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            using var provider = services.BuildServiceProvider();
+
+            var tvMaze = provider
+                .GetServices<IEpisodeProvider>()
+                .Single(candidate => candidate.Name == "TVMaze");
+
+            ((IConfiguredMetadataProvider)tvMaze).IsConfigured.Should().BeTrue();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
     }
 
     [Fact]
