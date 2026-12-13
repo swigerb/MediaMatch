@@ -38,6 +38,7 @@ public sealed class PostProcessPipeline
     /// <summary>
     /// Execute all configured and available actions for a rename result.
     /// </summary>
+    /// <returns>One outcome for every action selected and processed.</returns>
     public Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteAsync(
         FileOrganizationResult result,
         CancellationToken ct = default) =>
@@ -46,6 +47,7 @@ public sealed class PostProcessPipeline
     /// <summary>
     /// Execute specific named actions for a rename result.
     /// </summary>
+    /// <returns>One outcome for every filtered action processed.</returns>
     public async Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteAsync(
         FileOrganizationResult result,
         IReadOnlySet<string>? actionFilter,

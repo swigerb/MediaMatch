@@ -218,11 +218,15 @@ Provider-backed and real-file rename behavior is not claimed as verified by this
 See [#22](https://github.com/swigerb/MediaMatch/issues/22) for the remaining
 CLI contract and provider-backed behavior requirements.
 
+Rename JSON reports overall `success` separately from `renameSucceeded` and
+nullable `postActionsSucceeded`. Check the file-operation result before retrying
+a move after a post-action failure; the overall command still exits with code 1.
+
 ---
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated into typed settings when possible and removed after a successful save; typed settings take precedence. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied.
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|

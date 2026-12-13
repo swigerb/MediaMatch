@@ -174,6 +174,35 @@ public sealed class ProductionEntrypointTests
         document.RootElement.GetProperty("items").GetProperty("value").GetString()
             .Should().Be("TYPED-WINS-MARKER");
         File.Exists(Path.Combine(fixture.SettingsDirectory, "config.json")).Should().BeFalse();
+
+        var recoveryMasked = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--format",
+            "json");
+        recoveryMasked.ExitCode.Should().Be(0);
+        recoveryMasked.StandardOutput.Should().Contain("\"value\": \"****\"");
+        recoveryMasked.StandardOutput.Should().NotContain("LEGACY-LOSES-MARKER");
+
+        var recoveryRevealed = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--reveal",
+            "--format",
+            "json");
+        recoveryRevealed.ExitCode.Should().Be(0);
+        recoveryRevealed.StandardOutput.Should().Contain("LEGACY-LOSES-MARKER");
+        string.Join(
+                Environment.NewLine,
+                result.StandardOutput,
+                result.StandardError,
+                recoveryMasked.StandardOutput,
+                recoveryMasked.StandardError,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain("LEGACY-LOSES-MARKER");
     }
 
     [Fact]
@@ -215,6 +244,17 @@ public sealed class ProductionEntrypointTests
         recoveryJson.Should().NotContain(marker);
         var retained = DecryptRecovery(recoveryJson, fixture.SettingsDirectory);
         retained.Should().Contain("rename_pattern", marker);
+        var recoveryShow = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--format",
+            "json");
+        recoveryShow.ExitCode.Should().Be(0);
+        using var recoveryDocument = JsonDocument.Parse(recoveryShow.StandardOutput);
+        var recoveryItem = recoveryDocument.RootElement.GetProperty("items")[0];
+        recoveryItem.GetProperty("key").GetString().Should().Be("rename_pattern");
+        recoveryItem.GetProperty("value").GetString().Should().Be(marker);
         result.StandardError.Should()
             .Contain("rename_pattern")
             .And.Contain("conflicts with typed series_pattern")
@@ -254,6 +294,20 @@ public sealed class ProductionEntrypointTests
         recoveryJson.Should().NotContain(unsupportedMarker);
         var retained = DecryptRecovery(recoveryJson, fixture.SettingsDirectory);
         retained.Should().Contain("future_option", unsupportedMarker);
+        var recoveryShow = await fixture.RunAsync(
+            "config",
+            "recovery",
+            "show",
+            "--reveal",
+            "--format",
+            "json");
+        recoveryShow.ExitCode.Should().Be(0);
+        using var recoveryDocument = JsonDocument.Parse(recoveryShow.StandardOutput);
+        var recoveryItem = recoveryDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "future_option");
+        recoveryItem.GetProperty("value").GetString().Should().Be("****");
+        recoveryItem.GetProperty("secret").GetBoolean().Should().BeTrue();
         result.StandardError.Should()
             .Contain("migrated 1 key(s) [tmdb_api_key]")
             .And.Contain("future_option (unsupported)");
@@ -263,6 +317,7 @@ public sealed class ProductionEntrypointTests
                 result.StandardError,
                 settingsJson,
                 recoveryJson,
+                recoveryShow.StandardOutput,
                 fixture.ReadAllLogs())
             .Should()
             .NotContain(secretMarker)
@@ -324,18 +379,24 @@ public sealed class ProductionEntrypointTests
             [],
             true);
 
-        var updated = RenameCommand.ApplyPostActionOutcomes(
+        var execution = RenameCommand.ApplyPostActionOutcomes(
             result,
             [
                 new PostProcessActionOutcome("plex-refresh", false),
                 new PostProcessActionOutcome("thumbnail", true)
             ]);
 
-        updated.Success.Should().BeFalse();
-        updated.NewPath.Should().Be(result.NewPath);
-        updated.Warnings.Should().ContainSingle()
+        execution.Organization.Success.Should().BeTrue();
+        execution.OverallSuccess.Should().BeFalse();
+        execution.PostActionsSucceeded.Should().BeFalse();
+        execution.Organization.NewPath.Should().Be(result.NewPath);
+        execution.EffectivePostActionWarnings.Should().ContainSingle()
             .Which.Should().Contain("plex-refresh");
-        RenameCommand.GetJsonStatus([updated]).Should().Be("error");
+        var jsonItem = RenameCommand.CreateJsonItem(execution, dryRun: false);
+        jsonItem.Success.Should().BeFalse();
+        jsonItem.RenameSucceeded.Should().BeTrue();
+        jsonItem.PostActionsSucceeded.Should().BeFalse();
+        RenameCommand.GetJsonStatus([execution]).Should().Be("error");
     }
 
     [Fact]
