@@ -23,6 +23,7 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
     private string? _bearerToken;
     private string? _authenticatedApiKey;
+    private string? _authenticatedPin;
     private readonly SemaphoreSlim _authLock = new(1, 1);
 
     /// <inheritdoc />
@@ -204,26 +205,33 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
         CancellationToken ct)
     {
         if (_bearerToken is not null &&
-            string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal))
+            string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
+            string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal))
             return;
 
         await _authLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_bearerToken is not null &&
-                string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal))
+                string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
+                string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal))
                 return;
 
             _bearerToken = null;
             var url = $"{config.TvdbBaseUrl}/login";
             var response = await _http.PostAsync<TvdbLoginRequest, TvdbResponse<TvdbLoginData>>(
                 url,
-                new TvdbLoginRequest { Apikey = config.TvdbApiKey },
+                new TvdbLoginRequest
+                {
+                    Apikey = config.TvdbApiKey,
+                    Pin = string.IsNullOrWhiteSpace(config.TvdbPin) ? null : config.TvdbPin
+                },
                 ct).ConfigureAwait(false);
 
             _bearerToken = response?.Data?.Token
                 ?? throw new InvalidOperationException("Failed to authenticate with TVDb API");
             _authenticatedApiKey = config.TvdbApiKey;
+            _authenticatedPin = config.TvdbPin;
 
             _logger.LogInformation("TVDb authentication successful");
         }
@@ -259,6 +267,10 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
     {
         [JsonPropertyName("apikey")]
         public string? Apikey { get; set; }
+
+        [JsonPropertyName("pin")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Pin { get; set; }
     }
 
     private sealed class TvdbLoginData

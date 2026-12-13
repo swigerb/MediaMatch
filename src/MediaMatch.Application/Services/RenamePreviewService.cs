@@ -120,11 +120,14 @@ public sealed class RenamePreviewService : IRenamePreviewService
         string renamePattern,
         string outputRoot)
     {
-        if (!matchResult.IsMatch)
+        if (!matchResult.IsApplyReady)
         {
+            var reason = matchResult.IsMatch
+                ? "Low confidence or ambiguous match requires explicit manual approval"
+                : "No match found from any provider";
             return new FileOrganizationResult(
-                filePath, null, 0f, matchResult.MediaType,
-                ["No match found from any provider"], Success: false);
+                filePath, null, matchResult.Confidence, matchResult.MediaType,
+                [reason], Success: false, MatchIdentity.From(matchResult));
         }
 
         var identity = MatchIdentity.From(matchResult);
@@ -186,7 +189,11 @@ public sealed class RenamePreviewService : IRenamePreviewService
     private static IMediaBindings CreateBindings(MatchResult matchResult, string filePath)
     {
         if (matchResult.Episode is not null)
-            return MediaBindings.ForEpisode(matchResult.Episode, matchResult.SeriesInfo, filePath);
+            return MediaBindings.ForEpisode(
+                matchResult.Episode,
+                matchResult.SeriesInfo,
+                filePath,
+                endEpisode: matchResult.EndEpisode ?? matchResult.Episode.EndEpisode);
 
         if (matchResult.Movie is not null)
             return MediaBindings.ForMovie(matchResult.Movie, matchResult.MovieInfo, filePath);

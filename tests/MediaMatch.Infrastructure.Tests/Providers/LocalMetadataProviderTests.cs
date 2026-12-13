@@ -147,4 +147,162 @@ public sealed class LocalMetadataProviderTests
         var results = await provider.SearchByFileAsync(@"C:\nonexistent\path\movie.mkv");
         results.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task NfoMetadataProvider_ValidMovieSidecar_ReturnsIdentity()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_nfo_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "movie.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "movie.nfo"),
+                "<movie><title>Local Movie</title><year>2024</year><runtime>135</runtime></movie>");
+
+            var provider = new NfoMetadataProvider();
+            var movies = await provider.SearchByFileAsync(media);
+            var info = await provider.GetMovieInfoByFileAsync(media);
+
+            movies.Should().ContainSingle().Which.Name.Should().Be("Local Movie");
+            info.Should().NotBeNull();
+            info!.Year.Should().Be(2024);
+            info.Runtime.Should().Be(135);
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task NfoMetadataProvider_EpisodeSidecar_RequiresNumberingAndCarriesRange()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_nfo_episode_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "Show.S02E03E04.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "Show.S02E03E04.nfo"),
+                """
+                <episodedetails>
+                  <showtitle>Show</showtitle>
+                  <season>2</season>
+                  <episode>3</episode>
+                  <episode>4</episode>
+                  <title>Parts One and Two</title>
+                </episodedetails>
+                """);
+            var missingNumbering = Path.Combine(dir.FullName, "Missing.S01E01.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "Missing.S01E01.nfo"),
+                "<episodedetails><showtitle>Missing</showtitle><title>Pilot</title></episodedetails>");
+            var provider = new NfoMetadataProvider();
+
+            var episode = await provider.SearchEpisodeByFileAsync(media);
+            var missing = await provider.SearchEpisodeByFileAsync(missingNumbering);
+
+            episode.Should().NotBeNull();
+            episode!.Season.Should().Be(2);
+            episode.EpisodeNumber.Should().Be(3);
+            episode.EndEpisode.Should().Be(4);
+            missing.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task XmlMetadataProvider_PlexMovie_ConvertsDurationFromMilliseconds()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_xml_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "movie.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "movie.xml"),
+                """
+                <MediaContainer>
+                  <Video type="movie" title="Local Movie" year="2024" duration="8100000">
+                    <Genre tag="Drama"/>
+                  </Video>
+                </MediaContainer>
+                """);
+            var provider = new XmlMetadataProvider();
+
+            var movies = await provider.SearchByFileAsync(media);
+            var info = await provider.GetMovieInfoByFileAsync(media);
+
+            movies.Should().ContainSingle().Which.Year.Should().Be(2024);
+            info.Should().NotBeNull();
+            info!.Runtime.Should().Be(135);
+            info.Genres.Should().ContainSingle().Which.Should().Be("Drama");
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task XmlMetadataProvider_EpisodeRange_RequiresIdentityFields()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_xml_episode_");
+        try
+        {
+            var valid = Path.Combine(dir.FullName, "valid.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "valid.xml"),
+                """
+                <Episode>
+                  <showtitle>Show</showtitle>
+                  <season>1</season>
+                  <episode>5-7</episode>
+                  <title>Three Part Story</title>
+                </Episode>
+                """);
+            var invalid = Path.Combine(dir.FullName, "invalid.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "invalid.xml"),
+                "<Episode><showtitle>Show</showtitle><title>Missing number</title></Episode>");
+            var provider = new XmlMetadataProvider();
+
+            var episode = await provider.SearchEpisodeByFileAsync(valid);
+            var missing = await provider.SearchEpisodeByFileAsync(invalid);
+
+            episode.Should().NotBeNull();
+            episode!.EpisodeNumber.Should().Be(5);
+            episode.EndEpisode.Should().Be(7);
+            missing.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LocalMetadataProviders_UnrelatedXmlRoot_ReturnNoMatch()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_unrelated_xml_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "movie.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "movie.xml"),
+                "<Library><Video title=\"Unrelated\" year=\"2024\"/></Library>");
+            var provider = new XmlMetadataProvider();
+
+            var movie = await provider.SearchByFileAsync(media);
+            var episode = await provider.SearchEpisodeByFileAsync(media);
+
+            movie.Should().BeEmpty();
+            episode.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
 }

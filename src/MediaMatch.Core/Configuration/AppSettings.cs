@@ -132,6 +132,9 @@ public sealed class ApiKeySettings
     /// <summary>Gets or sets the TVDb API key.</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the optional TVDb subscriber PIN.</summary>
+    public string TvdbPin { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     public string OpenSubtitlesApiKey { get; set; } = string.Empty;
 

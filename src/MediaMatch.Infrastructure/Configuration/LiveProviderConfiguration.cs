@@ -36,6 +36,7 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
             TmdbBaseUrl = _baseConfiguration.TmdbBaseUrl,
             TmdbImageBaseUrl = _baseConfiguration.TmdbImageBaseUrl,
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
+            TvdbPin = settings.ApiKeys.TvdbPin,
             TvdbBaseUrl = _baseConfiguration.TvdbBaseUrl,
             TimeoutSeconds = _baseConfiguration.TimeoutSeconds,
             MaxRetries = _baseConfiguration.MaxRetries,
@@ -46,6 +47,7 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
         {
             TmdbApiKey = settings.ApiKeys.TmdbApiKey,
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
+            TvdbPin = settings.ApiKeys.TvdbPin,
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,
             AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey
         };
