@@ -1,4 +1,5 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# Generated template only. This manifest is not evidence of a winget submission or public release.
 PackageIdentifier: swigerb.MediaMatch
 PackageVersion: "${VERSION}"
 MinimumOSVersion: 10.0.17763.0

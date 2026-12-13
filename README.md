@@ -141,10 +141,11 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 | Platform | Status | Install |
 |----------|--------|---------|
-| **Windows 11 x64** | 🧪 Test prerelease | [Windows 11 preview release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not a stable/public release |
+| **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
+| **Windows 11 x64 GUI** | 🧪 Private/draft prerelease | [preview.2 release notes](docs/releases/windows-0.3.0-preview.2.md); the unsigned Velopack package is not publicly released |
 | **macOS** | 🧪 In Development | Uno Platform head — build from source (requires maccatalyst workload) |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
-| **NAS** | 🔜 Planned | Synology SPK, QNAP QPKG |
+| **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
 
 ---
 
@@ -194,16 +195,28 @@ dotnet test
 
 ### CLI Usage
 
+v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
+The newer master CLI contract remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
+do not treat preview.2 or winget manifest templates as public CLI releases.
+
+The current source entry point accepts these options, verified through its actual `--help` output:
+
 ```powershell
-# Detect media in a folder
-MediaMatch.CLI.exe match --path "D:\TV Shows" --recursive
+# Detect media in an existing offline directory
+dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --format table
 
-# Music mode
-MediaMatch.CLI.exe match --path "D:\Music" --mode music
+# Preview rename behavior without applying changes
+dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run
 
-# Preview a rename
-MediaMatch.CLI.exe rename --path "D:\TV Shows" --pattern "{n} ({y})" --dry-run
+# Inspect the local CLI configuration store
+dotnet run --project src\MediaMatch.CLI -- config list
 ```
+
+These examples were exercised against an empty offline fixture; each command
+exited successfully and returned the documented no-media/no-configuration result.
+Provider-backed and real-file rename behavior is not claimed as verified by this smoke check.
+The CLI owner ([#22](https://github.com/swigerb/MediaMatch/issues/22)) remains
+the source of truth for the final command contract and provider-backed behavior.
 
 ---
 
@@ -284,9 +297,9 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 |------|--------------|
 | **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
 | **UI** | Fluent 2, Mica, dark mode, and dual-pane layout |
-| **Matching** | Configurable multi-metric matching with opportunistic fallback |
-| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, and gated NFO/XML and LLM components |
-| **Music** | MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag components |
+| **Matching** | Preview/gated; configurable matching and opportunistic fallback are not fully release-qualified |
+| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, plus gated NFO/XML and LLM components |
+| **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
 | **File Operations** | Preview support for move, copy, symlink, and test; hard link, ReFS clone, and auto-clone remain disabled |
@@ -296,8 +309,8 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
 | **Undo** | Write-ahead journal with crash reconciliation and cancellation support |
 | **Shell Integration** | Deferred/preview only; excluded from the current package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
-| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts |
-| **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components |
+| **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts; production behavior is gated |
+| **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components; availability and end-to-end behavior are not release-qualified |
 | **Performance** | Parallel scanning, network-path optimization, and lazy metadata resolution |
 | **CLI** | Spectre.Console commands for matching, renaming, and configuration |
 | **Updates** | Velopack preview installer; automatic update checking is not implemented |
@@ -323,3 +336,8 @@ To preview the project website, open `site/index.html` in a browser. No build is
 ## License
 
 This project is licensed under the MIT License — see [LICENSE](LICENSE).
+This license applies to first-party MediaMatch source and documentation unless a
+file or third-party package explicitly states another license. It does not
+relicense dependencies, vendor content, provider assets, or third-party packages.
+See [third-party notices](THIRD_PARTY_NOTICES.md) for package-level attribution,
+retained-license obligations, and the clean-room boundary.

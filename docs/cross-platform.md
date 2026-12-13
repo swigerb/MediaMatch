@@ -1,7 +1,9 @@
 # Cross-Platform Strategy
 
 This document describes the current Windows-only dependencies in MediaMatch and the
-plan for supporting macOS and Linux via Uno Platform.
+plan for supporting macOS and Linux via Uno Platform. The macOS, Linux, and WebAssembly
+heads described here are development scaffolds; they are not public installers or
+preview.2 distribution targets.
 
 ## Architecture Overview
 
