@@ -85,6 +85,34 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
     }
 
     [Fact]
+    public void EpisodeIdentityHint_DuplicateAirDate_ReturnsNoMatch()
+    {
+        var hint = EpisodeIdentityHint.Parse(
+            Path.Combine(_directory, "Daily.Show.2026-12-12.mkv"));
+        var episodes = new[]
+        {
+            Episode("Daily Show", 18, 100, new SimpleDate(2026, 12, 12)),
+            Episode("Daily Show", 18, 101, new SimpleDate(2026, 12, 12))
+        };
+
+        hint.Match(episodes).Should().BeNull();
+    }
+
+    [Fact]
+    public void EpisodeIdentityHint_DuplicateSeasonEpisode_ReturnsNoMatch()
+    {
+        var hint = EpisodeIdentityHint.Parse(
+            Path.Combine(_directory, "Daily.Show.S18E100.mkv"));
+        var episodes = new[]
+        {
+            Episode("Daily Show", 18, 100, new SimpleDate(2026, 12, 11)),
+            Episode("Daily Show", 18, 100, new SimpleDate(2026, 12, 12))
+        };
+
+        hint.Match(episodes).Should().BeNull();
+    }
+
+    [Fact]
     public void EpisodeIdentityHint_ExplicitFilenameIdentity_NeverMatchesFolderEpisode()
     {
         var hint = EpisodeIdentityHint.Parse(
@@ -106,21 +134,46 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
     }
 
     [Fact]
-    public void MediaPathFilter_ExcludingSamples_DoesNotExcludeSampledAncestor()
+    public void MediaPathFilter_ExcludingSamples_IsBoundedToRoot()
     {
+        var root = Path.Combine(_directory, "Samples", "Library");
+        var regularDirectory = Directory.CreateDirectory(
+            Path.Combine(root, "Show"));
+        var samplesDirectory = Directory.CreateDirectory(
+            Path.Combine(regularDirectory.FullName, "Samples"));
+        var regular = Path.Combine(regularDirectory.FullName, "episode.mkv");
+        var sample = Path.Combine(samplesDirectory.FullName, "episode.sample.mkv");
+        File.WriteAllText(regular, string.Empty);
+        File.WriteAllText(sample, string.Empty);
         var filter = new MediaPathFilter();
         var options = new MediaPathFilterOptions(
-            _directory,
+            root,
             [],
             [],
             ["Samples"],
             IncludeSubtitles: true,
             IncludeSidecars: false);
-        var sampled = Path.Combine(_directory, "Sampled TV", "episode.mkv");
-        var exactSample = Path.Combine(_directory, "Samples", "episode.mkv");
 
-        filter.IsIncluded(sampled, options).Should().BeTrue();
-        filter.IsIncluded(exactSample, options).Should().BeFalse();
+        filter.IsIncluded(regular, options).Should().BeTrue();
+        filter.IsIncluded(sample, options).Should().BeFalse();
+        filter.IsDirectoryExcluded(root, options).Should().BeFalse();
+        filter.IsDirectoryExcluded(samplesDirectory.FullName, options).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ProductionWorkflowSettings_ExplicitEmptyDirectoryOverride_TakesPrecedence()
+    {
+        var preset = new PresetDefinitionSettings
+        {
+            ExcludeDirectories = ["Samples"]
+        };
+
+        var options = ProductionWorkflowSettings.CreateFilterOptions(
+            _directory,
+            preset,
+            excludeDirectories: []);
+
+        options.ExcludeDirectories.Should().BeEmpty();
     }
 
     [Fact]

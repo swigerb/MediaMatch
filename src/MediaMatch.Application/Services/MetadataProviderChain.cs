@@ -386,7 +386,8 @@ public sealed class MetadataProviderChain
             return null;
 
         var expectedCount = (identity.EndEpisode ?? identity.Episode) - identity.Episode + 1;
-        if (matches.Select(episode => identity.AbsoluteNumber.HasValue
+        if (matches.Count != expectedCount ||
+            matches.Select(episode => identity.AbsoluteNumber.HasValue
                 ? episode.AbsoluteNumber!.Value
                 : episode.EpisodeNumber)
             .Distinct()

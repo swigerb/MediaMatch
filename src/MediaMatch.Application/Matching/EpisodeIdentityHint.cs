@@ -77,7 +77,7 @@ public sealed partial record EpisodeIdentityHint(
     }
 
     /// <summary>
-    /// Selects only an episode whose exact date or season/episode identity agrees
+    /// Selects a unique episode whose exact date or season/episode identity agrees
     /// with the bounded hint.
     /// </summary>
     public Episode? Match(IReadOnlyList<Episode> episodes)
@@ -85,19 +85,33 @@ public sealed partial record EpisodeIdentityHint(
         ArgumentNullException.ThrowIfNull(episodes);
         if (AirDate.HasValue)
         {
-            return episodes.FirstOrDefault(episode =>
+            return SelectUnique(episodes.Where(episode =>
                 episode.AirDate is not null &&
-                episode.AirDate.Value.ToDateOnly() == AirDate.Value);
+                episode.AirDate.Value.ToDateOnly() == AirDate.Value));
         }
 
         if (Season.HasValue && EpisodeNumber.HasValue)
         {
-            return episodes.FirstOrDefault(episode =>
+            return SelectUnique(episodes.Where(episode =>
                 episode.Season == Season.Value &&
-                episode.EpisodeNumber == EpisodeNumber.Value);
+                episode.EpisodeNumber == EpisodeNumber.Value));
         }
 
         return null;
+    }
+
+    private static Episode? SelectUnique(IEnumerable<Episode> episodes)
+    {
+        Episode? selected = null;
+        foreach (var episode in episodes)
+        {
+            if (selected is not null)
+                return null;
+
+            selected = episode;
+        }
+
+        return selected;
     }
 
     private static DateOnly? TryParseDateToken(string fileName)

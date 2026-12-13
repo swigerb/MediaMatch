@@ -142,6 +142,7 @@ public sealed class SettingsRepositoryTests
                 RenameActionType = RenameAction.Copy,
                 InputFolder = "/input",
                 IncludeFilter = "*.mkv",
+                ExcludeDirectories = ["Samples", "Extras"],
                 KeyboardShortcut = "Ctrl+1",
                 PostActions = { "plex-refresh" },
             });
@@ -187,6 +188,7 @@ public sealed class SettingsRepositoryTests
             preset.Datasource.Should().Be("tvdb");
             preset.MatchMode.Should().Be("strict");
             preset.RenameActionType.Should().Be(RenameAction.Copy);
+            preset.ExcludeDirectories.Should().Equal("Samples", "Extras");
             preset.PostActions.Should().ContainSingle().Which.Should().Be("plex-refresh");
 
             loaded.Plex.Url.Should().Be("http://plex:32400");

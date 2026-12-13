@@ -13,18 +13,23 @@ public sealed class ProductionWorkflowWiringTests
     [Fact]
     public void AddMediaMatchApplication_ResolvesGuiDiscoveryWithPresetSemantics()
     {
-        var root = Directory.CreateTempSubdirectory("mediamatch_gui_r3_").FullName;
+        var tempDir = Directory.CreateTempSubdirectory("mediamatch_gui_r3_");
+        var root = Path.Combine(tempDir.FullName, "Samples", "Library");
         try
         {
             var includedDirectory = Directory.CreateDirectory(
-                Path.Combine(root, "Samples"));
+                Path.Combine(root, "Show"));
             var excludedDirectory = Directory.CreateDirectory(
-                Path.Combine(root, "Sample"));
+                Path.Combine(includedDirectory.FullName, "Samples"));
             var included = Path.Combine(includedDirectory.FullName, "included.mkv");
             File.WriteAllText(included, string.Empty);
             File.WriteAllText(Path.Combine(includedDirectory.FullName, "subtitle.srt"), string.Empty);
             File.WriteAllText(Path.Combine(excludedDirectory.FullName, "excluded.mkv"), string.Empty);
-            var preset = new PresetDefinitionSettings { IncludeFilter = string.Empty };
+            var preset = new PresetDefinitionSettings
+            {
+                IncludeFilter = string.Empty,
+                ExcludeDirectories = ["Samples"]
+            };
 
             var services = new ServiceCollection();
             services.AddLogging();
@@ -34,7 +39,6 @@ public sealed class ProductionWorkflowWiringTests
             var options = ProductionWorkflowSettings.CreateFilterOptions(
                 root,
                 preset,
-                excludeDirectories: ["Sample"],
                 includeSubtitles: false,
                 includeSidecars: false);
 
@@ -42,7 +46,7 @@ public sealed class ProductionWorkflowWiringTests
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            tempDir.Delete(recursive: true);
         }
     }
 
@@ -94,18 +98,24 @@ public sealed class ProductionWorkflowWiringTests
     [Fact]
     public async Task HomeViewModel_ScanUsesSelectedPresetFilter()
     {
-        var root = Directory.CreateTempSubdirectory("mediamatch_home_r3_").FullName;
+        var tempDir = Directory.CreateTempSubdirectory("mediamatch_home_r3_");
+        var root = Path.Combine(tempDir.FullName, "Samples", "Library");
         try
         {
-            var video = Path.Combine(root, "Series.S01E01.mkv");
-            var subtitle = Path.Combine(root, "Series.S01E01.srt");
+            var show = Directory.CreateDirectory(Path.Combine(root, "Series"));
+            var samples = Directory.CreateDirectory(Path.Combine(show.FullName, "Samples"));
+            var video = Path.Combine(show.FullName, "Series.S01E01.mkv");
+            var subtitle = Path.Combine(show.FullName, "Series.S01E01.srt");
+            var sample = Path.Combine(samples.FullName, "Series.S01E01.sample.mkv");
             await File.WriteAllTextAsync(video, string.Empty);
             await File.WriteAllTextAsync(subtitle, string.Empty);
+            await File.WriteAllTextAsync(sample, string.Empty);
             var viewModel = new HomeViewModel
             {
                 SelectedPreset = new PresetDefinitionSettings
                 {
-                    IncludeFilter = "*.mkv"
+                    IncludeFilter = "*.mkv",
+                    ExcludeDirectories = ["Samples"]
                 }
             };
 
@@ -116,7 +126,7 @@ public sealed class ProductionWorkflowWiringTests
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            tempDir.Delete(recursive: true);
         }
     }
 }

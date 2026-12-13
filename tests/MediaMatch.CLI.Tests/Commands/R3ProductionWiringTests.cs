@@ -9,13 +9,19 @@ namespace MediaMatch.CLI.Tests.Commands;
 public sealed class R3ProductionWiringTests
 {
     [Fact]
-    public async Task MatchJson_NamedPresetFiltersRealProductionEntryPoint()
+    public async Task MatchJson_NamedPresetFiltersAndPrunesRelativeDirectories()
     {
         using var fixture = new CliProcessFixture();
-        var included = Path.Combine(fixture.Root, "Movie.2020.mkv");
+        var root = Path.Combine(fixture.Root, "Samples", "Library");
+        var show = Directory.CreateDirectory(Path.Combine(root, "Show"));
+        var samples = Directory.CreateDirectory(Path.Combine(show.FullName, "Samples"));
+        var included = Path.Combine(show.FullName, "Movie.2020.mkv");
         await File.WriteAllTextAsync(included, string.Empty);
         await File.WriteAllTextAsync(
-            Path.Combine(fixture.Root, "Clip.2020.mp4"),
+            Path.Combine(show.FullName, "Clip.2020.mp4"),
+            string.Empty);
+        await File.WriteAllTextAsync(
+            Path.Combine(samples.FullName, "Movie.2020.sample.mkv"),
             string.Empty);
         await fixture.WriteSettingsAsync(new AppSettings
         {
@@ -24,7 +30,8 @@ public sealed class R3ProductionWiringTests
                 new PresetDefinitionSettings
                 {
                     Name = "Movies",
-                    IncludeFilter = "*.mkv"
+                    IncludeFilter = "*.mkv",
+                    ExcludeDirectories = ["Samples"]
                 }
             ]
         });
@@ -32,7 +39,7 @@ public sealed class R3ProductionWiringTests
         var result = await fixture.RunAsync(
             "match",
             "--path",
-            fixture.Root,
+            root,
             "--recursive",
             "--preset",
             "Movies",
@@ -44,6 +51,43 @@ public sealed class R3ProductionWiringTests
         var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
         items.Should().ContainSingle();
         items[0].GetProperty("file").GetString().Should().Be(included);
+    }
+
+    [Fact]
+    public async Task RenameJson_NamedPresetPrunesExcludedDirectory()
+    {
+        using var fixture = new CliProcessFixture();
+        var root = Path.Combine(fixture.Root, "Samples", "Library");
+        var samples = Directory.CreateDirectory(Path.Combine(root, "Samples"));
+        await File.WriteAllTextAsync(
+            Path.Combine(samples.FullName, "Movie.2020.sample.mkv"),
+            string.Empty);
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            Presets =
+            [
+                new PresetDefinitionSettings
+                {
+                    Name = "Clean",
+                    ExcludeDirectories = ["Samples"]
+                }
+            ]
+        });
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            root,
+            "--recursive",
+            "--dry-run",
+            "--preset",
+            "Clean",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").EnumerateArray().Should().BeEmpty();
     }
 
     private sealed class CliProcessFixture : IDisposable

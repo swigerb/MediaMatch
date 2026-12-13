@@ -58,8 +58,14 @@ public sealed class MediaPathFilter
         ArgumentNullException.ThrowIfNull(options);
 
         var fullPath = Path.GetFullPath(directoryPath);
+        var relativePath = Path.GetRelativePath(
+            Path.GetFullPath(options.RootPath),
+            fullPath);
+        if (IsOutsideRoot(relativePath))
+            return false;
+
         return options.ExcludeDirectories.Any(directory =>
-            ContainsExactDirectorySegment(fullPath, directory));
+            ContainsExactDirectorySegment(relativePath, directory));
     }
 
     private static bool ContainsExactDirectorySegment(string path, string directory)
@@ -73,6 +79,21 @@ public sealed class MediaPathFilter
         var separators = new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
         return path.Split(separators, StringSplitOptions.RemoveEmptyEntries)
             .Any(segment => string.Equals(segment, directory.Trim(), comparison));
+    }
+
+    private static bool IsOutsideRoot(string relativePath)
+    {
+        if (Path.IsPathRooted(relativePath))
+            return true;
+        if (string.Equals(relativePath, "..", StringComparison.Ordinal))
+            return true;
+
+        return relativePath.StartsWith(
+                $"..{Path.DirectorySeparatorChar}",
+                StringComparison.Ordinal) ||
+            relativePath.StartsWith(
+                $"..{Path.AltDirectorySeparatorChar}",
+                StringComparison.Ordinal);
     }
 
     private static bool MatchesPattern(string path, string pattern)

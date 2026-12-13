@@ -32,7 +32,7 @@ public sealed class ProductionWorkflowSettings
             Path.GetFullPath(rootPath),
             ParsePatterns(preset?.IncludeFilter),
             excludePatterns ?? [],
-            excludeDirectories ?? [],
+            excludeDirectories ?? preset?.ExcludeDirectories ?? [],
             includeSubtitles,
             includeSidecars);
 

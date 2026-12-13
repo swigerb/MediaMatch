@@ -36,6 +36,21 @@ public sealed class ProductionEpisodeIdentityE2ETests
     }
 
     [Fact]
+    public async Task DailyDate_TwoPartsOnSameAirDate_ReturnsNoMatch()
+    {
+        var provider = CreateSameDateTwoPartProvider();
+        var pipeline = CreatePipeline(provider);
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine("Wrong Show", "Season 09", "Daily.Show.2026-12-12.mkv"));
+
+        result.IsMatch.Should().BeFalse();
+        result.IsApplyReady.Should().BeFalse();
+        result.Episode.Should().BeNull();
+        provider.SearchQueries.Should().Equal("Daily Show");
+    }
+
+    [Fact]
     public async Task NumericEpisode_InExactParentSeasonLayout_MatchesFolderHint()
     {
         var provider = new FixtureEpisodeProvider(
@@ -97,6 +112,24 @@ public sealed class ProductionEpisodeIdentityE2ETests
     }
 
     [Fact]
+    public async Task ExactSelection_DailyDateWithTwoPartsOnSameAirDate_ReturnsNoMatch()
+    {
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        var provider = CreateSameDateTwoPartProvider();
+        var pipeline = CreatePipeline(provider, movieProvider);
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine("Daily Show", "Season 09", "Daily.Show.2026-12-12.mkv"),
+            ExactSelection("Daily Show"));
+
+        result.IsMatch.Should().BeFalse();
+        result.IsApplyReady.Should().BeFalse();
+        result.Episode.Should().BeNull();
+        provider.SearchQueries.Should().BeEmpty();
+        VerifyNoMovieCalls(movieProvider);
+    }
+
+    [Fact]
     public async Task ExactSelection_BoundedFolderHint_MatchesSeriesWithoutCallingMovieProvider()
     {
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
@@ -136,6 +169,30 @@ public sealed class ProductionEpisodeIdentityE2ETests
         result.IsApplyReady.Should().BeTrue();
         result.Episode!.Season.Should().Be(2);
         result.Episode.EpisodeNumber.Should().Be(3);
+        VerifyNoMovieCalls(movieProvider);
+    }
+
+    [Fact]
+    public async Task ExactSelection_DuplicateSeasonEpisode_ReturnsNoMatch()
+    {
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        var provider = new FixtureEpisodeProvider(
+            "Example Show",
+            42,
+            [
+                Episode("Example Show", 2, 3),
+                Episode("Example Show", 2, 3)
+            ]);
+        var pipeline = CreatePipeline(provider, movieProvider);
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine("Example Show", "Season 09", "Example.Show.S02E03.mkv"),
+            ExactSelection("Example Show"));
+
+        result.IsMatch.Should().BeFalse();
+        result.IsApplyReady.Should().BeFalse();
+        result.Episode.Should().BeNull();
+        provider.SearchQueries.Should().BeEmpty();
         VerifyNoMovieCalls(movieProvider);
     }
 
@@ -188,6 +245,15 @@ public sealed class ProductionEpisodeIdentityE2ETests
 
     private static MatchSelection ExactSelection(string title) =>
         new("Fixture TV", providerId: "42", title: title);
+
+    private static FixtureEpisodeProvider CreateSameDateTwoPartProvider() =>
+        new(
+            "Daily Show",
+            42,
+            [
+                Episode("Daily Show", 18, 100, new SimpleDate(2026, 12, 12)),
+                Episode("Daily Show", 18, 101, new SimpleDate(2026, 12, 12))
+            ]);
 
     private static void VerifyNoMovieCalls(Mock<IMovieProvider> provider) =>
         provider.VerifyNoOtherCalls();

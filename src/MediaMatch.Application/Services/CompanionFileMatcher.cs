@@ -162,6 +162,11 @@ public static class CompanionPlanBuilder
             }
         }
 
+        var primaryPaths = items
+            .Where(item => !IsCompanionPath(item.OriginalPath))
+            .Select(item => item.OriginalPath)
+            .Distinct(comparer)
+            .ToArray();
         var claimedCompanions = new HashSet<string>(comparer);
 
         foreach (var primary in items.ToList())
@@ -188,6 +193,17 @@ public static class CompanionPlanBuilder
                          includeSidecars))
             {
                 var normalizedSource = Path.GetFullPath(companion);
+                var owningPrimary = CompanionFileMatcher.FindOwningPrimary(
+                    normalizedSource,
+                    primaryPaths);
+                if (owningPrimary is null ||
+                    !comparer.Equals(
+                        Path.GetFullPath(owningPrimary),
+                        Path.GetFullPath(primary.OriginalPath)))
+                {
+                    continue;
+                }
+
                 if (!claimedCompanions.Add(normalizedSource))
                     continue;
 

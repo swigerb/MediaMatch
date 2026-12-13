@@ -181,4 +181,37 @@ public sealed class MediaFileScannerTests
             tempDir.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void Scan_RootAncestorNamedExcludedDirectory_StillPrunesChild()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("MediaMatch_filter_");
+        try
+        {
+            var root = Directory.CreateDirectory(
+                Path.Combine(tempDir.FullName, "Samples", "Library"));
+            var regular = Directory.CreateDirectory(
+                Path.Combine(root.FullName, "Show"));
+            var excluded = Directory.CreateDirectory(
+                Path.Combine(regular.FullName, "Samples"));
+            var includedFile = Path.Combine(regular.FullName, "episode.mkv");
+            var excludedFile = Path.Combine(excluded.FullName, "episode.sample.mkv");
+            File.WriteAllBytes(includedFile, []);
+            File.WriteAllBytes(excludedFile, []);
+            var preset = new PresetDefinitionSettings
+            {
+                ExcludeDirectories = ["Samples"]
+            };
+            var options = ProductionWorkflowSettings.CreateFilterOptions(
+                root.FullName,
+                preset);
+
+            MediaFileScanner.Scan(root.FullName, recursive: true, options)
+                .Should().Equal(includedFile);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
 }

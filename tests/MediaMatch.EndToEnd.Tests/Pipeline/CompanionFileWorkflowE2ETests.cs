@@ -1,8 +1,10 @@
 using FluentAssertions;
+using MediaMatch.Application.Matching;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.EndToEnd.Tests.Fixtures;
+using Moq;
 
 namespace MediaMatch.EndToEnd.Tests.Pipeline;
 
@@ -10,6 +12,125 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
 {
     private readonly TempDirectoryFixture _files = new();
     private readonly MediaMatchFixture _fixture = new();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OverlappingPrimaries_SelectedPreviewApplyAndUndo_AssignsEveryCompanionToLongestOwner(
+        bool extendedFirst)
+    {
+        var (organization, undo, plan, outputRoot) =
+            await CreateOverlappingPlanAsync(extendedFirst);
+        using (undo)
+        {
+            var alphaItems = plan.Items
+                .Where(item => item.NewPath!.StartsWith(
+                    Path.Combine(outputRoot, "Alpha (2001)"),
+                    OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal))
+                .ToList();
+            var betaItems = plan.Items
+                .Where(item => item.NewPath!.StartsWith(
+                    Path.Combine(outputRoot, "Beta (2002)"),
+                    OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal))
+                .ToList();
+
+            plan.Items.Should().HaveCount(6);
+            alphaItems.Select(item => Path.GetFileName(item.OriginalPath))
+                .Should().BeEquivalentTo(
+                    "Movie.mkv",
+                    "Movie.en.srt",
+                    "Movie-poster.jpg");
+            betaItems.Select(item => Path.GetFileName(item.OriginalPath))
+                .Should().BeEquivalentTo(
+                    "Movie.Extended.mkv",
+                    "Movie.Extended.en.srt",
+                    "Movie.Extended.nfo");
+            alphaItems.Select(item => item.UnitId).Distinct()
+                .Should().ContainSingle(unitId => unitId != Guid.Empty);
+            betaItems.Select(item => item.UnitId).Distinct()
+                .Should().ContainSingle(unitId => unitId != Guid.Empty)
+                .And.NotContain(alphaItems[0].UnitId);
+
+            var results = await organization.ApplyAsync(plan);
+
+            results.Should().HaveCount(6).And.OnlyContain(result => result.Success);
+            plan.Items.Select(item => item.OriginalPath)
+                .Should().OnlyContain(path => !File.Exists(path));
+            plan.Items.Select(item => item.NewPath!)
+                .Should().OnlyContain(path => File.Exists(path));
+            (await undo.GetJournalAsync()).Should().HaveCount(6)
+                .And.OnlyContain(entry =>
+                    entry.SessionId == plan.Id &&
+                    entry.State == UndoEntryState.Committed);
+
+            var undoResult = await undo.UndoSessionAsync(plan.Id);
+
+            undoResult.SucceededCount.Should().Be(6);
+            plan.Items.Select(item => item.OriginalPath)
+                .Should().OnlyContain(path => File.Exists(path));
+            plan.Items.Select(item => item.NewPath!)
+                .Should().OnlyContain(path => !File.Exists(path));
+        }
+    }
+
+    [Fact]
+    public async Task OverlappingPrimaries_CompanionConflict_PreservesEverySourceAndOccupiedTarget()
+    {
+        var (organization, undo, plan, _) =
+            await CreateOverlappingPlanAsync(extendedFirst: false);
+        using (undo)
+        {
+            var occupied = plan.Items.Single(item =>
+                item.OriginalPath.EndsWith(
+                    "Movie.Extended.en.srt",
+                    StringComparison.Ordinal));
+            Directory.CreateDirectory(Path.GetDirectoryName(occupied.NewPath!)!);
+            await File.WriteAllTextAsync(occupied.NewPath!, "pre-existing");
+
+            var results = await organization.ApplyAsync(plan);
+
+            results.Should().HaveCount(6).And.OnlyContain(result => !result.Success);
+            plan.Items.Select(item => item.OriginalPath)
+                .Should().OnlyContain(path => File.Exists(path));
+            (await File.ReadAllTextAsync(occupied.NewPath!)).Should().Be("pre-existing");
+            plan.Items
+                .Where(item => item.NewPath != occupied.NewPath)
+                .Select(item => item.NewPath!)
+                .Should().OnlyContain(path => !File.Exists(path));
+            (await undo.GetJournalAsync()).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task OverlappingPrimaries_RuntimeFailure_RollsBackCompletedCompanionUnits()
+    {
+        var (_, _, plan, _) = await CreateOverlappingPlanAsync(extendedFirst: false);
+        var failedDestination = plan.Items.Single(item =>
+            item.OriginalPath.EndsWith(
+                "Movie.Extended.en.srt",
+                StringComparison.Ordinal)).NewPath!;
+        var physical = new PhysicalFileSystem();
+        var journal = Path.Combine(_files.RootPath, $"rollback-{Guid.NewGuid():N}.json");
+        using var undo = new UndoService(physical, journalPath: journal);
+        var organization = new FileOrganizationService(
+            _fixture.CreatePreviewService(),
+            new FailingMoveFileSystem(physical, failedDestination),
+            undoJournal: undo);
+
+        var results = await organization.ApplyAsync(plan);
+
+        results.Should().HaveCount(6).And.OnlyContain(result => !result.Success);
+        plan.Items.Select(item => item.OriginalPath)
+            .Should().OnlyContain(path => File.Exists(path));
+        plan.Items.Select(item => item.NewPath!)
+            .Should().OnlyContain(path => !File.Exists(path));
+        (await undo.GetJournalAsync()).Should().NotContain(entry =>
+            entry.State == UndoEntryState.Committed);
+    }
 
     [Fact]
     public async Task ReviewedPlan_MoveAndUndo_CoversCompanionUnitAsOneSession()
@@ -147,6 +268,79 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
     private async Task<(
         FileOrganizationService Organization,
         UndoService Undo,
+        FileOrganizationPlan Plan,
+        string OutputRoot)> CreateOverlappingPlanAsync(bool extendedFirst)
+    {
+        var movie = _files.CreateFile("incoming/Movie.mkv");
+        var subtitle = _files.CreateFile("incoming/Movie.en.srt");
+        var poster = _files.CreateFile("incoming/Movie-poster.jpg");
+        var extended = _files.CreateFile("incoming/Movie.Extended.mkv");
+        var extendedSubtitle = _files.CreateFile("incoming/Movie.Extended.en.srt");
+        var extendedNfo = _files.CreateFile("incoming/Movie.Extended.nfo");
+        await File.WriteAllTextAsync(movie, "alpha-video");
+        await File.WriteAllTextAsync(subtitle, "alpha-subtitle");
+        await File.WriteAllTextAsync(poster, "alpha-poster");
+        await File.WriteAllTextAsync(extended, "beta-video");
+        await File.WriteAllTextAsync(extendedSubtitle, "beta-subtitle");
+        await File.WriteAllTextAsync(extendedNfo, "beta-nfo");
+
+        const string providerName = "ExplicitMovieProvider";
+        _fixture.MovieProvider.Setup(provider => provider.Name).Returns(providerName);
+        _fixture.MovieProvider
+            .Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie selected, CancellationToken _) =>
+                new MovieInfo(
+                    selected.Name,
+                    selected.Year,
+                    selected.TmdbId,
+                    selected.ImdbId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    [],
+                    [],
+                    []));
+
+        var outputRoot = Path.Combine(_files.RootPath, "library");
+        Directory.CreateDirectory(outputRoot);
+        var preview = _fixture.CreatePreviewService();
+        var alpha = await preview.PreviewSelectedAsync(
+            movie,
+            new MatchSelection(providerName, "101", title: "Alpha", year: 2001),
+            "{n} ({y})",
+            outputRoot);
+        var beta = await preview.PreviewSelectedAsync(
+            extended,
+            new MatchSelection(providerName, "202", title: "Beta", year: 2002),
+            "{n} ({y})",
+            outputRoot);
+        var plan = CompanionPlanBuilder.Expand(
+            new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                RenameAction.Move,
+                extendedFirst ? [beta, alpha] : [alpha, beta]),
+            includeSubtitles: true,
+            includeSidecars: true);
+        var fileSystem = new PhysicalFileSystem();
+        var undo = new UndoService(
+            fileSystem,
+            journalPath: Path.Combine(_files.RootPath, $"undo-{Guid.NewGuid():N}.json"));
+        var organization = new FileOrganizationService(
+            preview,
+            fileSystem,
+            undoJournal: undo);
+        return (organization, undo, plan, outputRoot);
+    }
+
+    private async Task<(
+        FileOrganizationService Organization,
+        UndoService Undo,
         MediaMatch.Core.Models.FileOrganizationPlan Plan)> CreatePlanAsync()
     {
         _fixture.SetupMovieProvider("Inception", 2010, 27205);
@@ -195,4 +389,46 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
             OperatingSystem.IsWindows()
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal);
+
+    private sealed class FailingMoveFileSystem(
+        PhysicalFileSystem inner,
+        string failedDestination) : IFileSystem
+    {
+        public bool FileExists(string path) => inner.FileExists(path);
+
+        public FileArtifactIdentity? GetFileArtifactIdentity(string path) =>
+            inner.GetFileArtifactIdentity(path);
+
+        public void MoveFile(string source, string destination)
+        {
+            if (PathsEqual(destination, failedDestination))
+                throw new IOException("Injected move failure.");
+
+            inner.MoveFile(source, destination);
+        }
+
+        public void CopyFile(string source, string destination) =>
+            inner.CopyFile(source, destination);
+
+        public void CreateHardLink(string linkPath, string targetPath) =>
+            inner.CreateHardLink(linkPath, targetPath);
+
+        public void CreateSymbolicLink(string linkPath, string targetPath) =>
+            inner.CreateSymbolicLink(linkPath, targetPath);
+
+        public void DeleteFile(string path) => inner.DeleteFile(path);
+
+        public void CreateDirectory(string path) => inner.CreateDirectory(path);
+
+        public bool DirectoryExists(string path) => inner.DirectoryExists(path);
+
+        public void DeleteDirectoryIfEmpty(string path) =>
+            inner.DeleteDirectoryIfEmpty(path);
+
+        public Task CloneFileAsync(
+            string source,
+            string destination,
+            CancellationToken ct = default) =>
+            inner.CloneFileAsync(source, destination, ct);
+    }
 }

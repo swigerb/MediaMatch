@@ -62,6 +62,18 @@
                     AutomationProperties.Name="Include filter pattern" />
             </StackPanel>
 
+            <!-- Exclude Directories -->
+            <StackPanel Spacing="4">
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Exclude Directories" />
+                <TextBox
+                    Text="{x:Bind ViewModel.ExcludeDirectories, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    PlaceholderText="Samples, Extras"
+                    AutomationProperties.Name="Excluded directory names" />
+            </StackPanel>
+
             <!-- Expression / Rename Pattern -->
             <StackPanel Spacing="4">
                 <TextBlock
