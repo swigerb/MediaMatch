@@ -175,6 +175,30 @@ public sealed class LocalMetadataProviderTests
     }
 
     [Fact]
+    public async Task NfoMetadataProvider_MovieSidecarWithoutYear_ReturnsIncompleteIdentity()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_nfo_year_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "movie.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "movie.nfo"),
+                "<movie><title>Unknown Year Movie</title><plot>Keep the metadata incomplete.</plot></movie>");
+            var provider = new NfoMetadataProvider();
+
+            var movies = await provider.SearchByFileAsync(media);
+            var info = await provider.GetMovieInfoByFileAsync(media);
+
+            movies.Should().BeEmpty();
+            info.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task NfoMetadataProvider_EpisodeSidecar_RequiresNumberingAndCarriesRange()
     {
         var dir = Directory.CreateTempSubdirectory("mediamatch_nfo_episode_");
@@ -299,6 +323,42 @@ public sealed class LocalMetadataProviderTests
 
             movie.Should().BeEmpty();
             episode.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("nfo")]
+    [InlineData("xml")]
+    public async Task LocalMetadataProviders_ExternalEntityDeclaration_ReturnsNoMatch(string extension)
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_dtd_");
+        try
+        {
+            var secretPath = Path.Combine(dir.FullName, "secret.txt");
+            await File.WriteAllTextAsync(secretPath, "Malicious Entity Expansion");
+            var media = Path.Combine(dir.FullName, "movie.mkv");
+            var rootName = extension == "nfo" ? "movie" : "Movie";
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, $"movie.{extension}"),
+                $"""
+                <!DOCTYPE {rootName} [
+                  <!ENTITY exposed SYSTEM "{new Uri(secretPath).AbsoluteUri}">
+                ]>
+                <{rootName} title="&exposed;" year="2024"/>
+                """);
+            ILocalMetadataProvider provider = extension == "nfo"
+                ? new NfoMetadataProvider()
+                : new XmlMetadataProvider();
+
+            var movies = await provider.SearchByFileAsync(media);
+            var info = await provider.GetMovieInfoByFileAsync(media);
+
+            movies.Should().BeEmpty();
+            info.Should().BeNull();
         }
         finally
         {
