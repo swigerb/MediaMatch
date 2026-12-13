@@ -12,7 +12,6 @@
     PrimaryButtonText="Use Format"
     mc:Ignorable="d">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="680">
     <StackPanel MinWidth="0" MaxWidth="760" Spacing="12">
 
         <!-- Live preview banner -->
@@ -193,5 +192,4 @@
         </StackPanel>
 
     </StackPanel>
-    </ScrollViewer>
 </ContentDialog>

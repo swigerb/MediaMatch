@@ -618,10 +618,18 @@
 
                     <!-- Original files list -->
                     <ListView
+                        x:Name="SourceFilesListView"
                         ItemsSource="{x:Bind ViewModel.OriginalFiles, Mode=OneWay}"
-                        SelectionMode="Extended"
+                        SelectionMode="None"
+                        KeyDown="SourceFilesListView_KeyDown"
                         Visibility="{x:Bind ViewModel.HasFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.Name="Original files list">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:FileItemViewModel">
                                 <Grid Padding="8,4" ColumnSpacing="8"

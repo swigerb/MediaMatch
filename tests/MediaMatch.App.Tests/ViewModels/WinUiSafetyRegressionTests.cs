@@ -185,6 +185,37 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void HomePage_SourceRowsUseCheckboxSelectionWithKeyboardToggle()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var sourceList = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "SourceFilesListView");
+        var sourceCheckBox = sourceList.Descendants()
+            .Single(element => element.Name.LocalName == "CheckBox");
+        var itemStyle = sourceList.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute("TargetType") == "ListViewItem");
+
+        ((string?)sourceList.Attribute("SelectionMode")).Should().Be("None");
+        ((string?)sourceList.Attribute("KeyDown")).Should().Be("SourceFilesListView_KeyDown");
+        ((string?)sourceCheckBox.Attribute("IsChecked")).Should()
+            .Be("{x:Bind IsSelected, Mode=TwoWay}");
+        itemStyle.Descendants()
+            .Should().Contain(element =>
+                (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
+                (string?)element.Attribute("Value") == "True");
+        codeBehind.Should().Contain("args.Key != VirtualKey.Space");
+        codeBehind.Should().Contain("file.IsSelected = !file.IsSelected");
+        codeBehind.Should().Contain(
+            "element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox");
+    }
+
+    [Fact]
     public void ContentDialogsUseSharedAppThemeBeforeShowing()
     {
         var helper = Read("src/MediaMatch.App/Services/ContentDialogExtensions.cs");
@@ -210,7 +241,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ExpressionEditor_BoundsScrollableSectionsWithoutClippingFilterRows()
+    public void ExpressionEditor_UsesDialogScrollingAndKeepsOnlyChildListsBounded()
     {
         var xaml = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml");
         var document = XDocument.Parse(xaml);
@@ -218,10 +249,106 @@ public sealed class WinUiSafetyRegressionTests
         var examples = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "ExamplesListView");
+        var tokenScroller = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ScrollViewer" &&
+                (string?)element.Attribute("MaxHeight") == "200");
+        var filterSelector = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "TokenFilterSelector");
 
+        document.Root!.Elements().Should().ContainSingle()
+            .Which.Name.LocalName.Should().Be("StackPanel",
+                "the ContentDialog's built-in ContentScrollViewer must own outer scrolling");
         ((int?)examples.Attribute("MaxHeight")).Should().BeLessThanOrEqualTo(160);
-        xaml.Should().Contain("VerticalScrollBarVisibility=\"Auto\"");
-        xaml.Should().Contain("<RadioButton Content=\"Common\"");
+        tokenScroller.Descendants().Should()
+            .Contain(element => element.Name.LocalName == "ItemsRepeater");
+        filterSelector.Descendants()
+            .Where(element => element.Name.LocalName == "RadioButton")
+            .Should().HaveCount(6)
+            .And.OnlyContain(element =>
+                !string.IsNullOrWhiteSpace(
+                    (string?)element.Attribute("AutomationProperties.Name")));
+    }
+
+    [Fact]
+    public void MediaInfoInspector_ProvidesResponsiveAccessibleEmptyState()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/MediaInfoInspectorDialog.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var root = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "InspectorRoot");
+        var openButton = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "OpenFileButton");
+
+        ((string?)root.Attribute("MinWidth")).Should().Be("0");
+        ((int?)root.Attribute("MaxWidth")).Should().BeLessThanOrEqualTo(760);
+        ((int?)openButton.Attribute("MinHeight")).Should().BeGreaterThanOrEqualTo(32);
+        ((string?)openButton.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("OpenFileButton");
+        ((string?)openButton.Attribute("AutomationProperties.Name")).Should().Be("Open file");
+        ((string?)openButton.Attribute("Style")).Should()
+            .Be("{ThemeResource AccentButtonStyle}");
+        document.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") == "No media file selected");
+        document.Descendants().Should().Contain(
+            element => element.Name.LocalName == "Pivot",
+            "populated media inspection must retain its tabbed view");
+    }
+
+    [Fact]
+    public void PresetDialogs_ShrinkWithoutHidingActionsOrFields()
+    {
+        var editor = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var editorRoot = editor.Root!.Elements().Single();
+
+        editorRoot.Name.LocalName.Should().Be("StackPanel");
+        ((string?)editorRoot.Attribute("MinWidth")).Should().Be("0");
+        ((int?)editorRoot.Attribute("MaxWidth")).Should().BeLessThanOrEqualTo(760);
+        var browseButtons = editor.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "Button" &&
+                (string?)element.Attribute("AutomationProperties.Name") is
+                    "Browse input folder" or "Browse output folder")
+            .ToList();
+        browseButtons
+            .Should().HaveCount(2);
+        browseButtons.Should().OnlyContain(element =>
+            (int?)element.Attribute("MinWidth") >= 32 &&
+            (int?)element.Attribute("MinHeight") >= 32);
+        editor.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBox" &&
+            (string?)element.Attribute("AutomationProperties.Name") ==
+            "Excluded directory names",
+            "the approved R3 exclude-directory field must remain in the responsive editor");
+    }
+
+    [Fact]
+    public void StartupNavigation_HasOneAuthoritativeRecoveryRoute()
+    {
+        var mainXaml = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var appCode = Read("src/MediaMatch.App/App.xaml.cs");
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var homeItem = mainXaml.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "HomeNavigationItem");
+
+        homeItem.Attribute("IsSelected").Should().BeNull(
+            "a late default-selection event must not overwrite the App-selected startup route");
+        mainCode.Should().Contain("NavigateToHome");
+        mainCode.Should().Contain("NavigateToSettings");
+        mainCode.Should().Contain("_isProgrammaticSelection");
+        appCode.Should().Contain("MainWindow.NavigateToSettings();");
+        appCode.Should().Contain("MainWindow.NavigateToSettings(firstRun: true);");
+        appCode.Should().Contain("MainWindow.NavigateToHome();");
     }
 
     private static string Read(string relativePath) =>

@@ -73,6 +73,10 @@ public partial class App : Microsoft.UI.Xaml.Application
             {
                 MainWindow.NavigateToSettings(firstRun: true);
             }
+            else
+            {
+                MainWindow.NavigateToHome();
+            }
         }
 
         // Listen for actual theme changes to keep title bar in sync

@@ -47,8 +47,8 @@
             AutomationProperties.Name="Main navigation">
             <NavigationView.MenuItems>
                 <NavigationViewItem
+                    x:Name="HomeNavigationItem"
                     Content="Home"
-                    IsSelected="True"
                     Tag="home"
                     AutomationProperties.Name="Home page"
                     AutomationProperties.AutomationId="MainNavigationHome"

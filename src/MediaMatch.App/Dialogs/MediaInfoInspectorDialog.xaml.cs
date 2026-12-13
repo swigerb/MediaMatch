@@ -48,6 +48,11 @@ public sealed partial class MediaInfoInspectorDialog : ContentDialog
     public Visibility BoolToVisibility(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
 
+    public Visibility EmptyStateVisibility(bool hasResult, bool isLoading, string errorMessage) =>
+        !hasResult && !isLoading && string.IsNullOrEmpty(errorMessage)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
     public bool HasError(string errorMessage) =>
         !string.IsNullOrEmpty(errorMessage);
 
