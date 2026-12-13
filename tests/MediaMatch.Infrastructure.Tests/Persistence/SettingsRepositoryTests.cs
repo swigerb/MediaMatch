@@ -526,6 +526,104 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_ArrayRemovalAndNullClearing_DoNotRestoreUnknownOrKnownValues()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(path, """
+                {
+                  "presets": [
+                    { "name": "A", "futureField": "belongs-to-A" },
+                    { "name": "B" }
+                  ],
+                  "postProcessActions": [
+                    {
+                      "name": "custom-script",
+                      "enabled": true,
+                      "config": "C:\\old\\evil.ps1"
+                    }
+                  ]
+                }
+                """);
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            await repo.UpdateAsync(settings => settings.Presets.RemoveAt(0));
+            await repo.UpdateAsync(settings =>
+                settings.PostProcessActions[0].Config = null);
+
+            var persisted = JsonNode.Parse(
+                await File.ReadAllTextAsync(path))!.AsObject();
+            var presets = persisted["presets"]!.AsArray();
+            presets.Should().ContainSingle();
+            presets[0]!["name"]!.GetValue<string>().Should().Be("B");
+            presets[0]!.AsObject().ContainsKey("futureField").Should().BeFalse();
+            var config = persisted["postProcessActions"]![0]!;
+            config.AsObject().ContainsKey("config").Should().BeTrue();
+            config["config"].Should().BeNull();
+
+            var reloaded = await repo.LoadAsync();
+            reloaded.Presets.Should().ContainSingle()
+                .Which.Name.Should().Be("B");
+            reloaded.PostProcessActions.Should().ContainSingle()
+                .Which.Config.Should().BeNull();
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task SaveAndUpdate_NestedUnknownProperties_RoundTripByStableArrayKey()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+            var initial = new AppSettings();
+            initial.Presets.Add(new PresetDefinitionSettings
+            {
+                Name = "B",
+                RenamePattern = "before"
+            });
+            await repo.SaveAsync(initial);
+
+            var path = Path.Combine(dir, "settings.json");
+            var document = JsonNode.Parse(
+                await File.ReadAllTextAsync(path))!.AsObject();
+            document["presets"]![0]!["futureMetadata"] = JsonNode.Parse("""
+                {
+                  "owner": "B",
+                  "channels": [
+                    { "id": "main", "futureFlag": true }
+                  ]
+                }
+                """);
+            await File.WriteAllTextAsync(path, document.ToJsonString());
+
+            await repo.UpdateAsync(settings =>
+                settings.Presets[0].RenamePattern = "after");
+            var loaded = await repo.LoadAsync();
+            await repo.SaveAsync(loaded);
+
+            var persisted = JsonNode.Parse(
+                await File.ReadAllTextAsync(path))!.AsObject();
+            var metadata = persisted["presets"]![0]!["futureMetadata"]!;
+            metadata["owner"]!.GetValue<string>().Should().Be("B");
+            metadata["channels"]![0]!["futureFlag"]!
+                .GetValue<bool>().Should().BeTrue();
+            persisted["presets"]![0]!["renamePattern"]!
+                .GetValue<string>().Should().Be("after");
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
     public async Task UpdateAsync_PartialChange_PreservesUnrelatedExistingSettings()
     {
         var dir = CreateTempSettingsDir();

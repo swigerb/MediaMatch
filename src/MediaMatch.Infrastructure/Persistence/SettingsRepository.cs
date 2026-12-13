@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -26,8 +25,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -373,12 +371,50 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         if (existing is JsonArray existingArray &&
             replacement is JsonArray replacementArray)
         {
-            for (var index = 0;
-                 index < existingArray.Count && index < replacementArray.Count;
-                 index++)
-                PreserveUnknownProperties(existingArray[index], replacementArray[index]);
+            PreserveUnknownArrayProperties(existingArray, replacementArray);
         }
     }
+
+    private static void PreserveUnknownArrayProperties(
+        JsonArray existing,
+        JsonArray replacement)
+    {
+        var existingByKey = existing
+            .Select(node => (Key: TryGetStableArrayKey(node), Node: node))
+            .Where(candidate => candidate.Key is not null)
+            .GroupBy(candidate => candidate.Key!.Value)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Single().Node);
+
+        foreach (var replacementValue in replacement)
+        {
+            var replacementKey = TryGetStableArrayKey(replacementValue);
+            if (replacementKey is not null &&
+                existingByKey.TryGetValue(replacementKey.Value, out var existingValue))
+                PreserveUnknownProperties(existingValue, replacementValue);
+        }
+    }
+
+    private static ArrayKey? TryGetStableArrayKey(JsonNode? node)
+    {
+        if (node is not JsonObject item)
+            return null;
+
+        foreach (var name in new[] { "id", "name" })
+        {
+            if (item.TryGetPropertyValue(name, out var valueNode) &&
+                valueNode is JsonValue value &&
+                value.TryGetValue<string>(out var text) &&
+                !string.IsNullOrWhiteSpace(text))
+                return new ArrayKey(name, text);
+        }
+
+        return null;
+    }
+
+    private readonly record struct ArrayKey(string PropertyName, string Value);
 
     private static void ApplyChangedProperties(
         JsonObject target,
