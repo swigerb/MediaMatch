@@ -1,6 +1,13 @@
+on logContains(logPath, markerText)
+    if (size of (info for (POSIX file logPath))) = 0 then
+        return false
+    end if
+    return (read POSIX file logPath) contains markerText
+end logContains
+
 on waitForMarker(logPath, markerText)
     repeat 100 times
-        if (read POSIX file logPath) contains markerText then
+        if my logContains(logPath, markerText) then
             return
         end if
         delay 0.2
@@ -8,7 +15,7 @@ on waitForMarker(logPath, markerText)
     error "Native picker did not reach: " & markerText
 end waitForMarker
 
-on selectPath(targetProcess, fixturePath)
+on selectPath(targetProcess, fixturePath, logPath, completionMarker)
     tell application "System Events"
         tell targetProcess
             set frontmost to true
@@ -19,7 +26,11 @@ on selectPath(targetProcess, fixturePath)
             keystroke fixturePath
             key code 36
             delay 0.5
-            key code 36
+            if not (my logContains(logPath, completionMarker)) then
+                if (count of windows) > 1 or ((count of windows) > 0 and (exists sheet 1 of window 1)) then
+                    key code 36
+                end if
+            end if
         end tell
     end tell
 end selectPath
@@ -61,7 +72,7 @@ on run argv
             error "The native file picker did not become visible."
         end if
 
-        my selectPath(targetProcess, fixtureFile)
+        my selectPath(targetProcess, fixtureFile, appLog, "MediaMatch native file picker preview passed:")
         my waitForMarker(appLog, "MediaMatch native file picker preview passed:")
         my waitForMarker(appLog, "MediaMatch native picker smoke requesting folder.")
 
@@ -79,7 +90,7 @@ on run argv
             error "The native folder picker did not become visible."
         end if
 
-        my selectPath(targetProcess, fixtureFolder)
+        my selectPath(targetProcess, fixtureFolder, appLog, "MediaMatch native file/folder picker smoke passed.")
         my waitForMarker(appLog, "MediaMatch native file/folder picker smoke passed.")
     end tell
 end run

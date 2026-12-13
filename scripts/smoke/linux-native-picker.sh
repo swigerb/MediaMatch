@@ -21,32 +21,38 @@ cleanup() {
 trap cleanup EXIT
 
 wait_for_picker_window() {
-    local pattern="$1"
-    local previous="${2:-}"
+    local previous="${1:-}"
     local deadline=$((SECONDS + 45))
     local window
     local owner_pid
     local owner_exe
+    local -a matches
 
     while (( SECONDS < deadline )); do
+        matches=()
         while read -r window; do
             [[ -n "$window" ]] || continue
             [[ "$window" == "$previous" ]] && continue
-            if xdotool getwindowname "$window" 2>/dev/null | grep -Eiq "$pattern"; then
-                owner_pid="$(xdotool getwindowpid "$window" 2>/dev/null)" || continue
-                [[ "$owner_pid" =~ ^[0-9]+$ ]] || continue
-                owner_exe="$(readlink -f "/proc/$owner_pid/exe" 2>/dev/null)" || continue
-                if [[ "${owner_exe##*/}" == "xdg-desktop-portal-gtk" ]]; then
-                    echo "Verified picker window $window owned by $owner_exe (PID $owner_pid)." >&2
-                    printf '%s\n' "$window"
-                    return
-                fi
+            owner_pid="$(xdotool getwindowpid "$window" 2>/dev/null)" || continue
+            [[ "$owner_pid" =~ ^[0-9]+$ ]] || continue
+            owner_exe="$(readlink -f "/proc/$owner_pid/exe" 2>/dev/null)" || continue
+            if [[ "${owner_exe##*/}" == "xdg-desktop-portal-gtk" ]]; then
+                matches+=("$window")
             fi
-        done < <(xdotool search --onlyvisible --name '.+' 2>/dev/null || true)
+        done < <(xdotool search --onlyvisible --name '.*' 2>/dev/null || true)
+        if (( ${#matches[@]} == 1 )); then
+            window="${matches[0]}"
+            echo "Verified unique GTK desktop-portal picker window $window." >&2
+            printf '%s\n' "$window"
+            return
+        fi
         sleep 0.2
     done
 
-    echo "Timed out waiting for a GTK desktop-portal picker window matching $pattern" >&2
+    echo "Timed out waiting for exactly one visible GTK desktop-portal picker window." >&2
+    while read -r window; do
+        echo "Visible window $window: $(xdotool getwindowname "$window" 2>/dev/null || true); PID $(xdotool getwindowpid "$window" 2>/dev/null || true)" >&2
+    done < <(xdotool search --onlyvisible --name '.*' 2>/dev/null || true)
     return 1
 }
 
@@ -59,8 +65,9 @@ select_path() {
     xdotool type --clearmodifiers --delay 1 "$path"
     xdotool key Return
     sleep 0.2
-    if xdotool search --onlyvisible --name '.+' 2>/dev/null | grep -qx "$window"; then
-        xdotool key --window "$window" alt+o
+    if xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$window"; then
+        xdotool windowfocus --sync "$window"
+        xdotool key --clearmodifiers alt+o
     fi
 }
 
@@ -85,7 +92,7 @@ dbus-update-activation-environment \
 dotnet run --project "$project" -c Debug --no-build >"$app_log" 2>&1 &
 app_pid=$!
 
-file_window="$(wait_for_picker_window 'open|select')"
+file_window="$(wait_for_picker_window)"
 echo "Driving native file picker window $file_window."
 gdbus introspect \
     --session \
@@ -94,7 +101,7 @@ gdbus introspect \
     | grep -F 'org.freedesktop.portal.FileChooser'
 select_path "$file_window" "$MEDIAMATCH_NATIVE_PICKER_SMOKE_FILE"
 
-folder_window="$(wait_for_picker_window 'open|select' "$file_window")"
+folder_window="$(wait_for_picker_window "$file_window")"
 echo "Driving native folder picker window $folder_window."
 select_path "$folder_window" "$MEDIAMATCH_NATIVE_PICKER_SMOKE_FOLDER"
 
