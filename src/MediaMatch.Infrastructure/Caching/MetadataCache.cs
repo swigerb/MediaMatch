@@ -14,6 +14,8 @@ public sealed class MetadataCache
 {
     private const int EntryLockCount = 64;
     private const string PersistentDirectoryName = "metadata-v1";
+    private const string PurgePendingFileName = "purge.pending";
+    private const string ClearLockFileName = "clear.lock";
     private static readonly TimeSpan _fileLockRetryDelay = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan _fileLockTimeout = TimeSpan.FromSeconds(2);
     private static readonly JsonSerializerOptions _jsonOptions = new()
@@ -153,28 +155,6 @@ public sealed class MetadataCache
                     ct).ConfigureAwait(false);
             }
 
-            var generation = await TryReadGenerationAsync(ct).ConfigureAwait(false);
-            if (!generation.Succeeded)
-            {
-                return await GetOrCreateTransientAsync(
-                    memoryKey,
-                    factory,
-                    entryTtl,
-                    predicate,
-                    ct).ConfigureAwait(false);
-            }
-
-            if (_cache.TryGetValue(memoryKey, out MemoryEntry<T>? memoryEntry) &&
-                memoryEntry is not null &&
-                memoryEntry.Generation == generation.Value &&
-                predicate(memoryEntry.Value))
-            {
-                return memoryEntry.Value;
-            }
-
-            if (memoryEntry is not null)
-                _cache.Remove(memoryKey);
-
             using var fileLock = await TryAcquireFileLockAsync(
                 Path.Combine(_persistentDirectory, $"{fileName}.lock"),
                 ct).ConfigureAwait(false);
@@ -188,29 +168,99 @@ public sealed class MetadataCache
                     ct).ConfigureAwait(false);
             }
 
-            var read = await TryReadPersistentAsync(
-                key,
-                generation.Value,
-                fileName,
-                predicate,
-                ct).ConfigureAwait(false);
-            if (read.Found)
+            long generation = 0;
+            var useTransient = false;
+            using (var clearReadLock = await TryAcquireFileLockAsync(
+                Path.Combine(_persistentDirectory, ClearLockFileName),
+                ct,
+                shared: true).ConfigureAwait(false))
             {
-                SetMemoryValue(
+                if (clearReadLock is null)
+                {
+                    useTransient = true;
+                }
+                else
+                {
+                    var purgeState = await TryReadPurgeStateAsync(ct).ConfigureAwait(false);
+                    if (!purgeState.Succeeded || purgeState.IsPending)
+                    {
+                        useTransient = true;
+                    }
+                    else
+                    {
+                        using var generationLock = await TryAcquireFileLockAsync(
+                            Path.Combine(_persistentDirectory, "generation.lock"),
+                            ct).ConfigureAwait(false);
+                        if (generationLock is null)
+                        {
+                            useTransient = true;
+                        }
+                        else
+                        {
+                            var generationResult = await TryReadGenerationAsync(ct).ConfigureAwait(false);
+                            if (!generationResult.Succeeded)
+                            {
+                                useTransient = true;
+                            }
+                            else
+                            {
+                                generation = generationResult.Value;
+                                if (_cache.TryGetValue(memoryKey, out MemoryEntry<T>? memoryEntry) &&
+                                    memoryEntry is not null &&
+                                    memoryEntry.Generation == generation &&
+                                    predicate(memoryEntry.Value))
+                                {
+                                    return memoryEntry.Value;
+                                }
+
+                                if (memoryEntry is not null)
+                                    _cache.Remove(memoryKey);
+
+                                var read = await TryReadPersistentAsync(
+                                    key,
+                                    generation,
+                                    fileName,
+                                    predicate,
+                                    ct).ConfigureAwait(false);
+                                if (read.Found)
+                                {
+                                    SetMemoryValue(
+                                        memoryKey,
+                                        new MemoryEntry<T>(generation, read.Value),
+                                        read.RemainingTtl);
+                                    return read.Value;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (useTransient)
+            {
+                return await GetOrCreateTransientAsync(
                     memoryKey,
-                    new MemoryEntry<T>(generation.Value, read.Value),
-                    read.RemainingTtl);
-                return read.Value;
+                    factory,
+                    entryTtl,
+                    predicate,
+                    ct).ConfigureAwait(false);
             }
 
             var value = await factory(ct).ConfigureAwait(false);
             if (!predicate(value))
                 return value;
 
-            using var generationLock = await TryAcquireFileLockAsync(
+            using var writeGenerationLock = await TryAcquireFileLockAsync(
                 Path.Combine(_persistentDirectory, "generation.lock"),
                 ct).ConfigureAwait(false);
-            if (generationLock is null)
+            if (writeGenerationLock is null)
+            {
+                SetMemoryValue(memoryKey, new MemoryEntry<T>(null, value), entryTtl);
+                return value;
+            }
+
+            var writePurgeState = await TryReadPurgeStateAsync(ct).ConfigureAwait(false);
+            if (!writePurgeState.Succeeded || writePurgeState.IsPending)
             {
                 SetMemoryValue(memoryKey, new MemoryEntry<T>(null, value), entryTtl);
                 return value;
@@ -223,19 +273,23 @@ public sealed class MetadataCache
                 return value;
             }
 
-            if (currentGeneration.Value == generation.Value)
+            if (currentGeneration.Value == generation)
             {
                 await TryWritePersistentAsync(
                     key,
-                    generation.Value,
+                    generation,
                     fileName,
                     value,
                     entryTtl,
                     ct).ConfigureAwait(false);
                 SetMemoryValue(
                     memoryKey,
-                    new MemoryEntry<T>(generation.Value, value),
+                    new MemoryEntry<T>(generation, value),
                     entryTtl);
+            }
+            else
+            {
+                SetMemoryValue(memoryKey, new MemoryEntry<T>(null, value), entryTtl);
             }
 
             return value;
@@ -265,7 +319,8 @@ public sealed class MetadataCache
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// True when persistent invalidation and removal both succeeded. False means
-    /// persistent entries could not be fully cleared, even if memory was cleared.
+    /// persistent entries could not be fully cleared, even if memory was cleared;
+    /// all cache instances bypass persistent data until a later clear succeeds.
     /// </returns>
     public async Task<bool> ClearAsync(CancellationToken ct = default)
     {
@@ -282,6 +337,15 @@ public sealed class MetadataCache
 
         try
         {
+            using var clearLock = await TryAcquireFileLockAsync(
+                Path.Combine(_persistentDirectory, ClearLockFileName),
+                ct).ConfigureAwait(false);
+            if (clearLock is null)
+                return false;
+
+            if (!await TryWritePurgeMarkerAsync(ct).ConfigureAwait(false))
+                return false;
+
             using var generationLock = await TryAcquireFileLockAsync(
                 Path.Combine(_persistentDirectory, "generation.lock"),
                 ct).ConfigureAwait(false);
@@ -290,6 +354,8 @@ public sealed class MetadataCache
 
             var generation = await TryReadGenerationAsync(ct).ConfigureAwait(false);
             if (!generation.Succeeded)
+                return false;
+            if (generation.Value == long.MaxValue)
                 return false;
 
             await WriteGenerationAsync(generation.Value + 1, ct).ConfigureAwait(false);
@@ -307,6 +373,9 @@ public sealed class MetadataCache
 
             if (!cleared)
                 _logger.LogWarning("Some persistent metadata cache files could not be removed.");
+            else if (!TryRemovePurgeMarker())
+                cleared = false;
+
             return cleared;
         }
         catch (Exception ex) when (IsPersistentAccessFailure(ex))
@@ -352,9 +421,6 @@ public sealed class MetadataCache
         CancellationToken ct)
     {
         var path = Path.Combine(_persistentDirectory, fileName);
-        if (!File.Exists(path))
-            return CacheReadResult<T>.Miss;
-
         try
         {
             await using var stream = new FileStream(
@@ -391,6 +457,10 @@ public sealed class MetadataCache
             }
 
             return new CacheReadResult<T>(true, value, envelope.ExpiresAt - now);
+        }
+        catch (FileNotFoundException)
+        {
+            return CacheReadResult<T>.Miss;
         }
         catch (Exception ex) when (
             ex is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
@@ -495,6 +565,76 @@ public sealed class MetadataCache
         }
     }
 
+    private async Task<bool> TryWritePurgeMarkerAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var markerLock = await TryAcquireFileLockAsync(
+                Path.Combine(_persistentDirectory, PurgePendingFileName),
+                ct,
+                writeThrough: true).ConfigureAwait(false);
+            if (markerLock is null)
+                return false;
+
+            markerLock.Position = 0;
+            await markerLock.WriteAsync(new byte[] { 1 }, ct).ConfigureAwait(false);
+            await markerLock.FlushAsync(ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (IsPersistentAccessFailure(ex))
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to durably mark metadata cache invalidation pending in {Directory}.",
+                _persistentDirectory);
+            return false;
+        }
+    }
+
+    private async Task<PurgeStateResult> TryReadPurgeStateAsync(CancellationToken ct)
+    {
+        var path = Path.Combine(_persistentDirectory, PurgePendingFileName);
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete,
+                1,
+                FileOptions.Asynchronous);
+            return new PurgeStateResult(true, true);
+        }
+        catch (FileNotFoundException)
+        {
+            return new PurgeStateResult(true, false);
+        }
+        catch (Exception ex) when (IsPersistentAccessFailure(ex))
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to determine whether metadata cache invalidation is pending; bypassing persistent data.");
+            return PurgeStateResult.Failed;
+        }
+    }
+
+    private bool TryRemovePurgeMarker()
+    {
+        try
+        {
+            File.Delete(Path.Combine(_persistentDirectory, PurgePendingFileName));
+            return true;
+        }
+        catch (Exception ex) when (IsPersistentAccessFailure(ex))
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to remove the metadata cache purge marker in {Directory}.",
+                _persistentDirectory);
+            return false;
+        }
+    }
+
     private async Task<GenerationReadResult> TryReadGenerationAsync(CancellationToken ct)
     {
         var path = Path.Combine(_persistentDirectory, "generation.txt");
@@ -556,7 +696,11 @@ public sealed class MetadataCache
         }
     }
 
-    private async Task<FileStream?> TryAcquireFileLockAsync(string path, CancellationToken ct)
+    private async Task<FileStream?> TryAcquireFileLockAsync(
+        string path,
+        CancellationToken ct,
+        bool writeThrough = false,
+        bool shared = false)
     {
         var deadline = _timeProvider.GetUtcNow().Add(_fileLockTimeout);
 
@@ -568,10 +712,11 @@ public sealed class MetadataCache
                 return new FileStream(
                     path,
                     FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite,
-                    FileShare.None,
+                    shared ? FileAccess.Read : FileAccess.ReadWrite,
+                    shared ? FileShare.Read : FileShare.None,
                     1,
-                    FileOptions.Asynchronous);
+                    FileOptions.Asynchronous |
+                        (writeThrough ? FileOptions.WriteThrough : FileOptions.None));
             }
             catch (IOException ex) when (IsExpectedLockContention(ex))
             {
@@ -687,6 +832,11 @@ public sealed class MetadataCache
     private readonly record struct GenerationReadResult(bool Succeeded, long Value)
     {
         public static GenerationReadResult Failed => new(false, 0);
+    }
+
+    private readonly record struct PurgeStateResult(bool Succeeded, bool IsPending)
+    {
+        public static PurgeStateResult Failed => new(false, false);
     }
 
     private sealed record MemoryEntry<T>(long? Generation, T Value);

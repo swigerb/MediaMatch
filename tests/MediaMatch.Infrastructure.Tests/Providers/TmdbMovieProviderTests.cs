@@ -6,9 +6,11 @@ using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Moq.Protected;
 
@@ -16,7 +18,7 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class TmdbMovieProviderTests
 {
-    private static readonly ApiConfiguration DefaultConfig = new()
+    private static readonly ApiConfiguration _defaultConfig = new()
     {
         TmdbApiKey = "test-key",
         TmdbBaseUrl = "https://api.tmdb.org/3",
@@ -24,18 +26,21 @@ public sealed class TmdbMovieProviderTests
         Language = "en-US"
     };
 
-    private static TmdbMovieProvider CreateProvider(HttpMessageHandler handler, MetadataCache? cache = null)
+    private static TmdbMovieProvider CreateProvider(
+        HttpMessageHandler handler,
+        MetadataCache? cache = null,
+        ApiConfiguration? config = null)
     {
         var httpClient = new HttpClient(handler);
         var mmHttp = new MediaMatchHttpClient(
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        cache ??= new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
+        cache ??= MetadataCacheTestFactory.Create();
         return new TmdbMovieProvider(
             mmHttp,
             cache,
-            DefaultConfig,
+            config ?? _defaultConfig,
             NullLogger<TmdbMovieProvider>.Instance);
     }
 
@@ -199,7 +204,7 @@ public sealed class TmdbMovieProviderTests
     {
         const string json = """{"results":[{"id":550,"title":"Fight Club","original_title":"Fight Club","release_date":"1999-10-15","original_language":"en"}]}""";
         var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, json);
-        var cache = new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
+        var cache = MetadataCacheTestFactory.Create();
         var provider = CreateProvider(handler.Object, cache);
 
         await provider.SearchAsync("Fight Club");
@@ -212,13 +217,154 @@ public sealed class TmdbMovieProviderTests
     }
 
     [Fact]
+    public async Task SearchAsync_EmptyResult_RetriesProviderInsteadOfCachingFailure()
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .SetupSequence<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"results":[]}""",
+                    Encoding.UTF8,
+                    "application/json")
+            })
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"results":[{"id":550,"title":"Fight Club"}]}""",
+                    Encoding.UTF8,
+                    "application/json")
+            });
+        var provider = CreateProvider(handler.Object);
+
+        (await provider.SearchAsync("Fight Club")).Should().BeEmpty();
+        (await provider.SearchAsync("Fight Club")).Single().Name.Should().Be("Fight Club");
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Exactly(2),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SearchAsync_SecondProviderInstance_ReusesPersistentCache()
+    {
+        const string json = """
+            {"results":[{"id":550,"title":"Fight Club","original_title":"Fight Club","release_date":"1999-10-15","original_language":"en"}]}
+            """;
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch",
+            nameof(TmdbMovieProviderTests),
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+            var first = CreateProvider(
+                CreateMockHandler(HttpStatusCode.OK, json),
+                MetadataCacheTestFactory.Create(firstMemory, root));
+            (await first.SearchAsync("Fight Club")).Should().ContainSingle();
+
+            var offlineHandler = new Mock<HttpMessageHandler>();
+            offlineHandler.Protected()
+                .Setup<Task<HttpResponseMessage>>(
+                    "SendAsync",
+                    ItExpr.IsAny<HttpRequestMessage>(),
+                    ItExpr.IsAny<CancellationToken>())
+                .ThrowsAsync(new InvalidOperationException("Offline factory was called."));
+            using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+            var second = CreateProvider(
+                offlineHandler.Object,
+                MetadataCacheTestFactory.Create(secondMemory, root));
+
+            (await second.SearchAsync("Fight Club")).Single().Name.Should().Be("Fight Club");
+            offlineHandler.Protected().Verify(
+                "SendAsync",
+                Times.Never(),
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SearchAsync_LiveConfiguredTtl_ExpiresPersistentEntry()
+    {
+        const string oldJson = """
+            {"results":[{"id":550,"title":"Old Result"}]}
+            """;
+        const string freshJson = """
+            {"results":[{"id":551,"title":"Fresh Result"}]}
+            """;
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch",
+            nameof(TmdbMovieProviderTests),
+            Guid.NewGuid().ToString("N"));
+        var time = new FakeTimeProvider(
+            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var config = new ApiConfiguration
+        {
+            TmdbApiKey = "test-key",
+            TmdbBaseUrl = "https://api.tmdb.org/3",
+            CacheTtlMinutes = 1,
+            Language = "en-US"
+        };
+        try
+        {
+            using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+            var first = CreateProvider(
+                CreateMockHandler(HttpStatusCode.OK, oldJson),
+                new MetadataCache(
+                    firstMemory,
+                    persistentCacheDirectory: root,
+                    timeProvider: time),
+                config);
+            await first.SearchAsync("Fight Club");
+            time.Advance(TimeSpan.FromMinutes(2));
+
+            var freshHandler = CreateVerifiableMockHandler(HttpStatusCode.OK, freshJson);
+            using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+            var second = CreateProvider(
+                freshHandler.Object,
+                new MetadataCache(
+                    secondMemory,
+                    persistentCacheDirectory: root,
+                    timeProvider: time),
+                config);
+            var result = await second.SearchAsync("Fight Club");
+
+            result.Single().Name.Should().Be("Fresh Result");
+            freshHandler.Protected().Verify(
+                "SendAsync",
+                Times.Once(),
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SearchAsync_NoApiKey_ReturnsEmpty()
     {
         var config = new ApiConfiguration { TmdbApiKey = "" };
         var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, "{}");
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbMovieProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbMovieProvider>.Instance);
+        var provider = new TmdbMovieProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbMovieProvider>.Instance);
 
         var results = await provider.SearchAsync("Fight Club");
 
@@ -234,7 +380,7 @@ public sealed class TmdbMovieProviderTests
         var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, "{}");
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbMovieProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbMovieProvider>.Instance);
+        var provider = new TmdbMovieProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbMovieProvider>.Instance);
 
         var movie = new Movie(Name: "Test", Year: 2024, TmdbId: 123);
         var info = await provider.GetMovieInfoAsync(movie);
@@ -261,7 +407,7 @@ public sealed class TmdbMovieProviderTests
         var handler = CreateMockHandler(HttpStatusCode.OK, "{}");
         var httpClient = new HttpClient(handler);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbMovieProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbMovieProvider>.Instance);
+        var provider = new TmdbMovieProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbMovieProvider>.Instance);
         provider.IsConfigured.Should().BeFalse();
     }
 }

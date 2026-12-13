@@ -2,6 +2,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Configuration;
 using Microsoft.Extensions.Caching.Memory;
 #if !MEDIAMATH_TESTS
 using Microsoft.UI.Xaml;
@@ -32,6 +34,7 @@ public partial class SettingsViewModel : ViewModelBase
 {
     private readonly ISettingsRepository _settingsRepository;
     private readonly IMemoryCache? _memoryCache;
+    private readonly MetadataCache? _metadataCache;
     private readonly IUpdateCheckService? _updateCheckService;
     private readonly ILiveSettingsService? _liveSettingsService;
 
@@ -177,16 +180,19 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="memoryCache">The in-memory cache to clear.</param>
     /// <param name="updateCheckService">The update check service.</param>
     /// <param name="liveSettingsService">Applies successfully persisted settings to live providers.</param>
+    /// <param name="metadataCache">Persistent metadata cache to clear.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
         IUpdateCheckService? updateCheckService = null,
-        ILiveSettingsService? liveSettingsService = null)
+        ILiveSettingsService? liveSettingsService = null,
+        MetadataCache? metadataCache = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
         _liveSettingsService = liveSettingsService;
+        _metadataCache = metadataCache;
         UpdateRenamePreview();
     }
 
@@ -281,6 +287,13 @@ public partial class SettingsViewModel : ViewModelBase
                 {
                     await _liveSettingsService.ApplySavedAsync();
                 }
+                catch (PersistentCachePurgeException)
+                {
+                    SetStatus(
+                        "Settings saved, but the persistent cache could not be fully cleared.",
+                        SettingsStatusSeverity.Warning);
+                    return;
+                }
                 catch (Exception)
                 {
                     SetStatus(
@@ -323,13 +336,28 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private async Task ClearCacheAsync()
     {
+        var cleared = false;
+        if (_metadataCache is not null)
+            cleared = await _metadataCache.ClearAsync();
+
         if (_memoryCache is MemoryCache mc)
         {
             mc.Compact(1.0);
         }
 
-        await Task.CompletedTask;
-        SetStatus("Cache cleared.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+        if (_metadataCache is null)
+        {
+            SetStatus(
+                "Memory cache cleared. Persistent cache status is unavailable.",
+                Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
+            return;
+        }
+
+        SetStatus(
+            cleared ? "Cache cleared." : "Cache purge was incomplete. Some persistent entries may remain.",
+            cleared
+                ? Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success
+                : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
     }
 
     [RelayCommand]

@@ -5,8 +5,10 @@ using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
+using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Unix.Persistence;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
@@ -92,6 +94,38 @@ public sealed class ProductionEntrypointTests
                 fixture.ReadAllLogs())
             .Should()
             .NotContain(marker);
+    }
+
+    [Fact]
+    public async Task ConfigSet_IsolatedSettingsDirectory_ClearsOnlyThatProfileCache()
+    {
+        using var profile = new CliProcessFixture();
+        using var otherProfile = new CliProcessFixture();
+        var key = new MetadataCacheKey("tmdb", "movie-search", "profile-isolation", "en-US", "1");
+        foreach (var fixture in new[] { profile, otherProfile })
+        {
+            using var memory = new MemoryCache(new MemoryCacheOptions());
+            var cache = new MetadataCache(
+                memory,
+                persistentCacheDirectory: Path.Combine(fixture.SettingsDirectory, "cache"));
+            await cache.GetOrCreateAsync(key, _ => Task.FromResult("cached"));
+        }
+
+        var result = await profile.RunAsync(
+            "config", "set", "tmdb_api_key", "SYNTHETIC-PROFILE-KEY", "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardError);
+        (await ReadCacheAsync(profile)).Should().Be("refreshed");
+        (await ReadCacheAsync(otherProfile)).Should().Be("cached");
+
+        async Task<string> ReadCacheAsync(CliProcessFixture fixture)
+        {
+            using var memory = new MemoryCache(new MemoryCacheOptions());
+            var cache = new MetadataCache(
+                memory,
+                persistentCacheDirectory: Path.Combine(fixture.SettingsDirectory, "cache"));
+            return await cache.GetOrCreateAsync(key, _ => Task.FromResult("refreshed"));
+        }
     }
 
     [Fact]

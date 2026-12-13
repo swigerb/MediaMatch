@@ -54,7 +54,8 @@ internal static class CliComposition
 
         services.AddMediaMatchInfrastructure(
             llmConfig: settings.LlmSettings,
-            appSettings: settings);
+            appSettings: settings,
+            persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();

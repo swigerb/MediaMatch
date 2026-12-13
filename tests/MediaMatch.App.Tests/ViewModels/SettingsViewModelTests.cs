@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Persistence;
 using Moq;
 
@@ -9,6 +10,38 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SettingsViewModelTests
 {
+    [Theory]
+    [InlineData(true, "persistent cache")]
+    [InlineData(false, "after restart")]
+    public async Task SaveSettings_LiveApplyFails_DistinguishesCachePurgeFromOtherFailures(
+        bool purgeFailed,
+        string expectedWarning)
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var liveSettings = new Mock<ILiveSettingsService>();
+        var error = purgeFailed
+            ? new PersistentCachePurgeException()
+            : new InvalidOperationException("Synthetic live-apply failure");
+        liveSettings.Setup(service => service.ApplySavedAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(error);
+        var viewModel = new SettingsViewModel(
+            repository.Object, liveSettingsService: liveSettings.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        repository.Verify(repo => repo.UpdateAsync(
+            It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Warning);
+        viewModel.StatusMessage.Should().Contain("saved").And.Contain(expectedWarning);
+        viewModel.CanSaveSettings.Should().BeTrue();
+    }
+
     [Fact]
     public async Task LoadFailure_DisablesSaveAndPreservesViewModelValues()
     {

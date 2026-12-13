@@ -23,7 +23,7 @@ internal sealed class CliPaths
             Path.Combine(defaultDirectory, "logs"));
     }
 
-    /// <summary>Gets the directory containing <c>settings.json</c>.</summary>
+    /// <summary>Gets the profile directory containing settings, undo history, and metadata cache.</summary>
     public string SettingsDirectory { get; }
 
     /// <summary>Gets the directory containing rolling CLI logs.</summary>

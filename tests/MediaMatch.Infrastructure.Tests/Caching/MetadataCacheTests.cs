@@ -13,7 +13,10 @@ public sealed class MetadataCacheTests : IDisposable
 
     public MetadataCacheTests()
     {
-        _sut = new MetadataCache(_memoryCache, defaultTtlMinutes: 5);
+        _sut = new MetadataCache(
+            _memoryCache,
+            defaultTtlMinutes: 5,
+            persistentCacheDirectory: Path.Combine(Path.GetTempPath(), "MediaMatch", Guid.NewGuid().ToString("N")));
     }
 
     [Fact]
@@ -252,7 +255,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task ClearAsync_HeldGenerationLock_ReportsFailureAndAllowsRetry()
+    public async Task ClearAsync_HeldGenerationLock_DurablyBypassesOtherInstancesUntilRetrySucceeds()
     {
         var time = new FakeTimeProvider();
         using var memory = new MemoryCache(new MemoryCacheOptions());
@@ -268,20 +271,118 @@ public sealed class PersistentMetadataCacheTests : IDisposable
             for (var attempt = 0; attempt < 220 && !clear.IsCompleted; attempt++)
             {
                 time.Advance(TimeSpan.FromMilliseconds(10));
-                await Task.Yield();
+                await Task.Delay(1);
             }
 
             (await clear.WaitAsync(TimeSpan.FromSeconds(1))).Should().BeFalse();
+            var callCount = 0;
+            (await cache.GetOrCreateAsync(
+                key,
+                _ =>
+                {
+                    callCount++;
+                    return Task.FromResult("fresh-after-failed-clear");
+                })).Should().Be("fresh-after-failed-clear");
+            callCount.Should().Be(1);
+
             using var otherMemory = new MemoryCache(new MemoryCacheOptions());
-            var value = await CreateCache(otherMemory, time).GetOrCreateAsync<string>(
-                key, _ => throw new InvalidOperationException("Entry should still exist."));
-            value.Should().Be("old");
+            var otherCalls = 0;
+            var value = await CreateCache(otherMemory, time).GetOrCreateAsync(
+                key,
+                _ =>
+                {
+                    otherCalls++;
+                    return Task.FromResult("fresh-in-other-instance");
+                });
+            value.Should().Be("fresh-in-other-instance");
+            otherCalls.Should().Be(1);
+            File.Exists(Path.Combine(GetOwnedDirectory(), "purge.pending")).Should().BeTrue();
         }
 
         (await cache.ClearAsync()).Should().BeTrue();
+        File.Exists(Path.Combine(GetOwnedDirectory(), "purge.pending")).Should().BeFalse();
         using var freshMemory = new MemoryCache(new MemoryCacheOptions());
+        var recoveryCalls = 0;
         (await CreateCache(freshMemory, time).GetOrCreateAsync(
-            key, _ => Task.FromResult("fresh"))).Should().Be("fresh");
+            key,
+            _ =>
+            {
+                recoveryCalls++;
+                return Task.FromResult("fresh-after-recovery");
+            })).Should().Be("fresh-after-recovery");
+        recoveryCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_UnreadablePurgeMarker_BypassesPersistentReads()
+    {
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        var first = CreateCache(firstMemory);
+        var key = CreateKey("unreadable-purge-marker");
+        await first.GetOrCreateAsync(key, _ => Task.FromResult("stale"));
+        var markerPath = Path.Combine(GetOwnedDirectory(), "purge.pending");
+
+        await using var heldMarker = new FileStream(
+            markerPath,
+            FileMode.OpenOrCreate,
+            FileAccess.ReadWrite,
+            FileShare.None);
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var factoryCalls = 0;
+        var result = await CreateCache(secondMemory).GetOrCreateAsync(
+            key,
+            _ =>
+            {
+                factoryCalls++;
+                return Task.FromResult("fresh");
+            });
+
+        result.Should().Be("fresh");
+        factoryCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ClearAsync_CancelledWhileGenerationLockHeld_LeavesPurgePending()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        var key = CreateKey("cancelled-clear");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("stale"));
+        var markerPath = Path.Combine(GetOwnedDirectory(), "purge.pending");
+        await using (var heldLock = new FileStream(
+            Path.Combine(GetOwnedDirectory(), "generation.lock"),
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None))
+        {
+            using var cancellation = new CancellationTokenSource();
+            var clear = cache.ClearAsync(cancellation.Token);
+            for (var attempt = 0;
+                 attempt < 100 && !File.Exists(markerPath);
+                 attempt++)
+            {
+                await Task.Delay(1);
+            }
+
+            File.Exists(markerPath).Should().BeTrue();
+            cancellation.Cancel();
+            await FluentActions.Awaiting(() => clear)
+                .Should().ThrowAsync<OperationCanceledException>();
+
+            using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+            var factoryCalls = 0;
+            (await CreateCache(secondMemory).GetOrCreateAsync(
+                key,
+                _ =>
+                {
+                    factoryCalls++;
+                    return Task.FromResult("fresh");
+                })).Should().Be("fresh");
+            factoryCalls.Should().Be(1);
+        }
+
+        (await cache.ClearAsync()).Should().BeTrue();
+        File.Exists(markerPath).Should().BeFalse();
     }
 
     [Fact]

@@ -242,7 +242,9 @@ public sealed class MetadataProviderChainE2ETests
                     new HttpClient(handler.Object),
                     NullLogger<MediaMatchHttpClient>.Instance,
                     maxRetries: 0),
-                new MetadataCache(new MemoryCache(new MemoryCacheOptions())),
+                new MetadataCache(
+                    new MemoryCache(new MemoryCacheOptions()),
+                    persistentCacheDirectory: Path.Combine(dir.FullName, "cache")),
                 new ApiConfiguration
                 {
                     TmdbApiKey = "configured-test-key",

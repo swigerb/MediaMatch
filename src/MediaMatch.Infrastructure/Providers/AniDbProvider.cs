@@ -19,6 +19,7 @@ public sealed class AniDbProvider : IAniDbProvider
     private readonly HttpClient _http;
     private readonly MetadataCache _cache;
     private readonly AniDbConfiguration _config;
+    private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<AniDbProvider> _logger;
 
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
@@ -37,12 +38,14 @@ public sealed class AniDbProvider : IAniDbProvider
         HttpClient http,
         MetadataCache cache,
         AniDbConfiguration config,
-        ILogger<AniDbProvider> logger)
+        ILogger<AniDbProvider> logger,
+        ILiveProviderConfiguration? liveConfiguration = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
         _logger = logger;
+        _liveConfiguration = liveConfiguration;
 
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
         _http.Timeout = TimeSpan.FromSeconds(_config.TimeoutSeconds);
@@ -70,13 +73,18 @@ public sealed class AniDbProvider : IAniDbProvider
     /// <inheritdoc />
     public async Task<IReadOnlyList<Episode>> GetAnimeEpisodesAsync(int animeId, CancellationToken ct = default)
     {
-        var cacheKey = $"anidb:episodes:{animeId}";
-        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async () =>
+        var cacheKey = new MetadataCacheKey(
+            "anidb",
+            "anime-episodes",
+            animeId.ToString(CultureInfo.InvariantCulture),
+            "en",
+            "1");
+        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
         {
             _logger.LogDebug("AniDB fetching episodes for anime {AnimeId}", animeId);
 
             var url = BuildApiUrl("anime", ("aid", animeId.ToString(CultureInfo.InvariantCulture)));
-            var xml = await GetXmlAsync(url, ct).ConfigureAwait(false);
+            var xml = await GetXmlAsync(url, token).ConfigureAwait(false);
             if (xml is null)
                 return Array.Empty<Episode>();
 
@@ -137,7 +145,11 @@ public sealed class AniDbProvider : IAniDbProvider
             }
 
             return episodes.OrderBy(e => e.Season).ThenBy(e => e.EpisodeNumber).ToList().AsReadOnly();
-        }).ConfigureAwait(false);
+        },
+        ttl: TimeSpan.FromMinutes(
+            _liveConfiguration?.Current.Api.CacheTtlMinutes ?? 60),
+        ct: ct,
+        isCacheable: static results => results.Count > 0).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -147,13 +159,18 @@ public sealed class AniDbProvider : IAniDbProvider
     /// <inheritdoc />
     public async Task<SeriesInfo> GetAnimeInfoAsync(int animeId, CancellationToken ct = default)
     {
-        var cacheKey = $"anidb:info:{animeId}";
-        return await _cache.GetOrCreateAsync(cacheKey, async () =>
+        var cacheKey = new MetadataCacheKey(
+            "anidb",
+            "anime-info",
+            animeId.ToString(CultureInfo.InvariantCulture),
+            "en",
+            "1");
+        return await _cache.GetOrCreateAsync(cacheKey, async token =>
         {
             _logger.LogDebug("AniDB series info: {AnimeId}", animeId);
 
             var url = BuildApiUrl("anime", ("aid", animeId.ToString(CultureInfo.InvariantCulture)));
-            var xml = await GetXmlAsync(url, ct).ConfigureAwait(false);
+            var xml = await GetXmlAsync(url, token).ConfigureAwait(false);
             if (xml is null)
                 throw new InvalidOperationException($"AniDB returned no data for anime {animeId}");
 
@@ -194,7 +211,13 @@ public sealed class AniDbProvider : IAniDbProvider
                 Genres: genres,
                 StartDate: SimpleDate.TryParse(startDateStr),
                 AliasNames: aliases.Count > 0 ? aliases : null);
-        }).ConfigureAwait(false);
+        },
+        ttl: TimeSpan.FromMinutes(
+            _liveConfiguration?.Current.Api.CacheTtlMinutes ?? 60),
+        ct: ct,
+        isCacheable: static info =>
+            !string.IsNullOrWhiteSpace(info.Id) &&
+            !string.IsNullOrWhiteSpace(info.Name)).ConfigureAwait(false);
     }
 
     // ── Rate-limited XML fetching ────────────────────────────────

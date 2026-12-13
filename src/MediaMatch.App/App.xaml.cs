@@ -135,7 +135,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         var apiConfig = new ApiConfiguration
         {
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
-            TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey
+            TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
         // Navigation
