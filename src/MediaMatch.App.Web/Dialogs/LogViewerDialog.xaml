@@ -29,12 +29,11 @@
             <RadioButtons
                 x:Name="TabSelector"
                 Grid.Column="0"
-                Orientation="Horizontal"
                 SelectedIndex="0"
                 SelectionChanged="TabSelector_SelectionChanged"
                 AutomationProperties.Name="View selector">
-                <RadioButton Content="Logs" Tag="logs" />
-                <RadioButton Content="Traces" Tag="traces" />
+                <RadioButton Content="Logs" Tag="logs" AutomationProperties.Name="Logs" />
+                <RadioButton Content="Traces" Tag="traces" AutomationProperties.Name="Traces" />
             </RadioButtons>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">

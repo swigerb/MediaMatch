@@ -48,10 +48,55 @@ public sealed record MetadataCacheKey
 
     internal string GetFileName()
     {
-        var keyMaterial = JsonSerializer.Serialize(
-            new[] { Provider, Operation, Identity, Language, SchemaVersion });
+        var keyMaterial = SerializeIdentity(
+            Provider,
+            Operation,
+            Identity,
+            Language,
+            SchemaVersion);
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(keyMaterial));
         return $"{Convert.ToHexString(hash)}.json";
+    }
+
+    internal static string SerializeIdentity(params object?[] values)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartArray();
+            foreach (var value in values)
+            {
+                switch (value)
+                {
+                    case null:
+                        writer.WriteNullValue();
+                        break;
+                    case string text:
+                        writer.WriteStringValue(text);
+                        break;
+                    case int number:
+                        writer.WriteNumberValue(number);
+                        break;
+                    case long number:
+                        writer.WriteNumberValue(number);
+                        break;
+                    case bool boolean:
+                        writer.WriteBooleanValue(boolean);
+                        break;
+                    case Enum:
+                        writer.WriteNumberValue(
+                            Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture));
+                        break;
+                    default:
+                        throw new NotSupportedException(
+                            $"Unsupported metadata cache identity part type: {value.GetType()}");
+                }
+            }
+
+            writer.WriteEndArray();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     internal static bool IsOwnedEntryFileName(string fileName)

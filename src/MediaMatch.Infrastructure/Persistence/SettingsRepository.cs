@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,12 +22,6 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
     private static readonly TimeSpan CrossProcessLockRetryDelay = TimeSpan.FromMilliseconds(25);
     private static readonly string DefaultSettingsDir =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaMatch");
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
 
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ISettingsEncryption _encryption;
@@ -93,7 +88,9 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
 
             var clone = CloneSettings(settings);
             EncryptApiKeys(clone);
-            var document = JsonSerializer.SerializeToNode(clone, JsonOptions) as JsonObject
+            var document = JsonSerializer.SerializeToNode(
+                    clone,
+                    SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Settings serialization produced no document.");
 
             if (existingDocument is not null)
@@ -127,14 +124,20 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             var updated = CloneSettings(before);
             update(updated);
 
-            var beforeNode = JsonSerializer.SerializeToNode(before, JsonOptions) as JsonObject
+            var beforeNode = JsonSerializer.SerializeToNode(
+                    before,
+                    SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Could not serialize current settings.");
-            var updatedNode = JsonSerializer.SerializeToNode(updated, JsonOptions) as JsonObject
+            var updatedNode = JsonSerializer.SerializeToNode(
+                    updated,
+                    SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Could not serialize updated settings.");
 
             var encrypted = CloneSettings(updated);
             EncryptApiKeys(encrypted);
-            var encryptedNode = JsonSerializer.SerializeToNode(encrypted, JsonOptions) as JsonObject
+            var encryptedNode = JsonSerializer.SerializeToNode(
+                    encrypted,
+                    SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Could not serialize encrypted settings.");
 
             var document = existingDocument ?? new JsonObject();
@@ -226,7 +229,8 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                     stream,
                     cancellationToken: ct).ConfigureAwait(false) as JsonObject
                     ?? throw new JsonException("Settings document must be a JSON object.");
-                var settings = document.Deserialize<AppSettings>(JsonOptions)
+                var settings = document.Deserialize(
+                        SettingsJsonSerializerContext.Default.AppSettings)
                     ?? throw new JsonException("Settings document could not be deserialized.");
 
                 DecryptApiKeys(settings);
@@ -266,11 +270,11 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                     FileShare.None);
                 await using (stream.ConfigureAwait(false))
                 {
-                    await JsonSerializer.SerializeAsync(
+                    await using var writer = new Utf8JsonWriter(
                         stream,
-                        document,
-                        JsonOptions,
-                        ct).ConfigureAwait(false);
+                        new JsonWriterOptions { Indented = true });
+                    document.WriteTo(writer);
+                    await writer.FlushAsync(ct).ConfigureAwait(false);
                     stream.Flush(flushToDisk: true);
                 }
 
@@ -464,10 +468,21 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
 
     private static AppSettings CloneSettings(AppSettings source)
     {
-        var json = JsonSerializer.Serialize(source, JsonOptions);
-        return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+        var json = JsonSerializer.Serialize(
+            source,
+            SettingsJsonSerializerContext.Default.AppSettings);
+        return JsonSerializer.Deserialize(
+            json,
+            SettingsJsonSerializerContext.Default.AppSettings) ?? new AppSettings();
     }
 
     /// <inheritdoc />
     public void Dispose() => _lock.Dispose();
 }
+
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
+[JsonSerializable(typeof(AppSettings))]
+internal partial class SettingsJsonSerializerContext : JsonSerializerContext;

@@ -1,49 +1,32 @@
-# MediaMatch.App.macOS — Uno Platform Head
+# MediaMatch.App.macOS
 
-> **Status: Sprint 2 — Scaffolded, ready for macOS build testing.**
+**Status: Experimental.**
 
-This project is the macOS head for MediaMatch, using [Uno Platform](https://platform.uno/) 6.x to render WinUI 3 XAML on Mac Catalyst.
+This is the Uno 7 Skia desktop head for macOS. `global.json` pins
+`Uno.Sdk` 7.0.22 and the project targets `net11.0-desktop`. Uno 7 removed Mac
+Catalyst; no `maccatalyst` workload is installed or required.
 
-## Prerequisites
-
-1. **macOS with .NET 11 SDK installed**
-2. **Mac Catalyst workload**: `dotnet workload install maccatalyst`
-3. **Xcode** (for Mac Catalyst builds)
-
-## Building
+## Build and run
 
 ```bash
-# From repo root, on macOS:
-dotnet build src/MediaMatch.App.macOS/MediaMatch.App.macOS.csproj
-
-# Run:
-dotnet run --project src/MediaMatch.App.macOS
+dotnet build src/MediaMatch.App.macOS -c Release
+dotnet run --project src/MediaMatch.App.macOS -c Release
 ```
 
-> **Note:** This project cannot build on Windows (no maccatalyst workload). The solution excludes it from the default Windows build.
+CI pins the `macos-26` runner to Xcode `26.6` and fails if that toolchain is
+not available. The combination is documented by the
+[GitHub macOS 26 runner image manifest](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md).
 
-## Architecture
+## Implemented experimental surfaces
 
-This project has its own:
-- `App.xaml.cs` — Composition root with DI (mirrors Windows but uses Unix infrastructure)
-- `MainWindow.xaml` — NavigationView shell (no Mica backdrop — uses native macOS chrome)
-- Pages: HomePage, SettingsPage, HistoryPage
+- Expose the Uno file-picker integration; AppKit picker behavior is not yet
+  automated or release-validated.
+- Construct a rename preview through the current application services; a
+  successful provider match is not guaranteed by the automated smoke.
+- Read the existing undo journal on the History page.
+- Resolve Unix encryption, hard-link, clone, and network-detection services.
+- Keep Rename apply disabled pending the separate clone/undo safety gates.
 
-Shared layers (referenced as project dependencies):
-- `MediaMatch.Core` — Domain models, interfaces
-- `MediaMatch.Application` — Services, pipeline orchestration
-- `MediaMatch.Infrastructure` — HTTP clients, providers, caching
-- `MediaMatch.Infrastructure.Unix` — POSIX hard links, AES encryption, network detection
-
-## What's Different From Windows
-
-| Feature | Windows | macOS |
-|---------|---------|-------|
-| Encryption | DPAPI (current user) | AES-256-GCM with key file |
-| Hard links | `CreateHardLink` (kernel32) | POSIX `link()` syscall |
-| Network detection | `GetDriveType` (kernel32) | `/proc/mounts` parsing |
-| File clone | ReFS CoW → hard link → copy | Hard link → copy |
-| Backdrop | Mica | Native macOS chrome |
-| Title bar | Custom WinUI title bar | Platform native |
-| Shell extension | Windows context menu | Not available |
-
+The automated runtime smoke validates DI and preview construction from a
+temporary file. Interactive AppKit picker and successful provider-match
+evidence are still required before release.

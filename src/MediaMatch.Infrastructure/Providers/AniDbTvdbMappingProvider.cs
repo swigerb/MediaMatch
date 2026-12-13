@@ -123,7 +123,7 @@ public sealed class AniDbTvdbMappingProvider
                 _config.TvdbMappingUrl,
                 "all",
                 "1");
-            var map = await _cache.GetOrCreateAsync(key, async token =>
+            var map = await _cache.GetOrCreateAsync<Dictionary<int, int>>(key, async token =>
             {
                 _logger.LogInformation(
                     "Downloading AniDB-TVDb mapping file from {Url}",
@@ -152,6 +152,7 @@ public sealed class AniDbTvdbMappingProvider
 
                 return downloadedMap;
             },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<Dictionary<int, int>>(),
             ttl: TimeSpan.FromHours(_config.MappingCacheHours),
             ct: ct,
             isCacheable: static downloaded => downloaded.Count > 0).ConfigureAwait(false);

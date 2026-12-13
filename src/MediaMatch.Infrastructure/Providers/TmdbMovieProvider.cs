@@ -13,7 +13,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Movie provider backed by The Movie Database (TMDb) API v3.
 /// </summary>
-public sealed class TmdbMovieProvider : IMovieProvider
+public sealed partial class TmdbMovieProvider : IMovieProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
@@ -59,7 +59,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "movie-search",
-            JsonSerializer.Serialize(new object?[] { query, year }),
+            MetadataCacheKey.SerializeIdentity(query, year),
             config.Language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(cacheKey, async token =>
@@ -70,7 +70,10 @@ public sealed class TmdbMovieProvider : IMovieProvider
 
             _logger.LogDebug("TMDb movie search: {Query} year={Year}", query, year);
 
-            var response = await _http.GetAsync<TmdbSearchResponse>(url, token).ConfigureAwait(false);
+            var response = await _http.GetAsync(
+                url,
+                TmdbMovieJsonContext.Default.TmdbSearchResponse,
+                token).ConfigureAwait(false);
             if (response?.Results is null)
                 return Array.Empty<Movie>();
 
@@ -83,6 +86,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
                 .ToList()
                 .AsReadOnly();
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -107,16 +111,19 @@ public sealed class TmdbMovieProvider : IMovieProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "movie-info",
-            JsonSerializer.Serialize(new object?[] { movie.TmdbId, movie.Name }),
+            MetadataCacheKey.SerializeIdentity(movie.TmdbId, movie.Name),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<MovieInfo>(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=credits,release_dates";
 
             _logger.LogDebug("TMDb movie details: {TmdbId}", movie.TmdbId);
 
-            var detail = await _http.GetAsync<TmdbMovieDetail>(url, token).ConfigureAwait(false)
+            var detail = await _http.GetAsync(
+                url,
+                TmdbMovieJsonContext.Default.TmdbMovieDetail,
+                token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"TMDb returned no data for movie {movie.TmdbId}");
 
             var cast = detail.Credits?.Cast?
@@ -164,6 +171,7 @@ public sealed class TmdbMovieProvider : IMovieProvider
                 Budget: detail.Budget,
                 Collection: detail.BelongsToCollection?.Name);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static info =>
@@ -280,6 +288,11 @@ public sealed class TmdbMovieProvider : IMovieProvider
     {
         public string? Certification { get; set; }
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(TmdbSearchResponse))]
+    [JsonSerializable(typeof(TmdbMovieDetail))]
+    private partial class TmdbMovieJsonContext : JsonSerializerContext;
 
     #endregion
 }

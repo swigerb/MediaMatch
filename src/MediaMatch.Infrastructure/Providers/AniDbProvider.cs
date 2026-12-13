@@ -146,6 +146,7 @@ public sealed class AniDbProvider : IAniDbProvider
 
             return episodes.OrderBy(e => e.Season).ThenBy(e => e.EpisodeNumber).ToList().AsReadOnly();
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
         ttl: TimeSpan.FromMinutes(
             _liveConfiguration?.Current.Api.CacheTtlMinutes ?? 60),
         ct: ct,
@@ -165,7 +166,7 @@ public sealed class AniDbProvider : IAniDbProvider
             animeId.ToString(CultureInfo.InvariantCulture),
             "en",
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
         {
             _logger.LogDebug("AniDB series info: {AnimeId}", animeId);
 
@@ -212,6 +213,7 @@ public sealed class AniDbProvider : IAniDbProvider
                 StartDate: SimpleDate.TryParse(startDateStr),
                 AliasNames: aliases.Count > 0 ? aliases : null);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
         ttl: TimeSpan.FromMinutes(
             _liveConfiguration?.Current.Api.CacheTtlMinutes ?? 60),
         ct: ct,

@@ -1,90 +1,33 @@
-# MediaMatch.App.Web — Uno Platform WebAssembly Head
+# MediaMatch.App.Web
 
-> **Status: Sprint 6 — Scaffolded, ready for WASM build testing.**
+**Status: Experimental.**
 
-This project is the browser-based head for MediaMatch, using [Uno Platform](https://platform.uno/) 6.x compiled to WebAssembly. It runs the same WinUI 3 XAML as the Windows / macOS / Linux heads, hosted in any modern browser.
+This is the Uno 7 Skia browser head. It targets `net11.0-browserwasm` and uses
+the pinned .NET 11.0.100 `wasm-tools` workload in CI.
 
-## Prerequisites
-
-1. **.NET 11 SDK**
-2. **wasm-tools workload**:
-   ```bash
-   dotnet workload install wasm-tools
-   ```
-3. A modern browser (Chrome, Edge, Firefox, Safari)
-
-## Building
+## Build
 
 ```bash
-# From repo root:
-dotnet build src/MediaMatch.App.Web/MediaMatch.App.Web.csproj -c Release
+dotnet workload install wasm-tools --version 11.0.100
+dotnet build src/MediaMatch.App.Web -c Release
 ```
 
-## Running locally
+Local builds require that pinned workload. The browser head is excluded from
+`MediaMatch.slnx` so a normal desktop build does not require WebAssembly tooling.
 
-```bash
-dotnet run --project src/MediaMatch.App.Web
-```
+## Implemented experimental surfaces
 
-The `Uno.Wasm.Bootstrap.DevServer` package starts a Kestrel-backed dev server (typically `http://localhost:5000`) that serves the bundled WASM payload with hot-reload friendly headers.
+- Expose the browser file input through `FileOpenPicker`; the CI smoke covers
+  this fallback without claiming native desktop picker parity.
+- Show uploaded names and request a metadata/rename preview without guaranteeing
+  a successful remote provider match.
+- Fail the browser smoke on `Preview failed:`; only the expected
+  `No match found from any provider` result passes for its synthetic file.
+- Read browser-sandbox settings and history.
+- Keep Rename apply disabled because the browser has no native destination
+  filesystem.
 
-> **Note:** This project is **not** included in `MediaMatch.slnx` because the `wasm-tools` workload is not installed by default on Windows dev machines and would break the desktop build.
-
-## Architecture
-
-This project has its own:
-
-- `App.xaml.cs` — Composition root with DI (mirrors Linux/macOS but omits `Infrastructure.Unix` and the Serilog file sink).
-- `MainWindow.xaml` — NavigationView shell.
-- Pages: `HomePage`, `SettingsPage`, `HistoryPage`, `AboutPage`.
-- Controls: `EpisodesPanel`, `SubtitlePanel`, `SfvPanel`, `FilterPanel`, `ListPanel`.
-- Dialogs: `LogViewer`, `PresetEditor`, `PresetManager`, `ExpressionEditor`, `MediaInfoInspector`, `MatchSelection`, `Conflict`, `KeyboardShortcuts`.
-- Services: `BrowserSettingsEncryption` — Base64 obfuscation in lieu of DPAPI / AES (browser sandbox cannot store a stable key).
-
-Shared layers (project references):
-
-- `MediaMatch.Core` — Domain models, interfaces.
-- `MediaMatch.Application` — Services, pipeline orchestration.
-- `MediaMatch.Infrastructure` — HTTP clients, providers, caching.
-
-> **No reference** to `MediaMatch.Infrastructure.Unix` — that project's POSIX hard links and AES file encryption do not apply in a browser.
-
-## Feature subset available in the browser
-
-| Area | Browser support |
-|------|----------------|
-| Metadata search preview (TMDb / TVDb / etc.) | ✅ Full |
-| Expression editor | ✅ Full |
-| Settings (API keys, theme) | ✅ Full (persisted via Mono WASM virtual FS) |
-| About page | ✅ Full |
-| File upload (read-only) | ⚠️ Via `Windows.Storage.Pickers.FileOpenPicker` only |
-| Match / Rename pipeline | ❌ Requires desktop file system access |
-| Hard links / ReFS clone | ❌ Not available |
-| MediaInfo (`ffprobe`) inspector | ❌ Native binary, desktop only |
-| Shell extension | ❌ Windows-only |
-
-A persistent banner on the Home page communicates these limits to end-users.
-
-## Differences from the desktop heads
-
-| Concern | Desktop | Browser |
-|---------|---------|---------|
-| Rendering | WinUI 3 / Skia native | Uno WebAssembly |
-| Encryption | DPAPI (Windows) / AES key file (Unix) | Base64 obfuscation only |
-| Logging | Serilog Console + File | Serilog Console (browser dev tools) |
-| Settings persistence | `%LOCALAPPDATA%\MediaMatch\settings.json` | Mono WASM virtual FS (per-origin) |
-| File system access | Full | `FileOpenPicker` (read-only) |
-
-## Deployment to GitHub Pages
-
-After `dotnet publish -c Release`, the static WASM payload appears under
-`bin/Release/net11.0/dist/`. Push the contents of that folder to the
-`gh-pages` branch (or any static host):
-
-```bash
-dotnet publish src/MediaMatch.App.Web -c Release
-# Then upload bin/Release/net11.0/dist/ to your static host
-```
-
-Because the app uses `<base href="./" />`, it runs correctly from a
-sub-path such as `https://<user>.github.io/MediaMatch/`.
+Browser execution is not equivalent to the desktop heads. A browser CI build is
+not startup evidence. CI additionally drives a real browser upload fallback in
+headless Chrome, selects a temporary media file, and verifies the rendered
+preview result.

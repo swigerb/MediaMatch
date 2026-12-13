@@ -13,7 +13,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Episode/series provider backed by The Movie Database (TMDb) API v3.
 /// </summary>
-public sealed class TmdbEpisodeProvider : IEpisodeProvider
+public sealed partial class TmdbEpisodeProvider : IEpisodeProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
@@ -68,7 +68,10 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
 
             _logger.LogDebug("TMDb series search: {Query}", query);
 
-            var response = await _http.GetAsync<TmdbTvSearchResponse>(url, token).ConfigureAwait(false);
+            var response = await _http.GetAsync(
+                url,
+                TmdbEpisodeJsonContext.Default.TmdbTvSearchResponse,
+                token).ConfigureAwait(false);
             if (response?.Results is null)
                 return Array.Empty<SearchResult>();
 
@@ -79,6 +82,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
                 .ToList()
                 .AsReadOnly();
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -97,14 +101,17 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-episodes",
-            JsonSerializer.Serialize(new object?[] { series.Id, series.Name, sortOrder }),
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
             config.Language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
         {
             // First get series details to know how many seasons
             var detailUrl = $"{config.TmdbBaseUrl}/tv/{series.Id}?api_key={config.TmdbApiKey}&language={config.Language}";
-            var detail = await _http.GetAsync<TmdbTvDetail>(detailUrl, token).ConfigureAwait(false);
+            var detail = await _http.GetAsync(
+                detailUrl,
+                TmdbEpisodeJsonContext.Default.TmdbTvDetail,
+                token).ConfigureAwait(false);
 
             if (detail?.Seasons is null)
                 return Array.Empty<Episode>();
@@ -117,7 +124,10 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
             foreach (var season in detail.Seasons.OrderBy(s => s.SeasonNumber))
             {
                 var seasonUrl = $"{config.TmdbBaseUrl}/tv/{series.Id}/season/{season.SeasonNumber}?api_key={config.TmdbApiKey}&language={config.Language}";
-                var seasonDetail = await _http.GetAsync<TmdbSeasonDetail>(seasonUrl, token).ConfigureAwait(false);
+                var seasonDetail = await _http.GetAsync(
+                    seasonUrl,
+                    TmdbEpisodeJsonContext.Default.TmdbSeasonDetail,
+                    token).ConfigureAwait(false);
 
                 if (seasonDetail?.Episodes is null) continue;
 
@@ -146,6 +156,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
                 _ => episodes.OrderBy(e => e.AirDate).ToList().AsReadOnly()
             };
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -167,16 +178,19 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-info",
-            JsonSerializer.Serialize(new object?[] { series.Id, series.Name }),
+            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(cacheKey, async token =>
+        return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/tv/{series.Id}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=external_ids";
 
             _logger.LogDebug("TMDb series info: {SeriesId}", series.Id);
 
-            var detail = await _http.GetAsync<TmdbTvDetail>(url, token).ConfigureAwait(false)
+            var detail = await _http.GetAsync(
+                url,
+                TmdbEpisodeJsonContext.Default.TmdbTvDetail,
+                token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"TMDb returned no data for series {series.Id}");
 
             var posterUrl = detail.PosterPath is not null
@@ -199,6 +213,7 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
                 Language: detail.OriginalLanguage,
                 AliasNames: detail.OriginCountry);
         },
+        MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
         ct: ct,
         isCacheable: static info =>
@@ -276,6 +291,12 @@ public sealed class TmdbEpisodeProvider : IEpisodeProvider
         [JsonPropertyName("imdb_id")]
         public string? ImdbId { get; set; }
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(TmdbTvSearchResponse))]
+    [JsonSerializable(typeof(TmdbTvDetail))]
+    [JsonSerializable(typeof(TmdbSeasonDetail))]
+    private partial class TmdbEpisodeJsonContext : JsonSerializerContext;
 
     #endregion
 }
