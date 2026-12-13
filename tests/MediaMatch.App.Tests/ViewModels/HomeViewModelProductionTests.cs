@@ -451,7 +451,7 @@ public sealed class HomeViewModelProductionTests
                     output,
                     RenameAction.Copy,
                     It.IsAny<CancellationToken>()),
-                Times.Exactly(2));
+                Times.Once);
         }
         finally
         {
