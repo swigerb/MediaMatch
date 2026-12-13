@@ -78,8 +78,21 @@ function Capture-Theme {
 
         $inspectPath = Join-Path $themeDirectory 'inspect.json'
         $screenshotPath = Join-Path $themeDirectory 'default.png'
-        $inspectOutput = @(Invoke-WinApp @('ui', 'inspect', '-a', "$pidValue", '--interactive', '--json')) -join "`n"
-        Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
+        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+        do {
+            if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
+                throw "MediaMatch PID $pidValue exited before its UIA window appeared."
+            }
+            $inspectOutput = @(Invoke-WinApp @('ui', 'inspect', '-a', "$pidValue", '--interactive', '--json')) -join "`n"
+            Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
+            $entry.inspect = $inspectPath
+            $inspection = $inspectOutput | ConvertFrom-Json
+            if ($null -ne $inspection.windows -and @($inspection.windows).Count -gt 0) { break }
+            if ([DateTimeOffset]::UtcNow -ge $deadline) {
+                throw "Timed out waiting for the MediaMatch UIA window owned by PID $pidValue."
+            }
+            Start-Sleep -Milliseconds 250
+        } while ($true)
         Invoke-WinApp @(
             'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath, '--capture-screen', '--json'
         ) | Out-File -LiteralPath (Join-Path $themeDirectory 'screenshot.json') -Encoding utf8

@@ -15,13 +15,14 @@ public sealed class UxAuditHookTests
         RepoRoot, ".github", "hooks", "scripts", "ux-audit-static.ps1");
 
     [Theory]
-    [InlineData("Light")]
-    [InlineData("Dark")]
-    public void CaptureTheme_MultilineCommandJson_PreservesLaunchAndInspection(string theme)
+    [InlineData("Light", false)]
+    [InlineData("Dark", false)]
+    [InlineData("Light", true)]
+    public void CaptureTheme_CommandStartup_WaitsForWindowOrReportsExit(string theme, bool processExited)
     {
         using var repo = GitFixture.Create();
         var script = repo.Write("capture-contract.ps1", """
-            param([string]$CaptureScript, [string]$Theme)
+            param([string]$CaptureScript, [string]$Theme, [switch]$ProcessExited)
             $ErrorActionPreference = 'Stop'
             $ArtifactDirectory = $PWD.Path
             $Project = 'fixture folder\MediaMatch.App.csproj'
@@ -30,16 +31,28 @@ public sealed class UxAuditHookTests
             $processIds = [Collections.Generic.List[int]]::new()
             $stopped = [Collections.Generic.List[int]]::new()
             $commands = [Collections.Generic.List[object]]::new()
+            $inspectionAttempts = 0
             function Set-RunnerTheme { param([string]$Theme) }
             function Stop-UiProcess { param([int]$ProcessId); $stopped.Add($ProcessId) }
+            function Get-Process {
+                [CmdletBinding()]
+                param([int]$Id)
+                if (-not $ProcessExited) { [pscustomobject]@{ Id = $Id } }
+            }
             function Invoke-WinApp {
                 param([Parameter(Mandatory)][string[]]$Arguments)
                 $commands.Add([pscustomobject]@{ arguments = $Arguments })
                 if ($Arguments[0] -eq 'run') {
                     '{'; '  "ProcessId": 4242'; '}'
                 } elseif ($Arguments[1] -eq 'inspect') {
-                    '{'; '  "AutomationId": "MainWindow"'; '}'
+                    $script:inspectionAttempts++
+                    if ($inspectionAttempts -eq 1) {
+                        '{'; '  "windows": []'; '}'
+                    } else {
+                        '{'; '  "windows": [{ "AutomationId": "MainWindow" }]'; '}'
+                    }
                 } elseif ($Arguments[1] -eq 'screenshot') {
+                    if ($inspectionAttempts -lt 2) { throw 'No UIA window found for MediaMatch.App.' }
                     [IO.File]::WriteAllBytes($Arguments[5], [byte[]]@(1, 2, 3))
                     '{}'
                 } else {
@@ -58,15 +71,24 @@ public sealed class UxAuditHookTests
             """);
         var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
 
-        var process = RunPowerShell(script, ["-CaptureScript", captureScript, "-Theme", theme], null, repo.Root);
+        var arguments = new List<string> { "-CaptureScript", captureScript, "-Theme", theme };
+        if (processExited) { arguments.Add("-ProcessExited"); }
+        var process = RunPowerShell(script, arguments.ToArray(), null, repo.Root);
 
         process.ExitCode.Should().Be(0, process.Stderr);
         using var result = JsonDocument.Parse(process.Stdout);
         var capture = result.RootElement.GetProperty("captures")[0];
-        capture.GetProperty("status").GetString().Should().Be("CAPTURED", process.Stdout);
+        capture.GetProperty("status").GetString().Should().Be(processExited ? "BLOCKED" : "CAPTURED", process.Stdout);
         capture.GetProperty("theme").GetString().Should().Be(theme);
         capture.GetProperty("processId").GetInt32().Should().Be(4242);
-        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(3);
+        result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
+        if (processExited)
+        {
+            capture.GetProperty("detail").GetString().Should().Contain("exited");
+            result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(1);
+            return;
+        }
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(4);
         result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
             .Should().Be(@"fixture folder\MediaMatch.App.csproj");
         var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
@@ -77,11 +99,10 @@ public sealed class UxAuditHookTests
         var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
         workflow.Should().Contain(
             "dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64");
-        result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
         using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
         launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
         using var inspection = JsonDocument.Parse(File.ReadAllText(capture.GetProperty("inspect").GetString()!));
-        inspection.RootElement.GetProperty("AutomationId").GetString().Should().Be("MainWindow");
+        inspection.RootElement.GetProperty("windows")[0].GetProperty("AutomationId").GetString().Should().Be("MainWindow");
     }
 
     [Theory]
