@@ -36,15 +36,105 @@ jobs:
           -c Release -r win-x64 --self-contained
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
+          --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json
           -o publish/win-x64
 
       - name: Create ZIP archive
         shell: pwsh
         run: |
+          foreach ($notice in @('LICENSE.txt', 'THIRD_PARTY_NOTICES.md')) {
+            $path = Join-Path 'publish/win-x64' $notice
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Published CLI payload is missing $notice."
+            }
+            $publishedHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+            $sourceHash = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash
+            if ($publishedHash -ne $sourceHash) {
+              throw "Published CLI $notice differs from the repository source."
+            }
+          }
+          $sourceLicenses = Join-Path $PWD 'THIRD_PARTY_LICENSES'
+          $publishedLicenses = Join-Path $PWD 'publish/win-x64/THIRD_PARTY_LICENSES'
+          $licenseFiles = @(Get-ChildItem $sourceLicenses -File -Recurse)
+          if ($licenseFiles.Count -eq 0) {
+            throw "THIRD_PARTY_LICENSES contains no files."
+          }
+          foreach ($sourceFile in $licenseFiles) {
+            $relativePath = [System.IO.Path]::GetRelativePath($sourceLicenses, $sourceFile.FullName)
+            $publishedFile = Join-Path $publishedLicenses $relativePath
+            if (-not (Test-Path -LiteralPath $publishedFile -PathType Leaf)) {
+              throw "Published CLI payload is missing THIRD_PARTY_LICENSES/$relativePath."
+            }
+            $publishedHash = (Get-FileHash -LiteralPath $publishedFile -Algorithm SHA256).Hash
+            $sourceHash = (Get-FileHash -LiteralPath $sourceFile.FullName -Algorithm SHA256).Hash
+            if ($publishedHash -ne $sourceHash) {
+              throw "Published THIRD_PARTY_LICENSES/$relativePath differs from the repository source."
+            }
+          }
           $zipName = "MediaMatch-CLI-${{ steps.version.outputs.VERSION }}-win-x64.zip"
           Compress-Archive -Path publish/win-x64/* -DestinationPath $zipName
           echo "ZIP_NAME=$zipName" >> $env:GITHUB_OUTPUT
         id: zip
+
+      - name: Verify ZIP notices
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          function Get-StreamHash {
+            param([System.IO.Stream]$Stream)
+            $sha256 = [System.Security.Cryptography.SHA256]::Create()
+            try {
+              $hash = $sha256.ComputeHash($Stream)
+              return ($hash | ForEach-Object { $_.ToString('x2') }) -join ''
+            }
+            finally {
+              $sha256.Dispose()
+            }
+          }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead("${{ steps.zip.outputs.ZIP_NAME }}")
+          try {
+            foreach ($notice in @('LICENSE.txt', 'THIRD_PARTY_NOTICES.md')) {
+              $matches = @($archive.Entries | Where-Object FullName -eq $notice)
+              if ($matches.Count -ne 1) {
+                throw "CLI ZIP must contain exactly one $notice entry, found $($matches.Count)."
+              }
+              $stream = $matches[0].Open()
+              try {
+                $entryHash = Get-StreamHash -Stream $stream
+              }
+              finally {
+                $stream.Dispose()
+              }
+              $sourceHash = (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($entryHash -ne $sourceHash) {
+                throw "CLI ZIP $notice differs from the repository source."
+              }
+            }
+            foreach ($sourceFile in Get-ChildItem THIRD_PARTY_LICENSES -File -Recurse) {
+              $relativePath = [System.IO.Path]::GetRelativePath(
+                (Resolve-Path THIRD_PARTY_LICENSES).Path,
+                $sourceFile.FullName).Replace('\', '/')
+              $entryName = "THIRD_PARTY_LICENSES/$relativePath"
+              $matches = @($archive.Entries | Where-Object FullName -eq $entryName)
+              if ($matches.Count -ne 1) {
+                throw "CLI ZIP must contain exactly one $entryName entry, found $($matches.Count)."
+              }
+              $stream = $matches[0].Open()
+              try {
+                $entryHash = Get-StreamHash -Stream $stream
+              }
+              finally {
+                $stream.Dispose()
+              }
+              $sourceHash = (Get-FileHash -LiteralPath $sourceFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($entryHash -ne $sourceHash) {
+                throw "CLI ZIP $entryName differs from the repository source."
+              }
+            }
+          }
+          finally {
+            $archive.Dispose()
+          }
 
       - name: Calculate SHA256
         id: sha256

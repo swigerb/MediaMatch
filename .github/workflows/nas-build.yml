@@ -44,7 +44,21 @@ jobs:
             -c Release \
             -r ${{ matrix.rid }} \
             --self-contained \
+            --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json \
             -o publish/${{ matrix.rid }}
+
+      - name: Verify NAS publish notices
+        run: |
+          test -f publish/${{ matrix.rid }}/LICENSE.txt
+          test -f publish/${{ matrix.rid }}/THIRD_PARTY_NOTICES.md
+          cmp LICENSE publish/${{ matrix.rid }}/LICENSE.txt
+          cmp THIRD_PARTY_NOTICES.md publish/${{ matrix.rid }}/THIRD_PARTY_NOTICES.md
+          test -n "$(find THIRD_PARTY_LICENSES -type f -print -quit)"
+          while IFS= read -r file; do
+            relative="${file#THIRD_PARTY_LICENSES/}"
+            test -f "publish/${{ matrix.rid }}/THIRD_PARTY_LICENSES/$relative"
+            cmp "$file" "publish/${{ matrix.rid }}/THIRD_PARTY_LICENSES/$relative"
+          done < <(find THIRD_PARTY_LICENSES -type f -print)
 
       - name: Build Synology SPK
         run: |

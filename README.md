@@ -208,7 +208,7 @@ dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" 
 # Preview rename behavior without applying changes
 dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run
 
-# Inspect the local CLI configuration store
+# Inspect the shared App and CLI configuration store
 dotnet run --project src\MediaMatch.CLI -- config list
 ```
 
@@ -222,7 +222,7 @@ CLI contract and provider-backed behavior requirements.
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings** and save it. Provider keys and the datasource apply to the next GUI match without restarting; the Settings save confirms **Saved — applies to the next match.** The CLI does not share live settings behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)). Without a provider key, files do not match and Apply stays disabled:
+For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated into typed settings when possible and removed after a successful save; typed settings take precedence. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied.
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
@@ -243,6 +243,11 @@ Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are e
 ## Shell Extension
 
 **Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.2` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
+
+When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
+`%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are
+also suppressed until the reviewed-plan identity gate is available; the shell extension never
+silently uses an input file's parent as a library destination.
 
 ---
 
