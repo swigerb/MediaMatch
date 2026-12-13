@@ -12,7 +12,7 @@ namespace MediaMatch.Application.Expressions;
 /// </summary>
 public partial class ScribanExpressionEngine : IExpressionEngine
 {
-    private const string OptionalTokenSentinel = "\uE000";
+    internal const string OptionalTokenSentinel = "\uE000";
 
     // Matches single-brace variable references like {n}, {s00e00}, {mm.clean_filename t}
     // but NOT double-brace (already Scriban) or content that looks like literal JSON/code.
