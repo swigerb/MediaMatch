@@ -21,6 +21,13 @@ filenames with SHA-256 hashes. Files come from the resolved NuGet package or its
 declared upstream commit. Identical texts are shared by hash rather than copied
 under every package name. Git preserves their original bytes.
 
+The [direct package policy](THIRD_PARTY_LICENSES/DIRECT_PACKAGE_POLICY.md)
+records the license basis and support disposition for every direct package
+reference, including test-only dependencies not present in the Windows publish
+graph. It identifies the .NET 11 STS end date and the support limitations of
+third-party, tooling and file-licensed packages. It is a review record, not a
+claim that every package is redistributed or independently supported.
+
 The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.0,
 Microsoft.Extensions 11.0.1, OpenTelemetry 1.21.0, Serilog 4.4.2,
 Scriban 7.6.1, Spectre.Console 0.57.2, Velopack 1.2.161, and their resolved

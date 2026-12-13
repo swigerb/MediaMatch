@@ -19,8 +19,12 @@ jobs:
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-      
+          dotnet-version: '11.0.100'
+
+      - name: Verify explicit deterministic package versions
+        shell: pwsh
+        run: .\scripts\validation\Validate-DependencyVersions.ps1
+
       # The excluded Uno heads require their separate platform audit gate (#7/#8).
       - name: Restore and audit Windows solution
         shell: pwsh

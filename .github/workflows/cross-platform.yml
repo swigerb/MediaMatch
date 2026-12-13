@@ -32,6 +32,10 @@ jobs:
         with:
           dotnet-version: '11.0.100'
 
+      - name: Verify explicit deterministic package versions
+        shell: pwsh
+        run: .\scripts\validation\Validate-DependencyVersions.ps1
+
       - name: Restore every project
         shell: pwsh
         run: |
