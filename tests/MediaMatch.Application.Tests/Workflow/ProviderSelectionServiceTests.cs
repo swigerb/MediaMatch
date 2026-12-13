@@ -8,6 +8,34 @@ namespace MediaMatch.Application.Tests.Workflow;
 
 public sealed class ProviderSelectionServiceTests
 {
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void AmbiguityPolicy_UnattendedCandidateCount_IsApplySafeOnlyWhenUnique(
+        int candidateCount,
+        bool expected)
+    {
+        MatchAmbiguityPolicy.IsUnattendedSafe(candidateCount, selection: null)
+            .Should().Be(expected);
+    }
+
+    [Fact]
+    public void AmbiguityPolicy_ExplicitCandidateTwo_ResolvesExactIndex()
+    {
+        var selection = new MatchSelection("TMDb", candidateIndex: 2);
+
+        MatchAmbiguityPolicy.ResolveIndex(3, selection).Should().Be(1);
+    }
+
+    [Fact]
+    public void AmbiguityPolicy_OutOfRangeSelection_ReturnsNoCandidate()
+    {
+        var selection = new MatchSelection("TMDb", candidateIndex: 4);
+
+        MatchAmbiguityPolicy.ResolveIndex(3, selection).Should().BeNull();
+    }
+
     [Fact]
     public async Task SelectMovieAsync_CandidateTwo_AppliesExactlyCandidateTwo()
     {

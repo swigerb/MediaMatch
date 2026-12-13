@@ -50,3 +50,32 @@ public sealed record MatchSelection
     /// <summary>Gets an optional year for a direct-ID lookup.</summary>
     public int? Year { get; }
 }
+
+/// <summary>
+/// Prevents ambiguous provider candidates from being accepted unattended.
+/// </summary>
+public static class MatchAmbiguityPolicy
+{
+    /// <summary>
+    /// Returns the selected zero-based candidate index, or no candidate when
+    /// ambiguity requires an explicit unattended-safe choice.
+    /// </summary>
+    public static int? ResolveIndex(int candidateCount, MatchSelection? selection)
+    {
+        if (candidateCount <= 0)
+            return null;
+
+        if (selection is null)
+            return candidateCount == 1 ? 0 : null;
+
+        if (selection.CandidateIndex is null)
+            return null;
+
+        var index = selection.CandidateIndex.Value - 1;
+        return index < candidateCount ? index : null;
+    }
+
+    /// <summary>Gets whether provider results can be accepted without user input.</summary>
+    public static bool IsUnattendedSafe(int candidateCount, MatchSelection? selection) =>
+        ResolveIndex(candidateCount, selection).HasValue;
+}

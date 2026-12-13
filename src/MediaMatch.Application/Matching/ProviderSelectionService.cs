@@ -65,11 +65,11 @@ public sealed class ProviderSelectionService
             var candidates = await provider
                 .SearchAsync(query, year, ct)
                 .ConfigureAwait(false);
-            var index = selection.CandidateIndex!.Value - 1;
-            if (index >= candidates.Count)
+            var index = MatchAmbiguityPolicy.ResolveIndex(candidates.Count, selection);
+            if (!index.HasValue)
                 return null;
 
-            selected = candidates[index];
+            selected = candidates[index.Value];
         }
 
         var info = await provider.GetMovieInfoAsync(selected, ct).ConfigureAwait(false);
@@ -119,11 +119,11 @@ public sealed class ProviderSelectionService
         else
         {
             var candidates = await provider.SearchAsync(query, ct).ConfigureAwait(false);
-            var index = selection.CandidateIndex!.Value - 1;
-            if (index >= candidates.Count)
+            var index = MatchAmbiguityPolicy.ResolveIndex(candidates.Count, selection);
+            if (!index.HasValue)
                 return null;
 
-            selected = candidates[index];
+            selected = candidates[index.Value];
         }
 
         var episodes = await provider
