@@ -41,6 +41,30 @@ public sealed class WindowsNativeInteropTests
     }
 
     [Fact]
+    public void TryCreateHardLink_WithMissingSource_ReturnsFalseWithoutThrowing()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory("MediaMatch-hardlink-missing-");
+        try
+        {
+            var link = Path.Combine(directory.FullName, "link.txt");
+            var missingSource = Path.Combine(directory.FullName, "missing.txt");
+
+            var act = () => new HardLinkHandler().TryCreateHardLink(link, missingSource);
+
+            act.Should().NotThrow();
+            act().Should().BeFalse();
+            File.Exists(link).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
     public void NativeVolumeAndDriveProbes_OnWindows_DoNotThrow()
     {
         if (!OperatingSystem.IsWindows())
@@ -53,6 +77,42 @@ public sealed class WindowsNativeInteropTests
 
         volumeProbe.Should().NotThrow();
         driveProbe.Should().NotThrow();
+    }
+
+    [Fact]
+    public void FileCloneService_OnNtfs_PreservesExistingDestination()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory("MediaMatch-clone-");
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(directory.FullName)!);
+            if (!string.Equals(drive.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(directory.FullName, "source.bin");
+            var destination = Path.Combine(directory.FullName, "destination.bin");
+            File.WriteAllBytes(source, [1, 2, 3, 4]);
+            File.WriteAllBytes(destination, [9, 8, 7, 6]);
+
+            var service = new FileCloneService(
+                new ReFsCloneHandler(),
+                new HardLinkHandler(),
+                NullLogger<FileCloneService>.Instance);
+
+            var act = () => service.CloneFile(source, destination);
+
+            act.Should().Throw<IOException>()
+                .Where(error => error.Message.Contains("Destination already exists", StringComparison.Ordinal));
+            File.ReadAllBytes(destination).Should().Equal(9, 8, 7, 6);
+            File.ReadAllBytes(source).Should().Equal(1, 2, 3, 4);
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
     }
 
     [Fact]
