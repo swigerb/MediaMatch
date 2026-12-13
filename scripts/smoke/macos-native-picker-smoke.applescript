@@ -1,0 +1,68 @@
+on findByDescription(owner, wanted)
+    tell application "System Events"
+        try
+            return first UI element of entire contents of owner whose description is wanted
+        on error
+            return first UI element of entire contents of owner whose title is wanted
+        end try
+    end tell
+end findByDescription
+
+on run argv
+    set filePath to item 1 of argv
+    set fileName to do shell script "basename " & quoted form of filePath
+
+    tell application "System Events"
+        set appProcess to first process whose name begins with "MediaMatch"
+        set frontmost of appProcess to true
+        set appWindow to window 1 of appProcess
+    end tell
+
+    set homeItem to my findByDescription(appWindow, "Home")
+    tell application "System Events" to click homeItem
+
+    set loadButton to my findByDescription(appWindow, "Load files")
+    tell application "System Events" to click loadButton
+
+    delay 1
+    tell application "System Events"
+        set pickerWindow to window 1 of appProcess
+    end tell
+
+    tell application "System Events"
+        keystroke "g" using {command down, shift down}
+        delay 1
+        keystroke filePath
+        key code 36
+        delay 2
+    end tell
+
+    tell application "System Events"
+        try
+            click button "Open" of pickerWindow
+        on error
+            click button "Choose" of pickerWindow
+        end try
+    end tell
+
+    delay 2
+    tell application "System Events"
+        set renderedNames to name of every UI element of entire contents of appWindow
+    end tell
+    if renderedNames as text does not contain fileName then
+        error "Selected filename did not appear in the rendered original list."
+    end if
+
+    set previewButton to my findByDescription(appWindow, "Preview")
+    tell application "System Events" to click previewButton
+    delay 2
+
+    tell application "System Events"
+        set renderedNames to name of every UI element of entire contents of appWindow
+    end tell
+    if renderedNames as text does not contain "No match found from any provider" and renderedNames as text does not contain "Preview failed:" then
+        error "Rendered preview result did not appear."
+    end if
+
+    return "macOS native picker-to-preview smoke passed for " & fileName
+end run

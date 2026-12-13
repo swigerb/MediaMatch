@@ -4,6 +4,7 @@
     <TargetFramework>net11.0-desktop</TargetFramework>
     <OutputType>Exe</OutputType>
     <UnoSingleProject>true</UnoSingleProject>
+    <IsUiAutomationMappingEnabled>true</IsUiAutomationMappingEnabled>
     <RootNamespace>MediaMatch.App.macOS</RootNamespace>
     <ApplicationTitle>MediaMatch</ApplicationTitle>
     <ApplicationId>com.mediamatch.macos</ApplicationId>
