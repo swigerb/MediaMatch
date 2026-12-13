@@ -13,7 +13,19 @@ on run argv
     set fileName to do shell script "basename " & quoted form of filePath
 
     tell application "System Events"
-        set appProcess to first process whose name begins with "MediaMatch"
+        set appProcess to missing value
+        repeat 60 times
+            try
+                set appProcess to first process whose name begins with "MediaMatch"
+                exit repeat
+            on error
+                delay 0.5
+            end try
+        end repeat
+        if appProcess is missing value then
+            set processNames to name of every process whose background only is false
+            error "MediaMatch GUI process did not register. Visible processes: " & (processNames as text)
+        end if
         set frontmost of appProcess to true
         set appWindow to window 1 of appProcess
     end tell
