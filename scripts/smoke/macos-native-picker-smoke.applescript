@@ -27,6 +27,13 @@ on run argv
             error "MediaMatch GUI process did not register. Visible processes: " & (processNames as text)
         end if
         set frontmost of appProcess to true
+        repeat 60 times
+            if (count of windows of appProcess) > 0 then exit repeat
+            delay 0.5
+        end repeat
+        if (count of windows of appProcess) is 0 then
+            error "MediaMatch process registered but never exposed a native AX window."
+        end if
         set appWindow to window 1 of appProcess
     end tell
 

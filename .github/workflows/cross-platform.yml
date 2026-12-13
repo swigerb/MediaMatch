@@ -206,6 +206,9 @@ jobs:
               export XDG_CURRENT_DESKTOP=GTK
               export GTK_USE_PORTAL=1
               dbus-update-activation-environment --systemd DISPLAY XDG_CURRENT_DESKTOP
+              gsettings set org.gnome.desktop.interface toolkit-accessibility true
+              gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true
+              /usr/libexec/at-spi-bus-launcher --launch-immediately >/tmp/at-spi.log 2>&1 &
               /usr/libexec/xdg-desktop-portal --replace >portal.log 2>&1 &
               /usr/libexec/xdg-desktop-portal-gtk --replace >portal-gtk.log 2>&1 &
               dotnet run --project src/MediaMatch.App.Linux -c Release --no-build \
