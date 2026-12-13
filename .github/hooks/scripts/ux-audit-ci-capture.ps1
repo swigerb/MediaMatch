@@ -66,7 +66,7 @@ function Capture-Theme {
     try {
         Set-RunnerTheme -Theme $Theme
         $launchJson = @(Invoke-WinApp @(
-            'run', $Project, '-c', 'Release', '--arch', 'x64', '--no-restore', '--no-build',
+            'run', $Project, '-c', 'Release', '--arch', 'x64', '-p', 'Platform=x64', '--no-restore',
             '--detach', '--json'
         )) -join "`n"
         Set-Content -LiteralPath (Join-Path $themeDirectory 'launch.json') -Value $launchJson -Encoding utf8

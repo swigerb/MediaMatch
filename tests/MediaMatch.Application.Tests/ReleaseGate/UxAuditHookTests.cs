@@ -69,6 +69,11 @@ public sealed class UxAuditHookTests
         result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(3);
         result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
             .Should().Be(@"fixture folder\MediaMatch.App.csproj");
+        var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
+            .EnumerateArray().Select(argument => argument.GetString()).ToArray();
+        launchArguments.Should().ContainInOrder("--arch", "x64", "-p", "Platform=x64");
+        launchArguments.Should().NotContain("--no-build",
+            "WinApp must build the architecture-specific packaged layout that it evaluates");
         result.RootElement.GetProperty("stopped")[0].GetInt32().Should().Be(4242);
         using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
         launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
