@@ -13,7 +13,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Episode/series provider backed by TheTVDB API v4.
 /// Requires a valid API key for bearer-token authentication.
 /// </summary>
-public sealed class TvdbEpisodeProvider : IEpisodeProvider
+public sealed partial class TvdbEpisodeProvider : IEpisodeProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
@@ -69,7 +69,11 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
             _logger.LogDebug("TVDb series search: {Query}", query);
 
-            var response = await _http.GetAsync<TvdbResponse<List<TvdbSearchResult>>>(url, AuthHeaders(), ct).ConfigureAwait(false);
+            var response = await _http.GetAsync(
+                url,
+                AuthHeaders(),
+                TvdbEpisodeJsonContext.Default.TvdbResponseListTvdbSearchResult,
+                ct).ConfigureAwait(false);
             if (response?.Data is null)
                 return Array.Empty<SearchResult>();
 
@@ -114,7 +118,11 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
             while (true)
             {
                 var url = $"{config.TvdbBaseUrl}/series/{series.Id}/episodes/{seasonType}?page={page}";
-                var response = await _http.GetAsync<TvdbResponse<TvdbEpisodesData>>(url, AuthHeaders(), ct).ConfigureAwait(false);
+                var response = await _http.GetAsync(
+                    url,
+                    AuthHeaders(),
+                    TvdbEpisodeJsonContext.Default.TvdbResponseTvdbEpisodesData,
+                    ct).ConfigureAwait(false);
 
                 if (response?.Data?.Episodes is null || response.Data.Episodes.Count == 0)
                     break;
@@ -171,7 +179,11 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
             _logger.LogDebug("TVDb series info: {SeriesId}", series.Id);
 
-            var response = await _http.GetAsync<TvdbResponse<TvdbSeriesDetail>>(url, AuthHeaders(), ct).ConfigureAwait(false)
+            var response = await _http.GetAsync(
+                url,
+                AuthHeaders(),
+                TvdbEpisodeJsonContext.Default.TvdbResponseTvdbSeriesDetail,
+                ct).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"TVDb returned no data for series {series.Id}");
 
             var detail = response.Data
@@ -216,9 +228,11 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
 
             _bearerToken = null;
             var url = $"{config.TvdbBaseUrl}/login";
-            var response = await _http.PostAsync<TvdbLoginRequest, TvdbResponse<TvdbLoginData>>(
+            var response = await _http.PostAsync(
                 url,
                 new TvdbLoginRequest { Apikey = config.TvdbApiKey },
+                TvdbEpisodeJsonContext.Default.TvdbLoginRequest,
+                TvdbEpisodeJsonContext.Default.TvdbResponseTvdbLoginData,
                 ct).ConfigureAwait(false);
 
             _bearerToken = response?.Data?.Token
@@ -307,6 +321,14 @@ public sealed class TvdbEpisodeProvider : IEpisodeProvider
     private sealed class TvdbStatus { public string? Name { get; set; } }
     private sealed class TvdbGenre { public string? Name { get; set; } }
     private sealed class TvdbAlias { public string? Name { get; set; } }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(TvdbResponse<List<TvdbSearchResult>>))]
+    [JsonSerializable(typeof(TvdbResponse<TvdbEpisodesData>))]
+    [JsonSerializable(typeof(TvdbResponse<TvdbSeriesDetail>))]
+    [JsonSerializable(typeof(TvdbLoginRequest))]
+    [JsonSerializable(typeof(TvdbResponse<TvdbLoginData>))]
+    private partial class TvdbEpisodeJsonContext : JsonSerializerContext;
 
     #endregion
 }

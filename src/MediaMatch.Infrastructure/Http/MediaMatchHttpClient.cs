@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Http;
@@ -47,6 +48,7 @@ public sealed class MediaMatchHttpClient
     /// Sends a GET request and deserialises the JSON response.
     /// Handles transient failures and rate-limit back-off automatically.
     /// </summary>
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
     public Task<T?> GetAsync<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         string url,
@@ -56,6 +58,7 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a GET request with optional custom headers and deserialises the JSON response.
     /// </summary>
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
     public async Task<T?> GetAsync<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(
         string url,
@@ -105,8 +108,69 @@ public sealed class MediaMatchHttpClient
     }
 
     /// <summary>
+    /// Sends a GET request and deserializes the response using source-generated JSON metadata.
+    /// </summary>
+    public Task<T?> GetAsync<T>(
+        string url,
+        JsonTypeInfo<T> jsonTypeInfo,
+        CancellationToken ct = default) =>
+        GetAsync(url, headers: null, jsonTypeInfo, ct);
+
+    /// <summary>
+    /// Sends a GET request with optional headers and source-generated JSON metadata.
+    /// </summary>
+    public async Task<T?> GetAsync<T>(
+        string url,
+        IDictionary<string, string>? headers,
+        JsonTypeInfo<T> jsonTypeInfo,
+        CancellationToken ct = default)
+    {
+        await EnforceRateLimitAsync(ct).ConfigureAwait(false);
+
+        int attempt = 0;
+        while (true)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                ApplyHeaders(request, headers);
+
+                using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
+                    _logger.LogWarning(
+                        "Rate limited on {Url}. Backing off {Seconds}s",
+                        SensitiveDataRedactor.RedactUrl(url),
+                        retryAfter.TotalSeconds);
+                    await Task.Delay(retryAfter, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                response.EnsureSuccessStatusCode();
+                await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                return await JsonSerializer.DeserializeAsync(stream, jsonTypeInfo, ct).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
+            {
+                attempt++;
+                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                _logger.LogWarning(
+                    "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s: {Error}",
+                    SensitiveDataRedactor.RedactUrl(url),
+                    attempt,
+                    _maxRetries,
+                    delay.TotalSeconds,
+                    SensitiveDataRedactor.RedactText(ex.Message));
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
     /// </summary>
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
     public Task<TResponse?> PostAsync<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TRequest,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResponse>(
@@ -118,6 +182,7 @@ public sealed class MediaMatchHttpClient
     /// <summary>
     /// Sends a POST request with a JSON body and optional custom headers, then deserialises the response.
     /// </summary>
+    [RequiresUnreferencedCode("Uses reflection-based JSON metadata. Use the JsonTypeInfo overload for trim-safe calls.")]
     public async Task<TResponse?> PostAsync<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TRequest,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResponse>(
@@ -154,6 +219,79 @@ public sealed class MediaMatchHttpClient
 
                 response.EnsureSuccessStatusCode();
                 return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
+            {
+                attempt++;
+                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                _logger.LogWarning(
+                    "Transient failure on {Url}, retry {Attempt}/{Max} in {Delay}s: {Error}",
+                    SensitiveDataRedactor.RedactUrl(url),
+                    attempt,
+                    _maxRetries,
+                    delay.TotalSeconds,
+                    SensitiveDataRedactor.RedactText(ex.Message));
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sends a POST request using source-generated request and response JSON metadata.
+    /// </summary>
+    public Task<TResponse?> PostAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
+        CancellationToken ct = default) =>
+        PostAsync(
+            url,
+            body,
+            headers: null,
+            requestTypeInfo,
+            responseTypeInfo,
+            ct);
+
+    /// <summary>
+    /// Sends a POST request with optional headers and source-generated JSON metadata.
+    /// </summary>
+    public async Task<TResponse?> PostAsync<TRequest, TResponse>(
+        string url,
+        TRequest body,
+        IDictionary<string, string>? headers,
+        JsonTypeInfo<TRequest> requestTypeInfo,
+        JsonTypeInfo<TResponse> responseTypeInfo,
+        CancellationToken ct = default)
+    {
+        await EnforceRateLimitAsync(ct).ConfigureAwait(false);
+
+        int attempt = 0;
+        while (true)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, url)
+                {
+                    Content = JsonContent.Create(body, requestTypeInfo)
+                };
+                ApplyHeaders(request, headers);
+
+                using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2);
+                    _logger.LogWarning(
+                        "Rate limited on {Url}. Backing off {Seconds}s",
+                        SensitiveDataRedactor.RedactUrl(url),
+                        retryAfter.TotalSeconds);
+                    await Task.Delay(retryAfter, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                response.EnsureSuccessStatusCode();
+                await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                return await JsonSerializer.DeserializeAsync(stream, responseTypeInfo, ct).ConfigureAwait(false);
             }
             catch (HttpRequestException ex) when (attempt < _maxRetries && IsTransient(ex))
             {
