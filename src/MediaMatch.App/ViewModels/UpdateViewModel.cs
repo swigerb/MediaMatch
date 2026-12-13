@@ -63,15 +63,22 @@ public sealed partial class UpdateViewModel : ViewModelBase
 
         try
         {
-            var available = await _updateService.CheckForUpdatesAsync(ct);
+            var result = await _updateService.CheckForUpdatesAsync(ct);
 
-            IsUpdateAvailable = available;
-            LatestVersion = _updateService.LatestVersion;
-            ReleaseNotes = _updateService.ReleaseNotes;
+            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable;
+            LatestVersion = IsUpdateAvailable ? result.LatestVersion : null;
+            ReleaseNotes = IsUpdateAvailable ? result.ReleaseNotes : null;
 
-            StatusMessage = available
-                ? $"Update v{LatestVersion} available!"
-                : "You're up to date.";
+            StatusMessage = result.Status switch
+            {
+                UpdateCheckStatus.UpdateAvailable =>
+                    LatestVersion is null
+                        ? "An update is available."
+                        : $"Update v{LatestVersion} available!",
+                UpdateCheckStatus.UpToDate => "You're up to date.",
+                UpdateCheckStatus.Unsupported => "Update checks aren't supported by this build.",
+                _ => "Update status is unknown."
+            };
         }
         catch (OperationCanceledException)
         {

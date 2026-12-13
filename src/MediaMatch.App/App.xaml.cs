@@ -162,6 +162,8 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Phase 2/6 services
         services.AddSingleton<IChecksumService, ChecksumService>();
+        services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddSingleton<IFolderPickerService, FolderPickerService>();
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
 
@@ -185,6 +187,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             sp.GetRequiredService<ILogger<EpisodesPanelViewModel>>()));
         services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
             sp.GetService<ISubtitleProvider>(),
+            sp.GetRequiredService<ISubtitleDownloadService>(),
+            sp.GetRequiredService<IFolderPickerService>(),
             sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
         services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
             sp.GetRequiredService<IChecksumService>(),

@@ -27,4 +27,13 @@ public sealed partial class SubtitlePanel : UserControl
         ViewModel = vm;
         Bindings.Update();
     }
+
+    public static InfoBarSeverity GetSummarySeverity(SubtitleDownloadSummary summary) =>
+        summary switch
+        {
+            SubtitleDownloadSummary.Success => InfoBarSeverity.Success,
+            SubtitleDownloadSummary.Warning => InfoBarSeverity.Warning,
+            SubtitleDownloadSummary.Error => InfoBarSeverity.Error,
+            _ => InfoBarSeverity.Informational
+        };
 }

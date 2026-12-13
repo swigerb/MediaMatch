@@ -26,6 +26,9 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
     /// <summary>Returns true if an OpenSubtitles API key has been configured.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(GetApiKey());
 
+    /// <inheritdoc />
+    public bool IsAvailable => IsConfigured;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="OpenSubtitlesProvider"/> class.
     /// </summary>
@@ -59,7 +62,12 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
         }
 
         var encodedQuery = Uri.EscapeDataString(query);
-        var url = $"{BaseUrl}/subtitles?query={encodedQuery}&languages={Uri.EscapeDataString(language)}";
+        var url = $"{BaseUrl}/subtitles?query={encodedQuery}";
+        if (!string.IsNullOrWhiteSpace(language) &&
+            !string.Equals(language, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            url += $"&languages={Uri.EscapeDataString(language)}";
+        }
 
         return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
     }
@@ -75,7 +83,12 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
             return [];
         }
 
-        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}&languages={Uri.EscapeDataString(language)}";
+        var url = $"{BaseUrl}/subtitles?moviehash={Uri.EscapeDataString(movieHash)}";
+        if (!string.IsNullOrWhiteSpace(language) &&
+            !string.Equals(language, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            url += $"&languages={Uri.EscapeDataString(language)}";
+        }
 
         return await SearchInternalAsync(url, apiKey, ct).ConfigureAwait(false);
     }
@@ -142,7 +155,8 @@ public sealed class OpenSubtitlesProvider : ISubtitleProvider
                     ProviderName: "OpenSubtitles",
                     DownloadUrl: file?.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     Hash: attrs.MovieHashMatch is true ? "hash-match" : null,
-                    Downloads: attrs.DownloadCount));
+                    Downloads: attrs.DownloadCount,
+                    FileName: file?.FileName));
             }
 
             _logger.LogDebug(

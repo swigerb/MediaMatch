@@ -60,6 +60,10 @@
                         <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
+                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
+                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -698,6 +702,7 @@
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                AutomationProperties.LiveSetting="Polite"
                 TextTrimming="CharacterEllipsis"
                 TextWrapping="NoWrap" />
             <TextBlock

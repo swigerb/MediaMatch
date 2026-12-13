@@ -98,10 +98,10 @@ public sealed class OpenSubtitlesProviderTests
                     "attributes": {
                         "release": "Test.Sub",
                         "language": "en",
-                        "downloadCount": 100,
+                        "download_count": 100,
                         "format": "srt",
-                        "moviehashMatch": false,
-                        "files": [{"fileId": 42, "fileName": "test.srt"}]
+                        "moviehash_match": false,
+                        "files": [{"file_id": 42, "file_name": "test.srt"}]
                     }
                 }]
             }
@@ -114,5 +114,59 @@ public sealed class OpenSubtitlesProviderTests
         results.Should().ContainSingle();
         results[0].Name.Should().Be("Test.Sub");
         results[0].Language.Should().Be("en");
+        results[0].DownloadUrl.Should().Be("42");
+        results[0].Downloads.Should().Be(100);
+        results[0].FileName.Should().Be("test.srt");
+    }
+
+    [Fact]
+    public async Task SearchAsync_EmptyFormat_UsesSrtFileMetadata()
+    {
+        const string json = """
+            {
+                "data": [{
+                    "attributes": {
+                        "release": "Empty.Format",
+                        "language": "en",
+                        "download_count": 7,
+                        "format": "",
+                        "files": [{"file_id": 9, "file_name": "Episode.en.srt"}]
+                    }
+                }]
+            }
+            """;
+        var handler = CreateVerifiableMockHandler(HttpStatusCode.OK, json);
+        var provider = CreateProvider(handler.Object);
+
+        var results = await provider.SearchAsync("test", "en");
+
+        results.Should().ContainSingle();
+        results[0].Format.Should().Be(Core.Models.SubtitleFormat.Unknown);
+        results[0].DownloadUrl.Should().Be("9");
+        results[0].Downloads.Should().Be(7);
+        results[0].FileName.Should().Be("Episode.en.srt");
+    }
+
+    [Fact]
+    public async Task SearchAsync_AllLanguages_OmitsUnsupportedLanguageFilter()
+    {
+        Uri? requestedUri = null;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) =>
+                requestedUri = request.RequestUri)
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"data":[]}""", Encoding.UTF8, "application/json")
+            });
+        var provider = CreateProvider(handler.Object);
+
+        await provider.SearchAsync("test", "all");
+
+        requestedUri.Should().NotBeNull();
+        requestedUri!.Query.Should().NotContain("languages=");
     }
 }
