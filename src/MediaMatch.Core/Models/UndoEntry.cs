@@ -16,6 +16,7 @@ namespace MediaMatch.Core.Models;
 /// <param name="DestinationLastWriteTimeUtc">The destination write time captured after the operation.</param>
 /// <param name="State">The durability state of the entry.</param>
 /// <param name="StateReason">Diagnostic context for non-committed entries.</param>
+/// <param name="MutationLeaseId">The live owner lease for an in-progress mutation.</param>
 public sealed record UndoEntry(
     string OriginalPath,
     string NewPath,
@@ -27,4 +28,5 @@ public sealed record UndoEntry(
     long? DestinationLength = null,
     DateTime? DestinationLastWriteTimeUtc = null,
     UndoEntryState State = UndoEntryState.Committed,
-    string? StateReason = null);
+    string? StateReason = null,
+    Guid? MutationLeaseId = null);

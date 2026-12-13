@@ -23,6 +23,19 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MediaMatch.Application\MediaMatch.Application.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\MediaMatch.UndoJournalProbe\MediaMatch.UndoJournalProbe.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
+
+  <Target Name="CopyUndoJournalProbe" AfterTargets="Build">
+    <ItemGroup>
+      <UndoJournalProbeFiles
+        Include="..\MediaMatch.UndoJournalProbe\bin\$(Configuration)\$(TargetFramework)\**\*" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(UndoJournalProbeFiles)"
+      DestinationFiles="@(UndoJournalProbeFiles->'$(OutDir)UndoJournalProbe\%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>
