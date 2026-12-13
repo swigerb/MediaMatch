@@ -4,6 +4,8 @@ using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Services;
+using Moq;
 
 namespace MediaMatch.Application.Tests.Workflow;
 
@@ -281,6 +283,46 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
 
         planItems.Should().HaveCount(2);
         planItems.Count(item => item.OriginalPath == subtitle).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task CompanionPlanBuilder_Conflict_RejectsWholeUnitBeforeMutation()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Movie.2026.mkv");
+        var subtitle = WriteFile("Movie.2026.en.srt");
+        var output = Path.Combine(_directory, "library");
+        var primaryItem = new FileOrganizationResult(
+            primary,
+            Path.Combine(output, "Movie (2026).mkv"),
+            1f,
+            MediaType.Movie,
+            [],
+            Success: true);
+        var items = CompanionPlanBuilder.Expand(
+            [primaryItem],
+            includeSubtitles: true,
+            includeSidecars: true);
+        Directory.CreateDirectory(output);
+        var occupiedDestination = items.Single(item => item.OriginalPath == subtitle).NewPath!;
+        await File.WriteAllTextAsync(occupiedDestination, "pre-existing");
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+        var organization = new FileOrganizationService(
+            preview.Object,
+            new PhysicalFileSystem());
+
+        var results = await organization.ApplyAsync(
+            new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                items));
+
+        results.Should().OnlyContain(item => !item.Success);
+        File.Exists(primary).Should().BeTrue();
+        File.Exists(subtitle).Should().BeTrue();
+        (await File.ReadAllTextAsync(occupiedDestination)).Should().Be("pre-existing");
+        File.Exists(items[0].NewPath!).Should().BeFalse();
     }
 
     public void Dispose()
