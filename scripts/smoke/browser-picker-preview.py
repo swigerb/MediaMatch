@@ -3,7 +3,7 @@ import tempfile
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 APP_URL = os.environ.get("MEDIAMATCH_BROWSER_URL", "http://127.0.0.1:5000")
@@ -82,8 +82,8 @@ def main():
             page.goto(APP_URL, wait_until="domcontentloaded")
             enable_accessibility(page)
 
-            home = page.locator('[role="option"][aria-label="Home"]').first
-            home.wait_for(state="attached", timeout=30_000)
+            home = control(page, "MainNavigationHome", "Home page")
+            expect(home).to_have_attribute("aria-label", "Home page")
             activate(home)
 
             upload = control(page, "UploadFilesButton", "Upload files")
