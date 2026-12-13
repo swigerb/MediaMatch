@@ -196,7 +196,7 @@ jobs:
           dotnet-version: '11.0.100'
 
       - name: Install pinned WebAssembly workload
-        run: dotnet workload install wasm-tools --version 11.0.100 --skip-manifest-update
+        run: dotnet workload install wasm-tools --version 11.0.100
 
       - name: Build browser head
         run: dotnet build src/MediaMatch.App.Web -c Release

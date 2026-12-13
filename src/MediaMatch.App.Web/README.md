@@ -8,7 +8,7 @@ the pinned .NET 11.0.100 `wasm-tools` workload in CI.
 ## Build
 
 ```bash
-dotnet workload install wasm-tools --version 11.0.100 --skip-manifest-update
+dotnet workload install wasm-tools --version 11.0.100
 dotnet build src/MediaMatch.App.Web -c Release
 ```
 
