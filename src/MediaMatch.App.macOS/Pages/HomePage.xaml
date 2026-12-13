@@ -12,8 +12,8 @@
         <!-- Toolbar -->
         <CommandBar Grid.Row="0" DefaultLabelPosition="Right">
             <AppBarButton Icon="OpenFile" Label="Load" Click="LoadFiles_Click" />
-            <AppBarButton Icon="Play" Label="Match" />
-            <AppBarButton Icon="Rename" Label="Rename" />
+            <AppBarButton Icon="Preview" Label="Preview" Click="Preview_Click" />
+            <AppBarButton Icon="Rename" Label="Rename" IsEnabled="False" />
         </CommandBar>
 
         <!-- Dual-pane file list -->

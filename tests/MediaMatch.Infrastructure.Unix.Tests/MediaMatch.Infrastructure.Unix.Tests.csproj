@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Infrastructure.Unix\MediaMatch.Infrastructure.Unix.csproj" />
   </ItemGroup>
 

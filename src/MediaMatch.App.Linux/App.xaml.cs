@@ -38,14 +38,22 @@ public partial class App : Microsoft.UI.Xaml.Application
     public App()
     {
         InitializeComponent();
+        UnhandledException += OnUnhandledException;
         _serviceProvider = ConfigureServices();
         Log.Information("MediaMatch Linux application started");
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         MainWindow = new MainWindow();
         MainWindow.Activate();
+
+        if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
+        {
+            await MediaMatch.Uno.PortableHomePageCoordinator.RunRuntimeSmokeAsync(_serviceProvider);
+            Microsoft.UI.Xaml.Application.Current.Exit();
+            return;
+        }
 
         // On first launch, navigate to Settings
         var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
@@ -95,19 +103,26 @@ public partial class App : Microsoft.UI.Xaml.Application
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey
         };
 
-        // Register shared infrastructure services (HTTP clients, providers, etc.)
-        services.AddMediaMatchInfrastructure(apiConfig);
+        // Register shared infrastructure services, then restore the Unix
+        // implementations so platform services are not shadowed by the Windows defaults.
+        services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
+        services.AddUnixInfrastructure();
 
         // Application-layer services
-        services.AddSingleton<IExpressionEngine, ExpressionEngine>();
-        services.AddSingleton<IMediaTypeDetector, MediaTypeDetector>();
-        services.AddSingleton<IMetadataProviderChain, MetadataProviderChain>();
+        services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+        services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
         services.AddSingleton<IBatchOperationService, BatchOperationService>();
-        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
-        services.AddSingleton<IUndoService, UndoService>();
+        services.AddSingleton<UndoService>();
+        services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<MetadataProviderChain>();
+        services.AddSingleton<Application.Detection.MusicDetector>();
         services.AddSingleton<IChecksumService, ChecksumService>();
+        services.AddSingleton<IMediaInfoService, MediaInfoService>();
+        services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
 
         return services.BuildServiceProvider();

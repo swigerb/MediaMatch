@@ -29,7 +29,6 @@
             <RadioButtons
                 x:Name="TabSelector"
                 Grid.Column="0"
-                Orientation="Horizontal"
                 SelectedIndex="0"
                 SelectionChanged="TabSelector_SelectionChanged"
                 AutomationProperties.Name="View selector">

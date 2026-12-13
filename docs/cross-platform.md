@@ -1,177 +1,91 @@
 # Cross-Platform Strategy
 
-This document describes the current Windows-only dependencies in MediaMatch and the
-plan for supporting macOS and Linux via Uno Platform.
+## Status
 
-## Architecture Overview
+The Uno heads remain **experimental**. Cross-platform compilation, dependency
+auditing, dependency injection, and automated startup/preview checks are CI gates.
+They do not establish release readiness.
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    UI Layer (Head Projects)              │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
-│  │  App (WinUI)  │  │ App.macOS    │  │     CLI      │  │
-│  │  Windows only │  │ Mac Catalyst │  │ All platforms │  │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘  │
-│         │                 │                  │          │
-├─────────┼─────────────────┼──────────────────┼──────────┤
-│         └─────────────────┼──────────────────┘          │
-│                           ▼                             │
-│              ┌────────────────────────┐                  │
-│              │      Application       │                  │
-│              │   (Pipeline, Services) │                  │
-│              └────────────┬───────────┘                  │
-│                           ▼                             │
-│              ┌────────────────────────┐                  │
-│              │         Core           │                  │
-│              │ (Models, Interfaces)   │                  │
-│              └────────────┬───────────┘                  │
-│                           ▲                             │
-│              ┌────────────┴───────────┐                  │
-│              │    Infrastructure      │                  │
-│              │ (Providers, Platform)  │                  │
-│              └────────────────────────┘                  │
-└─────────────────────────────────────────────────────────┘
-```
+Native file-picker automation, a successful metadata match from a real platform
+selection, and an end-to-end rename preview with user-visible evidence still need
+to pass on each target. A separate manual or UI-test gate is required before any
+Uno head can be promoted from experimental.
 
-**Shared across all platforms:** Core, Application, Infrastructure (providers, HTTP, caching).
-**Platform-specific:** UI head projects and a small set of platform services.
+## Supported Uno stack
 
-## Current Windows-Only Dependencies
+All Uno heads use the Uno 7 single-project SDK:
 
-### 1. Settings Encryption — `SettingsEncryption`
+| Project | Target | Host |
+|---|---|---|
+| `MediaMatch.App.Linux` | `net11.0-desktop` | Skia X11/Linux Framebuffer |
+| `MediaMatch.App.macOS` | `net11.0-desktop` | Skia macOS/AppKit |
+| `MediaMatch.App.Web` | `net11.0-browserwasm` | Skia browser WebAssembly |
 
-| Aspect | Details |
-|--------|---------|
-| **File** | `src/MediaMatch.Infrastructure/Persistence/SettingsEncryption.cs` |
-| **API** | `System.Security.Cryptography.ProtectedData` (Windows DPAPI) |
-| **Interface** | `ISettingsEncryption` in Core — already abstracted |
-| **macOS alternative** | macOS Keychain via `Security` framework P/Invoke or `SecKeychain` APIs |
-| **Linux alternative** | libsecret / GNOME Keyring via D-Bus, or `age`/`gpg` file encryption |
+`global.json` pins:
 
-The interface `ISettingsEncryption` is already defined in Core. Each platform needs
-its own implementation registered in the composition root.
+- .NET SDK `11.0.100`
+- `Uno.Sdk` `7.0.22`, which resolves the supported Uno runtime packages to `7.0.65`
 
-### 2. Hard Links — `HardLinkHandler`
+Uno 7 removed Mac Catalyst, so macOS uses `net11.0-desktop`; the macOS CI job does
+not install an unconstrained `maccatalyst` workload. Browser CI pins the
+`wasm-tools` workload set to `11.0.100`.
 
-| Aspect | Details |
-|--------|---------|
-| **File** | `src/MediaMatch.Infrastructure/FileSystem/HardLinkHandler.cs` |
-| **API** | Win32 `CreateHardLink` via `LibraryImport` P/Invoke |
-| **macOS/Linux alternative** | `File.CreateSymbolicLink()` (.NET 7+) or `link()` syscall. .NET doesn't expose `link()` directly, but `Mono.Posix.NETStandard` or P/Invoke to libc works. |
+## Dependency auditing
 
-Hard links work on APFS (macOS) and ext4/Btrfs/XFS (Linux). The `IPlatformService.SupportsHardLinks`
-flag can be used to gate the UI option.
+`.github/workflows/cross-platform.yml` restores and audits every project under
+`src` and `tests`, including the heads excluded from `MediaMatch.slnx`. The audit
+includes direct and transitive packages and fails if NuGet reports a vulnerable
+package.
 
-### 3. ReFS Clone — `ReFsCloneHandler`
+The Linux Uno 7 graph resolves `Tmds.DBus.Protocol` and
+`Tmds.DBus.Generator` to `0.92.0`, outside the affected ranges documented by
+GHSA-xrw6-gwf8-vvr9. There is no `NU1903` suppression.
 
-| Aspect | Details |
-|--------|---------|
-| **File** | `src/MediaMatch.Infrastructure/FileSystem/ReFsCloneHandler.cs` |
-| **API** | `FSCTL_DUPLICATE_EXTENTS_TO_FILE` via `DeviceIoControl` P/Invoke |
-| **macOS alternative** | APFS `clonefile()` syscall — zero-copy CoW, same semantics |
-| **Linux alternative** | Btrfs `FICLONE` ioctl or `cp --reflink=auto` |
+## Platform composition
 
-`IPlatformService.SupportsReFsClone` should be extended or complemented with
-a `SupportsCoWClone` flag for cross-platform CoW detection.
+Linux and macOS register shared infrastructure first and Unix infrastructure
+second. This ordering makes `AesFileEncryption`, `UnixHardLinkHandler`,
+`UnixNetworkPathDetector`, and `CopyFallbackCloneService` the selected
+implementations instead of allowing Windows registrations to shadow them.
 
-### 4. Network Path Detection — `NetworkPathDetector`
+The browser head intentionally omits Unix infrastructure and uses
+`BrowserSettingsEncryption`. Browser settings and uploads are sandboxed and must
+not be described as equivalent to native file-system access.
 
-| Aspect | Details |
-|--------|---------|
-| **File** | `src/MediaMatch.Infrastructure/FileSystem/NetworkPathDetector.cs` |
-| **API** | Win32 `GetDriveType` P/Invoke |
-| **macOS alternative** | Parse `/sbin/mount` output or check `statfs.f_fstypename` for `smbfs`/`nfs` |
-| **Linux alternative** | Parse `/proc/mounts` or check `statfs.f_type` for NFS/CIFS magic numbers |
+## Automated checks
 
-### 5. Shell Extension — `MediaMatch.ShellExtension`
+The cross-platform workflow runs:
 
-Windows Explorer context menu integration. No direct equivalent on other platforms;
-macOS has Finder Extensions (requires a separate app extension target) and Linux
-has Nautilus/Dolphin scripts.
+- all-project direct/transitive vulnerability audit;
+- shared Core, Application, and Infrastructure builds and tests;
+- Linux and macOS Uno 7 builds;
+- Linux and macOS startup/DI/temporary-file preview smoke tests;
+- a browser WebAssembly build with the pinned workload.
 
-## Platform Service
+The startup smoke creates a temporary local sample, resolves the current DI
+graph, and calls the rename-preview service. It does not open a native file
+picker, interact with the rendered controls, or verify a successful remote
+metadata match.
 
-`IPlatformService` (Core) and `PlatformService` (Infrastructure) provide runtime
-platform detection. Use this to conditionally enable features:
+## macOS toolchain
 
-```csharp
-if (platformService.SupportsReFsClone)
-    // offer ReFS clone option in UI
-```
+The macOS gate uses the `macos-26` runner and explicitly selects Xcode `26.6`.
+The job fails if that exact Xcode application is unavailable or reports a
+different version. Mac Catalyst is intentionally absent because Uno 7's desktop
+target provides macOS support through Skia and AppKit. The runner/Xcode
+combination comes from the [GitHub macOS 26 image manifest](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md),
+which lists Xcode 26.6 at `/Applications/Xcode_26.6.app`.
 
-## Steps to Add Uno Platform Head Project
+## Remaining validation
 
-1. **Install prerequisites**
-   ```bash
-   dotnet workload install maccatalyst
-   dotnet new install Uno.Templates
-   ```
+Before closing the portability issues:
 
-2. **Create Uno Platform head** (or use the existing scaffold in `src/MediaMatch.App.macOS/`)
-   ```bash
-   dotnet new unoapp -o src/MediaMatch.App.Uno --preset blank
-   ```
-
-3. **Wire shared projects** — reference Core, Application, Infrastructure from the Uno head.
-
-4. **Implement platform services**:
-   - `MacOsSettingsEncryption : ISettingsEncryption` — Keychain integration
-   - `PosixHardLinkHandler` — `link()` syscall wrapper
-   - `MacOsNetworkPathDetector : INetworkPathDetector` — mount point inspection
-
-5. **Register platform services in composition root** using `IPlatformService` to select
-   the correct implementations at startup.
-
-6. **Adapt XAML** — WinUI XAML works with Uno Platform with minor adjustments for
-   platform-specific APIs (file pickers, window management, etc.).
-
-## macOS-Specific Considerations
-
-### Code Signing and Notarization
-- **Required** for distribution outside the Mac App Store
-- Use `codesign` with a Developer ID certificate
-- Submit to Apple's notarization service via `notarytool`
-- Hardened runtime must be enabled
-
-### Packaging
-- **DMG**: Standard distribution format. Use `create-dmg` or `hdiutil`
-- **Mac App Store**: Requires sandboxing and App Store review
-- **Homebrew Cask**: Community distribution option
-
-### macOS-Specific APIs
-- File pickers: `NSOpenPanel` / `NSSavePanel` (exposed by Mac Catalyst)
-- Drag and drop: AppKit `NSDraggingDestination`
-- Menu bar: Native macOS menu integration via Uno Platform
-
-## Linux Considerations
-
-### Packaging Formats
-- **AppImage**: Single-file, no installation needed. Widest compatibility.
-- **Flatpak**: Sandboxed, available on Flathub. Recommended for desktop Linux.
-- **Snap**: Ubuntu-centric, sandboxed.
-- **Native packages**: `.deb` (Debian/Ubuntu), `.rpm` (Fedora/RHEL) via `dotnet-packaging`.
-
-### Linux-Specific APIs
-- File pickers: GTK portal via `xdg-desktop-portal`
-- System tray: `libappindicator` or D-Bus `StatusNotifierItem`
-- Settings encryption: libsecret / GNOME Keyring / KWallet
-
-### Desktop Environment Differences
-- GNOME, KDE, and other DEs have different file manager integration
-- Test on both Wayland and X11 display servers
-
-## Migration Checklist
-
-- [x] Define `IPlatformService` interface in Core
-- [x] Implement `PlatformService` in Infrastructure
-- [x] Create `ISettingsEncryption` interface in Core
-- [x] Document Windows-only dependencies
-- [x] Create macOS scaffold project
-- [ ] Install Uno Platform templates and workloads
-- [ ] Create Uno Platform head project from scaffold
-- [ ] Implement macOS Keychain `ISettingsEncryption`
-- [ ] Implement POSIX hard link handler
-- [ ] Implement macOS/Linux network path detector
-- [ ] Set up macOS CI pipeline (GitHub Actions macOS runner)
-- [ ] Code signing and notarization automation
-- [ ] Linux packaging pipeline (AppImage + Flatpak)
+1. Dispatch the committed branch through `.github/workflows/cross-platform.yml`
+   on Linux, macOS, and browser runners.
+2. Capture native startup logs and package graphs from each successful job.
+3. Add or run interactive evidence for the platform file picker and rendered
+   Home page load-to-preview flow.
+4. Verify D-Bus file dialog integration on a Linux session with an actual
+   desktop portal.
+5. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
+   are independently accepted.

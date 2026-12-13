@@ -1,53 +1,28 @@
-# MediaMatch.App.Linux — Uno Platform Head
+# MediaMatch.App.Linux
 
-> **Status: Sprint 2 — Scaffolded, ready for Linux build testing.**
+**Status: Experimental.**
 
-This project is the Linux head for MediaMatch, using [Uno Platform](https://platform.uno/) 6.x with Skia + X11 to render WinUI 3 XAML on Linux desktops.
+This is the Uno 7 Skia desktop head for Linux. `global.json` pins
+`Uno.Sdk` 7.0.22 and the project targets `net11.0-desktop`.
 
-## Prerequisites
-
-1. **Linux with X11 display server** (Wayland via XWayland also works)
-2. **.NET 11 SDK installed**
-3. **X11 development libraries**: `sudo apt install libx11-dev` (Ubuntu/Debian) or equivalent
-4. **ffprobe** (optional, for MediaInfo Inspector): Install via `sudo apt install ffmpeg`
-
-## Building
+## Build and run
 
 ```bash
-# From repo root, on Linux:
-dotnet build src/MediaMatch.App.Linux/MediaMatch.App.Linux.csproj
-
-# Run:
-dotnet run --project src/MediaMatch.App.Linux
+dotnet build src/MediaMatch.App.Linux -c Release
+dotnet run --project src/MediaMatch.App.Linux -c Release
 ```
 
-> **Note:** This project is **not** included in the Visual Studio solution (`MediaMatch.slnx`) because it would fail Windows builds. Build it standalone on Linux.
+The X11 host requires D-Bus, fontconfig, OpenGL, and X11 runtime libraries.
+CI installs the exact required packages and starts the app under Xvfb.
 
-## Architecture
+## Current support
 
-This project has its own:
-- `App.xaml.cs` — Composition root with DI (mirrors Windows/macOS but uses Unix infrastructure)
-- `MainWindow.xaml` — NavigationView shell (no Mica backdrop — uses native X11 chrome)
-- Pages: HomePage, SettingsPage, HistoryPage, AboutPage
-- Controls: EpisodesPanel, SubtitlePanel, SfvPanel, FilterPanel, ListPanel
-- Dialogs: LogViewer, PresetEditor, PresetManager, ExpressionEditor, MediaInfoInspector, MatchSelection, Conflict, KeyboardShortcuts
+- Load files through the Uno file picker.
+- Generate a rename preview using the current application services.
+- Read the existing undo journal on the History page.
+- Resolve Unix encryption, hard-link, clone, and network-detection services.
+- Keep Rename apply disabled pending the separate clone/undo safety gates.
 
-Shared layers (referenced as project dependencies):
-- `MediaMatch.Core` — Domain models, interfaces
-- `MediaMatch.Application` — Services, pipeline orchestration
-- `MediaMatch.Infrastructure` — HTTP clients, providers, caching
-- `MediaMatch.Infrastructure.Unix` — POSIX hard links, AES encryption, network detection
-
-## What's Different From Windows
-
-| Feature | Windows | Linux |
-|---------|---------|-------|
-| Rendering | WinUI 3 (native) | Uno Skia + X11 |
-| Encryption | DPAPI (current user) | AES-256-GCM with key file |
-| Hard links | `CreateHardLink` (kernel32) | POSIX `link()` syscall |
-| Network detection | `GetDriveType` (kernel32) | `/proc/mounts` parsing |
-| File clone | ReFS CoW → hard link → copy | Hard link → copy |
-| Backdrop | Mica | Native X11 chrome |
-| Title bar | Custom WinUI title bar | Platform native |
-| Shell extension | Windows context menu | Not available |
-| Keyboard shortcuts | Ctrl+key | Ctrl+key (same) |
+The automated runtime smoke validates DI and preview construction from a
+temporary file. It does not automate a real portal-backed file picker or a
+successful metadata-provider match. Those remain required before release.

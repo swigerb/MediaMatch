@@ -27,4 +27,20 @@ public sealed class ServiceRegistrationTests
         provider.GetService<IFileCloneService>().Should().NotBeNull()
             .And.BeOfType<CopyFallbackCloneService>();
     }
+
+    [Fact]
+    public void AddUnixInfrastructure_AfterSharedInfrastructure_PreservesUnixServices()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMediaMatchInfrastructure();
+        services.AddUnixInfrastructure();
+
+        using var provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<ISettingsEncryption>().Should().BeOfType<AesFileEncryption>();
+        provider.GetRequiredService<IHardLinkHandler>().Should().BeOfType<UnixHardLinkHandler>();
+        provider.GetRequiredService<INetworkPathDetector>().Should().BeOfType<UnixNetworkPathDetector>();
+        provider.GetRequiredService<IFileCloneService>().Should().BeOfType<CopyFallbackCloneService>();
+    }
 }

@@ -20,8 +20,8 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{Binding OldName}" />
-                        <TextBlock Grid.Column="1" Text="{Binding NewName}" />
+                        <TextBlock Grid.Column="0" Text="{Binding OriginalPath}" />
+                        <TextBlock Grid.Column="1" Text="{Binding NewPath}" />
                         <TextBlock Grid.Column="2" Text="{Binding Timestamp}" Opacity="0.6" />
                     </Grid>
                 </DataTemplate>

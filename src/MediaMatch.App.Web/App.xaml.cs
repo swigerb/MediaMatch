@@ -35,6 +35,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     public App()
     {
         InitializeComponent();
+        UnhandledException += OnUnhandledException;
         _serviceProvider = ConfigureServices();
         Log.Information("MediaMatch WebAssembly application started");
     }
@@ -87,18 +88,23 @@ public partial class App : Microsoft.UI.Xaml.Application
         };
 
         // Shared infrastructure services (HTTP clients, providers, caching).
-        services.AddMediaMatchInfrastructure(apiConfig);
+        services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
 
         // Application-layer services.
-        services.AddSingleton<IExpressionEngine, ExpressionEngine>();
-        services.AddSingleton<IMediaTypeDetector, MediaTypeDetector>();
-        services.AddSingleton<IMetadataProviderChain, MetadataProviderChain>();
+        services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
+        services.AddSingleton<IFileSystem, PhysicalFileSystem>();
         services.AddSingleton<IFileOrganizationService, FileOrganizationService>();
         services.AddSingleton<IBatchOperationService, BatchOperationService>();
-        services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
-        services.AddSingleton<IUndoService, UndoService>();
+        services.AddSingleton<UndoService>();
+        services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
+        services.AddSingleton<MetadataProviderChain>();
+        services.AddSingleton<Application.Detection.MusicDetector>();
         services.AddSingleton<IChecksumService, ChecksumService>();
+        services.AddSingleton<IMediaInfoService, MediaInfoService>();
+        services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
 
         return services.BuildServiceProvider();
