@@ -98,13 +98,34 @@ target provides macOS support through Skia and AppKit. The runner/Xcode
 combination comes from the [GitHub macOS 26 image manifest](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md),
 which lists Xcode 26.6 at `/Applications/Xcode_26.6.app`.
 
-## Remaining validation
+## Remaining release validation
 
-Before closing the portability issues:
+The integrated-source results below satisfy the recorded CI startup/picker
+checks. Before declaring the Uno heads release-ready:
 
-1. Dispatch the committed branch through `.github/workflows/cross-platform.yml`
-   on Linux, macOS, and browser runners.
-2. Capture native startup logs and package graphs from each successful job.
-3. Capture successful metadata-provider matches from native selections.
+1. Repeat the committed cross-platform workflow when the source changes.
+2. Capture successful metadata-provider matches from native selections.
+3. Complete native accessibility and platform packaging acceptance.
 4. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
    are independently accepted.
+
+## Integrated source status
+
+Source `df30d37769e1952b03a1a58adb2d22803885e960` retains macOS arm64 native
+smoke enabled and all 13 [Cross-Platform Build jobs](https://github.com/swigerb/MediaMatch/actions/runs/49173415141)
+succeeded. Hosted logs verify
+reviewed-NFO plan/dry-run/byte-preserving move on native win-x64, linux-x64,
+and osx-arm64; native Linux/macOS file and folder picker-to-preview; and browser
+picker automation.
+
+Six-RID cross-publishing is build/package evidence, not native runtime proof.
+It does not prove Windows ARM64, Linux ARM64 or macOS x64 execution.
+The native NFO and picker evidence above applies only to its tested runners
+and workflows, not to full GUI rename or accessibility acceptance.
+
+Historical run `49170234252` at `dbb837b` is fully successful evidence for
+native Linux GTK and macOS AppKit file and folder picker-to-preview, browser
+picker automation, all six CLI RID artifacts, and native osx-arm64 help,
+scan and config smoke. Native Windows 11 keyboard, Narrator and High Contrast
+acceptance and macOS shortcut acceptance remain blocked/unverified. Keep Uno
+rename apply gated until the independent native and safety gates are accepted.

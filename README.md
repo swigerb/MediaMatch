@@ -20,11 +20,11 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVmaze, Wikidata, TMDb, TVDB, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
-**TV and movie matching work without a provider key** — TVmaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDB providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
+**TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
 
-> **Preview status:** This source prepares Windows 11 `0.3.0-preview.4`, a private local-test Velopack candidate, not a stable or Store release. The maintainer successfully installed and started preview.3; that does not certify preview.4. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.4.md).
+> **Preview status:** Source `df30d37769e1952b03a1a58adb2d22803885e960` prepares Windows 11 `0.3.0-preview.5`, an unsigned private Velopack test candidate. The candidate is produced but not installed, published or 1.0-certified. Preview.3 installation and preview.4 evidence remain historical and do not certify preview.5. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.5.md).
 
 ### Preview feature status
 
@@ -42,7 +42,9 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
-| CLI contract | **Source preview** — structured JSON, exit codes, shared settings, explicit selections and reviewed plans; the published v0.2.0 binary predates these changes |
+| CLI contract | **df30d37 preview source** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans; `--verbose`, native rewriting/config scope and other [parity gaps](docs/cli-command-parity.md) remain incomplete |
+| Hosted cross-platform proof | **Verified** — CI and all 13 CrossPlatform jobs passed at df30d37; native reviewed-NFO move/dry-run, Linux/macOS pickers and browser picker passed. Windows/Linux ARM64 and macOS x64 remain cross-publish-only |
+| Native UX human gate | **BLOCKED** — UX run failed at the fail-closed gate; Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified |
 | Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
 
@@ -67,10 +69,10 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Confidence Thresholds** — 0.85 strict / 0.60 opportunistic, fully configurable
 
 ### Metadata Providers
-- **TVmaze** — Keyless public-API TV series and episode metadata; results remain subject to exact title and season/episode identity checks
+- **TVMaze** — Keyless public-API default TV-series and episode metadata; results remain subject to exact title and season/episode identity checks
 - **TMDb** — Movies and TV series with artwork
 - **Wikidata** — Keyless movie identity, release-year disambiguation, and IMDb/TMDb IDs (CC0)
-- **TVDb** — TV series fallback with episode-level metadata
+- **TVDb** — Optional keyed TV series provider with episode-level metadata
 - **AniDB** — Registered-client ID lookup and XML episode/info parsing with bounded retries and a dedicated 1-req/2s rate limiter; title-to-ID search is disabled until a verified title index is available
 - **OpenSubtitles** — Subtitle search and download
 - **MusicBrainz + AcoustID components** — Music metadata and fingerprinting implementations exist; the complete desktop music workflow is not release-qualified
@@ -146,7 +148,7 @@ These helpers are implemented components, not a claim that every entry point use
 | Platform | Status | Install |
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private test candidate | [preview.4 candidate notes](docs/releases/windows-0.3.0-preview.4.md); no public GUI release or winget package is claimed |
+| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.5 candidate notes](docs/releases/windows-0.3.0-preview.5.md); no public GUI release or winget package is claimed |
 | **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
 | **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
@@ -158,19 +160,19 @@ These helpers are implemented components, not a claim that every entry point use
 
 ### Windows 11 preview install
 
-Use the unsigned x64 Velopack test installer and matching hash supplied for your candidate. This source prepares `0.3.0-preview.4`; do not substitute an older installer with the same filename. Follow the [candidate installation guidance](docs/releases/windows-0.3.0-preview.4.md).
+Use the unsigned x64 Velopack test installer and matching hash supplied for preview.5. The filename is shared with older candidates; verify the exact supplied SHA-256 and do not substitute preview.3 or preview.4. Preview.5 is not installed or published automatically.
 
 The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe displays the new logo and progress, not MSI wizard pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` (verified for preview.2). Preview.3 was installed with the Velopack installer and the splash and app startup were observed; this is successful user preview evidence, not a completed full native matrix.
 
 **First run**
 
-1. Start matching with TVmaze for TV episodes or Wikidata for movies; no key is required. Optionally open **Settings** and save a TMDb or TVDB key to use those providers. A valid local NFO/XML sidecar also works without a key.
+1. Start matching with TVMaze for TV episodes or Wikidata for movies; no key is required. Optionally open **Settings** and save a TMDb or TVDb key to use those providers. A valid local NFO/XML sidecar also works without a key.
 2. Open **Home**, add files, and start Match/Preview.
 3. Review each matched title/year or season/episode and provider ID.
 4. Tick only the reviewed rows you want to apply.
 5. Choose Move, Copy, Symlink, or Test, then Apply.
 
-Validated adjacent NFO/XML sidecars, TVmaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDB matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
+Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
 ### Prerequisites
 
@@ -228,8 +230,12 @@ Use disposable media copies. Valid adjacent movie/episode NFO files let you exer
 # Detect media in an existing offline directory
 dotnet run --project src\MediaMatch.CLI -- scan --path "C:\MediaMatch-Offline" --recursive --format json
 
-# Resolve provider metadata; use --detect-only to retain the former match behavior
+# Resolve provider metadata
 dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --json
+
+# Detect media type only; this does not query metadata
+dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --detect-only --format json
+dotnet run --project src\MediaMatch.CLI -- scan --path "C:\MediaMatch-Offline" --recursive --format json
 
 # Preview rename behavior without applying changes
 dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run --format json
@@ -245,11 +251,19 @@ dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --dry-run
 
 # Apply the displayed plan noninteractively after explicit authorization
 dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --yes --format json
+
+# Exact provider-ID lookup in the CLI (Wikidata example uses a canonical QID)
+dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" --provider Wikidata --provider-id Q83495
 ```
 
 Production-entry-point tests cover these command shapes with nonempty disposable media and NFO
 fixtures: detection, exact preview destinations, configuration fields, saved-plan inspection and
 authorized application. Those offline tests do not certify credentials or live provider availability.
+
+The live TVMaze CLI acceptance test passed 1/1 at source `df30d37769e1952b03a1a58adb2d22803885e960`.
+A live Wikidata Matrix lookup resolved canonical QID `Q83495` for the 1999 release; explicit
+`Q83495` save-plan, dry-run and apply exited 0 with hashes and a committed undo journal verified.
+That run did not perform a real Matrix undo.
 
 Rename JSON reports overall `success`, `renameSucceeded`, and nullable `postActionsSucceeded`
 separately. Check the file-operation result before retrying a move after a post-action failure;
@@ -269,7 +283,7 @@ one; supply `--output` for an explicit common destination.
 
 ## Configuration
 
-TVmaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDB matching, configure the provider key in **Settings** where available or with `mediamatch config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+TVMaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDb matching, configure the provider key in **Settings** where available or with `mediamatch config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDb subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 Only exact old shipped rename defaults migrate automatically. Custom patterns remain unchanged;
 unsupported tokens must be corrected before saving settings. The settings preview uses the same
@@ -277,23 +291,23 @@ template engine as file organization and names invalid tokens instead of silentl
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
-| TVmaze | No key | Free public API for TV series and episodes; exact provider identities remain required | [tvmaze.com/api](https://www.tvmaze.com/api) |
+| TVMaze | No key | Free public API for TV series and episodes; exact provider identities remain required | [tvmaze.com/api](https://www.tvmaze.com/api) |
 | Wikidata | No key | Movie identity, release year, IMDb/TMDb IDs (CC0) | [wikidata.org](https://www.wikidata.org/) |
 | TMDb | Required for TMDb matching | Movies & TV | [themoviedb.org/settings/api](https://www.themoviedb.org/settings/api) |
-| TVDB | Required for TVDB matching | TV series | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
+| TVDb | Required for TVDb matching | TV series | [thetvdb.com/dashboard/account/apikey](https://thetvdb.com/dashboard/account/apikey) |
 | AniDB | Optional | Anime (HTTP API) | [anidb.net/perl-bin/animedb.pl?show=account](https://anidb.net/perl-bin/animedb.pl?show=account) |
 | OpenSubtitles | Optional | Subtitle search | [opensubtitles.com](https://www.opensubtitles.com/) |
-
-TVmaze's public API allows at least 20 requests per 10 seconds. MediaMatch
-uses a dedicated 18-request throttle with the shared retry, timeout, redaction,
-and metadata-cache mechanisms; API responses use a one-hour default cache. TVmaze
-data is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-and is credited to [TVmaze](https://www.tvmaze.com/) in the application.
 | MusicBrainz | No key | Music metadata | Free, User-Agent required (auto-set) |
 | AcoustID | Optional | Audio fingerprinting | [acoustid.org/login](https://acoustid.org/login) |
 | OpenAI | Optional | LLM renaming | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) |
 | Azure OpenAI | Optional | LLM renaming | Azure Portal |
 | Ollama | Optional | Local LLM (no key) | [ollama.ai](https://ollama.ai) |
+
+TVMaze's public API allows at least 20 requests per 10 seconds. MediaMatch
+uses a dedicated 18-request throttle with the shared retry, timeout, redaction,
+and metadata-cache mechanisms; API responses use a one-hour default cache. TVMaze
+data is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+and is credited to [TVMaze](https://www.tvmaze.com/) in the application.
 
 Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are encrypted with Windows DPAPI.
 
@@ -381,7 +395,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
 | **UI** | Fluent 2, Mica, dark mode, and dual-pane layout |
 | **Matching** | Preview/gated; configurable matching and opportunistic fallback are not fully release-qualified |
-| **Providers** | TMDb/TVDB and validated local NFO/XML; AniDB verified-ID lookup; music and LLM components have separate end-to-end limits |
+| **Providers** | TMDb/TVDb and validated local NFO/XML; AniDB verified-ID lookup; music and LLM components have separate end-to-end limits |
 | **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
