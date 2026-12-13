@@ -43,17 +43,21 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
                 RenameAction.Copy);
             var fileSystem = new PhysicalFileSystem();
             var organization = new FileOrganizationService(preview, fileSystem);
+            var reviewedDestinations = plan.Items.Select(item => item.NewPath).ToArray();
 
             var results = await organization.ApplyAsync(plan);
 
             results.Should().OnlyContain(result => result.Success);
+            results.Select(result => result.NewPath).Should().Equal(reviewedDestinations);
             results.Select(result => result.NewPath).Should().OnlyHaveUniqueItems();
-            foreach (var result in results)
+            for (var index = 0; index < results.Count; index++)
             {
+                var result = results[index];
                 result.NewPath.Should().NotBeNull();
                 var destination = result.NewPath!;
                 File.Exists(destination).Should().BeTrue();
-                (await File.ReadAllTextAsync(destination)).Should().StartWith("episode-");
+                (await File.ReadAllTextAsync(destination)).Should().Be($"episode-{index + 1}");
+                (await File.ReadAllTextAsync(sources[index])).Should().Be($"episode-{index + 1}");
             }
             foreach (var source in sources)
                 pipeline.Verify(
@@ -146,7 +150,8 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
                 (await File.ReadAllTextAsync(renamed)).Should().Be($"payload-{index}");
                 File.Exists(Path.Combine(root, $"original-{index}.mkv")).Should().BeFalse();
             }
-            (await File.ReadAllTextAsync(journalPath)).Should().Contain("[]");
+            var reloaded = new UndoService(fileSystem, journalPath: journalPath);
+            (await reloaded.GetJournalAsync()).Should().BeEmpty();
         }
         finally
         {
@@ -210,6 +215,8 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
             var journal = await undo.GetJournalAsync();
             journal.Should().HaveCount(3);
             journal.Should().OnlyContain(entry => entry.SessionId == sessionB);
+            var reloaded = new UndoService(fileSystem, journalPath: journalPath);
+            (await reloaded.GetJournalAsync()).Should().BeEquivalentTo(journal);
         }
         finally
         {
