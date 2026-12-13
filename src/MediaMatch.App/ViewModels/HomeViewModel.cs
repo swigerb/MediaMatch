@@ -47,7 +47,8 @@ public static class HomeWorkflowState
         int selectedReviewedFileCount,
         bool isProcessing,
         bool hasApprovedPlan,
-        bool isActionAvailable)
+        bool isActionAvailable,
+        bool hasCompletedApplication = false)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -60,6 +61,9 @@ public static class HomeWorkflowState
 
         if (!isActionAvailable)
             return ("File action unavailable", UnavailableActionMessage);
+
+        if (hasCompletedApplication && !hasApprovedPlan)
+            return ("Completed", "The reviewed plan was applied. Choose Match to create a new plan.");
 
         if (!hasApprovedPlan)
             return ("Review-only preview", "Datasource previews are review-only. Choose Match to generate an apply-ready plan.");
@@ -87,6 +91,7 @@ public partial class HomeViewModel : ViewModelBase
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
+    private bool _hasCompletedApplication;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
     public ObservableCollection<FileItemViewModel> OriginalFiles { get; } = [];
@@ -259,7 +264,8 @@ public partial class HomeViewModel : ViewModelBase
         SelectedReviewedFileCount,
         IsProcessing,
         _approvedPlan is not null,
-        IsSelectedRenameActionAvailable).Title;
+        IsSelectedRenameActionAvailable,
+        _hasCompletedApplication).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -268,7 +274,8 @@ public partial class HomeViewModel : ViewModelBase
         SelectedReviewedFileCount,
         IsProcessing,
         _approvedPlan is not null,
-        IsSelectedRenameActionAvailable).Message;
+        IsSelectedRenameActionAvailable,
+        _hasCompletedApplication).Message;
 
     /// <summary>
     /// Wires the notification service for operation feedback.
@@ -804,10 +811,15 @@ public partial class HomeViewModel : ViewModelBase
                 }));
         });
 
+        var completedApplication = false;
         try
         {
             var job = await _batchService.ExecuteAsync(approvedPlan, progress, _batchCts.Token);
             await Task.WhenAll(progressUpdates);
+            completedApplication =
+                job.Status == BatchStatus.Completed &&
+                job.CompletedCount > 0 &&
+                approvedPlan.Action != RenameAction.Test;
 
             if (_undoService is not null)
             {
@@ -871,7 +883,8 @@ public partial class HomeViewModel : ViewModelBase
             BatchProgress.IsRunning = false;
             _batchCts?.Dispose();
             _batchCts = null;
-            InvalidateApprovedPlan();
+            InvalidateApprovedPlan(
+                preserveCompletedApplication: completedApplication);
             await RefreshCanUndoAsync();
         }
     }
@@ -1284,14 +1297,15 @@ public partial class HomeViewModel : ViewModelBase
     private RenameAction GetSelectedRenameAction() =>
         RenameActionValues[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionValues.Length - 1)];
 
-    private static Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
-        FileOrganizationPlan plan) =>
-        Task.FromResult(plan);
-
-    private void InvalidateApprovedPlan()
+    private void InvalidateApprovedPlan(
+        bool preserveCompletedApplication = false)
     {
-        if (_approvedPlan is null) return;
+        var stateChanged =
+            _approvedPlan is not null ||
+            _hasCompletedApplication != preserveCompletedApplication;
         _approvedPlan = null;
+        _hasCompletedApplication = preserveCompletedApplication;
+        if (!stateChanged) return;
         NotifyReviewStateChanged();
     }
 

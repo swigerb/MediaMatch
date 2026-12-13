@@ -179,6 +179,8 @@ public sealed class HomeViewModelProductionTests
             (await File.ReadAllTextAsync(destinations[2])).Should().Be("payload-3");
             (await Task.WhenAll(sources.Select(path => File.ReadAllTextAsync(path))))
                 .Should().Equal("payload-1", "payload-2", "payload-3");
+            vm.WorkflowStepTitle.Should().Be("Completed");
+            vm.WorkflowGuidance.Should().Contain("applied");
         }
         finally
         {
