@@ -61,12 +61,16 @@ function Get-UiAutomationElements {
 }
 
 function Get-CaptureReadiness {
-    param([Parameter(Mandatory)]$Inspection)
+    param(
+        [Parameter(Mandatory)]$Inspection,
+        [bool]$SplashWasObserved = $false
+    )
     $windows = @($Inspection.windows)
     if ($windows.Count -eq 0) {
         return [pscustomobject]@{
             ready = $false
             detail = 'No UIA window is available yet.'
+            splashObserved = $SplashWasObserved
         }
     }
 
@@ -85,18 +89,31 @@ function Get-CaptureReadiness {
     $splashElements = @(
         $elements | Where-Object { [string]$_.automationId -eq 'SplashOverlay' }
     )
+    $splashObserved = $SplashWasObserved -or $splashElements.Count -gt 0
     $occludingSplash = @(
         $splashElements | Where-Object {
             $hasExplicitlyNoArea =
                 $null -ne $_.width -and $null -ne $_.height -and
                 ([int]$_.width -le 0 -or [int]$_.height -le 0)
-            -not ($_.isOffscreen -eq $true -or $hasExplicitlyNoArea)
+            $isCollapsed =
+                $_.visibility -eq 'Collapsed' -or
+                $_.isVisible -eq $false
+            -not ($_.isOffscreen -eq $true -or $hasExplicitlyNoArea -or $isCollapsed)
         }
     )
     if ($occludingSplash.Count -gt 0) {
         return [pscustomobject]@{
             ready = $false
             detail = 'SplashOverlay still occludes the Home UI.'
+            splashObserved = $splashObserved
+        }
+    }
+
+    if (-not $splashObserved) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'SplashOverlay has not been observed; its dismissal cannot be established.'
+            splashObserved = $false
         }
     }
 
@@ -113,12 +130,14 @@ function Get-CaptureReadiness {
         return [pscustomobject]@{
             ready = $false
             detail = 'The Home landmark is not enabled and visible after the splash cleared.'
+            splashObserved = $true
         }
     }
 
     return [pscustomobject]@{
         ready = $true
-        detail = 'Splash occlusion is absent and the Home landmark is enabled and visible.'
+        detail = 'Splash dismissal was observed and the Home landmark is enabled and visible.'
+        splashObserved = $true
     }
 }
 
@@ -153,15 +172,21 @@ function Capture-Theme {
         $screenshotPath = Join-Path $themeDirectory 'default.png'
         $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
         $lastReadiness = $null
+        $splashWasObserved = $false
         do {
             if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
                 throw "MediaMatch PID $pidValue exited before its UIA window appeared."
             }
-            $inspectOutput = @(Invoke-WinApp @('ui', 'inspect', '-a', "$pidValue", '--interactive', '--json')) -join "`n"
+            $inspectOutput = @(Invoke-WinApp @(
+                'ui', 'inspect', '-a', "$pidValue", '--depth', '8', '--json'
+            )) -join "`n"
             Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
             $entry.inspect = $inspectPath
             $inspection = $inspectOutput | ConvertFrom-Json
-            $lastReadiness = Get-CaptureReadiness -Inspection $inspection
+            $lastReadiness = Get-CaptureReadiness `
+                -Inspection $inspection `
+                -SplashWasObserved $splashWasObserved
+            $splashWasObserved = $lastReadiness.splashObserved
             if ($lastReadiness.ready) { break }
             if ([DateTimeOffset]::UtcNow -ge $deadline) {
                 throw "Timed out waiting for MediaMatch capture readiness for PID $pidValue. $($lastReadiness.detail)"

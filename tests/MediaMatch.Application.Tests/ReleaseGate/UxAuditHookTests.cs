@@ -47,7 +47,9 @@ public sealed class UxAuditHookTests
                 } elseif ($Arguments[1] -eq 'inspect') {
                     $script:inspectionAttempts++
                     if ($inspectionAttempts -eq 1) {
-                        '{'; '  "windows": []'; '}'
+                        '{'; '  "windows": [{ "elements": ['
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '  ] }]'; '}'
                     } elseif ($inspectionAttempts -eq 2) {
                         '{'; '  "windows": [{ "elements": ['
                         '    { "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 },'
@@ -110,6 +112,20 @@ public sealed class UxAuditHookTests
         launchArguments.Should().ContainInOrder("--arch", "x64", "-p", "Platform=x64");
         launchArguments.Should().Contain("--no-build",
             "the workflow prebuilds the same layout without mixing build logs into launch JSON");
+        var inspectCommands = result.RootElement.GetProperty("commands").EnumerateArray()
+            .Where(command => command.GetProperty("arguments").GetArrayLength() > 1 &&
+                command.GetProperty("arguments")[1].GetString() == "inspect")
+            .Select(command => command.GetProperty("arguments").EnumerateArray()
+                .Select(argument => argument.GetString()).ToArray())
+            .ToArray();
+        inspectCommands.Should().HaveCount(3);
+        var expectedInspectArguments = new[]
+        {
+            "ui", "inspect", "-a", "4242", "--depth", "8", "--json"
+        };
+        inspectCommands.Should().OnlyContain(arguments =>
+            arguments.SequenceEqual(expectedInspectArguments),
+            "the readiness query must inspect the full non-interactive UIA tree through SplashOverlay");
         var workflow = File.ReadAllText(Path.Combine(RepoRoot, ".github", "workflows", "ux-audit.yml"));
         workflow.Should().Contain(
             "dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64 -r win-x64");
@@ -125,7 +141,7 @@ public sealed class UxAuditHookTests
     }
 
     [Fact]
-    public void CaptureReadiness_SplashCoveredHome_BlocksUntilSplashClears()
+    public void CaptureReadiness_RequiresSplashObservationBeforeReadyingHome()
     {
         using var repo = GitFixture.Create();
         var script = repo.Write("readiness-contract.ps1", """
@@ -149,6 +165,16 @@ public sealed class UxAuditHookTests
               }]
             }
             '@ | ConvertFrom-Json
+            $hidden = @'
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "SplashOverlay", "isOffscreen": true, "width": 800, "height": 600 },
+                  { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
             $ready = @'
             {
               "windows": [{
@@ -159,8 +185,10 @@ public sealed class UxAuditHookTests
             }
             '@ | ConvertFrom-Json
             [ordered]@{
+              absentBeforeObservation = Get-CaptureReadiness -Inspection $ready
               covered = Get-CaptureReadiness -Inspection $covered
-              ready = Get-CaptureReadiness -Inspection $ready
+              hiddenOnFirstObservation = Get-CaptureReadiness -Inspection $hidden
+              readyAfterObservation = Get-CaptureReadiness -Inspection $ready -SplashWasObserved $true
             } | ConvertTo-Json -Depth 8
             """);
         var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
@@ -169,12 +197,20 @@ public sealed class UxAuditHookTests
 
         process.ExitCode.Should().Be(0, process.Stderr);
         using var result = JsonDocument.Parse(process.Stdout);
+        var absentBeforeObservation = result.RootElement.GetProperty("absentBeforeObservation");
+        absentBeforeObservation.GetProperty("ready").GetBoolean().Should().BeFalse();
+        absentBeforeObservation.GetProperty("splashObserved").GetBoolean().Should().BeFalse();
+        absentBeforeObservation.GetProperty("detail").GetString().Should().Contain("has not been observed");
         var covered = result.RootElement.GetProperty("covered");
         covered.GetProperty("ready").GetBoolean().Should().BeFalse();
         covered.GetProperty("detail").GetString().Should().Contain("SplashOverlay");
-        var ready = result.RootElement.GetProperty("ready");
-        ready.GetProperty("ready").GetBoolean().Should().BeTrue();
-        ready.GetProperty("detail").GetString().Should().Contain("Home landmark");
+        covered.GetProperty("splashObserved").GetBoolean().Should().BeTrue();
+        var hiddenOnFirstObservation = result.RootElement.GetProperty("hiddenOnFirstObservation");
+        hiddenOnFirstObservation.GetProperty("ready").GetBoolean().Should().BeTrue();
+        hiddenOnFirstObservation.GetProperty("splashObserved").GetBoolean().Should().BeTrue();
+        var readyAfterObservation = result.RootElement.GetProperty("readyAfterObservation");
+        readyAfterObservation.GetProperty("ready").GetBoolean().Should().BeTrue();
+        readyAfterObservation.GetProperty("detail").GetString().Should().Contain("Home landmark");
     }
 
     [Fact]
