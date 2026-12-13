@@ -39,11 +39,11 @@ public sealed partial class ReleaseInfoParser
     private static partial Regex AbsoluteRangeRegex();
 
     // Episode 42 (absolute numbering)
-    [GeneratedRegex(@"(?<![Ss]eason\s{0,4})[Ee](?:pisode)?\s*(\d{1,4})(?!\s*[xX])", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<![Ss]eason\s{0,4})[Ee](?:pisode)?\s*(\d{1,4})(?!\s*[xX])", RegexOptions.Compiled)]
     private static partial Regex AbsoluteEpisodeRegex();
 
-    // Fansub convention: "[Group] Title - 01" (a bounded tail, not an arbitrary title year).
-    [GeneratedRegex(@"(?:\s-\s|\]\s*)(\d{1,3})(?:v\d+)?(?=[\s\[\].-]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    // Fansub convention: "[Group] Title - 01" (leading group required).
+    [GeneratedRegex(@"^\[[^\]]+\].*?(?<separator>\s-\s)(?<episode>\d{1,3})(?:v\d+)?(?=[\s\[\].-]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex FansubEpisodeRegex();
 
     // ── Quality ─────────────────────────────────────────────────────────
@@ -132,7 +132,7 @@ public sealed partial class ReleaseInfoParser
 
     // ── Year ────────────────────────────────────────────────────────────
 
-    [GeneratedRegex(@"(?<!\d)((?:19|20)\d{2})(?!\d)", RegexOptions.Compiled)]
+    [GeneratedRegex(@"(?<!\d)((?:19|20)\d{2})(?!\d|[xX]\d{3,4})", RegexOptions.Compiled)]
     private static partial Regex YearRegex();
 
     // ── Language ─────────────────────────────────────────────────────────
@@ -273,7 +273,7 @@ public sealed partial class ReleaseInfoParser
         m = FansubEpisodeRegex().Match(name);
         if (m.Success)
         {
-            int abs = int.Parse(m.Groups[1].Value);
+            int abs = int.Parse(m.Groups["episode"].Value);
             return new SeasonEpisodeMatch(Season: 1, Episode: abs, AbsoluteNumber: abs);
         }
 
@@ -292,7 +292,7 @@ public sealed partial class ReleaseInfoParser
         foreach (var match in YearRegex().Matches(name).Cast<Match>().Reverse())
         {
             var year = int.Parse(match.Groups[1].Value);
-            if (year >= 1888 && year <= latestPlausibleYear)
+            if (year >= 1888 && year <= latestPlausibleYear && match.Index > 0)
                 return year;
         }
 
@@ -412,11 +412,20 @@ public sealed partial class ReleaseInfoParser
     public string CleanTitle(string fileName)
     {
         var name = StripExtension(fileName);
+        var fansubMatch = FansubEpisodeRegex().Match(name);
+        var releaseGroupMatch = ReleaseGroupBracketRegex().Match(name);
 
         // Remove bracketed groups at start (e.g. [SubGroup])
         name = ReleaseGroupBracketRegex().Replace(name, "");
 
         var boundary = name.Length;
+        if (fansubMatch.Success)
+        {
+            SetBoundary(
+                fansubMatch.Groups["separator"].Index - releaseGroupMatch.Length,
+                ref boundary);
+        }
+
         SetFirstBoundary(SxxExxSxxExxRegex().Match(name), ref boundary);
         SetFirstBoundary(SxxExxRegex().Match(name), ref boundary);
         SetFirstBoundary(NxNNRangeRegex().Match(name), ref boundary);
@@ -425,10 +434,9 @@ public sealed partial class ReleaseInfoParser
         SetFirstBoundary(SeasonEpisodeWordRegex().Match(name), ref boundary);
         SetFirstBoundary(AbsoluteRangeRegex().Match(name), ref boundary);
         SetFirstBoundary(AbsoluteEpisodeRegex().Match(name), ref boundary);
-        SetFirstBoundary(FansubEpisodeRegex().Match(name), ref boundary);
 
-        if (FindPlausibleYearMatch(name) is { } yearMatch)
-            SetFirstBoundary(yearMatch, ref boundary);
+        if (FindPlausibleYearMatch(name) is { Index: > 0 } yearMatch)
+            SetYearBoundary(name, yearMatch, ref boundary);
 
         SetFirstBoundary(Quality8KRegex().Match(name), ref boundary);
         SetFirstBoundary(Quality4KRegex().Match(name), ref boundary);
@@ -579,6 +587,23 @@ public sealed partial class ReleaseInfoParser
     {
         if (match.Success && match.Index < boundary)
             boundary = match.Index;
+    }
+
+    private static void SetBoundary(int index, ref int boundary)
+    {
+        if (index >= 0 && index < boundary)
+            boundary = index;
+    }
+
+    private static void SetYearBoundary(string name, Match match, ref int boundary)
+    {
+        var index = match.Index;
+        if (index > 0 && char.IsWhiteSpace(name[index - 1]))
+            index--;
+        if (index > 0 && name[index - 1] is '(' or '[')
+            index--;
+
+        SetBoundary(index, ref boundary);
     }
 
     private static Match? FindPlausibleYearMatch(string name)
