@@ -1,3 +1,4 @@
+using MediaMatch.Uno;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -29,8 +30,7 @@ public sealed partial class SfvPanel : UserControl
             _ => 0
         };
 
-        // Use reflection to set SelectedAlgorithmIndex on the ViewModel
-        var prop = DataContext.GetType().GetProperty("SelectedAlgorithmIndex");
-        prop?.SetValue(DataContext, index);
+        if (DataContext is ISfvSelectionViewModel viewModel)
+            viewModel.SelectedAlgorithmIndex = index;
     }
 }

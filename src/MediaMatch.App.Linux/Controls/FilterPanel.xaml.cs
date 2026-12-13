@@ -1,3 +1,4 @@
+using MediaMatch.Uno;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -28,7 +29,7 @@ public sealed partial class FilterPanel : UserControl
             _ => 0
         };
 
-        var prop = DataContext.GetType().GetProperty("SelectedTabIndex");
-        prop?.SetValue(DataContext, index);
+        if (DataContext is IFilterSelectionViewModel viewModel)
+            viewModel.SelectedTabIndex = index;
     }
 }

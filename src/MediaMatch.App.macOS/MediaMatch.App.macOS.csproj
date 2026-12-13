@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\Uno\PortableHomePageCoordinator.cs" Link="Shared\PortableHomePageCoordinator.cs" />
+    <Compile Include="..\Shared\Uno\SelectionContracts.cs" Link="Shared\SelectionContracts.cs" />
   </ItemGroup>
 
   <ItemGroup>
