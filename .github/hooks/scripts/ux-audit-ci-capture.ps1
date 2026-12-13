@@ -49,6 +49,79 @@ function Set-RunnerTheme {
     Set-ItemProperty -Path $personalizeKey -Name SystemUsesLightTheme -Type DWord -Value $value
 }
 
+function Get-UiAutomationElements {
+    param([AllowNull()]$Element)
+    if ($null -eq $Element) { return }
+    $Element
+    foreach ($child in @($Element.children)) {
+        foreach ($nested in @(Get-UiAutomationElements -Element $child)) {
+            $nested
+        }
+    }
+}
+
+function Get-CaptureReadiness {
+    param([Parameter(Mandatory)]$Inspection)
+    $windows = @($Inspection.windows)
+    if ($windows.Count -eq 0) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'No UIA window is available yet.'
+        }
+    }
+
+    $elements = @(
+        foreach ($window in $windows) {
+            foreach ($element in @(Get-UiAutomationElements -Element $window)) {
+                $element
+            }
+            foreach ($element in @($window.elements)) {
+                foreach ($nested in @(Get-UiAutomationElements -Element $element)) {
+                    $nested
+                }
+            }
+        }
+    )
+    $splashElements = @(
+        $elements | Where-Object { [string]$_.automationId -eq 'SplashOverlay' }
+    )
+    $occludingSplash = @(
+        $splashElements | Where-Object {
+            $hasExplicitlyNoArea =
+                $null -ne $_.width -and $null -ne $_.height -and
+                ([int]$_.width -le 0 -or [int]$_.height -le 0)
+            -not ($_.isOffscreen -eq $true -or $hasExplicitlyNoArea)
+        }
+    )
+    if ($occludingSplash.Count -gt 0) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'SplashOverlay still occludes the Home UI.'
+        }
+    }
+
+    $visibleHomeLandmarks = @(
+        $elements | Where-Object {
+            [string]$_.automationId -eq 'MainNavigationHome' -and
+            $_.isOffscreen -eq $false -and
+            $_.isEnabled -eq $true -and
+            $null -ne $_.width -and [int]$_.width -gt 0 -and
+            $null -ne $_.height -and [int]$_.height -gt 0
+        }
+    )
+    if ($visibleHomeLandmarks.Count -eq 0) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'The Home landmark is not enabled and visible after the splash cleared.'
+        }
+    }
+
+    return [pscustomobject]@{
+        ready = $true
+        detail = 'Splash occlusion is absent and the Home landmark is enabled and visible.'
+    }
+}
+
 function Capture-Theme {
     param([ValidateSet('Light', 'Dark')][string]$Theme)
     $themeDirectory = Join-Path $ArtifactDirectory $Theme
@@ -79,6 +152,7 @@ function Capture-Theme {
         $inspectPath = Join-Path $themeDirectory 'inspect.json'
         $screenshotPath = Join-Path $themeDirectory 'default.png'
         $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+        $lastReadiness = $null
         do {
             if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
                 throw "MediaMatch PID $pidValue exited before its UIA window appeared."
@@ -87,9 +161,10 @@ function Capture-Theme {
             Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
             $entry.inspect = $inspectPath
             $inspection = $inspectOutput | ConvertFrom-Json
-            if ($null -ne $inspection.windows -and @($inspection.windows).Count -gt 0) { break }
+            $lastReadiness = Get-CaptureReadiness -Inspection $inspection
+            if ($lastReadiness.ready) { break }
             if ([DateTimeOffset]::UtcNow -ge $deadline) {
-                throw "Timed out waiting for the MediaMatch UIA window owned by PID $pidValue."
+                throw "Timed out waiting for MediaMatch capture readiness for PID $pidValue. $($lastReadiness.detail)"
             }
             Start-Sleep -Milliseconds 250
         } while ($true)

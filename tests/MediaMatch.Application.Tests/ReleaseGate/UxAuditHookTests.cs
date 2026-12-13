@@ -18,7 +18,7 @@ public sealed class UxAuditHookTests
     [InlineData("Light", false)]
     [InlineData("Dark", false)]
     [InlineData("Light", true)]
-    public void CaptureTheme_CommandStartup_WaitsForWindowOrReportsExit(string theme, bool processExited)
+    public void CaptureTheme_CommandStartup_WaitsForReadyHomeOrReportsExit(string theme, bool processExited)
     {
         using var repo = GitFixture.Create();
         var script = repo.Write("capture-contract.ps1", """
@@ -48,11 +48,18 @@ public sealed class UxAuditHookTests
                     $script:inspectionAttempts++
                     if ($inspectionAttempts -eq 1) {
                         '{'; '  "windows": []'; '}'
+                    } elseif ($inspectionAttempts -eq 2) {
+                        '{'; '  "windows": [{ "elements": ['
+                        '    { "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 },'
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '  ] }]'; '}'
                     } else {
-                        '{'; '  "windows": [{ "AutomationId": "MainWindow" }]'; '}'
+                        '{'; '  "windows": [{ "elements": ['
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '  ] }]'; '}'
                     }
                 } elseif ($Arguments[1] -eq 'screenshot') {
-                    if ($inspectionAttempts -lt 2) { throw 'No UIA window found for MediaMatch.App.' }
+                    if ($inspectionAttempts -lt 3) { throw 'Screenshot attempted while SplashOverlay still covered Home.' }
                     [IO.File]::WriteAllBytes($Arguments[5], [byte[]]@(1, 2, 3))
                     '{}'
                 } else {
@@ -60,6 +67,13 @@ public sealed class UxAuditHookTests
                 }
             }
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @('Get-UiAutomationElements', 'Get-CaptureReadiness')) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
             $capture = $ast.Find({
                 param($node)
                 $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Capture-Theme'
@@ -88,7 +102,7 @@ public sealed class UxAuditHookTests
             result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(1);
             return;
         }
-        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(4);
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(5);
         result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
             .Should().Be(@"fixture folder\MediaMatch.App.csproj");
         var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
@@ -102,7 +116,75 @@ public sealed class UxAuditHookTests
         using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
         launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
         using var inspection = JsonDocument.Parse(File.ReadAllText(capture.GetProperty("inspect").GetString()!));
-        inspection.RootElement.GetProperty("windows")[0].GetProperty("AutomationId").GetString().Should().Be("MainWindow");
+        var inspectedElements = inspection.RootElement.GetProperty("windows")[0]
+            .GetProperty("elements").EnumerateArray().ToArray();
+        inspectedElements.Should().ContainSingle(element =>
+            element.GetProperty("automationId").GetString() == "MainNavigationHome");
+        inspectedElements.Should().NotContain(element =>
+            element.GetProperty("automationId").GetString() == "SplashOverlay");
+    }
+
+    [Fact]
+    public void CaptureReadiness_SplashCoveredHome_BlocksUntilSplashClears()
+    {
+        using var repo = GitFixture.Create();
+        var script = repo.Write("readiness-contract.ps1", """
+            param([string]$CaptureScript)
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @('Get-UiAutomationElements', 'Get-CaptureReadiness')) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            $covered = @'
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 },
+                  { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            $ready = @'
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            [ordered]@{
+              covered = Get-CaptureReadiness -Inspection $covered
+              ready = Get-CaptureReadiness -Inspection $ready
+            } | ConvertTo-Json -Depth 8
+            """);
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+
+        var process = RunPowerShell(script, ["-CaptureScript", captureScript], null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        var covered = result.RootElement.GetProperty("covered");
+        covered.GetProperty("ready").GetBoolean().Should().BeFalse();
+        covered.GetProperty("detail").GetString().Should().Contain("SplashOverlay");
+        var ready = result.RootElement.GetProperty("ready");
+        ready.GetProperty("ready").GetBoolean().Should().BeTrue();
+        ready.GetProperty("detail").GetString().Should().Contain("Home landmark");
+    }
+
+    [Fact]
+    public void CaptureReadiness_SplashOverlay_IsObservableByAutomation()
+    {
+        var mainWindow = File.ReadAllText(Path.Combine(
+            RepoRoot, "src", "MediaMatch.App", "MainWindow.xaml"));
+
+        mainWindow.Should().MatchRegex(
+            @"(?s)<Grid\s+x:Name=""SplashOverlay"".*AutomationProperties\.AutomationId=""SplashOverlay""");
     }
 
     [Theory]

@@ -114,7 +114,9 @@
         <Grid x:Name="SplashOverlay"
               Grid.RowSpan="3"
               Canvas.ZIndex="100"
-              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+              Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+              AutomationProperties.Name="Application loading splash"
+              AutomationProperties.AutomationId="SplashOverlay">
             <Grid.Resources>
                 <Storyboard x:Name="SplashFadeOut">
                     <DoubleAnimation
