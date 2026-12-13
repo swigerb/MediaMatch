@@ -223,7 +223,7 @@ public sealed class MediaMatchCommandLineTests
         using var directory = TempDirectory.Create();
         var output = new RecordingOutput();
         var runner = new MediaMatchCommandLine(
-            new RecordingExecutor(),
+            new RecordingExecutor(reportProgress: true),
             Catalog("tmdb", episodeProviders: []));
 
         await runner.InvokeAsync(
@@ -232,10 +232,22 @@ public sealed class MediaMatchCommandLineTests
             new RecordingInteraction(),
             directory.Path);
 
-        var completion = output.Events.Should().ContainSingle()
-            .Which.Should().BeOfType<CommandResultEvent>().Which;
-        completion.Sequence.Should().BeGreaterThan(0);
+        output.Events.Select(entry => entry.Sequence).Should().Equal(1, 2, 3);
+        output.Events.Select(entry => entry.OperationId).Distinct().Should().ContainSingle();
+        var completion = output.Events.OfType<CommandResultEvent>()
+            .Should().ContainSingle().Which;
+        output.Events.Last().Should().BeSameAs(completion);
         completion.Result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+
+        var nextOutput = new RecordingOutput();
+        await runner.InvokeAsync(
+            ["scan", "--path", directory.Path],
+            nextOutput,
+            new RecordingInteraction(),
+            directory.Path);
+
+        nextOutput.Events.Select(entry => entry.Sequence).Should().Equal(1, 2, 3);
+        nextOutput.Events[0].OperationId.Should().NotBe(completion.OperationId);
     }
 
     [Fact]
@@ -379,8 +391,9 @@ public sealed class MediaMatchCommandLineTests
             directory.Path);
 
         exitCode.Should().Be(expectedExitCode);
-        var result = output.Events.Should().ContainSingle()
-            .Which.Should().BeOfType<CommandResultEvent>().Which.Result;
+        output.Events.Select(entry => entry.Sequence).Should().Equal(1, 2);
+        var result = output.Events.OfType<CommandResultEvent>()
+            .Should().ContainSingle().Which.Result;
         result.Command.Should().Be("scan");
         result.Status.Should().Be("error");
         result.ExitCode.Should().Be(expectedExitCode);
@@ -438,20 +451,26 @@ public sealed class MediaMatchCommandLineTests
             [new MovieProvider(movie)],
             episodeProviders.Select(name => new EpisodeProvider(name)));
 
-    private sealed class RecordingExecutor : ICommandExecutor
+    private sealed class RecordingExecutor(bool reportProgress = false) : ICommandExecutor
     {
         public CommandRequest? Request { get; private set; }
 
         public CommandExecutionContext? Context { get; private set; }
 
-        public Task<CommandExecutionResult> ExecuteAsync(
+        public async Task<CommandExecutionResult> ExecuteAsync(
             CommandRequest request,
             CommandExecutionContext context,
             CancellationToken cancellationToken = default)
         {
             Request = request;
             Context = context;
-            return Task.FromResult(CommandExecutionResult.Success(request.Command));
+            if (reportProgress)
+            {
+                var writer = new CommandEventWriter(context);
+                await writer.WriteMessageAsync("Starting", cancellationToken: cancellationToken);
+                await writer.WriteProgressAsync("scan", 1, 1, cancellationToken: cancellationToken);
+            }
+            return CommandExecutionResult.Success(request.Command);
         }
     }
 
@@ -497,11 +516,16 @@ public sealed class MediaMatchCommandLineTests
 
     private sealed class FailingExecutor(Exception exception) : ICommandExecutor
     {
-        public Task<CommandExecutionResult> ExecuteAsync(
+        public async Task<CommandExecutionResult> ExecuteAsync(
             CommandRequest request,
             CommandExecutionContext context,
-            CancellationToken cancellationToken = default) =>
-            Task.FromException<CommandExecutionResult>(exception);
+            CancellationToken cancellationToken = default)
+        {
+            await new CommandEventWriter(context).WriteMessageAsync(
+                "Starting",
+                cancellationToken: cancellationToken);
+            throw exception;
+        }
     }
 
     private sealed class RecordingLogger : ILogger<MediaMatchCommandLine>

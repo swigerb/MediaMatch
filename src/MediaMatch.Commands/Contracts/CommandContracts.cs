@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace MediaMatch.Commands;
@@ -160,7 +161,12 @@ public sealed record CommandExecutionContext(
     string WorkingDirectory,
     CommandOutputOptions OutputOptions,
     IConsoleOutput Output,
-    ICommandInteraction Interaction);
+    ICommandInteraction Interaction)
+{
+    private readonly StrongBox<long> _sequence = new();
+
+    internal long NextSequence() => Interlocked.Increment(ref _sequence.Value);
+}
 
 public interface ICommandExecutor
 {
@@ -173,7 +179,6 @@ public interface ICommandExecutor
 public sealed class CommandEventWriter
 {
     private readonly CommandExecutionContext _context;
-    private long _sequence;
 
     public CommandEventWriter(CommandExecutionContext context)
     {
@@ -239,5 +244,5 @@ public sealed class CommandEventWriter
                 result),
             cancellationToken);
 
-    private long Next() => Interlocked.Increment(ref _sequence);
+    private long Next() => _context.NextSequence();
 }
