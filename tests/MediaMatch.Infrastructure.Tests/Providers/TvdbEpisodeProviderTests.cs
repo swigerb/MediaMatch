@@ -28,7 +28,10 @@ public sealed class TvdbEpisodeProviderTests
         Language = "en-US"
     };
 
-    private static TvdbEpisodeProvider CreateProvider(HttpMessageHandler handler, MetadataCache? cache = null)
+    private static TvdbEpisodeProvider CreateProvider(
+        HttpMessageHandler handler,
+        MetadataCache? cache = null,
+        ApiConfiguration? config = null)
     {
         var httpClient = new HttpClient(handler);
         var mmHttp = new MediaMatchHttpClient(
@@ -39,7 +42,7 @@ public sealed class TvdbEpisodeProviderTests
         return new TvdbEpisodeProvider(
             mmHttp,
             cache,
-            DefaultConfig,
+            config ?? DefaultConfig,
             NullLogger<TvdbEpisodeProvider>.Instance);
     }
 
@@ -122,6 +125,7 @@ public sealed class TvdbEpisodeProviderTests
         requestLog[1].Should().Contain("/search");
         loginBody.Should().Contain("\"apikey\":\"tvdb-test-key\"");
         loginBody.Should().NotContain("Apikey");
+        loginBody.Should().NotContain("\"pin\"");
         authorization.Should().Be("Bearer fake-token");
     }
 
@@ -180,6 +184,48 @@ public sealed class TvdbEpisodeProviderTests
         loginBodies.Should().HaveCount(2);
         loginBodies[0].Should().Contain("old-key");
         loginBodies[1].Should().Contain("new-key");
+    }
+
+    [Fact]
+    public async Task SearchAsync_ConfiguredPin_SendsSchemaFaithfulLoginFields()
+    {
+        string? loginBody = null;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                var isLogin = request.RequestUri!.ToString()
+                    .Contains("/login", StringComparison.Ordinal);
+                if (isLogin)
+                    loginBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        isLogin
+                            ? LoginResponse
+                            : """{"status":"success","data":[]}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var config = new ApiConfiguration
+        {
+            TvdbApiKey = "tvdb-test-key",
+            TvdbPin = "1234",
+            TvdbBaseUrl = DefaultConfig.TvdbBaseUrl
+        };
+
+        await CreateProvider(handler.Object, config: config).SearchAsync("Show");
+
+        loginBody.Should().Contain("\"apikey\":\"tvdb-test-key\"");
+        loginBody.Should().Contain("\"pin\":\"1234\"");
+        loginBody.Should().NotContain("Apikey");
+        loginBody.Should().NotContain("Pin");
     }
 
     [Fact]

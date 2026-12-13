@@ -17,6 +17,9 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     [GeneratedRegex(@"(?<!\{)\{([a-zA-Z_][\w.]*(?:\s[^}]*)?)\}(?!\})", RegexOptions.Compiled)]
     private static partial Regex FileBotVarPattern();
 
+    [GeneratedRegex(@"\{\{\s*([a-zA-Z_][\w.]*)\s*\}\}", RegexOptions.Compiled)]
+    private static partial Regex ScribanVarPattern();
+
     /// <inheritdoc />
     public string Evaluate(string expression, IMediaBindings bindings)
     {
@@ -55,13 +58,20 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         if (!Validate(expression, out error))
             return false;
 
-        var missing = FileBotVarPattern()
+        var shorthandTokens = FileBotVarPattern()
             .Matches(expression)
             .Select(match => match.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1])
             .Where(token => token.All(character => character is '_' or '.' ||
                 char.IsLetterOrDigit(character)))
-            .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal))
-            .Where(token => !bindings.HasBinding(token))
+            .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal));
+        var scribanTokens = ScribanVarPattern()
+            .Matches(expression)
+            .Select(match => match.Groups[1].Value)
+            .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal));
+        var missing = shorthandTokens
+            .Concat(scribanTokens)
+            .Where(token => !bindings.HasBinding(token) ||
+                IsMissingValue(token, bindings.GetValue(token)))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
@@ -82,6 +92,11 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     /// </summary>
     public static string ConvertFromFileBotSyntax(string fileBotExpression) =>
         FileBotVarPattern().Replace(fileBotExpression, "{{$1}}");
+
+    private static bool IsMissingValue(string token, object? value) =>
+        value is null ||
+        value is string text && string.IsNullOrWhiteSpace(text) ||
+        token.Equals("y", StringComparison.Ordinal) && value is int year && year <= 0;
 
     private static TemplateContext BuildContext(IMediaBindings bindings)
     {

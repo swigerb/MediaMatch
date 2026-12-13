@@ -61,24 +61,29 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<IReadOnlyList<Movie>> SearchByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var nfoPath = FindNfoFile(filePath);
         if (nfoPath is null)
             return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
         try
         {
-            var doc = XDocument.Load(nfoPath);
+            var doc = SafeXmlParser.Load(nfoPath);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "movie")
             {
-                var title = root.Element("title")?.Value ?? string.Empty;
-                var yearStr = root.Element("year")?.Value;
-                int.TryParse(yearStr, out var year);
+                var title = root.Element("title")?.Value.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(title))
+                    return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
+
+                var year = ParseInt(root.Element("year")?.Value);
+                if (year is null or <= 0)
+                    return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
                 var movie = new Movie(
                     Name: title,
-                    Year: year,
+                    Year: year.Value,
                     TmdbId: ParseInt(root.Element("tmdbid")?.Value),
                     ImdbId: ParseImdbId(root.Element("id")?.Value));
 
@@ -99,20 +104,29 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<MovieInfo?> GetMovieInfoByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var nfoPath = FindNfoFile(filePath);
         if (nfoPath is null)
             return Task.FromResult<MovieInfo?>(null);
 
         try
         {
-            var doc = XDocument.Load(nfoPath);
+            var doc = SafeXmlParser.Load(nfoPath);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "movie")
             {
+                var title = root.Element("title")?.Value.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(title))
+                    return Task.FromResult<MovieInfo?>(null);
+
+                var year = ParseInt(root.Element("year")?.Value);
+                if (year is null or <= 0)
+                    return Task.FromResult<MovieInfo?>(null);
+
                 var info = new MovieInfo(
-                    Name: root.Element("title")?.Value ?? string.Empty,
-                    Year: ParseInt(root.Element("year")?.Value) ?? 0,
+                    Name: title,
+                    Year: year.Value,
                     TmdbId: ParseInt(root.Element("tmdbid")?.Value),
                     ImdbId: root.Element("id")?.Value,
                     Overview: root.Element("plot")?.Value,
@@ -174,23 +188,45 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<Episode?> SearchEpisodeByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var nfoPath = FindNfoFile(filePath);
         if (nfoPath is null)
             return Task.FromResult<Episode?>(null);
 
         try
         {
-            var doc = XDocument.Load(nfoPath);
+            var doc = SafeXmlParser.Load(nfoPath);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "episodedetails")
             {
+                var seriesName = root.Element("showtitle")?.Value.Trim() ?? string.Empty;
+                var season = ParseInt(root.Element("season")?.Value);
+                var episodeNumbers = root.Elements("episode")
+                    .Select(element => ParseInt(element.Value))
+                    .Where(value => value.HasValue && value.Value > 0)
+                    .Select(value => value!.Value)
+                    .Order()
+                    .ToList();
+                var startEpisode = episodeNumbers.FirstOrDefault();
+                if (string.IsNullOrWhiteSpace(seriesName) ||
+                    season is null ||
+                    season.Value < 0 ||
+                    startEpisode <= 0)
+                {
+                    return Task.FromResult<Episode?>(null);
+                }
+
+                var endEpisode = episodeNumbers.Count > 1
+                    ? episodeNumbers[^1]
+                    : (int?)null;
                 var episode = new Episode(
-                    SeriesName: root.Element("showtitle")?.Value ?? string.Empty,
-                    Season: ParseInt(root.Element("season")?.Value) ?? 1,
-                    EpisodeNumber: ParseInt(root.Element("episode")?.Value) ?? 1,
-                    Title: root.Element("title")?.Value ?? string.Empty,
-                    AirDate: ParseSimpleDate(root.Element("aired")?.Value));
+                    SeriesName: seriesName,
+                    Season: season.Value,
+                    EpisodeNumber: startEpisode,
+                    Title: root.Element("title")?.Value.Trim() ?? string.Empty,
+                    AirDate: ParseSimpleDate(root.Element("aired")?.Value),
+                    EndEpisode: endEpisode);
 
                 _logger.LogDebug("NFO episode match: {Series} S{Season}E{Episode} from {Path}",
                     episode.SeriesName, episode.Season, episode.EpisodeNumber, nfoPath);
@@ -210,6 +246,7 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<SeriesInfo?> GetSeriesInfoByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var dir = Path.GetDirectoryName(filePath);
         if (dir is null) return Task.FromResult<SeriesInfo?>(null);
 
@@ -219,13 +256,17 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
         try
         {
-            var doc = XDocument.Load(tvShowNfo);
+            var doc = SafeXmlParser.Load(tvShowNfo);
             var root = doc.Root;
 
             if (root?.Name.LocalName is "tvshow")
             {
+                var name = root.Element("title")?.Value.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(name))
+                    return Task.FromResult<SeriesInfo?>(null);
+
                 var info = new SeriesInfo(
-                    Name: root.Element("title")?.Value ?? string.Empty,
+                    Name: name,
                     Id: root.Element("id")?.Value,
                     Overview: root.Element("plot")?.Value,
                     Network: root.Element("studio")?.Value,
