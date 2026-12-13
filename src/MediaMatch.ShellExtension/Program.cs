@@ -4,10 +4,11 @@ namespace MediaMatch.ShellExtension;
 
 /// <summary>
 /// Entry point for the MediaMatch shell extension.
-/// Handles install/uninstall registration and context menu action dispatching.
+/// Handles installation commands and dispatches Explorer selections to the CLI.
 /// </summary>
 public static class Program
 {
+    /// <summary>Runs a shell extension command.</summary>
     public static int Main(string[] args)
     {
         if (args.Length == 0)
@@ -23,9 +24,9 @@ public static class Program
         {
             "install" => HandleInstall(settings),
             "uninstall" => HandleUninstall(),
-            "rename" => HandleCliCommand("rename", args[1..], settings),
-            "match" => HandleCliCommand("match", args[1..], settings),
-            "organize" => HandleCliCommand("rename", args[1..], settings),
+            "rename" => HandleCliCommand("rename", args[1..], settings, dryRun: true),
+            "match" => HandleCliCommand("match", args[1..], settings, dryRun: false),
+            "organize" => HandleCliCommand("rename", args[1..], settings, dryRun: false),
             "preset" => HandlePreset(args[1..], settings),
             _ => HandleUnknown(command)
         };
@@ -35,7 +36,11 @@ public static class Program
     {
         try
         {
-            RegistryManager.Install(settings.CliPath, settings.Presets);
+            var cliPath = ResolveCliPath(settings.CliPath);
+            if (!File.Exists(cliPath))
+                throw new FileNotFoundException("MediaMatch CLI was not found beside the shell extension.", cliPath);
+
+            RegistryManager.Install(cliPath, settings.Presets);
             return 0;
         }
         catch (Exception ex)
@@ -59,7 +64,11 @@ public static class Program
         }
     }
 
-    private static int HandleCliCommand(string cliCommand, string[] filePaths, ShellSettings settings)
+    private static int HandleCliCommand(
+        string cliCommand,
+        string[] filePaths,
+        ShellSettings settings,
+        bool dryRun)
     {
         if (filePaths.Length == 0)
         {
@@ -67,72 +76,127 @@ public static class Program
             return 1;
         }
 
-        var cliPath = ResolveCliPath(settings.CliPath);
-        var quotedFiles = string.Join(" ", filePaths.Select(f => $"\"{f}\""));
-        var arguments = $"{cliCommand} --files {quotedFiles}";
-
-        return LaunchCli(cliPath, arguments);
+        return LaunchCli(
+            ResolveCliPath(settings.CliPath),
+            BuildCliArguments(cliCommand, filePaths, dryRun));
     }
 
     private static int HandlePreset(string[] args, ShellSettings settings)
     {
-        // Parse --name "PresetName" and file paths
         string? presetName = null;
         var files = new List<string>();
 
-        for (int i = 0; i < args.Length; i++)
+        for (var index = 0; index < args.Length; index++)
         {
-            if (args[i] == "--name" && i + 1 < args.Length)
+            if (args[index].Equals("--name", StringComparison.OrdinalIgnoreCase))
             {
-                presetName = args[++i];
+                if (index + 1 >= args.Length)
+                {
+                    Console.Error.WriteLine("Preset name was not provided after --name.");
+                    return 1;
+                }
+
+                presetName = args[++index];
             }
             else
             {
-                files.Add(args[i]);
+                files.Add(args[index]);
             }
         }
 
-        if (presetName is null)
+        if (string.IsNullOrWhiteSpace(presetName))
         {
             Console.Error.WriteLine("Preset name not specified. Use --name \"PresetName\".");
             return 1;
         }
 
-        var preset = settings.Presets.FirstOrDefault(
-            p => p.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
+        if (files.Count == 0)
+        {
+            Console.Error.WriteLine("No files specified.");
+            return 1;
+        }
 
+        var preset = settings.Presets.FirstOrDefault(
+            item => item.Name.Equals(presetName, StringComparison.OrdinalIgnoreCase));
         if (preset is null)
         {
             Console.Error.WriteLine($"Preset '{presetName}' not found.");
             return 1;
         }
 
-        var cliPath = ResolveCliPath(settings.CliPath);
-        var quotedFiles = string.Join(" ", files.Select(f => $"\"{f}\""));
+        return LaunchCli(
+            ResolveCliPath(settings.CliPath),
+            BuildPresetArguments(preset, files));
+    }
 
-        var arguments = $"rename --pattern \"{preset.RenamePattern}\" --files {quotedFiles}";
+    internal static IReadOnlyList<string> BuildCliArguments(
+        string command,
+        IEnumerable<string> paths,
+        bool dryRun)
+    {
+        var arguments = new List<string> { command };
+        AddPaths(arguments, paths);
+        if (dryRun && command.Equals("rename", StringComparison.OrdinalIgnoreCase))
+            arguments.Add("--dry-run");
+        return arguments;
+    }
+
+    internal static IReadOnlyList<string> BuildPresetArguments(
+        PresetDefinition preset,
+        IEnumerable<string> paths)
+    {
+        var arguments = new List<string> { "rename" };
+        AddPaths(arguments, paths);
+        if (!string.IsNullOrWhiteSpace(preset.RenamePattern))
+        {
+            arguments.Add("--pattern");
+            arguments.Add(preset.RenamePattern);
+        }
 
         if (!string.IsNullOrWhiteSpace(preset.OutputFolder))
         {
-            arguments += $" --output \"{preset.OutputFolder}\"";
+            arguments.Add("--output");
+            arguments.Add(preset.OutputFolder);
         }
 
-        return LaunchCli(cliPath, arguments);
+        if (preset.PostActions.Count > 0)
+        {
+            arguments.Add("--apply");
+            arguments.Add(string.Join(',', preset.PostActions));
+        }
+
+        return arguments;
     }
 
-    private static int LaunchCli(string cliPath, string arguments)
+    internal static string ResolveCliPath(string configured, string? installDirectory = null)
+    {
+        var root = Path.GetFullPath(installDirectory ?? AppContext.BaseDirectory);
+        var candidate = Path.IsPathRooted(configured)
+            ? Path.GetFullPath(configured)
+            : Path.GetFullPath(Path.Combine(root, configured));
+
+        if (File.Exists(candidate))
+            return candidate;
+
+        var sibling = Path.Combine(root, "MediaMatch.CLI.exe");
+        return File.Exists(sibling) ? sibling : candidate;
+    }
+
+    internal static int LaunchCli(string cliPath, IReadOnlyList<string> arguments)
     {
         try
         {
-            var psi = new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
                 FileName = cliPath,
-                Arguments = arguments,
+                WorkingDirectory = Path.GetDirectoryName(cliPath) ?? AppContext.BaseDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = false
             };
+            foreach (var argument in arguments)
+                startInfo.ArgumentList.Add(argument);
 
-            using var process = Process.Start(psi);
+            using var process = Process.Start(startInfo);
             if (process is null)
             {
                 Console.Error.WriteLine("Failed to start MediaMatch CLI.");
@@ -144,24 +208,18 @@ public static class Program
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"Failed to launch CLI: {ex.Message}");
+            Console.Error.WriteLine($"Failed to launch CLI '{cliPath}': {ex.Message}");
             return 1;
         }
     }
 
-    private static string ResolveCliPath(string configured)
+    private static void AddPaths(ICollection<string> arguments, IEnumerable<string> paths)
     {
-        // If configured path exists, use it
-        if (File.Exists(configured))
-            return Path.GetFullPath(configured);
-
-        // Check alongside this executable
-        var sameDir = Path.Combine(AppContext.BaseDirectory, "MediaMatch.CLI.exe");
-        if (File.Exists(sameDir))
-            return sameDir;
-
-        // Fall back to configured path (will fail at launch with a clear error)
-        return configured;
+        foreach (var path in paths)
+        {
+            arguments.Add("--path");
+            arguments.Add(path);
+        }
     }
 
     private static int HandleUnknown(string command)
@@ -176,8 +234,8 @@ public static class Program
         Console.WriteLine("MediaMatch Shell Extension");
         Console.WriteLine();
         Console.WriteLine("Usage:");
-        Console.WriteLine("  MediaMatch.ShellExtension.exe install     Register context menu");
-        Console.WriteLine("  MediaMatch.ShellExtension.exe uninstall   Remove context menu");
+        Console.WriteLine("  MediaMatch.ShellExtension.exe install");
+        Console.WriteLine("  MediaMatch.ShellExtension.exe uninstall");
         Console.WriteLine("  MediaMatch.ShellExtension.exe rename <files...>");
         Console.WriteLine("  MediaMatch.ShellExtension.exe match <files...>");
         Console.WriteLine("  MediaMatch.ShellExtension.exe organize <files...>");

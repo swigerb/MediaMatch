@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
     <ProjectReference Include="..\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\MediaMatch.Infrastructure.Unix\MediaMatch.Infrastructure.Unix.csproj" />
   </ItemGroup>
 
   <ItemGroup>
