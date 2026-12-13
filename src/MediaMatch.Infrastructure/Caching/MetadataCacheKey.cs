@@ -54,6 +54,24 @@ public sealed record MetadataCacheKey
         return $"{Convert.ToHexString(hash)}.json";
     }
 
+    internal static bool IsOwnedEntryFileName(string fileName)
+    {
+        if (fileName.Length != 69 ||
+            !fileName.EndsWith(".json", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        for (var index = 0; index < 64; index++)
+        {
+            var character = fileName[index];
+            if (character is not (>= '0' and <= '9') and not (>= 'A' and <= 'F'))
+                return false;
+        }
+
+        return true;
+    }
+
     private static string RequireValue(string value, string parameterName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value, parameterName);

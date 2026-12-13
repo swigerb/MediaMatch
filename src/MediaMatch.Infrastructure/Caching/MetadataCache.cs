@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
@@ -11,6 +12,10 @@ namespace MediaMatch.Infrastructure.Caching;
 /// </summary>
 public sealed class MetadataCache
 {
+    private const int EntryLockCount = 64;
+    private const string PersistentDirectoryName = "metadata-v1";
+    private static readonly TimeSpan _fileLockRetryDelay = TimeSpan.FromMilliseconds(10);
+    private static readonly TimeSpan _fileLockTimeout = TimeSpan.FromSeconds(2);
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -21,7 +26,7 @@ public sealed class MetadataCache
     private readonly string _persistentDirectory;
     private readonly ILogger<MetadataCache> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _entryLocks = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim[] _entryLocks;
     private readonly ConcurrentDictionary<string, byte> _trackedMemoryKeys = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -30,8 +35,8 @@ public sealed class MetadataCache
     /// <param name="cache">The underlying memory cache.</param>
     /// <param name="defaultTtlMinutes">Default time-to-live in minutes.</param>
     /// <param name="persistentCacheDirectory">
-    /// Optional persistent cache directory. Defaults to
-    /// <c>%LOCALAPPDATA%/MediaMatch/cache</c>.
+    /// Optional root directory for persistent cache data. Entries are stored below
+    /// a dedicated versioned child directory.
     /// </param>
     /// <param name="logger">Optional logger.</param>
     /// <param name="timeProvider">Optional time source.</param>
@@ -47,13 +52,17 @@ public sealed class MetadataCache
 
         _cache = cache;
         _defaultTtl = TimeSpan.FromMinutes(defaultTtlMinutes);
-        _persistentDirectory = persistentCacheDirectory ??
+        var persistentRoot = persistentCacheDirectory ??
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MediaMatch",
                 "cache");
+        _persistentDirectory = Path.Combine(persistentRoot, PersistentDirectoryName);
         _logger = logger ?? NullLogger<MetadataCache>.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _entryLocks = Enumerable.Range(0, EntryLockCount)
+            .Select(static _ => new SemaphoreSlim(1, 1))
+            .ToArray();
     }
 
     /// <summary>
@@ -71,18 +80,20 @@ public sealed class MetadataCache
 
         var entryTtl = GetTtl(ttl);
         var memoryKey = $"legacy:{key}";
-        if (_cache.TryGetValue(memoryKey, out T? cached) && cached is not null)
-            return cached;
+        if (_cache.TryGetValue(memoryKey, out T? cached) && IsDefaultCacheable(cached))
+            return cached!;
 
-        var entryLock = _entryLocks.GetOrAdd(memoryKey, static _ => new SemaphoreSlim(1, 1));
+        var entryLock = GetEntryLock(memoryKey);
         await entryLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_cache.TryGetValue(memoryKey, out cached) && cached is not null)
-                return cached;
+            if (_cache.TryGetValue(memoryKey, out cached) && IsDefaultCacheable(cached))
+                return cached!;
 
             var value = await factory().ConfigureAwait(false);
-            SetMemoryValue(memoryKey, value, entryTtl);
+            if (IsDefaultCacheable(value))
+                SetMemoryValue(memoryKey, value, entryTtl);
+
             return value;
         }
         finally
@@ -102,13 +113,19 @@ public sealed class MetadataCache
     /// </param>
     /// <param name="ttl">Optional time-to-live override.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="isCacheable">
+    /// Optional producer-defined predicate. The default accepts non-null values and
+    /// non-empty collections; wrapper DTO producers must supply a predicate that
+    /// rejects failed or semantically empty provider results.
+    /// </param>
     /// <returns>The cached or newly created value.</returns>
     public async Task<T> GetOrCreateAsync<T>(
         MetadataCacheKey key,
         Func<CancellationToken, Task<T>> factory,
         bool bypass = false,
         TimeSpan? ttl = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Func<T, bool>? isCacheable = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(factory);
@@ -118,55 +135,107 @@ public sealed class MetadataCache
             return await factory(ct).ConfigureAwait(false);
 
         var entryTtl = GetTtl(ttl);
+        var predicate = isCacheable ?? IsDefaultCacheable;
         var fileName = key.GetFileName();
         var memoryKey = $"persistent:{fileName}";
-        var generation = await ReadGenerationAsync(ct).ConfigureAwait(false);
+        var entryLock = GetEntryLock(fileName);
 
-        if (_cache.TryGetValue(memoryKey, out MemoryEntry<T>? memoryEntry) &&
-            memoryEntry is not null &&
-            memoryEntry.Generation == generation)
-        {
-            return memoryEntry.Value;
-        }
-
-        if (memoryEntry is not null)
-            _cache.Remove(memoryKey);
-
-        var entryLock = _entryLocks.GetOrAdd(fileName, static _ => new SemaphoreSlim(1, 1));
         await entryLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            generation = await ReadGenerationAsync(ct).ConfigureAwait(false);
-            if (_cache.TryGetValue(memoryKey, out memoryEntry) &&
+            if (!TryEnsurePersistentDirectory())
+            {
+                return await GetOrCreateTransientAsync(
+                    memoryKey,
+                    factory,
+                    entryTtl,
+                    predicate,
+                    ct).ConfigureAwait(false);
+            }
+
+            var generation = await TryReadGenerationAsync(ct).ConfigureAwait(false);
+            if (!generation.Succeeded)
+            {
+                return await GetOrCreateTransientAsync(
+                    memoryKey,
+                    factory,
+                    entryTtl,
+                    predicate,
+                    ct).ConfigureAwait(false);
+            }
+
+            if (_cache.TryGetValue(memoryKey, out MemoryEntry<T>? memoryEntry) &&
                 memoryEntry is not null &&
-                memoryEntry.Generation == generation)
+                memoryEntry.Generation == generation.Value &&
+                predicate(memoryEntry.Value))
             {
                 return memoryEntry.Value;
             }
 
-            Directory.CreateDirectory(_persistentDirectory);
-            using var fileLock = await AcquireFileLockAsync(
+            if (memoryEntry is not null)
+                _cache.Remove(memoryKey);
+
+            using var fileLock = await TryAcquireFileLockAsync(
                 Path.Combine(_persistentDirectory, $"{fileName}.lock"),
                 ct).ConfigureAwait(false);
+            if (fileLock is null)
+            {
+                return await GetOrCreateTransientAsync(
+                    memoryKey,
+                    factory,
+                    entryTtl,
+                    predicate,
+                    ct).ConfigureAwait(false);
+            }
 
-            var read = await TryReadPersistentAsync<T>(key, generation, fileName, ct)
-                .ConfigureAwait(false);
+            var read = await TryReadPersistentAsync(
+                key,
+                generation.Value,
+                fileName,
+                predicate,
+                ct).ConfigureAwait(false);
             if (read.Found)
             {
                 SetMemoryValue(
                     memoryKey,
-                    new MemoryEntry<T>(generation, read.Value),
+                    new MemoryEntry<T>(generation.Value, read.Value),
                     read.RemainingTtl);
                 return read.Value;
             }
 
             var value = await factory(ct).ConfigureAwait(false);
-            var currentGeneration = await ReadGenerationAsync(ct).ConfigureAwait(false);
-            if (currentGeneration == generation)
+            if (!predicate(value))
+                return value;
+
+            using var generationLock = await TryAcquireFileLockAsync(
+                Path.Combine(_persistentDirectory, "generation.lock"),
+                ct).ConfigureAwait(false);
+            if (generationLock is null)
             {
-                await TryWritePersistentAsync(key, generation, fileName, value, entryTtl, ct)
-                    .ConfigureAwait(false);
-                SetMemoryValue(memoryKey, new MemoryEntry<T>(generation, value), entryTtl);
+                SetMemoryValue(memoryKey, new MemoryEntry<T>(null, value), entryTtl);
+                return value;
+            }
+
+            var currentGeneration = await TryReadGenerationAsync(ct).ConfigureAwait(false);
+            if (!currentGeneration.Succeeded)
+            {
+                SetMemoryValue(memoryKey, new MemoryEntry<T>(null, value), entryTtl);
+                return value;
+            }
+
+            if (currentGeneration.Value == generation.Value)
+            {
+                await TryWritePersistentAsync(
+                    key,
+                    generation.Value,
+                    fileName,
+                    value,
+                    entryTtl,
+                    ct).ConfigureAwait(false);
+                SetMemoryValue(
+                    memoryKey,
+                    new MemoryEntry<T>(generation.Value, value),
+                    entryTtl);
             }
 
             return value;
@@ -178,7 +247,7 @@ public sealed class MetadataCache
     }
 
     /// <summary>
-    /// Removes a specific entry from the cache.
+    /// Removes a specific entry from the in-memory cache.
     /// </summary>
     /// <param name="key">The cache key to remove.</param>
     public void Remove(string key)
@@ -203,30 +272,72 @@ public sealed class MetadataCache
             _trackedMemoryKeys.TryRemove(memoryKey, out _);
         }
 
-        Directory.CreateDirectory(_persistentDirectory);
-        using var generationLock = await AcquireFileLockAsync(
-            Path.Combine(_persistentDirectory, "generation.lock"),
-            ct).ConfigureAwait(false);
-        var generation = await ReadGenerationWithoutLockAsync(ct).ConfigureAwait(false);
-        await WriteGenerationAsync(generation + 1, ct).ConfigureAwait(false);
+        if (!TryEnsurePersistentDirectory())
+            return;
 
-        foreach (var file in Directory.EnumerateFiles(_persistentDirectory, "*.json"))
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            TryDeleteFile(file);
+            using var generationLock = await TryAcquireFileLockAsync(
+                Path.Combine(_persistentDirectory, "generation.lock"),
+                ct).ConfigureAwait(false);
+            if (generationLock is null)
+                return;
+
+            var generation = await TryReadGenerationAsync(ct).ConfigureAwait(false);
+            if (!generation.Succeeded)
+                return;
+
+            await WriteGenerationAsync(generation.Value + 1, ct).ConfigureAwait(false);
+
+            foreach (var file in Directory.EnumerateFiles(
+                _persistentDirectory,
+                "*",
+                SearchOption.TopDirectoryOnly))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (IsOwnedCacheFile(Path.GetFileName(file)))
+                    TryDeleteFile(file);
+            }
+        }
+        catch (Exception ex) when (IsPersistentAccessFailure(ex))
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to clear persistent metadata cache data in {Directory}.",
+                _persistentDirectory);
+        }
+    }
+
+    private async Task<T> GetOrCreateTransientAsync<T>(
+        string memoryKey,
+        Func<CancellationToken, Task<T>> factory,
+        TimeSpan ttl,
+        Func<T, bool> isCacheable,
+        CancellationToken ct)
+    {
+        if (_cache.TryGetValue(memoryKey, out MemoryEntry<T>? memoryEntry) &&
+            memoryEntry is not null &&
+            memoryEntry.Generation is null &&
+            isCacheable(memoryEntry.Value))
+        {
+            return memoryEntry.Value;
         }
 
-        foreach (var file in Directory.EnumerateFiles(_persistentDirectory, "*.tmp"))
-        {
-            ct.ThrowIfCancellationRequested();
-            TryDeleteFile(file);
-        }
+        if (memoryEntry is not null)
+            _cache.Remove(memoryKey);
+
+        var value = await factory(ct).ConfigureAwait(false);
+        if (isCacheable(value))
+            SetMemoryValue(memoryKey, new MemoryEntry<T>(null, value), ttl);
+
+        return value;
     }
 
     private async Task<CacheReadResult<T>> TryReadPersistentAsync<T>(
         MetadataCacheKey key,
         long generation,
         string fileName,
+        Func<T, bool> isCacheable,
         CancellationToken ct)
     {
         var path = Path.Combine(_persistentDirectory, fileName);
@@ -246,6 +357,7 @@ public sealed class MetadataCache
                 stream,
                 _jsonOptions,
                 ct).ConfigureAwait(false);
+            var now = _timeProvider.GetUtcNow();
 
             if (envelope is null ||
                 envelope.FormatVersion != PersistentEnvelope.CurrentFormatVersion ||
@@ -254,26 +366,27 @@ public sealed class MetadataCache
                 !string.Equals(envelope.Operation, key.Operation, StringComparison.Ordinal) ||
                 !string.Equals(envelope.Language, key.Language, StringComparison.Ordinal) ||
                 !string.Equals(envelope.SchemaVersion, key.SchemaVersion, StringComparison.Ordinal) ||
-                envelope.ExpiresAt <= _timeProvider.GetUtcNow())
+                envelope.ExpiresAt <= now)
             {
                 TryDeleteFile(path);
                 return CacheReadResult<T>.Miss;
             }
 
             var value = envelope.Value.Deserialize<T>(_jsonOptions);
-            return value is null
-                ? CacheReadResult<T>.Miss
-                : new CacheReadResult<T>(
-                    true,
-                    value,
-                    envelope.ExpiresAt - _timeProvider.GetUtcNow());
+            if (value is null || !isCacheable(value))
+            {
+                TryDeleteFile(path);
+                return CacheReadResult<T>.Miss;
+            }
+
+            return new CacheReadResult<T>(true, value, envelope.ExpiresAt - now);
         }
         catch (Exception ex) when (
             ex is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(
                 ex,
-                "Ignoring invalid metadata cache entry for provider {Provider} operation {Operation}.",
+                "Ignoring invalid or unreadable metadata cache entry for provider {Provider} operation {Operation}.",
                 key.Provider,
                 key.Operation);
             TryDeleteFile(path);
@@ -321,15 +434,17 @@ public sealed class MetadataCache
 
             File.Move(tempPath, path, overwrite: true);
         }
-        catch (Exception ex) when (
-            ex is JsonException or NotSupportedException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsPersistentWriteFailure(ex))
         {
-            TryDeleteFile(tempPath);
             _logger.LogWarning(
                 ex,
                 "Unable to persist metadata cache entry for provider {Provider} operation {Operation}.",
                 key.Provider,
                 key.Operation);
+        }
+        finally
+        {
+            TryDeleteFile(tempPath);
         }
     }
 
@@ -352,36 +467,53 @@ public sealed class MetadataCache
         return result;
     }
 
-    private async Task<long> ReadGenerationAsync(CancellationToken ct)
+    private bool TryEnsurePersistentDirectory()
     {
-        if (!Directory.Exists(_persistentDirectory))
-            return 0;
-
-        return await ReadGenerationWithoutLockAsync(ct).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(_persistentDirectory);
+            return true;
+        }
+        catch (Exception ex) when (IsPersistentAccessFailure(ex))
+        {
+            _logger.LogWarning(
+                ex,
+                "Persistent metadata cache is unavailable at {Directory}; using memory and the provider.",
+                _persistentDirectory);
+            return false;
+        }
     }
 
-    private async Task<long> ReadGenerationWithoutLockAsync(CancellationToken ct)
+    private async Task<GenerationReadResult> TryReadGenerationAsync(CancellationToken ct)
     {
         var path = Path.Combine(_persistentDirectory, "generation.txt");
-        if (!File.Exists(path))
-            return 0;
-
         try
         {
             var value = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
-            return long.TryParse(value, out var generation) && generation >= 0
-                ? generation
-                : 0;
+            if (long.TryParse(
+                value,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var generation) &&
+                generation >= 0)
+            {
+                return new GenerationReadResult(true, generation);
+            }
+
+            _logger.LogWarning(
+                "Unable to parse metadata cache generation; persistent cache reads will be bypassed.");
+            return GenerationReadResult.Failed;
         }
-        catch (IOException ex)
+        catch (FileNotFoundException)
         {
-            _logger.LogWarning(ex, "Unable to read metadata cache generation; using generation zero.");
-            return 0;
+            return new GenerationReadResult(true, 0);
         }
-        catch (UnauthorizedAccessException ex)
+        catch (Exception ex) when (IsPersistentAccessFailure(ex))
         {
-            _logger.LogWarning(ex, "Unable to access metadata cache generation; using generation zero.");
-            return 0;
+            _logger.LogWarning(
+                ex,
+                "Unable to read metadata cache generation; persistent cache reads will be bypassed.");
+            return GenerationReadResult.Failed;
         }
     }
 
@@ -413,8 +545,10 @@ public sealed class MetadataCache
         }
     }
 
-    private static async Task<IDisposable> AcquireFileLockAsync(string path, CancellationToken ct)
+    private async Task<FileStream?> TryAcquireFileLockAsync(string path, CancellationToken ct)
     {
+        var deadline = _timeProvider.GetUtcNow().Add(_fileLockTimeout);
+
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -426,15 +560,32 @@ public sealed class MetadataCache
                     FileAccess.ReadWrite,
                     FileShare.None,
                     1,
-                    FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+                    FileOptions.Asynchronous);
             }
-            catch (IOException)
+            catch (IOException ex) when (IsExpectedLockContention(ex))
             {
-                await Task.Delay(10, ct).ConfigureAwait(false);
+                var remaining = deadline - _timeProvider.GetUtcNow();
+                if (remaining <= TimeSpan.Zero)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Metadata cache file lock {Path} remained contended; using memory and the provider.",
+                        path);
+                    return null;
+                }
+
+                await Task.Delay(
+                    remaining < _fileLockRetryDelay ? remaining : _fileLockRetryDelay,
+                    _timeProvider,
+                    ct).ConfigureAwait(false);
             }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (IsPersistentAccessFailure(ex))
             {
-                await Task.Delay(10, ct).ConfigureAwait(false);
+                _logger.LogWarning(
+                    ex,
+                    "Unable to acquire metadata cache file lock {Path}; using memory and the provider.",
+                    path);
+                return null;
             }
         }
     }
@@ -455,7 +606,76 @@ public sealed class MetadataCache
         }
     }
 
-    private sealed record MemoryEntry<T>(long Generation, T Value);
+    private SemaphoreSlim GetEntryLock(string key) =>
+        _entryLocks[(uint)StringComparer.Ordinal.GetHashCode(key) % (uint)_entryLocks.Length];
+
+    private static bool IsDefaultCacheable<T>(T value)
+    {
+        if (value is null)
+            return false;
+
+        return value switch
+        {
+            string => true,
+            ICollection collection => collection.Count > 0,
+            IEnumerable enumerable => HasAny(enumerable),
+            _ => true
+        };
+    }
+
+    private static bool HasAny(IEnumerable values)
+    {
+        var enumerator = values.GetEnumerator();
+        try
+        {
+            return enumerator.MoveNext();
+        }
+        finally
+        {
+            (enumerator as IDisposable)?.Dispose();
+        }
+    }
+
+    private static bool IsExpectedLockContention(IOException exception)
+    {
+        var errorCode = exception.HResult & 0xFFFF;
+        return errorCode is 11 or 32 or 33;
+    }
+
+    private static bool IsPersistentAccessFailure(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
+    private static bool IsPersistentWriteFailure(Exception exception) =>
+        exception is JsonException or NotSupportedException or IOException or UnauthorizedAccessException;
+
+    private static bool IsOwnedCacheFile(string fileName)
+    {
+        if (MetadataCacheKey.IsOwnedEntryFileName(fileName))
+            return true;
+
+        return fileName.Length == 36 &&
+            fileName.EndsWith(".tmp", StringComparison.Ordinal) &&
+            IsLowerHex(fileName, 32);
+    }
+
+    private static bool IsLowerHex(string value, int length)
+    {
+        for (var index = 0; index < length; index++)
+        {
+            var character = value[index];
+            if (character is not (>= '0' and <= '9') and not (>= 'a' and <= 'f'))
+                return false;
+        }
+
+        return true;
+    }
+
+    private readonly record struct GenerationReadResult(bool Succeeded, long Value)
+    {
+        public static GenerationReadResult Failed => new(false, 0);
+    }
+
+    private sealed record MemoryEntry<T>(long? Generation, T Value);
 
     private sealed record CacheReadResult<T>(bool Found, T Value, TimeSpan RemainingTtl = default)
     {

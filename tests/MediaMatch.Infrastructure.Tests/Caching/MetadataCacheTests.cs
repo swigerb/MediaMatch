@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using FluentAssertions;
 using MediaMatch.Infrastructure.Caching;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MediaMatch.Infrastructure.Tests.Caching;
 
@@ -110,11 +112,15 @@ public sealed class MetadataCacheTests : IDisposable
 
 public sealed class PersistentMetadataCacheTests : IDisposable
 {
-    private readonly string _directory = Path.Combine(
-        Path.GetTempPath(),
-        "MediaMatch",
-        nameof(PersistentMetadataCacheTests),
-        Guid.NewGuid().ToString("N"));
+    private const string _childCacheDirectoryVariable = "MEDIAMATCH_CACHE_TEST_DIRECTORY";
+    private const string _childMarkerVariable = "MEDIAMATCH_CACHE_TEST_CHILD";
+    private readonly string _directory =
+        Environment.GetEnvironmentVariable(_childCacheDirectoryVariable) ??
+        Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch",
+            nameof(PersistentMetadataCacheTests),
+            Guid.NewGuid().ToString("N"));
 
     [Fact]
     public async Task GetOrCreateAsync_SecondInstanceWithinTtl_ReusesPersistentValue()
@@ -140,6 +146,63 @@ public sealed class PersistentMetadataCacheTests : IDisposable
 
         result.Should().Equal("original");
         factoryCalled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_SecondProcessWithinTtl_ReusesPersistentValue()
+    {
+        if (Environment.GetEnvironmentVariable(_childMarkerVariable) == "1")
+        {
+            using var childMemory = new MemoryCache(new MemoryCacheOptions());
+            var childResult = await CreateCache(childMemory).GetOrCreateAsync<string>(
+                CreateKey("cross-process"),
+                _ => throw new InvalidOperationException("Factory must not run in the offline child."));
+
+            childResult.Should().Be("persisted-offline");
+            return;
+        }
+
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        await CreateCache(firstMemory).GetOrCreateAsync(
+            CreateKey("cross-process"),
+            _ => Task.FromResult("persisted-offline"));
+
+        var projectPath = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..",
+            "..",
+            "..",
+            "MediaMatch.Infrastructure.Tests.csproj"));
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        startInfo.ArgumentList.Add("test");
+        startInfo.ArgumentList.Add(projectPath);
+        startInfo.ArgumentList.Add("--no-build");
+        startInfo.ArgumentList.Add("--no-restore");
+        startInfo.ArgumentList.Add("--configuration");
+        startInfo.ArgumentList.Add(configuration);
+        startInfo.ArgumentList.Add("--filter");
+        startInfo.ArgumentList.Add(
+            $"FullyQualifiedName={GetType().FullName}.{nameof(GetOrCreateAsync_SecondProcessWithinTtl_ReusesPersistentValue)}");
+        startInfo.ArgumentList.Add("--logger");
+        startInfo.ArgumentList.Add("console;verbosity=minimal");
+        startInfo.Environment[_childCacheDirectoryVariable] = _directory;
+        startInfo.Environment[_childMarkerVariable] = "1";
+
+        using var child = Process.Start(startInfo);
+        child.Should().NotBeNull();
+        var output = child!.StandardOutput.ReadToEndAsync();
+        var errors = child.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        await child.WaitForExitAsync(timeout.Token);
+        var diagnostics = $"{await output}{await errors}";
+
+        child.ExitCode.Should().Be(0, diagnostics);
     }
 
     [Fact]
@@ -234,20 +297,22 @@ public sealed class PersistentMetadataCacheTests : IDisposable
     [Fact]
     public async Task GetOrCreateAsync_ExpiredPersistentEntry_InvokesFactory()
     {
+        var time = new FakeTimeProvider(
+            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         using var firstMemory = new MemoryCache(new MemoryCacheOptions());
-        var first = CreateCache(firstMemory);
+        var first = CreateCache(firstMemory, time);
         var key = CreateKey("movie-search:expired");
         await first.GetOrCreateAsync(
             key,
             _ => Task.FromResult("old"),
-            ttl: TimeSpan.FromMilliseconds(40));
-        await Task.Delay(80);
+            ttl: TimeSpan.FromMinutes(1));
+        time.Advance(TimeSpan.FromMinutes(2));
 
         using var secondMemory = new MemoryCache(new MemoryCacheOptions());
-        var result = await CreateCache(secondMemory).GetOrCreateAsync(
+        var result = await CreateCache(secondMemory, time).GetOrCreateAsync(
             key,
             _ => Task.FromResult("fresh"),
-            ttl: TimeSpan.FromMinutes(1));
+            ttl: TimeSpan.FromMinutes(5));
 
         result.Should().Be("fresh");
     }
@@ -259,7 +324,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
         var first = CreateCache(firstMemory);
         var key = CreateKey("movie-search:corrupt");
         await first.GetOrCreateAsync(key, _ => Task.FromResult("old"));
-        var entryPath = Directory.GetFiles(_directory, "*.json").Single();
+        var entryPath = GetSingleEntryPath();
         await File.WriteAllTextAsync(entryPath, "{ definitely not json");
 
         using var secondMemory = new MemoryCache(new MemoryCacheOptions());
@@ -300,6 +365,250 @@ public sealed class PersistentMetadataCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task GetOrCreateAsync_HeldFileLock_DefaultToken_CompletesWithinBudgetWithoutWriting()
+    {
+        var time = new FakeTimeProvider(
+            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        var first = CreateCache(firstMemory, time);
+        var key = CreateKey("held-lock");
+        await first.GetOrCreateAsync(key, _ => Task.FromResult("persisted-before-lock"));
+        var entryPath = GetSingleEntryPath();
+        var persistedBefore = await File.ReadAllTextAsync(entryPath);
+
+        await using var heldLock = new FileStream(
+            $"{entryPath}.lock",
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None);
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var second = CreateCache(secondMemory, time);
+        var start = time.GetUtcNow();
+        var lookup = second.GetOrCreateAsync(key, _ => Task.FromResult("fresh-after-timeout"));
+
+        for (var attempt = 0; attempt < 220 && !lookup.IsCompleted; attempt++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(10));
+            await Task.Yield();
+        }
+
+        var result = await lookup.WaitAsync(TimeSpan.FromSeconds(1));
+
+        result.Should().Be("fresh-after-timeout");
+        (time.GetUtcNow() - start).Should().BeLessThanOrEqualTo(TimeSpan.FromSeconds(2.2));
+        (await File.ReadAllTextAsync(entryPath)).Should().Be(persistedBefore);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_HeldFileLock_CallerCancellation_Propagates()
+    {
+        var time = new FakeTimeProvider();
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        var first = CreateCache(firstMemory, time);
+        var key = CreateKey("held-lock-cancellation");
+        await first.GetOrCreateAsync(key, _ => Task.FromResult("persisted"));
+        await using var heldLock = new FileStream(
+            $"{GetSingleEntryPath()}.lock",
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None);
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var second = CreateCache(secondMemory, time);
+        using var cancellation = new CancellationTokenSource();
+
+        var lookup = second.GetOrCreateAsync(
+            key,
+            _ => Task.FromResult("unreachable"),
+            ct: cancellation.Token);
+        cancellation.Cancel();
+
+        await FluentActions.Awaiting(() => lookup)
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_PersistentRootIsFile_FallsBackToFactoryAndMemory()
+    {
+        var parent = Directory.CreateDirectory(Path.GetDirectoryName(_directory)!).FullName;
+        parent.Should().NotBeNull();
+        await File.WriteAllTextAsync(_directory, "not a directory");
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        var callCount = 0;
+
+        var first = await cache.GetOrCreateAsync(CreateKey("root-is-file"), _ =>
+        {
+            callCount++;
+            return Task.FromResult("fresh");
+        });
+        var second = await cache.GetOrCreateAsync(CreateKey("root-is-file"), _ =>
+        {
+            callCount++;
+            return Task.FromResult("replacement");
+        });
+
+        first.Should().Be("fresh");
+        second.Should().Be("fresh");
+        callCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_UnreadableGeneration_BypassesPreexistingMemory()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        var key = CreateKey("unreadable-generation");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("pre-clear"));
+        await File.WriteAllTextAsync(
+            Path.Combine(GetOwnedDirectory(), "generation.txt"),
+            "not-a-generation");
+
+        var callCount = 0;
+        var result = await cache.GetOrCreateAsync(key, _ =>
+        {
+            callCount++;
+            return Task.FromResult("fresh");
+        });
+
+        result.Should().Be("fresh");
+        callCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_EmptyCollection_IsNotStoredOrReusedAcrossInstances()
+    {
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        var key = CreateKey("empty-list");
+        var first = await CreateCache(firstMemory).GetOrCreateAsync(
+            key,
+            _ => Task.FromResult<IReadOnlyList<string>>([]));
+
+        Directory.Exists(GetOwnedDirectory()).Should().BeTrue();
+        Directory.GetFiles(GetOwnedDirectory(), "*.json").Should().BeEmpty();
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var callCount = 0;
+        var second = await CreateCache(secondMemory).GetOrCreateAsync(
+            key,
+            _ =>
+            {
+                callCount++;
+                return Task.FromResult<IReadOnlyList<string>>(["real"]);
+            });
+
+        first.Should().BeEmpty();
+        second.Should().Equal("real");
+        callCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_NullResult_IsNotPersisted()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var result = await CreateCache(memory).GetOrCreateAsync(
+            CreateKey("null-result"),
+            _ => Task.FromResult<string?>(null));
+
+        result.Should().BeNull();
+        Directory.GetFiles(GetOwnedDirectory(), "*.json").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_WrapperProducerPredicate_PreventsFailedResultPersistence()
+    {
+        using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+        var key = CreateKey("wrapper-result");
+        static bool IsCacheable(ProviderEnvelope value) => value.Results.Count > 0;
+        await CreateCache(firstMemory).GetOrCreateAsync(
+            key,
+            _ => Task.FromResult(new ProviderEnvelope([])),
+            isCacheable: IsCacheable);
+
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var callCount = 0;
+        var result = await CreateCache(secondMemory).GetOrCreateAsync(
+            key,
+            _ =>
+            {
+                callCount++;
+                return Task.FromResult(new ProviderEnvelope(["real"]));
+            },
+            isCacheable: IsCacheable);
+
+        result.Results.Should().Equal("real");
+        callCount.Should().Be(1);
+        Directory.GetFiles(GetOwnedDirectory(), "*.json").Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_FactoryException_PropagatesWithoutPersistence()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        var action = () => cache.GetOrCreateAsync(
+            CreateKey("factory-exception"),
+            _ => Task.FromException<string>(new InvalidOperationException("provider failed")));
+
+        await action.Should().ThrowAsync<InvalidOperationException>("provider failed");
+        Directory.GetFiles(GetOwnedDirectory(), "*.json").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ClearAsync_ForeignFilesSurviveAtRootAndOwnedDirectory()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        await cache.GetOrCreateAsync(
+            CreateKey("clear-owned-only"),
+            _ => Task.FromResult("cached"));
+        var rootForeign = Path.Combine(_directory, "user-notes.json");
+        var ownedForeign = Path.Combine(GetOwnedDirectory(), "user-notes.json");
+        await File.WriteAllTextAsync(rootForeign, "root");
+        await File.WriteAllTextAsync(ownedForeign, "owned");
+
+        await cache.ClearAsync();
+
+        File.Exists(rootForeign).Should().BeTrue();
+        File.Exists(ownedForeign).Should().BeTrue();
+        Directory.GetFiles(GetOwnedDirectory(), "*.json")
+            .Should().ContainSingle()
+            .Which.Should().Be(ownedForeign);
+    }
+
+    [Fact]
+    public async Task ClearAsync_RacingFactory_DoesNotRestoreClearedEntry()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        var key = CreateKey("clear-race");
+        var factoryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFactory = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = cache.GetOrCreateAsync(key, async _ =>
+        {
+            factoryStarted.SetResult();
+            await releaseFactory.Task;
+            return "pre-clear-result";
+        });
+        await factoryStarted.Task;
+
+        await cache.ClearAsync();
+        releaseFactory.SetResult();
+        (await lookup).Should().Be("pre-clear-result");
+
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        var factoryCalled = false;
+        var result = await CreateCache(secondMemory).GetOrCreateAsync(
+            key,
+            _ =>
+            {
+                factoryCalled = true;
+                return Task.FromResult("post-clear-result");
+            });
+
+        result.Should().Be("post-clear-result");
+        factoryCalled.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task GetOrCreateAsync_IdentityWithCredential_DoesNotExposeIdentityOnDisk()
     {
         using var memory = new MemoryCache(new MemoryCacheOptions());
@@ -309,22 +618,36 @@ public sealed class PersistentMetadataCacheTests : IDisposable
 
         await cache.GetOrCreateAsync(key, _ => Task.FromResult("value"));
 
-        var persisted = await File.ReadAllTextAsync(
-            Directory.GetFiles(_directory, "*.json").Single());
+        var entryPath = GetSingleEntryPath();
+        var persisted = await File.ReadAllTextAsync(entryPath);
         persisted.Should().NotContain(secret);
-        Directory.GetFiles(_directory, "*.json").Single()
-            .Should().NotContain("top-secret");
+        entryPath.Should().NotContain("top-secret");
     }
 
     public void Dispose()
     {
         if (Directory.Exists(_directory))
             Directory.Delete(_directory, recursive: true);
+        else if (File.Exists(_directory))
+            File.Delete(_directory);
     }
 
-    private MetadataCache CreateCache(IMemoryCache memoryCache) =>
-        new(memoryCache, defaultTtlMinutes: 5, persistentCacheDirectory: _directory);
+    private MetadataCache CreateCache(
+        IMemoryCache memoryCache,
+        TimeProvider? timeProvider = null) =>
+        new(
+            memoryCache,
+            defaultTtlMinutes: 5,
+            persistentCacheDirectory: _directory,
+            timeProvider: timeProvider);
 
     private static MetadataCacheKey CreateKey(string identity) =>
         new("tmdb", "movie-search", identity, "en-US", "1");
+
+    private string GetOwnedDirectory() => Path.Combine(_directory, "metadata-v1");
+
+    private string GetSingleEntryPath() =>
+        Directory.GetFiles(GetOwnedDirectory(), "*.json").Single();
+
+    private sealed record ProviderEnvelope(IReadOnlyList<string> Results);
 }
