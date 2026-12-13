@@ -3,6 +3,7 @@ using MediaMatch.Application.Matching;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.Application.Tests.Workflow;
 
@@ -53,6 +54,41 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
         hint.Season.Should().Be(2);
         hint.EpisodeNumber.Should().Be(3);
         hint.IsExplicitFilenameIdentity.Should().BeFalse();
+    }
+
+    [Fact]
+    public void EpisodeIdentityHint_DateFilename_SelectsExactAirDate()
+    {
+        var hint = EpisodeIdentityHint.Parse(
+            Path.Combine(_directory, "Daily.Show.2026-12-12.mkv"));
+        var episodes = new[]
+        {
+            Episode("Daily Show", 1, 1, new SimpleDate(2026, 12, 11)),
+            Episode("Daily Show", 1, 2, new SimpleDate(2026, 12, 12))
+        };
+
+        hint.Match(episodes).Should().BeSameAs(episodes[1]);
+    }
+
+    [Fact]
+    public void EpisodeIdentityHint_ExplicitFilenameIdentity_NeverMatchesFolderEpisode()
+    {
+        var hint = EpisodeIdentityHint.Parse(
+            Path.Combine(_directory, "Daily Show", "Season 09", "Daily.Show.S02E03.mkv"));
+        var wrongFolderEpisode = Episode(
+            "Daily Show",
+            9,
+            3,
+            new SimpleDate(2026, 12, 12));
+        var exactFilenameEpisode = Episode(
+            "Daily Show",
+            2,
+            3,
+            new SimpleDate(2026, 12, 13));
+
+        hint.Match([wrongFolderEpisode, exactFilenameEpisode])
+            .Should()
+            .BeSameAs(exactFilenameEpisode);
     }
 
     [Fact]
@@ -186,4 +222,16 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
         File.WriteAllText(path, name);
         return path;
     }
+
+    private static Episode Episode(
+        string title,
+        int season,
+        int episode,
+        SimpleDate airDate) =>
+        new(
+            title,
+            season,
+            episode,
+            "Episode",
+            AirDate: airDate);
 }

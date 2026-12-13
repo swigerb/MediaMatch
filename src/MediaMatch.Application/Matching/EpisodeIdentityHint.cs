@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MediaMatch.Application.Detection;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.Application.Matching;
 
@@ -69,6 +70,30 @@ public sealed partial record EpisodeIdentityHint(
             fileEpisode,
             null,
             IsExplicitFilenameIdentity: false);
+    }
+
+    /// <summary>
+    /// Selects only an episode whose exact date or season/episode identity agrees
+    /// with the bounded hint.
+    /// </summary>
+    public Episode? Match(IReadOnlyList<Episode> episodes)
+    {
+        ArgumentNullException.ThrowIfNull(episodes);
+        if (AirDate.HasValue)
+        {
+            return episodes.FirstOrDefault(episode =>
+                episode.AirDate is not null &&
+                episode.AirDate.Value.ToDateOnly() == AirDate.Value);
+        }
+
+        if (Season.HasValue && EpisodeNumber.HasValue)
+        {
+            return episodes.FirstOrDefault(episode =>
+                episode.Season == Season.Value &&
+                episode.EpisodeNumber == EpisodeNumber.Value);
+        }
+
+        return null;
     }
 
     private static DateOnly? TryParseDateToken(string fileName)
