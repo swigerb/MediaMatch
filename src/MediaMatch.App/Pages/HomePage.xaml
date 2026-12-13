@@ -678,6 +678,7 @@
                         Visibility="{x:Bind ViewModel.HasNoMatchedFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
 
                     <ListView
+                        x:Name="RenamePreviewList"
                         ItemsSource="{x:Bind ViewModel.MatchedFiles, Mode=OneWay}"
                         SelectionMode="None"
                         AutomationProperties.Name="Reviewed rename preview"
@@ -689,6 +690,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -731,6 +733,18 @@
                                             Style="{ThemeResource CaptionTextBlockStyle}"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Border>
+                                    <Button
+                                        Grid.Column="3"
+                                        Grid.RowSpan="3"
+                                        MinHeight="32"
+                                        VerticalAlignment="Center"
+                                        Click="MatchByProviderId_Click"
+                                        Content="Match by ID"
+                                        IsEnabled="{x:Bind CanMatchByProviderId, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                        AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
+                                        AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="MatchByProviderIdButton" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

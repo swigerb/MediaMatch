@@ -243,6 +243,21 @@ public sealed partial class HomePage : Page
         }
     }
 
+    private async void MatchByProviderId_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: FileItemViewModel row } button ||
+            !ViewModel.MatchByProviderIdCommand.CanExecute(row))
+        {
+            return;
+        }
+
+        await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
+        if (button.IsLoaded && button.IsEnabled)
+            button.Focus(FocusState.Programmatic);
+        else
+            RenamePreviewList.Focus(FocusState.Programmatic);
+    }
+
     private void PageKeyboardAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)

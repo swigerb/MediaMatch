@@ -13,7 +13,10 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Episode/series provider backed by The Movie Database (TMDb) API v3.
 /// </summary>
-public sealed partial class TmdbEpisodeProvider : IEpisodeProvider, IConfiguredMetadataProvider
+public sealed partial class TmdbEpisodeProvider :
+    IEpisodeProvider,
+    IConfiguredMetadataProvider,
+    IExactIdMetadataProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;

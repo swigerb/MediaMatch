@@ -6,10 +6,13 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:MediaMatch.App.Dialogs"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Title="Select Match"
-    CloseButtonText="Skip"
+    Title="{x:Bind ViewModel.DialogTitle, Mode=OneTime}"
+    CloseButtonText="Cancel"
     DefaultButton="Primary"
-    PrimaryButtonText="Apply"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanUsePrimaryButton, Mode=OneWay}"
+    PrimaryButtonText="{x:Bind ViewModel.PrimaryButtonText, Mode=OneTime}"
+    AutomationProperties.Name="{x:Bind ViewModel.DialogTitle, Mode=OneTime}"
+    AutomationProperties.AutomationId="MatchRecoveryDialog"
     mc:Ignorable="d">
 
     <StackPanel MinWidth="0" MaxWidth="560" Spacing="12">
@@ -17,7 +20,7 @@
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
             TextWrapping="Wrap">
-            <Run Text="Matches for:" />
+            <Run Text="{x:Bind ViewModel.FileLabel, Mode=OneTime}" />
             <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.FileName, Mode=OneWay}" />
         </TextBlock>
 
@@ -27,6 +30,7 @@
             AutomationProperties.AutomationId="MatchSuggestionsList"
             MaxHeight="400"
             ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
+            SelectionChanged="SuggestionsList_SelectionChanged"
             SelectionMode="Single">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MatchSuggestionItem">
@@ -43,7 +47,7 @@
                             Width="60"
                             Height="80"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                            CornerRadius="4">
+                            CornerRadius="{ThemeResource ControlCornerRadius}">
                             <FontIcon
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
@@ -85,5 +89,67 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
+
+        <Border
+            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="{ThemeResource ControlCornerRadius}"
+            Padding="12">
+            <StackPanel Spacing="8">
+                <TextBlock
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="{x:Bind ViewModel.ProviderIdHeading, Mode=OneTime}" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.ProviderIdDescription, Mode=OneTime}"
+                    TextWrapping="Wrap" />
+                <ComboBox
+                    x:Name="ProviderIdMediaType"
+                    HorizontalAlignment="Stretch"
+                    Header="Match type"
+                    ItemsSource="{x:Bind ViewModel.MediaTypeNames, Mode=OneTime}"
+                    PlaceholderText="Choose Movie or TV"
+                    SelectedItem="{x:Bind ViewModel.SelectedMediaTypeName, Mode=TwoWay}"
+                    AutomationProperties.Name="Provider ID media type"
+                    AutomationProperties.AutomationId="ProviderIdMediaType" />
+                <ComboBox
+                    x:Name="ProviderIdDatasource"
+                    HorizontalAlignment="Stretch"
+                    Header="Datasource"
+                    IsEnabled="{x:Bind ViewModel.HasProviderNames, Mode=OneWay}"
+                    ItemsSource="{x:Bind ViewModel.ProviderNames, Mode=OneWay}"
+                    PlaceholderText="Choose a datasource"
+                    SelectedItem="{x:Bind ViewModel.SelectedProviderName, Mode=TwoWay}"
+                    SelectionChanged="ProviderIdDatasource_SelectionChanged"
+                    AutomationProperties.Name="Provider ID datasource"
+                    AutomationProperties.AutomationId="ProviderIdDatasource" />
+                <TextBox
+                    x:Name="ProviderIdInput"
+                    Header="Provider ID"
+                    InputScope="Number"
+                    IsEnabled="{x:Bind ViewModel.HasProviderNames, Mode=OneWay}"
+                    PlaceholderText="Positive whole-number ID"
+                    Text="{x:Bind ViewModel.ProviderId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    TextChanged="ProviderIdTextBox_TextChanged"
+                    AutomationProperties.Name="Provider ID"
+                    AutomationProperties.AutomationId="ProviderIdInput" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneTime}"
+                    TextWrapping="Wrap" />
+                <InfoBar
+                    IsClosable="False"
+                    IsOpen="{x:Bind HasValidationMessage(ViewModel.ValidationMessage), Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
+                    Severity="Warning"
+                    Title="Can't preview selection"
+                    AutomationProperties.Name="Provider ID validation error"
+                    AutomationProperties.AutomationId="ProviderIdValidation"
+                    AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+        </Border>
     </StackPanel>
 </ContentDialog>

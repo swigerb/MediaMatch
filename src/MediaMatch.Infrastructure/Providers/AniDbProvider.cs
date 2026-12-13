@@ -15,7 +15,10 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Enforces AniDB's strict rate limit of ≤1 request per 2 seconds.
 /// Uses XML parsing since AniDB returns XML responses.
 /// </summary>
-public sealed class AniDbProvider : IAniDbProvider, IConfiguredMetadataProvider
+public sealed class AniDbProvider :
+    IAniDbProvider,
+    IConfiguredMetadataProvider,
+    IExactIdMetadataProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;

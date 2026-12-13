@@ -152,7 +152,7 @@ public sealed class RenamePreviewService :
             return FileOrganizationResult.Failed(filePath, $"Invalid pattern: {ex.Message}");
         }
 
-        if (_pipeline is not MatchingPipeline exactPipeline)
+        if (_pipeline is not IExactMatchingPipeline exactPipeline)
         {
             return FileOrganizationResult.Failed(
                 filePath,

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using FluentAssertions;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
@@ -17,6 +18,258 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class HomeViewModelProductionTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task MatchCommand_FailedOrAmbiguousPreview_ExposesProviderIdRecovery(
+        int candidateCount)
+    {
+        var root = Directory.CreateTempSubdirectory(
+            $"mediamatch_home_provider_reachability_{candidateCount}_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Dune.2021.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "unchanged");
+            var identities = Enumerable.Range(1, candidateCount)
+                .Select(index => new MatchIdentity(
+                    MediaType.Movie,
+                    $"Dune {index}",
+                    2021,
+                    null,
+                    null,
+                    null,
+                    "TMDb",
+                    index.ToString()))
+                .ToArray();
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    output,
+                    RenameAction.Move,
+                    [
+                        new FileOrganizationResult(
+                            source,
+                            null,
+                            0,
+                            candidateCount == 0 ? MediaType.Unknown : MediaType.Movie,
+                            candidateCount > 1
+                                ? ["Ambiguous match requires explicit manual selection"]
+                                : ["No apply-ready match"],
+                            false,
+                            candidateCount == 1 ? identities[0] : null,
+                            identities)
+                    ]));
+            var provider = CreateExactMovieProvider();
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var vm = CreateProductionSelectionViewModel(
+                preview.Object,
+                output,
+                pipeline);
+            vm.MatchSelectionSelector = (_, _, _) => Task.FromResult<MatchSelection?>(null);
+            vm.AddFiles([source]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.MatchedFiles[0].IsMatched.Should().BeFalse();
+            vm.MatchedFiles[0].CanMatchByProviderId.Should().BeTrue();
+            vm.MatchByProviderIdCommand
+                .CanExecute(vm.MatchedFiles[0])
+                .Should().BeTrue();
+            vm.CanApplyRenames.Should().BeFalse();
+            (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchByProviderId_FromSubtitle_RecoversAndAppliesWholePrimaryUnit()
+    {
+        var root = Directory.CreateTempSubdirectory(
+            "mediamatch_home_provider_unit_").FullName;
+        try
+        {
+            var video = Path.Combine(root, "Dune.2021.mkv");
+            var subtitle = Path.Combine(root, "Dune.2021.en.forced.srt");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(video, "video");
+            await File.WriteAllTextAsync(subtitle, "subtitle");
+            var provider = CreateExactMovieProvider();
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var exactPreview = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+            var initialPlan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Copy,
+                [
+                    new FileOrganizationResult(
+                        video,
+                        null,
+                        0,
+                        MediaType.Movie,
+                        ["No match found from any provider"],
+                        false,
+                        Candidates: []),
+                    new FileOrganizationResult(
+                        subtitle,
+                        null,
+                        0,
+                        MediaType.Unknown,
+                        ["Companion waits for primary match"],
+                        false,
+                        Candidates: [])
+                ]);
+            var preview = CreateInitialThenExactPreview(initialPlan, exactPreview);
+            var vm = CreateProductionSelectionViewModel(
+                preview.Object,
+                output,
+                pipeline);
+            vm.MatchSelectionSelector = (filePath, candidates, mediaType) =>
+            {
+                filePath.Should().Be(video);
+                candidates.Should().BeEmpty();
+                mediaType.Should().Be(MediaType.Movie);
+                return Task.FromResult<MatchSelection?>(
+                    new("TMDb", "42", mediaType: MediaType.Movie));
+            };
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles([video, subtitle]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var subtitleRow = vm.MatchedFiles.Single(row => row.FilePath == subtitle);
+
+            await vm.MatchByProviderIdCommand.ExecuteAsync(subtitleRow);
+
+            vm.MatchedFiles.Select(row => row.FilePath)
+                .Should().BeEquivalentTo([video, subtitle]);
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                row.IsMatched &&
+                row.ProviderId == "42" &&
+                row.NewFileName.StartsWith(
+                    "Dune (2021)",
+                    StringComparison.Ordinal));
+            vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
+            preview.As<IMatchSelectionPreviewService>().Verify(
+                service => service.PreviewSelectedAsync(
+                    video,
+                    It.Is<MatchSelection>(selection =>
+                        selection.ProviderName == "TMDb" &&
+                        selection.ProviderId == "42"),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+
+            vm.MatchedFiles.Single(row => row.FilePath == subtitle).IsSelected = true;
+            vm.CanApplyRenames.Should().BeTrue();
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            File.Exists(Path.Combine(output, "Dune (2021).mkv")).Should().BeTrue();
+            File.Exists(Path.Combine(output, "Dune (2021).en.forced.srt")).Should().BeTrue();
+            (await File.ReadAllTextAsync(
+                Path.Combine(output, "Dune (2021).mkv"))).Should().Be("video");
+            (await File.ReadAllTextAsync(
+                Path.Combine(output, "Dune (2021).en.forced.srt"))).Should().Be("subtitle");
+            provider.Verify(
+                candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchByProviderId_ProviderFailure_KeepsExistingPreviewAndReportsError()
+    {
+        var root = Directory.CreateTempSubdirectory(
+            "mediamatch_home_provider_failure_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Dune.2021.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "unchanged");
+            var existing = new FileOrganizationResult(
+                source,
+                null,
+                0,
+                MediaType.Movie,
+                ["No match found from any provider"],
+                false,
+                Candidates: []);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                [existing]);
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            preview.As<IMatchSelectionPreviewService>()
+                .Setup(service => service.PreviewSelectedAsync(
+                    source,
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(FileOrganizationResult.Failed(
+                    source,
+                    "TMDb returned no data for provider ID 999999."));
+            var pipeline = new MatchingPipeline([], [CreateExactMovieProvider().Object]);
+            var vm = CreateProductionSelectionViewModel(
+                preview.Object,
+                output,
+                pipeline);
+            vm.MatchSelectionSelector = (_, _, _) =>
+                Task.FromResult<MatchSelection?>(
+                    new("TMDb", "999999", mediaType: MediaType.Movie));
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var row = vm.MatchedFiles.Single();
+            var originalWarning = row.PreviewWarning;
+
+            await vm.MatchByProviderIdCommand.ExecuteAsync(row);
+
+            vm.MatchedFiles.Should().ContainSingle()
+                .Which.Should().BeSameAs(row);
+            row.IsMatched.Should().BeFalse();
+            row.ProviderId.Should().BeEmpty();
+            row.PreviewWarning.Should().Be(originalWarning);
+            row.NewFileName.Should().Be(Path.GetFileName(source));
+            vm.StatusMessage.Should().Contain("Provider ID preview failed")
+                .And.Contain("999999");
+            vm.CanApplyRenames.Should().BeFalse();
+            (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task MatchCommand_SelectedPresetPropagatesDatasourceToPreview()
     {
@@ -1180,7 +1433,8 @@ public sealed class HomeViewModelProductionTests
 
     private static HomeViewModel CreateProductionSelectionViewModel(
         IRenamePreviewService preview,
-        string outputRoot)
+        string outputRoot,
+        IMatchingPipeline? matchingPipeline = null)
     {
         var settings = new Mock<ISettingsRepository>();
         settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
@@ -1204,10 +1458,63 @@ public sealed class HomeViewModelProductionTests
         return new HomeViewModel(
             batch,
             undo.Object,
-            null,
+            matchingPipeline,
             NullLogger<HomeViewModel>.Instance,
             settings.Object,
             preview);
+    }
+
+    private static Mock<IMovieProvider> CreateExactMovieProvider()
+    {
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.As<IExactIdMetadataProvider>();
+        provider
+            .Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) =>
+                MovieInfo(
+                    movie.Name,
+                    movie.Year,
+                    movie.TmdbId ?? throw new InvalidOperationException(
+                        "Exact ID is required.")));
+        return provider;
+    }
+
+    private static Mock<IRenamePreviewService> CreateInitialThenExactPreview(
+        FileOrganizationPlan initialPlan,
+        RenamePreviewService exactPreview)
+    {
+        var preview = new Mock<IRenamePreviewService>();
+        preview
+            .Setup(service => service.PreviewPlanAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                initialPlan.OutputRoot,
+                initialPlan.Action,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(initialPlan);
+        preview.As<IMatchSelectionPreviewService>()
+            .Setup(service => service.PreviewSelectedAsync(
+                It.IsAny<string>(),
+                It.IsAny<MatchSelection>(),
+                It.IsAny<string>(),
+                initialPlan.OutputRoot,
+                It.IsAny<CancellationToken>()))
+            .Returns((
+                string path,
+                MatchSelection selection,
+                string pattern,
+                string outputRoot,
+                CancellationToken cancellationToken) =>
+                exactPreview.PreviewSelectedAsync(
+                    path,
+                    selection,
+                    pattern,
+                    outputRoot,
+                    cancellationToken));
+        return preview;
     }
 
     private static Mock<IMovieProvider> CreateAmbiguousMovieProvider()

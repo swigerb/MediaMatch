@@ -1,3 +1,5 @@
+using MediaMatch.Core.Enums;
+
 namespace MediaMatch.Application.Matching;
 
 /// <summary>
@@ -11,7 +13,8 @@ public sealed record MatchSelection
         string? providerId = null,
         int? candidateIndex = null,
         string? title = null,
-        int? year = null)
+        int? year = null,
+        MediaType? mediaType = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
         if (string.IsNullOrWhiteSpace(providerId) && !candidateIndex.HasValue)
@@ -33,6 +36,7 @@ public sealed record MatchSelection
         CandidateIndex = candidateIndex;
         Title = title;
         Year = year;
+        MediaType = mediaType;
     }
 
     /// <summary>Gets the exact provider to use.</summary>
@@ -50,6 +54,9 @@ public sealed record MatchSelection
     /// <summary>Gets an optional year for a direct-ID lookup.</summary>
     public int? Year { get; }
 
+    /// <summary>Gets an optional explicit media type for the exact lookup.</summary>
+    public MediaType? MediaType { get; }
+
     /// <summary>Creates an exact direct-ID selection from reviewed candidate identity.</summary>
     public static MatchSelection FromIdentity(Core.Models.MatchIdentity identity)
     {
@@ -65,7 +72,8 @@ public sealed record MatchSelection
             identity.ProviderSource,
             identity.ProviderId,
             title: identity.Title,
-            year: identity.Year);
+            year: identity.Year,
+            mediaType: identity.MediaType);
     }
 }
 

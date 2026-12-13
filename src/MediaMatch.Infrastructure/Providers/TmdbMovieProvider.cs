@@ -13,7 +13,10 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Movie provider backed by The Movie Database (TMDb) API v3.
 /// </summary>
-public sealed partial class TmdbMovieProvider : IMovieProvider, IConfiguredMetadataProvider
+public sealed partial class TmdbMovieProvider :
+    IMovieProvider,
+    IConfiguredMetadataProvider,
+    IExactIdMetadataProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;

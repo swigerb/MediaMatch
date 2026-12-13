@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
@@ -93,6 +94,8 @@ public partial class HomeViewModel : ViewModelBase
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
+    private IReadOnlyDictionary<string, string>? _previewPatterns;
+    private string? _previewOutputRoot;
     private bool _hasCompletedApplication;
     private int _pendingDropBatches;
 
@@ -108,6 +111,13 @@ public partial class HomeViewModel : ViewModelBase
     /// </summary>
     public Func<string, IReadOnlyList<MatchIdentity>, Task<MatchIdentity?>>?
         MatchCandidateSelector { get; set; }
+
+    /// <summary>
+    /// Handles exact provider-ID recovery. Production uses the native selection
+    /// dialog when this hook is not supplied.
+    /// </summary>
+    public Func<string, IReadOnlyList<MatchIdentity>, MediaType, Task<MatchSelection?>>?
+        MatchSelectionSelector { get; set; }
 
     /// <summary>Legacy single collection for backward compatibility with tests.</summary>
     public ObservableCollection<FileItemViewModel> Files => OriginalFiles;
@@ -539,6 +549,8 @@ public partial class HomeViewModel : ViewModelBase
         {
             var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
             var (patterns, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
+            _previewPatterns = patterns;
+            _previewOutputRoot = outputRoot;
             var planItems = new List<FileOrganizationResult>();
             foreach (var group in filePaths.GroupBy(
                          path => patterns[path],
@@ -598,7 +610,10 @@ public partial class HomeViewModel : ViewModelBase
                         file.FilePath,
                         preview.OriginalPath,
                         StringComparison.OrdinalIgnoreCase));
-                var matchedItem = FileItemViewModel.FromPreview(preview, original);
+                var matchedItem = FileItemViewModel.FromPreview(
+                    preview,
+                    original,
+                    CanRecoverPlanItem(plan, preview.OriginalPath));
 
                 Enqueue(() => MatchedFiles.Add(matchedItem));
             }
@@ -636,29 +651,19 @@ public partial class HomeViewModel : ViewModelBase
             if (preview.Candidates is not { Count: > 1 })
                 continue;
 
-            var candidate = await SelectMatchCandidateAsync(
+            var selection = await SelectMatchSelectionAsync(
                     preview.OriginalPath,
                     preview.Candidates,
+                    preview.MediaType,
                     ct)
                 .ConfigureAwait(false);
-            if (candidate is null ||
-                !preview.Candidates.Any(identity =>
-                    string.Equals(
-                        identity.ProviderSource,
-                        candidate.ProviderSource,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(
-                        identity.ProviderId,
-                        candidate.ProviderId,
-                        StringComparison.Ordinal)))
-            {
+            if (selection is null)
                 continue;
-            }
 
             reviewedItems[index] = await selectionPreview
                 .PreviewSelectedAsync(
                     preview.OriginalPath,
-                    MatchSelection.FromIdentity(candidate),
+                    selection,
                     patterns[preview.OriginalPath],
                     outputRoot,
                     ct)
@@ -668,16 +673,25 @@ public partial class HomeViewModel : ViewModelBase
         return plan with { Items = reviewedItems };
     }
 
-    private async Task<MatchIdentity?> SelectMatchCandidateAsync(
+    private async Task<MatchSelection?> SelectMatchSelectionAsync(
         string filePath,
         IReadOnlyList<MatchIdentity> candidates,
-        CancellationToken ct)
+        MediaType mediaType,
+        CancellationToken ct,
+        bool providerIdOnly = false)
     {
         ct.ThrowIfCancellationRequested();
+        if (MatchSelectionSelector is not null)
+        {
+            return await MatchSelectionSelector(filePath, candidates, mediaType)
+                .ConfigureAwait(false);
+        }
+
         if (MatchCandidateSelector is not null)
         {
-            return await MatchCandidateSelector(filePath, candidates)
+            var candidate = await MatchCandidateSelector(filePath, candidates)
                 .ConfigureAwait(false);
+            return candidate is null ? null : MatchSelection.FromIdentity(candidate);
         }
 
 #if !MEDIAMATH_TESTS
@@ -690,22 +704,261 @@ public partial class HomeViewModel : ViewModelBase
                 identity.DisplayText,
                 identity.ProviderId))
             .ToList();
-        var selected = await ShowMatchSelectionDialogAsync(
+        return await ShowMatchSelectionDialogAsync(
                 Path.GetFileName(filePath),
-                suggestions)
+                suggestions,
+                mediaType,
+                providerIdOnly)
             .ConfigureAwait(false);
-        if (selected is null)
-            return null;
-
-        return candidates.FirstOrDefault(identity =>
-            string.Equals(
-                identity.ProviderSource,
-                selected.ProviderName,
-                StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(identity.ProviderId, selected.ProviderId, StringComparison.Ordinal));
 #else
-        return await Task.FromResult<MatchIdentity?>(null);
+        return await Task.FromResult<MatchSelection?>(null);
 #endif
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMatchByProviderId))]
+    private async Task MatchByProviderIdAsync(FileItemViewModel? row)
+    {
+        if (row is null ||
+            !TryResolveRecoveryTarget(row, out var primary) ||
+            _approvedPlan is null ||
+            _previewService is not IMatchSelectionPreviewService selectionPreview ||
+            _previewPatterns is null ||
+            !_previewPatterns.TryGetValue(primary.OriginalPath, out var pattern) ||
+            string.IsNullOrWhiteSpace(_previewOutputRoot))
+        {
+            StatusMessage = "This reviewed row is not available for provider-ID recovery.";
+            return;
+        }
+
+        var candidates = primary.Candidates ??
+            (primary.Identity is null
+                ? Array.Empty<MatchIdentity>()
+                : [primary.Identity]);
+        var previousStatus = StatusMessage;
+        IsProcessing = true;
+        StatusMessage =
+            $"Choose an exact provider ID for {Path.GetFileName(primary.OriginalPath)}...";
+
+        try
+        {
+            var selection = await SelectMatchSelectionAsync(
+                    primary.OriginalPath,
+                    candidates,
+                    primary.MediaType,
+                    CancellationToken.None,
+                    providerIdOnly: true)
+                .ConfigureAwait(true);
+            if (selection is null)
+            {
+                StatusMessage = previousStatus;
+                return;
+            }
+
+            var exactPreview = await selectionPreview
+                .PreviewSelectedAsync(
+                    primary.OriginalPath,
+                    selection,
+                    pattern,
+                    _previewOutputRoot,
+                    CancellationToken.None)
+                .ConfigureAwait(true);
+            if (!exactPreview.Success ||
+                exactPreview.Identity is null ||
+                string.IsNullOrWhiteSpace(exactPreview.NewPath))
+            {
+                var error = exactPreview.Warnings.FirstOrDefault() ??
+                    "The provider ID did not produce an exact match.";
+                StatusMessage = $"Provider ID preview failed: {error}";
+                _notificationService?.ShowError(StatusMessage);
+                return;
+            }
+
+            var (updatedPlan, resetPaths) = ReplaceReviewedUnit(
+                _approvedPlan,
+                primary,
+                exactPreview);
+            _approvedPlan = updatedPlan;
+            RefreshPreviewRows(updatedPlan, resetPaths);
+            StatusMessage =
+                $"Provider ID matched {Path.GetFileName(primary.OriginalPath)}. Review the updated unit before applying.";
+            _notificationService?.ShowSuccess(StatusMessage);
+            NotifyReviewStateChanged();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Provider ID recovery failed for {FilePath}",
+                primary.OriginalPath);
+            StatusMessage = $"Provider ID preview failed: {ex.Message}";
+            _notificationService?.ShowError(StatusMessage);
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private bool CanMatchByProviderId(FileItemViewModel? row) =>
+        row is not null &&
+        !IsProcessing &&
+        TryResolveRecoveryTarget(row, out var primary) &&
+        HasExactIdProvider(primary.MediaType);
+
+    private bool CanRecoverPlanItem(FileOrganizationPlan plan, string originalPath)
+    {
+        if (_matchingPipeline is not IExactMatchingPipeline ||
+            !TryResolveRecoveryTarget(plan, originalPath, out var primary))
+        {
+            return false;
+        }
+
+        return HasExactIdProvider(primary.MediaType);
+    }
+
+    private bool TryResolveRecoveryTarget(
+        FileItemViewModel row,
+        out FileOrganizationResult primary)
+    {
+        primary = null!;
+        return _approvedPlan is not null &&
+            TryResolveRecoveryTarget(_approvedPlan, row.FilePath, out primary);
+    }
+
+    private static bool TryResolveRecoveryTarget(
+        FileOrganizationPlan plan,
+        string originalPath,
+        out FileOrganizationResult primary)
+    {
+        primary = null!;
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var paths = plan.Items.Select(item => item.OriginalPath).ToArray();
+        var primaryPath = CompanionFileMatcher.FindOwningPrimary(originalPath, paths);
+        if (string.IsNullOrWhiteSpace(primaryPath))
+            return false;
+
+        var target = plan.Items.FirstOrDefault(item =>
+            string.Equals(
+                Path.GetFullPath(item.OriginalPath),
+                Path.GetFullPath(primaryPath),
+                comparer));
+        if (target is null)
+            return false;
+
+        primary = target;
+        return true;
+    }
+
+    private static (
+        FileOrganizationPlan Plan,
+        IReadOnlySet<string> ResetPaths) ReplaceReviewedUnit(
+            FileOrganizationPlan plan,
+            FileOrganizationResult primary,
+            FileOrganizationResult exactPreview)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var primaryPath = Path.GetFullPath(primary.OriginalPath);
+        var resetPaths = plan.Items
+            .Where(item =>
+                primary.UnitId != Guid.Empty
+                    ? item.UnitId == primary.UnitId
+                    : comparer.Equals(
+                          Path.GetFullPath(item.OriginalPath),
+                          primaryPath) ||
+                      comparer.Equals(
+                          Path.GetFullPath(
+                              CompanionFileMatcher.FindOwningPrimary(
+                                  item.OriginalPath,
+                                  new[] { primary.OriginalPath }) ??
+                              string.Empty),
+                          primaryPath))
+            .Select(item => item.OriginalPath)
+            .ToHashSet(comparer);
+        var firstRemovedIndex = plan.Items
+            .Select((item, index) => (item, index))
+            .Where(entry => resetPaths.Contains(entry.item.OriginalPath))
+            .Select(entry => entry.index)
+            .DefaultIfEmpty(plan.Items.Count)
+            .Min();
+        var retained = plan.Items
+            .Where(item => !resetPaths.Contains(item.OriginalPath))
+            .ToList();
+        retained.Insert(
+            Math.Min(firstRemovedIndex, retained.Count),
+            exactPreview);
+        resetPaths.Add(exactPreview.OriginalPath);
+
+        var expanded = CompanionPlanBuilder.Expand(
+            plan with { Items = retained },
+            includeSubtitles: true,
+            includeSidecars: true);
+        foreach (var item in expanded.Items)
+        {
+            if (item.UnitId != Guid.Empty &&
+                (resetPaths.Contains(item.OriginalPath) ||
+                 comparer.Equals(
+                     Path.GetFullPath(
+                         CompanionFileMatcher.FindOwningPrimary(
+                             item.OriginalPath,
+                             new[] { exactPreview.OriginalPath }) ??
+                         string.Empty),
+                     Path.GetFullPath(exactPreview.OriginalPath))))
+            {
+                resetPaths.Add(item.OriginalPath);
+            }
+        }
+
+        return (expanded, resetPaths);
+    }
+
+    private void RefreshPreviewRows(
+        FileOrganizationPlan plan,
+        IReadOnlySet<string> resetPaths)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var existing = MatchedFiles.ToDictionary(
+            item => item.FilePath,
+            comparer);
+        var orderedRows = new List<FileItemViewModel>(plan.Items.Count);
+
+        foreach (var preview in plan.Items)
+        {
+            var original = OriginalFiles.FirstOrDefault(file =>
+                comparer.Equals(file.FilePath, preview.OriginalPath));
+            if (!existing.TryGetValue(preview.OriginalPath, out var row))
+                row = new FileItemViewModel();
+            row.UpdateFromPreview(
+                preview,
+                original,
+                CanRecoverPlanItem(plan, preview.OriginalPath),
+                resetSelection: resetPaths.Contains(preview.OriginalPath));
+            orderedRows.Add(row);
+        }
+
+        for (var index = 0; index < orderedRows.Count; index++)
+        {
+            var desired = orderedRows[index];
+            if (index < MatchedFiles.Count &&
+                ReferenceEquals(MatchedFiles[index], desired))
+            {
+                continue;
+            }
+
+            var currentIndex = MatchedFiles.IndexOf(desired);
+            if (currentIndex >= 0)
+                MatchedFiles.Move(currentIndex, index);
+            else
+                MatchedFiles.Insert(index, desired);
+        }
+
+        while (MatchedFiles.Count > orderedRows.Count)
+            MatchedFiles.RemoveAt(MatchedFiles.Count - 1);
     }
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
@@ -1485,12 +1738,19 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>
     /// Shows the match selection dialog when opportunistic matching returns candidates.
     /// </summary>
-    public async Task<MatchSuggestion?> ShowMatchSelectionDialogAsync(
+    public async Task<MatchSelection?> ShowMatchSelectionDialogAsync(
         string fileName,
-        IEnumerable<MatchSuggestion> suggestions)
+        IEnumerable<MatchSuggestion> suggestions,
+        MediaType mediaType,
+        bool providerIdOnly = false)
     {
         var vm = new MatchSelectionViewModel();
-        vm.LoadSuggestions(fileName, suggestions);
+        vm.LoadSuggestions(
+            fileName,
+            suggestions,
+            mediaType,
+            GetExactIdProviderNames(),
+            providerIdOnly);
 
         var dialog = new MatchSelectionDialog(vm)
         {
@@ -1498,7 +1758,7 @@ public partial class HomeViewModel : ViewModelBase
         };
 
         var result = await dialog.ShowThemedAsync();
-        return result == ContentDialogResult.Primary ? vm.SelectedMatch : null;
+        return result == ContentDialogResult.Primary ? vm.SelectedSelection : null;
     }
 #endif
 #if MEDIAMATH_TESTS
@@ -1525,6 +1785,8 @@ public partial class HomeViewModel : ViewModelBase
             _approvedPlan is not null ||
             _hasCompletedApplication != preserveCompletedApplication;
         _approvedPlan = null;
+        _previewPatterns = null;
+        _previewOutputRoot = null;
         _hasCompletedApplication = preserveCompletedApplication;
         if (!stateChanged) return;
         NotifyReviewStateChanged();
@@ -1538,6 +1800,7 @@ public partial class HomeViewModel : ViewModelBase
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
         MatchCommand.NotifyCanExecuteChanged();
+        MatchByProviderIdCommand.NotifyCanExecuteChanged();
         MatchWithDatasourceCommand.NotifyCanExecuteChanged();
         FetchDataCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
@@ -1661,6 +1924,35 @@ public partial class HomeViewModel : ViewModelBase
         "auto"     => ("smart", "Automatic"),
         _          => ("smart", datasource)
     };
+
+    private bool HasExactIdProvider(MediaType mediaType)
+    {
+        if (_matchingPipeline is not IExactMatchingPipeline exactPipeline)
+            return false;
+
+        if (mediaType != MediaType.Unknown)
+            return exactPipeline.GetExactIdProviderNames(mediaType).Count > 0;
+
+        return exactPipeline.GetExactIdProviderNames(MediaType.Movie).Count > 0 ||
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Count > 0;
+    }
+
+    private IReadOnlyDictionary<MediaType, IReadOnlyList<string>>
+        GetExactIdProviderNames()
+    {
+        if (_matchingPipeline is not IExactMatchingPipeline exactPipeline)
+            return new Dictionary<MediaType, IReadOnlyList<string>>();
+
+        return new Dictionary<MediaType, IReadOnlyList<string>>
+        {
+            [MediaType.Movie] =
+                exactPipeline.GetExactIdProviderNames(MediaType.Movie),
+            [MediaType.TvSeries] =
+                exactPipeline.GetExactIdProviderNames(MediaType.TvSeries),
+            [MediaType.Anime] =
+                exactPipeline.GetExactIdProviderNames(MediaType.Anime)
+        };
+    }
 
     private static bool IsSupportedDatasource(string? datasource) =>
         !string.IsNullOrWhiteSpace(datasource) &&

@@ -11,32 +11,44 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
     public static FileItemViewModel FromPreview(
         FileOrganizationResult preview,
-        FileItemViewModel? original = null)
+        FileItemViewModel? original = null,
+        bool canMatchByProviderId = false)
+    {
+        var item = new FileItemViewModel();
+        item.UpdateFromPreview(preview, original, canMatchByProviderId, resetSelection: true);
+        return item;
+    }
+
+    /// <summary>Updates a row from one immutable preview while preserving its UI identity.</summary>
+    public void UpdateFromPreview(
+        FileOrganizationResult preview,
+        FileItemViewModel? original = null,
+        bool canMatchByProviderId = false,
+        bool resetSelection = false)
     {
         var identity = preview.Identity;
         var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
 
-        return new FileItemViewModel
-        {
-            OriginalFileName = original?.OriginalFileName
-                ?? Path.GetFileName(preview.OriginalPath),
-            NewFileName = Path.GetFileName(newPath),
-            FilePath = preview.OriginalPath,
-            FileExtension = original?.FileExtension
-                ?? Path.GetExtension(preview.OriginalPath).TrimStart('.'),
-            OriginalFolder = original?.OriginalFolder
-                ?? Path.GetDirectoryName(preview.OriginalPath)
-                ?? string.Empty,
-            NewFolder = Path.GetDirectoryName(newPath) ?? string.Empty,
-            MatchConfidence = preview.MatchConfidence,
-            MediaType = preview.MediaType.ToString(),
-            ProviderSource = identity?.ProviderSource ?? string.Empty,
-            MatchIdentity = identity?.DisplayText ?? string.Empty,
-            ProviderId = identity?.ProviderId ?? string.Empty,
-            IsMatched = preview.Success && identity is not null,
-            IsSelected = false,
-            PreviewWarning = string.Join(Environment.NewLine, preview.Warnings)
-        };
+        OriginalFileName = original?.OriginalFileName
+            ?? Path.GetFileName(preview.OriginalPath);
+        NewFileName = Path.GetFileName(newPath);
+        FilePath = preview.OriginalPath;
+        FileExtension = original?.FileExtension
+            ?? Path.GetExtension(preview.OriginalPath).TrimStart('.');
+        OriginalFolder = original?.OriginalFolder
+            ?? Path.GetDirectoryName(preview.OriginalPath)
+            ?? string.Empty;
+        NewFolder = Path.GetDirectoryName(newPath) ?? string.Empty;
+        MatchConfidence = preview.MatchConfidence;
+        MediaType = preview.MediaType.ToString();
+        ProviderSource = identity?.ProviderSource ?? string.Empty;
+        MatchIdentity = identity?.DisplayText ?? string.Empty;
+        ProviderId = identity?.ProviderId ?? string.Empty;
+        IsMatched = preview.Success && identity is not null;
+        CanMatchByProviderId = canMatchByProviderId;
+        PreviewWarning = string.Join(Environment.NewLine, preview.Warnings);
+        if (resetSelection)
+            IsSelected = false;
     }
 
     /// <summary>Gets or sets the original file name before renaming.</summary>
@@ -108,6 +120,19 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial string PreviewWarning { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets whether this row can recover its owning primary by exact ID.</summary>
+    [ObservableProperty]
+    public partial bool CanMatchByProviderId { get; set; }
+
+    /// <summary>Gets the accessible name of the provider-ID recovery action.</summary>
+    public string MatchByProviderIdAutomationName =>
+        $"Match {OriginalFileName} by provider ID";
+
+    /// <summary>Gets help text for the provider-ID recovery action.</summary>
+    public string MatchByProviderIdHelpText => CanMatchByProviderId
+        ? "Choose an exact configured provider ID for this reviewed unit"
+        : "No configured exact-ID provider is available for this reviewed unit";
+
     /// <summary>
     /// Screen reader name: filename + status for accessibility.
     /// </summary>
@@ -155,4 +180,10 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnProviderIdChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
+
+    partial void OnOriginalFileNameChanged(string value) =>
+        OnPropertyChanged(nameof(MatchByProviderIdAutomationName));
+
+    partial void OnCanMatchByProviderIdChanged(bool value) =>
+        OnPropertyChanged(nameof(MatchByProviderIdHelpText));
 }

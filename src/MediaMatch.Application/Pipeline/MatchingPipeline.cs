@@ -19,7 +19,7 @@ namespace MediaMatch.Application.Pipeline;
 /// Configurable pipeline with short-circuit on high-confidence match.
 /// Falls back to opportunistic matching when strict matching fails.
 /// </summary>
-public sealed class MatchingPipeline : IMatchingPipeline
+public sealed class MatchingPipeline : IMatchingPipeline, IExactMatchingPipeline
 {
     private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
 
@@ -113,12 +113,15 @@ public sealed class MatchingPipeline : IMatchingPipeline
 
         var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath);
         var releaseInfo = detection.ReleaseInfo;
+        var mediaType = selection.MediaType is not null and not MediaType.Unknown
+            ? selection.MediaType.Value
+            : detection.MediaType;
         var selectionService = new ProviderSelectionService(_movieProviders, _episodeProviders);
         var query = episodeHint.SeriesTitle ?? releaseInfo.CleanTitle;
         if (string.IsNullOrWhiteSpace(query))
             query = selection.Title ?? Path.GetFileNameWithoutExtension(filePath);
 
-        if (detection.MediaType == MediaType.Movie)
+        if (mediaType == MediaType.Movie)
         {
             var selected = await selectionService
                 .SelectMovieAsync(query, releaseInfo.Year, selection, ct)
@@ -146,17 +149,17 @@ public sealed class MatchingPipeline : IMatchingPipeline
         }
 
         var fileIdentity = releaseInfo.SeasonEpisode;
-        if (detection.MediaType is not (MediaType.TvSeries or MediaType.Anime) ||
+        if (mediaType is not (MediaType.TvSeries or MediaType.Anime) ||
             (fileIdentity is null && !episodeHint.HasIdentity))
         {
-            return MatchResult.NoMatch(detection.MediaType);
+            return MatchResult.NoMatch(mediaType);
         }
 
         var selectedSeries = await selectionService
             .SelectSeriesAsync(query, selection, ct)
             .ConfigureAwait(false);
         if (selectedSeries is null)
-            return MatchResult.NoMatch(detection.MediaType);
+            return MatchResult.NoMatch(mediaType);
 
         var selectedEpisode = fileIdentity is not null
             ? MetadataProviderChain.FindEpisodeRange(
@@ -164,13 +167,13 @@ public sealed class MatchingPipeline : IMatchingPipeline
                 selectedSeries.Episodes)
             : episodeHint.Match(selectedSeries.Episodes);
         if (selectedEpisode is null)
-            return MatchResult.NoMatch(detection.MediaType);
+            return MatchResult.NoMatch(mediaType);
 
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
             selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.Id.ToString() };
         var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
         var seriesIdentity = new MatchIdentity(
-            detection.MediaType,
+            mediaType,
             selectedEpisode.SeriesName,
             selectedSeries.Info.StartDate?.Year,
             selectedEpisode.Season,
@@ -181,13 +184,32 @@ public sealed class MatchingPipeline : IMatchingPipeline
             endEpisode,
             1f);
         return new MatchResult(
-            detection.MediaType,
+            mediaType,
             1f,
             selectedSeries.ProviderName,
             Episode: selectedEpisode,
             SeriesInfo: selectedSeries.Info,
             EndEpisode: endEpisode,
             Candidates: [seriesIdentity]);
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> GetExactIdProviderNames(MediaType mediaType)
+    {
+        var providers = mediaType switch
+        {
+            MediaType.Movie => _movieProviders
+                .Where(CanResolveExactId)
+                .Select(provider => provider.Name),
+            MediaType.TvSeries or MediaType.Anime => _episodeProviders
+                .Where(CanResolveExactId)
+                .Select(provider => provider.Name),
+            _ => []
+        };
+
+        return providers
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     private async Task<MatchResult> ProcessAsync(
@@ -399,5 +421,8 @@ public sealed class MatchingPipeline : IMatchingPipeline
     private static bool IsConfigured(object provider) =>
         provider is not IConfiguredMetadataProvider configured ||
         configured.IsConfigured;
+
+    private static bool CanResolveExactId(object provider) =>
+        provider is IExactIdMetadataProvider && IsConfigured(provider);
 
 }
