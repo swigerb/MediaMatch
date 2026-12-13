@@ -39,7 +39,7 @@ def activate(locator):
 def enable_accessibility(page):
     accessibility = page.locator("#uno-enable-accessibility")
     accessibility.wait_for(state="attached", timeout=120_000)
-    accessibility.click(force=True)
+    accessibility.evaluate("(element) => element.click()")
 
 
 def wait_for_server(url, timeout=60):
