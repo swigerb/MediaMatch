@@ -196,6 +196,21 @@ dotnet build src\MediaMatch.CLI
 dotnet test
 ```
 
+### Live TVMaze acceptance test
+
+The live Breaking Bad rename test is opt-in and is not run as part of normal offline CI.
+It uses an isolated settings/cache/log profile and verifies a real TVMaze match, a saved reviewed plan,
+a dry-run with no mutation, exact apply destination, file bytes, and committed undo journal entry.
+
+PowerShell:
+
+```powershell
+$env:MEDIAMATCH_LIVE_TVMAZE_ACCEPTANCE="1"; dotnet test tests\MediaMatch.CLI.Tests\MediaMatch.CLI.Tests.csproj --filter "FullyQualifiedName~LiveTvMazeAcceptanceTests"
+```
+
+Network/provider failures and exact identity mismatches fail this test. No credentials or real media
+are required. The test creates synthetic bytes only and performs all mutation in a temporary directory.
+
 ### CLI Usage
 
 v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
