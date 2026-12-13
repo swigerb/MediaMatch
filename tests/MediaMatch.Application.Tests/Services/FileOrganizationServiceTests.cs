@@ -256,7 +256,7 @@ public sealed class FileOrganizationServiceTests
                 });
 
             var journalPath = Path.Combine(root, "undo.json");
-            var undoService = new UndoService(_fileSystem.Object, journalPath: journalPath);
+            using var undoService = new UndoService(_fileSystem.Object, journalPath: journalPath);
             var plan = new FileOrganizationPlan(
                 Guid.NewGuid(),
                 root,
@@ -284,6 +284,74 @@ public sealed class FileOrganizationServiceTests
             _fileSystem.Verify(
                 service => service.MoveFile(destination, source),
                 Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_CancellationCleansOwnedDirectoriesWhenMarkFailedThrows()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_cancel_cleanup_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            var destinationDirectory = Path.Combine(root, "created");
+            var destination = Path.Combine(destinationDirectory, "destination.mkv");
+            using var cancellation = new CancellationTokenSource();
+            var fileSystem = new Mock<IFileSystem>();
+            fileSystem.Setup(service => service.FileExists(destination)).Returns(false);
+            fileSystem.Setup(service => service.DirectoryExists(destinationDirectory)).Returns(
+                () => Directory.Exists(destinationDirectory));
+            fileSystem.Setup(service => service.CreateDirectory(destinationDirectory)).Callback(
+                () => Directory.CreateDirectory(destinationDirectory));
+            fileSystem.Setup(service => service.CopyFile(source, destination)).Callback(() =>
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            });
+            fileSystem.Setup(service => service.DeleteDirectoryIfEmpty(destinationDirectory)).Callback(
+                () =>
+                {
+                    if (Directory.Exists(destinationDirectory))
+                        Directory.Delete(destinationDirectory);
+                });
+            var journal = new Mock<IUndoJournalService>();
+            journal.Setup(service => service.RecordPendingAsync(
+                    It.IsAny<UndoEntry>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Guid.NewGuid());
+            journal.Setup(service => service.MarkFailedAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new IOException("journal is locked"));
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Copy,
+                [new FileOrganizationResult(
+                    source,
+                    destination,
+                    0.9f,
+                    MediaType.Movie,
+                    [],
+                    true)]);
+            var service = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem.Object,
+                undoJournal: journal.Object);
+
+            var act = () => service.ApplyAsync(plan, cancellation.Token);
+
+            await act.Should().ThrowAsync<OperationCanceledException>();
+            Directory.Exists(destinationDirectory).Should().BeFalse();
+            fileSystem.Verify(
+                service => service.DeleteDirectoryIfEmpty(destinationDirectory),
+                Times.Once);
         }
         finally
         {
@@ -414,7 +482,7 @@ public sealed class FileOrganizationServiceTests
                     throw new IOException("Destination creation lost a race.");
                 });
             var journalPath = Path.Combine(root, "undo.json");
-            var undo = new UndoService(fileSystem.Object, journalPath: journalPath);
+            using var undo = new UndoService(fileSystem.Object, journalPath: journalPath);
             var plan = new FileOrganizationPlan(
                 Guid.NewGuid(),
                 root,
@@ -499,7 +567,7 @@ public sealed class FileOrganizationServiceTests
                     physical.MoveFile(source, destination);
                 });
             var journalPath = Path.Combine(root, "undo.json");
-            var undo = new UndoService(fileSystem.Object, journalPath: journalPath);
+            using var undo = new UndoService(fileSystem.Object, journalPath: journalPath);
             var plan = new FileOrganizationPlan(
                 Guid.NewGuid(),
                 root,

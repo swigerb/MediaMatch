@@ -153,16 +153,29 @@ public sealed class FileOrganizationService : IFileOrganizationService
                 }
                 catch (OperationCanceledException)
                 {
-                    if (_undoJournal is not null &&
-                        entryId != Guid.Empty)
+                    try
                     {
-                        await _undoJournal.MarkFailedAsync(
-                            entryId,
-                            "Mutation was cancelled before completion.",
-                            CancellationToken.None).ConfigureAwait(false);
+                        if (_undoJournal is not null &&
+                            entryId != Guid.Empty)
+                        {
+                            await _undoJournal.MarkFailedAsync(
+                                entryId,
+                                "Mutation was cancelled before completion.",
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception journalException)
+                    {
+                        _logger.LogError(
+                            journalException,
+                            "Failed to mark cancelled undo entry {EntryId}; cleanup will still run",
+                            entryId);
+                    }
+                    finally
+                    {
+                        CleanupOwnedDirectories(createdDirectories);
                     }
 
-                    CleanupOwnedDirectories(createdDirectories);
                     throw;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

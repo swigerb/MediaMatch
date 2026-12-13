@@ -199,7 +199,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
 
-        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        using var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
 
         var entries = new List<UndoEntry>
         {
@@ -229,7 +229,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
 
-        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        using var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
         await undoService.RecordAsync(
         [
             new UndoEntry("orig.mkv", "new.mkv", DateTimeOffset.UtcNow, MediaType.Movie)
@@ -248,7 +248,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
 
-        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        using var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
 
         var canUndo = await undoService.CanUndoAsync();
         canUndo.Should().BeFalse();
@@ -295,8 +295,9 @@ public sealed class BatchOperationsE2ETests : IDisposable
                 Action: RenameAction.Move),
             sessionId);
         fileSystem.MoveFile(original, destination);
+        interrupted.Dispose();
 
-        var recovered = new UndoService(fileSystem, journalPath: journalPath);
+        using var recovered = new UndoService(fileSystem, journalPath: journalPath);
         var recoveredJournal = await recovered.GetJournalAsync();
         recoveredJournal.Should().ContainSingle();
         recoveredJournal[0].State.Should().Be(UndoEntryState.Committed);
@@ -316,7 +317,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         var original = Path.Combine(tempDir.RootPath, "original.mkv");
         var destination = Path.Combine(tempDir.RootPath, "destination.mkv");
         await File.WriteAllTextAsync(destination, "content");
-        var journal = new UndoService(
+        using var journal = new UndoService(
             new PhysicalFileSystem(),
             journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
         var sessionId = Guid.NewGuid();
@@ -356,7 +357,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
 
-        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        using var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
 
         var t1 = DateTimeOffset.UtcNow.AddMinutes(-5);
         var t2 = DateTimeOffset.UtcNow;
@@ -384,7 +385,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
 
-        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        using var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
         await undoService.RecordAsync(
         [
             new UndoEntry("orig.mkv", "missing_file.mkv", DateTimeOffset.UtcNow, MediaType.Movie)
@@ -405,7 +406,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         fileSystemMock.Setup(f => f.FileExists("other-new.mkv")).Returns(true);
         using var tempDir = new TempDirectoryFixture();
         var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
-        var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
+        using var undoService = new UndoService(fileSystemMock.Object, journalPath: journalPath);
         var selectedSession = Guid.NewGuid();
         var otherSession = Guid.NewGuid();
 
@@ -459,7 +460,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         var destination = Path.Combine(tempDir.RootPath, "copy.mkv");
         await File.WriteAllTextAsync(original, "original");
         await File.WriteAllTextAsync(destination, "original");
-        var service = new UndoService(
+        using var service = new UndoService(
             new PhysicalFileSystem(),
             journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
         var sessionId = Guid.NewGuid();
@@ -487,7 +488,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         var destination = Path.Combine(tempDir.RootPath, "copy.mkv");
         await File.WriteAllTextAsync(original, "original");
         await File.WriteAllTextAsync(destination, "original");
-        var service = new UndoService(
+        using var service = new UndoService(
             new PhysicalFileSystem(),
             journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
         var sessionId = Guid.NewGuid();
@@ -518,7 +519,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         var destination = Path.Combine(tempDir.RootPath, "renamed.mkv");
         await File.WriteAllTextAsync(original, "occupied");
         await File.WriteAllTextAsync(destination, "renamed");
-        var service = new UndoService(
+        using var service = new UndoService(
             new PhysicalFileSystem(),
             journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
         var sessionId = Guid.NewGuid();
@@ -552,7 +553,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         await File.WriteAllTextAsync(sessionADestination, "a-original");
         await File.WriteAllTextAsync(sessionBOriginal, "b-original");
         await File.WriteAllTextAsync(sessionBDestination, "b-original");
-        var service = new UndoService(
+        using var service = new UndoService(
             new PhysicalFileSystem(),
             journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
         var sessionA = Guid.NewGuid();
@@ -613,8 +614,9 @@ public sealed class BatchOperationsE2ETests : IDisposable
             fileSystem.MoveFile(source, destination);
             files.Add((source, destination));
         }
+        interrupted.Dispose();
 
-        var recovered = new UndoService(fileSystem, journalPath: journalPath);
+        using var recovered = new UndoService(fileSystem, journalPath: journalPath);
         var recoveredJournal = await recovered.GetJournalAsync();
         recoveredJournal.Should().HaveCount(150);
         recoveredJournal.Should().OnlyContain(entry =>
@@ -664,7 +666,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
                 if (source == secondDestination)
                     cancellation.Cancel();
             });
-        var session = new UndoService(fileSystem.Object, journalPath: journalPath);
+        using var session = new UndoService(fileSystem.Object, journalPath: journalPath);
         var sessionId = Guid.NewGuid();
         await session.RecordAsync(
         [
@@ -687,7 +689,7 @@ public sealed class BatchOperationsE2ETests : IDisposable
         (await File.ReadAllTextAsync(firstDestination)).Should().Be("first");
         (await File.ReadAllTextAsync(secondOriginal)).Should().Be("second");
         File.Exists(secondDestination).Should().BeFalse();
-        var restarted = new UndoService(fileSystem.Object, journalPath: journalPath);
+        using var restarted = new UndoService(fileSystem.Object, journalPath: journalPath);
         var journal = await restarted.GetJournalAsync();
         journal.Should().ContainSingle().Which.OriginalPath.Should().Be(firstOriginal);
     }
