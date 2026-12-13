@@ -18,6 +18,211 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
+    public async Task MatchCommand_SelectedPresetPropagatesDatasourceToPreview()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_preset_datasource_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Show.S01E01.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "unchanged");
+            var preview = new Mock<IRenamePreviewService>();
+            var datasourcePreview = preview.As<IDatasourceRenamePreviewService>();
+            datasourcePreview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { source })),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    "tmdb_tv",
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    output,
+                    RenameAction.Move,
+                    [FileOrganizationResult.Failed(source, "reviewed")]));
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            vm.SelectedPreset = new PresetDefinitionSettings
+            {
+                Datasource = "tmdb_tv",
+                RenamePattern = "{n} - {s00e00}"
+            };
+            vm.AddFiles([source]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            datasourcePreview.VerifyAll();
+            preview.Verify(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<RenameAction>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+            vm.ActiveMatchMode.Should().Be("episode");
+            vm.ActiveDatasourceLabel.Should().Be("TheMovieDB (TV)");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchWithDatasourceCommand_ExplicitAutoOverridesPresetDatasource()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_explicit_auto_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Show.S01E01.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "unchanged");
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { source })),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    output,
+                    RenameAction.Move,
+                    [FileOrganizationResult.Failed(source, "reviewed")]));
+            var datasourcePreview = preview.As<IDatasourceRenamePreviewService>();
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            vm.SelectedPreset = new PresetDefinitionSettings
+            {
+                Datasource = "tmdb_tv",
+                RenamePattern = "{n} - {s00e00}"
+            };
+            vm.AddFiles([source]);
+
+            await vm.MatchWithDatasourceCommand.ExecuteAsync("auto");
+
+            preview.VerifyAll();
+            datasourcePreview.Verify(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<RenameAction>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+            vm.ActiveMatchMode.Should().Be("smart");
+            vm.ActiveDatasourceLabel.Should().Be("Automatic");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_LegacyPresetDatasource_RecoversToAutomatic()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_legacy_datasource_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Legacy.Show.S01E01.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "unchanged");
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { source })),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    output,
+                    RenameAction.Move,
+                    [FileOrganizationResult.Failed(source, "reviewed")]));
+            var datasourcePreview = preview.As<IDatasourceRenamePreviewService>();
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            var legacyPreset = new PresetDefinitionSettings
+            {
+                Name = "Legacy preset",
+                Datasource = "anidb",
+                RenamePattern = "{n} - {s00e00}"
+            };
+
+            vm.SelectedPreset = legacyPreset;
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            legacyPreset.Datasource.Should().Be("auto");
+            vm.PresetDatasourceWarning.Should()
+                .Contain("anidb")
+                .And.Contain("no longer available")
+                .And.Contain("Automatic");
+            vm.ActiveMatchMode.Should().Be("smart");
+            vm.ActiveDatasourceLabel.Should().Be("Automatic");
+            preview.VerifyAll();
+            datasourcePreview.Verify(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<RenameAction>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AddDroppedPathsAsync_MixedRoots_FiltersUnsupportedFilesAndDeduplicates()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_drop_").FullName;

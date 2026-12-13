@@ -12,7 +12,10 @@ namespace MediaMatch.Application.Services;
 /// Generates a preview of rename operations without modifying the file system.
 /// Uses the Scriban expression engine and matching pipeline.
 /// </summary>
-public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectionPreviewService
+public sealed class RenamePreviewService :
+    IRenamePreviewService,
+    IMatchSelectionPreviewService,
+    IDatasourceRenamePreviewService
 {
     private readonly IMatchingPipeline _pipeline;
     private readonly IExpressionEngine _expressionEngine;
@@ -44,6 +47,53 @@ public sealed class RenamePreviewService : IRenamePreviewService, IMatchSelectio
         ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
 
         var results = await PreviewAsync(filePaths, renamePattern, outputRoot, ct).ConfigureAwait(false);
+        var plan = new FileOrganizationPlan(
+            Guid.NewGuid(),
+            Path.GetFullPath(outputRoot),
+            action,
+            results);
+        return CompanionPlanBuilder.Expand(
+            plan,
+            includeSubtitles: true,
+            includeSidecars: true);
+    }
+
+    /// <inheritdoc/>
+    public async Task<FileOrganizationPlan> PreviewPlanAsync(
+        IReadOnlyList<string> filePaths,
+        string renamePattern,
+        string outputRoot,
+        RenameAction action,
+        string datasource,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filePaths);
+        ArgumentNullException.ThrowIfNull(renamePattern);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputRoot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(datasource);
+
+        if (!_expressionEngine.Validate(renamePattern, out var validationError))
+        {
+            return new FileOrganizationPlan(
+                Guid.NewGuid(),
+                Path.GetFullPath(outputRoot),
+                action,
+                filePaths.Select(path => FileOrganizationResult.Failed(
+                    path,
+                    $"Invalid pattern: {validationError}")).ToList());
+        }
+
+        var matches = await _pipeline
+            .ProcessBatchAsync(filePaths, datasource, ct)
+            .ConfigureAwait(false);
+        var results = matches
+            .Select((match, index) =>
+                GeneratePreview(
+                    filePaths[index],
+                    match,
+                    renamePattern,
+                    outputRoot))
+            .ToList();
         var plan = new FileOrganizationPlan(
             Guid.NewGuid(),
             Path.GetFullPath(outputRoot),

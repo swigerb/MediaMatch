@@ -27,6 +27,18 @@ public sealed class PresetEditorViewModelTests
     }
 
     [Fact]
+    public void DatasourceOptions_ContainOnlyAutomaticMatchingProviders()
+    {
+        var vm = new PresetEditorViewModel();
+
+        vm.DatasourceOptions.Should().Equal(
+            "Automatic",
+            "TheTVDB",
+            "TheMovieDB (TV)",
+            "TheMovieDB (Movies)");
+    }
+
+    [Fact]
     public void LoadFromPreset_PopulatesAllProperties()
     {
         var preset = new PresetDefinitionSettings
@@ -74,7 +86,7 @@ public sealed class PresetEditorViewModelTests
             RenamePattern = "{SeriesName} - {Episode}",
             OutputFolder = @"D:\Anime",
             SelectedShortcutIndex = 2, // Ctrl+2
-            SelectedDatasourceIndex = 2,  // AniDB
+            SelectedDatasourceIndex = 2,  // TMDb TV
             SelectedLanguageIndex = 8,    // Japanese
             SelectedEpisodeOrderIndex = 2, // Absolute
             SelectedMatchModeIndex = 0,    // Opportunistic
@@ -90,7 +102,7 @@ public sealed class PresetEditorViewModelTests
         preset.RenamePattern.Should().Be("{SeriesName} - {Episode}");
         preset.OutputFolder.Should().Be(@"D:\Anime");
         preset.KeyboardShortcut.Should().Be("Ctrl+2");
-        preset.Datasource.Should().Be("anidb");
+        preset.Datasource.Should().Be("tmdb_tv");
         preset.Language.Should().Be("ja");
         preset.EpisodeOrder.Should().Be("absolute");
         preset.MatchMode.Should().Be("opportunistic");
@@ -112,7 +124,7 @@ public sealed class PresetEditorViewModelTests
     }
 
     [Fact]
-    public void LoadFromPreset_WithUnknownDatasource_DefaultsToZero()
+    public void LoadFromPreset_WithUnknownDatasource_DefaultsToAutoWithRecoveryWarning()
     {
         var preset = new PresetDefinitionSettings { Datasource = "unknown" };
 
@@ -120,6 +132,12 @@ public sealed class PresetEditorViewModelTests
         vm.LoadFromPreset(preset);
 
         vm.SelectedDatasourceIndex.Should().Be(0);
+        vm.HasDatasourceRecovery.Should().BeTrue();
+        vm.DatasourceRecoveryMessage.Should()
+            .Contain("unknown")
+            .And.Contain("no longer available")
+            .And.Contain("Automatic");
+        vm.ToPreset().Datasource.Should().Be("auto");
     }
 
     [Fact]

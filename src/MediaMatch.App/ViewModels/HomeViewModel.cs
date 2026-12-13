@@ -157,6 +157,10 @@ public partial class HomeViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ActiveDatasourceLabel { get; set; } = string.Empty;
 
+    /// <summary>Gets the last datasource recovery warning for the active preset.</summary>
+    [ObservableProperty]
+    public partial string PresetDatasourceWarning { get; set; } = string.Empty;
+
     /// <summary>Whether a match mode is currently active.</summary>
     public bool HasActiveMatchMode => ActiveMatchMode != "none" && !string.IsNullOrEmpty(ActiveMatchMode);
 
@@ -507,7 +511,10 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
-    private async Task MatchAsync()
+    private Task MatchAsync() =>
+        MatchWithDatasourceOverrideAsync(SelectedPreset?.Datasource);
+
+    private async Task MatchWithDatasourceOverrideAsync(string? datasource)
     {
         if (OriginalFiles.Count == 0) return;
 
@@ -537,12 +544,33 @@ public partial class HomeViewModel : ViewModelBase
                          path => patterns[path],
                          StringComparer.Ordinal))
             {
-                var groupPlan = await _previewService.PreviewPlanAsync(
-                    group.ToList(),
-                    group.Key,
-                    outputRoot,
-                    GetSelectedRenameAction(),
-                    CancellationToken.None);
+                FileOrganizationPlan groupPlan;
+                if (string.IsNullOrWhiteSpace(datasource) ||
+                    string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
+                {
+                    groupPlan = await _previewService.PreviewPlanAsync(
+                        group.ToList(),
+                        group.Key,
+                        outputRoot,
+                        GetSelectedRenameAction(),
+                        CancellationToken.None);
+                }
+                else if (_previewService is IDatasourceRenamePreviewService datasourcePreview)
+                {
+                    groupPlan = await datasourcePreview.PreviewPlanAsync(
+                        group.ToList(),
+                        group.Key,
+                        outputRoot,
+                        GetSelectedRenameAction(),
+                        datasource,
+                        CancellationToken.None);
+                }
+                else
+                {
+                    throw new NotSupportedException(
+                        $"Datasource '{datasource}' is not supported by the configured preview service.");
+                }
+
                 planItems.AddRange(groupPlan.Items);
             }
 
@@ -685,7 +713,17 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
         {
-            await MatchAsync();
+            var (autoCategory, autoLabel) = CategorizeDatasource("auto");
+            ActiveMatchMode = autoCategory;
+            ActiveDatasourceLabel = autoLabel;
+            if (OriginalFiles.Count == 0)
+            {
+                StatusMessage = "No files loaded. Add files, then choose Match.";
+                _notificationService?.ShowWarning("No files loaded. Add files to get started.");
+                return;
+            }
+
+            await MatchWithDatasourceOverrideAsync("auto");
             return;
         }
 
@@ -1470,8 +1508,9 @@ public partial class HomeViewModel : ViewModelBase
 
     // ── Preset support ──────────────────────────────────────────────
 
-    private static readonly string[] DatasourceValues = ["auto", "tmdb", "tvdb", "anidb", "musicbrainz"];
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
+    private static readonly string[] SupportedDatasourceValues =
+        ["auto", "tvdb", "tmdb_tv", "tmdb"];
     private static readonly RenameAction[] RenameActionValues =
         [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
             RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];
@@ -1535,7 +1574,27 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Maps a preset definition to the current session options.</summary>
     public void ApplyPreset(PresetDefinitionSettings preset)
     {
+        ArgumentNullException.ThrowIfNull(preset);
         _logger.LogInformation("Applying preset '{Name}'", preset.Name);
+
+        var originalDatasource = preset.Datasource;
+        var normalizedDatasource = NormalizeDatasource(originalDatasource);
+        preset.Datasource = normalizedDatasource;
+        PresetDatasourceWarning = string.Empty;
+        if (!IsSupportedDatasource(originalDatasource))
+        {
+            PresetDatasourceWarning =
+                $"The preset datasource '{originalDatasource}' is no longer available. Automatic is used instead.";
+            StatusMessage = PresetDatasourceWarning;
+            _logger.LogWarning(
+                "Preset {PresetName} uses unsupported datasource {Datasource}; using automatic matching",
+                preset.Name,
+                originalDatasource);
+        }
+
+        var (category, label) = CategorizeDatasource(normalizedDatasource);
+        ActiveMatchMode = category;
+        ActiveDatasourceLabel = label;
 
         // Match mode → SelectedModeIndex (0 = opportunistic, 1 = strict)
         var modeIdx = Array.IndexOf(MatchModeValues, preset.MatchMode);
@@ -1558,7 +1617,10 @@ public partial class HomeViewModel : ViewModelBase
                 options));
         }
 
-        _notificationService?.ShowSuccess($"Preset \"{preset.Name}\" applied");
+        if (string.IsNullOrEmpty(PresetDatasourceWarning))
+            _notificationService?.ShowSuccess($"Preset \"{preset.Name}\" applied");
+        else
+            _notificationService?.ShowWarning(PresetDatasourceWarning);
     }
 
     /// <summary>Opens the preset editor dialog to manage presets.</summary>
@@ -1593,17 +1655,30 @@ public partial class HomeViewModel : ViewModelBase
     private static (string Category, string Label) CategorizeDatasource(string datasource) => datasource switch
     {
         "tvdb"     => ("episode", "TheTVDB"),
-        "anidb"    => ("episode", "AniDB"),
-        "tmdb_tv"  => ("episode", "TheMovieDB"),
-        "tvmaze"   => ("episode", "TVmaze"),
-        "tmdb"     => ("movie", "TheMovieDB"),
-        "omdb"     => ("movie", "OMDb"),
-        "acoustid" => ("music", "AcoustID"),
-        "id3"      => ("music", "ID3 Tags"),
+        "tmdb_tv"  => ("episode", "TheMovieDB (TV)"),
+        "tmdb"     => ("movie", "TheMovieDB (Movies)"),
         "auto"     => ("smart", "Automatic"),
-        "xattr"    => ("smart", "Attributes"),
         _          => ("smart", datasource)
     };
+
+    private static bool IsSupportedDatasource(string? datasource) =>
+        !string.IsNullOrWhiteSpace(datasource) &&
+        SupportedDatasourceValues.Contains(
+            datasource.Trim(),
+            StringComparer.OrdinalIgnoreCase);
+
+    private static string NormalizeDatasource(string? datasource)
+    {
+        if (string.IsNullOrWhiteSpace(datasource))
+            return "auto";
+
+        return SupportedDatasourceValues.FirstOrDefault(
+            supported => string.Equals(
+                supported,
+                datasource.Trim(),
+                StringComparison.OrdinalIgnoreCase))
+            ?? "auto";
+    }
 
     private static void Enqueue(Action action)
     {

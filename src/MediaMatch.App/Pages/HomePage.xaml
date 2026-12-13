@@ -284,34 +284,14 @@
                                 <FontIcon Glyph="&#xE7F4;" />
                             </MenuFlyoutSubItem.Icon>
                             <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" AutomationProperties.Name="TheTVDB" />
-                            <MenuFlyoutItem Text="AniDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="anidb" AutomationProperties.Name="AniDB" />
-                            <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB" />
-                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" AutomationProperties.Name="TVmaze" />
+                            <MenuFlyoutItem Text="TheMovieDB (TV)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB (TV)" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSubItem Text="Movies" AutomationProperties.Name="Movies">
                             <MenuFlyoutSubItem.Icon>
                                 <FontIcon Glyph="&#xE8B2;" />
                             </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB" />
-                            <MenuFlyoutItem Text="OMDb" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="omdb" AutomationProperties.Name="OMDb" />
+                            <MenuFlyoutItem Text="TheMovieDB (Movies)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB (Movies)" />
                         </MenuFlyoutSubItem>
-                        <MenuFlyoutSubItem Text="Music" AutomationProperties.Name="Music">
-                            <MenuFlyoutSubItem.Icon>
-                                <FontIcon Glyph="&#xE8D6;" />
-                            </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="AcoustID" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="acoustid" AutomationProperties.Name="AcoustID" />
-                            <MenuFlyoutItem Text="ID3 Tags" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="id3" AutomationProperties.Name="ID3 Tags" />
-                        </MenuFlyoutSubItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem
-                            Text="Attributes (xattr)"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="xattr"
-                            AutomationProperties.Name="Attributes (xattr)">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE71C;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
