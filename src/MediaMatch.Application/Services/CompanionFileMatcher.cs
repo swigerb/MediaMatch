@@ -1,3 +1,5 @@
+using MediaMatch.Core.Models;
+
 namespace MediaMatch.Application.Services;
 
 /// <summary>
@@ -81,4 +83,70 @@ public static class CompanionFileMatcher
         candidateName.StartsWith(
             primaryBase + "-",
             StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Expands reviewed primary results into one plan-level companion unit.
+/// </summary>
+public static class CompanionPlanBuilder
+{
+    /// <summary>
+    /// Adds adjacent companion operations whose destinations preserve language,
+    /// forced flags, and artwork suffixes from each reviewed source.
+    /// </summary>
+    public static IReadOnlyList<FileOrganizationResult> Expand(
+        IReadOnlyList<FileOrganizationResult> primaryItems,
+        bool includeSubtitles,
+        bool includeSidecars)
+    {
+        ArgumentNullException.ThrowIfNull(primaryItems);
+        var items = new List<FileOrganizationResult>(primaryItems);
+        var plannedSources = new HashSet<string>(
+            primaryItems.Select(item => Normalize(item.OriginalPath)),
+            OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
+
+        foreach (var primary in primaryItems)
+        {
+            if (!primary.Success || string.IsNullOrWhiteSpace(primary.NewPath))
+                continue;
+
+            var sourceBase = Path.GetFileNameWithoutExtension(primary.OriginalPath);
+            var destinationDirectory = Path.GetDirectoryName(primary.NewPath);
+            var destinationBase = Path.GetFileNameWithoutExtension(primary.NewPath);
+            if (string.IsNullOrEmpty(destinationDirectory))
+                continue;
+
+            foreach (var companion in CompanionFileMatcher.Find(
+                         primary.OriginalPath,
+                         includeSubtitles,
+                         includeSidecars))
+            {
+                var normalizedSource = Normalize(companion);
+                if (!plannedSources.Add(normalizedSource))
+                    continue;
+
+                var companionBase = Path.GetFileNameWithoutExtension(companion);
+                var suffix = companionBase.Length >= sourceBase.Length
+                    ? companionBase[sourceBase.Length..]
+                    : string.Empty;
+                var destination = Path.Combine(
+                    destinationDirectory,
+                    destinationBase + suffix + Path.GetExtension(companion));
+                items.Add(new FileOrganizationResult(
+                    companion,
+                    destination,
+                    primary.MatchConfidence,
+                    primary.MediaType,
+                    [.. primary.Warnings],
+                    Success: true,
+                    primary.Identity));
+            }
+        }
+
+        return items;
+    }
+
+    private static string Normalize(string path) => Path.GetFullPath(path);
 }

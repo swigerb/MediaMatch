@@ -210,6 +210,79 @@ public sealed class Issue34WorkflowHelperTests : IDisposable
             .Should().BeEmpty();
     }
 
+    [Fact]
+    public void CompanionPlanBuilder_PreservesLanguageForcedAndArtworkDestinations()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Movie.2026.mkv");
+        var subtitle = WriteFile("Movie.2026.en.forced.srt");
+        var nfo = WriteFile("Movie.2026.nfo");
+        var poster = WriteFile("Movie.2026-poster.jpg");
+        var reviewed = Path.Combine(_directory, "library", "Movie (2026).mkv");
+        var item = new FileOrganizationResult(
+            primary,
+            reviewed,
+            1f,
+            MediaType.Movie,
+            [],
+            Success: true);
+
+        var planItems = CompanionPlanBuilder.Expand(
+            [item],
+            includeSubtitles: true,
+            includeSidecars: true);
+
+        planItems.Should().HaveCount(4);
+        planItems.Should().Contain(candidate =>
+            candidate.OriginalPath == subtitle &&
+            candidate.NewPath == Path.Combine(
+                _directory,
+                "library",
+                "Movie (2026).en.forced.srt"));
+        planItems.Should().Contain(candidate =>
+            candidate.OriginalPath == nfo &&
+            candidate.NewPath == Path.Combine(
+                _directory,
+                "library",
+                "Movie (2026).nfo"));
+        planItems.Should().Contain(candidate =>
+            candidate.OriginalPath == poster &&
+            candidate.NewPath == Path.Combine(
+                _directory,
+                "library",
+                "Movie (2026)-poster.jpg"));
+    }
+
+    [Fact]
+    public void CompanionPlanBuilder_CompanionAlreadyPrimary_IsNotPlannedTwice()
+    {
+        Directory.CreateDirectory(_directory);
+        var primary = WriteFile("Movie.2026.mkv");
+        var subtitle = WriteFile("Movie.2026.en.srt");
+        var primaryItem = new FileOrganizationResult(
+            primary,
+            Path.Combine(_directory, "library", "Movie (2026).mkv"),
+            1f,
+            MediaType.Movie,
+            [],
+            Success: true);
+        var subtitleItem = new FileOrganizationResult(
+            subtitle,
+            Path.Combine(_directory, "library", "Movie (2026).en.srt"),
+            1f,
+            MediaType.Movie,
+            [],
+            Success: true);
+
+        var planItems = CompanionPlanBuilder.Expand(
+            [primaryItem, subtitleItem],
+            includeSubtitles: true,
+            includeSidecars: true);
+
+        planItems.Should().HaveCount(2);
+        planItems.Count(item => item.OriginalPath == subtitle).Should().Be(1);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))
