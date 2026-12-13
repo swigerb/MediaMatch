@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://swigerb.github.io/MediaMatch/"><img src="site/assets/media-match-logo.jpg" alt="Media Match — open source media matching and deduplication" width="320" /></a>
+  <a href="https://swigerb.github.io/MediaMatch/"><img src="site/assets/media-match-logo.jpg" alt="Media Match — open source media matching and organization" width="320" /></a>
 </p>
 
 <p align="center">
@@ -24,37 +24,38 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 **Provider key required for online matching** — enter a TMDb or TVDB key in Settings and save it; provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can match offline without a provider key. The Settings save confirms **Saved — applies to the next match.**
 
-> **Preview status:** The Windows 11 `0.3.0-preview.3` is a local-test Velopack prerelease, not a stable release. A successful maintainer-side install and startup is reported, but the broader native matrix and some UI behavior remain unverified; see the [release notes](docs/releases/windows-0.3.0-preview.3.md) and [known issue #32](https://github.com/swigerb/MediaMatch/issues/32).
+> **Preview status:** This source prepares Windows 11 `0.3.0-preview.4`, a private local-test Velopack candidate, not a stable or Store release. The maintainer successfully installed and started preview.3; that does not certify preview.4. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.4.md).
 
 ### Preview feature status
 
 | Area | Status |
 |------|--------|
 | Native Windows GUI | **Preview** — included in the test prerelease |
-| Automatic matching | **Preview** — exact filename season/episode and title/year evidence are required before a plan becomes apply-ready; every preview row remains unchecked and requires review |
+| Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
-| Subtitles | **Gated** — download/discovery behavior is incomplete ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
-| Checksums | **Gated** — preview checksum behavior only ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
+| Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
+| Checksums | **Preview/gated** — calculation, verification and cancellation have source coverage; native panel acceptance remains open ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Preview** — plans use the configured per-media template and an explicit output root; contained paths and second-run no-ops are covered by tests |
 | Provider selection/retries | **Preview** — selected datasources query only supported providers; AniDB title search stays disabled without a verified title index, and unconfigured AniDB makes no requests |
-| Live settings | **Preview.2** — provider keys and datasource apply to the next GUI match without restarting ([#17](https://github.com/swigerb/MediaMatch/issues/17)); the CLI does not share this behavior yet ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
-| Undo journal | **Improved** — write-ahead records support crash reconciliation and cancellation; undo steps themselves are not write-ahead, and 100-entry limit is removed ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
+| Live settings | **Preview** — shared encrypted configuration; GUI changes apply to the next match and CLI changes to the next process ([#17](https://github.com/swigerb/MediaMatch/issues/17)) |
+| Undo journal | **Preview** — durable forward/undo transitions, recovery, mutation leases and artifact-ownership checks; no 100-entry truncation ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
-| CLI contract | **Gated** — validate commands against source and current behavior ([#22](https://github.com/swigerb/MediaMatch/issues/22)) |
-| Automatic updates | **Not implemented** — the update service is currently a no-op |
+| CLI contract | **Source preview** — structured JSON, exit codes, shared settings, explicit selections and reviewed plans; the published v0.2.0 binary predates these changes |
+| Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
+| Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
 
 ---
 
 ## Features
 
 ### Dual-Pane File Organization
-- **Drag-and-Drop Interface** — Drop files into the left pane, see matched/renamed results on the right
+- **Drag-and-drop import** — Files and folders share a serialized import path; the reported Explorer folder-drop failure still needs confirmation on the new installed candidate ([#39](https://github.com/swigerb/MediaMatch/issues/39))
 - **6 Operating Modes** — Switch instantly via SelectorBar:
   - **Rename** — Match and rename movies, TV, anime
   - **Episodes** — Episode-focused matching with season/episode detection
-  - **Subtitles (Preview/gated)** — Subtitle search/download behavior is incomplete
+  - **Subtitles (Preview/gated)** — Search/download contracts are covered; native panel acceptance remains open
   - **SFV (Preview/gated)** — Checksum verification behavior is gated
   - **Filter** — MediaInfo-powered filtering and inspection
   - **List** — Pattern-based export for file lists
@@ -70,9 +71,9 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **TVDb** — TV series fallback with episode-level metadata
 - **AniDB** — Registered-client ID lookup and XML episode/info parsing with bounded retries and a dedicated 1-req/2s rate limiter; title-to-ID search is disabled until a verified title index is available
 - **OpenSubtitles** — Subtitle search and download
-- **MusicBrainz + AcoustID** — Music fingerprinting and metadata lookup for audio files
+- **MusicBrainz + AcoustID components** — Music metadata and fingerprinting implementations exist; the complete desktop music workflow is not release-qualified
 - **Local NFO/XML (Preview)** — Recognized, validated movie and episode sidecars provide keyless matches with file-local precedence; missing numbering is rejected
-- **AI/LLM** — Pluggable `ILlmProvider` for complex renaming logic: OpenAI, Azure OpenAI, and Ollama (local) backends
+- **AI/LLM components** — OpenAI, Azure OpenAI and Ollama implement `ILlmProvider`; this does not claim a complete end-user AI-renaming workflow
 
 ### Expression Editor
 - **Visual Expression Builder** — Construct rename patterns with syntax highlighting and token insertion
@@ -93,15 +94,15 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 ### History & Undo
 - **History Page** — Full rename history with session tracking and filtering
 - **Revert Capability** — Undo individual renames or entire sessions
-- **Write-Ahead Undo Journal** — Each file operation is recorded before it happens and confirmed after it completes. Crash reconciliation and cancellation support are implemented; undo steps themselves are not write-ahead, and concurrent multi-instance crash recovery is not certified ([#15](https://github.com/swigerb/MediaMatch/issues/15))
+- **Write-ahead undo journal** — Forward and undo transitions persist before mutation. Recovery, cancellation and cross-process mutation leases have regression coverage; native workflow acceptance remains separate ([#15](https://github.com/swigerb/MediaMatch/issues/15))
 
 ### Checksum Verification (SFV)
-- **Preview/gated** — CRC32, MD5, SHA1, SHA256, and SHA512 checksum behavior remains gated ([#28](https://github.com/swigerb/MediaMatch/issues/28))
+- **Preview/gated** — CRC32, MD5, SHA1, SHA256 and SHA512 calculation and verification are distinct operations; native panel acceptance remains open ([#28](https://github.com/swigerb/MediaMatch/issues/28))
 
 ### File Handling
 - **File Operations** — The Windows GUI offers Move, Copy, Symlink, and Test; its Hard Link, ReFS Clone, and Auto Clone choices remain disabled pending GUI acceptance. The CLI supports hard links and independent clone copies: native NTFS hard-link and copy-fallback behavior is verified, but ReFS copy-on-write remains unverified ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Clone fallback creates an independent copy, never a hard link.
-- **Music Mode** — ID3v2/Vorbis tag parsing, featuring-artist detection, multi-disc folder organization
-- **Subtitle Support (gated)** — Subtitle discovery and rename behavior is not complete for release ([#23](https://github.com/swigerb/MediaMatch/issues/23))
+- **Music components** — ID3v2/Vorbis tag parsing and naming helpers; not a complete desktop-mode signoff
+- **Subtitle support (gated)** — Discovery, language mapping and companion naming have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23))
 
 ### Desktop UI (WinUI 3)
 - **Dual-Pane Layout** — Source/destination pane design for organizing matched files
@@ -113,17 +114,18 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 - **Version Display** — Current version shown in the status bar
 - **Dark Mode & HiDPI** — Windows 11 Immersive Dark Mode, 4K/HiDPI support, configurable font scaling
 - **Enhanced Dialogs** — `ConflictDialog` with plain-language explanations; `MatchSelectionDialog` with poster thumbnails
-- **Accessibility** — `AutomationProperties` on all controls, full keyboard navigation, `AccessKey` bindings, `ProgressRing` feedback, `InfoBar` notifications
+- **Accessibility** — Automation names, keyboard bindings and progress/notification controls are present; full keyboard, Narrator, theme and minimum-window acceptance is not yet certified
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 
 ### Shell Extension
-- **Excluded from 0.3.0-preview.3** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
+- **Excluded from this preview** — Windows 11 File Explorer integration and its registry/context-menu package are deferred ([#20](https://github.com/swigerb/MediaMatch/issues/20)).
 
 ### Scripting & Automation
 - **Post-Process Components** — Plex/Jellyfin refresh, ffmpeg thumbnail, and custom script implementations exist; preview as gated until production behavior is confirmed
 - **CLI `--apply` Flag** — The rename command accepts opt-in post-process action names; no actions run unless explicitly requested
 
-### Performance
+### Performance components
+These helpers are implemented components, not a claim that every entry point uses them:
 - **Parallel File Scanner** — `ParallelFileScanner` with `Channel<T>` for high-throughput ingestion
 - **NAS Auto-Optimization** — `NetworkPathDetector` automatically adjusts concurrency and timeouts for network paths
 - **Lazy Metadata** — `LazyMetadataResolver` defers provider calls until results are needed
@@ -142,7 +144,8 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 | Platform | Status | Install |
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private/draft prerelease | [preview.3 release notes](docs/releases/windows-0.3.0-preview.3.md); the unsigned Velopack package is not publicly released |
+| **Windows 11 x64 GUI** | 🧪 Private test candidate | [preview.4 candidate notes](docs/releases/windows-0.3.0-preview.4.md); no public GUI release or winget package is claimed |
+| **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
 | **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
@@ -153,19 +156,19 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 ### Windows 11 preview install
 
-Download the unsigned x64 Velopack test installer supplied for `0.3.0-preview.3`. It is a test prerelease, not a stable release. Follow the [Windows 11 preview installation and SmartScreen guidance](docs/releases/windows-0.3.0-preview.3.md).
+Use the unsigned x64 Velopack test installer and matching hash supplied for your candidate. This source prepares `0.3.0-preview.4`; do not substitute an older installer with the same filename. Follow the [candidate installation guidance](docs/releases/windows-0.3.0-preview.4.md).
 
 The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe displays the new logo and progress, not MSI wizard pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` (verified for preview.2). Preview.3 was installed with the Velopack installer and the splash and app startup were observed; this is successful user preview evidence, not a completed full native matrix.
 
 **First run**
 
-1. Open **Settings**, enter a TMDb or TVDB key, and save.
+1. For online matching, open **Settings**, enter a TMDb or TVDB key, and save. A valid local NFO/XML sidecar does not need a key.
 2. Open **Home**, add files, and start Match/Preview.
 3. Review each matched title/year or season/episode and provider ID.
 4. Tick only the reviewed rows you want to apply.
 5. Choose Move, Copy, Symlink, or Test, then Apply.
 
-Without a provider key, files do not match and Apply remains disabled. Symlinks may require Windows Developer Mode or administrator access.
+Validated adjacent NFO/XML sidecars can match without a provider key. Online TMDb/TVDB matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
 ### Prerequisites
 
@@ -173,7 +176,7 @@ Without a provider key, files do not match and Apply remains disabled. Symlinks 
 - **Windows**: Windows 10 (1809+) or Windows 11
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
-- Windows App SDK 1.8+
+- Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
 - `ffprobe` on `PATH` (optional — required for MediaInfo Inspector and `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}` tokens)
 
 ### Build & Run
@@ -199,32 +202,31 @@ v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
 The newer master CLI contract remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
 do not treat preview.2 or winget manifest templates as public CLI releases.
 
-The current source entry point accepts these options, verified through its actual `--help` output:
+Use disposable media copies. Valid adjacent movie/episode NFO files let you exercise these source-build examples offline:
 
 ```powershell
 # Detect media in an existing offline directory
-dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --format table
+dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --format json
 
 # Preview rename behavior without applying changes
-dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run
+dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run --format json
 
 # Inspect the shared App and CLI configuration store
-dotnet run --project src\MediaMatch.CLI -- config list
+dotnet run --project src\MediaMatch.CLI -- config list --format json
 
 # Preview and save an exact reviewed plan without mutation
-dotnet run --project src\MediaMatch.CLI -- rename --path "D:\Incoming" --output "D:\Library" --save-plan ".\plan.json"
+dotnet run --project src\MediaMatch.CLI -- rename --path "D:\Incoming" --output "D:\Library" --pattern "{n} ({y})" --save-plan ".\plan.json" --format json
 
 # Revalidate and inspect a saved plan without matching or mutation
-dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --dry-run
+dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --dry-run --format json
 
 # Apply the displayed plan noninteractively after explicit authorization
-dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --yes
+dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --yes --format json
 ```
 
-The match and configuration examples were exercised against an empty offline fixture; each command
-exited successfully and returned the documented no-media/no-configuration result. Provider-backed
-behavior is not claimed as verified by that smoke check. The reviewed-plan examples have dedicated
-production entry-point coverage.
+Production-entry-point tests cover these command shapes with nonempty disposable media and NFO
+fixtures: detection, exact preview destinations, configuration fields, saved-plan inspection and
+authorized application. Those offline tests do not certify credentials or live provider availability.
 
 Rename JSON reports overall `success`, `renameSucceeded`, and nullable `postActionsSucceeded`
 separately. Check the file-operation result before retrying a move after a post-action failure;
@@ -244,7 +246,11 @@ one; supply `--output` for an explicit common destination.
 
 ## Configuration
 
-For matching in this preview, configure a TMDb or TVDB API key in **Settings** or with `mediamatch config set`. TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. Without a provider key, files do not match and Apply stays disabled. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+For online TMDb/TVDB matching, configure the provider key in **Settings** or with `mediamatch config set`. Valid local NFO/XML sidecars do not need a key. TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+
+Only exact old shipped rename defaults migrate automatically. Custom patterns remain unchanged;
+unsupported tokens must be corrected before saving settings. The settings preview uses the same
+template engine as file organization and names invalid tokens instead of silently substituting them.
 
 | Provider | Required | Notes | Get Key |
 |----------|----------|-------|---------|
@@ -283,7 +289,7 @@ still be present. Do not share `settings.json` or memory dumps publicly.
 
 ## Shell Extension
 
-**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of `0.3.0-preview.3` ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
+**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of this candidate ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
 
 When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
 `%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are
@@ -326,7 +332,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 ## Tech Stack
 
 - **.NET 11 STS** — Standard-term support runtime
-- **WinUI 3 + Windows App SDK 1.8** — Native Windows UI with Fluent 2 design
+- **WinUI 3 + Windows App SDK** — Native Windows UI with Fluent 2 design; dependency versions are pinned in the App project
 - **CommunityToolkit.Mvvm 8.4** — Source-generated MVVM with partial properties (AOT-safe)
 - **Serilog** — Structured logging to file and console
 - **OpenTelemetry** — Distributed tracing and metrics (OTel spans per provider/action)
@@ -344,12 +350,12 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Platform** | .NET 11, WinUI 3, Windows 11, and Uno Platform heads in development |
 | **UI** | Fluent 2, Mica, dark mode, and dual-pane layout |
 | **Matching** | Preview/gated; configurable matching and opportunistic fallback are not fully release-qualified |
-| **Providers** | TMDb/TVDB, AniDB, MusicBrainz, AcoustID, plus gated NFO/XML and LLM components |
+| **Providers** | TMDb/TVDB and validated local NFO/XML; AniDB verified-ID lookup; music and LLM components have separate end-to-end limits |
 | **Music** | Component-level MusicBrainz + AcoustID fingerprinting and ID3v2/Vorbis tag support; not a release-wide signoff |
 | **Tokens** | `{acf}`, `{dovi}`, `{hdr}`, `{resolution}`, `{bitdepth}`, and `{jellyfin}` |
 | **Expression Editor** | Visual builder with syntax highlighting and live preview |
 | **File Operations** | GUI: move, copy, symlink, and test; other choices remain gated. CLI: hard link and independent clone-copy fallback are available; ReFS copy-on-write remains unverified |
-| **Checksums** | Preview/gated; algorithms remain incomplete |
+| **Checksums** | Calculation/verification contracts covered; native panel acceptance remains open |
 | **Media Information** | ffprobe analysis with per-stream tabs |
 | **History** | Rename history with session tracking and revert |
 | **Presets** | Preset storage and a toolbar dropdown with keyboard shortcuts |
@@ -357,7 +363,7 @@ Clean architecture: dependencies flow inward (`App/CLI → Application → Core`
 | **Shell Integration** | Deferred/preview only; excluded from the current package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | **Post-Process** | Plex/Jellyfin refresh, ffmpeg thumbnails, and custom scripts; production behavior is gated |
 | **AI/LLM** | OpenAI, Azure OpenAI, and Ollama components; availability and end-to-end behavior are not release-qualified |
-| **Performance** | Parallel scanning, network-path optimization, and lazy metadata resolution |
+| **Performance** | Parallel scanning, network-path and lazy-resolution components; not uniformly wired into every workflow |
 | **CLI** | Spectre.Console commands for matching, renaming, and configuration |
 | **Updates** | Velopack preview installer; automatic update checking is not implemented |
 

@@ -959,6 +959,41 @@ public sealed class ProductionEntrypointTests
             !File.Exists(entry.SourcePath) && File.Exists(entry.DestinationPath));
     }
 
+    [Fact]
+    public async Task ReadmeExamples_NonemptyOfflineFixtures_DetectPreviewAndListConfiguration()
+    {
+        using var fixture = new CliProcessFixture();
+        var saved = await SaveReviewedPlanAsync(fixture);
+        var input = Path.GetDirectoryName(saved.Entries[0].SourcePath)!;
+        var detected = await fixture.RunAsync("match", "--path", input, "--recursive", "--format", "json");
+        detected.ExitCode.Should().Be(0, detected.StandardOutput + detected.StandardError);
+        using var detections = JsonDocument.Parse(detected.StandardOutput);
+        var movies = detections.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        movies.Should().HaveCount(2);
+        movies.Should().OnlyContain(item => item.GetProperty("type").GetString() == "Movie");
+        movies.Should().Contain(item => item.GetProperty("title").GetString() == "Sample Movie" &&
+            item.GetProperty("year").GetInt32() == 2020);
+
+        var preview = await fixture.RunAsync("rename", "--path", input,
+            "--pattern", "{n} ({y})", "--dry-run", "--format", "json");
+        preview.ExitCode.Should().Be(0, preview.StandardOutput + preview.StandardError);
+        using var previewDocument = JsonDocument.Parse(preview.StandardOutput);
+        var items = previewDocument.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().HaveCount(4, "both media and their NFO companions are previewed");
+        items.Should().OnlyContain(item => item.GetProperty("dryRun").GetBoolean() &&
+            item.GetProperty("success").GetBoolean());
+        items.Should().Contain(item => item.GetProperty("newPath").GetString() ==
+            Path.Combine(input, "Sample Movie (2020).mkv"));
+        saved.Entries.Should().OnlyContain(entry =>
+            File.Exists(entry.SourcePath) && !File.Exists(entry.DestinationPath));
+
+        var listed = await fixture.RunAsync("config", "list", "--format", "json");
+        listed.ExitCode.Should().Be(0, listed.StandardOutput + listed.StandardError);
+        using var configuration = JsonDocument.Parse(listed.StandardOutput);
+        configuration.RootElement.GetProperty("items").EnumerateArray().Should().Contain(item =>
+            item.GetProperty("key").GetString() == "tmdb_api_key" && item.GetProperty("secret").GetBoolean());
+    }
+
     public static IEnumerable<object[]> PlanOverrideArguments()
     {
         yield return [new[] { "--no-cache" }];
