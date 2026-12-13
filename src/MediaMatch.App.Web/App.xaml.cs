@@ -83,11 +83,12 @@ public partial class App : Microsoft.UI.Xaml.Application
         var apiConfig = new ApiConfiguration
         {
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
-            TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey
+            TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
         // Shared infrastructure services (HTTP clients, providers, caching).
-        services.AddMediaMatchInfrastructure(apiConfig);
+        services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
 
         // Application-layer services.
         services.AddSingleton<IExpressionEngine, ExpressionEngine>();

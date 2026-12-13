@@ -10,6 +10,9 @@ public interface ISubtitleProvider
     /// <summary>Gets the display name of this provider.</summary>
     string Name { get; }
 
+    /// <summary>Gets a value indicating whether the provider has its required local configuration.</summary>
+    bool IsAvailable => true;
+
     /// <summary>
     /// Searches for subtitles matching the specified query and language.
     /// </summary>

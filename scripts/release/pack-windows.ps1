@@ -2,7 +2,8 @@
 param(
     [string]$DotNetPath = (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'),
     [string]$VpkPath = (Join-Path $env:USERPROFILE '.dotnet\tools\vpk.exe'),
-    [string]$Version
+    [string]$Version,
+    [string]$ArtifactRoot
 )
 
 Set-StrictMode -Version Latest
@@ -27,6 +28,37 @@ function Invoke-Checked {
     }
 }
 
+function Assert-SameFile {
+    param(
+        [Parameter(Mandatory)]
+        [string]$SourcePath,
+        [Parameter(Mandatory)]
+        [string]$PublishedPath
+    )
+
+    $sourceHash = (Get-FileHash -LiteralPath $SourcePath -Algorithm SHA256).Hash
+    $publishedHash = (Get-FileHash -LiteralPath $PublishedPath -Algorithm SHA256).Hash
+    if ($sourceHash -ne $publishedHash) {
+        throw "Published file differs from $SourcePath`: $PublishedPath"
+    }
+}
+
+function Get-StreamHash {
+    param(
+        [Parameter(Mandatory)]
+        [System.IO.Stream]$Stream
+    )
+
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha256.ComputeHash($Stream)
+        return ($hash | ForEach-Object { $_.ToString('x2') }) -join ''
+    }
+    finally {
+        $sha256.Dispose()
+    }
+}
+
 foreach ($toolPath in @($DotNetPath, $VpkPath)) {
     if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
         throw "Required tool not found: $toolPath"
@@ -35,6 +67,19 @@ foreach ($toolPath in @($DotNetPath, $VpkPath)) {
 
 if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
     throw "Required package icon not found: $IconPath"
+}
+
+$velopackNodes = @(Select-Xml -LiteralPath $ProjectPath `
+    -XPath "/Project/ItemGroup/PackageReference[@Include='Velopack']/@Version")
+if ($velopackNodes.Count -ne 1 -or [string]::IsNullOrWhiteSpace($velopackNodes[0].Node.Value)) {
+    throw "Expected exactly one Velopack PackageReference in $ProjectPath."
+}
+
+$expectedVpkVersion = [System.Version]$velopackNodes[0].Node.Value
+$vpkVersion = [System.Version](Get-Item -LiteralPath $VpkPath).VersionInfo.FileVersion
+$vpkVersionText = "$($vpkVersion.Major).$($vpkVersion.Minor).$($vpkVersion.Build)"
+if ($vpkVersionText -ne $expectedVpkVersion.ToString(3)) {
+    throw "vpk $vpkVersionText does not match Velopack $($expectedVpkVersion.ToString(3)). Pass a matching -VpkPath."
 }
 
 $versionNodes = @(Select-Xml -LiteralPath $ProjectPath -XPath '/Project/PropertyGroup/Version')
@@ -53,7 +98,12 @@ if ($projectVersion -match '^[0-9]+\.[0-9]+\.[0-9]+-(?<label>[A-Za-z0-9]+(?:\.[A
     $releaseLabel = $Matches['label']
 }
 
-$releaseRoot = Join-Path $RepositoryRoot "artifacts\$releaseLabel"
+$releaseRoot = if ([string]::IsNullOrWhiteSpace($ArtifactRoot)) {
+    Join-Path $RepositoryRoot "artifacts\$releaseLabel"
+}
+else {
+    [System.IO.Path]::GetFullPath($ArtifactRoot)
+}
 $PublishDirectory = Join-Path $releaseRoot 'publish\win-x64'
 $OutputDirectory = Join-Path $releaseRoot 'velopack'
 
@@ -96,6 +146,46 @@ if (-not (Test-Path -LiteralPath $mainExecutable -PathType Leaf)) {
     throw "Published payload is missing the expected entry point: $mainExecutable"
 }
 
+$noticeSources = @{
+    'LICENSE.txt' = Join-Path $RepositoryRoot 'LICENSE'
+    'THIRD_PARTY_NOTICES.md' = Join-Path $RepositoryRoot 'THIRD_PARTY_NOTICES.md'
+}
+$licenseSourceDirectory = Join-Path $RepositoryRoot 'THIRD_PARTY_LICENSES'
+$publishedLicenseDirectory = Join-Path $PublishDirectory 'THIRD_PARTY_LICENSES'
+
+foreach ($noticeName in $noticeSources.Keys) {
+    $publishedNotice = Join-Path $PublishDirectory $noticeName
+    if (-not (Test-Path -LiteralPath $noticeSources[$noticeName] -PathType Leaf)) {
+        throw "Required notice source is missing: $($noticeSources[$noticeName])"
+    }
+    if (-not (Test-Path -LiteralPath $publishedNotice -PathType Leaf)) {
+        throw "Published payload is missing required notice file: $publishedNotice"
+    }
+    Assert-SameFile -SourcePath $noticeSources[$noticeName] -PublishedPath $publishedNotice
+    Write-Host "Published $noticeName from $($noticeSources[$noticeName])"
+}
+
+if (-not (Test-Path -LiteralPath $licenseSourceDirectory -PathType Container)) {
+    throw "Required third-party license source is missing: $licenseSourceDirectory"
+}
+if (-not (Test-Path -LiteralPath $publishedLicenseDirectory -PathType Container)) {
+    throw "Published payload is missing third-party license directory: $publishedLicenseDirectory"
+}
+
+$thirdPartyLicenseFiles = @(Get-ChildItem -LiteralPath $licenseSourceDirectory -File -Recurse)
+if ($thirdPartyLicenseFiles.Count -eq 0) {
+    throw "Required third-party license source contains no files: $licenseSourceDirectory"
+}
+foreach ($sourceFile in $thirdPartyLicenseFiles) {
+    $relativePath = [System.IO.Path]::GetRelativePath($licenseSourceDirectory, $sourceFile.FullName)
+    $publishedFile = Join-Path $publishedLicenseDirectory $relativePath
+    if (-not (Test-Path -LiteralPath $publishedFile -PathType Leaf)) {
+        throw "Published payload is missing third-party license file: $publishedFile"
+    }
+    Assert-SameFile -SourcePath $sourceFile.FullName -PublishedPath $publishedFile
+    Write-Host "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
+}
+
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',
     '--packId',
@@ -115,6 +205,63 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     '--outputDir',
     $OutputDirectory
 )
+
+$fullPackage = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Filter '*-full.nupkg')
+if ($fullPackage.Count -ne 1) {
+    throw "Expected exactly one Velopack full package, found $($fullPackage.Count)."
+}
+
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::OpenRead($fullPackage[0].FullName)
+try {
+    foreach ($noticeName in $noticeSources.Keys) {
+        $entry = @($archive.Entries | Where-Object {
+            [System.IO.Path]::GetFileName($_.FullName) -eq $noticeName
+        })
+        if ($entry.Count -ne 1) {
+            throw "Velopack payload must contain exactly one $noticeName entry, found $($entry.Count)."
+        }
+        $stream = $entry[0].Open()
+        try {
+            $entryHash = Get-StreamHash -Stream $stream
+        }
+        finally {
+            $stream.Dispose()
+        }
+        $sourceHash = (Get-FileHash -LiteralPath $noticeSources[$noticeName] -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($entryHash -ne $sourceHash) {
+            throw "Velopack $noticeName entry differs from $($noticeSources[$noticeName])."
+        }
+        Write-Host "Packaged $($entry[0].FullName) from $($noticeSources[$noticeName])"
+    }
+    foreach ($sourceFile in $thirdPartyLicenseFiles) {
+        $relativePath = [System.IO.Path]::GetRelativePath(
+            $licenseSourceDirectory,
+            $sourceFile.FullName).Replace('\', '/')
+        $expectedSuffix = "THIRD_PARTY_LICENSES/$relativePath"
+        $entry = @($archive.Entries | Where-Object {
+            $_.FullName.EndsWith($expectedSuffix, [StringComparison]::OrdinalIgnoreCase)
+        })
+        if ($entry.Count -ne 1) {
+            throw "Velopack payload must contain exactly one $expectedSuffix entry, found $($entry.Count)."
+        }
+        $stream = $entry[0].Open()
+        try {
+            $entryHash = Get-StreamHash -Stream $stream
+        }
+        finally {
+            $stream.Dispose()
+        }
+        $sourceHash = (Get-FileHash -LiteralPath $sourceFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($entryHash -ne $sourceHash) {
+            throw "Velopack $expectedSuffix entry differs from $($sourceFile.FullName)."
+        }
+        Write-Host "Packaged $($entry[0].FullName) from $($sourceFile.FullName)"
+    }
+}
+finally {
+    $archive.Dispose()
+}
 
 Get-ChildItem -LiteralPath $OutputDirectory -File |
     Sort-Object Name |

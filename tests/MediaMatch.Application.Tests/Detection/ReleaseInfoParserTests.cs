@@ -98,10 +98,9 @@ public sealed class ReleaseInfoParserTests
     }
 
     [Fact]
-    public void ParseYear_YearAtEnd_WithoutTrailingDelimiter_ReturnsNull()
+    public void ParseYear_YearAtEnd_WithoutTrailingDelimiter_ExtractsYear()
     {
-        // Known behavior: year at end of stripped filename has no trailing delimiter
-        _parser.ParseYear("2001.A.Space.Odyssey.1968.mkv").Should().BeNull();
+        _parser.ParseYear("2001.A.Space.Odyssey.1968.mkv").Should().Be(1968);
     }
 
     [Fact]
@@ -427,5 +426,52 @@ public sealed class ReleaseInfoParserTests
         info.DolbyVision.Should().Be("DoVi P5");
         info.AudioChannels.Should().Be("7.1");
         info.ReleaseGroup.Should().Be("SPARKS");
+    }
+
+    [Theory]
+    [InlineData("A.Complete.Unknown.1080p.mkv", "A Complete Unknown", null)]
+    [InlineData("Blade.Runner.2049.2017.2160p.BluRay.mkv", "Blade Runner 2049", 2017)]
+    [InlineData("Ocean's.Eleven2001.1080p.mkv", "Ocean's Eleven", 2001)]
+    [InlineData("Top.Gun.-.Maverick.2022.2160p.mkv", "Top Gun - Maverick", 2022)]
+    [InlineData("1917.mkv", "1917", null)]
+    [InlineData("Movie.2010.1920x1080.mkv", "Movie", 2010)]
+    [InlineData("Se7en.1995.mkv", "Se7en", 1995)]
+    [InlineData("Apollo 13 (1995).mkv", "Apollo 13", 1995)]
+    [InlineData("The.Complete.Unknown.2024.mkv", "The Complete Unknown", 2024)]
+    [InlineData("Movie.Title.2020.mkv", "Movie Title", 2020)]
+    public void Parse_ContextualTitles_PreservesLegitimateWordsAndReleaseYear(
+        string fileName,
+        string expectedTitle,
+        int? expectedYear)
+    {
+        var info = _parser.Parse(fileName);
+
+        info.CleanTitle.Should().Be(expectedTitle);
+        info.Year.Should().Be(expectedYear);
+    }
+
+    [Fact]
+    public void Parse_WesternDashNumber_DoesNotInferAbsoluteEpisodeIdentity()
+    {
+        var info = _parser.Parse("Brooklyn Nine-Nine - 101.mkv");
+
+        info.CleanTitle.Should().Be("Brooklyn Nine-Nine - 101");
+        info.SeasonEpisode.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("[Fansub] A Complete Unknown - 03 [1080p][AAC].mkv", "A Complete Unknown", 3)]
+    [InlineData("[Group] Show.Name - 07v2.mkv", "Show Name", 7)]
+    public void Parse_FansubEpisode_PreservesTitleAndAbsoluteIdentity(
+        string fileName,
+        string expectedTitle,
+        int expectedEpisode)
+    {
+        var info = _parser.Parse(fileName);
+
+        info.CleanTitle.Should().Be(expectedTitle);
+        info.SeasonEpisode.Should().NotBeNull();
+        info.SeasonEpisode!.Episode.Should().Be(expectedEpisode);
+        info.SeasonEpisode.AbsoluteNumber.Should().Be(expectedEpisode);
     }
 }

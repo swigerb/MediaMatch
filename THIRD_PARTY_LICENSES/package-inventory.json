@@ -1,0 +1,1246 @@
+[
+  {
+    "id": "CommunityToolkit.Mvvm",
+    "version": "8.4.2",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "(c) .NET Foundation and Contributors. All rights reserved.",
+    "repository": "https://github.com/CommunityToolkit/dotnet",
+    "commit": "35dfe7b12da0e64384bfaec7ebc0883196a89f9f",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "License.md",
+        "file": "CommunityToolkit.Mvvm-8.4.2-License.md",
+        "sha256": "651997EF19DBB9ECB8DD660DBC86444A65AF21F18CFE08DAA69BF201CD5CFDFC"
+      },
+      {
+        "sourceFile": "ThirdPartyNotices.txt",
+        "file": "CommunityToolkit.Mvvm-8.4.2-ThirdPartyNotices.txt",
+        "sha256": "7774F8B0AB66BFB47EC154CE24A2D6D574FEBC44A74D940B8A037D1C56756163"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Caching.Memory",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration.Binder",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration.CommandLine",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration.EnvironmentVariables",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration.FileExtensions",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration.Json",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Configuration.UserSecrets",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.DependencyInjection",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Diagnostics",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.FileProviders.Physical",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.FileSystemGlobbing",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Hosting",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Http",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Logging",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Logging.Configuration",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Logging.Console",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Logging.Debug",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Logging.EventLog",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Logging.EventSource",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Options.ConfigurationExtensions",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Web.WebView2",
+    "version": "1.0.3719.77",
+    "license": "LICENSE.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "LICENSE.txt",
+        "file": "Microsoft.Web.WebView2-1.0.3719.77-LICENSE.txt",
+        "sha256": "0AF8F1B807512AAE39C2AC1AA4D0CAE65CABECB6FD554B8439A5162A0D6ECA55"
+      },
+      {
+        "sourceFile": "NOTICE.txt",
+        "file": "Microsoft.Web.WebView2-1.0.3719.77-NOTICE.txt",
+        "sha256": "106423785C5B7EBA0A8E61D1837F2132E9C828E20AD530F565D981C1DF60DD90"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Windows.AI.MachineLearning",
+    "version": "2.5.96",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/microsoft/windowsml",
+    "commit": "15ef6e12785e417d11711675211fab403c9b20d6",
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.Windows.AI.MachineLearning-2.5.96-license.txt",
+        "sha256": "66395F8CB219087FAE2BD025010BD9076B736C14F03B48F20295471C0C376814"
+      },
+      {
+        "sourceFile": "ThirdPartyNotices.txt",
+        "file": "Microsoft.Windows.AI.MachineLearning-2.5.96-ThirdPartyNotices.txt",
+        "sha256": "FB0AF774B4D7CFFC5B9D046F2AAEADE2F37DF2F80ABF8033C95DFFFCC77A8866"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Windows.SDK.BuildTools",
+    "version": "10.0.28000.3231",
+    "license": null,
+    "licenseType": null,
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/WinSDKLicenseURL",
+    "files": [
+      {
+        "sourceFile": "https://download.microsoft.com/download/0/F/F/0FF2B061-47DD-4F55-89B6-FD1D8C44F14D/sdk_license.rtf",
+        "file": "WindowsSDK-sdk_license.rtf",
+        "sha256": "DD07EB178E00C6BBA4148457FC00FF77CD4887EB521D504186FE59C9EC8BBE62"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Windows.SDK.BuildTools.MSIX",
+    "version": "1.7.251221100",
+    "license": "sdk_license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": "3d99c4ab878d466b1742f96929ec6ccc46e6530b",
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "NOTICE.txt",
+        "file": "Microsoft.Windows.SDK.BuildTools.MSIX-1.7.251221100-NOTICE.txt",
+        "sha256": "F09EBF5DE6A5C8E7EBC900BB2E52AF2F75E13610A1CF91E1514530E448D956C3"
+      },
+      {
+        "sourceFile": "sdk_license.txt",
+        "file": "Microsoft.Windows.SDK.BuildTools.MSIX-1.7.251221100-sdk_license.txt",
+        "sha256": "A7A5C7E7FF998558983D6ACA2702117C328AEB0C6404D298CB275F5623C6FD13"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      },
+      {
+        "sourceFile": "NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-NOTICE.txt",
+        "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.AI",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.Base",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      },
+      {
+        "sourceFile": "NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-NOTICE.txt",
+        "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.DWrite",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.Foundation",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.InteractiveExperiences",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.ML",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK.ML-2.7.0-license.txt",
+        "sha256": "E668E3CA605878AAE4201AF330D3447D1DCD4303EA3F18AA108249416C4C4419"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.Runtime",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      },
+      {
+        "sourceFile": "NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-NOTICE.txt",
+        "sha256": "572B43D41DEA717DAE7DC5DE69ACB20A74DF025E8F5A3C0AA6F7BCA02615E23C"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.Search",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.Widgets",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsAppSDK.WinUI",
+    "version": "2.7.0",
+    "license": "license.txt",
+    "licenseType": "file",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+    "files": [
+      {
+        "sourceFile": "license.txt",
+        "file": "Microsoft.WindowsAppSDK-2.7.0-license.txt",
+        "sha256": "5B11E6347756E40FE0274BC08C97F89201B94F0D50181A09A00F1F4740840501"
+      },
+      {
+        "sourceFile": "NOTICE.txt",
+        "file": "Microsoft.WindowsAppSDK.WinUI-2.7.0-NOTICE.txt",
+        "sha256": "E25393C0D340A1821827B093FA4DBBFCCCD8FEB7BF769E7FA773E3955CD5314B"
+      }
+    ]
+  },
+  {
+    "id": "OpenTelemetry",
+    "version": "1.21.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright The OpenTelemetry Authors",
+    "repository": "https://github.com/open-telemetry/opentelemetry-dotnet",
+    "commit": "51c6db11dadde6ed5019af4f42332860f1a5d8da",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "OpenTelemetry-1.21.0-LICENSE.TXT",
+        "sha256": "1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6"
+      },
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "OpenTelemetry-1.21.0-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "3E8336CB4AB3AD8ECD2433C871648DF7DA03A2A7D62311896B25A0226A309FD3"
+      }
+    ]
+  },
+  {
+    "id": "OpenTelemetry.Api",
+    "version": "1.21.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright The OpenTelemetry Authors",
+    "repository": "https://github.com/open-telemetry/opentelemetry-dotnet",
+    "commit": "51c6db11dadde6ed5019af4f42332860f1a5d8da",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "OpenTelemetry-1.21.0-LICENSE.TXT",
+        "sha256": "1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6"
+      },
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "OpenTelemetry-1.21.0-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "3E8336CB4AB3AD8ECD2433C871648DF7DA03A2A7D62311896B25A0226A309FD3"
+      }
+    ]
+  },
+  {
+    "id": "OpenTelemetry.Api.ProviderBuilderExtensions",
+    "version": "1.21.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright The OpenTelemetry Authors",
+    "repository": "https://github.com/open-telemetry/opentelemetry-dotnet",
+    "commit": "51c6db11dadde6ed5019af4f42332860f1a5d8da",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "OpenTelemetry-1.21.0-LICENSE.TXT",
+        "sha256": "1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6"
+      },
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "OpenTelemetry-1.21.0-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "3E8336CB4AB3AD8ECD2433C871648DF7DA03A2A7D62311896B25A0226A309FD3"
+      }
+    ]
+  },
+  {
+    "id": "OpenTelemetry.Extensions.Hosting",
+    "version": "1.21.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright The OpenTelemetry Authors",
+    "repository": "https://github.com/open-telemetry/opentelemetry-dotnet",
+    "commit": "51c6db11dadde6ed5019af4f42332860f1a5d8da",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "OpenTelemetry-1.21.0-LICENSE.TXT",
+        "sha256": "1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6"
+      },
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "OpenTelemetry-1.21.0-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "3E8336CB4AB3AD8ECD2433C871648DF7DA03A2A7D62311896B25A0226A309FD3"
+      }
+    ]
+  },
+  {
+    "id": "OpenTelemetry.Instrumentation.Http",
+    "version": "1.21.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright The OpenTelemetry Authors",
+    "repository": "https://github.com/open-telemetry/opentelemetry-dotnet-contrib",
+    "commit": "f89e2f845da1ebaedc26a28f74e7ca573247c6e7",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "OpenTelemetry-1.21.0-LICENSE.TXT",
+        "sha256": "1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6"
+      }
+    ]
+  },
+  {
+    "id": "OpenTelemetry.Instrumentation.Runtime",
+    "version": "1.21.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright The OpenTelemetry Authors",
+    "repository": "https://github.com/open-telemetry/opentelemetry-dotnet-contrib",
+    "commit": "0ef1fd9f0a1bc00a6b418e4ad5c61f88481da16a",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "OpenTelemetry-1.21.0-LICENSE.TXT",
+        "sha256": "1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6"
+      }
+    ]
+  },
+  {
+    "id": "Scriban",
+    "version": "7.6.1",
+    "license": "BSD-2-Clause",
+    "licenseType": "expression",
+    "copyright": "Alexandre Mutel",
+    "repository": "https://github.com/scriban/scriban",
+    "commit": "6e278bc7f0058e12da0265b3eff69109b2ffaede",
+    "licenseUrl": "https://licenses.nuget.org/BSD-2-Clause",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Scriban-7.6.1-license.txt",
+        "sha256": "7423242B4AE72BCCDF19A06CD3C20790DF8519A164A08F37B31CB4A40034D827"
+      }
+    ]
+  },
+  {
+    "id": "Serilog",
+    "version": "4.4.2",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright © Serilog Contributors",
+    "repository": "https://github.com/serilog/serilog",
+    "commit": "4591c03ab076027498ce064ed89b549e9979f0a6",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog-4.4.2-LICENSE",
+        "sha256": "73BA74DFAA520B49A401B5D21459A8523A146F3B7518A833EEA5EFA85130BF68"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Enrichers.Environment",
+    "version": "3.0.1",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog-enrichers-environment",
+    "commit": "00a37b9d83d810c3bb62f17e23d795ef28baa2c3",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog.Enrichers.Environment-3.0.1-LICENSE",
+        "sha256": "B40930BBCF80744C86C46A12BC9DA056641D722716C378F5659B9E555EF833E1"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Enrichers.Thread",
+    "version": "4.0.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog-enrichers-thread.git",
+    "commit": "a6c1b7b56e9e11af8b1ce47273ed4beb38fcbf24",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog.Enrichers.Thread-4.0.0-LICENSE",
+        "sha256": "B40930BBCF80744C86C46A12BC9DA056641D722716C378F5659B9E555EF833E1"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Extensions.Hosting",
+    "version": "11.0.1",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog",
+    "commit": "4591c03ab076027498ce064ed89b549e9979f0a6",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog-4.4.2-LICENSE",
+        "sha256": "73BA74DFAA520B49A401B5D21459A8523A146F3B7518A833EEA5EFA85130BF68"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Extensions.Logging",
+    "version": "11.0.1",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog",
+    "commit": "4591c03ab076027498ce064ed89b549e9979f0a6",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog-4.4.2-LICENSE",
+        "sha256": "73BA74DFAA520B49A401B5D21459A8523A146F3B7518A833EEA5EFA85130BF68"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Sinks.Console",
+    "version": "6.1.2",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog",
+    "commit": "4591c03ab076027498ce064ed89b549e9979f0a6",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog-4.4.2-LICENSE",
+        "sha256": "73BA74DFAA520B49A401B5D21459A8523A146F3B7518A833EEA5EFA85130BF68"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Sinks.Debug",
+    "version": "3.0.1",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog",
+    "commit": "4591c03ab076027498ce064ed89b549e9979f0a6",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog-4.4.2-LICENSE",
+        "sha256": "73BA74DFAA520B49A401B5D21459A8523A146F3B7518A833EEA5EFA85130BF68"
+      }
+    ]
+  },
+  {
+    "id": "Serilog.Sinks.File",
+    "version": "8.0.0",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": null,
+    "repository": "https://github.com/serilog/serilog",
+    "commit": "4591c03ab076027498ce064ed89b549e9979f0a6",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Serilog-4.4.2-LICENSE",
+        "sha256": "73BA74DFAA520B49A401B5D21459A8523A146F3B7518A833EEA5EFA85130BF68"
+      }
+    ]
+  },
+  {
+    "id": "Spectre.Console",
+    "version": "0.57.2",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi",
+    "repository": "https://github.com/spectreconsole/spectre.console",
+    "commit": "bbbb5729dde27b58deee44f447a788eea46ee451",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Spectre.Console-0.57.2-LICENSE.md",
+        "sha256": "3B7331FB6DEAE7EDD8E09F16173B9C61DE0358C86CCCD69DE894ED3643D0CA91"
+      }
+    ]
+  },
+  {
+    "id": "Spectre.Console.Ansi",
+    "version": "0.57.2",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi",
+    "repository": "https://github.com/spectreconsole/spectre.console",
+    "commit": "bbbb5729dde27b58deee44f447a788eea46ee451",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Spectre.Console-0.57.2-LICENSE.md",
+        "sha256": "3B7331FB6DEAE7EDD8E09F16173B9C61DE0358C86CCCD69DE894ED3643D0CA91"
+      }
+    ]
+  },
+  {
+    "id": "Spectre.Console.Cli",
+    "version": "0.57.2",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi, Frank Ray",
+    "repository": "https://github.com/spectreconsole/spectre.console.cli",
+    "commit": "9c88a343b8ce622e9fda4e4334b2057d773d90c9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Spectre.Console.Cli-0.57.2-LICENSE.md",
+        "sha256": "3B7331FB6DEAE7EDD8E09F16173B9C61DE0358C86CCCD69DE894ED3643D0CA91"
+      }
+    ]
+  },
+  {
+    "id": "System.Diagnostics.EventLog",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "System.IO.Hashing",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "System.Numerics.Tensors",
+    "version": "9.0.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/runtime",
+    "commit": "9d5a6a9aa463d6d10b0b0ba6d5982cc82f363dc3",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "System.Numerics.Tensors-9.0.0-LICENSE.TXT",
+        "sha256": "D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B"
+      },
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "System.Numerics.Tensors-9.0.0-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "40686C6447A7D5B5D3693068E4571B5F483D7ED335AEEE773EF662440DE4C5D5"
+      }
+    ]
+  },
+  {
+    "id": "System.Security.Cryptography.ProtectedData",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D"
+      },
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT",
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B"
+      }
+    ]
+  },
+  {
+    "id": "Velopack",
+    "version": "1.2.161",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "Copyright © Velopack Ltd. All rights reserved.",
+    "repository": "https://github.com/velopack/velopack",
+    "commit": "92d6a1c91716729d449034df5c50307dcce39493",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "repository license at declared commit",
+        "file": "Velopack-1.2.161-LICENSE",
+        "sha256": "91845DB83551C877EBBB1118E0FB92E4E527290D23B995C55DCD438B3293943F"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.NETCore.App.Runtime.win-x64",
+    "version": "11.0.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "297acf930fb0f5c07fd4e51d78e521b4ad2e5d1f",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "LICENSE.TXT",
+        "file": "Microsoft.NETCore.App.Runtime.win-x64-11.0.0-LICENSE.TXT",
+        "sha256": "D7A68596AB69B06F51CA278A6545148E4269A9381C26D597C13DF5D88E08CF5B"
+      },
+      {
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.NETCore.App.Runtime.win-x64-11.0.0-THIRD-PARTY-NOTICES.TXT",
+        "sha256": "E3A241A6CF35167D82BF7E081DE9641C59D10D2DBD8824409817BED31980D407"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Windows.SDK.NET.Ref",
+    "version": "10.0.26100.87",
+    "license": "Windows SDK license terms",
+    "licenseType": "url",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": null,
+    "commit": null,
+    "licenseUrl": "https://aka.ms/WinSDKLicenseURL",
+    "files": [
+      {
+        "sourceFile": "https://download.microsoft.com/download/0/F/F/0FF2B061-47DD-4F55-89B6-FD1D8C44F14D/sdk_license.rtf",
+        "file": "WindowsSDK-sdk_license.rtf",
+        "sha256": "DD07EB178E00C6BBA4148457FC00FF77CD4887EB521D504186FE59C9EC8BBE62"
+      }
+    ]
+  }
+]

@@ -57,16 +57,24 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
 
         // TMDb uses its own IDs. We use tvdbId as TMDb series ID here
         // (callers should pass TMDb IDs; the parameter name comes from the interface).
-        var cacheKey = $"tmdb:artwork:tv:{tvdbId}:{type}";
-        return await _cache.GetOrCreateAsync(cacheKey, async () =>
+        var cacheKey = new MetadataCacheKey(
+            "tmdb",
+            "tv-artwork",
+            $"{tvdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{type}",
+            config.Language,
+            "1");
+        return await _cache.GetOrCreateAsync(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/tv/{tvdbId}/images?api_key={config.TmdbApiKey}";
 
             _logger.LogDebug("TMDb TV artwork: {SeriesId}", tvdbId);
 
-            var response = await _http.GetAsync<TmdbImagesResponse>(url, ct).ConfigureAwait(false);
+            var response = await _http.GetAsync<TmdbImagesResponse>(url, token).ConfigureAwait(false);
             return MapArtwork(response, type, config);
-        }).ConfigureAwait(false);
+        },
+        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+        ct: ct,
+        isCacheable: static artwork => artwork.Count > 0).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -79,16 +87,24 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
             return Array.Empty<Artwork>();
         }
 
-        var cacheKey = $"tmdb:artwork:movie:{tmdbId}:{type}";
-        return await _cache.GetOrCreateAsync(cacheKey, async () =>
+        var cacheKey = new MetadataCacheKey(
+            "tmdb",
+            "movie-artwork",
+            $"{tmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture)}:{type}",
+            config.Language,
+            "1");
+        return await _cache.GetOrCreateAsync(cacheKey, async token =>
         {
             var url = $"{config.TmdbBaseUrl}/movie/{tmdbId}/images?api_key={config.TmdbApiKey}";
 
             _logger.LogDebug("TMDb movie artwork: {MovieId}", tmdbId);
 
-            var response = await _http.GetAsync<TmdbImagesResponse>(url, ct).ConfigureAwait(false);
+            var response = await _http.GetAsync<TmdbImagesResponse>(url, token).ConfigureAwait(false);
             return MapArtwork(response, type, config);
-        }).ConfigureAwait(false);
+        },
+        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+        ct: ct,
+        isCacheable: static artwork => artwork.Count > 0).ConfigureAwait(false);
     }
 
     private IReadOnlyList<Artwork> MapArtwork(

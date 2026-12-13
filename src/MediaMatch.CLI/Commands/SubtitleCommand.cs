@@ -1,13 +1,13 @@
 using System.ComponentModel;
+using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Providers;
+using MediaMatch.Infrastructure.Providers;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
-/// <summary>
-/// Command settings for the <c>subtitle</c> CLI command.
-/// </summary>
+/// <summary>Command settings for the <c>subtitle</c> CLI command.</summary>
 internal sealed class SubtitleSettings : CommandSettings
 {
     /// <summary>Gets or sets the media file to search subtitles for.</summary>
@@ -17,9 +17,15 @@ internal sealed class SubtitleSettings : CommandSettings
 
     /// <summary>Gets or sets the subtitle language code.</summary>
     [CommandOption("--lang <LANG>")]
-    [Description("Subtitle language code (default: en)")]
+    [Description("Subtitle language code")]
     [DefaultValue("en")]
     public string Language { get; set; } = "en";
+
+    /// <summary>Gets or sets the output format.</summary>
+    [CommandOption("--format <FORMAT>")]
+    [Description("Output format: table or json")]
+    [DefaultValue("table")]
+    public string Format { get; set; } = "table";
 
     public override ValidationResult Validate()
     {
@@ -30,71 +36,163 @@ internal sealed class SubtitleSettings : CommandSettings
         if (!File.Exists(fullPath))
             return ValidationResult.Error($"File not found: {fullPath}");
 
+        if (!Format.Equals("table", StringComparison.OrdinalIgnoreCase) &&
+            !Format.Equals("json", StringComparison.OrdinalIgnoreCase))
+            return ValidationResult.Error("--format must be either table or json");
+
+        if (string.IsNullOrWhiteSpace(Language))
+            return ValidationResult.Error("--lang cannot be empty");
+
         return ValidationResult.Success();
     }
 }
 
-/// <summary>
-/// CLI command that searches for subtitles for a media file.
-/// </summary>
+/// <summary>Searches configured providers for subtitles.</summary>
 internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
 {
-    private readonly IEnumerable<ISubtitleProvider> _providers;
+    private readonly IReadOnlyList<ISubtitleProvider> _providers;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="SubtitleCommand"/> class.
-    /// </summary>
-    /// <param name="providers">The registered subtitle providers.</param>
+    /// <summary>Initializes the command with registered subtitle providers.</summary>
     public SubtitleCommand(IEnumerable<ISubtitleProvider> providers)
     {
-        _providers = providers;
+        _providers = providers.ToList();
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, SubtitleSettings settings, CancellationToken cancellation)
+    public override async Task<int> ExecuteAsync(
+        CommandContext context,
+        SubtitleSettings settings,
+        CancellationToken cancellationToken)
     {
-        var fullPath = Path.GetFullPath(settings.Path);
-        var fileName = Path.GetFileName(fullPath);
-
-        AnsiConsole.MarkupLine($"[blue]Searching subtitles for[/] [yellow]{Markup.Escape(fileName)}[/] [blue](lang: {Markup.Escape(settings.Language)})[/]");
-
-        var providers = _providers.ToList();
-        if (providers.Count == 0)
+        var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
+        var configuredProviders = _providers
+            .Where(IsConfigured)
+            .ToArray();
+        if (configuredProviders.Length == 0)
         {
-            AnsiConsole.MarkupLine("[yellow]⚠ No subtitle providers configured.[/]");
-            AnsiConsole.MarkupLine("[grey]Subtitle search requires external provider integrations (e.g. OpenSubtitles).[/]");
-            AnsiConsole.MarkupLine("[grey]This feature will be available in a future release.[/]");
-            return 0;
+            var message = _providers.Count == 0
+                ? "No subtitle providers are registered."
+                : "No subtitle provider is configured. Set opensubtitles_api_key with 'mediamatch config set'.";
+            return WriteError(isJson, message);
         }
 
         var allResults = new List<Core.Models.SubtitleDescriptor>();
+        var errors = new List<string>();
+        var query = Path.GetFileNameWithoutExtension(settings.Path);
 
-        await AnsiConsole.Status()
-            .Spinner(Spinner.Known.Dots)
-            .StartAsync("Searching providers…", async ctx =>
-            {
-                foreach (var provider in providers)
-                {
-                    ctx.Status($"Searching [blue]{provider.Name}[/]…");
-
-                    try
-                    {
-                        var query = Path.GetFileNameWithoutExtension(fullPath);
-                        var results = await provider.SearchAsync(query, settings.Language).ConfigureAwait(false);
-                        allResults.AddRange(results);
-                    }
-                    catch (Exception ex)
-                    {
-                        AnsiConsole.MarkupLine($"[red]✗[/] {provider.Name}: {Markup.Escape(ex.Message)}");
-                    }
-                }
-            }).ConfigureAwait(false);
-
-        if (allResults.Count == 0)
+        if (isJson)
         {
-            AnsiConsole.MarkupLine("[yellow]No subtitles found.[/]");
-            return 0;
+            await SearchAsync(
+                configuredProviders,
+                query,
+                settings.Language,
+                allResults,
+                errors,
+                cancellationToken,
+                status: null).ConfigureAwait(false);
+        }
+        else
+        {
+            await AnsiConsole.Status()
+                .StartAsync("Searching subtitle providers", async status =>
+                    await SearchAsync(
+                        configuredProviders,
+                        query,
+                        settings.Language,
+                        allResults,
+                        errors,
+                        cancellationToken,
+                        status).ConfigureAwait(false))
+                .ConfigureAwait(false);
         }
 
+        if (isJson)
+        {
+            var items = allResults
+                .OrderByDescending(subtitle => subtitle.Downloads ?? 0)
+                .Select(subtitle => new
+                {
+                    subtitle.Name,
+                    subtitle.Language,
+                    format = subtitle.Format.ToString(),
+                    provider = subtitle.ProviderName,
+                    subtitle.Downloads
+                })
+                .ToArray();
+            var status = errors.Count == 0
+                ? "success"
+                : items.Length == 0 ? "error" : "partial";
+            CliJsonOutput.Write(
+                "subtitle",
+                status,
+                errors.Count == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
+                items,
+                errors);
+        }
+        else
+        {
+            if (allResults.Count == 0)
+            {
+                AnsiConsole.MarkupLine("[yellow]No subtitles found.[/]");
+            }
+            else
+            {
+                RenderTable(allResults);
+                AnsiConsole.MarkupLine($"\n[green]{allResults.Count} subtitle(s) found.[/]");
+            }
+
+            foreach (var error in errors)
+                Console.Error.WriteLine($"Error: {error}");
+        }
+
+        return errors.Count == 0 ? CliExitCodes.Success : CliExitCodes.Failure;
+    }
+
+    private static bool IsConfigured(ISubtitleProvider provider) =>
+        provider is not OpenSubtitlesProvider openSubtitles || openSubtitles.IsConfigured;
+
+    private static async Task SearchAsync(
+        IEnumerable<ISubtitleProvider> providers,
+        string query,
+        string language,
+        ICollection<Core.Models.SubtitleDescriptor> results,
+        ICollection<string> errors,
+        CancellationToken cancellationToken,
+        StatusContext? status)
+    {
+        foreach (var provider in providers)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (status is not null)
+                status.Status = $"Searching {Markup.Escape(provider.Name)}";
+
+            try
+            {
+                var found = await provider
+                    .SearchAsync(query, language, cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var subtitle in found)
+                    results.Add(subtitle);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                errors.Add(
+                    $"{provider.Name}: {MediaMatch.Infrastructure.Http.SensitiveDataRedactor.RedactText(ex.Message)}");
+            }
+        }
+    }
+
+    private static int WriteError(bool json, string message)
+    {
+        if (json)
+            CliJsonOutput.WriteError("subtitle", message);
+        else
+            Console.Error.WriteLine($"Error: {message}");
+        return CliExitCodes.UsageOrConfiguration;
+    }
+
+    private static void RenderTable(
+        IEnumerable<Core.Models.SubtitleDescriptor> subtitles)
+    {
         var table = new Table()
             .Border(TableBorder.Rounded)
             .AddColumn("[bold]Name[/]")
@@ -103,19 +201,16 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
             .AddColumn("[bold]Provider[/]")
             .AddColumn("[bold]Downloads[/]");
 
-        foreach (var sub in allResults.OrderByDescending(s => s.Downloads ?? 0))
+        foreach (var subtitle in subtitles.OrderByDescending(item => item.Downloads ?? 0))
         {
             table.AddRow(
-                Markup.Escape(sub.Name),
-                Markup.Escape(sub.Language),
-                sub.Format.ToString(),
-                Markup.Escape(sub.ProviderName ?? "—"),
-                sub.Downloads?.ToString("N0") ?? "—");
+                Markup.Escape(subtitle.Name),
+                Markup.Escape(subtitle.Language),
+                subtitle.Format.ToString(),
+                Markup.Escape(subtitle.ProviderName ?? "-"),
+                subtitle.Downloads?.ToString("N0") ?? "-");
         }
 
         AnsiConsole.Write(table);
-        AnsiConsole.MarkupLine($"\n[green]{allResults.Count} subtitle(s) found.[/]");
-
-        return 0;
     }
 }

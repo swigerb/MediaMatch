@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -6,7 +7,13 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.EndToEnd.Tests.Fixtures;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
+using MediaMatch.Infrastructure.Providers;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Moq.Protected;
 
 namespace MediaMatch.EndToEnd.Tests.Providers;
 
@@ -216,5 +223,78 @@ public sealed class MetadataProviderChainE2ETests
         var result = await chain.MatchEpisodeAsync("test.mkv", 0.85f, MediaType.TvSeries);
 
         result.IsMatch.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ProviderChain_ValidNfoMovie_MakesZeroHttpRequests()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_local_first_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "local.movie.mkv");
+            await File.WriteAllTextAsync(media, "media");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "local.movie.nfo"),
+                "<movie><title>Local Movie</title><year>2024</year></movie>");
+            var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+            var online = new TmdbMovieProvider(
+                new MediaMatchHttpClient(
+                    new HttpClient(handler.Object),
+                    NullLogger<MediaMatchHttpClient>.Instance,
+                    maxRetries: 0),
+                new MetadataCache(
+                    new MemoryCache(new MemoryCacheOptions()),
+                    persistentCacheDirectory: Path.Combine(dir.FullName, "cache")),
+                new ApiConfiguration
+                {
+                    TmdbApiKey = "configured-test-key",
+                    TmdbBaseUrl = "https://tmdb.test"
+                },
+                NullLogger<TmdbMovieProvider>.Instance);
+            var chain = new MetadataProviderChain(
+                [new NfoMetadataProvider(), online],
+                [],
+                new AppSettings { PreferLocalMetadata = true });
+
+            var result = await chain.MatchMovieAsync(media, 0.6f);
+
+            result.ProviderSource.Should().Be("NFO");
+            result.Movie!.Name.Should().Be("Local Movie");
+            result.IsApplyReady.Should().BeTrue();
+            handler.Protected().Verify(
+                "SendAsync",
+                Times.Never(),
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>());
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchingPipeline_InvalidLocalEpisode_DoesNotFallBackToInventedNumber()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_invalid_nfo_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "Show.S01E05.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "Show.S01E05.nfo"),
+                "<episodedetails><showtitle>Show</showtitle><title>Missing Number</title></episodedetails>");
+            var pipeline = new MatchingPipeline(
+                [new NfoMetadataProvider()],
+                [],
+                appSettings: new AppSettings { PreferLocalMetadata = true, EnableOpportunisticMode = false });
+
+            var result = await pipeline.ProcessAsync(media);
+
+            result.IsMatch.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
     }
 }

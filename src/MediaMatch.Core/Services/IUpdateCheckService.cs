@@ -15,11 +15,11 @@ public interface IUpdateCheckService
     string? ReleaseNotes { get; }
 
     /// <summary>
-    /// Checks for updates asynchronously. Returns true if an update is available.
+    /// Checks for updates asynchronously.
     /// </summary>
     /// <param name="ct">A cancellation token.</param>
-    /// <returns>A value indicating whether an update is available.</returns>
-    Task<bool> CheckForUpdatesAsync(CancellationToken ct = default);
+    /// <returns>The explicit outcome of the update check.</returns>
+    Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default);
 
     /// <summary>
     /// Downloads and applies the available update, then restarts the application.
@@ -27,3 +27,25 @@ public interface IUpdateCheckService
     /// <param name="ct">A cancellation token.</param>
     Task DownloadAndApplyAsync(CancellationToken ct = default);
 }
+
+/// <summary>The explicit outcome of an application update check.</summary>
+public enum UpdateCheckStatus
+{
+    /// <summary>The update state is not known.</summary>
+    Unknown,
+
+    /// <summary>Update checks are unsupported by this build.</summary>
+    Unsupported,
+
+    /// <summary>No update is currently available.</summary>
+    UpToDate,
+
+    /// <summary>An update is available.</summary>
+    UpdateAvailable
+}
+
+/// <summary>Details returned by an update check.</summary>
+public sealed record UpdateCheckResult(
+    UpdateCheckStatus Status,
+    string? LatestVersion = null,
+    string? ReleaseNotes = null);

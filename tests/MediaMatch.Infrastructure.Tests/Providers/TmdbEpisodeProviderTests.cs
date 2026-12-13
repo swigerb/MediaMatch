@@ -6,6 +6,7 @@ using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -15,7 +16,7 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class TmdbEpisodeProviderTests
 {
-    private static readonly ApiConfiguration DefaultConfig = new()
+    private static readonly ApiConfiguration _defaultConfig = new()
     {
         TmdbApiKey = "test-key",
         TmdbBaseUrl = "https://api.tmdb.org/3",
@@ -30,11 +31,11 @@ public sealed class TmdbEpisodeProviderTests
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        cache ??= new MetadataCache(new MemoryCache(new MemoryCacheOptions()));
+        cache ??= MetadataCacheTestFactory.Create();
         return new TmdbEpisodeProvider(
             mmHttp,
             cache,
-            DefaultConfig,
+            _defaultConfig,
             NullLogger<TmdbEpisodeProvider>.Instance);
     }
 
@@ -199,7 +200,7 @@ public sealed class TmdbEpisodeProviderTests
             .Verifiable();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbEpisodeProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbEpisodeProvider>.Instance);
+        var provider = new TmdbEpisodeProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbEpisodeProvider>.Instance);
 
         var results = await provider.SearchAsync("Breaking Bad");
 
@@ -214,7 +215,7 @@ public sealed class TmdbEpisodeProviderTests
         var handler = new Mock<HttpMessageHandler>();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbEpisodeProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbEpisodeProvider>.Instance);
+        var provider = new TmdbEpisodeProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbEpisodeProvider>.Instance);
 
         var results = await provider.GetEpisodesAsync(new SearchResult("Test", 1));
 
@@ -228,7 +229,7 @@ public sealed class TmdbEpisodeProviderTests
         var handler = new Mock<HttpMessageHandler>();
         var httpClient = new HttpClient(handler.Object);
         var mmHttp = new MediaMatchHttpClient(httpClient, NullLogger<MediaMatchHttpClient>.Instance, maxRetries: 0);
-        var provider = new TmdbEpisodeProvider(mmHttp, new MetadataCache(new MemoryCache(new MemoryCacheOptions())), config, NullLogger<TmdbEpisodeProvider>.Instance);
+        var provider = new TmdbEpisodeProvider(mmHttp, MetadataCacheTestFactory.Create(), config, NullLogger<TmdbEpisodeProvider>.Instance);
 
         var info = await provider.GetSeriesInfoAsync(new SearchResult("Test Show", 42));
 

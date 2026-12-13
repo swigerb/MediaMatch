@@ -62,6 +62,45 @@ public sealed class FileMatchingPipelineE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task TvEpisode_ExactUkAndUsSeries_RemainsAmbiguousThroughPreview()
+    {
+        _fixture.EpisodeProvider.Setup(provider => provider.Name).Returns("TVDb");
+        _fixture.EpisodeProvider.Setup(provider => provider.SearchAsync(
+                "The Office",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new SearchResult("The Office", 1001),
+                new SearchResult("The Office", 2002)
+            ]);
+        _fixture.EpisodeProvider.Setup(provider => provider.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("The Office", 1, 1, "Pilot")]);
+        _fixture.EpisodeProvider.Setup(provider => provider.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SearchResult series, CancellationToken _) => new SeriesInfo(
+                series.Name, series.Id.ToString(), null, null, null, null, null, [],
+                StartDate: new SimpleDate(series.Id == 1001 ? 2001 : 2005, 1, 1)));
+        var pipeline = _fixture.CreatePipeline();
+
+        var match = await pipeline.ProcessAsync("The.Office.S01E01.mkv");
+        var preview = await _fixture.CreatePreviewService(pipeline)
+            .PreviewAsync(["The.Office.S01E01.mkv"], "{n} - {s00e00} - {t}");
+
+        match.IsAmbiguous.Should().BeTrue();
+        match.IsApplyReady.Should().BeFalse();
+        match.Candidates!.Select(candidate => candidate.ProviderId)
+            .Should().BeEquivalentTo(["1001", "2002"]);
+        pipeline.LastSuggestions.Should().HaveCount(2);
+        preview.Should().ContainSingle();
+        preview[0].Success.Should().BeFalse();
+        preview[0].NewPath.Should().BeNull();
+        preview[0].Candidates.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task AnimeEpisode_DetectedAndRenamed()
     {
         _fixture.SetupEpisodeProvider("Fullmetal Alchemist Brotherhood", 1, new List<Episode>
@@ -105,6 +144,77 @@ public sealed class FileMatchingPipelineE2ETests : IDisposable
 
         results.Should().HaveCount(1);
         results[0].Success.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Movie_ExactTie_RemainsAmbiguousThroughPreview()
+    {
+        _fixture.MovieProvider.Setup(provider => provider.Name).Returns("TMDb");
+        _fixture.MovieProvider.Setup(provider => provider.SearchAsync(
+                "Dune",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Movie("Dune", 1984, TmdbId: 841),
+                new Movie("Dune", 2021, TmdbId: 438631)
+            ]);
+        _fixture.MovieProvider.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) => new MovieInfo(
+                movie.Name, movie.Year, movie.TmdbId, movie.ImdbId,
+                null, null, null, null, null, null, [], [], []));
+        var pipeline = _fixture.CreatePipeline();
+
+        var match = await pipeline.ProcessAsync("Dune.mkv");
+        var preview = await _fixture.CreatePreviewService(pipeline)
+            .PreviewAsync(["Dune.mkv"], "{n} ({y})");
+
+        match.IsAmbiguous.Should().BeTrue();
+        match.IsApplyReady.Should().BeFalse();
+        match.Movie.Should().BeNull();
+        match.Candidates!.Select(candidate => candidate.Year)
+            .Should().BeEquivalentTo([1984, 2021]);
+        pipeline.LastSuggestions.Should().HaveCount(2);
+        preview.Should().ContainSingle();
+        preview[0].Success.Should().BeFalse();
+        preview[0].NewPath.Should().BeNull();
+        preview[0].Candidates.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Movie_YearDisambiguation_RemainsApplyReadyThroughPreview()
+    {
+        _fixture.MovieProvider.Setup(provider => provider.Name).Returns("TMDb");
+        _fixture.MovieProvider.Setup(provider => provider.SearchAsync(
+                "Dune",
+                2021,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Movie("Dune", 1984, TmdbId: 841),
+                new Movie("Dune", 2021, TmdbId: 438631)
+            ]);
+        _fixture.MovieProvider.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) => new MovieInfo(
+                movie.Name, movie.Year, movie.TmdbId, movie.ImdbId,
+                null, null, null, null, null, null, [], [], []));
+        var pipeline = _fixture.CreatePipeline();
+
+        var match = await pipeline.ProcessAsync("Dune.2021.mkv");
+        var preview = await _fixture.CreatePreviewService(pipeline)
+            .PreviewAsync(["Dune.2021.mkv"], "{n} ({y})");
+
+        match.IsAmbiguous.Should().BeFalse();
+        match.IsApplyReady.Should().BeTrue();
+        match.Movie!.Year.Should().Be(2021);
+        match.Candidates.Should().ContainSingle();
+        pipeline.LastSuggestions.Should().BeEmpty();
+        preview.Should().ContainSingle();
+        preview[0].Success.Should().BeTrue();
+        preview[0].NewPath.Should().Contain("Dune (2021)");
+        preview[0].Candidates.Should().ContainSingle();
     }
 
     // ── Multi-episode ─────────────────────────────────────────────────────

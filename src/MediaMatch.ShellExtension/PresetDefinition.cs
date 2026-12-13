@@ -14,6 +14,6 @@ public sealed class PresetDefinition
     /// <summary>Output folder for organized files (e.g., "D:\TV").</summary>
     public string OutputFolder { get; set; } = string.Empty;
 
-    /// <summary>Optional post-rename actions (e.g., "notify", "cleanup-empty-dirs").</summary>
+    /// <summary>Optional supported post-rename actions (for example, "plex-refresh").</summary>
     public List<string> PostActions { get; set; } = [];
 }

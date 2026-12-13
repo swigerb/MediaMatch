@@ -86,13 +86,13 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
                                     Grid.Column="0"
-                                    Text="{x:Bind Key}"
+                                    Text="{x:Bind Key, Mode=OneTime}"
                                     FontWeight="SemiBold"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     TextTrimming="CharacterEllipsis" />
                                 <TextBlock
                                     Grid.Column="1"
-                                    Text="{x:Bind Value}"
+                                    Text="{x:Bind Value, Mode=OneTime}"
                                     IsTextSelectionEnabled="True"
                                     TextWrapping="Wrap" />
                             </Grid>
@@ -111,10 +111,10 @@
                         <DataTemplate x:DataType="vm:StreamGroup">
                             <StackPanel Spacing="4" Margin="0,0,0,12">
                                 <TextBlock
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind Name, Mode=OneTime}"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Margin="0,4,0,4" />
-                                <ItemsRepeater ItemsSource="{x:Bind Properties}">
+                                <ItemsRepeater ItemsSource="{x:Bind Properties, Mode=OneTime}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
@@ -124,13 +124,13 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
-                                                    Text="{x:Bind Key}"
+                                                    Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Text="{x:Bind Value}"
+                                                    Text="{x:Bind Value, Mode=OneTime}"
                                                     IsTextSelectionEnabled="True"
                                                     TextWrapping="Wrap" />
                                             </Grid>
@@ -153,10 +153,10 @@
                         <DataTemplate x:DataType="vm:StreamGroup">
                             <StackPanel Spacing="4" Margin="0,0,0,12">
                                 <TextBlock
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind Name, Mode=OneTime}"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Margin="0,4,0,4" />
-                                <ItemsRepeater ItemsSource="{x:Bind Properties}">
+                                <ItemsRepeater ItemsSource="{x:Bind Properties, Mode=OneTime}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
@@ -166,13 +166,13 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
-                                                    Text="{x:Bind Key}"
+                                                    Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Text="{x:Bind Value}"
+                                                    Text="{x:Bind Value, Mode=OneTime}"
                                                     IsTextSelectionEnabled="True"
                                                     TextWrapping="Wrap" />
                                             </Grid>
@@ -195,10 +195,10 @@
                         <DataTemplate x:DataType="vm:StreamGroup">
                             <StackPanel Spacing="4" Margin="0,0,0,12">
                                 <TextBlock
-                                    Text="{x:Bind Name}"
+                                    Text="{x:Bind Name, Mode=OneTime}"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
                                     Margin="0,4,0,4" />
-                                <ItemsRepeater ItemsSource="{x:Bind Properties}">
+                                <ItemsRepeater ItemsSource="{x:Bind Properties, Mode=OneTime}">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
@@ -208,13 +208,13 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
-                                                    Text="{x:Bind Key}"
+                                                    Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                     TextTrimming="CharacterEllipsis" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Text="{x:Bind Value}"
+                                                    Text="{x:Bind Value, Mode=OneTime}"
                                                     IsTextSelectionEnabled="True"
                                                     TextWrapping="Wrap" />
                                             </Grid>

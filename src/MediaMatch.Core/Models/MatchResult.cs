@@ -13,6 +13,8 @@ namespace MediaMatch.Core.Models;
 /// <param name="Movie">The matched movie metadata, if applicable.</param>
 /// <param name="SeriesInfo">The matched series metadata, if applicable.</param>
 /// <param name="MovieInfo">The matched detailed movie metadata, if applicable.</param>
+/// <param name="EndEpisode">The last episode in a matched multi-episode range, if applicable.</param>
+/// <param name="Candidates">The retained top-confidence identities, including all tied candidates.</param>
 public sealed record MatchResult(
     MediaType MediaType,
     float Confidence,
@@ -20,10 +22,22 @@ public sealed record MatchResult(
     Episode? Episode = null,
     Movie? Movie = null,
     SeriesInfo? SeriesInfo = null,
-    MovieInfo? MovieInfo = null)
+    MovieInfo? MovieInfo = null,
+    int? EndEpisode = null,
+    IReadOnlyList<MatchIdentity>? Candidates = null)
 {
     /// <summary>Gets a value indicating whether a match was found.</summary>
     public bool IsMatch => Confidence > 0f;
+
+    /// <summary>Gets whether multiple top-confidence identities require manual selection.</summary>
+    public bool IsAmbiguous => Candidates is { Count: > 1 };
+
+    /// <summary>Gets whether the result has enough reviewed identity evidence for an automatic rename plan.</summary>
+    public bool IsApplyReady => IsMatch &&
+        !IsAmbiguous &&
+        Confidence >= 0.85f &&
+        (Movie is not null ||
+         Episode is not null);
 
     /// <summary>Creates a <see cref="MatchResult"/> representing no match for the specified media type.</summary>
     /// <param name="mediaType">The media type that failed to match.</param>

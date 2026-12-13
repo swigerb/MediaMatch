@@ -120,7 +120,7 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
         {
             var fileSystem = new PhysicalFileSystem();
             var journalPath = Path.Combine(root, "undo.json");
-            var undo = new UndoService(fileSystem, journalPath: journalPath);
+            using var undo = new UndoService(fileSystem, journalPath: journalPath);
             var sessionId = Guid.NewGuid();
             var entries = new List<UndoEntry>();
 
@@ -150,7 +150,7 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
                 (await File.ReadAllTextAsync(renamed)).Should().Be($"payload-{index}");
                 File.Exists(Path.Combine(root, $"original-{index}.mkv")).Should().BeFalse();
             }
-            var reloaded = new UndoService(fileSystem, journalPath: journalPath);
+            using var reloaded = new UndoService(fileSystem, journalPath: journalPath);
             (await reloaded.GetJournalAsync()).Should().BeEmpty();
         }
         finally
@@ -167,7 +167,7 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
         {
             var fileSystem = new PhysicalFileSystem();
             var journalPath = Path.Combine(root, "undo.json");
-            var undo = new UndoService(fileSystem, journalPath: journalPath);
+            using var undo = new UndoService(fileSystem, journalPath: journalPath);
             var sessionA = Guid.NewGuid();
             var sessionB = Guid.NewGuid();
             var aEntries = new List<UndoEntry>();
@@ -215,7 +215,7 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
             var journal = await undo.GetJournalAsync();
             journal.Should().HaveCount(3);
             journal.Should().OnlyContain(entry => entry.SessionId == sessionB);
-            var reloaded = new UndoService(fileSystem, journalPath: journalPath);
+            using var reloaded = new UndoService(fileSystem, journalPath: journalPath);
             (await reloaded.GetJournalAsync()).Should().BeEquivalentTo(journal);
         }
         finally
@@ -233,7 +233,7 @@ public sealed class RemainingIssuesAcceptanceRegressionTests
             var journalPath = Path.Combine(root, "undo.json");
             var corrupt = "{ this is not valid journal json";
             await File.WriteAllTextAsync(journalPath, corrupt);
-            var undo = new UndoService(new PhysicalFileSystem(), journalPath: journalPath);
+            using var undo = new UndoService(new PhysicalFileSystem(), journalPath: journalPath);
 
             var act = () => undo.GetJournalAsync();
 

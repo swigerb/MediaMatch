@@ -21,11 +21,17 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       
-      - name: Restore
-        run: dotnet restore MediaMatch.slnx
-      
-      - name: Build (excluding WinUI App — XamlCompiler requires VS)
+      # The excluded Uno heads require their separate platform audit gate (#7/#8).
+      - name: Restore and audit Windows solution
+        shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
+          dotnet list MediaMatch.slnx package --vulnerable --include-transitive --no-restore
+      
+      - name: Build cross-platform core and test projects
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           dotnet build src/MediaMatch.Core --no-restore -c Release
           dotnet build src/MediaMatch.Application --no-restore -c Release
           dotnet build src/MediaMatch.Infrastructure --no-restore -c Release
@@ -38,24 +44,55 @@ jobs:
           dotnet build tests/MediaMatch.CLI.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.App.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.EndToEnd.Tests --no-restore -c Release
+          dotnet build tests/MediaMatch.ShellExtension.Tests --no-restore -c Release
 
-      - name: Build Windows GUI (Release x64)
-        run: dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64
+      - name: Build Windows GUI (Debug and Release x64)
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Debug -p:Platform=x64
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj --no-restore -c Release -p:Platform=x64
+
+      - name: Build Windows shell extension (Release)
+        run: dotnet build src/MediaMatch.ShellExtension/MediaMatch.ShellExtension.csproj --no-restore -c Release
       
       - name: Test
         run: |
-          dotnet test tests/MediaMatch.Core.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
-          dotnet test tests/MediaMatch.Application.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
-          dotnet test tests/MediaMatch.Infrastructure.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
-          dotnet test tests/MediaMatch.Infrastructure.Unix.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
-          dotnet test tests/MediaMatch.CLI.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
-          dotnet test tests/MediaMatch.App.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
-          dotnet test tests/MediaMatch.EndToEnd.Tests --no-build -c Release --verbosity normal --logger "trx;LogFileName=test-results.trx"
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet test tests/MediaMatch.Core.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Core.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.Application.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Application.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.Infrastructure.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Infrastructure.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.Infrastructure.Unix.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Infrastructure.Unix.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.CLI.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.CLI.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.App.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.App.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.EndToEnd.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.EndToEnd.Tests --logger "trx;LogFileName=results.trx"
+          dotnet test tests/MediaMatch.ShellExtension.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.ShellExtension.Tests --logger "trx;LogFileName=results.trx"
+
+      - name: Verify test and coverage artifacts
+        shell: pwsh
+        run: |
+          $projects = @(
+            'MediaMatch.Core.Tests',
+            'MediaMatch.Application.Tests',
+            'MediaMatch.Infrastructure.Tests',
+            'MediaMatch.Infrastructure.Unix.Tests',
+            'MediaMatch.CLI.Tests',
+            'MediaMatch.App.Tests',
+            'MediaMatch.EndToEnd.Tests',
+            'MediaMatch.ShellExtension.Tests'
+          )
+          foreach ($project in $projects) {
+            $projectResults = Join-Path 'TestResults' $project
+            $trx = @(Get-ChildItem $projectResults -Recurse -Filter *.trx)
+            $coverage = @(Get-ChildItem $projectResults -Recurse -Filter coverage.cobertura.xml)
+            if ($trx.Count -lt 1 -or $coverage.Count -lt 1) {
+              throw "Expected TRX and coverage artifacts for $project; found $($trx.Count) TRX and $($coverage.Count) coverage reports."
+            }
+          }
       
       - name: Upload test results
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results
-          path: '**/TestResults/*.trx'
+          name: test-results-and-coverage
+          path: TestResults
           retention-days: 7
