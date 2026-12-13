@@ -78,6 +78,50 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task OverlappingPrimaries_SelectedShorterPrimary_LeavesUnselectedLongerUnitIntact()
+    {
+        var (organization, undo, plan, outputRoot) =
+            await CreateOverlappingPlanAsync(
+                extendedFirst: false,
+                includeExtended: false);
+        using (undo)
+        {
+            plan.Items.Select(item => Path.GetFileName(item.OriginalPath))
+                .Should().BeEquivalentTo(
+                    "Movie.mkv",
+                    "Movie.en.srt",
+                    "Movie-poster.jpg");
+            plan.Items.Select(item => item.UnitId).Distinct()
+                .Should().ContainSingle(unitId => unitId != Guid.Empty);
+
+            var results = await organization.ApplyAsync(plan);
+
+            results.Should().HaveCount(3).And.OnlyContain(result => result.Success);
+            plan.Items.Select(item => item.OriginalPath)
+                .Should().OnlyContain(path => !File.Exists(path));
+            plan.Items.Select(item => item.NewPath!)
+                .Should().OnlyContain(path => File.Exists(path));
+            var incoming = Path.Combine(_files.RootPath, "incoming");
+            new[]
+                {
+                    "Movie.Extended.mkv",
+                    "Movie.Extended.en.srt",
+                    "Movie.Extended.nfo"
+                }
+                .Select(name => Path.Combine(incoming, name))
+                .Should().OnlyContain(path => File.Exists(path));
+            Directory.EnumerateFiles(outputRoot, "Beta*", SearchOption.AllDirectories)
+                .Should().BeEmpty();
+
+            var undoResult = await undo.UndoSessionAsync(plan.Id);
+
+            undoResult.SucceededCount.Should().Be(3);
+            plan.Items.Select(item => item.OriginalPath)
+                .Should().OnlyContain(path => File.Exists(path));
+        }
+    }
+
+    [Fact]
     public async Task OverlappingPrimaries_CompanionConflict_PreservesEverySourceAndOccupiedTarget()
     {
         var (organization, undo, plan, _) =
@@ -269,7 +313,9 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
         FileOrganizationService Organization,
         UndoService Undo,
         FileOrganizationPlan Plan,
-        string OutputRoot)> CreateOverlappingPlanAsync(bool extendedFirst)
+        string OutputRoot)> CreateOverlappingPlanAsync(
+            bool extendedFirst,
+            bool includeExtended = true)
     {
         var movie = _files.CreateFile("incoming/Movie.mkv");
         var subtitle = _files.CreateFile("incoming/Movie.en.srt");
@@ -314,17 +360,23 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
             new MatchSelection(providerName, "101", title: "Alpha", year: 2001),
             "{n} ({y})",
             outputRoot);
-        var beta = await preview.PreviewSelectedAsync(
-            extended,
-            new MatchSelection(providerName, "202", title: "Beta", year: 2002),
-            "{n} ({y})",
-            outputRoot);
+        var primaryItems = new List<FileOrganizationResult> { alpha };
+        if (includeExtended)
+        {
+            var beta = await preview.PreviewSelectedAsync(
+                extended,
+                new MatchSelection(providerName, "202", title: "Beta", year: 2002),
+                "{n} ({y})",
+                outputRoot);
+            primaryItems = extendedFirst ? [beta, alpha] : [alpha, beta];
+        }
+
         var plan = CompanionPlanBuilder.Expand(
             new FileOrganizationPlan(
                 Guid.NewGuid(),
                 outputRoot,
                 RenameAction.Move,
-                extendedFirst ? [beta, alpha] : [alpha, beta]),
+                primaryItems),
             includeSubtitles: true,
             includeSidecars: true);
         var fileSystem = new PhysicalFileSystem();

@@ -1,3 +1,5 @@
+using MediaMatch.Application.Detection;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
 namespace MediaMatch.Application.Services;
@@ -162,11 +164,7 @@ public static class CompanionPlanBuilder
             }
         }
 
-        var primaryPaths = items
-            .Where(item => !IsCompanionPath(item.OriginalPath))
-            .Select(item => item.OriginalPath)
-            .Distinct(comparer)
-            .ToArray();
+        var primaryPaths = GetOwningPrimaryPaths(items, comparer);
         var claimedCompanions = new HashSet<string>(comparer);
 
         foreach (var primary in items.ToList())
@@ -232,6 +230,35 @@ public static class CompanionPlanBuilder
         }
 
         return items;
+    }
+
+    private static string[] GetOwningPrimaryPaths(
+        IReadOnlyList<FileOrganizationResult> items,
+        StringComparer comparer)
+    {
+        var paths = items
+            .Where(item => !IsCompanionPath(item.OriginalPath))
+            .Select(item => Path.GetFullPath(item.OriginalPath))
+            .ToHashSet(comparer);
+        var detector = new MediaDetector();
+        var sourceDirectories = paths
+            .Select(Path.GetDirectoryName)
+            .Where(directory => !string.IsNullOrEmpty(directory) && Directory.Exists(directory))
+            .Distinct(comparer)
+            .ToArray();
+        foreach (var directory in sourceDirectories)
+        {
+            foreach (var sibling in Directory.EnumerateFiles(directory!))
+            {
+                if (detector.DetectMediaType(sibling) is
+                    MediaType.Movie or MediaType.TvSeries or MediaType.Anime)
+                {
+                    paths.Add(Path.GetFullPath(sibling));
+                }
+            }
+        }
+
+        return paths.ToArray();
     }
 
     /// <summary>
