@@ -3,100 +3,112 @@ using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
 /// <summary>Command settings for the <c>rename</c> CLI command.</summary>
-internal sealed class RenameSettings : CommandSettings
+internal sealed class RenameSettings
 {
     /// <summary>Gets or sets one or more paths to rename.</summary>
-    [CommandOption("--path <PATH>")]
     [Description("Directory or file to rename; repeat for multiple paths")]
     public string[] Paths { get; set; } = [];
 
     /// <summary>Gets or sets the rename template pattern.</summary>
-    [CommandOption("--pattern <PATTERN>")]
     [Description("Rename template; defaults to the configured series pattern")]
     public string? Pattern { get; set; }
 
     /// <summary>Gets or sets the output root for organized files.</summary>
-    [CommandOption("--output <PATH>")]
     [Description("Output root; destinations are contained within this directory")]
     public string? Output { get; set; }
 
     /// <summary>Gets or sets whether to preview without renaming.</summary>
-    [CommandOption("--dry-run")]
     [Description("Preview only; no files or post-actions are executed")]
     public bool DryRun { get; set; }
 
     /// <summary>Gets or sets whether to scan subdirectories recursively.</summary>
-    [CommandOption("--recursive")]
     [Description("Scan subdirectories recursively")]
     public bool Recursive { get; set; }
 
-    [CommandOption("--no-cache")]
     [Description("Bypass metadata cache reads and writes for this operation")]
     public bool NoCache { get; set; }
 
+    internal string? Mask { get; set; }
+
+    internal IReadOnlyList<string> IgnorePatterns { get; set; } = [];
+
+    internal string? MovieFormat { get; set; }
+
+    internal string? EpisodeFormat { get; set; }
+
+    internal string? MovieOutput { get; set; }
+
+    internal string? EpisodeOutput { get; set; }
+
+    internal bool Lowercase { get; set; }
+
+    internal bool Scene { get; set; }
+
+    internal IReadOnlyList<string> ReplacementsBefore { get; set; } = [];
+
+    internal IReadOnlyList<string> ReplacementsAfter { get; set; } = [];
+
+    internal bool Quiet { get; set; }
+
+    internal bool NoGuess { get; set; }
+
+    internal string? MediaTypeOverride { get; set; }
+
+    internal ICommandInteraction? Interaction { get; set; }
+
     /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
-    [CommandOption("--preset <NAME>")]
     [Description("Use the named preset's input filter")]
     public string? Preset { get; set; }
 
     /// <summary>Gets or sets the provider for an explicit reviewed match.</summary>
-    [CommandOption("--provider <PROVIDER>")]
     [Description("Provider name for an exact candidate or provider ID")]
     public string? Provider { get; set; }
 
     /// <summary>Gets or sets a provider-specific ID that bypasses search.</summary>
-    [CommandOption("--provider-id <ID>")]
     [Description("Provider-specific ID; bypasses metadata search")]
     public string? ProviderId { get; set; }
 
     /// <summary>Gets or sets the one-based provider candidate index.</summary>
-    [CommandOption("--candidate <INDEX>")]
     [Description("One-based provider search candidate; requires --provider")]
     public int? CandidateIndex { get; set; }
 
     /// <summary>Gets or sets the output format.</summary>
-    [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
     [DefaultValue("table")]
     public string Format { get; set; } = "table";
 
     /// <summary>Gets or sets the file action type.</summary>
-    [CommandOption("--action <ACTION>")]
     [Description("File action: move, copy, hardlink, clone, test")]
     public string? Action { get; set; }
 
     /// <summary>Gets or sets explicit comma-separated post-process actions.</summary>
-    [CommandOption("--apply <ACTIONS>")]
     [Description("Comma-separated supported actions: plex-refresh, jellyfin-refresh, thumbnail")]
     public string? Apply { get; set; }
 
     /// <summary>Gets or sets the path for a reviewed preview plan to save.</summary>
-    [CommandOption("--save-plan <PATH>")]
     [Description("Save a reviewed plan after preview; never mutates files")]
     public string? SavePlan { get; set; }
 
     /// <summary>Gets or sets a reviewed plan to validate and optionally apply.</summary>
-    [CommandOption("--plan <PATH>")]
     [Description("Load and validate an exact reviewed plan")]
     public string? Plan { get; set; }
 
     /// <summary>Gets or sets whether a reviewed plan may be applied noninteractively.</summary>
-    [CommandOption("--yes")]
     [Description("Explicitly authorize applying a validated reviewed plan without prompting")]
     public bool Yes { get; set; }
 
-    public override ValidationResult Validate()
+    public CliCommandValidation Validate()
     {
         if (Plan is not null)
         {
@@ -112,82 +124,82 @@ internal sealed class RenameSettings : CommandSettings
                 ProviderId is not null ||
                 CandidateIndex.HasValue)
             {
-                return ValidationResult.Error(
+                return CliCommandValidation.Error(
                     "--plan cannot be combined with --save-plan, --path, --pattern, --output, " +
                     "--action, --recursive, --no-cache, --apply, or provider selection options.");
             }
 
             if (string.IsNullOrWhiteSpace(Plan))
-                return ValidationResult.Error("--plan requires a non-empty file path.");
+                return CliCommandValidation.Error("--plan requires a non-empty file path.");
         }
         else if (Paths.Length == 0)
-            return ValidationResult.Error("--path is required");
+            return CliCommandValidation.Error("--path is required");
         else if (Yes)
-            return ValidationResult.Error("--yes is valid only with --plan.");
+            return CliCommandValidation.Error("--yes is valid only with --plan.");
 
         if (SavePlan is not null)
         {
             if (Plan is not null)
-                return ValidationResult.Error("--save-plan cannot be combined with --plan.");
+                return CliCommandValidation.Error("--save-plan cannot be combined with --plan.");
             if (string.IsNullOrWhiteSpace(SavePlan))
-                return ValidationResult.Error("--save-plan requires a non-empty file path.");
+                return CliCommandValidation.Error("--save-plan requires a non-empty file path.");
             if (Apply is not null)
-                return ValidationResult.Error("--save-plan cannot be combined with --apply.");
+                return CliCommandValidation.Error("--save-plan cannot be combined with --apply.");
             if (Yes)
-                return ValidationResult.Error("--yes is not valid with --save-plan.");
+                return CliCommandValidation.Error("--yes is not valid with --save-plan.");
         }
 
         foreach (var path in Paths)
         {
             if (string.IsNullOrWhiteSpace(path))
-                return ValidationResult.Error("--path cannot be empty");
+                return CliCommandValidation.Error("--path cannot be empty");
 
             var fullPath = Path.GetFullPath(path);
             if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
-                return ValidationResult.Error($"Path not found: {fullPath}");
+                return CliCommandValidation.Error($"Path not found: {fullPath}");
         }
 
         if (!Format.Equals("table", StringComparison.OrdinalIgnoreCase) &&
             !Format.Equals("json", StringComparison.OrdinalIgnoreCase))
-            return ValidationResult.Error("--format must be either table or json");
+            return CliCommandValidation.Error("--format must be either table or json");
 
         if (Pattern is not null && string.IsNullOrWhiteSpace(Pattern))
-            return ValidationResult.Error("--pattern cannot be empty");
+            return CliCommandValidation.Error("--pattern cannot be empty");
 
         if (Action is not null && !TryParseAction(Action, out _))
-            return ValidationResult.Error(
+            return CliCommandValidation.Error(
                 $"Invalid action: {Action}. Valid options: move, copy, hardlink, clone, test");
 
         if (Output is not null)
         {
             var fullOutput = Path.GetFullPath(Output);
             if (File.Exists(fullOutput))
-                return ValidationResult.Error($"Output path is a file: {fullOutput}");
+                return CliCommandValidation.Error($"Output path is a file: {fullOutput}");
         }
 
         if (Apply is not null && string.IsNullOrWhiteSpace(Apply))
-            return ValidationResult.Error("--apply requires at least one action name");
+            return CliCommandValidation.Error("--apply requires at least one action name");
 
         if (!string.IsNullOrWhiteSpace(Provider) &&
             string.IsNullOrWhiteSpace(ProviderId) &&
             !CandidateIndex.HasValue)
         {
-            return ValidationResult.Error("--provider requires --provider-id or --candidate");
+            return CliCommandValidation.Error("--provider requires --provider-id or --candidate");
         }
 
         if ((ProviderId is not null || CandidateIndex.HasValue) &&
             string.IsNullOrWhiteSpace(Provider))
         {
-            return ValidationResult.Error("--provider is required with --provider-id or --candidate");
+            return CliCommandValidation.Error("--provider is required with --provider-id or --candidate");
         }
 
         if (ProviderId is not null && CandidateIndex.HasValue)
-            return ValidationResult.Error("--provider-id and --candidate cannot be used together");
+            return CliCommandValidation.Error("--provider-id and --candidate cannot be used together");
 
         if (CandidateIndex < 1)
-            return ValidationResult.Error("--candidate must be at least 1");
+            return CliCommandValidation.Error("--candidate must be at least 1");
 
-        return ValidationResult.Success();
+        return CliCommandValidation.Success();
     }
 
     internal MatchSelection? CreateSelection() =>
@@ -232,7 +244,7 @@ internal sealed record RenameJsonItem(
     IReadOnlyList<string> Warnings,
     bool DryRun);
 
-internal sealed class RenameCommand : AsyncCommand<RenameSettings>
+internal sealed class RenameCommand
 {
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
@@ -264,8 +276,8 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         _cache = cache;
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         RenameSettings settings,
         CancellationToken cancellationToken)
     {
@@ -282,13 +294,24 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
                 ? parsed
                 : throw new ArgumentException("The action was validated by Spectre.");
         var isDryRun = settings.DryRun || action == RenameAction.Test;
+        if (settings.NoGuess &&
+            !isDryRun &&
+            settings.CreateSelection() is null &&
+            settings.SavePlan is null)
+        {
+            return WriteUsageError(
+                isJson,
+                "--no-guess direct apply requires an exact provider identity or reviewed plan.");
+        }
         var preset = ProductionWorkflowSettings.FindPreset(_appSettings, settings.Preset);
         if (settings.Preset is not null && preset is null)
             return WritePresetError(isJson, settings.Preset);
         var files = MediaFileScanner.ScanMany(
             settings.Paths.Select(Path.GetFullPath),
             settings.Recursive,
-            preset);
+            preset,
+            settings.Mask,
+            settings.IgnorePatterns);
 
         if (!TryParsePostActions(settings.Apply, isDryRun, out var postActions, out var actionError))
             return WriteUsageError(isJson, actionError!);
@@ -332,6 +355,12 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         {
             return WriteUsageError(isJson, ex.Message);
         }
+        plan = RenamePathTransformer.Apply(
+            plan,
+            new RenamePathTransformOptions(
+                settings.Lowercase,
+                settings.Scene,
+                settings.ReplacementsAfter));
         if (settings.SavePlan is not null)
         {
             await _reviewedPlanService
@@ -352,6 +381,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             plan,
             isDryRun,
             isJson,
+            settings.Quiet,
             cancellationToken).ConfigureAwait(false);
         var executionResults = results
             .Select(result => new RenameExecutionResult(result))
@@ -381,7 +411,7 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         var failed = executionResults.Count(result => !result.OverallSuccess);
         var exitCode = failed > 0 ? CliExitCodes.Failure : CliExitCodes.Success;
 
-        if (!isJson)
+        if (!isJson && !settings.Quiet)
         {
             var succeeded = executionResults.Length - failed;
             var status = failed > 0
@@ -414,7 +444,14 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
                     .PreviewSelectedAsync(
                         file,
                         selection,
-                        SelectRenamePattern(file, settings.Pattern, preset),
+                        SelectRenamePattern(
+                            file,
+                            settings.Pattern,
+                            settings.MovieFormat,
+                            settings.EpisodeFormat,
+                            settings.ReplacementsBefore,
+                            settings.MediaTypeOverride,
+                            preset),
                         outputRoot,
                         cancellationToken)
                     .ConfigureAwait(false));
@@ -432,7 +469,14 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 
         var plans = new List<FileOrganizationPlan>();
         foreach (var group in files.GroupBy(
-                     file => SelectRenamePattern(file, settings.Pattern, preset),
+                     file => SelectRenamePattern(
+                         file,
+                         settings.Pattern,
+                         settings.MovieFormat,
+                         settings.EpisodeFormat,
+                         settings.ReplacementsBefore,
+                         settings.MediaTypeOverride,
+                         preset),
                      StringComparer.Ordinal))
         {
             plans.Add(await _previewService.PreviewPlanAsync(
@@ -456,12 +500,13 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
         FileOrganizationPlan plan,
         bool isDryRun,
         bool isJson,
+        bool quiet,
         CancellationToken cancellationToken)
     {
         if (isDryRun || isJson && plan.Action == RenameAction.Test)
             return plan.Items.ToArray();
 
-        if (isJson)
+        if (isJson || quiet)
             return (await _organizationService.ApplyAsync(plan, cancellationToken).ConfigureAwait(false)).ToArray();
 
         return await AnsiConsole.Progress()
@@ -519,10 +564,25 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 
         if (!settings.Yes)
         {
-            Console.Write("Apply this reviewed plan? [y/N] ");
-            var answer = Console.ReadLine();
-            if (!string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase))
+            bool confirmed;
+            if (settings.Interaction is not null)
+            {
+                confirmed = await settings.Interaction
+                    .ConfirmAsync(
+                        "Apply this reviewed plan?",
+                        defaultValue: false,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                Console.Write("Apply this reviewed plan? [y/N] ");
+                var answer = Console.ReadLine();
+                confirmed =
+                    string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase);
+            }
+            if (!confirmed)
             {
                 Console.Error.WriteLine("Reviewed plan was not applied.");
                 return CliExitCodes.Failure;
@@ -671,9 +731,23 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
     private string SelectRenamePattern(
         string filePath,
         string? explicitPattern,
+        string? movieFormat,
+        string? episodeFormat,
+        IReadOnlyList<string> replacementsBefore,
+        string? mediaTypeOverride,
         PresetDefinitionSettings? preset)
     {
-        var overrideValue = explicitPattern ?? preset?.RenamePattern;
+        var mediaType = MatchCommand.TryParseMediaTypeOverride(
+            mediaTypeOverride,
+            out var overrideType)
+            ? overrideType
+            : _mediaDetector.DetectMediaType(filePath);
+        var mediaSpecificFormat = mediaType == MediaType.Movie
+            ? movieFormat
+            : episodeFormat;
+        var overrideValue = explicitPattern
+            ?? mediaSpecificFormat
+            ?? preset?.RenamePattern;
         var overrides = overrideValue is null
             ? null
             : new RenamePatternOverrides(
@@ -681,7 +755,6 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
                 overrideValue,
                 overrideValue,
                 overrideValue);
-        var mediaType = _mediaDetector.DetectMediaType(filePath);
         if (mediaType is not MediaType.Movie
             and not MediaType.TvSeries
             and not MediaType.Anime
@@ -690,8 +763,14 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             mediaType = MediaType.TvSeries;
         }
 
-        return RenamePatternSelector.Select(_appSettings, mediaType, overrides);
+        var selected = RenamePatternSelector.Select(_appSettings, mediaType, overrides);
+        return ApplyBeforeTemplate(selected, replacementsBefore);
     }
+
+    private static string ApplyBeforeTemplate(
+        string pattern,
+        IReadOnlyList<string> replacements) =>
+        RenamePathTransformer.ApplyBeforeTemplate(pattern, replacements);
 
     private bool TryResolveOutputRoot(
         RenameSettings settings,
@@ -707,9 +786,9 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
             return TryNormalizeOutputRoot(preset.OutputFolder, out outputRoot, out error);
 
         var configuredRoots = files
-            .Select(file => _mediaDetector.DetectMediaType(file) == MediaType.Movie
-                ? _appSettings.OutputFolders.MoviesRoot
-                : _appSettings.OutputFolders.SeriesRoot)
+            .Select(file => DetectMediaType(file, settings.MediaTypeOverride) == MediaType.Movie
+                ? settings.MovieOutput ?? _appSettings.OutputFolders.MoviesRoot
+                : settings.EpisodeOutput ?? _appSettings.OutputFolders.SeriesRoot)
             .Distinct(OperatingSystem.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal)
@@ -739,6 +818,13 @@ internal sealed class RenameCommand : AsyncCommand<RenameSettings>
 
         return TryNormalizeOutputRoot(configuredRoots[0], out outputRoot, out error);
     }
+
+    private MediaType DetectMediaType(
+        string filePath,
+        string? mediaTypeOverride) =>
+        MatchCommand.TryParseMediaTypeOverride(mediaTypeOverride, out var overrideType)
+            ? overrideType
+            : _mediaDetector.DetectMediaType(filePath);
 
     private static bool TryNormalizeOutputRoot(
         string path,

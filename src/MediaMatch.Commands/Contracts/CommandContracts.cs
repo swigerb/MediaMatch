@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace MediaMatch.Commands;
 
 public static class MediaMatchExitCodes
@@ -114,17 +116,37 @@ public sealed record CommandExecutionResult(
     string Command,
     string Status,
     int ExitCode,
-    object? Items = null,
+    JsonElement? Items = null,
     IReadOnlyList<string>? Errors = null,
-    string? Message = null)
+    string? Message = null,
+    bool HostRendered = false)
 {
+    private static readonly JsonSerializerOptions ItemSerializerOptions =
+        new(JsonSerializerDefaults.Web);
+
     public IReadOnlyList<string> EffectiveErrors => Errors ?? [];
 
     public static CommandExecutionResult Success(
         string command,
-        object? items = null,
         string? message = null) =>
-        new(command, "success", MediaMatchExitCodes.Success, items, [], message);
+        new(
+            command,
+            "success",
+            MediaMatchExitCodes.Success,
+            Errors: [],
+            Message: message);
+
+    public static CommandExecutionResult SuccessWithItems<T>(
+        string command,
+        T items,
+        string? message = null) =>
+        new(
+            command,
+            "success",
+            MediaMatchExitCodes.Success,
+            JsonSerializer.SerializeToElement(items, ItemSerializerOptions),
+            [],
+            message);
 
     public static CommandExecutionResult Failure(
         string command,

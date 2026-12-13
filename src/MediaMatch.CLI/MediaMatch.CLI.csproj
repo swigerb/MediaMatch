@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
+    <ProjectReference Include="..\MediaMatch.Commands\MediaMatch.Commands.csproj" />
     <ProjectReference Include="..\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
     <ProjectReference Include="..\MediaMatch.Infrastructure.Unix\MediaMatch.Infrastructure.Unix.csproj" />
   </ItemGroup>
@@ -15,7 +16,6 @@
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
-    <PackageReference Include="Spectre.Console.Cli" Version="0.57.2" />
   </ItemGroup>
 
   <PropertyGroup>

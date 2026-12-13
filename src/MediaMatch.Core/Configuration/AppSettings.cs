@@ -132,6 +132,9 @@ public sealed class ApiKeySettings
     /// <summary>Gets or sets the TMDb API key.</summary>
     public string TmdbApiKey { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the OMDb API key.</summary>
+    public string OmdbApiKey { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the TVDb API key.</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
 

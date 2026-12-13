@@ -14,6 +14,12 @@ public sealed class ApiConfiguration
     /// <summary>TMDb image base URL.</summary>
     public string TmdbImageBaseUrl { get; set; } = "https://image.tmdb.org/t/p/original";
 
+    /// <summary>OMDb API key.</summary>
+    public string OmdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>OMDb API base URL.</summary>
+    public string OmdbBaseUrl { get; set; } = "https://www.omdbapi.com";
+
     /// <summary>TVDb API key (v4 auth).</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
 

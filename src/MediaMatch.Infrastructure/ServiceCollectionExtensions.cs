@@ -53,6 +53,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(settings.Plex);
         services.AddSingleton(settings.Jellyfin);
         services.AddSingleton(settings.Performance);
+        services.AddSingleton<IMetadataRequestContext, Configuration.MetadataRequestContext>();
         services.AddSingleton<ILiveProviderConfiguration>(
             new LiveProviderConfiguration(apiConfig, settings));
         services.AddSingleton<ILiveSettingsService, LiveSettingsService>();
@@ -94,6 +95,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMovieProvider, NfoMetadataProvider>();
         services.AddSingleton<IMovieProvider, XmlMetadataProvider>();
         services.AddSingleton<IMovieProvider, TmdbMovieProvider>();
+        services.AddSingleton<IMovieProvider, OmdbMovieProvider>();
         services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();

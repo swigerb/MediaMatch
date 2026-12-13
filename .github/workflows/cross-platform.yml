@@ -96,6 +96,105 @@ jobs:
       - name: Test Infrastructure.Unix
         run: dotnet test tests/MediaMatch.Infrastructure.Unix.Tests -c Release
 
+  cli:
+    needs: shared-libs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            native: true
+          - os: windows-latest
+            rid: win-arm64
+            native: false
+          - os: ubuntu-latest
+            rid: linux-x64
+            native: true
+          - os: ubuntu-latest
+            rid: linux-arm64
+            native: false
+          - os: macos-latest
+            rid: osx-x64
+            native: false
+          - os: macos-latest
+            rid: osx-arm64
+            native: true
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 11.0.101
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Publish standalone CLI
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
+          dotnet publish src/MediaMatch.CLI/MediaMatch.CLI.csproj `
+            -c Release `
+            -r '${{ matrix.rid }}' `
+            --self-contained false `
+            -o $publish
+          if ($LASTEXITCODE -ne 0) { throw "CLI publish failed for ${{ matrix.rid }}" }
+          Get-ChildItem $publish -Recurse -File |
+            Select-Object FullName,Length |
+            Format-Table -AutoSize
+
+      - name: Run native CLI smoke
+        if: ${{ matrix.native }}
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
+          $profile = Join-Path $env:RUNNER_TEMP "mediamatch-cli-profile-${{ matrix.rid }}"
+          New-Item -ItemType Directory -Force `
+            -Path (Join-Path $profile 'settings'),(Join-Path $profile 'logs'),(Join-Path $profile 'input') |
+            Out-Null
+          $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $profile 'settings'
+          $env:MEDIAMATCH_LOG_DIR = Join-Path $profile 'logs'
+          $entry = if ($IsWindows) {
+            Join-Path $publish 'MediaMatch.CLI.exe'
+          } else {
+            Join-Path $publish 'MediaMatch.CLI'
+          }
+          & $entry --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "help smoke failed for ${{ matrix.rid }}"
+          }
+          $scan = & $entry scan --path (Join-Path $profile 'input') --json
+          $check = & $entry config check --quiet --json
+          if (($scan | ConvertFrom-Json).exitCode -ne 0) {
+            throw "scan smoke failed for ${{ matrix.rid }}"
+          }
+          if (($check | ConvertFrom-Json).exitCode -ne 0) {
+            throw "config smoke failed for ${{ matrix.rid }}"
+          }
+
+      - name: Archive CLI
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
+          $archiveRoot = Join-Path $env:RUNNER_TEMP 'mediamatch-cli-archives'
+          New-Item -ItemType Directory -Force -Path $archiveRoot | Out-Null
+          if ($IsWindows) {
+            $archive = Join-Path $archiveRoot 'MediaMatch-CLI-${{ matrix.rid }}.zip'
+            Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $archive -Force
+          } else {
+            $archive = Join-Path $archiveRoot 'MediaMatch-CLI-${{ matrix.rid }}.tar.gz'
+            tar -C $publish -czf $archive .
+          }
+          Get-Item $archive | Select-Object FullName,Length
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mediamatch-cli-${{ matrix.rid }}
+          path: ${{ runner.temp }}/mediamatch-cli-archives/
+          retention-days: 14
+
   macos:
     needs: shared-libs
     runs-on: macos-26

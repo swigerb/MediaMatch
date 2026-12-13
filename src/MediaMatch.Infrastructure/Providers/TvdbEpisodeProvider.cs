@@ -23,6 +23,7 @@ public sealed partial class TvdbEpisodeProvider :
     private readonly ApiConfiguration _config;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TvdbEpisodeProvider> _logger;
+    private readonly IMetadataRequestContext? _requestContext;
 
     private string? _bearerToken;
     private string? _authenticatedApiKey;
@@ -42,13 +43,15 @@ public sealed partial class TvdbEpisodeProvider :
         MetadataCache cache,
         ApiConfiguration config,
         ILogger<TvdbEpisodeProvider> logger,
-        ILiveProviderConfiguration? liveConfiguration = null)
+        ILiveProviderConfiguration? liveConfiguration = null,
+        IMetadataRequestContext? requestContext = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
         _liveConfiguration = liveConfiguration;
         _logger = logger;
+        _requestContext = requestContext;
     }
 
     /// <summary>Gets a value indicating whether a TVDb API key has been configured.</summary>
@@ -68,7 +71,7 @@ public sealed partial class TvdbEpisodeProvider :
             "tvdb",
             "series-search",
             query,
-            config.Language,
+            GetLanguage(config),
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async token =>
         {
@@ -115,7 +118,7 @@ public sealed partial class TvdbEpisodeProvider :
             "tvdb",
             "episodes",
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
-            config.Language,
+            GetLanguage(config),
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
         {
@@ -196,7 +199,7 @@ public sealed partial class TvdbEpisodeProvider :
             "tvdb",
             "series-info",
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
-            config.Language,
+            GetLanguage(config),
             "1");
         return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
         {
@@ -286,6 +289,9 @@ public sealed partial class TvdbEpisodeProvider :
     }
 
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
+
+    private string GetLanguage(ApiConfiguration config) =>
+        _requestContext?.Language ?? config.Language;
 
     /// <summary>
     /// Builds the Authorization header dictionary used for every TVDb API call after login.

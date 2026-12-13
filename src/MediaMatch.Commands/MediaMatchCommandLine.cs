@@ -1,6 +1,9 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MediaMatch.Commands;
 
@@ -8,19 +11,22 @@ public sealed class MediaMatchCommandLine
 {
     private readonly ICommandExecutor _executor;
     private readonly IDataSourceCatalog _dataSources;
+    private readonly ILogger<MediaMatchCommandLine> _logger;
 
     public MediaMatchCommandLine(
         ICommandExecutor executor,
-        IDataSourceCatalog dataSources)
+        IDataSourceCatalog dataSources,
+        ILogger<MediaMatchCommandLine>? logger = null)
     {
         _executor = executor;
         _dataSources = dataSources;
+        _logger = logger ?? NullLogger<MediaMatchCommandLine>.Instance;
     }
 
     public static IReadOnlyList<string> Split(string commandLine) =>
         CommandLineParser.SplitCommandLine(commandLine).ToArray();
 
-    public Task<int> InvokeAsync(
+    public async Task<int> InvokeAsync(
         IReadOnlyList<string> arguments,
         IConsoleOutput output,
         ICommandInteraction interaction,
@@ -36,15 +42,40 @@ public sealed class MediaMatchCommandLine
             interaction);
         var parseResult = root.Parse(arguments);
         if (parseResult.Errors.Count > 0)
-            return WriteParseErrorsAsync(parseResult, output, operationId, cancellationToken);
+        {
+            return await WriteParseErrorsAsync(
+                parseResult,
+                output,
+                operationId,
+                cancellationToken).ConfigureAwait(false);
+        }
 
+        using var standardOutput = new StringWriter();
+        using var standardError = new StringWriter();
         var configuration = new InvocationConfiguration
         {
             EnableDefaultExceptionHandler = false,
-            Output = TextWriter.Null,
-            Error = TextWriter.Null
+            Output = standardOutput,
+            Error = standardError
         };
-        return parseResult.InvokeAsync(configuration, cancellationToken);
+        var exitCode = await parseResult
+            .InvokeAsync(configuration, cancellationToken)
+            .ConfigureAwait(false);
+        var parserText = string.Concat(standardOutput.ToString(), standardError.ToString()).Trim();
+        if (!string.IsNullOrEmpty(parserText))
+        {
+            await output.WriteAsync(
+                CommandOutputEvent.CreateMessage(
+                    operationId,
+                    0,
+                    parserText,
+                    exitCode == 0
+                        ? CommandMessageSeverity.Information
+                        : CommandMessageSeverity.Error),
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return exitCode;
     }
 
     public Task<int> InvokeAsync(
@@ -137,7 +168,6 @@ public sealed class MediaMatchCommandLine
         command.Add(ignore);
         command.Add(media);
         selection.AddTo(command);
-        AddCommonValidators(command, path);
         command.SetAction(
             (parseResult, cancellationToken) =>
                 ExecuteAsync(
@@ -168,7 +198,7 @@ public sealed class MediaMatchCommandLine
     {
         var command = new Command(
             "match",
-            "Detect media type, preserving legacy MediaMatch match behavior, and optionally resolve an explicit provider identity.");
+            "Look up media metadata; use --detect-only to skip provider lookup.");
         var pathsArgument = new Argument<string[]>("paths")
         {
             Description = "Files or directories to analyze.",
@@ -185,6 +215,11 @@ public sealed class MediaMatchCommandLine
         {
             Description = "Maximum candidates to retain for each metadata search (default: 10)."
         };
+        var detectOnly = new Option<bool>("--detect-only")
+        {
+            Description = "Compatibility mode: only detect media type without metadata lookup. The scan command is equivalent."
+        };
+        var language = StringOption("--language", "Metadata language code.", "--lang");
         var selection = CreateProviderSelectionOptions();
         command.Add(pathsArgument);
         command.Add(path);
@@ -195,8 +230,9 @@ public sealed class MediaMatchCommandLine
         command.Add(ignore);
         command.Add(media);
         command.Add(hits);
+        command.Add(detectOnly);
+        command.Add(language);
         selection.AddTo(command);
-        AddCommonValidators(command, path);
         command.Validators.Add(result =>
         {
             var value = result.GetValue(hits);
@@ -216,6 +252,8 @@ public sealed class MediaMatchCommandLine
                         parseResult.GetValue(media),
                         selection.Create(parseResult),
                         parseResult.GetValue(hits) ?? 10,
+                        parseResult.GetValue(detectOnly),
+                        parseResult.GetValue(language),
                         CreateOutputOptions(parseResult, common)),
                     operationId,
                     workingDirectory,
@@ -306,7 +344,6 @@ public sealed class MediaMatchCommandLine
         }
         command.Add(pathsArgument);
         selection.AddTo(command);
-        AddCommonValidators(command, path);
         command.Validators.Add(result =>
         {
             var hitValue = result.GetValue(hits);
@@ -359,6 +396,7 @@ public sealed class MediaMatchCommandLine
                         parseResult.GetValue(replaceAfter) ?? [],
                         selection.Create(parseResult),
                         parseResult.GetValue(hits) ?? 10,
+                        parseResult.GetValue(hits).HasValue,
                         CreateOutputOptions(parseResult, common)),
                     operationId,
                     workingDirectory,
@@ -567,23 +605,39 @@ public sealed class MediaMatchCommandLine
             return result.ExitCode;
         }
 
+        CommandExecutionResult executionResult;
         try
         {
-            var result = await _executor
+            executionResult = await _executor
                 .ExecuteAsync(request, context, cancellationToken)
                 .ConfigureAwait(false);
-            await writer.CompleteAsync(result, cancellationToken).ConfigureAwait(false);
-            return result.ExitCode;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            var result = CommandExecutionResult.Failure(
+            executionResult = CommandExecutionResult.Failure(
                 request.Command,
                 "The command was cancelled.",
                 MediaMatchExitCodes.Cancelled);
-            await writer.CompleteAsync(result, CancellationToken.None).ConfigureAwait(false);
-            return result.ExitCode;
         }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                "Command {Command} failed with {ExceptionType} (HRESULT {HResult}, operation {OperationId}).",
+                request.Command,
+                ex.GetType().FullName,
+                ex.HResult,
+                operationId);
+            executionResult = CommandExecutionResult.Failure(
+                request.Command,
+                "Command failed. See MediaMatch diagnostics.",
+                ex is SettingsPersistenceException
+                    ? MediaMatchExitCodes.UsageOrConfiguration
+                    : MediaMatchExitCodes.OperationalFailure);
+        }
+
+        // Completion reports the actual outcome even if cancellation arrives after execution.
+        await writer.CompleteAsync(executionResult, CancellationToken.None).ConfigureAwait(false);
+        return executionResult.ExitCode;
     }
 
     private static CommonOptions CreateCommonOptions(RootCommand root)
@@ -640,7 +694,8 @@ public sealed class MediaMatchCommandLine
         root.Validators.Add(result =>
         {
             var value = result.GetValue(format);
-            if (!string.Equals(value, "table", StringComparison.OrdinalIgnoreCase) &&
+            if (value is not null &&
+                !string.Equals(value, "table", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(value, "json", StringComparison.OrdinalIgnoreCase))
             {
                 result.AddError("--format must be either table or json.");
@@ -736,20 +791,6 @@ public sealed class MediaMatchCommandLine
             tvdbId,
             tvmazeId,
             candidate);
-    }
-
-    private static void AddCommonValidators(
-        Command command,
-        Option<string[]> paths)
-    {
-        command.Validators.Add(result =>
-        {
-            if ((result.GetValue(paths)?.Length ?? 0) == 0 &&
-                !result.Tokens.Any(token => !token.Value.StartsWith('-')))
-            {
-                result.AddError("--path or a positional path is required.");
-            }
-        });
     }
 
     private static IReadOnlyList<string> CombinePaths(

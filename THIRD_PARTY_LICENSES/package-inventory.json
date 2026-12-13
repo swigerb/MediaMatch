@@ -1083,23 +1083,6 @@
     ]
   },
   {
-    "id": "Spectre.Console.Cli",
-    "version": "0.57.2",
-    "license": "MIT",
-    "licenseType": "expression",
-    "copyright": "Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi, Frank Ray",
-    "repository": "https://github.com/spectreconsole/spectre.console.cli",
-    "commit": "9c88a343b8ce622e9fda4e4334b2057d773d90c9",
-    "licenseUrl": "https://licenses.nuget.org/MIT",
-    "files": [
-      {
-        "sourceFile": "repository license at declared commit",
-        "file": "Spectre.Console.Cli-0.57.2-LICENSE.md",
-        "sha256": "3B7331FB6DEAE7EDD8E09F16173B9C61DE0358C86CCCD69DE894ED3643D0CA91"
-      }
-    ]
-  },
-  {
     "id": "System.CommandLine",
     "version": "3.0.1",
     "license": "MIT",

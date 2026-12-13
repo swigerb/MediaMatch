@@ -3,7 +3,7 @@
 Recorded for the direct package references in every tracked `src` and `tests`
 project, starting at review head `399d73aa8a8f0eb9f2a90eee44ad777e16072caf`
 and updated for .NET servicing and the shared Commands library. This record
-contains 39 direct package/SDK version pairs and supplements, but does not replace,
+contains 38 direct package/SDK version pairs and supplements, but does not replace,
 [`package-inventory.json`](package-inventory.json). The inventory preserves
 upstream license, copyright and NOTICE bytes for the audited Windows App and
 Commands and CLI graphs; this document additionally covers direct test and build-only
@@ -78,7 +78,6 @@ the policy file is first-party documentation and has no upstream hash.
 | Serilog.Sinks.Debug | 3.0.1 | Apache-2.0 expression | UP |
 | Serilog.Sinks.File | 8.0.0 | Apache-2.0 expression | UP |
 | Spectre.Console | 0.57.2 | MIT expression | UP |
-| Spectre.Console.Cli | 0.57.2 | MIT expression | UP |
 | System.CommandLine | 3.0.1 | MIT expression | MTOOL; standalone command-line library |
 | System.IO.Hashing | 11.0.1 | MIT expression | D11 |
 | System.Security.Cryptography.ProtectedData | 11.0.1 | MIT expression | D11 |

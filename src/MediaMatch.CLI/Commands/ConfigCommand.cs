@@ -4,48 +4,44 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Providers;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
 /// <summary>Command settings for a configuration operation with machine-readable output.</summary>
-internal abstract class ConfigOutputSettings : CommandSettings
+internal abstract class ConfigOutputSettings
 {
     /// <summary>Gets or sets the output format.</summary>
-    [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
     [DefaultValue("table")]
     public string Format { get; set; } = "table";
 
     /// <summary>Validates common output settings.</summary>
-    protected ValidationResult ValidateFormat() =>
+    protected CliCommandValidation ValidateFormat() =>
         ConfigCommandSupport.IsSupportedFormat(Format)
-            ? ValidationResult.Success()
-            : ValidationResult.Error("--format must be either table or json");
+            ? CliCommandValidation.Success()
+            : CliCommandValidation.Error("--format must be either table or json");
 }
 
 /// <summary>Command settings for <c>config set</c>.</summary>
 internal sealed class ConfigSetSettings : ConfigOutputSettings
 {
     /// <summary>Gets or sets the configuration key.</summary>
-    [CommandArgument(0, "<KEY>")]
     [Description("Typed configuration key")]
     public required string Key { get; set; }
 
     /// <summary>Gets or sets the configuration value.</summary>
-    [CommandArgument(1, "<VALUE>")]
     [Description("Value to persist using encrypted storage when sensitive")]
     public required string Value { get; set; }
 
     /// <inheritdoc />
-    public override ValidationResult Validate()
+    public CliCommandValidation Validate()
     {
         var format = ValidateFormat();
         if (!format.Successful)
             return format;
 
         if (string.IsNullOrWhiteSpace(Key))
-            return ValidationResult.Error("Configuration key is required");
+            return CliCommandValidation.Error("Configuration key is required");
 
         try
         {
@@ -53,11 +49,11 @@ internal sealed class ConfigSetSettings : ConfigOutputSettings
             _ = CliConfigurationKeys.All.Contains(normalized, StringComparer.OrdinalIgnoreCase);
             if (!CliConfigurationKeys.All.Contains(normalized, StringComparer.OrdinalIgnoreCase))
                 throw new ArgumentException();
-            return ValidationResult.Success();
+            return CliCommandValidation.Success();
         }
         catch (ArgumentException)
         {
-            return ValidationResult.Error($"Unsupported configuration key '{Key}'.");
+            return CliCommandValidation.Error($"Unsupported configuration key '{Key}'.");
         }
     }
 }
@@ -66,40 +62,41 @@ internal sealed class ConfigSetSettings : ConfigOutputSettings
 internal sealed class ConfigGetSettings : ConfigOutputSettings
 {
     /// <summary>Gets or sets the configuration key.</summary>
-    [CommandArgument(0, "<KEY>")]
     [Description("Typed configuration key")]
     public required string Key { get; set; }
 
     /// <summary>Gets or sets whether a secret may be shown explicitly.</summary>
-    [CommandOption("--reveal")]
     [Description("Reveal a configured secret; disabled by default")]
     public bool Reveal { get; set; }
 
+    internal bool IgnoreConfiguration { get; set; }
+
     /// <inheritdoc />
-    public override ValidationResult Validate() => ValidateFormat();
+    public CliCommandValidation Validate() => ValidateFormat();
 }
 
 /// <summary>Command settings for <c>config list</c>.</summary>
 internal sealed class ConfigListSettings : ConfigOutputSettings
 {
     /// <summary>Gets or sets whether secrets may be shown explicitly.</summary>
-    [CommandOption("--reveal")]
     [Description("Reveal configured secrets; disabled by default")]
     public bool Reveal { get; set; }
 
+    internal bool IgnoreConfiguration { get; set; }
+
     /// <inheritdoc />
-    public override ValidationResult Validate() => ValidateFormat();
+    public CliCommandValidation Validate() => ValidateFormat();
 }
 
 /// <summary>Command settings for <c>config check</c>.</summary>
 internal sealed class ConfigCheckSettings : ConfigOutputSettings
 {
     /// <inheritdoc />
-    public override ValidationResult Validate() => ValidateFormat();
+    public CliCommandValidation Validate() => ValidateFormat();
 }
 
 /// <summary>Sets a typed shared application setting.</summary>
-internal sealed class ConfigSetCommand : AsyncCommand<ConfigSetSettings>
+internal sealed class ConfigSetCommand
 {
     private readonly ISettingsRepository _repository;
     private readonly ILiveSettingsService _liveSettings;
@@ -113,8 +110,8 @@ internal sealed class ConfigSetCommand : AsyncCommand<ConfigSetSettings>
         _liveSettings = liveSettings;
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         ConfigSetSettings settings,
         CancellationToken cancellationToken)
     {
@@ -152,25 +149,31 @@ internal sealed class ConfigSetCommand : AsyncCommand<ConfigSetSettings>
 }
 
 /// <summary>Reads a typed shared application setting.</summary>
-internal sealed class ConfigGetCommand : AsyncCommand<ConfigGetSettings>
+internal sealed class ConfigGetCommand
 {
     private readonly ISettingsRepository _repository;
+    private readonly AppSettings _appSettings;
 
     /// <summary>Initializes the command with the production settings repository.</summary>
-    public ConfigGetCommand(ISettingsRepository repository)
+    public ConfigGetCommand(
+        ISettingsRepository repository,
+        AppSettings appSettings)
     {
         _repository = repository;
+        _appSettings = appSettings;
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         ConfigGetSettings settings,
         CancellationToken cancellationToken)
     {
         try
         {
             var normalized = CliConfigurationKeys.Normalize(settings.Key);
-            var config = await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+            var config = settings.IgnoreConfiguration
+                ? _appSettings
+                : await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
             var value = CliConfigurationKeys.Get(config, normalized);
             var display = ConfigCommandSupport.DisplayValue(normalized, value, settings.Reveal);
 
@@ -198,24 +201,31 @@ internal sealed class ConfigGetCommand : AsyncCommand<ConfigGetSettings>
 }
 
 /// <summary>Lists supported typed application settings.</summary>
-internal sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
+internal sealed class ConfigListCommand
 {
     private readonly ISettingsRepository _repository;
     private readonly CliPaths _paths;
+    private readonly AppSettings _appSettings;
 
     /// <summary>Initializes the command with the production settings services.</summary>
-    public ConfigListCommand(ISettingsRepository repository, CliPaths paths)
+    public ConfigListCommand(
+        ISettingsRepository repository,
+        CliPaths paths,
+        AppSettings appSettings)
     {
         _repository = repository;
         _paths = paths;
+        _appSettings = appSettings;
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         ConfigListSettings settings,
         CancellationToken cancellationToken)
     {
-        var config = await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var config = settings.IgnoreConfiguration
+            ? _appSettings
+            : await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
         var values = CliConfigurationKeys.All
             .Select(key => new
             {
@@ -256,7 +266,7 @@ internal sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
 }
 
 /// <summary>Reports whether production provider instances received effective credentials.</summary>
-internal sealed class ConfigCheckCommand : Command<ConfigCheckSettings>
+internal sealed class ConfigCheckCommand
 {
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
@@ -273,8 +283,8 @@ internal sealed class ConfigCheckCommand : Command<ConfigCheckSettings>
         _subtitleProviders = subtitleProviders.ToList();
     }
 
-    public override int Execute(
-        CommandContext context,
+    public int Execute(
+        object? context,
         ConfigCheckSettings settings,
         CancellationToken cancellationToken)
     {
@@ -284,6 +294,11 @@ internal sealed class ConfigCheckCommand : Command<ConfigCheckSettings>
             {
                 name = "tmdb",
                 configured = _movieProviders.OfType<TmdbMovieProvider>().Any(provider => provider.IsConfigured)
+            },
+            new
+            {
+                name = "omdb",
+                configured = _movieProviders.OfType<OmdbMovieProvider>().Any(provider => provider.IsConfigured)
             },
             new
             {

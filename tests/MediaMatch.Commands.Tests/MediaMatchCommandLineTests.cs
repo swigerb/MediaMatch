@@ -1,8 +1,10 @@
 using FluentAssertions;
 using MediaMatch.Commands;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Commands.Tests;
 
@@ -117,6 +119,25 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_ProviderWithoutExactSelection_IsRejectedUnattended()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["match", "--path", directory.Path, "--provider", "tmdb"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+    }
+
+    [Fact]
     public async Task InvokeAsync_ProviderRegisteredAfterConstruction_IsAccepted()
     {
         using var directory = TempDirectory.Create();
@@ -131,7 +152,7 @@ public sealed class MediaMatchCommandLineTests
                 directory.Path,
                 "--movie-api",
                 "Future Provider",
-                "--id-tmdb",
+                "--provider-id",
                 "42"
             ],
             new RecordingOutput(),
@@ -217,6 +238,199 @@ public sealed class MediaMatchCommandLineTests
         completion.Result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
     }
 
+    [Fact]
+    public async Task InvokeAsync_OmdbImdbId_RequiresValidNamespaceAndIdentifier()
+    {
+        using var directory = TempDirectory.Create();
+        var runner = new MediaMatchCommandLine(
+            new RecordingExecutor(),
+            Catalog("OMDb", episodeProviders: []));
+
+        var invalidNamespace = await runner.InvokeAsync(
+            [
+                "match", "--path", directory.Path, "--movie-api", "OMDb",
+                "--id-tmdb", "42"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+        var invalidImdb = await runner.InvokeAsync(
+            [
+                "match", "--path", directory.Path, "--movie-api", "OMDb",
+                "--id-imdb", "12345"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+        var valid = await runner.InvokeAsync(
+            [
+                "match", "--path", directory.Path, "--movie-api", "OMDb",
+                "--id-imdb", "tt0133093"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        invalidNamespace.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        invalidImdb.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        valid.Should().Be(MediaMatchExitCodes.Success);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_MalformedIgnoreRegex_ReturnsUsageWithoutExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["scan", "--path", directory.Path, "--ignore", "["],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.Errors.Should().ContainSingle()
+            .Which.Should().Contain("Invalid --ignore regular expression");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ReviewedPlanRejectsPatternShapingOptions()
+    {
+        using var directory = TempDirectory.Create();
+        var plan = Path.Combine(directory.Path, "reviewed.json");
+        await File.WriteAllTextAsync(plan, "{}");
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--plan", plan, "--scene", "--lower", "--hits", "2"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task InvokeAsync_CancelledExecutor_ReturnsShellCancellationCode()
+    {
+        using var directory = TempDirectory.Create();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            new CancelledExecutor(),
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["scan", "--path", directory.Path],
+            output,
+            new RecordingInteraction(),
+            directory.Path,
+            cancellation.Token);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Cancelled);
+        output.Result!.Status.Should().Be("error");
+    }
+
+    [Fact]
+    public void SuccessWithItems_UsesCamelCaseJsonPayload()
+    {
+        var result = CommandExecutionResult.SuccessWithItems(
+            "sample",
+            new { ProviderId = "tt0133093", ApplyReady = true });
+
+        result.Items!.Value.GetProperty("providerId").GetString()
+            .Should().Be("tt0133093");
+        result.Items.Value.GetProperty("applyReady").GetBoolean().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false, MediaMatchExitCodes.OperationalFailure)]
+    [InlineData(true, MediaMatchExitCodes.UsageOrConfiguration)]
+    public async Task InvokeAsync_ExecutorFailure_EmitsOneSafeTypedResult(
+        bool settingsFailure,
+        int expectedExitCode)
+    {
+        using var directory = TempDirectory.Create();
+        Exception failure = settingsFailure
+            ? new SettingsPersistenceException("api_key=secret-token")
+            : new IOException("api_key=secret-token");
+        var output = new RecordingOutput();
+        var logger = new RecordingLogger();
+        var runner = new MediaMatchCommandLine(
+            new FailingExecutor(failure),
+            Catalog("tmdb", episodeProviders: []),
+            logger);
+
+        var exitCode = await runner.InvokeAsync(
+            ["scan", "--path", directory.Path],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(expectedExitCode);
+        var result = output.Events.Should().ContainSingle()
+            .Which.Should().BeOfType<CommandResultEvent>().Which.Result;
+        result.Command.Should().Be("scan");
+        result.Status.Should().Be("error");
+        result.ExitCode.Should().Be(expectedExitCode);
+        result.EffectiveErrors.Should().ContainSingle()
+            .Which.Should().Contain("diagnostics").And.NotContain("secret-token");
+        logger.Messages.Should().ContainSingle()
+            .Which.Should().Contain(failure.GetType().Name).And.NotContain("secret-token");
+    }
+
+    [Fact]
+    public async Task InvokeAsync_UnicodePathWithTrailingSeparator_IsNotNormalizedInRequest()
+    {
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            $"mediamatch_commands_カフェ_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = root + Path.DirectorySeparatorChar;
+            var executor = new RecordingExecutor();
+            var runner = new MediaMatchCommandLine(
+                executor,
+                Catalog("tmdb", episodeProviders: []));
+
+            await runner.InvokeAsync(
+                $"scan --path \"{path}\" --json",
+                new RecordingOutput(),
+                new RecordingInteraction(),
+                root);
+
+            ((ScanRequest)executor.Request!).Paths.Should().Equal(path);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Split_UncPathEndingInSeparator_PreservesSingleToken()
+    {
+        var tokens = MediaMatchCommandLine.Split(
+            "scan --path \"\\\\library\\Media\\Show\\\"");
+
+        tokens.Should().Equal(
+            "scan",
+            "--path",
+            @"\\library\Media\Show\");
+    }
+
     private static RegisteredDataSourceCatalog Catalog(
         string movie,
         IEnumerable<string> episodeProviders) =>
@@ -237,8 +451,7 @@ public sealed class MediaMatchCommandLineTests
         {
             Request = request;
             Context = context;
-            return Task.FromResult(
-                CommandExecutionResult.Success(request.Command, Array.Empty<object>()));
+            return Task.FromResult(CommandExecutionResult.Success(request.Command));
         }
     }
 
@@ -271,6 +484,41 @@ public sealed class MediaMatchCommandLineTests
             IReadOnlyList<CommandSelectionOption> options,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Tests must not prompt.");
+    }
+
+    private sealed class CancelledExecutor : ICommandExecutor
+    {
+        public Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default) =>
+            Task.FromCanceled<CommandExecutionResult>(cancellationToken);
+    }
+
+    private sealed class FailingExecutor(Exception exception) : ICommandExecutor
+    {
+        public Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default) =>
+            Task.FromException<CommandExecutionResult>(exception);
+    }
+
+    private sealed class RecordingLogger : ILogger<MediaMatchCommandLine>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 
     private sealed class MovieProvider(string name) : IMovieProvider

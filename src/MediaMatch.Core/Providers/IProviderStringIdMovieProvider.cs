@@ -1,4 +1,13 @@
+using MediaMatch.Core.Models;
+
 namespace MediaMatch.Core.Providers;
 
-/// <summary>Identifies movie providers whose exact IDs are strings rather than TMDb integers.</summary>
-public interface IProviderStringIdMovieProvider;
+/// <summary>Resolves a provider-specific string ID without guessing another provider's namespace.</summary>
+public interface IProviderStringIdMovieProvider
+{
+    bool TryCreateMovieFromId(
+        string query,
+        int? year,
+        string providerId,
+        out Movie movie);
+}

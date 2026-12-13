@@ -9,6 +9,7 @@ internal static class CliConfigurationKeys
     private static readonly string[] Keys =
     [
         "tmdb_api_key",
+        "omdb_api_key",
         "tvdb_api_key",
         "tvdb_pin",
         "opensubtitles_api_key",
@@ -36,6 +37,7 @@ internal static class CliConfigurationKeys
     public static bool IsSecret(string key) => Normalize(key) switch
     {
         "tmdb_api_key" or
+        "omdb_api_key" or
         "tvdb_api_key" or
         "tvdb_pin" or
         "opensubtitles_api_key" or
@@ -51,6 +53,7 @@ internal static class CliConfigurationKeys
     public static string Get(AppSettings settings, string key) => Normalize(key) switch
     {
         "tmdb_api_key" => settings.ApiKeys.TmdbApiKey,
+        "omdb_api_key" => settings.ApiKeys.OmdbApiKey,
         "tvdb_api_key" => settings.ApiKeys.TvdbApiKey,
         "tvdb_pin" => settings.ApiKeys.TvdbPin,
         "opensubtitles_api_key" => settings.ApiKeys.OpenSubtitlesApiKey,
@@ -79,6 +82,9 @@ internal static class CliConfigurationKeys
         {
             case "tmdb_api_key":
                 settings.ApiKeys.TmdbApiKey = value;
+                break;
+            case "omdb_api_key":
+                settings.ApiKeys.OmdbApiKey = value;
                 break;
             case "tvdb_api_key":
                 settings.ApiKeys.TvdbApiKey = value;

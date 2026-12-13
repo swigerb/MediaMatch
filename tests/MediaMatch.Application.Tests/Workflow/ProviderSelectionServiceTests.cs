@@ -104,7 +104,11 @@ public sealed class ProviderSelectionServiceTests
     public async Task SelectMovieAsync_WikidataProviderId_PreservesQidWithoutNumericConversion()
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
-        provider.As<IProviderStringIdMovieProvider>();
+        var movieFromId = new Movie("Direct", 0, ProviderId: "Q83495");
+        provider.As<IProviderStringIdMovieProvider>()
+            .Setup(resolver => resolver.TryCreateMovieFromId(
+                "Direct", null, "Q83495", out movieFromId))
+            .Returns(true);
         provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
         provider
             .Setup(candidate => candidate.GetMovieInfoAsync(
@@ -127,7 +131,7 @@ public sealed class ProviderSelectionServiceTests
                 [],
                 [],
                 [],
-                ProviderId: "Q83495"));
+                ProviderId: null));
         var service = new ProviderSelectionService([provider.Object], []);
 
         var selected = await service.SelectMovieAsync(

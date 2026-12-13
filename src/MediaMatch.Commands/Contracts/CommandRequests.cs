@@ -28,6 +28,8 @@ public sealed record MatchRequest(
     string? MediaType,
     ProviderSelectionOptions? ProviderSelection,
     int Hits,
+    bool DetectOnly,
+    string? Language,
     CommandOutputOptions Output)
     : CommandRequest("match", Output);
 
@@ -60,6 +62,7 @@ public sealed record RenameRequest(
     IReadOnlyList<string> ReplacementsAfter,
     ProviderSelectionOptions? ProviderSelection,
     int Hits,
+    bool HitsSpecified,
     CommandOutputOptions Output)
     : CommandRequest("rename", Output);
 

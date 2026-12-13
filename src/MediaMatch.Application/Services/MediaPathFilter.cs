@@ -40,7 +40,8 @@ public sealed class MediaPathFilter
             return false;
 
         var relativeName = Path.GetRelativePath(options.RootPath, fullPath);
-        if (options.ExcludePatterns.Any(pattern => MatchesPattern(relativeName, pattern)))
+        if (options.ExcludePatterns.Any(pattern => MatchesPattern(relativeName, pattern)) ||
+            (options.ExcludeRegexPatterns?.Any(pattern => MatchesRegex(relativeName, pattern)) ?? false))
             return false;
 
         return options.IncludePatterns.Count == 0 ||
@@ -128,6 +129,15 @@ public sealed class MediaPathFilter
 
         return Regex.IsMatch(targetPath, regex, options, TimeSpan.FromSeconds(1));
     }
+
+    private static bool MatchesRegex(string path, string pattern) =>
+        Regex.IsMatch(
+            path,
+            pattern,
+            OperatingSystem.IsWindows()
+                ? RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+                : RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
 }
 
 /// <summary>
@@ -139,4 +149,5 @@ public sealed record MediaPathFilterOptions(
     IReadOnlyList<string> ExcludePatterns,
     IReadOnlyList<string> ExcludeDirectories,
     bool IncludeSubtitles,
-    bool IncludeSidecars);
+    bool IncludeSidecars,
+    IReadOnlyList<string>? ExcludeRegexPatterns = null);

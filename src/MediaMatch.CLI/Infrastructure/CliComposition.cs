@@ -20,6 +20,7 @@ internal static class CliComposition
     /// <summary>Creates and loads the production service collection.</summary>
     public static async Task<IServiceCollection> BuildServicesAsync(
         CliPaths paths,
+        bool ignoreConfiguration = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(paths);
@@ -37,10 +38,18 @@ internal static class CliComposition
         }
 
         var repository = new SettingsRepository(encryption, paths.SettingsDirectory);
-        await LegacyCliConfigurationMigrator
-            .MigrateAsync(repository, encryption, paths.LegacyConfigurationPath, cancellationToken)
-            .ConfigureAwait(false);
-        var settings = await repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+        AppSettings settings;
+        if (ignoreConfiguration)
+        {
+            settings = new AppSettings();
+        }
+        else
+        {
+            await LegacyCliConfigurationMigrator
+                .MigrateAsync(repository, encryption, paths.LegacyConfigurationPath, cancellationToken)
+                .ConfigureAwait(false);
+            settings = await repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddSerilog(dispose: true));

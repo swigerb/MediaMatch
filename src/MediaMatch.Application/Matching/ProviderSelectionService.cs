@@ -44,31 +44,36 @@ public sealed class ProviderSelectionService
         Movie selected;
         if (selection.ProviderId is not null)
         {
-            var usesStringId = provider is IProviderStringIdMovieProvider;
-            int? numericId = null;
-            if (!usesStringId)
+            if (provider is IProviderStringIdMovieProvider resolver)
             {
-                if (!int.TryParse(
+                if (!resolver.TryCreateMovieFromId(
+                        selection.Title ?? query,
+                        selection.Year ?? year,
                         selection.ProviderId,
-                        System.Globalization.NumberStyles.None,
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        out var parsedId))
+                        out selected))
                 {
                     throw new ArgumentException(
-                        "The selected movie provider ID must be an integer.",
+                        $"Provider '{provider.Name}' does not accept ID '{selection.ProviderId}'.",
                         nameof(selection));
                 }
-
-                numericId = parsedId;
             }
-
-            selected = new Movie(
-                selection.Title ?? query,
-                selection.Year ?? year ?? 0,
-                TmdbId: numericId,
-                ProviderId: usesStringId
-                    ? selection.ProviderId
-                    : null);
+            else if (!int.TryParse(
+                         selection.ProviderId,
+                         System.Globalization.NumberStyles.None,
+                         System.Globalization.CultureInfo.InvariantCulture,
+                         out var providerId))
+            {
+                throw new ArgumentException(
+                    "The selected movie provider ID must be an integer.",
+                    nameof(selection));
+            }
+            else
+            {
+                selected = new Movie(
+                    selection.Title ?? query,
+                    selection.Year ?? year ?? 0,
+                    TmdbId: providerId);
+            }
         }
         else
         {

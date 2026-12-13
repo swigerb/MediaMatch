@@ -2,28 +2,26 @@ using System.ComponentModel;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Infrastructure.Caching;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
-internal sealed class CacheClearSettings : CommandSettings
+internal sealed class CacheClearSettings
 {
-    [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
     [DefaultValue("table")]
     public string Format { get; set; } = "table";
 
-    public override ValidationResult Validate() =>
+    public CliCommandValidation Validate() =>
         Format.Equals("table", StringComparison.OrdinalIgnoreCase) ||
         Format.Equals("json", StringComparison.OrdinalIgnoreCase)
-            ? ValidationResult.Success()
-            : ValidationResult.Error("--format must be either table or json");
+            ? CliCommandValidation.Success()
+            : CliCommandValidation.Error("--format must be either table or json");
 }
 
-internal sealed class CacheClearCommand(MetadataCache cache) : AsyncCommand<CacheClearSettings>
+internal sealed class CacheClearCommand(MetadataCache cache)
 {
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         CacheClearSettings settings,
         CancellationToken cancellationToken)
     {

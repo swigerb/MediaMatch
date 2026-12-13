@@ -27,14 +27,17 @@ public sealed class ProductionWorkflowSettings
         IReadOnlyList<string>? excludePatterns = null,
         IReadOnlyList<string>? excludeDirectories = null,
         bool includeSubtitles = true,
-        bool includeSidecars = false) =>
+        bool includeSidecars = false,
+        IReadOnlyList<string>? includePatterns = null,
+        IReadOnlyList<string>? excludeRegexPatterns = null) =>
         new(
             Path.GetFullPath(rootPath),
-            ParsePatterns(preset?.IncludeFilter),
+            includePatterns ?? ParsePatterns(preset?.IncludeFilter),
             excludePatterns ?? [],
             excludeDirectories ?? preset?.ExcludeDirectories ?? [],
             includeSubtitles,
-            includeSidecars);
+            includeSidecars,
+            excludeRegexPatterns ?? []);
 
     /// <summary>
     /// Selects the pattern for one file. A supplied override, including an empty string,

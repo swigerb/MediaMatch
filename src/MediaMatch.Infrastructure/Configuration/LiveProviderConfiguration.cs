@@ -33,8 +33,10 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
         var api = new ApiConfiguration
         {
             TmdbApiKey = settings.ApiKeys.TmdbApiKey,
+            OmdbApiKey = settings.ApiKeys.OmdbApiKey,
             TmdbBaseUrl = _baseConfiguration.TmdbBaseUrl,
             TmdbImageBaseUrl = _baseConfiguration.TmdbImageBaseUrl,
+            OmdbBaseUrl = _baseConfiguration.OmdbBaseUrl,
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             TvdbBaseUrl = _baseConfiguration.TvdbBaseUrl,
@@ -48,6 +50,7 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
         var keys = new ApiKeySettings
         {
             TmdbApiKey = settings.ApiKeys.TmdbApiKey,
+            OmdbApiKey = settings.ApiKeys.OmdbApiKey,
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,

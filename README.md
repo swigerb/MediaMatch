@@ -216,14 +216,20 @@ are required. The test creates synthetic bytes only and performs all mutation in
 ### CLI Usage
 
 v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
-The newer master CLI contract remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
+The newer shared command contract, scan/match migration, mNamer option mapping,
+safety differences and standalone publish commands are documented in
+[CLI command compatibility](docs/cli-command-parity.md). The master CLI contract
+remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
 do not treat preview.2 or winget manifest templates as public CLI releases.
 
 Use disposable media copies. Valid adjacent movie/episode NFO files let you exercise these source-build examples offline:
 
 ```powershell
 # Detect media in an existing offline directory
-dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --format json
+dotnet run --project src\MediaMatch.CLI -- scan --path "C:\MediaMatch-Offline" --recursive --format json
+
+# Resolve provider metadata; use --detect-only to retain the former match behavior
+dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --json
 
 # Preview rename behavior without applying changes
 dotnet run --project src\MediaMatch.CLI -- rename --path "C:\MediaMatch-Offline" --pattern "{n} ({y})" --dry-run --format json
@@ -263,7 +269,7 @@ one; supply `--output` for an explicit common destination.
 
 ## Configuration
 
-TVmaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb/TVDB matching, configure the provider key in **Settings** or with `mediamatch config set`. TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+TVmaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDB matching, configure the provider key in **Settings** where available or with `mediamatch config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDB subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 Only exact old shipped rename defaults migrate automatically. Custom patterns remain unchanged;
 unsupported tokens must be corrected before saving settings. The settings preview uses the same

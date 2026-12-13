@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using MediaMatch.Application.Services;
+
 namespace MediaMatch.Commands;
 
 internal static class CommandRequestValidator
@@ -57,17 +60,34 @@ internal static class CommandRequestValidator
                 request.MediaType is not null ||
                 request.Mask is not null ||
                 request.IgnorePatterns.Count > 0 ||
+                request.NoGuess ||
+                request.Lowercase ||
+                request.Scene ||
+                request.Language is not null ||
+                request.ReplacementsBefore.Count > 0 ||
+                request.ReplacementsAfter.Count > 0 ||
+                request.HitsSpecified ||
                 request.Action != MediaMatch.Core.Enums.RenameAction.Move)
             {
                 errors.Add(
                     "--plan cannot be combined with preview, provider, filter, action, or output overrides.");
             }
+            if (!request.DryRun && !request.Confirmed && request.Output.Batch)
+                errors.Add("--batch requires --yes when applying a reviewed plan.");
             return;
         }
 
         ValidatePaths(request.Paths, workingDirectory, errors);
         if (request.Confirmed)
             errors.Add("--yes is valid only with --plan.");
+        if (request.NoGuess &&
+            !request.DryRun &&
+            request.ProviderSelection is null &&
+            request.SavePlanPath is null)
+        {
+            errors.Add(
+                "--no-guess direct apply requires --provider with an exact ID/candidate or a reviewed plan.");
+        }
         if (request.SavePlanPath is not null && request.PostActions is not null)
             errors.Add("--save-plan cannot be combined with --apply.");
         if (request.SavePlanPath is not null && request.Confirmed)
@@ -145,7 +165,22 @@ internal static class CommandRequestValidator
         foreach (var pattern in ignore)
         {
             if (string.IsNullOrWhiteSpace(pattern))
+            {
                 errors.Add("--ignore cannot be empty.");
+                continue;
+            }
+
+            try
+            {
+                _ = new Regex(
+                    pattern,
+                    RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(1));
+            }
+            catch (ArgumentException ex)
+            {
+                errors.Add($"Invalid --ignore regular expression '{pattern}': {ex.Message}");
+            }
         }
 
         if (mediaType is not null &&
@@ -176,6 +211,67 @@ internal static class CommandRequestValidator
         {
             errors.Add($"Episode provider '{selection.EpisodeProvider}' is not registered.");
         }
+
+        var provider = selection.Provider
+            ?? selection.MovieProvider
+            ?? selection.EpisodeProvider;
+        var hasExplicitId =
+            !string.IsNullOrWhiteSpace(selection.ProviderId) ||
+            !string.IsNullOrWhiteSpace(selection.ImdbId) ||
+            selection.TmdbId.HasValue ||
+            selection.TvdbId.HasValue ||
+            selection.TvmazeId.HasValue;
+        if (provider is not null &&
+            !hasExplicitId &&
+            !selection.CandidateIndex.HasValue)
+        {
+            errors.Add(
+                "--provider/--movie-api/--episode-api requires --provider-id, --candidate, or a provider ID namespace option.");
+        }
+        if (selection.ProviderId is not null &&
+            (!Regex.IsMatch(
+                selection.ProviderId,
+                "^(?:[1-9][0-9]*|[A-Za-z]{1,6}[0-9]+)$",
+                RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(1))))
+        {
+            errors.Add(
+                "--provider-id must be a positive numeric ID or a provider-defined alphanumeric ID such as a QID/IMDb ID.");
+        }
+        if (selection.ImdbId is not null &&
+            !Regex.IsMatch(
+                selection.ImdbId,
+                "^tt[0-9]{7,}$",
+                RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(1)))
+        {
+            errors.Add("--id-imdb must use the tt-prefixed IMDb numeric form, for example tt0133093.");
+        }
+        if (selection.TmdbId is < 1)
+            errors.Add("--id-tmdb must be a positive integer.");
+        if (selection.TvdbId is < 1)
+            errors.Add("--id-tvdb must be a positive integer.");
+        if (selection.TvmazeId is < 1)
+            errors.Add("--id-tvmaze must be a positive integer.");
+        ValidateProviderNamespace(provider, "tmdb", selection.TmdbId.HasValue, errors);
+        ValidateProviderNamespace(provider, "tvdb", selection.TvdbId.HasValue, errors);
+        ValidateProviderNamespace(provider, "tvmaze", selection.TvmazeId.HasValue, errors);
+        ValidateProviderNamespace(provider, "omdb", selection.ImdbId is not null, errors);
+    }
+
+    private static void ValidateProviderNamespace(
+        string? provider,
+        string expectedNamespace,
+        bool selected,
+        ICollection<string> errors)
+    {
+        if (!selected || provider is null)
+            return;
+        if (!provider.Contains(expectedNamespace, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add(
+                $"The --id-{expectedNamespace.Replace("omdb", "imdb")} identifier must be used with a registered {expectedNamespace.ToUpperInvariant()} provider.");
+        }
     }
 
     private static void ValidateReplacementRules(
@@ -183,12 +279,8 @@ internal static class CommandRequestValidator
         string option,
         ICollection<string> errors)
     {
-        foreach (var rule in rules)
-        {
-            var separator = rule.IndexOf('=');
-            if (separator < 1)
-                errors.Add($"{option} values must use OLD=NEW syntax.");
-        }
+        foreach (var error in RenamePathTransformer.ValidateReplacementRules(rules))
+            errors.Add($"{option}: {error}");
     }
 
     private static string Resolve(string path, string workingDirectory) =>

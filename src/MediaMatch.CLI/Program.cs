@@ -1,11 +1,16 @@
-using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
-using Spectre.Console.Cli;
+using Spectre.Console;
 
 var jsonRequested = CliJsonOutput.IsRequested(args);
+if (args.Contains("--no-style", StringComparer.OrdinalIgnoreCase))
+    AnsiConsole.Profile.Capabilities.Ansi = false;
 var paths = new CliPaths();
 Directory.CreateDirectory(paths.LogDirectory);
 
@@ -23,74 +28,68 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
-    var services = await CliComposition.BuildServicesAsync(paths).ConfigureAwait(false);
+    var services = await CliComposition.BuildServicesAsync(
+        paths,
+        args.Contains("--config-ignore", StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
     services.AddSingleton(paths);
-
-    var registrar = new TypeRegistrar(services);
-    var app = new CommandApp(registrar);
-
-    app.Configure(config =>
-    {
-        config.PropagateExceptions();
-        config.UseStrictParsing();
-        config.SetApplicationName("mediamatch");
-        config.SetApplicationVersion("0.3.0");
-
-        config.AddCommand<MatchCommand>("match")
-            .WithDescription("Detect media type for files in a path")
-            .WithExample("match", "--path", @"C:\TV Shows", "--recursive");
-
-        config.AddCommand<RenameCommand>("rename")
-            .WithDescription("Rename or organize media files using metadata lookup")
-            .WithExample("rename", "--path", @"C:\TV Shows", "--dry-run")
-            .WithExample("rename", "--path", ".", "--pattern", "{n} ({y})");
-
-        config.AddBranch("config", cfg =>
-        {
-            cfg.SetDescription("Manage shared MediaMatch configuration");
-            cfg.AddCommand<ConfigSetCommand>("set")
-                .WithDescription("Set a typed configuration value");
-            cfg.AddCommand<ConfigGetCommand>("get")
-                .WithDescription("Read a configuration value, masking secrets");
-            cfg.AddCommand<ConfigListCommand>("list")
-                .WithDescription("List typed configuration values");
-            cfg.AddCommand<ConfigCheckCommand>("check")
-                .WithDescription("Check effective provider configuration without network calls");
-            cfg.AddBranch("recovery", recovery =>
-            {
-                recovery.SetDescription("Inspect encrypted legacy configuration recovery files");
-                recovery.AddCommand<ConfigRecoveryShowCommand>("show")
-                    .WithDescription("Show retained legacy values without restoring them");
-            });
-        });
-
-        config.AddCommand<SubtitleCommand>("subtitle")
-            .WithDescription("Search configured providers for subtitles")
-            .WithExample("subtitle", "--path", "movie.mkv", "--lang", "en");
-
-        config.AddBranch("cache", cache =>
-        {
-            cache.SetDescription("Manage the shared metadata cache");
-            cache.AddCommand<CacheClearCommand>("clear")
-                .WithDescription("Clear memory and persistent metadata cache entries");
-        });
-    });
-
-    return await app.RunAsync(args).ConfigureAwait(false);
+    await using var provider = services.BuildServiceProvider();
+    var dataSources = new RegisteredDataSourceCatalog(
+        provider.GetServices<IMovieProvider>(),
+        provider.GetServices<IEpisodeProvider>());
+    var commandLine = new MediaMatchCommandLine(
+        new CliCommandExecutor(provider),
+        dataSources,
+        provider.GetRequiredService<ILogger<MediaMatchCommandLine>>());
+    return await commandLine.InvokeAsync(
+        args,
+        new CliConsoleOutput(jsonRequested),
+        new CliCommandInteraction(),
+        Directory.GetCurrentDirectory()).ConfigureAwait(false);
+}
+catch (OperationCanceledException)
+{
+    const string message = "The command was cancelled.";
+    Log.Warning(message);
+    if (jsonRequested)
+        CliJsonOutput.Write(
+            args.FirstOrDefault() ?? "mediamatch",
+            "cancelled",
+            MediaMatchExitCodes.Cancelled,
+            errors: [message]);
+    else
+        Console.Error.WriteLine($"Error: {message}");
+    return MediaMatchExitCodes.Cancelled;
+}
+catch (SettingsPersistenceException ex)
+{
+    return WriteFailure(
+        ex,
+        MediaMatchExitCodes.UsageOrConfiguration);
 }
 catch (Exception ex)
 {
-    var message = SanitizeExceptionMessage(ex.Message, args);
-    Log.Error("CLI failed: {Error}", message);
-    if (jsonRequested)
-        CliJsonOutput.WriteError(args.FirstOrDefault() ?? "mediamatch", message);
-    else
-        Console.Error.WriteLine($"Error: {message}");
-    return CliExitCodes.UsageOrConfiguration;
+    return WriteFailure(
+        ex,
+        MediaMatchExitCodes.OperationalFailure);
 }
 finally
 {
     await Log.CloseAndFlushAsync().ConfigureAwait(false);
+}
+
+int WriteFailure(Exception ex, int exitCode)
+{
+    var message = SanitizeExceptionMessage(ex.Message, args);
+    Log.Error("CLI failed: {Error}", message);
+    if (jsonRequested)
+        CliJsonOutput.Write(
+            args.FirstOrDefault() ?? "mediamatch",
+            "error",
+            exitCode,
+            errors: [message]);
+    else
+        Console.Error.WriteLine($"Error: {message}");
+    return exitCode;
 }
 
 static string SanitizeExceptionMessage(string message, string[] commandLine)

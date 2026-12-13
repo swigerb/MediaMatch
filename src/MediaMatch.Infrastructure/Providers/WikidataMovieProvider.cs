@@ -32,6 +32,23 @@ public sealed partial class WikidataMovieProvider :
     /// <summary>Wikidata public API requests do not require credentials.</summary>
     public bool IsConfigured => true;
 
+    /// <inheritdoc />
+    public bool TryCreateMovieFromId(
+        string query,
+        int? year,
+        string providerId,
+        out Movie movie)
+    {
+        if (!IsQid(providerId) || providerId[0] != 'Q')
+        {
+            movie = null!;
+            return false;
+        }
+
+        movie = new Movie(query, year ?? 0, ProviderId: providerId);
+        return true;
+    }
+
     /// <summary>Initializes a keyless Wikidata movie provider.</summary>
     public WikidataMovieProvider(
         MediaMatchHttpClient http,
@@ -446,7 +463,8 @@ public sealed partial class WikidataMovieProvider :
     {
         if (string.IsNullOrWhiteSpace(value) ||
             value.Length < 2 ||
-            value[0] is not ('Q' or 'q'))
+            value[0] is not ('Q' or 'q') ||
+            value[1] is < '1' or > '9')
         {
             return false;
         }

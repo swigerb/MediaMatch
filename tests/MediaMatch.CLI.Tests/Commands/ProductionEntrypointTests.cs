@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using MediaMatch.Commands;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
@@ -17,7 +18,6 @@ using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
@@ -62,14 +62,12 @@ public sealed class ProductionEntrypointTests
         services.AddSingleton(cache);
         services.AddSingleton(movieProvider.Object);
         services.AddSingleton(preview.Object);
-        var app = new CommandApp(new TypeRegistrar(services));
-        app.Configure(config =>
-        {
-            config.PropagateExceptions();
-            config.UseStrictParsing();
-            config.AddCommand<MatchCommand>("match");
-            config.AddCommand<RenameCommand>("rename");
-        });
+        using var provider = services.BuildServiceProvider();
+        var app = new MediaMatchCommandLine(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>()));
         var arguments = new List<string> { command, "--path", media, "--format", "json" };
         if (command == "rename")
             arguments.AddRange(["--dry-run", "--output", outputRoot]);
@@ -78,7 +76,11 @@ public sealed class ProductionEntrypointTests
         if (bypass)
             arguments.Add("--no-cache");
 
-        (await app.RunAsync(arguments.ToArray())).Should().Be(0);
+        (await app.InvokeAsync(
+            arguments,
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
         observed.Should().Be(bypass ? "fresh" : "cached");
         movieProvider.Verify(value => value.SearchAsync(
             It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -141,6 +143,100 @@ public sealed class ProductionEntrypointTests
         document.RootElement.GetProperty("command").GetString().Should().Be("match");
         document.RootElement.GetProperty("status").GetString().Should().Be("success");
         document.RootElement.GetProperty("items").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task MatchPerformsLookup_WhileScanAndDetectOnlyPreserveDetection()
+    {
+        using var fixture = new CliProcessFixture();
+        var movie = Path.Combine(fixture.Root, "The.Matrix.1999.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+
+        var scan = await fixture.RunAsync(
+            "scan", "--path", movie, "--json");
+        var detectOnly = await fixture.RunAsync(
+            "match", "--path", movie, "--detect-only", "--json");
+        var match = await fixture.RunAsync(
+            "match", "--path", movie, "--json");
+
+        scan.ExitCode.Should().Be(CliExitCodes.Success);
+        detectOnly.ExitCode.Should().Be(CliExitCodes.Success);
+        match.ExitCode.Should().Be(CliExitCodes.Success);
+        using var scanDocument = JsonDocument.Parse(scan.StandardOutput);
+        using var detectOnlyDocument = JsonDocument.Parse(detectOnly.StandardOutput);
+        using var matchDocument = JsonDocument.Parse(match.StandardOutput);
+        scanDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("matched").GetBoolean().Should().BeFalse();
+        detectOnlyDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("matched").GetBoolean().Should().BeFalse();
+        var matched = matchDocument.RootElement.GetProperty("items")[0];
+        matched.GetProperty("matched").GetBoolean().Should().BeTrue();
+        matched.GetProperty("applyReady").GetBoolean().Should().BeTrue();
+        matched.GetProperty("provider").GetString().Should().Be("NFO");
+        matched.GetProperty("year").GetInt32().Should().Be(1999);
+    }
+
+    [Fact]
+    public async Task RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Path.Combine(fixture.Root, "input");
+        var output = Path.Combine(fixture.Root, "output");
+        Directory.CreateDirectory(input);
+        var movie = Path.Combine(input, "The.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>The Movie</title><year>2020</year></movie>");
+
+        var result = await fixture.RunAsync(
+            "rename",
+            movie,
+            "--movie-format",
+            "{n} ({y})",
+            "--movie-directory",
+            output,
+            "--lower",
+            "--scene",
+            "--replace-after",
+            "The=Release",
+            "--dry-run",
+            "--quiet",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        result.StandardOutput.Should().NotContain("\u001b[");
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Single(item =>
+                item.GetProperty("original").GetString() == movie &&
+                item.GetProperty("success").GetBoolean())
+            .GetProperty("newPath").GetString()
+            .Should().Be(Path.Combine(output, "release.movie.2020.mkv"));
+        File.ReadAllText(movie).Should().Be("synthetic");
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameMNamesIgnore_InvalidRegexFailsBeforeMutation()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            fixture.Root,
+            "--ignore",
+            "[",
+            "--dry-run",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("Invalid --ignore regular expression");
     }
 
     [Fact]
@@ -218,6 +314,40 @@ public sealed class ProductionEntrypointTests
                 fixture.ReadAllLogs())
             .Should()
             .NotContain(marker);
+    }
+
+    [Fact]
+    public async Task ConfigIgnoreAndDump_UseDefaultsAndRedactPersistedSecrets()
+    {
+        const string marker = "SYNTHETIC-OMDB-MARKER";
+        using var fixture = new CliProcessFixture();
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            ApiKeys = new ApiKeySettings
+            {
+                OmdbApiKey = marker
+            }
+        });
+
+        var persisted = await fixture.RunAsync("config", "dump", "--json");
+        var ignored = await fixture.RunAsync(
+            "config", "list", "--config-ignore", "--json");
+        var rootDump = await fixture.RunAsync("--config-dump", "--json");
+
+        persisted.ExitCode.Should().Be(CliExitCodes.Success);
+        ignored.ExitCode.Should().Be(CliExitCodes.Success);
+        rootDump.ExitCode.Should().Be(CliExitCodes.Success);
+        string.Join(
+                Environment.NewLine,
+                persisted.StandardOutput,
+                ignored.StandardOutput,
+                rootDump.StandardOutput)
+            .Should().NotContain(marker);
+        using var ignoredDocument = JsonDocument.Parse(ignored.StandardOutput);
+        ignoredDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "omdb_api_key")
+            .GetProperty("value").GetString().Should().Be("<not set>");
     }
 
     [Fact]

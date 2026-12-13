@@ -2,52 +2,50 @@ using System.ComponentModel;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Providers;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
 /// <summary>Command settings for the <c>subtitle</c> CLI command.</summary>
-internal sealed class SubtitleSettings : CommandSettings
+internal sealed class SubtitleSettings
 {
     /// <summary>Gets or sets the media file to search subtitles for.</summary>
-    [CommandOption("--path <PATH>")]
     [Description("Media file to search subtitles for")]
     public required string Path { get; set; }
 
     /// <summary>Gets or sets the subtitle language code.</summary>
-    [CommandOption("--lang <LANG>")]
     [Description("Subtitle language code")]
     [DefaultValue("en")]
     public string Language { get; set; } = "en";
 
     /// <summary>Gets or sets the output format.</summary>
-    [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
     [DefaultValue("table")]
     public string Format { get; set; } = "table";
 
-    public override ValidationResult Validate()
+    internal bool Quiet { get; set; }
+
+    public CliCommandValidation Validate()
     {
         if (string.IsNullOrWhiteSpace(Path))
-            return ValidationResult.Error("--path is required");
+            return CliCommandValidation.Error("--path is required");
 
         var fullPath = System.IO.Path.GetFullPath(Path);
         if (!File.Exists(fullPath))
-            return ValidationResult.Error($"File not found: {fullPath}");
+            return CliCommandValidation.Error($"File not found: {fullPath}");
 
         if (!Format.Equals("table", StringComparison.OrdinalIgnoreCase) &&
             !Format.Equals("json", StringComparison.OrdinalIgnoreCase))
-            return ValidationResult.Error("--format must be either table or json");
+            return CliCommandValidation.Error("--format must be either table or json");
 
         if (string.IsNullOrWhiteSpace(Language))
-            return ValidationResult.Error("--lang cannot be empty");
+            return CliCommandValidation.Error("--lang cannot be empty");
 
-        return ValidationResult.Success();
+        return CliCommandValidation.Success();
     }
 }
 
 /// <summary>Searches configured providers for subtitles.</summary>
-internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
+internal sealed class SubtitleCommand
 {
     private readonly IReadOnlyList<ISubtitleProvider> _providers;
 
@@ -57,8 +55,8 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
         _providers = providers.ToList();
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         SubtitleSettings settings,
         CancellationToken cancellationToken)
     {
@@ -78,7 +76,7 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
         var errors = new List<string>();
         var query = Path.GetFileNameWithoutExtension(settings.Path);
 
-        if (isJson)
+        if (isJson || settings.Quiet)
         {
             await SearchAsync(
                 configuredProviders,
@@ -129,14 +127,15 @@ internal sealed class SubtitleCommand : AsyncCommand<SubtitleSettings>
         }
         else
         {
-            if (allResults.Count == 0)
+            if (allResults.Count == 0 && !settings.Quiet)
             {
                 AnsiConsole.MarkupLine("[yellow]No subtitles found.[/]");
             }
             else
             {
                 RenderTable(allResults);
-                AnsiConsole.MarkupLine($"\n[green]{allResults.Count} subtitle(s) found.[/]");
+                if (!settings.Quiet)
+                    AnsiConsole.MarkupLine($"\n[green]{allResults.Count} subtitle(s) found.[/]");
             }
 
             foreach (var error in errors)

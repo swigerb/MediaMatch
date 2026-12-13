@@ -27,11 +27,22 @@ internal static class MediaFileScanner
     public static IReadOnlyList<string> ScanMany(
         IEnumerable<string> paths,
         bool recursive,
-        PresetDefinitionSettings? preset = null) =>
+        PresetDefinitionSettings? preset = null,
+        string? mask = null,
+        IReadOnlyList<string>? ignoreRegex = null) =>
         Discovery.ScanMany(
             paths,
             recursive,
             path => ProductionWorkflowSettings.CreateFilterOptions(
                 File.Exists(path) ? Path.GetDirectoryName(path)! : path,
-                preset));
+                preset,
+                includePatterns: ParsePatterns(mask),
+                excludeRegexPatterns: ignoreRegex));
+
+    private static IReadOnlyList<string>? ParsePatterns(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? null
+            : value.Split(
+                [',', ';', '\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

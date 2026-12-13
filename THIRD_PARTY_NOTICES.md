@@ -9,7 +9,7 @@ assets. Keep upstream license, copyright, and NOTICE files intact.
 The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
 texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
 [The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
-records 63 package/version entries from the Windows App, Commands, and CLI dependency
+records 62 package/version entries from the Windows App, Commands, and CLI dependency
 graphs originally captured at upgrade commit
 `02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including the self-contained
 Windows x64 runtime and Windows SDK reference pack. The runtime entry was

@@ -19,6 +19,35 @@ public sealed class WikidataMovieProviderTests
 {
     private const string WikidataUrl = "https://wikidata.test/w/api.php";
 
+    [Theory]
+    [InlineData("Q83495", true)]
+    [InlineData("Q1", true)]
+    [InlineData("q83495", false)]
+    [InlineData("Q0", false)]
+    [InlineData("Q083495", false)]
+    [InlineData("tt0133093", false)]
+    [InlineData("83495", false)]
+    public void TryCreateMovieFromId_EnforcesCanonicalWikidataNamespace(
+        string providerId,
+        bool expected)
+    {
+        var requests = new List<Uri>();
+        var provider = CreateFixtureProvider(requests);
+
+        var accepted = provider.TryCreateMovieFromId("The Matrix", 1999, providerId, out var movie);
+
+        accepted.Should().Be(expected);
+        requests.Should().BeEmpty();
+        if (accepted)
+        {
+            movie.ProviderId.Should().Be(providerId);
+            movie.Name.Should().Be("The Matrix");
+            movie.Year.Should().Be(1999);
+            movie.TmdbId.Should().BeNull();
+            movie.ImdbId.Should().BeNull();
+        }
+    }
+
     [Fact]
     public async Task SearchAsync_Matrix1999Fixture_ReturnsUniqueWikidataFilm()
     {
