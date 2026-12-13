@@ -32,22 +32,43 @@ public sealed partial class ReFsCloneHandler
     /// <returns><see langword="true"/> if the volume uses the ReFS file system; otherwise, <see langword="false"/>.</returns>
     public bool IsReFs(string path)
     {
-        var root = Path.GetPathRoot(path);
-        if (string.IsNullOrEmpty(root))
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root))
+                return false;
+
+            var fsName = new char[256];
+            var volName = new char[256];
+            bool success = NativeMethods.GetVolumeInformation(
+                root, volName, volName.Length,
+                out _, out _, out _,
+                fsName, fsName.Length);
+
+            if (!success)
+            {
+                _logger.LogWarning(
+                    "Windows native API GetVolumeInformationW failed (error {Error}) for {Path}; copy fallback remains available",
+                    Marshal.GetLastWin32Error(),
+                    path);
+                return false;
+            }
+
+            var fileSystem = new string(fsName).TrimEnd('\0');
+            return string.Equals(fileSystem, "ReFS", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (IsNativeBindingFailure(ex))
+        {
+            _logger.LogError(
+                ex,
+                "Windows native API GetVolumeInformationW is unavailable; ReFS detection is disabled and copy fallback remains available");
             return false;
-
-        var fsName = new char[256];
-        var volName = new char[256];
-        bool success = NativeMethods.GetVolumeInformation(
-            root, volName, volName.Length,
-            out _, out _, out _,
-            fsName, fsName.Length);
-
-        if (!success)
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to probe the file system for {Path}; copy fallback remains available", path);
             return false;
-
-        var fileSystem = new string(fsName).TrimEnd('\0');
-        return string.Equals(fileSystem, "ReFS", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>
@@ -107,9 +128,16 @@ public sealed partial class ReFsCloneHandler
                 Marshal.FreeHGlobal(ptr);
             }
         }
+        catch (Exception ex) when (IsNativeBindingFailure(ex))
+        {
+            _logger.LogError(
+                ex,
+                "Windows native DeviceIoControl binding is unavailable; ReFS clone is falling back to copy");
+            return false;
+        }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "ReFS CoW clone failed for {Source}", source);
+            _logger.LogWarning(ex, "ReFS CoW clone failed for {Source}", source);
             return false;
         }
         finally
@@ -118,6 +146,9 @@ public sealed partial class ReFsCloneHandler
                 File.Delete(temporaryPath);
         }
     }
+
+    private static bool IsNativeBindingFailure(Exception exception) =>
+        exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException;
 
     private static partial class NativeMethods
     {
@@ -132,7 +163,11 @@ public sealed partial class ReFsCloneHandler
             public long ByteCount;
         }
 
-        [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        [LibraryImport(
+            "kernel32.dll",
+            EntryPoint = "GetVolumeInformationW",
+            SetLastError = true,
+            StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static partial bool GetVolumeInformation(
             string lpRootPathName,
