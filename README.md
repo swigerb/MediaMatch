@@ -215,6 +215,8 @@ dotnet run --project src\MediaMatch.CLI -- config list
 These examples were exercised against an empty offline fixture; each command
 exited successfully and returned the documented no-media/no-configuration result.
 Provider-backed and real-file rename behavior is not claimed as verified by this smoke check.
+The CLI owner ([#22](https://github.com/swigerb/MediaMatch/issues/22)) remains
+the source of truth for the final command contract and provider-backed behavior.
 
 ---
 

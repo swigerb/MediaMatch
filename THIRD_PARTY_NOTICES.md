@@ -55,6 +55,22 @@ and license URLs are available from the corresponding NuGet package metadata.
 - Existing third-party notices must be retained; no package may be presented as
   MIT licensed merely because MediaMatch is MIT licensed.
 
+## First-party and repository asset inventory
+
+The following repository assets have commit provenance, but no third-party
+source/license instrument is recorded in the repository for them:
+
+| Asset | Repository provenance | Rights status |
+|---|---|---|
+| `site/assets/media-match-logo.jpg` | Added in commit `a35fcf8ee035cf527ff8debed0d2bb284602ad9a` as branded site content | Source and third-party reuse rights not documented; no authorization asserted |
+| `site/assets/media-match-mark.png` | Added in commit `a35fcf8ee035cf527ff8debed0d2bb284602ad9a` as branded site content | Source and third-party reuse rights not documented; no authorization asserted |
+| `src/MediaMatch.App/Assets/MediaMatch_Logo.png` | Added in commit `968b2707ea8fe29c3dfaee8012ea197a721e68d3` | Commit records a branded logo; no third-party source/license instrument or font-source record is documented |
+| `src/MediaMatch.App/Assets/AppIcon.ico` and Square/Store/Wide/Splash variants | Generated from `MediaMatch_Logo.png` in commit `0718ac88d42c20fc70da58513ef0def3e8755a96` | Traceable as repository-generated derivatives, but the underlying logo rights remain unverified |
+
+The repository does not record a third-party font, stock image, or icon license
+for the branded assets above. They must not be described as licensed or
+public-domain assets until their source and terms are established.
+
 ## Clean-room boundary
 
 The implementation must not claim or imply reuse, relicensing, or authorization
