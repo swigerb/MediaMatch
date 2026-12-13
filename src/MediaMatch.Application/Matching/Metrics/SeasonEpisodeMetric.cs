@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using MediaMatch.Application.Detection;
 using MediaMatch.Core.Matching;
 using MediaMatch.Core.Models;
 
@@ -7,10 +7,9 @@ namespace MediaMatch.Application.Matching.Metrics;
 /// <summary>
 /// Computes similarity between two season/episode identifiers, returning 1.0 for exact match and 0.5 for partial match.
 /// </summary>
-public sealed partial class SeasonEpisodeMetric : ISimilarityMetric
+public sealed class SeasonEpisodeMetric : ISimilarityMetric
 {
-    [GeneratedRegex(@"S(\d+)E(\d+)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
-    private static partial Regex SeasonEpisodePattern();
+    private static readonly ReleaseInfoParser Parser = new();
 
     /// <inheritdoc/>
     public string Name => "SeasonEpisode";
@@ -47,16 +46,18 @@ public sealed partial class SeasonEpisodeMetric : ISimilarityMetric
             return true;
         }
 
-        // Try parsing SxxExx from string
+        // Parse only the filename identity. Directory names can contain a season-pack
+        // marker that differs from the actual file.
         var text = value.ToString();
         if (string.IsNullOrWhiteSpace(text))
             return false;
 
-        var match = SeasonEpisodePattern().Match(text);
-        if (match.Success)
+        var fileName = Path.GetFileName(text);
+        var parsed = Parser.ParseSeasonEpisode(fileName);
+        if (parsed is not null)
         {
-            season = int.Parse(match.Groups[1].Value);
-            episode = int.Parse(match.Groups[2].Value);
+            season = parsed.Season;
+            episode = parsed.Episode;
             return true;
         }
 

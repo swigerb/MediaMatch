@@ -136,7 +136,7 @@ public sealed class AniDbTvdbMappingProvider
             response.EnsureSuccessStatusCode();
 
             var content = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            var doc = XDocument.Parse(content);
+            var doc = SafeXmlParser.Parse(content);
 
             var map = new Dictionary<int, int>();
 

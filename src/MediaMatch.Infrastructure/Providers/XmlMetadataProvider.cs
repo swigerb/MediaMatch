@@ -58,24 +58,17 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<IReadOnlyList<Movie>> SearchByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var xmlPath = FindXmlFile(filePath);
         if (xmlPath is null)
             return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
         try
         {
-            var doc = XDocument.Load(xmlPath);
+            var doc = SafeXmlParser.Load(xmlPath);
             var root = doc.Root;
 
-            // Plex/Jellyfin XML may use <MediaContainer>, <Item>, or <Movie> as root
-            var mediaElement = root?.Name.LocalName switch
-            {
-                "Movie" or "movie" => root,
-                "MediaContainer" => root.Element("Video") ?? root.Element("Movie"),
-                "Item" => root,
-                _ => root
-            };
-
+            var mediaElement = FindMovieElement(root);
             if (mediaElement is null)
                 return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
@@ -83,6 +76,9 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                 ?? mediaElement.Element("Title")?.Value
                 ?? mediaElement.Element("title")?.Value
                 ?? string.Empty;
+            title = title.Trim();
+            if (string.IsNullOrWhiteSpace(title))
+                return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
             var yearStr = mediaElement.Attribute("year")?.Value
                 ?? mediaElement.Element("Year")?.Value
@@ -107,26 +103,23 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<MovieInfo?> GetMovieInfoByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var xmlPath = FindXmlFile(filePath);
         if (xmlPath is null)
             return Task.FromResult<MovieInfo?>(null);
 
         try
         {
-            var doc = XDocument.Load(xmlPath);
+            var doc = SafeXmlParser.Load(xmlPath);
             var root = doc.Root;
-            var el = root?.Name.LocalName switch
-            {
-                "Movie" or "movie" => root,
-                "MediaContainer" => root.Element("Video") ?? root.Element("Movie"),
-                "Item" => root,
-                _ => root
-            };
-
+            var el = FindMovieElement(root);
             if (el is null) return Task.FromResult<MovieInfo?>(null);
+            var title = GetAttrOrElement(el, "title")?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(title))
+                return Task.FromResult<MovieInfo?>(null);
 
             var info = new MovieInfo(
-                Name: GetAttrOrElement(el, "title") ?? string.Empty,
+                Name: title,
                 Year: ParseInt(GetAttrOrElement(el, "year")) ?? 0,
                 TmdbId: null,
                 ImdbId: null,
@@ -134,7 +127,7 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                 Tagline: GetAttrOrElement(el, "tagline"),
                 PosterUrl: null,
                 Rating: ParseDouble(GetAttrOrElement(el, "rating")),
-                Runtime: ParseInt(GetAttrOrElement(el, "duration")),
+                Runtime: ParseRuntimeMinutes(GetAttrOrElement(el, "duration")),
                 Certification: GetAttrOrElement(el, "contentRating"),
                 Genres: el.Elements("Genre")
                     .Concat(el.Elements("genre"))
@@ -187,42 +180,47 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     /// </summary>
     public Task<Episode?> SearchEpisodeByFileAsync(string filePath, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var xmlPath = FindXmlFile(filePath);
         if (xmlPath is null)
             return Task.FromResult<Episode?>(null);
 
         try
         {
-            var doc = XDocument.Load(xmlPath);
+            var doc = SafeXmlParser.Load(xmlPath);
             var root = doc.Root;
 
-            var el = root?.Name.LocalName switch
-            {
-                "Episode" or "episodedetails" => root,
-                "MediaContainer" => root.Element("Video") ?? root.Element("Episode"),
-                "Item" => root,
-                _ => root
-            };
-
+            var el = FindEpisodeElement(root);
             if (el is null) return Task.FromResult<Episode?>(null);
 
             var seriesName = GetAttrOrElement(el, "grandparentTitle")
                 ?? GetAttrOrElement(el, "showtitle")
                 ?? string.Empty;
-            var season = ParseInt(GetAttrOrElement(el, "parentIndex") ?? GetAttrOrElement(el, "season")) ?? 1;
-            var epNum = ParseInt(GetAttrOrElement(el, "index") ?? GetAttrOrElement(el, "episode")) ?? 1;
-            var title = GetAttrOrElement(el, "title") ?? string.Empty;
+            var season = ParseInt(GetAttrOrElement(el, "parentIndex") ?? GetAttrOrElement(el, "season"));
+            var episodeRange = ParseEpisodeRange(
+                GetAttrOrElement(el, "index") ?? GetAttrOrElement(el, "episode"));
+            var title = GetAttrOrElement(el, "title")?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(seriesName) ||
+                string.IsNullOrWhiteSpace(title) ||
+                season is null ||
+                season.Value < 0 ||
+                episodeRange.Start is null ||
+                episodeRange.Start.Value <= 0)
+            {
+                return Task.FromResult<Episode?>(null);
+            }
 
             var episode = new Episode(
-                SeriesName: seriesName,
-                Season: season,
-                EpisodeNumber: epNum,
+                SeriesName: seriesName.Trim(),
+                Season: season.Value,
+                EpisodeNumber: episodeRange.Start.Value,
                 Title: title,
                 AirDate: ParseSimpleDate(GetAttrOrElement(el, "originallyAvailableAt")
-                    ?? GetAttrOrElement(el, "aired")));
+                    ?? GetAttrOrElement(el, "aired")),
+                EndEpisode: episodeRange.End);
 
             _logger.LogDebug("XML episode match: {Series} S{Season}E{Episode} from {Path}",
-                seriesName, season, epNum, xmlPath);
+                seriesName, season.Value, episodeRange.Start.Value, xmlPath);
             return Task.FromResult<Episode?>(episode);
         }
         catch (Exception ex)
@@ -268,6 +266,80 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     {
         if (int.TryParse(value, out var result)) return result;
         return null;
+    }
+
+    private static (int? Start, int? End) ParseEpisodeRange(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return (null, null);
+
+        var parts = value.Split('-', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !int.TryParse(parts[0], out var start))
+            return (null, null);
+
+        var end = parts.Length > 1 && int.TryParse(parts[1], out var parsedEnd)
+            ? parsedEnd
+            : (int?)null;
+        return (start, end >= start ? end : null);
+    }
+
+    private static int? ParseRuntimeMinutes(string? value)
+    {
+        if (!long.TryParse(value, out var duration))
+            return null;
+
+        if (duration >= 60_000)
+            return (int)Math.Round(duration / 60_000d);
+
+        return duration is > 0 and <= int.MaxValue ? (int)duration : null;
+    }
+
+    private static XElement? FindMovieElement(XElement? root)
+    {
+        if (root is null)
+            return null;
+
+        return root.Name.LocalName switch
+        {
+            "Movie" or "movie" => root,
+            "MediaContainer" => root.Elements("Video")
+                .Concat(root.Elements("Movie"))
+                .FirstOrDefault(element => IsMediaType(element, "movie") ||
+                    element.Name.LocalName == "Movie"),
+            "Item" when IsMediaType(root, "movie") ||
+                (GetAttrOrElement(root, "year") is not null &&
+                 GetAttrOrElement(root, "parentIndex") is null &&
+                 GetAttrOrElement(root, "season") is null) => root,
+            _ => null
+        };
+    }
+
+    private static XElement? FindEpisodeElement(XElement? root)
+    {
+        if (root is null)
+            return null;
+
+        return root.Name.LocalName switch
+        {
+            "Episode" or "episodedetails" => root,
+            "MediaContainer" => root.Elements("Video")
+                .Concat(root.Elements("Episode"))
+                .FirstOrDefault(element => IsMediaType(element, "episode") ||
+                    element.Name.LocalName == "Episode"),
+            "Item" when IsMediaType(root, "episode") ||
+                ((GetAttrOrElement(root, "parentIndex") is not null ||
+                  GetAttrOrElement(root, "season") is not null) &&
+                 (GetAttrOrElement(root, "index") is not null ||
+                  GetAttrOrElement(root, "episode") is not null)) => root,
+            _ => null
+        };
+    }
+
+    private static bool IsMediaType(XElement element, string expected)
+    {
+        var type = element.Attribute("type")?.Value
+            ?? element.Element("type")?.Value;
+        return string.Equals(type, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     private static double? ParseDouble(string? value)

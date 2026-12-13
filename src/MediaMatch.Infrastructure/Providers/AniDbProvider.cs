@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 using System.Xml.Linq;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -22,6 +23,7 @@ public sealed class AniDbProvider : IAniDbProvider
 
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private DateTimeOffset _lastRequestTime = DateTimeOffset.MinValue;
+    private static readonly TimeSpan MaximumRetryAfter = TimeSpan.FromSeconds(30);
 
     /// <inheritdoc />
     public string Name => "AniDB";
@@ -53,51 +55,11 @@ public sealed class AniDbProvider : IAniDbProvider
     /// <inheritdoc />
     public async Task<IReadOnlyList<SearchResult>> SearchAnimeAsync(string title, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(_config.ClientName))
-        {
-            _logger.LogDebug("AniDB client name not configured, skipping title search");
-            return [];
-        }
-
-        var cacheKey = $"anidb:search:{title}";
-        return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async () =>
-        {
-            _logger.LogDebug("AniDB anime search: {Title}", title);
-
-            // AniDB HTTP API does not have a direct search endpoint.
-            // We use the anime lookup approach with the title as a query parameter.
-            var url = BuildApiUrl("anime", ("s", title));
-
-            var xml = await GetXmlAsync(url, ct).ConfigureAwait(false);
-            if (xml is null)
-                return Array.Empty<SearchResult>();
-
-            var results = new List<SearchResult>();
-            var animeElements = xml.Descendants("anime");
-
-            foreach (var anime in animeElements)
-            {
-                var aidAttr = anime.Attribute("id");
-                if (aidAttr is null || !int.TryParse(aidAttr.Value, out var aid))
-                    continue;
-
-                var mainTitle = anime.Descendants("title")
-                    .FirstOrDefault(t => t.Attribute("type")?.Value == "main")
-                    ?.Value ?? anime.Element("title")?.Value ?? string.Empty;
-
-                var aliases = anime.Descendants("title")
-                    .Where(t => t.Attribute("type")?.Value is "official" or "synonym")
-                    .Select(t => t.Value)
-                    .ToList();
-
-                results.Add(new SearchResult(
-                    Name: mainTitle,
-                    Id: aid,
-                    AliasNames: aliases.Count > 0 ? aliases : null));
-            }
-
-            return results.AsReadOnly();
-        }).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        _logger.LogDebug(
+            "AniDB title search is disabled because the HTTP API has no verified title-index endpoint; skipping {Title}",
+            title);
+        return Array.Empty<SearchResult>();
     }
 
     /// <inheritdoc />
@@ -239,18 +201,34 @@ public sealed class AniDbProvider : IAniDbProvider
 
     private async Task<XElement?> GetXmlAsync(string url, CancellationToken ct)
     {
-        await EnforceRateLimitAsync(ct).ConfigureAwait(false);
-
-        int attempt = 0;
-        while (true)
+        if (string.IsNullOrWhiteSpace(_config.ClientName))
         {
+            _logger.LogDebug("AniDB client name not configured, skipping request");
+            return null;
+        }
+
+        var maximumAttempts = Math.Max(1, _config.MaxRetries + 1);
+        var attempt = 0;
+
+        while (attempt < maximumAttempts)
+        {
+            await EnforceRateLimitAsync(ct).ConfigureAwait(false);
+            attempt++;
             try
             {
                 using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
 
                 if ((int)response.StatusCode == 429)
                 {
-                    var retryAfter = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(4);
+                    var retryAfter = GetRetryAfter(response, DateTimeOffset.UtcNow);
+                    if (attempt >= maximumAttempts)
+                    {
+                        _logger.LogWarning(
+                            "AniDB remained rate limited after {Attempts} attempts; stopping request",
+                            maximumAttempts);
+                        return null;
+                    }
+
                     _logger.LogWarning("AniDB rate limited, backing off {Seconds}s", retryAfter.TotalSeconds);
                     await Task.Delay(retryAfter, ct).ConfigureAwait(false);
                     continue;
@@ -262,7 +240,7 @@ public sealed class AniDbProvider : IAniDbProvider
                 if (string.IsNullOrWhiteSpace(content))
                     return null;
 
-                var doc = XDocument.Parse(content);
+                var doc = SafeXmlParser.Parse(content);
 
                 // AniDB returns <error> element on failures
                 var errorElement = doc.Root?.Element("error");
@@ -274,15 +252,38 @@ public sealed class AniDbProvider : IAniDbProvider
 
                 return doc.Root;
             }
-            catch (HttpRequestException ex) when (attempt < _config.MaxRetries && IsTransient(ex))
+            catch (HttpRequestException ex) when (
+                attempt < maximumAttempts && IsTransient(ex))
             {
-                attempt++;
-                var delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
+                var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt), 10));
                 _logger.LogWarning(ex, "Transient failure on AniDB, retry {Attempt}/{Max} in {Delay}s",
-                    attempt, _config.MaxRetries, delay.TotalSeconds);
+                    attempt, maximumAttempts, delay.TotalSeconds);
                 await Task.Delay(delay, ct).ConfigureAwait(false);
             }
+            catch (OperationCanceledException ex) when (
+                !ct.IsCancellationRequested && attempt < maximumAttempts)
+            {
+                var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt), 10));
+                _logger.LogWarning(ex, "AniDB request timed out, retry {Attempt}/{Max} in {Delay}s",
+                    attempt, maximumAttempts, delay.TotalSeconds);
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "AniDB request timed out after {Attempts} attempts; stopping request",
+                    maximumAttempts);
+                return null;
+            }
+            catch (XmlException ex)
+            {
+                _logger.LogWarning(ex, "AniDB returned invalid XML");
+                return null;
+            }
         }
+
+        return null;
     }
 
     private async Task EnforceRateLimitAsync(CancellationToken ct)
@@ -319,6 +320,22 @@ public sealed class AniDbProvider : IAniDbProvider
         }
 
         return url;
+    }
+
+    internal static TimeSpan GetRetryAfter(
+        HttpResponseMessage response,
+        DateTimeOffset now)
+    {
+        var retryAfter = response.Headers.RetryAfter;
+        var value = retryAfter?.Delta
+            ?? (retryAfter?.Date is { } retryDate
+                ? retryDate - now
+                : TimeSpan.FromSeconds(4));
+
+        if (value <= TimeSpan.Zero)
+            return TimeSpan.Zero;
+
+        return value > MaximumRetryAfter ? MaximumRetryAfter : value;
     }
 
     private static bool IsTransient(HttpRequestException ex)

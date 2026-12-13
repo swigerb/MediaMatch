@@ -143,6 +143,44 @@ public sealed class EndToEndPipelineTests
         result.Success.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task WesternDashNumber_FullPipelineAndPreview_DoNotApplyWrongAbsoluteMatch()
+    {
+        const string input = "Brooklyn Nine-Nine - 101.mkv";
+        _movieProvider.Setup(provider => provider.Name).Returns("EmptyMovieProvider");
+        _movieProvider
+            .Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        SetupEpisodeProvider(
+            "Brooklyn Nine-Nine",
+            1,
+            [new Episode("Brooklyn Nine-Nine", 5, 1, "The Puzzle Master", AbsoluteNumber: 101)]);
+
+        var pipeline = CreatePipeline();
+        var match = await pipeline.ProcessAsync(input);
+        var preview = await CreatePreviewService(pipeline).PreviewAsync(
+            [input],
+            "{n} - {s00e00} - {t}");
+
+        match.MediaType.Should().Be(MediaType.Movie);
+        match.IsApplyReady.Should().BeFalse();
+        match.Episode.Should().BeNull();
+        preview.Should().ContainSingle();
+        preview[0].Success.Should().BeFalse();
+        preview[0].NewPath.Should().BeNull();
+        preview[0].Identity!.EpisodeNumber.Should().BeNull();
+        _episodeProvider.Verify(provider => provider.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+        _episodeProvider.Verify(provider => provider.GetEpisodesAsync(
+            It.IsAny<SearchResult>(),
+            It.IsAny<SortOrder>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // ── Test 4: Multiple files batch ──────────────────────────────────────
 
     [Fact]

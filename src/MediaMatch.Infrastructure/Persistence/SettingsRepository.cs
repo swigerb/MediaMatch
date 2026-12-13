@@ -154,6 +154,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             var keys = settings.ApiKeys;
             keys.TmdbApiKey = _encryption.Encrypt(keys.TmdbApiKey);
             keys.TvdbApiKey = _encryption.Encrypt(keys.TvdbApiKey);
+            keys.TvdbPin = _encryption.Encrypt(keys.TvdbPin);
             keys.OpenSubtitlesApiKey = _encryption.Encrypt(keys.OpenSubtitlesApiKey);
             keys.AcoustIdApiKey = _encryption.Encrypt(keys.AcoustIdApiKey);
 
@@ -180,6 +181,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         var keys = settings.ApiKeys;
         keys.TmdbApiKey = SafeDecrypt(keys.TmdbApiKey, nameof(keys.TmdbApiKey));
         keys.TvdbApiKey = SafeDecrypt(keys.TvdbApiKey, nameof(keys.TvdbApiKey));
+        keys.TvdbPin = SafeDecrypt(keys.TvdbPin, nameof(keys.TvdbPin));
         keys.OpenSubtitlesApiKey = SafeDecrypt(keys.OpenSubtitlesApiKey, nameof(keys.OpenSubtitlesApiKey));
         keys.AcoustIdApiKey = SafeDecrypt(keys.AcoustIdApiKey, nameof(keys.AcoustIdApiKey));
 

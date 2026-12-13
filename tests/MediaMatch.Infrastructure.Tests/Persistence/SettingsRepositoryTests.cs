@@ -122,6 +122,7 @@ public sealed class SettingsRepositoryTests
             };
             original.ApiKeys.TmdbApiKey = "tmdb-secret";
             original.ApiKeys.TvdbApiKey = "tvdb-secret";
+            original.ApiKeys.TvdbPin = "tvdb-pin";
             original.ApiKeys.OpenSubtitlesApiKey = "os-secret";
             original.ApiKeys.AcoustIdApiKey = "acoust-secret";
             original.RenamePatterns.MoviePattern = "MOVIE-{n}";
@@ -169,6 +170,7 @@ public sealed class SettingsRepositoryTests
 
             loaded.ApiKeys.TmdbApiKey.Should().Be("tmdb-secret");
             loaded.ApiKeys.TvdbApiKey.Should().Be("tvdb-secret");
+            loaded.ApiKeys.TvdbPin.Should().Be("tvdb-pin");
             loaded.ApiKeys.OpenSubtitlesApiKey.Should().Be("os-secret");
 
             loaded.RenamePatterns.MoviePattern.Should().Be("MOVIE-{n}");
