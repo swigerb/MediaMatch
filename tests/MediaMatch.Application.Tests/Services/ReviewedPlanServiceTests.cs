@@ -4,6 +4,7 @@ using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
 namespace MediaMatch.Application.Tests.Services;
@@ -116,6 +117,68 @@ public sealed class ReviewedPlanServiceTests : IDisposable
         var act = () => _sut.LoadAsync(planPath);
 
         await act.Should().ThrowAsync<ReviewedPlanValidationException>();
+    }
+
+    [Fact]
+    public async Task LoadAsync_UnknownProperty_RefusesPlan()
+    {
+        var planPath = GetPlanPath();
+        await _sut.SaveAsync(CreatePlan(), planPath);
+        var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+        document["unexpectedInstruction"] = "delete recursively";
+        await File.WriteAllTextAsync(planPath, document.ToJsonString());
+
+        var act = () => _sut.LoadAsync(planPath);
+
+        await act.Should().ThrowAsync<ReviewedPlanValidationException>()
+            .WithMessage("*invalid*");
+    }
+
+    [Fact]
+    public async Task LoadAsync_OutputRootBecomesReparsePoint_RefusesPlan()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var plan = CreatePlan();
+        var planPath = GetPlanPath();
+        await _sut.SaveAsync(plan, planPath);
+        Directory.Delete(plan.OutputRoot, recursive: true);
+        var actualTarget = Path.Combine(_directory, "actual-output");
+        Directory.CreateDirectory(actualTarget);
+        try
+        {
+            Directory.CreateSymbolicLink(plan.OutputRoot, actualTarget);
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        var act = () => _sut.LoadAsync(planPath);
+
+        await act.Should().ThrowAsync<ReviewedPlanValidationException>()
+            .WithMessage("*reparse point*");
+    }
+
+    [Fact]
+    public void AddMediaMatchApplication_RegistersPortablePlanServicesAsSingletons()
+    {
+        var services = new ServiceCollection();
+        services.AddMediaMatchApplication();
+
+        services.Should().ContainSingle(descriptor =>
+            descriptor.ServiceType == typeof(ReviewedPlanService) &&
+            descriptor.ImplementationType == typeof(ReviewedPlanService) &&
+            descriptor.Lifetime == ServiceLifetime.Singleton);
+        services.Should().ContainSingle(descriptor =>
+            descriptor.ServiceType == typeof(ReviewedPlanExecutionGuard) &&
+            descriptor.ImplementationType == typeof(ReviewedPlanExecutionGuard) &&
+            descriptor.Lifetime == ServiceLifetime.Singleton);
     }
 
     [Fact]

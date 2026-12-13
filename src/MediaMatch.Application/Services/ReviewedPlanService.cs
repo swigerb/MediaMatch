@@ -241,6 +241,11 @@ public sealed class ReviewedPlanService
             throw new ReviewedPlanValidationException($"Unsupported rename action: {plan.Action}.");
         if (plan.Items.Count == 0)
             throw new ReviewedPlanValidationException("Reviewed plan contains no items.");
+        if (HasReparsePoint(plan.OutputRoot))
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed output root traverses a symbolic link or reparse point: {plan.OutputRoot}");
+        }
 
         var pathComparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
@@ -282,6 +287,12 @@ public sealed class ReviewedPlanService
                 "Reviewed plan source and destination paths must be absolute.");
         }
 
+        if (HasReparsePoint(item.OriginalPath))
+        {
+            throw new ReviewedPlanValidationException(
+                $"Reviewed source traverses a symbolic link or reparse point: {item.OriginalPath}");
+        }
+
         if (!DestinationPathSafety.TryValidateDestination(
                 plan.OutputRoot,
                 item.NewPath,
@@ -299,6 +310,31 @@ public sealed class ReviewedPlanService
 
     private static string NormalizePath(string path) =>
         Path.GetFullPath(path);
+
+    private static bool HasReparsePoint(string path)
+    {
+        var current = Path.GetPathRoot(Path.GetFullPath(path));
+        if (string.IsNullOrEmpty(current))
+            return false;
+
+        var remainder = Path.GetFullPath(path)[current.Length..];
+        foreach (var segment in remainder.Split(
+                     Path.DirectorySeparatorChar,
+                     Path.AltDirectorySeparatorChar))
+        {
+            if (string.IsNullOrWhiteSpace(segment))
+                continue;
+
+            current = Path.Combine(current, segment);
+            if (Directory.Exists(current) || File.Exists(current))
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    return true;
+            }
+        }
+
+        return false;
+    }
 
     private sealed record ReviewedPlanDocument(
         int SchemaVersion,
