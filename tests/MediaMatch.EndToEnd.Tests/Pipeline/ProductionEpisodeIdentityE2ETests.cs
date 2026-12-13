@@ -4,9 +4,11 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.EndToEnd.Tests.Fixtures;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace MediaMatch.EndToEnd.Tests.Pipeline;
 
@@ -71,6 +73,72 @@ public sealed class ProductionEpisodeIdentityE2ETests
         result.Episode.EpisodeNumber.Should().Be(3);
     }
 
+    [Fact]
+    public async Task ExactSelection_DailyDate_MatchesSeriesWithoutCallingMovieProvider()
+    {
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        var provider = new FixtureEpisodeProvider(
+            "Daily Show",
+            42,
+            [
+                Episode("Daily Show", 18, 100, new SimpleDate(2026, 12, 11)),
+                Episode("Daily Show", 18, 101, new SimpleDate(2026, 12, 12))
+            ]);
+        var pipeline = CreatePipeline(provider, movieProvider);
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine("Daily Show", "Season 09", "Daily.Show.2026-12-12.mkv"),
+            ExactSelection("Daily Show"));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Episode!.AirDate.Should().Be(new SimpleDate(2026, 12, 12));
+        result.EndEpisode.Should().BeNull();
+        VerifyNoMovieCalls(movieProvider);
+    }
+
+    [Fact]
+    public async Task ExactSelection_BoundedFolderHint_MatchesSeriesWithoutCallingMovieProvider()
+    {
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        var provider = new FixtureEpisodeProvider(
+            "Example Show",
+            42,
+            [Episode("Example Show", 2, 3)]);
+        var pipeline = CreatePipeline(provider, movieProvider);
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine("Example Show", "Season 02", "03.mkv"),
+            ExactSelection("Example Show"));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Episode!.Season.Should().Be(2);
+        result.Episode.EpisodeNumber.Should().Be(3);
+        VerifyNoMovieCalls(movieProvider);
+    }
+
+    [Fact]
+    public async Task ExactSelection_ExplicitFilenameIdentity_WinsOverConflictingFolder()
+    {
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        var provider = new FixtureEpisodeProvider(
+            "Example Show",
+            42,
+            [
+                Episode("Example Show", 2, 3),
+                Episode("Example Show", 9, 3)
+            ]);
+        var pipeline = CreatePipeline(provider, movieProvider);
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine("Example Show", "Season 09", "Example.Show.S02E03.mkv"),
+            ExactSelection("Example Show"));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Episode!.Season.Should().Be(2);
+        result.Episode.EpisodeNumber.Should().Be(3);
+        VerifyNoMovieCalls(movieProvider);
+    }
+
     [Theory]
     [InlineData("Extras")]
     [InlineData("Season 02")]
@@ -96,14 +164,33 @@ public sealed class ProductionEpisodeIdentityE2ETests
     }
 
     private static IMatchingPipeline CreatePipeline(FixtureEpisodeProvider provider)
+        => CreateConcretePipeline(provider);
+
+    private static MatchingPipeline CreatePipeline(
+        FixtureEpisodeProvider provider,
+        Mock<IMovieProvider> movieProvider) =>
+        CreateConcretePipeline(provider, movieProvider.Object);
+
+    private static MatchingPipeline CreateConcretePipeline(
+        FixtureEpisodeProvider provider,
+        IMovieProvider? movieProvider = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(new AppSettings { EnableOpportunisticMode = false });
         services.AddSingleton<IEpisodeProvider>(provider);
+        if (movieProvider is not null)
+            services.AddSingleton(movieProvider);
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
-        return services.BuildServiceProvider().GetRequiredService<IMatchingPipeline>();
+        return (MatchingPipeline)services.BuildServiceProvider()
+            .GetRequiredService<IMatchingPipeline>();
     }
+
+    private static MatchSelection ExactSelection(string title) =>
+        new("Fixture TV", providerId: "42", title: title);
+
+    private static void VerifyNoMovieCalls(Mock<IMovieProvider> provider) =>
+        provider.VerifyNoOtherCalls();
 
     private static Episode Episode(
         string series,

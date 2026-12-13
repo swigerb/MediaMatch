@@ -111,12 +111,12 @@ public sealed class MatchingPipeline : IMatchingPipeline
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(selection);
 
-        var detection = _detector.Detect(filePath);
-        var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
+        var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath);
+        var releaseInfo = detection.ReleaseInfo;
         var selectionService = new ProviderSelectionService(_movieProviders, _episodeProviders);
-        var query = string.IsNullOrWhiteSpace(releaseInfo.CleanTitle)
-            ? selection.Title ?? Path.GetFileNameWithoutExtension(filePath)
-            : releaseInfo.CleanTitle;
+        var query = episodeHint.SeriesTitle ?? releaseInfo.CleanTitle;
+        if (string.IsNullOrWhiteSpace(query))
+            query = selection.Title ?? Path.GetFileNameWithoutExtension(filePath);
 
         if (detection.MediaType == MediaType.Movie)
         {
@@ -145,8 +145,9 @@ public sealed class MatchingPipeline : IMatchingPipeline
                 Candidates: [movieIdentity]);
         }
 
+        var fileIdentity = releaseInfo.SeasonEpisode;
         if (detection.MediaType is not (MediaType.TvSeries or MediaType.Anime) ||
-            releaseInfo.SeasonEpisode is null)
+            (fileIdentity is null && !episodeHint.HasIdentity))
         {
             return MatchResult.NoMatch(detection.MediaType);
         }
@@ -157,14 +158,17 @@ public sealed class MatchingPipeline : IMatchingPipeline
         if (selectedSeries is null)
             return MatchResult.NoMatch(detection.MediaType);
 
-        var selectedEpisode = MetadataProviderChain.FindEpisodeRange(
-            releaseInfo.SeasonEpisode,
-            selectedSeries.Episodes);
+        var selectedEpisode = fileIdentity is not null
+            ? MetadataProviderChain.FindEpisodeRange(
+                fileIdentity,
+                selectedSeries.Episodes)
+            : episodeHint.Match(selectedSeries.Episodes);
         if (selectedEpisode is null)
             return MatchResult.NoMatch(detection.MediaType);
 
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
             selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.Id.ToString() };
+        var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
         var seriesIdentity = new MatchIdentity(
             detection.MediaType,
             selectedEpisode.SeriesName,
@@ -174,7 +178,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
             selectedEpisode.Title,
             selectedSeries.ProviderName,
             selectedSeries.Series.Id.ToString(),
-            releaseInfo.SeasonEpisode.EndEpisode ?? selectedEpisode.EndEpisode,
+            endEpisode,
             1f);
         return new MatchResult(
             detection.MediaType,
@@ -182,7 +186,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
             selectedSeries.ProviderName,
             Episode: selectedEpisode,
             SeriesInfo: selectedSeries.Info,
-            EndEpisode: releaseInfo.SeasonEpisode.EndEpisode ?? selectedEpisode.EndEpisode,
+            EndEpisode: endEpisode,
             Candidates: [seriesIdentity]);
     }
 
@@ -199,20 +203,7 @@ public sealed class MatchingPipeline : IMatchingPipeline
         activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
 
         // Stage 1: Detect media type
-        var detection = _detector.Detect(filePath);
-        var episodeHint = EpisodeIdentityHint.Parse(filePath);
-        if (detection.MediaType == MediaType.Movie && episodeHint.HasIdentity)
-        {
-            detection = detection with
-            {
-                MediaType = MediaType.TvSeries,
-                ReleaseInfo = detection.ReleaseInfo with
-                {
-                    CleanTitle = episodeHint.SeriesTitle ??
-                        detection.ReleaseInfo.CleanTitle
-                }
-            };
-        }
+        var (detection, _) = DetectWithEpisodeIdentity(filePath);
 
         activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
@@ -273,6 +264,27 @@ public sealed class MatchingPipeline : IMatchingPipeline
         }
 
         return result;
+    }
+
+    private (DetectionResult Detection, EpisodeIdentityHint EpisodeHint)
+        DetectWithEpisodeIdentity(string filePath)
+    {
+        var detection = _detector.Detect(filePath);
+        var episodeHint = EpisodeIdentityHint.Parse(filePath);
+        if (detection.MediaType != MediaType.Movie || !episodeHint.HasIdentity)
+            return (detection, episodeHint);
+
+        return (
+            detection with
+            {
+                MediaType = MediaType.TvSeries,
+                ReleaseInfo = detection.ReleaseInfo with
+                {
+                    CleanTitle = episodeHint.SeriesTitle ??
+                        detection.ReleaseInfo.CleanTitle
+                }
+            },
+            episodeHint);
     }
 
     /// <inheritdoc/>
