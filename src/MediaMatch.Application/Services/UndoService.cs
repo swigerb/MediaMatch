@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
@@ -16,12 +17,6 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 {
     private static readonly TimeSpan JournalLockTimeout = TimeSpan.FromSeconds(10);
     private static readonly ConcurrentDictionary<Guid, byte> ActiveMutationLeases = new();
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
-
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<UndoService> _logger;
     private readonly string _journalPath;
@@ -515,7 +510,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             try
             {
                 var json = await File.ReadAllTextAsync(_journalPath).ConfigureAwait(false);
-                journal = JsonSerializer.Deserialize<List<UndoEntry>>(json, JsonOptions) ?? [];
+                journal = JsonSerializer.Deserialize(
+                    json,
+                    UndoJsonSerializerContext.Default.ListUndoEntry) ?? [];
             }
             catch (Exception ex) when (ex is
                 IOException or
@@ -727,7 +724,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 await JsonSerializer.SerializeAsync(
                     stream,
                     journal,
-                    JsonOptions).ConfigureAwait(false);
+                    UndoJsonSerializerContext.Default.ListUndoEntry).ConfigureAwait(false);
                 await stream.FlushAsync().ConfigureAwait(false);
                 stream.Flush(flushToDisk: true);
             }
@@ -901,4 +898,12 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             _mutationLease = null;
         }
     }
+
 }
+
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
+[JsonSerializable(typeof(List<UndoEntry>))]
+internal partial class UndoJsonSerializerContext : JsonSerializerContext;

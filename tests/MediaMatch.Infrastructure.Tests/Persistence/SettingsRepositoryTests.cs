@@ -578,6 +578,44 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_ClearConfig_WritesExplicitNullAndPreservesItemIdentity()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            await File.WriteAllTextAsync(path, """
+                {
+                  "postProcessActions": [
+                    {
+                      "name": "custom-script",
+                      "enabled": true,
+                      "config": "C:\\old\\script.ps1",
+                      "futureMetadata": "belongs-to-custom-script"
+                    }
+                  ]
+                }
+                """);
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            await repo.UpdateAsync(settings =>
+                settings.PostProcessActions.Single(action => action.Name == "custom-script")
+                    .Config = null);
+
+            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            var action = persisted["postProcessActions"]![0]!.AsObject();
+            action.ContainsKey("config").Should().BeTrue();
+            action["config"].Should().BeNull();
+            action["futureMetadata"]!.GetValue<string>().Should()
+                .Be("belongs-to-custom-script");
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
     public async Task SaveAndUpdate_NestedUnknownProperties_RoundTripByStableArrayKey()
     {
         var dir = CreateTempSettingsDir();

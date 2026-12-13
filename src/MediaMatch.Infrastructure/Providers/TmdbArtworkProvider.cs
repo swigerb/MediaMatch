@@ -12,7 +12,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Artwork provider backed by The Movie Database (TMDb) API v3.
 /// Retrieves posters, backdrops, and season art for both TV series and movies.
 /// </summary>
-public sealed class TmdbArtworkProvider : IArtworkProvider
+public sealed partial class TmdbArtworkProvider : IArtworkProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
@@ -69,7 +69,10 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
 
             _logger.LogDebug("TMDb TV artwork: {SeriesId}", tvdbId);
 
-            var response = await _http.GetAsync<TmdbImagesResponse>(url, token).ConfigureAwait(false);
+            var response = await _http.GetAsync(
+                url,
+                TmdbArtworkJsonContext.Default.TmdbImagesResponse,
+                token).ConfigureAwait(false);
             return MapArtwork(response, type, config);
         },
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
@@ -99,7 +102,10 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
 
             _logger.LogDebug("TMDb movie artwork: {MovieId}", tmdbId);
 
-            var response = await _http.GetAsync<TmdbImagesResponse>(url, token).ConfigureAwait(false);
+            var response = await _http.GetAsync(
+                url,
+                TmdbArtworkJsonContext.Default.TmdbImagesResponse,
+                token).ConfigureAwait(false);
             return MapArtwork(response, type, config);
         },
         ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
@@ -178,6 +184,10 @@ public sealed class TmdbArtworkProvider : IArtworkProvider
         public int? Width { get; set; }
         public int? Height { get; set; }
     }
+
+    [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
+    [JsonSerializable(typeof(TmdbImagesResponse))]
+    private partial class TmdbArtworkJsonContext : JsonSerializerContext;
 
     #endregion
 }
