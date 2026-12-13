@@ -32,7 +32,7 @@ public sealed class ReviewedPlanExecutionGuard
     }
 
     /// <summary>
-    /// Revalidates registered source fingerprints immediately before plan preflight.
+    /// Revalidates all registered source fingerprints when an executor needs an explicit preflight.
     /// </summary>
     /// <param name="plan">Plan about to be executed.</param>
     /// <param name="ct">Cancellation token.</param>

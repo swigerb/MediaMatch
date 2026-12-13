@@ -15,13 +15,15 @@ public sealed class ReviewedPlanService
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
+        PropertyNameCaseInsensitive = false,
         WriteIndented = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters =
         {
-            new JsonStringEnumConverter()
+            new JsonStringEnumConverter(
+                namingPolicy: null,
+                allowIntegerValues: false)
         }
     };
 
@@ -127,6 +129,7 @@ public sealed class ReviewedPlanService
         ArgumentException.ThrowIfNullOrWhiteSpace(planPath);
         ct.ThrowIfCancellationRequested();
 
+        JsonDocument json;
         ReviewedPlanDocument document;
         try
         {
@@ -137,11 +140,16 @@ public sealed class ReviewedPlanService
                 FileShare.Read,
                 4096,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
-            document = await JsonSerializer.DeserializeAsync<ReviewedPlanDocument>(
-                stream,
-                _jsonOptions,
-                ct).ConfigureAwait(false)
+            json = await JsonDocument.ParseAsync(stream, cancellationToken: ct)
+                .ConfigureAwait(false);
+            using (json)
+            {
+                ValidateSchema(json.RootElement);
+                document = JsonSerializer.Deserialize<ReviewedPlanDocument>(
+                    json.RootElement,
+                    _jsonOptions)
                 ?? throw new ReviewedPlanValidationException("The reviewed plan is empty.");
+            }
         }
         catch (ReviewedPlanValidationException)
         {
@@ -164,41 +172,63 @@ public sealed class ReviewedPlanService
                 $"Unsupported reviewed plan schema version {document.SchemaVersion}.");
         }
 
-        var plan = new FileOrganizationPlan(
-            document.PlanId,
-            document.OutputRoot,
-            document.Action,
-            document.Items.Select(item => item.Result).ToList());
-        ValidatePlanShape(plan);
-
-        foreach (var item in document.Items)
+        FileOrganizationPlan plan;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            ValidatePlanItem(plan, item.Result);
+            plan = new FileOrganizationPlan(
+                document.PlanId,
+                document.OutputRoot,
+                document.Action,
+                document.Items
+                    .Select(item => item.Result with
+                    {
+                        Warnings = item.Result.Warnings ?? []
+                    })
+                    .ToList());
+            ValidatePlanShape(plan);
 
-            if (string.IsNullOrWhiteSpace(item.SourceSha256))
+            foreach (var item in document.Items)
             {
-                throw new ReviewedPlanValidationException(
-                    $"Reviewed plan source fingerprint is missing for {item.Result.OriginalPath}.");
-            }
+                ct.ThrowIfCancellationRequested();
+                ValidatePlanItem(plan, item.Result);
 
-            if (!File.Exists(item.Result.OriginalPath))
-            {
-                throw new ReviewedPlanValidationException(
-                    $"Reviewed source is missing: {item.Result.OriginalPath}");
-            }
+                if (string.IsNullOrWhiteSpace(item.SourceSha256))
+                {
+                    throw new ReviewedPlanValidationException(
+                        $"Reviewed plan source fingerprint is missing for {item.Result.OriginalPath}.");
+                }
 
-            var currentHash = await _checksumService
-                .ComputeAsync(item.Result.OriginalPath, ChecksumAlgorithm.Sha256, ct: ct)
-                .ConfigureAwait(false);
-            if (!string.Equals(
-                    currentHash,
-                    item.SourceSha256,
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ReviewedPlanValidationException(
-                    $"Reviewed source changed after plan approval: {item.Result.OriginalPath}");
+                if (!File.Exists(item.Result.OriginalPath))
+                {
+                    throw new ReviewedPlanValidationException(
+                        $"Reviewed source is missing: {item.Result.OriginalPath}");
+                }
+
+                var currentHash = await _checksumService
+                    .ComputeAsync(item.Result.OriginalPath, ChecksumAlgorithm.Sha256, ct: ct)
+                    .ConfigureAwait(false);
+                if (!string.Equals(
+                        currentHash,
+                        item.SourceSha256,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ReviewedPlanValidationException(
+                        $"Reviewed source changed after plan approval: {item.Result.OriginalPath}");
+                }
             }
+        }
+        catch (ReviewedPlanValidationException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is
+            ArgumentException or
+            NotSupportedException or
+            PathTooLongException)
+        {
+            throw new ReviewedPlanValidationException(
+                "The reviewed plan contains an invalid path or value.",
+                ex);
         }
 
         var sourceHashes = document.Items.ToDictionary(
@@ -225,7 +255,6 @@ public sealed class ReviewedPlanService
         ArgumentNullException.ThrowIfNull(organizationService);
         var loaded = await LoadWithFingerprintsAsync(planPath, ct).ConfigureAwait(false);
         using var registration = _executionGuard.Register(loaded.Plan, loaded.SourceHashes);
-        await _executionGuard.ValidateAsync(loaded.Plan, ct).ConfigureAwait(false);
         return await organizationService
             .ApplyAsync(loaded.Plan, ct)
             .ConfigureAwait(false);
@@ -247,24 +276,29 @@ public sealed class ReviewedPlanService
                 $"Reviewed output root traverses a symbolic link or reparse point: {plan.OutputRoot}");
         }
 
-        var pathComparer = OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-        var originalPaths = new HashSet<string>(pathComparer);
-        var destinationPaths = new HashSet<string>(pathComparer);
-        foreach (var item in plan.Items)
+        for (var index = 0; index < plan.Items.Count; index++)
         {
-            if (!originalPaths.Add(NormalizePath(item.OriginalPath)))
+            var item = plan.Items[index];
+            for (var previousIndex = 0; previousIndex < index; previousIndex++)
             {
-                throw new ReviewedPlanValidationException(
-                    $"Reviewed plan contains duplicate source: {item.OriginalPath}");
-            }
+                var previous = plan.Items[previousIndex];
+                if (DestinationPathSafety.PathsReferToSameLocation(
+                        item.OriginalPath,
+                        previous.OriginalPath))
+                {
+                    throw new ReviewedPlanValidationException(
+                        $"Reviewed plan contains duplicate source: {item.OriginalPath}");
+                }
 
-            if (!string.IsNullOrWhiteSpace(item.NewPath) &&
-                !destinationPaths.Add(NormalizePath(item.NewPath)))
-            {
-                throw new ReviewedPlanValidationException(
-                    $"Reviewed plan contains duplicate destination: {item.NewPath}");
+                if (!string.IsNullOrWhiteSpace(item.NewPath) &&
+                    !string.IsNullOrWhiteSpace(previous.NewPath) &&
+                    DestinationPathSafety.PathsReferToSameLocation(
+                        item.NewPath,
+                        previous.NewPath))
+                {
+                    throw new ReviewedPlanValidationException(
+                        $"Reviewed plan contains duplicate destination: {item.NewPath}");
+                }
             }
         }
     }
@@ -308,8 +342,134 @@ public sealed class ReviewedPlanService
         }
     }
 
-    private static string NormalizePath(string path) =>
-        Path.GetFullPath(path);
+    private static void ValidateSchema(JsonElement root)
+    {
+        var document = ValidateObject(
+            root,
+            "$",
+            ["schemaVersion", "planId", "outputRoot", "action", "items"]);
+
+        RequireNonNull(document, "$", "schemaVersion");
+        RequireNonNull(document, "$", "planId");
+        RequireNonNull(document, "$", "outputRoot");
+        RequireNonNull(document, "$", "action");
+        RequireNonNull(document, "$", "items");
+
+        if (document["items"].ValueKind != JsonValueKind.Array)
+            throw InvalidSchema("$.items", "must be an array");
+
+        var index = 0;
+        foreach (var itemElement in document["items"].EnumerateArray())
+        {
+            var itemPath = $"$.items[{index}]";
+            var item = ValidateObject(
+                itemElement,
+                itemPath,
+                ["result", "sourceSha256"]);
+            RequireNonNull(item, itemPath, "result");
+            RequireNonNull(item, itemPath, "sourceSha256");
+
+            var resultPath = $"{itemPath}.result";
+            var result = ValidateObject(
+                item["result"],
+                resultPath,
+                [
+                    "originalPath",
+                    "newPath",
+                    "matchConfidence",
+                    "mediaType",
+                    "warnings",
+                    "success"
+                ],
+                ["identity"]);
+            foreach (var property in new[]
+            {
+                "originalPath",
+                "newPath",
+                "matchConfidence",
+                "mediaType",
+                "success"
+            })
+            {
+                RequireNonNull(result, resultPath, property);
+            }
+
+            if (result.TryGetValue("identity", out var identityElement) &&
+                identityElement.ValueKind != JsonValueKind.Null)
+            {
+                var identityPath = $"{resultPath}.identity";
+                var identity = ValidateObject(
+                    identityElement,
+                    identityPath,
+                    ["mediaType", "title", "providerSource", "displayText"],
+                    [
+                        "year",
+                        "season",
+                        "episodeNumber",
+                        "episodeTitle",
+                        "providerId"
+                    ]);
+                RequireNonNull(identity, identityPath, "mediaType");
+                RequireNonNull(identity, identityPath, "title");
+                RequireNonNull(identity, identityPath, "providerSource");
+                RequireNonNull(identity, identityPath, "displayText");
+            }
+
+            index++;
+        }
+    }
+
+    private static Dictionary<string, JsonElement> ValidateObject(
+        JsonElement element,
+        string path,
+        IReadOnlyCollection<string> required,
+        IReadOnlyCollection<string>? optional = null)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            throw InvalidSchema(path, "must be an object");
+
+        var allowed = required
+            .Concat(optional ?? [])
+            .ToHashSet(StringComparer.Ordinal);
+        var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!names.Add(property.Name))
+                throw InvalidSchema(path, $"contains duplicate or case-variant property '{property.Name}'");
+
+            if (!allowed.Contains(property.Name))
+            {
+                throw InvalidSchema(
+                    path,
+                    $"contains unknown or case-variant property '{property.Name}'");
+            }
+
+            values.Add(property.Name, property.Value);
+        }
+
+        foreach (var property in required)
+        {
+            if (!values.ContainsKey(property))
+                throw InvalidSchema(path, $"is missing required property '{property}'");
+        }
+
+        return values;
+    }
+
+    private static void RequireNonNull(
+        IReadOnlyDictionary<string, JsonElement> properties,
+        string path,
+        string property)
+    {
+        if (properties[property].ValueKind == JsonValueKind.Null)
+            throw InvalidSchema(path, $"property '{property}' cannot be null");
+    }
+
+    private static ReviewedPlanValidationException InvalidSchema(
+        string path,
+        string message) =>
+        new($"The reviewed plan JSON is invalid at {path}: {message}.");
 
     private static bool HasReparsePoint(string path)
     {

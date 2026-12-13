@@ -72,9 +72,6 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (plan.Action == RenameAction.Test)
             return plan.Items;
 
-        if (_reviewedPlanGuard is not null)
-            await _reviewedPlanGuard.ValidateAsync(plan, ct).ConfigureAwait(false);
-
         var preflight = Preflight(plan);
         if (preflight is not null)
             return preflight;
@@ -96,12 +93,9 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
-                if (string.Equals(
-                    Path.GetFullPath(item.OriginalPath),
-                    Path.GetFullPath(item.NewPath),
-                    OperatingSystem.IsWindows()
-                        ? StringComparison.OrdinalIgnoreCase
-                        : StringComparison.Ordinal))
+                if (DestinationPathSafety.PathsReferToSameLocation(
+                    item.OriginalPath,
+                    item.NewPath))
                 {
                     finalResults.Add(item with
                     {
@@ -194,9 +188,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         }
                     }
 
-                    finalResults.Add(Failed(item, $"Rename failed: {ex.Message}. All previous renames rolled back."));
-                    AddSkippedResults(plan.Items, index + 1, finalResults);
-                    return finalResults;
+                    var failureMessage =
+                        $"Rename failed: {ex.Message}. All previous renames rolled back.";
+                    return plan.Items
+                        .Select((plannedItem, plannedIndex) =>
+                            Failed(
+                                plannedItem,
+                                plannedIndex < index
+                                    ? $"Rolled back because item {index + 1} failed."
+                                    : plannedIndex == index
+                                        ? failureMessage
+                                        : "Skipped due to earlier failure"))
+                        .ToList();
                 }
             }
         }
@@ -253,15 +256,6 @@ public sealed class FileOrganizationService : IFileOrganizationService
             Success = false
         };
 
-    private static void AddSkippedResults(
-        IReadOnlyList<FileOrganizationResult> items,
-        int startIndex,
-        ICollection<FileOrganizationResult> results)
-    {
-        for (var index = startIndex; index < items.Count; index++)
-            results.Add(Failed(items[index], "Skipped due to earlier failure"));
-    }
-
     private IReadOnlyList<FileOrganizationResult>? Preflight(FileOrganizationPlan plan)
     {
         var failures = plan.Items
@@ -274,31 +268,42 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     plan.OutputRoot, item.NewPath, out var error))
                     return (item, error);
 
+                var conflictingSource = plan.Items.FirstOrDefault(candidate =>
+                    !ReferenceEquals(candidate, item) &&
+                    DestinationPathSafety.PathsReferToSameLocation(
+                        candidate.OriginalPath,
+                        item.NewPath!));
+                if (conflictingSource is not null)
+                {
+                    return (item,
+                        error: $"Destination conflicts with another source: {item.NewPath}");
+                }
+
                 if (_fileSystem.FileExists(item.NewPath) &&
-                    !string.Equals(
-                        Path.GetFullPath(item.NewPath),
-                        Path.GetFullPath(item.OriginalPath),
-                        OperatingSystem.IsWindows()
-                            ? StringComparison.OrdinalIgnoreCase
-                            : StringComparison.Ordinal))
+                    !DestinationPathSafety.PathsReferToSameLocation(
+                        item.NewPath,
+                        item.OriginalPath))
                     return (item, error: $"Destination already exists: {item.NewPath}");
 
                 return (item, error: string.Empty);
             })
             .ToList();
 
-        var comparer = OperatingSystem.IsWindows()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-        var duplicateDestinations = failures
+        var candidates = failures
             .Where(entry => string.IsNullOrEmpty(entry.error) &&
                 entry.item.Success &&
                 !string.IsNullOrEmpty(entry.item.NewPath))
-            .Select(entry => Path.GetFullPath(entry.item.NewPath!))
-            .GroupBy(path => path, comparer)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToHashSet(comparer);
+            .Select(entry => entry.item)
+            .ToList();
+        var duplicateDestinations = new HashSet<FileOrganizationResult>(
+            candidates.SelectMany((left, leftIndex) =>
+                candidates
+                    .Skip(leftIndex + 1)
+                    .Where(right =>
+                        DestinationPathSafety.PathsReferToSameLocation(
+                            left.NewPath!,
+                            right.NewPath!))
+                    .SelectMany(right => new[] { left, right })));
 
         var hasFailure = failures.Any(entry => !string.IsNullOrEmpty(entry.error)) ||
             duplicateDestinations.Count > 0;
@@ -311,8 +316,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
             if (!string.IsNullOrEmpty(entry.error))
                 return Failed(item, entry.error);
 
-            if (item.NewPath is not null &&
-                duplicateDestinations.Contains(Path.GetFullPath(item.NewPath)))
+            if (duplicateDestinations.Contains(item))
                 return Failed(item, $"Destination is duplicated in the plan: {item.NewPath}");
 
             return item.Success && item.NewPath is not null
