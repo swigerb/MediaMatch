@@ -90,7 +90,7 @@ public sealed class ReviewedPlanServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SaveAsync_AmbiguousCandidateItem_RefusesPlan()
+    public async Task SaveAsync_ApplyReadyItemWithMultipleCandidates_RefusesWithoutEnvelope()
     {
         var original = CreatePlan();
         var identity = original.Items[0].Identity!;
@@ -105,17 +105,19 @@ public sealed class ReviewedPlanServiceTests : IDisposable
             [
                 original.Items[0] with
                 {
-                    NewPath = null,
-                    Success = false,
                     Candidates = [identity, other]
                 }
             ]
         };
+        var planPath = GetPlanPath();
 
-        var act = () => _sut.SaveAsync(plan, GetPlanPath());
+        var act = () => _sut.SaveAsync(plan, planPath);
 
         await act.Should().ThrowAsync<ReviewedPlanValidationException>()
-            .WithMessage("*unapproved*");
+            .WithMessage("*ambiguous candidate evidence*");
+        File.Exists(planPath).Should().BeFalse();
+        (await File.ReadAllTextAsync(plan.Items[0].OriginalPath)).Should().Be("source");
+        File.Exists(plan.Items[0].NewPath!).Should().BeFalse();
     }
 
     [Fact]

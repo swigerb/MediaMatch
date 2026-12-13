@@ -59,17 +59,19 @@ public sealed class ReviewedPlanService
         ArgumentException.ThrowIfNullOrWhiteSpace(planPath);
         ct.ThrowIfCancellationRequested();
 
-        var persistedPlan = FreezePlan(plan, discardCandidateEvidence: true);
-        ValidatePlanShape(persistedPlan);
-        var items = new List<ReviewedPlanItem>(persistedPlan.Items.Count);
-        foreach (var item in persistedPlan.Items)
+        var reviewedPlan = FreezePlan(plan);
+        ValidatePlanShape(reviewedPlan);
+        var items = new List<ReviewedPlanItem>(reviewedPlan.Items.Count);
+        foreach (var item in reviewedPlan.Items)
         {
             ct.ThrowIfCancellationRequested();
-            ValidatePlanItem(persistedPlan, item);
+            ValidatePlanItem(reviewedPlan, item);
             var sourceHash = await _checksumService
                 .ComputeAsync(item.OriginalPath, ChecksumAlgorithm.Sha256, ct: ct)
                 .ConfigureAwait(false);
-            items.Add(new ReviewedPlanItem(item, sourceHash));
+            items.Add(new ReviewedPlanItem(
+                item with { Candidates = null },
+                sourceHash));
         }
 
         var fullPlanPath = Path.GetFullPath(planPath);
@@ -83,9 +85,9 @@ public sealed class ReviewedPlanService
 
         var document = new ReviewedPlanDocument(
             _currentSchemaVersion,
-            persistedPlan.Id,
-            persistedPlan.OutputRoot,
-            persistedPlan.Action,
+            reviewedPlan.Id,
+            reviewedPlan.OutputRoot,
+            reviewedPlan.Action,
             items);
         var tempPath = Path.Combine(planDirectory, $"{Guid.NewGuid():N}.reviewed-plan.tmp");
         try
@@ -255,19 +257,15 @@ public sealed class ReviewedPlanService
         return new ValidatedReviewedPlan(plan, sourceHashes);
     }
 
-    private static FileOrganizationPlan FreezePlan(
-        FileOrganizationPlan plan,
-        bool discardCandidateEvidence = false)
+    private static FileOrganizationPlan FreezePlan(FileOrganizationPlan plan)
     {
         var items = plan.Items
             .Select(item => item with
             {
                 Warnings = Array.AsReadOnly(item.Warnings.ToArray()),
-                Candidates = discardCandidateEvidence
+                Candidates = item.Candidates is null
                     ? null
-                    : item.Candidates is null
-                        ? null
-                        : Array.AsReadOnly(item.Candidates.ToArray())
+                    : Array.AsReadOnly(item.Candidates.ToArray())
             })
             .ToArray();
         return plan with { Items = Array.AsReadOnly(items) };
