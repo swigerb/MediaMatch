@@ -5,7 +5,7 @@ using MediaMatch.Core.Services;
 namespace MediaMatch.Application.Services;
 
 /// <summary>
-/// Computes file checksums using CRC32, MD5, SHA1, SHA256, or SHA512.
+/// Computes file checksums using CRC32, MD5, SHA-1, SHA-2, or SHA3-256.
 /// Reports progress for large file hashing.
 /// </summary>
 public sealed class ChecksumService : IChecksumService
@@ -55,7 +55,10 @@ public sealed class ChecksumService : IChecksumService
         CancellationToken ct = default)
     {
         var computed = await ComputeAsync(filePath, algorithm, ct: ct).ConfigureAwait(false);
-        return string.Equals(computed, expectedHash, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(
+            computed,
+            expectedHash.Trim(),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<string> ComputeCrc32Async(
@@ -78,6 +81,7 @@ public sealed class ChecksumService : IChecksumService
 
         var hash = new byte[4];
         crc.GetCurrentHash(hash);
+        Array.Reverse(hash);
         return Convert.ToHexStringLower(hash);
     }
 
@@ -87,6 +91,7 @@ public sealed class ChecksumService : IChecksumService
         ChecksumAlgorithm.Sha1 => SHA1.Create(),
         ChecksumAlgorithm.Sha256 => SHA256.Create(),
         ChecksumAlgorithm.Sha512 => SHA512.Create(),
+        ChecksumAlgorithm.Sha3 => SHA3_256.Create(),
         _ => throw new ArgumentOutOfRangeException(nameof(algorithm))
     };
 }

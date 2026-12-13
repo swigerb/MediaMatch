@@ -36,10 +36,18 @@ public sealed partial class SfvPanel : UserControl
     public static Visibility IsNotInProgress(SfvState state) =>
         state != SfvState.InProgress ? Visibility.Visible : Visibility.Collapsed;
 
-    // Algorithm radio button handlers — null-guard ViewModel since Checked fires during InitializeComponent
-    private void SetAlgorithm0(object sender, RoutedEventArgs e) { if (ViewModel is not null) ViewModel.SelectedAlgorithmIndex = 0; }
-    private void SetAlgorithm1(object sender, RoutedEventArgs e) { if (ViewModel is not null) ViewModel.SelectedAlgorithmIndex = 1; }
-    private void SetAlgorithm2(object sender, RoutedEventArgs e) { if (ViewModel is not null) ViewModel.SelectedAlgorithmIndex = 2; }
-    private void SetAlgorithm3(object sender, RoutedEventArgs e) { if (ViewModel is not null) ViewModel.SelectedAlgorithmIndex = 3; }
-    private void SetAlgorithm4(object sender, RoutedEventArgs e) { if (ViewModel is not null) ViewModel.SelectedAlgorithmIndex = 4; }
+    public static Visibility IsNeutralState(SfvState state) =>
+        state is SfvState.Pending or SfvState.InProgress ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility IsSuccessState(SfvState state) =>
+        state is SfvState.Calculated or SfvState.Match ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility IsWarningState(SfvState state) =>
+        state is SfvState.Mismatch or SfvState.Missing ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility IsErrorState(SfvState state) =>
+        state == SfvState.Failed ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility ShowExpectedHash(SfvState state) =>
+        state == SfvState.Mismatch ? Visibility.Visible : Visibility.Collapsed;
 }

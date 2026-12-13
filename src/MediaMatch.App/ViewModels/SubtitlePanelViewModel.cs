@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -14,6 +17,8 @@ namespace MediaMatch.App.ViewModels;
 public partial class SubtitlePanelViewModel : ViewModelBase
 {
     private readonly ISubtitleProvider? _subtitleProvider;
+    private readonly ISubtitleDownloadService? _downloadService;
+    private readonly IFolderPickerService? _folderPicker;
     private readonly ILogger<SubtitlePanelViewModel> _logger;
 
     /// <summary>Gets the collection of subtitle search results.</summary>
@@ -39,36 +44,101 @@ public partial class SubtitlePanelViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool NeedsLogin { get; set; }
 
+    /// <summary>Gets or sets the explicitly selected destination folder.</summary>
+    [ObservableProperty]
+    public partial string DestinationFolder { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether a batch download is running.</summary>
+    [ObservableProperty]
+    public partial bool IsDownloading { get; set; }
+
+    /// <summary>Gets or sets the latest download summary state.</summary>
+    [ObservableProperty]
+    public partial SubtitleDownloadSummary DownloadSummary { get; set; } =
+        SubtitleDownloadSummary.None;
+
+    /// <summary>Gets a value indicating whether a download summary should be shown.</summary>
+    public bool HasDownloadSummary => DownloadSummary != SubtitleDownloadSummary.None;
+
     /// <summary>Gets the available language filter labels.</summary>
-    public string[] LanguageOptions { get; } = ["All Languages", "English", "Japanese", "German", "French", "Spanish", "Portuguese", "Korean", "Chinese"];
+    public string[] LanguageOptions { get; } =
+        ["All languages (all)", "English (en)", "Japanese (ja)", "German (de)",
+            "French (fr)", "Spanish (es)", "Portuguese (pt)", "Korean (ko)", "Chinese (zh)"];
+
+    private static readonly string[] LanguageCodes =
+        ["all", "en", "ja", "de", "fr", "es", "pt", "ko", "zh"];
 
     /// <summary>Gets a value indicating whether any search results exist.</summary>
     public bool HasResults => Results.Count > 0;
 
+    /// <summary>Gets a value indicating whether download can start.</summary>
+    public bool CanDownload =>
+        _downloadService is not null &&
+        !IsDownloading &&
+        !string.IsNullOrWhiteSpace(DestinationFolder) &&
+        Results.Any(result => result.IsSelected);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SubtitlePanelViewModel"/> class for design-time use.
     /// </summary>
-    public SubtitlePanelViewModel() : this(null, null) { }
+    public SubtitlePanelViewModel() : this(null, null, null, null) { }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SubtitlePanelViewModel"/> class.
     /// </summary>
     /// <param name="subtitleProvider">The subtitle provider for search and download.</param>
     /// <param name="logger">The logger instance.</param>
-    public SubtitlePanelViewModel(ISubtitleProvider? subtitleProvider, ILogger<SubtitlePanelViewModel>? logger)
+    public SubtitlePanelViewModel(
+        ISubtitleProvider? subtitleProvider,
+        ILogger<SubtitlePanelViewModel>? logger)
+        : this(subtitleProvider, null, null, logger)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SubtitlePanelViewModel"/> class.
+    /// </summary>
+    public SubtitlePanelViewModel(
+        ISubtitleProvider? subtitleProvider,
+        ISubtitleDownloadService? downloadService,
+        IFolderPickerService? folderPicker,
+        ILogger<SubtitlePanelViewModel>? logger)
     {
         _subtitleProvider = subtitleProvider;
+        _downloadService = downloadService;
+        _folderPicker = folderPicker;
         _logger = logger ?? NullLogger<SubtitlePanelViewModel>.Instance;
 
-        Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasResults));
+        Results.CollectionChanged += (_, args) =>
+        {
+            if (args.NewItems is not null)
+            {
+                foreach (SubtitleResultViewModel item in args.NewItems)
+                    item.PropertyChanged += Result_PropertyChanged;
+            }
+            if (args.OldItems is not null)
+            {
+                foreach (SubtitleResultViewModel item in args.OldItems)
+                    item.PropertyChanged -= Result_PropertyChanged;
+            }
+            OnPropertyChanged(nameof(HasResults));
+            NotifyDownloadStateChanged();
+        };
     }
+
+    partial void OnDestinationFolderChanged(string value) => NotifyDownloadStateChanged();
+
+    partial void OnIsDownloadingChanged(bool value) => NotifyDownloadStateChanged();
+
+    partial void OnDownloadSummaryChanged(SubtitleDownloadSummary value) =>
+        OnPropertyChanged(nameof(HasDownloadSummary));
 
     [RelayCommand]
     private async Task FindAsync()
     {
         if (string.IsNullOrWhiteSpace(SearchQuery)) return;
 
-        if (_subtitleProvider is null)
+        if (_subtitleProvider is null || !_subtitleProvider.IsAvailable)
         {
             NeedsLogin = true;
             StatusMessage = "OpenSubtitles account required. Please configure your API key in Settings.";
@@ -77,7 +147,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase
 
         IsSearching = true;
         Results.Clear();
-        var language = SelectedLanguageIndex > 0 ? LanguageOptions[SelectedLanguageIndex].ToLowerInvariant() : "all";
+        var language = LanguageCodes[Math.Clamp(
+            SelectedLanguageIndex, 0, LanguageCodes.Length - 1)];
         StatusMessage = $"Searching for \"{SearchQuery}\"...";
 
         try
@@ -108,9 +179,21 @@ public partial class SubtitlePanelViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task ChooseDestinationAsync()
+    {
+        if (_folderPicker is null) return;
+        var folder = await _folderPicker.PickFolderAsync();
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            DestinationFolder = Path.GetFullPath(folder);
+            StatusMessage = $"Subtitles will be saved to {DestinationFolder}.";
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanDownload))]
     private async Task DownloadSelectedAsync()
     {
-        if (_subtitleProvider is null) return;
+        if (_downloadService is null || string.IsNullOrWhiteSpace(DestinationFolder)) return;
 
         var selected = Results.Where(r => r.IsSelected).ToList();
         if (selected.Count == 0)
@@ -120,24 +203,52 @@ public partial class SubtitlePanelViewModel : ViewModelBase
         }
 
         StatusMessage = $"Downloading {selected.Count} subtitle(s)...";
+        IsDownloading = true;
         try
         {
             foreach (var sub in selected)
             {
-                using var stream = await _subtitleProvider.DownloadAsync(sub.Descriptor);
-                var filePath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                    $"{sub.Descriptor.Name}.{sub.Descriptor.Format.ToString().ToLowerInvariant()}");
-                await using var fileStream = File.Create(filePath);
-                await stream.CopyToAsync(fileStream);
+                try
+                {
+                    sub.OutputPath = await _downloadService.DownloadAndSaveAsync(
+                        sub.Descriptor, DestinationFolder);
+                    sub.DownloadState = SubtitleDownloadState.Success;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Subtitle download failed for {Subtitle}", sub.Title);
+                    sub.OutputPath = ex.Message;
+                    sub.DownloadState = SubtitleDownloadState.Error;
+                }
             }
-            StatusMessage = $"Downloaded {selected.Count} subtitle(s).";
+
+            var succeeded = selected.Count(item => item.DownloadState == SubtitleDownloadState.Success);
+            DownloadSummary = succeeded switch
+            {
+                0 => SubtitleDownloadSummary.Error,
+                var count when count == selected.Count => SubtitleDownloadSummary.Success,
+                _ => SubtitleDownloadSummary.Warning
+            };
+            StatusMessage = succeeded == selected.Count
+                ? $"Downloaded {succeeded} subtitle(s) to {DestinationFolder}."
+                : $"Downloaded {succeeded} of {selected.Count} subtitle(s); {selected.Count - succeeded} failed.";
         }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(ex, "Subtitle download failed");
-            StatusMessage = $"Download error: {ex.Message}";
+            IsDownloading = false;
         }
+    }
+
+    private void Result_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SubtitleResultViewModel.IsSelected))
+            NotifyDownloadStateChanged();
+    }
+
+    private void NotifyDownloadStateChanged()
+    {
+        OnPropertyChanged(nameof(CanDownload));
+        DownloadSelectedCommand.NotifyCanExecuteChanged();
     }
 }
 
@@ -162,6 +273,44 @@ public partial class SubtitleResultViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
 
+    /// <summary>Gets or sets the per-item download outcome.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StateLabel))]
+    public partial SubtitleDownloadState DownloadState { get; set; } =
+        SubtitleDownloadState.NotStarted;
+
+    /// <summary>Gets or sets the saved output path or error detail.</summary>
+    [ObservableProperty]
+    public partial string OutputPath { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the underlying subtitle descriptor from the provider.</summary>
     public SubtitleDescriptor Descriptor { get; set; } = null!;
+
+    /// <summary>Gets the accessible name for selecting this result.</summary>
+    public string SelectionAutomationName => $"Select {Title}, {Language}";
+
+    /// <summary>Gets a visible label for the per-item download outcome.</summary>
+    public string StateLabel => DownloadState switch
+    {
+        SubtitleDownloadState.Success => "Downloaded",
+        SubtitleDownloadState.Error => "Error",
+        _ => string.Empty
+    };
+}
+
+/// <summary>Represents a subtitle row's latest download outcome.</summary>
+public enum SubtitleDownloadState
+{
+    NotStarted,
+    Success,
+    Error
+}
+
+/// <summary>Represents the summary severity of the latest subtitle download batch.</summary>
+public enum SubtitleDownloadSummary
+{
+    None,
+    Success,
+    Warning,
+    Error
 }

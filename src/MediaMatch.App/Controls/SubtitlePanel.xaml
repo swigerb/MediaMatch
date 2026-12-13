@@ -4,6 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:MediaMatch.App.Controls"
+    xmlns:vm="using:MediaMatch.App.ViewModels"
     mc:Ignorable="d">
 
     <Grid RowSpacing="8">
@@ -21,18 +23,23 @@
             <TextBox
                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 PlaceholderText="Search subtitles..."
+                Header="Search"
                 AutomationProperties.Name="Search query"
+                AutomationProperties.AutomationId="SubtitleSearchQuery"
                 MinWidth="260" />
 
             <ComboBox
                 ItemsSource="{x:Bind ViewModel.LanguageOptions}"
                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
+                Header="Language"
                 AutomationProperties.Name="Language"
+                AutomationProperties.AutomationId="SubtitleLanguageSelector"
                 MinWidth="140" />
 
             <Button
                 Command="{x:Bind ViewModel.FindCommand}"
                 AutomationProperties.Name="Find subtitles"
+                AutomationProperties.AutomationId="FindSubtitlesButton"
                 Style="{ThemeResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE11A;" FontSize="14" />
@@ -41,23 +48,34 @@
             </Button>
         </StackPanel>
 
-        <!-- Preview gate -->
-        <InfoBar
-            Grid.Row="1"
-            IsOpen="True"
-            IsClosable="False"
-            Severity="Warning"
-            Title="Preview feature"
-            Message="Subtitle download is not release-ready. Search remains available, but download is disabled until language, extension, and destination safety are verified."
-            Margin="12,0" />
+        <!-- Save destination -->
+        <Grid Grid.Row="1" Padding="12,0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                Header="Save to"
+                Text="{x:Bind ViewModel.DestinationFolder, Mode=OneWay}"
+                IsReadOnly="True"
+                AutomationProperties.Name="Subtitle save destination"
+                AutomationProperties.AutomationId="SubtitleDestinationPath" />
+            <Button
+                Grid.Column="1"
+                Margin="0,28,0,0"
+                Content="Choose folder…"
+                Command="{x:Bind ViewModel.ChooseDestinationCommand}"
+                AutomationProperties.Name="Choose subtitle destination folder"
+                AutomationProperties.AutomationId="ChooseSubtitleFolderButton" />
+        </Grid>
 
-        <!-- Login required info bar -->
+        <!-- Configuration info -->
         <InfoBar
             Grid.Row="2"
             IsOpen="{x:Bind ViewModel.NeedsLogin, Mode=OneWay}"
             IsClosable="False"
             Severity="Warning"
-            Title="OpenSubtitles Account Required"
+            Title="OpenSubtitles API Key Required"
             Message="Please configure your OpenSubtitles API key in Settings to search and download subtitles."
             Margin="12,0" />
 
@@ -73,7 +91,8 @@
                 Visibility="{x:Bind ViewModel.HasResults, Mode=OneWay}"
                 SelectionMode="None"
                 Padding="0,0"
-                AutomationProperties.Name="Subtitle results">
+                AutomationProperties.Name="Subtitle results"
+                AutomationProperties.AutomationId="SubtitleResultsList">
                 <ListView.HeaderTemplate>
                     <DataTemplate>
                         <Grid Padding="4,8" ColumnSpacing="12">
@@ -83,7 +102,7 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="80" />
                             </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" IsEnabled="False" Opacity="0" Width="32" />
+                            <Border Grid.Column="0" Width="32" />
                             <TextBlock Grid.Column="1" Text="Title" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
                             <TextBlock Grid.Column="2" Text="Language" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
                             <TextBlock Grid.Column="3" Text="Count" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
@@ -91,18 +110,35 @@
                     </DataTemplate>
                 </ListView.HeaderTemplate>
                 <ListView.ItemTemplate>
-                    <DataTemplate>
-                        <Grid Padding="4,4" ColumnSpacing="12">
+                    <DataTemplate x:DataType="vm:SubtitleResultViewModel">
+                        <Grid Padding="4,4" ColumnSpacing="12"
+                              AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="80" />
                             </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" AutomationProperties.Name="Select subtitle" />
-                            <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="2" Text="{Binding Language}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="3" Text="{Binding SubtitleCount}" VerticalAlignment="Center" />
+                            <CheckBox
+                                Grid.Column="0"
+                                IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                                AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Text="{x:Bind OutputPath, Mode=OneWay}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{x:Bind Language, Mode=OneWay}" />
+                                <TextBlock
+                                    Text="{x:Bind StateLabel, Mode=OneWay}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="3" Text="{x:Bind SubtitleCount, Mode=OneWay}" VerticalAlignment="Center" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -122,8 +158,8 @@
             <Button
                 Command="{x:Bind ViewModel.DownloadSelectedCommand}"
                 AutomationProperties.Name="Download selected subtitles"
-                IsEnabled="False"
-                ToolTipService.ToolTip="Preview only: safe subtitle download is not enabled in this release.">
+                AutomationProperties.AutomationId="DownloadSelectedSubtitlesButton"
+                ToolTipService.ToolTip="Choose a destination folder and select at least one subtitle.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE118;" FontSize="14" />
                     <TextBlock Text="Download Selected" />
@@ -132,11 +168,20 @@
         </StackPanel>
 
         <!-- Status bar -->
-        <Border Grid.Row="5" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel Grid.Row="5" Spacing="4">
             <TextBlock
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Border>
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                AutomationProperties.LiveSetting="Polite" />
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"
+                IsClosable="True"
+                Severity="{x:Bind local:SubtitlePanel.GetSummarySeverity(ViewModel.DownloadSummary), Mode=OneWay}"
+                Title="Subtitle download"
+                Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                AutomationProperties.LiveSetting="Polite"
+                AutomationProperties.Name="Subtitle download status" />
+        </StackPanel>
     </Grid>
 </UserControl>

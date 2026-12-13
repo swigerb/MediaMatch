@@ -277,18 +277,26 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            var available = await _updateCheckService.CheckForUpdatesAsync();
-            IsUpdateAvailable = available;
+            var result = await _updateCheckService.CheckForUpdatesAsync();
+            IsUpdateAvailable = result.Status == UpdateCheckStatus.UpdateAvailable;
 
-            if (available)
+            if (result.Status == UpdateCheckStatus.UpdateAvailable)
             {
-                var version = _updateCheckService.LatestVersion ?? "unknown";
+                var version = result.LatestVersion ?? "unknown";
                 UpdateMessage = $"Version {version} is available. Download and restart to update.";
                 SetStatus($"Update v{version} available!", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
             }
-            else
+            else if (result.Status == UpdateCheckStatus.UpToDate)
             {
                 SetStatus("You're up to date.", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Success);
+            }
+            else
+            {
+                UpdateMessage = string.Empty;
+                var message = result.Status == UpdateCheckStatus.Unsupported
+                    ? "Update checks aren't supported by this build."
+                    : "The application could not determine its update status.";
+                SetStatus(message, Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
             }
         }
         catch (Exception)
