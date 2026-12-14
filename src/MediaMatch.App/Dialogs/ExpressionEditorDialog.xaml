@@ -89,7 +89,7 @@
                     Style="{x:Bind ValidationMessageStyle(ViewModel.IsValid), Mode=OneWay}"
                     Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
                     TextWrapping="Wrap"
-                    AutomationProperties.Name="Expression validation"
+                    AutomationProperties.Name="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
                     AutomationProperties.LiveSetting="Polite" />
             </Grid>
             <TextBlock

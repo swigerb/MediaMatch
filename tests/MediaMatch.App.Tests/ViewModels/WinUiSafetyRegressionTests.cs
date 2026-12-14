@@ -93,7 +93,7 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)element.Attribute(xamlNamespace + "Name") == "ExpressionValidationMessage");
 
         ((string?)expressionValidation.Attribute("AutomationProperties.Name"))
-            .Should().Be("Expression validation");
+            .Should().Be("{x:Bind ViewModel.ValidationMessage, Mode=OneWay}");
         ((string?)expressionValidation.Attribute("AutomationProperties.LiveSetting"))
             .Should().Be("Polite");
 
@@ -104,7 +104,7 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)element.Attribute(xamlNamespace + "Name") == "PresetNameValidationInfoBar");
 
         ((string?)presetValidation.Attribute("AutomationProperties.Name"))
-            .Should().Be("Preset name validation");
+            .Should().Be("{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}");
         ((string?)presetValidation.Attribute("AutomationProperties.LiveSetting"))
             .Should().Be("Polite");
 
@@ -129,11 +129,15 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain(
             "AutomationProperties.GetDescribedBy(ExpressionTextBox)");
         codeBehind.Should().Contain(".Add(ExpressionValidationMessage)");
+        codeBehind.Should().Contain("FromElement(ExpressionValidationMessage)")
+            .And.Contain("AutomationEvents.LiveRegionChanged");
         var presetCodeBehind = Read(
             "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
         presetCodeBehind.Should().Contain(
             "AutomationProperties.GetDescribedBy(PresetNameTextBox)");
         presetCodeBehind.Should().Contain(".Add(PresetNameValidationInfoBar)");
+        presetCodeBehind.Should().Contain("FromElement(PresetNameValidationInfoBar)")
+            .And.Contain("AutomationEvents.LiveRegionChanged");
     }
 
     [Fact]

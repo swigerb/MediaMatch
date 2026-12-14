@@ -2,6 +2,7 @@ using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MediaMatch.App.Dialogs;
@@ -23,10 +24,21 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         InitializeComponent();
         AutomationProperties.GetDescribedBy(ExpressionTextBox)
             .Add(ExpressionValidationMessage);
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ExpressionEditorViewModel.ValidationMessage))
+                AnnounceValidationChange();
+        };
 
         if (!string.IsNullOrEmpty(initialExpression))
             ViewModel.Expression = initialExpression;
     }
+
+    // Deferred so x:Bind has already pushed the new text/name before screen readers read the live region.
+    private void AnnounceValidationChange() =>
+        DispatcherQueue.TryEnqueue(() =>
+            FrameworkElementAutomationPeer.FromElement(ExpressionValidationMessage)
+                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
 
     private void TokenButton_Click(object sender, RoutedEventArgs e)
     {

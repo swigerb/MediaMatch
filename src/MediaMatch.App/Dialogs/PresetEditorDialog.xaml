@@ -38,7 +38,7 @@
                     IsOpen="{x:Bind ViewModel.HasNameValidationError, Mode=OneWay}"
                     Message="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
                     Severity="Warning"
-                    AutomationProperties.Name="Preset name validation"
+                    AutomationProperties.Name="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
                     AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
 
