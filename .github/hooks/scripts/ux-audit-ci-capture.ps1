@@ -141,6 +141,38 @@ function Get-CaptureReadiness {
     }
 }
 
+function Get-MediaMatchWindowHandle {
+    param([Parameter(Mandatory)]$Inspection)
+
+    $matches = @(
+        $Inspection.windows | Where-Object {
+            $windowElements = @(
+                foreach ($windowElement in @(Get-UiAutomationElements -Element $_)) {
+                    $windowElement
+                }
+                foreach ($element in @($_.elements)) {
+                    foreach ($nested in @(Get-UiAutomationElements -Element $element)) {
+                        $nested
+                    }
+                }
+            )
+            @(
+                $windowElements | Where-Object {
+                    [string]$_.automationId -eq 'MainNavigationHome' -and
+                    $_.isOffscreen -eq $false -and
+                    $_.isEnabled -eq $true -and
+                    $null -ne $_.width -and [int]$_.width -gt 0 -and
+                    $null -ne $_.height -and [int]$_.height -gt 0
+                }
+            ).Count -gt 0
+        }
+    )
+    if ($matches.Count -ne 1) {
+        throw "Expected exactly one ready MediaMatch window containing MainNavigationHome, found $($matches.Count)."
+    }
+    return [long]$matches[0].hwnd
+}
+
 function Set-UiWindowDimension {
     param(
         [Parameter(Mandatory)][long]$WindowHandle,
@@ -253,6 +285,55 @@ function Get-UiWindowDimensionReadiness {
     }
 }
 
+function Get-CapturedDimensions {
+    param([Parameter()][AllowEmptyCollection()][object[]]$Captures = @())
+
+    @('default', 'minimum', 'maximized') | Where-Object {
+        $dimension = $_
+        @(
+            $Captures | Where-Object {
+                $_.dimension -eq $dimension -and $_.status -eq 'CAPTURED'
+            }
+        ).Count -eq 2
+    }
+}
+
+function Get-UnverifiedDimensions {
+    param([Parameter()][AllowEmptyCollection()][object[]]$Captures = @())
+
+    @('default', 'minimum', 'maximized') | Where-Object {
+        $dimension = $_
+        @(
+            $Captures | Where-Object {
+                $_.dimension -eq $dimension -and $_.status -eq 'CAPTURED'
+            }
+        ).Count -lt 2
+    }
+}
+
+function Get-UxCaptureVerdict {
+    param(
+        [Parameter(Mandatory)][string]$StaticVerdict,
+        [Parameter()][AllowEmptyCollection()][string[]]$BlockedChecks = @()
+    )
+
+    if ($BlockedChecks.Count -gt 0) {
+        return 'BLOCKED'
+    }
+    if ($StaticVerdict -eq 'NOT_APPLICABLE') {
+        return 'NOT_APPLICABLE'
+    }
+    if ($StaticVerdict -ne 'SIGNED_OFF') {
+        return 'NOT_SIGNED_OFF'
+    }
+    return 'NOT_SIGNED_OFF'
+}
+
+function Exit-UxCaptureVerdict {
+    param([Parameter(Mandatory)][string]$Verdict)
+    if ($Verdict -ne 'SIGNED_OFF') { exit 1 }
+}
+
 function Capture-Theme {
     param([ValidateSet('Light', 'Dark')][string]$Theme)
     $themeDirectory = Join-Path $ArtifactDirectory $Theme
@@ -306,13 +387,13 @@ function Capture-Theme {
                     Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
                     $entry.inspect = $inspectPath
                     $inspection = $inspectOutput | ConvertFrom-Json
-                    if ($windowHandle -eq 0 -and @($inspection.windows).Count -gt 0) {
-                        $windowHandle = [long]$inspection.windows[0].hwnd
-                    }
                     $captureReadiness = Get-CaptureReadiness `
                         -Inspection $inspection `
                         -SplashWasObserved $splashWasObserved
                     $splashWasObserved = $captureReadiness.splashObserved
+                    if ($captureReadiness.ready -and $windowHandle -eq 0) {
+                        $windowHandle = Get-MediaMatchWindowHandle -Inspection $inspection
+                    }
                     $dimensionReadiness = Get-UiWindowDimensionReadiness `
                         -Inspection $inspection `
                         -WindowHandle $windowHandle `
@@ -383,15 +464,9 @@ try {
     Capture-Theme -Theme Dark
 
     $static = Get-Content -LiteralPath $StaticResult -Raw | ConvertFrom-Json
-    $verdict = if ($blocked.Count -gt 0) {
-        'BLOCKED'
-    } elseif ($static.verdict -eq 'NOT_APPLICABLE') {
-        'NOT_APPLICABLE'
-    } elseif ($static.verdict -ne 'SIGNED_OFF') {
-        'NOT_SIGNED_OFF'
-    } else {
-        'NOT_SIGNED_OFF'
-    }
+    $verdict = Get-UxCaptureVerdict `
+        -StaticVerdict $static.verdict `
+        -BlockedChecks @($blocked)
     $result = [ordered]@{
         schemaVersion = 1
         verdict = $verdict
@@ -410,27 +485,8 @@ try {
         }
         captures = @($captures)
         blockedChecks = @($blocked)
-        reviewedDimensions = @(
-            @('default', 'minimum', 'maximized') | Where-Object {
-                $dimension = $_
-                @(
-                    $captures | Where-Object {
-                        $_.dimension -eq $dimension -and $_.status -eq 'CAPTURED'
-                    }
-                ).Count -eq 2
-            }
-        )
-        unverifiedDimensions = @(
-            @('default', 'minimum', 'maximized') |
-                Where-Object {
-                    $dimension = $_
-                    @(
-                        $captures | Where-Object {
-                            $_.dimension -eq $dimension -and $_.status -eq 'CAPTURED'
-                        }
-                    ).Count -lt 2
-                }
-        )
+        capturedDimensions = @(Get-CapturedDimensions -Captures @($captures))
+        unverifiedDimensions = @(Get-UnverifiedDimensions -Captures @($captures))
     }
     $markdown = @(
         '# UX audit evidence'
@@ -471,7 +527,7 @@ try {
         (($blocked | ForEach-Object { "- $_" }) -join "`n")
     ) -join "`n"
     if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8 }
-    if ($verdict -ne 'SIGNED_OFF') { exit 1 }
+    Exit-UxCaptureVerdict -Verdict $verdict
 } catch {
     $blocked.Add($_.Exception.Message)
     $failure = [ordered]@{
