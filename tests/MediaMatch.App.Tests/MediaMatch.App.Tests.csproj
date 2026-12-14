@@ -65,6 +65,7 @@
     <Compile Include="..\..\src\Shared\Uno\ConsoleHostAdapter.cs" Link="LinkedSources\ConsoleHostAdapter.cs" />
     <Compile Include="..\..\src\Shared\Uno\ApplicationCommandExecutor.cs" Link="LinkedSources\ApplicationCommandExecutor.cs" />
     <Compile Include="..\..\src\Shared\Uno\PortableHomePageCoordinator.cs" Link="LinkedSources\PortableHomePageCoordinator.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="LinkedSources\ConsoleNavigationActivationGate.cs" />
   </ItemGroup>
 
 </Project>

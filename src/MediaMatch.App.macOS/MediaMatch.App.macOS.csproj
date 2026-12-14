@@ -30,6 +30,7 @@
     <Compile Include="..\Shared\Uno\ConsoleHostAdapter.cs" Link="Shared\ConsoleHostAdapter.cs" />
     <Compile Include="..\Shared\Uno\ApplicationCommandExecutor.cs" Link="Shared\ApplicationCommandExecutor.cs" />
     <Compile Include="..\Shared\Uno\NativeConsoleInteraction.cs" Link="Shared\NativeConsoleInteraction.cs" />
+    <Compile Include="..\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="Shared\ConsoleNavigationActivationGate.cs" />
     <Compile Include="..\Shared\Uno\PortableHomePageCoordinator.cs" Link="Shared\PortableHomePageCoordinator.cs" />
     <Compile Include="..\Shared\Uno\SelectionContracts.cs" Link="Shared\SelectionContracts.cs" />
   </ItemGroup>

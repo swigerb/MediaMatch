@@ -211,6 +211,9 @@ public sealed class WinUiSafetyRegressionTests
         mainCode.Should().Contain("ConsolePane.ToggleRequested");
         mainCode.Should().Contain("NavView_SelectionChanged");
         mainCode.Should().Contain("ReferenceEquals(args.SelectedItem, ConsoleNavigationItem)");
+        mainCode.Should().Contain(
+            "if (_consoleNavigationGate.TryBeginActivation())",
+            "a selection-routed console activation must share the gate with ItemInvoked");
     }
 
     [Theory]
@@ -234,10 +237,15 @@ public sealed class WinUiSafetyRegressionTests
 
         var codeBehind = Read($"src/{project}/MainWindow.xaml.cs");
         codeBehind.Should()
-            .Contain("if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))")
+            .Contain("if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem)")
+            .And.Contain("&& _consoleNavigationGate.TryBeginActivation())")
+            .And.Contain("DispatcherQueue.TryEnqueue(() => release())")
+            .And.Contain("CurrentSourcePageType != pageType")
             .And.Contain("DispatcherQueue.TryEnqueue(ConsolePane.FocusInput)")
             .And.NotContain("ConsoleNavigationItem_Tapped")
             .And.NotContain("ConsolePane.ViewModel.IsExpanded = false");
+        Read($"src/{project}/{project}.csproj").Should()
+            .Contain(@"..\Shared\Uno\ConsoleNavigationActivationGate.cs");
     }
 
     [Fact]

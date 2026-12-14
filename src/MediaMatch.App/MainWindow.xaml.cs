@@ -4,6 +4,7 @@ using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Commands;
+using MediaMatch.Uno;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -25,10 +26,12 @@ public sealed partial class MainWindow : Window
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
     private object? _lastPageNavigationSelection;
+    private readonly ConsoleNavigationActivationGate _consoleNavigationGate;
 
     public MainWindow()
     {
         InitializeComponent();
+        _consoleNavigationGate = new(release => DispatcherQueue.TryEnqueue(() => release()));
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -146,7 +149,8 @@ public sealed partial class MainWindow : Window
 
     private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))
+        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem)
+            && _consoleNavigationGate.TryBeginActivation())
             ToggleConsoleVisibility();
     }
 
@@ -199,7 +203,8 @@ public sealed partial class MainWindow : Window
 
         if (ReferenceEquals(args.SelectedItem, ConsoleNavigationItem))
         {
-            ToggleConsoleVisibility();
+            if (_consoleNavigationGate.TryBeginActivation())
+                ToggleConsoleVisibility();
             SetSelectedItem(_lastPageNavigationSelection ?? HomeNavigationItem);
             return;
         }
@@ -209,7 +214,7 @@ public sealed partial class MainWindow : Window
             if (args.IsSettingsSelected)
             {
                 _lastPageNavigationSelection = sender.SettingsItem;
-                NavFrame.Navigate(typeof(SettingsPage));
+                NavigateToPage(typeof(SettingsPage));
             }
             else if (args.SelectedItem is NavigationViewItem item)
             {
@@ -217,13 +222,13 @@ public sealed partial class MainWindow : Window
                 switch (item.Tag)
                 {
                     case "home":
-                        NavFrame.Navigate(typeof(HomePage));
+                        NavigateToPage(typeof(HomePage));
                         break;
                     case "history":
-                        NavFrame.Navigate(typeof(HistoryPage));
+                        NavigateToPage(typeof(HistoryPage));
                         break;
                     case "about":
-                        NavFrame.Navigate(typeof(AboutPage));
+                        NavigateToPage(typeof(AboutPage));
                         break;
                     default:
                         Log.Warning("Unknown navigation item tag: {Tag}", item.Tag);
@@ -257,8 +262,18 @@ public sealed partial class MainWindow : Window
         NavFrame.Navigate(typeof(SettingsPage), firstRun ? "first-run" : null);
     }
 
+    // NavigationView re-selects the current page while undoing a suppressed console selection;
+    // re-navigating would rebuild the visible page.
+    private void NavigateToPage(Type pageType)
+    {
+        if (NavFrame.CurrentSourcePageType != pageType)
+            NavFrame.Navigate(pageType);
+    }
+
     private void SetSelectedItem(object item)
     {
+        if (!ReferenceEquals(item, ConsoleNavigationItem))
+            _lastPageNavigationSelection = item;
         _isProgrammaticSelection = true;
         try
         {
