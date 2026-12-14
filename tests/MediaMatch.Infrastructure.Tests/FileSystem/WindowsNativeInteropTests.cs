@@ -118,6 +118,64 @@ public sealed class WindowsNativeInteropTests
         }
     }
 
+    [Fact]
+    public async Task FileCloneService_OnNtfs_DestinationRace_PreservesRaceWinner()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory("MediaMatch-clone-race-");
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(directory.FullName)!);
+            if (!string.Equals(drive.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(directory.FullName, "source.bin");
+            var destination = Path.Combine(directory.FullName, "destination.bin");
+            var bytes = new byte[16 * 1024 * 1024];
+            Array.Fill(bytes, (byte)0x5A);
+            File.WriteAllBytes(source, bytes);
+
+            var raceTask = Task.Run(async () =>
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (DateTime.UtcNow < deadline)
+                {
+                    var temporary = Directory.EnumerateFiles(
+                            directory.FullName,
+                            "." + Path.GetFileName(destination) + "*.tmp",
+                            SearchOption.TopDirectoryOnly)
+                        .FirstOrDefault();
+                    if (temporary is not null)
+                    {
+                        await File.WriteAllBytesAsync(destination, [0xCC, 0xDD, 0xEE]);
+                        return;
+                    }
+
+                    await Task.Delay(1);
+                }
+            });
+
+            var service = new FileCloneService(
+                new ReFsCloneHandler(),
+                new HardLinkHandler(),
+                NullLogger<FileCloneService>.Instance);
+
+            var act = () => service.CloneFile(source, destination);
+
+            act.Should().Throw<IOException>();
+            await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+            File.ReadAllBytes(destination).Should().Equal(0xCC, 0xDD, 0xEE);
+            File.ReadAllBytes(source).Should().Equal(bytes);
+            Directory.EnumerateFiles(directory.FullName, "*.tmp").Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
+    }
+
     [ReFsFact]
     public void FileCloneService_OnConfiguredReFs_UsesBlockCloneWithIndependentWrites()
     {
