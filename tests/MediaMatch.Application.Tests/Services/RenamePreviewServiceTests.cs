@@ -112,7 +112,10 @@ public sealed class RenamePreviewServiceTests
                 root.FullName,
                 RenameAction.Test,
                 new ParsedMetadataTransformOptions(
-                    ["Matrixx=MATRIX", "MATRIX=Matrix"]));
+                    [
+                        ReplacementRule.Parse("Matrixx=MATRIX"),
+                        ReplacementRule.Parse("MATRIX=Matrix")
+                    ]));
 
             plan.Items.Should().ContainSingle();
             var item = plan.Items[0];
@@ -179,7 +182,10 @@ public sealed class RenamePreviewServiceTests
                 root.FullName,
                 RenameAction.Test,
                 new ParsedMetadataTransformOptions(
-                    [@"\.= ", "Matrixx=Matrix"]));
+                    [
+                        ReplacementRule.Parse(@"\.= "),
+                        ReplacementRule.Parse("Matrixx=Matrix")
+                    ]));
 
             plan.Items.Should().ContainSingle();
             var item = plan.Items[0];
@@ -249,7 +255,10 @@ public sealed class RenamePreviewServiceTests
                 root.FullName,
                 RenameAction.Test,
                 new ParsedMetadataTransformOptions(
-                    [@"\.mkv=TAIL", "Matrixx=Matrix"]));
+                    [
+                        ReplacementRule.Parse(@"\.mkv=TAIL"),
+                        ReplacementRule.Parse("Matrixx=Matrix")
+                    ]));
 
             plan.Items.Should().ContainSingle();
             var item = plan.Items[0];
@@ -375,7 +384,7 @@ public sealed class RenamePreviewServiceTests
             "{n}",
             "library",
             RenameAction.Test,
-            new ParsedMetadataTransformOptions(["[=broken"]));
+            new ParsedMetadataTransformOptions([ReplacementRule.Parse("[=broken")]));
 
         await action.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*--replace-before*Invalid replacement expression*");
@@ -393,7 +402,7 @@ public sealed class RenamePreviewServiceTests
             "{n}",
             "library",
             RenameAction.Test,
-            new ParsedMetadataTransformOptions(["broken=fixed"]));
+            new ParsedMetadataTransformOptions([ReplacementRule.Parse("broken=fixed")]));
 
         await action.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Parsed metadata replacements are unavailable*");

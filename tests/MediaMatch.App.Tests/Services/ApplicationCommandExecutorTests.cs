@@ -405,6 +405,52 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_LegacySentinelReplacement_FailsPreviewWithoutMutation()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_legacy_rule_");
+        var source = Path.Combine(root.FullName, "Synthetic.2026.mkv");
+        await File.WriteAllBytesAsync(source, [0x53, 0x59, 0x4e, 0x54, 0x48]);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var rule = System.Text.Json.JsonSerializer.Deserialize<ReplacementRule>("\"foo\"");
+        rule.Should().NotBeNull();
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+        var organization = new Mock<IFileOrganizationService>(MockBehavior.Strict);
+        var executor = CreateExecutor(
+            settings.Object,
+            organization.Object,
+            previewService: preview.Object);
+        var request = RenameRequestWith(
+            dryRun: false,
+            output: new CommandOutputOptions()) with
+        {
+            Paths = [source],
+            Action = RenameAction.Test,
+            ReplacementsBefore = [rule!]
+        };
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                request,
+                CreateContext(root.FullName, new RecordingConsoleOutput()));
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            result.Errors.Should().ContainSingle()
+                .Which.Should().Contain("foo");
+            preview.VerifyNoOtherCalls();
+            organization.VerifyNoOtherCalls();
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_MatchHits_LimitsCandidateDataWithoutLimitingFiles()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_console_hits_");
@@ -629,14 +675,14 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ConfigSetReplacementObjectLiteralEquals_IsRejectedWithoutProfileMutation()
+    public async Task ExecuteAsync_ConfigSetReplacementObjectLiteralEquals_IsPersistedAsTypedRule()
     {
         var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
         var existing = new AppSettings
         {
             CommandDefaults = new CommandDefaultSettings
             {
-                ReplacementsBefore = ["Existing=Keep"]
+                ReplacementsBefore = [ReplacementRule.Parse("Existing=Keep")]
             }
         };
         settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
@@ -658,8 +704,10 @@ public sealed class ApplicationCommandExecutorTests
             request,
             CreateContext(Path.GetTempPath(), new RecordingConsoleOutput()));
 
-        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
-        existing.CommandDefaults.ReplacementsBefore.Should().Equal("Existing=Keep");
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        existing.CommandDefaults.ReplacementsBefore
+            .Should().ContainSingle()
+            .Which.Should().Be(new ReplacementRule("A=B", "C"));
         settings.Verify(
             repository => repository.UpdateAsync(
                 It.IsAny<Action<AppSettings>>(),
@@ -827,7 +875,7 @@ public sealed class ApplicationCommandExecutorTests
         var parsedPreview = preview.As<IParsedMetadataRenamePreviewService>();
         string? observedPattern = null;
         string? observedLanguage = null;
-        IReadOnlyList<string>? observedReplacementsBefore = null;
+        IReadOnlyList<ReplacementRule>? observedReplacementsBefore = null;
         parsedPreview.Setup(service => service.PreviewPlanAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 It.IsAny<string>(),
@@ -845,7 +893,7 @@ public sealed class ApplicationCommandExecutorTests
             {
                 observedPattern = pattern;
                 observedLanguage = requestContext.Language;
-                observedReplacementsBefore = transformOptions.ReplacementsBefore;
+                observedReplacementsBefore = transformOptions.ReplacementRulesBefore;
                 return new FileOrganizationPlan(
                     Guid.NewGuid(),
                     destinationRoot,
@@ -895,8 +943,8 @@ public sealed class ApplicationCommandExecutorTests
                     Lowercase: true,
                     Scene: true,
                     Language: "fr",
-                    ReplacementsBefore: [@"\s=."],
-                    ReplacementsAfter: ["The=Release"],
+                    ReplacementsBefore: [ReplacementRule.Parse(@"\s=.")],
+                    ReplacementsAfter: [ReplacementRule.Parse("The=Release")],
                     ProviderSelection: null,
                     Hits: 10,
                     HitsSpecified: false,
@@ -910,7 +958,7 @@ public sealed class ApplicationCommandExecutorTests
             observedPattern.Should().Contain("{n}");
             observedPattern.Should().Contain("{y}");
             observedLanguage.Should().Be("fr");
-            observedReplacementsBefore.Should().Equal(@"\s=.");
+            observedReplacementsBefore.Should().Equal(ReplacementRule.Parse(@"\s=."));
             result.Items!.Value[0].GetProperty("newPath").GetString()
                 .Should().Be(Path.Combine(outputRoot, "release.movie.2020.mkv"));
             settings.VerifyNoOtherCalls();
