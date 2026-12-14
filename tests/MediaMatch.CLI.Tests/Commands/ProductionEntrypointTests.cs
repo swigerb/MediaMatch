@@ -826,6 +826,111 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task SubtitleJson_AvailableProductionProvider_MockedHandlerResolvesOpenSubtitles()
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Available.Movie.2020.mkv");
+        await File.WriteAllTextAsync(media, "synthetic media");
+
+        string? outboundUrl = null;
+        string? apiKeyHeader = null;
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) =>
+            {
+                outboundUrl = request.RequestUri?.AbsoluteUri;
+                request.Headers.TryGetValues("Api-Key", out var values);
+                apiKeyHeader = values?.SingleOrDefault();
+            })
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "data": [{
+                        "attributes": {
+                          "release": "Available.Movie.2020.en",
+                          "language": "en",
+                          "download_count": 42,
+                          "format": "srt",
+                          "files": [{"file_id": 123, "file_name": "Available.Movie.2020.en.srt"}]
+                        }
+                      }]
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json")
+            });
+
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory),
+            workingDirectory: fixture.Root,
+            homeDirectory: fixture.Root);
+        var http = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0);
+        var provider = new OpenSubtitlesProvider(
+            http,
+            new ApiConfiguration(),
+            new ApiKeySettings
+            {
+                OpenSubtitlesApiKey = "SYNTHETIC-OPENSUBTITLES-MARKER"
+            },
+            NullLogger<OpenSubtitlesProvider>.Instance);
+        services.AddSingleton<ISubtitleProvider>(provider);
+
+        await using var providerScope = services.BuildServiceProvider();
+        var app = new MediaMatchCommandLine(
+            new CliCommandExecutor(providerScope),
+            new RegisteredDataSourceCatalog(
+                providerScope.GetServices<IMovieProvider>(),
+                providerScope.GetServices<IEpisodeProvider>()));
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        int exitCode;
+        try
+        {
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            exitCode = await app.InvokeAsync(
+                ["subtitle", "--path", media, "--lang", "en", "--format", "json"],
+                new CliConsoleOutput(json: true),
+                new CliCommandInteraction(),
+                fixture.Root);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+
+        exitCode.Should().Be(CliExitCodes.Success);
+        outboundUrl.Should().Contain("/api/v1/subtitles")
+            .And.Contain("query=Available.Movie.2020")
+            .And.Contain("languages=en");
+        apiKeyHeader.Should().Be("SYNTHETIC-OPENSUBTITLES-MARKER");
+        stderr.ToString().Should().BeEmpty();
+        using var document = JsonDocument.Parse(stdout.ToString());
+        document.RootElement.GetProperty("command").GetString().Should().Be("subtitle");
+        document.RootElement.GetProperty("status").GetString().Should().Be("success");
+        document.RootElement.GetProperty("exitCode").GetInt32()
+            .Should().Be(CliExitCodes.Success);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().ContainSingle();
+        items[0].GetProperty("name").GetString()
+            .Should().Be("Available.Movie.2020.en");
+        items[0].GetProperty("provider").GetString()
+            .Should().Be("OpenSubtitles");
+    }
+
+    [Fact]
     public async Task SubtitleConfiguration_ProductionProviderReceivesEncryptedSyntheticKey()
     {
         const string marker = "SYNTHETIC-OPENSUBTITLES-MARKER";
