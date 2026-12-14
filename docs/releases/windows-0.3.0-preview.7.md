@@ -30,7 +30,7 @@ It does not record a pass and does not claim that any issue is closed.
 ## Changes in preview.7
 
 Changes merged via PR #49 (merge `180e4161d22771536ea2983bd863d91aa2b1b20e`)
-and PR #50 (pending). Final build commit = `<BUILD_COMMIT>`.
+and PR #50 (merge `b3f9d332d5f8af7432795f5bce7d843e044f3efc`). Final build commit = `<BUILD_COMMIT>`.
 
 - NTFS case-only renames now apply instead of being skipped. A rename from
   `movie.mkv` to `Movie.mkv`, or another casing-only change, uses a temporary
@@ -71,16 +71,16 @@ and PR #50 (pending). Final build commit = `<BUILD_COMMIT>`.
 - Template safety requires strict supported tokens, contained destinations,
   sanitization warnings and a discardable optional disc segment (#29). This
   remains under human acceptance: music is not apply-ready in 1.0
-  (PR #50, pending merge).
+  (merged via PR #50).
 - Uno desktop command smoke is implemented for source build coverage (#46);
   native Windows 11 and Uno runtime walkthroughs remain separate acceptance
-  (PR #50, pending merge).
+  (merged via PR #50).
 - CLI and native console commands share result projections and 38 parity
   vectors. JSON, `--batch` and redirected output never prompt for a candidate.
   An unresolved ambiguous rename exits 1, and applying a reviewed `--plan`
   without `--yes` in a non-interactive mode exits 2. The documented native
   differences in `docs/cli-command-parity.md` still need maintainer approval
-  (#43, #45, #47; PR #50, pending merge).
+  (#43, #45, #47; merged via PR #50).
 - File-name safety, journal and rollback coverage now includes real temporary
   files, output-root rechecking, interrupted 150-file batch recovery, cancelled
   undo, corrupt-journal preservation and identity fail-close behavior (#10,
