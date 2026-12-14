@@ -167,8 +167,17 @@ public sealed class Issue29TemplateSafetyTests
         var outputRoot = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
         try
         {
-            var source = Path.Combine(root, "source" +
-                (mediaType == MediaType.Music ? ".flac" : ".mkv"));
+            var sourceName = mediaType == MediaType.Music
+                ? hostileMetadata switch
+                {
+                    ".." => ".. - Song.flac",
+                    @"C:\escape" => "C - escape - Song.flac",
+                    "CON" => "CON - Song.flac",
+                    "Name." => "Name. - Song.flac",
+                    _ => "source.flac"
+                }
+                : "source.mkv";
+            var source = Path.Combine(root, sourceName);
             await File.WriteAllTextAsync(source, "source");
 
             var settings = new AppSettings();
@@ -217,11 +226,244 @@ public sealed class Issue29TemplateSafetyTests
             var relative = Path.GetRelativePath(outputRoot, plan.Items[0].NewPath!);
             relative.Should().NotStartWith("..");
             Path.IsPathRooted(relative).Should().BeFalse();
+
+            plan.Items[0].Warnings.Should().Contain(
+                warning => warning.Contains("Metadata", StringComparison.OrdinalIgnoreCase) &&
+                    (warning.Contains("{n}", StringComparison.OrdinalIgnoreCase) ||
+                     warning.Contains("albumartist", StringComparison.OrdinalIgnoreCase) ||
+                     warning.Contains("album", StringComparison.OrdinalIgnoreCase) ||
+                     warning.Contains("title", StringComparison.OrdinalIgnoreCase)),
+                $"sanitizing {mediaType} metadata {hostileMetadata} must name the changed token");
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task PlainInvalidCharacterReplacement_IsSilent()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_plain_char_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "TMDb",
+                    Movie: new Movie("Bad:Name", 2020)));
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                new AppSettings().RenamePatterns.MoviePattern,
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].Warnings.Should().NotContain(
+                warning => warning.Contains("Metadata", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.40f)]
+    [InlineData(0.95f)]
+    public async Task MusicMatch_NotApplyReady_IsRejectedAndNeverUsesUnknownFallback(
+        float confidence)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_music_gate_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "01 - Song.flac");
+            await File.WriteAllTextAsync(source, "flac");
+            var match = confidence < 0.85f
+                ? new MatchResult(MediaType.Music, confidence, "Fixture")
+                : new MatchResult(
+                    MediaType.Music,
+                    confidence,
+                    "Fixture",
+                    Candidates:
+                    [
+                        new MatchIdentity(
+                            MediaType.Music,
+                            "Song A",
+                            2020,
+                            null,
+                            null,
+                            null,
+                            "Fixture",
+                            null),
+                        new MatchIdentity(
+                            MediaType.Music,
+                            "Song B",
+                            2020,
+                            null,
+                            null,
+                            null,
+                            "Fixture",
+                            null)
+                    ]);
+
+            match.IsApplyReady.Should().BeFalse();
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(match);
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                new AppSettings().MusicRenamePattern,
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeFalse();
+            if (confidence < 0.85f)
+                plan.Items[0].Warnings.Should().Contain(
+                    warning => warning.Contains("Low confidence", StringComparison.OrdinalIgnoreCase));
+            plan.Items[0].NewPath.Should().NotContain("Unknown Artist");
+            plan.Items[0].NewPath.Should().NotContain("Unknown Album");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MultiDiscMusicTracks_SameTrackNumber_ProduceDistinctDestinations()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_multidisc_").FullName;
+        var outputRoot = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+        try
+        {
+            var disc1 = Directory.CreateDirectory(Path.Combine(root, "CD1")).FullName;
+            var disc2 = Directory.CreateDirectory(Path.Combine(root, "CD2")).FullName;
+            var first = Path.Combine(disc1, "01 - Same Song.flac");
+            var second = Path.Combine(disc2, "01 - Same Song.flac");
+            await File.WriteAllTextAsync(first, "disc 1");
+            await File.WriteAllTextAsync(second, "disc 2");
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string path, CancellationToken _) =>
+                    new MatchResult(
+                        MediaType.Music,
+                        0.95f,
+                        "Fixture"));
+
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+            var plan = await preview.PreviewPlanAsync(
+                [first, second],
+                new AppSettings().MusicRenamePattern,
+                outputRoot,
+                RenameAction.Move);
+
+            plan.Items.Should().HaveCount(2);
+            plan.Items.Should().OnlyContain(item => item.Success);
+            plan.Items.Select(item => item.NewPath).Should().OnlyHaveUniqueItems();
+            plan.Items[0].NewPath.Should().Contain(
+                $"{Path.DirectorySeparatorChar}1{Path.DirectorySeparatorChar}01",
+                because: "disc 1 and disc 2 must use distinct disc segments");
+            plan.Items[1].NewPath.Should().Contain(
+                $"{Path.DirectorySeparatorChar}2{Path.DirectorySeparatorChar}01",
+                because: "disc 1 and disc 2 must use distinct disc segments");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SupportedBindingValues_EqualUnionOfRealMediaBindings()
+    {
+        var engineType = typeof(ScribanExpressionEngine);
+        var field = engineType.GetField(
+            "SupportedBindingValues",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        field.Should().NotBeNull();
+        var supported = (IReadOnlyDictionary<string, object>)field!.GetValue(null)!;
+
+        var file = Path.Combine("library", "source.mkv");
+        var movie = MediaBindings.ForMovie(
+            new Movie("Movie", 2020),
+            new MovieInfo(
+                "Movie",
+                2020,
+                1,
+                "tt0000001",
+                null,
+                null,
+                null,
+                1f,
+                null,
+                "Rating",
+                ["Genre"],
+                [new Person("Actor", "Actor", "Actor")],
+                [new Person("Director", "Director", "Director", "Director")]),
+            techInfo: MediaTechnicalInfo.Unknown,
+            filePath: file);
+        var episode = MediaBindings.ForEpisode(
+            new Episode("Series", 1, 2, "Title"),
+            new SeriesInfo(
+                "Series",
+                "1",
+                null,
+                null,
+                null,
+                null,
+                null,
+                ["Genre"]),
+            techInfo: MediaTechnicalInfo.Unknown,
+            filePath: file);
+        var music = MediaBindings.ForMusic(
+            new MusicTrack(
+                "Title",
+                "Artist",
+                Album: "Album",
+                AlbumArtist: "Album Artist",
+                TrackNumber: 1,
+                DiscNumber: 1,
+                Year: 2020),
+            file);
+
+        var realKeys = movie.GetAllBindings().Keys
+            .Concat(episode.GetAllBindings().Keys)
+            .Concat(music.GetAllBindings().Keys)
+            .Distinct(StringComparer.Ordinal)
+            .ToHashSet(StringComparer.Ordinal);
+
+        supported.Keys.Should().BeEquivalentTo(realKeys);
+    }
+
+    [Fact]
+    public void MatchResult_HasApplyReadyMusicIdentity()
+    {
+        typeof(MatchResult)
+            .GetProperty("Music")
+            .Should().NotBeNull(
+                "music matches need an explicit apply-ready identity instead of a local-file bypass");
     }
 
     private static class DestinationPathSafetyPublicEquivalent
