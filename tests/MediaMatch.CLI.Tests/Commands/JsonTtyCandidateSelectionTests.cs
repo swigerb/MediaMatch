@@ -5,6 +5,7 @@ using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
+using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
@@ -36,14 +37,26 @@ public sealed class JsonTtyCandidateSelectionTests
             Console.SetOut(stdout);
             var arguments = fixture.Arguments(command, "json");
             var exitCode = await fixture.InvokeAsync(arguments, interaction);
-
-            exitCode.Should().Be(MediaMatchExitCodes.Success);
-            interaction.SelectCount.Should().Be(0);
             var text = stdout.ToString();
             using var document = JsonDocument.Parse(text);
             document.RootElement.GetProperty("command").GetString().Should().Be(command);
-            document.RootElement.GetProperty("status").GetString().Should().Be("success");
-            document.RootElement.GetProperty("exitCode").GetInt32().Should().Be(0);
+
+            if (command == "rename")
+            {
+                exitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+                document.RootElement.GetProperty("status").GetString()
+                    .Should().BeOneOf("error", "partial");
+                document.RootElement.GetProperty("exitCode").GetInt32()
+                    .Should().Be(MediaMatchExitCodes.OperationalFailure);
+            }
+            else
+            {
+                exitCode.Should().Be(MediaMatchExitCodes.Success);
+                document.RootElement.GetProperty("status").GetString().Should().Be("success");
+                document.RootElement.GetProperty("exitCode").GetInt32()
+                    .Should().Be(MediaMatchExitCodes.Success);
+            }
+            interaction.SelectCount.Should().Be(0);
         }
         finally
         {
@@ -63,7 +76,10 @@ public sealed class JsonTtyCandidateSelectionTests
             fixture.Arguments(command, "table"),
             interaction);
 
-        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        if (command == "rename")
+            exitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+        else
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
         interaction.SelectCount.Should().Be(1);
     }
 
@@ -77,8 +93,119 @@ public sealed class JsonTtyCandidateSelectionTests
 
         var arguments = fixture.Arguments(command, "json");
         arguments.Add("--batch");
-        await fixture.InvokeAsync(arguments, interaction);
+        var exitCode = await fixture.InvokeAsync(arguments, interaction);
+        if (command == "rename")
+            exitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+        else
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
         interaction.SelectCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ReviewedPlanBatchWithoutYes_ReturnsUsageAndDoesNotMutate()
+    {
+        using var fixture = new JsonSelectionFixture();
+        var interaction = new RecordingCommandInteraction();
+        var planPath = Path.Combine(fixture.Root, "reviewed-plan.json");
+        var originalOut = Console.Out;
+        var stdout = new StringWriter(new StringBuilder());
+        var sourceBytes = await File.ReadAllBytesAsync(fixture.Source);
+
+        try
+        {
+            Console.SetOut(stdout);
+            var exitCode = await fixture.InvokeAsync(
+                [
+                    "rename",
+                    "--plan",
+                    planPath,
+                    "--batch",
+                    "--format",
+                    "json"
+                ],
+                interaction);
+
+            exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            interaction.SelectCount.Should().Be(0);
+            var text = stdout.ToString();
+            using var document = JsonDocument.Parse(text);
+            var envelope = document.RootElement;
+            envelope.GetProperty("exitCode").GetInt32()
+                .Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            envelope.GetProperty("errors").EnumerateArray()
+                .Select(error => error.GetString())
+                .Should().Contain(message =>
+                    message!.Contains("requires --yes", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        (await File.ReadAllBytesAsync(fixture.Source)).Should().Equal(sourceBytes);
+        File.Exists(planPath).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MatchNoCandidate_WritesCandidatesArrayNotNull()
+    {
+        using var fixture = new JsonSelectionFixture();
+        var analysis = new Mock<IMediaAnalysisService>(MockBehavior.Strict);
+        analysis.Setup(service => service.AnalyzeAsync(
+                fixture.Source,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MediaAnalysisResult(
+                fixture.Source,
+                MediaType.Movie,
+                1,
+                "Dune",
+                null,
+                null,
+                2021,
+                null,
+                null,
+                null));
+        var pipeline = new Mock<IMatchingPipeline>(MockBehavior.Strict);
+        pipeline.Setup(service => service.ProcessAsync(
+                fixture.Source,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MatchResult.NoMatch(MediaType.Movie));
+
+        var originalOut = Console.Out;
+        var stdout = new StringWriter(new StringBuilder());
+        try
+        {
+            Console.SetOut(stdout);
+            var command = new MatchCommand(
+                analysis.Object,
+                pipeline.Object,
+                new AppSettings());
+            var exitCode = await command.ExecuteAsync(
+                null,
+                new MatchSettings
+                {
+                    Paths = [fixture.Source],
+                    Format = "json",
+                    LookupMetadata = true,
+                    Hits = 10,
+                    Interaction = new RecordingCommandInteraction()
+                },
+                CancellationToken.None);
+
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            var candidates = document.RootElement
+                .GetProperty("items")
+                .EnumerateArray()
+                .Single()
+                .GetProperty("candidates");
+            candidates.ValueKind.Should().Be(JsonValueKind.Array);
+            candidates.GetArrayLength().Should().Be(0);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
     }
 
     private sealed class JsonSelectionFixture : IDisposable
@@ -93,6 +220,8 @@ public sealed class JsonTtyCandidateSelectionTests
         }
 
         public string Source { get; }
+
+        public string Root => _root;
 
         public List<string> Arguments(string command, string format)
         {

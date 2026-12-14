@@ -22,6 +22,97 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class ParityVectorsTests
 {
+    [Fact]
+    public async Task NativeMatchNoCandidate_WritesCandidatesArrayNotNull()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_no_candidate_");
+        var source = Path.Combine(root.FullName, "Dune.2021.mkv");
+        await File.WriteAllBytesAsync(source, [0x4d, 0x45, 0x44, 0x49, 0x41]);
+
+        try
+        {
+            var settingsRepository = new Mock<ISettingsRepository>(MockBehavior.Strict);
+            settingsRepository.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AppSettings());
+
+            var analysis = new Mock<IMediaAnalysisService>(MockBehavior.Strict);
+            analysis.Setup(service => service.AnalyzeAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MediaAnalysisResult(
+                    source,
+                    MediaType.Movie,
+                    1,
+                    "Dune",
+                    null,
+                    null,
+                    2021,
+                    null,
+                    null,
+                    null));
+
+            var pipeline = new Mock<IMatchingPipeline>(MockBehavior.Strict);
+            pipeline.Setup(service => service.ProcessAsync(
+                    source,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(MatchResult.NoMatch(MediaType.Movie));
+
+            var memoryCache = new MemoryCache(new MemoryCacheOptions());
+            var executor = new ApplicationCommandExecutor(
+                analysis.Object,
+                pipeline.Object,
+                settingsRepository.Object,
+                Mock.Of<ILiveSettingsService>(),
+                new MediaFileDiscovery(new MediaPathFilter()),
+                new ProductionWorkflowSettings(new MediaDetector()),
+                new MediaDetector(),
+                Mock.Of<IRenamePreviewService>(),
+                Mock.Of<IFileOrganizationService>(),
+                new ReviewedPlanService(new ChecksumService()),
+                new MetadataCache(memoryCache, persistentCacheDirectory: Path.Combine(root.FullName, "cache")),
+                [],
+                [],
+                [],
+                new MetadataRequestContext());
+
+            var output = new CapturingConsoleOutput();
+            var request = new MatchRequest(
+                [source],
+                Recursive: false,
+                NoCache: false,
+                Preset: null,
+                Mask: null,
+                IgnorePatterns: [],
+                MediaType: null,
+                ProviderSelection: null,
+                Hits: 10,
+                DetectOnly: false,
+                Language: null,
+                Output: new CommandOutputOptions(CommandOutputFormat.Json));
+            var result = await executor.ExecuteAsync(
+                request,
+                new CommandExecutionContext(
+                    Guid.NewGuid(),
+                    root.FullName,
+                    request.Output,
+                    output,
+                    new RejectingInteraction()));
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            result.Items.Should().NotBeNull();
+            var candidates = result.Items!.Value
+                .EnumerateArray()
+                .Single()
+                .GetProperty("candidates");
+            candidates.ValueKind.Should().Be(JsonValueKind.Array);
+            candidates.GetArrayLength().Should().Be(0);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     public static IEnumerable<object[]> Vectors()
     {
         yield return Vector("ParityVectors.Scan_Basic", ["scan", "--path", "{source}", "--format", "json"]);
