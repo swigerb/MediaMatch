@@ -1658,6 +1658,14 @@ public sealed class ProductionEntrypointTests
         Convert.ToHexString(SHA256.HashData(
             await File.ReadAllBytesAsync(nfo))).Should().Be(nfoHash);
         Directory.Exists(output).Should().BeFalse();
+        using (var journalDocument = JsonDocument.Parse(await File.ReadAllTextAsync(
+                   Path.Combine(fixture.SettingsDirectory, "undo.json"))))
+        {
+            var entries = journalDocument.RootElement.EnumerateArray().ToArray();
+            entries.Should().HaveCount(2).And.OnlyContain(entry =>
+                entry.GetProperty("state").GetInt32() ==
+                (int)UndoEntryState.Undone);
+        }
     }
 
     [Fact]
