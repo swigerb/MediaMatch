@@ -224,13 +224,15 @@ public sealed class Issue29TemplateSafetyTests
             relative.Should().NotStartWith("..");
             Path.IsPathRooted(relative).Should().BeFalse();
 
+            var expectedField = mediaType == MediaType.Movie ? "Movie title" : "Series name";
             plan.Items[0].Warnings.Should().Contain(
-                warning => warning.Contains("Metadata", StringComparison.OrdinalIgnoreCase) &&
-                    (warning.Contains("{n}", StringComparison.OrdinalIgnoreCase) ||
-                     warning.Contains("albumartist", StringComparison.OrdinalIgnoreCase) ||
-                     warning.Contains("album", StringComparison.OrdinalIgnoreCase) ||
-                     warning.Contains("title", StringComparison.OrdinalIgnoreCase)),
-                $"sanitizing {mediaType} metadata {hostileMetadata} must name the changed token");
+                warning => warning.StartsWith(
+                    $"{expectedField} was adjusted for safe file naming: '{hostileMetadata}' became '",
+                    StringComparison.Ordinal),
+                $"sanitizing {mediaType} metadata {hostileMetadata} must name the changed field");
+            plan.Items[0].Warnings.Should().OnlyContain(
+                warning => !warning.Contains('{'),
+                "user-facing warnings must not expose raw expression token syntax");
         }
         finally
         {
@@ -267,7 +269,7 @@ public sealed class Issue29TemplateSafetyTests
             plan.Items.Should().ContainSingle();
             plan.Items[0].Success.Should().BeTrue();
             plan.Items[0].Warnings.Should().NotContain(
-                warning => warning.Contains("Metadata", StringComparison.OrdinalIgnoreCase));
+                warning => warning.Contains("adjusted for safe file naming", StringComparison.Ordinal));
         }
         finally
         {
