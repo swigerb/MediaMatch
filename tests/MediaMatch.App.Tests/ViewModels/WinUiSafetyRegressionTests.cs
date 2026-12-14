@@ -166,7 +166,10 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("string.IsNullOrWhiteSpace(name) ? \"Unnamed preset\" : name.Trim()");
         codeBehind.Should().Contain("Edit preset {PresetDisplayName(name)}");
         codeBehind.Should().Contain("Delete preset {PresetDisplayName(name)}");
-        codeBehind.Should().Contain("!string.IsNullOrWhiteSpace(editor.Preset.Name)");
+        codeBehind.Should().Contain("PresetManagerSession.RunAsync");
+        codeBehind.Should().Contain("TakePendingAction");
+        codeBehind.Should().NotContain("_suppressNextClose");
+        codeBehind.Should().NotContain("TaskCompletionSource");
     }
 
     [Fact]

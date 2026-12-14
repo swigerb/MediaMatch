@@ -1914,21 +1914,29 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (_settingsRepository is null) return;
 
-        var settings = await _settingsRepository.LoadAsync();
-        var presets = settings.Presets.ToList();
-
-        var dialog = new PresetManagerDialog(presets)
+        try
         {
-            XamlRoot = App.MainWindow.Content.XamlRoot
-        };
+            var settings = await _settingsRepository.LoadAsync();
+            var presets = settings.Presets.ToList();
 
-        var result = await dialog.ShowManagedAsync();
-        if (result == ContentDialogResult.Primary)
+            var dialog = new PresetManagerDialog(presets)
+            {
+                XamlRoot = App.MainWindow.Content.XamlRoot
+            };
+
+            var result = await dialog.ShowManagedAsync();
+            if (result == ContentDialogResult.Primary)
+            {
+                var updatedPresets = dialog.Presets.ToList();
+                await _settingsRepository.UpdateAsync(current => current.Presets = updatedPresets);
+                await LoadPresetsAsync();
+                _notificationService?.ShowSuccess("Presets saved");
+            }
+        }
+        catch (Exception ex)
         {
-            var updatedPresets = dialog.Presets.ToList();
-            await _settingsRepository.UpdateAsync(current => current.Presets = updatedPresets);
-            await LoadPresetsAsync();
-            _notificationService?.ShowSuccess("Presets saved");
+            _logger.LogError(ex, "Failed to manage presets");
+            _notificationService?.ShowError($"Failed to manage presets: {ex.Message}");
         }
     }
 #endif

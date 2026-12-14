@@ -169,14 +169,10 @@ public sealed partial class HomePage : Page
         var editItem = new MenuFlyoutItem
         {
             Text = "Edit Presets\u2026",
-            Icon = new FontIcon { Glyph = "\uE70F" }
+            Icon = new FontIcon { Glyph = "\uE70F" },
+            Command = ViewModel.EditPresetsCommand
         };
         AutomationProperties.SetName(editItem, editItem.Text);
-        editItem.Click += async (_, _) =>
-        {
-            if (ViewModel.EditPresetsCommand.CanExecute(null))
-                await ViewModel.EditPresetsCommand.ExecuteAsync(null);
-        };
         PresetsFlyout.Items.Add(editItem);
     }
 
