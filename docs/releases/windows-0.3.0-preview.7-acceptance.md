@@ -235,8 +235,8 @@ console output and unchanged inventory. Report in **#46**.
 
 ### [Issue #34: Roadmap decision](https://github.com/swigerb/MediaMatch/issues/34)
 
-1. Review the roadmap choice between continuing mNamer support and adopting the
-   atomic rollback approach.
+1. Review the batch-failure policy within the mNamer workflow adoption:
+   continue-on-error versus atomic rollback.
 2. Record the approved, rejected and deferred roadmap items, including R1-R6
    and independent clone versus hardlink fallback.
 3. Record the maintainer's explicit position on provider-ID handling and
@@ -245,7 +245,7 @@ console output and unchanged inventory. Report in **#46**.
    in the maintainer decision.
 
 Evidence: maintainer comment listing approved, rejected and deferred items,
-the chosen mNamer or atomic rollback direction, and the explicit provider-ID
+the chosen continue-on-error or atomic rollback policy, and the explicit provider-ID
 decision. Report in **#34**.
 
 ### [Issue #38: Partner Center identity and WACK](https://github.com/swigerb/MediaMatch/issues/38)

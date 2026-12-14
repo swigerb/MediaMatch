@@ -73,8 +73,14 @@ and PR #50 (pending). Final build commit = `<BUILD_COMMIT>`.
   remains under human acceptance: music is not apply-ready in 1.0
   (PR #50, pending merge).
 - Uno desktop command smoke is implemented for source build coverage (#46);
-  native Windows 11 and Uno T5 runtime walkthroughs remain separate acceptance
+  native Windows 11 and Uno runtime walkthroughs remain separate acceptance
   (PR #50, pending merge).
+- CLI and native console commands share result projections and 38 parity
+  vectors. JSON, `--batch` and redirected output never prompt for a candidate.
+  An unresolved ambiguous rename exits 1, and applying a reviewed `--plan`
+  without `--yes` in a non-interactive mode exits 2. The documented native
+  differences in `docs/cli-command-parity.md` still need maintainer approval
+  (#43, #45, #47; PR #50, pending merge).
 - File-name safety, journal and rollback coverage now includes real temporary
   files, output-root rechecking, interrupted 150-file batch recovery, cancelled
   undo, corrupt-journal preservation and identity fail-close behavior (#10,
@@ -114,8 +120,11 @@ Use disposable copies, not your library or only a backup.
     `candidates` represented as arrays for success and failure paths.
 12. Run a legacy replacement rule that fails at use and confirm the error names
     the rule and exits 2.
-13. Treat built and hosted evidence as source evidence, not Windows 11 native-UI
-   acceptance.
+13. Run an ambiguous `rename --format json --dry-run` and confirm exit 1 with
+    no prompt. Run `rename --plan <file> --batch` without `--yes` and confirm
+    exit 2 with a "requires --yes" message and unchanged files.
+14. Treat built and hosted evidence as source evidence, not Windows 11 native-UI
+    acceptance.
 
 ## Deliberate boundaries
 
