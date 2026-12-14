@@ -112,6 +112,8 @@ still failed closed with `BLOCKED`.
 | NAS CLI publish/package | `.github/workflows/nas-build.yml` publishes and verifies configured NAS RIDs and copied notices | Release-triggered path exists | Not run for an unpublished dependency-audit candidate |
 | ReFS block cloning | Opt-in `WindowsNativeInteropTests.FileCloneService_OnConfiguredReFs...` test runs through production `FileCloneService` and requires `CoW` | Skipped when `MEDIAMATCH_REFS_TEST_ROOT` is absent; no coordinator/local ReFS evidence is claimed | Requires an existing externally prepared ReFS directory; maintainer steps are in `docs/refs-validation.md` |
 
+Uno command smoke is strictly opt-in through `MEDIAMATCH_RUNTIME_SMOKE=1`, which runs shared in-process `--help` and JSON rename dry-run dispatch before either desktop window is shown.
+
 ## Honest release boundary
 
 This batch proves source compilation, selected automated runtime smokes, exact

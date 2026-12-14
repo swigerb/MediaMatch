@@ -36,7 +36,7 @@ jobs:
           -c Release -r win-x64 --self-contained
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json
+          --source https://api.nuget.org/v3/index.json
           -o publish/win-x64
 
       - name: Create ZIP archive

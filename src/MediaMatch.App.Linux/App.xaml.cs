@@ -48,9 +48,28 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
+        {
+            try
+            {
+                await MediaMatch.Uno.PortableHomePageCoordinator.RunRuntimeSmokeAsync(_serviceProvider);
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                Environment.ExitCode = 1;
+                Log.Fatal(ex, "MediaMatch runtime composition/preview and command smoke failed");
+            }
+            finally
+            {
+                Microsoft.UI.Xaml.Application.Current.Exit();
+            }
+
+            return;
+        }
+
         MainWindow = new MainWindow();
         MainWindow.Activate();
-
 #if DEBUG
         if (MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled)
         {
@@ -73,26 +92,6 @@ public partial class App : Microsoft.UI.Xaml.Application
             return;
         }
 #endif
-
-        if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
-        {
-            try
-            {
-                await MediaMatch.Uno.PortableHomePageCoordinator.RunRuntimeSmokeAsync(_serviceProvider);
-                Environment.ExitCode = 0;
-            }
-            catch (Exception ex)
-            {
-                Environment.ExitCode = 1;
-                Log.Fatal(ex, "MediaMatch runtime composition/preview smoke failed");
-            }
-            finally
-            {
-                Microsoft.UI.Xaml.Application.Current.Exit();
-            }
-
-            return;
-        }
 
         // On first launch, navigate to Settings
         var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
