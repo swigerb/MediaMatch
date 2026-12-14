@@ -58,6 +58,9 @@ public static class HomeWorkflowState
         if (fileCount == 0)
             return ("Step 1 of 4: Add files", "Add files, then match, review, and apply.");
 
+        if (matchedCount == 0 && hasApprovedPlan)
+            return ("No files matched", "Review the warnings in Matched Names, then try Match again.");
+
         if (matchedCount == 0)
             return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
 
@@ -68,7 +71,7 @@ public static class HomeWorkflowState
             return ("Completed", "The reviewed plan was applied. Choose Match to create a new plan.");
 
         if (!hasApprovedPlan)
-            return ("Review-only preview", "Datasource previews are review-only. Choose Match to generate an apply-ready plan.");
+            return ("New preview required", "Choose Match to create a new plan before applying.");
 
         if (selectedReviewedFileCount == 0)
             return ("Step 3 of 4: Review", "Tick at least one reviewed row to enable Apply.");
@@ -225,8 +228,8 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets the number of files in the original files pane.</summary>
     public int FileCount => OriginalFiles.Count;
 
-    /// <summary>Gets the number of files in the matched files pane.</summary>
-    public int MatchedCount => MatchedFiles.Count;
+    /// <summary>Gets the number of successfully matched rows, excluding unresolved previews.</summary>
+    public int MatchedCount => MatchedFiles.Count(file => file.IsMatched);
 
     /// <summary>Gets a value indicating whether original files have been loaded.</summary>
     public bool HasFiles => OriginalFiles.Count > 0;
@@ -262,13 +265,13 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Gets the checked state of the Matched Names select-all control.</summary>
     public bool? AreAllReviewedFilesSelected =>
-        SelectionState(SelectedReviewedFileCount, MatchedFiles.Count(file => file.IsMatched));
+        SelectionState(SelectedReviewedFileCount, MatchedCount);
 
     private static bool? SelectionState(int selected, int total) =>
         selected == 0 ? false : selected == total ? true : null;
 
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
-    public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedFiles.Count} matched";
+    public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedCount} matched";
 
     /// <summary>Gets the available rename action labels for the UI combo box.</summary>
     public string[] RenameActionOptions { get; } =
@@ -302,7 +305,7 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets the current workflow step title.</summary>
     public string WorkflowStepTitle => HomeWorkflowState.GetGuidance(
         OriginalFiles.Count,
-        MatchedFiles.Count,
+        MatchedCount,
         SelectedReviewedFileCount,
         IsProcessing,
         _approvedPlan is not null,
@@ -312,7 +315,7 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
         OriginalFiles.Count,
-        MatchedFiles.Count,
+        MatchedCount,
         SelectedReviewedFileCount,
         IsProcessing,
         _approvedPlan is not null,
@@ -457,6 +460,11 @@ public partial class HomeViewModel : ViewModelBase
                 break;
             case nameof(FileItemViewModel.IsMatched):
             case nameof(FileItemViewModel.MatchConfidence):
+                if (e.PropertyName == nameof(FileItemViewModel.IsMatched))
+                {
+                    OnPropertyChanged(nameof(MatchedCount));
+                    OnPropertyChanged(nameof(FileCountDisplay));
+                }
                 NotifyReviewSelectionChanged();
                 if (sender is FileItemViewModel row && MatchedFiles.Contains(row))
                 {
@@ -754,6 +762,7 @@ public partial class HomeViewModel : ViewModelBase
                 includeSidecars: true);
 
             _approvedPlan = plan;
+            var previewCount = 0;
             for (var i = 0; i < plan.Items.Count; i++)
             {
                 var preview = plan.Items[i];
@@ -767,12 +776,21 @@ public partial class HomeViewModel : ViewModelBase
                     original,
                     CanRecoverPlanItem(plan, preview.OriginalPath));
 
+                if (matchedItem.IsMatched)
+                    previewCount++;
                 Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
-            var previewCount = plan.Items.Count(item => item.Success);
-            StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Check reviewed rows or select all for Apply.";
-            _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
+            if (previewCount == 0)
+            {
+                StatusMessage = "No files matched. Review the warnings in Matched Names.";
+                _notificationService?.ShowWarning(StatusMessage);
+            }
+            else
+            {
+                StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Check reviewed rows or select all for Apply.";
+                _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
+            }
             NotifyReviewStateChanged();
         }
         catch (Exception ex)

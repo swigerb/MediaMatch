@@ -1178,6 +1178,9 @@ public sealed class HomeViewModelProductionTests
             vm.MatchedFiles.Should().ContainSingle();
             vm.MatchedFiles[0].IsMatched.Should().BeFalse();
             vm.MatchedFiles[0].PreviewWarning.Should().Contain("Ambiguous");
+            vm.FileCountDisplay.Should().EndWith(" | 0 matched");
+            vm.WorkflowStepTitle.Should().Be("No files matched");
+            vm.StatusMessage.Should().NotContain("select all for Apply");
             vm.CanApplyRenames.Should().BeFalse();
             (await File.ReadAllTextAsync(source)).Should().Be("unchanged");
             provider.Verify(
@@ -1480,6 +1483,9 @@ public sealed class HomeViewModelProductionTests
             await rename;
             var terminalStatus = vm.StatusMessage;
             terminalStatus.Should().Contain(fails ? "synthetic batch failure" : "no files changed");
+            vm.WorkflowStepTitle.Should().Be("New preview required");
+            vm.WorkflowGuidance.Should().Contain("Choose Match").And.NotContain("Datasource");
+            vm.CanApplyRenames.Should().BeFalse();
 
             capturedProgress.Should().NotBeNull();
             capturedProgress!.Report(new BatchProgress(1, 0, 0, "late-progress.mkv"));
