@@ -4,7 +4,6 @@ using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Commands;
-using MediaMatch.Uno;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -25,13 +24,10 @@ public sealed partial class MainWindow : Window
     private DependencyObject? _consoleReturnFocus;
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
-    private object? _lastPageNavigationSelection;
-    private readonly ConsoleNavigationActivationGate _consoleNavigationGate;
 
     public MainWindow()
     {
         InitializeComponent();
-        _consoleNavigationGate = new(release => DispatcherQueue.TryEnqueue(() => release()));
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -147,12 +143,8 @@ public sealed partial class MainWindow : Window
         NavFrame.GoBack();
     }
 
-    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
-    {
-        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem)
-            && _consoleNavigationGate.TryBeginActivation())
-            ToggleConsoleVisibility();
-    }
+    private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
+        ToggleConsoleVisibility();
 
     private void ConsoleAccelerator_Invoked(
         KeyboardAccelerator sender,
@@ -201,24 +193,14 @@ public sealed partial class MainWindow : Window
         if (_isProgrammaticSelection)
             return;
 
-        if (ReferenceEquals(args.SelectedItem, ConsoleNavigationItem))
-        {
-            if (_consoleNavigationGate.TryBeginActivation())
-                ToggleConsoleVisibility();
-            SetSelectedItem(_lastPageNavigationSelection ?? HomeNavigationItem);
-            return;
-        }
-
         try
         {
             if (args.IsSettingsSelected)
             {
-                _lastPageNavigationSelection = sender.SettingsItem;
                 NavigateToPage(typeof(SettingsPage));
             }
             else if (args.SelectedItem is NavigationViewItem item)
             {
-                _lastPageNavigationSelection = item;
                 switch (item.Tag)
                 {
                     case "home":
@@ -272,8 +254,6 @@ public sealed partial class MainWindow : Window
 
     private void SetSelectedItem(object item)
     {
-        if (!ReferenceEquals(item, ConsoleNavigationItem))
-            _lastPageNavigationSelection = item;
         _isProgrammaticSelection = true;
         try
         {
