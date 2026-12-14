@@ -239,7 +239,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         {
                             await _undoJournal.MarkFailedAsync(
                                 entryId,
-                                $"Mutation failed before completion: {ex.Message}",
+                                DescribeMutationFailure(ex),
                                 CancellationToken.None).ConfigureAwait(false);
                         }
                         catch (Exception journalException)
@@ -740,6 +740,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }
 
         return results;
+    }
+
+    private static string DescribeMutationFailure(Exception exception)
+    {
+        if (exception is CaseOnlyMoveRecoveryException recoveryException)
+        {
+            return
+                $"Mutation failed before completion. Temporary path retained: " +
+                $"'{recoveryException.TemporaryPath}'. {exception.Message}";
+        }
+
+        return $"Mutation failed before completion: {exception.Message}";
     }
 
     private sealed record CompletedOperation(

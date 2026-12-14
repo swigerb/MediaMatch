@@ -25,8 +25,8 @@ internal static class CaseSafeFileMove
 
         var sourceIdentity = fileSystem.GetFileArtifactIdentity(source);
         var destinationIdentity = fileSystem.GetFileArtifactIdentity(destination);
-        return sourceIdentity is null ||
-            destinationIdentity is null ||
+        return sourceIdentity is not null &&
+            destinationIdentity is not null &&
             sourceIdentity == destinationIdentity;
     }
 
@@ -80,7 +80,8 @@ internal static class CaseSafeFileMove
             if (restorationException is not null ||
                 fileSystem.FileExists(temporaryPath))
             {
-                throw new IOException(
+                throw new CaseOnlyMoveRecoveryException(
+                    temporaryPath,
                     $"Case-only rename failed and the file could not be located safely. " +
                     $"Temporary path '{temporaryPath}' may remain.",
                     new AggregateException(
@@ -104,4 +105,12 @@ internal static class CaseSafeFileMove
             directory,
             $".mediamatch-case-rename-{token:N}.tmp");
     }
+}
+
+internal sealed class CaseOnlyMoveRecoveryException(
+    string temporaryPath,
+    string message,
+    Exception innerException) : IOException(message, innerException)
+{
+    public string TemporaryPath { get; } = temporaryPath;
 }

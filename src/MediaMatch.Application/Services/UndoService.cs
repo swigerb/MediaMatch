@@ -539,7 +539,11 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to undo rename for {Path}", entry.NewPath);
-            return Result(entry, false, $"Undo failed: {ex.Message}");
+            var reason = ex is CaseOnlyMoveRecoveryException recoveryException
+                ? $"Undo failed. Temporary path retained: " +
+                    $"'{recoveryException.TemporaryPath}'. {ex.Message}"
+                : $"Undo failed: {ex.Message}";
+            return Result(entry, false, reason);
         }
     }
 
