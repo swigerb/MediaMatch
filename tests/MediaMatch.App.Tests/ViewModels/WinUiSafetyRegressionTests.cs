@@ -33,6 +33,27 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MainWindow_ConsoleTeardownAndReopen_DoNotLeakSubscriptions()
+    {
+        var mainWindow = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        mainWindow.Should()
+            .Contain("ConsolePane.ViewModel.Dispose();")
+            .And.Contain("_windowContent.Loaded -= Content_Loaded")
+            .And.Contain("_observedXamlRoot.Changed -= XamlRoot_Changed")
+            .And.Contain("_observedXamlRoot.Changed += XamlRoot_Changed");
+        mainWindow.Should()
+            .Contain("if (_observedXamlRoot is not null)")
+            .And.Contain("_observedXamlRoot.Changed -= XamlRoot_Changed");
+
+        var pane = Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml.cs");
+        pane.Should()
+            .Contain("ViewModel.Entries.CollectionChanged -= _entriesChangedHandler")
+            .And.Contain("ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler")
+            .And.Contain("ViewModel.Entries.CollectionChanged += _entriesChangedHandler")
+            .And.Contain("ViewModel.PropertyChanged += _viewModelPropertyChangedHandler");
+    }
+
+    [Fact]
     public void MainWindow_TitleBarUsesThePackagedBrandMark()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));

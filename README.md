@@ -235,7 +235,7 @@ Use disposable media copies. Valid adjacent movie/episode NFO files let you exer
 # Detect media in an existing offline directory
 dotnet run --project src\MediaMatch.CLI -- scan --path "C:\MediaMatch-Offline" --recursive --format json
 
-# Resolve provider metadata
+# Resolve provider metadata offline only when a valid adjacent NFO/XML sidecar matches
 dotnet run --project src\MediaMatch.CLI -- match --path "C:\MediaMatch-Offline" --recursive --json
 
 # Detect media type only; this does not query metadata
@@ -257,7 +257,7 @@ dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --dry-run
 # Apply the displayed plan noninteractively after explicit authorization
 dotnet run --project src\MediaMatch.CLI -- rename --plan ".\plan.json" --yes --format json
 
-# Exact provider-ID lookup in the CLI (Wikidata example uses a canonical QID)
+# Live-provider example: exact Wikidata provider-ID lookup (requires network access)
 dotnet run --project src\MediaMatch.CLI -- match --path ".\The.Matrix.1999.mkv" --provider Wikidata --provider-id Q83495
 ```
 
