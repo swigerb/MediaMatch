@@ -388,6 +388,63 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
+    public async Task InvokeAsync_NestedResponseRelativeFileUsesInvocationDirectoryNotProcessCwd()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_response_");
+        var invocation = Directory.CreateDirectory(
+            Path.Combine(root.FullName, "invocation")).FullName;
+        var file = Path.Combine(invocation, "synthetic file.json");
+        await File.WriteAllTextAsync(
+            file,
+            "{\"movie_pattern\":\"SYNTHETIC-NATIVE-INVOCATION-PATTERN\"}");
+        var decoyName = ".native-response-decoy-" + Guid.NewGuid().ToString("N");
+        var processDecoy = Path.Combine(Directory.GetCurrentDirectory(), decoyName);
+        Directory.CreateDirectory(processDecoy);
+        var processCwd = Directory.GetCurrentDirectory();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(invocation, "outer.rsp"),
+                "@" + decoyName + "/nested.rsp");
+            var invocationNested = Directory.CreateDirectory(
+                Path.Combine(invocation, decoyName)).FullName;
+            await File.WriteAllTextAsync(
+                Path.Combine(invocationNested, "nested.rsp"),
+                "# comment\n--config-path \"synthetic file.json\"");
+            await File.WriteAllTextAsync(
+                Path.Combine(processDecoy, "nested.rsp"),
+                "--config-ignore");
+            var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+            var executor = CreateExecutor(
+                settings.Object,
+                Mock.Of<IFileOrganizationService>());
+            var commandLine = new MediaMatchCommandLine(
+                executor,
+                new RegisteredDataSourceCatalog([], []));
+            var output = new RecordingConsoleOutput();
+
+            var exitCode = await commandLine.InvokeAsync(
+                ["config", "get", "movie_pattern", "@outer.rsp", "--format", "json"],
+                output,
+                new RejectingInteraction(),
+                invocation);
+
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
+            Directory.GetCurrentDirectory().Should().Be(processCwd);
+            var result = output.Events.OfType<CommandResultEvent>()
+                .Should().ContainSingle().Which.Result;
+            result.Items!.Value.GetProperty("value").GetString()
+                .Should().Be("SYNTHETIC-NATIVE-INVOCATION-PATTERN");
+            settings.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            Directory.Delete(processDecoy, recursive: true);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ExplicitFileAndIgnoreControlNativeConfigurationScope()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_native_config_scope_");

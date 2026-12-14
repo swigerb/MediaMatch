@@ -89,6 +89,83 @@ public sealed class ConfigurationFoundationRegressionTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ParseConfiguration_ResponseCommentsQuotedPathsAndNestedIncludes_AreParsed(bool nested)
+    {
+        using var invocation = new TestDirectory();
+        var response = Path.Combine(invocation.Path, "quoted response.rsp");
+        var nestedResponse = Path.Combine(invocation.Path, "nested response.rsp");
+        File.WriteAllText(
+            response,
+            nested
+                ? "# response comment\n@\"nested response.rsp\""
+                : "# response comment\n--config-path \"synthetic file.json\"");
+        if (nested)
+        {
+            File.WriteAllText(
+                nestedResponse,
+                "# nested comment\n--config-path \"synthetic file.json\"");
+        }
+
+        var parsed = MediaMatchCommandLine.ParseConfiguration(
+            ["config", "list", "@" + response],
+            invocation.Path);
+
+        parsed.Errors.Should().BeEmpty();
+        parsed.Configuration.ConfigurationPath.Should().Be("synthetic file.json");
+    }
+
+    [Fact]
+    public void ParseConfiguration_ResponseNesting32And33_HaveExactDepthContract()
+    {
+        using var invocation = new TestDirectory();
+        var allowed = CreateResponseChain(invocation.Path, 32);
+        var allowedParsed = MediaMatchCommandLine.ParseConfiguration(
+            ["config", "list", "@" + allowed],
+            invocation.Path);
+        allowedParsed.Errors.Should().BeEmpty();
+        allowedParsed.Configuration.ConfigurationPath.Should().Be("synthetic.json");
+
+        var rejected = CreateResponseChain(invocation.Path, 33);
+        var rejectedParsed = MediaMatchCommandLine.ParseConfiguration(
+            ["config", "list", "@" + rejected],
+            invocation.Path);
+        rejectedParsed.Errors.Should().ContainSingle()
+            .Which.Should().Be("Response-file nesting exceeds 32 files.");
+    }
+
+    [Fact]
+    public void ParseConfiguration_CyclicAndUnreadableResponseIncludes_ReturnClearErrors()
+    {
+        using var invocation = new TestDirectory();
+        var first = Path.Combine(invocation.Path, "first.rsp");
+        var second = Path.Combine(invocation.Path, "second.rsp");
+        var missing = Path.Combine(invocation.Path, "missing.rsp");
+        var unreadable = Path.Combine(invocation.Path, "unreadable.rsp");
+        File.WriteAllText(first, "@second.rsp");
+        File.WriteAllText(second, "@first.rsp");
+        Directory.CreateDirectory(unreadable);
+
+        var cycle = MediaMatchCommandLine.ParseConfiguration(
+            ["config", "list", "@first.rsp"],
+            invocation.Path);
+        var missingParsed = MediaMatchCommandLine.ParseConfiguration(
+            ["config", "list", "@missing.rsp"],
+            invocation.Path);
+        var unreadableParsed = MediaMatchCommandLine.ParseConfiguration(
+            ["config", "list", "@unreadable.rsp"],
+            invocation.Path);
+
+        cycle.Errors.Should().ContainSingle()
+            .Which.Should().Be("Response files contain a recursive include.");
+        missingParsed.Errors.Should().ContainSingle()
+            .Which.Should().Be("A response file could not be read or contains an invalid path.");
+        unreadableParsed.Errors.Should().ContainSingle()
+            .Which.Should().Be("A response file could not be read or contains an invalid path.");
+    }
+
     [Fact]
     public async Task ResolveAsync_ExplicitNearestAndHomePrecedence_UsesSyntheticPaths()
     {
@@ -124,8 +201,14 @@ public sealed class ConfigurationFoundationRegressionTests
 
         explicitSnapshot.Source.Should().Be(CommandConfigurationSource.File);
         explicitSnapshot.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-explicit");
+        explicitSnapshot.FilePath.Should().Be(explicitFile);
+        explicitSnapshot.RequestedPath.Should().Be(explicitFile);
         nearestSnapshot.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-nearest");
+        nearestSnapshot.Source.Should().Be(CommandConfigurationSource.File);
+        nearestSnapshot.FilePath.Should().Be(
+            Path.Combine(project, ".mediamatch.json"));
         explicitRelative.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-explicit");
+        explicitRelative.Source.Should().Be(CommandConfigurationSource.File);
         persistedLoads.Should().Be(0);
     }
 
@@ -160,41 +243,54 @@ public sealed class ConfigurationFoundationRegressionTests
     public async Task ResolveAsync_HomeFileAndVisitedHomeWorkWithoutRealHome()
     {
         using var root = new TestDirectory();
-        var home = Directory.CreateDirectory(Path.Combine(root.Path, "synthetic-home")).FullName;
+        var project = Directory.CreateDirectory(Path.Combine(root.Path, "synthetic-project")).FullName;
+        var home = Directory.CreateDirectory(Path.Combine(project, "synthetic-home")).FullName;
         await File.WriteAllTextAsync(
             Path.Combine(home, ".mediamatch.json"),
             """{"tmdb_api_key":"synthetic-home"}""");
 
-        var fromHomeDescendant = await ResolveAsync(null, home, home, () =>
-            Task.FromResult(new AppSettings()));
-        var visitedHome = await ResolveAsync(null, home, home, () =>
-            Task.FromResult(new AppSettings()));
-        visitedHome.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-home");
+        var profileLoads = 0;
+        var fromHome = await ResolveAsync(null, project, home, () =>
+        {
+            profileLoads++;
+            return Task.FromResult(new AppSettings
+            {
+                ApiKeys = new ApiKeySettings { TmdbApiKey = "synthetic-profile-never-selected" }
+            });
+        });
+        fromHome.Source.Should().Be(CommandConfigurationSource.File);
+        fromHome.FilePath.Should().Be(Path.Combine(home, ".mediamatch.json"));
+        fromHome.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-home");
+        profileLoads.Should().Be(0);
 
         File.Delete(Path.Combine(home, ".mediamatch.json"));
         var noFile = await ResolveAsync(null, home, home, () =>
-            Task.FromResult(new AppSettings
+        {
+            profileLoads++;
+            return Task.FromResult(new AppSettings
             {
                 ApiKeys = new ApiKeySettings { TmdbApiKey = "synthetic-profile" }
-            }));
-
-        fromHomeDescendant.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-home");
+            });
+        });
         noFile.Source.Should().Be(CommandConfigurationSource.Persisted);
+        noFile.Settings.ApiKeys.TmdbApiKey.Should().Be("synthetic-profile");
+        noFile.FilePath.Should().BeNull();
+        profileLoads.Should().Be(1);
     }
 
     [Theory]
-    [InlineData("""{"unknown_SENTINEL_key":"value"}""", "unknown_SENTINEL_key")]
-    [InlineData("""{"tmdb_api_key":"SECRET_SENTINEL","tmdb-api-key":"duplicate"}""", "SECRET_SENTINEL")]
-    [InlineData("""{"movies_root":{"bad":"object"}}""", "movies_root")]
-    [InlineData("""{"plex_sections":["bad","array"]}""", "plex_sections")]
-    [InlineData("""{"plex_url":true}""", "plex_url")]
-    [InlineData("""{"cache_duration_minutes":0}""", "cache_duration_minutes")]
-    [InlineData("""{"cache_duration_minutes":"many"}""", "cache_duration_minutes")]
-    [InlineData("{\"tmdb_api_key\":\"SECRET_SENTINEL\",", "SECRET_SENTINEL")]
-    [InlineData("[\"not\",\"an\",\"object\"]", "SECRET_SENTINEL")]
+    [InlineData("""{"unknown_SENTINEL_key":"VALUE_SENTINEL"}""", "Unsupported configuration key 'unknown_SENTINEL_key'.")]
+    [InlineData("""{"tmdb_api_key":"SECRET_SENTINEL","tmdb-api-key":"duplicate"}""", "defines 'tmdb_api_key' more than once")]
+    [InlineData("""{"movies_root":{"bad":"OBJECT_SENTINEL"}}""", "must be a string or number")]
+    [InlineData("""{"plex_sections":["bad","array"]}""", "must be a string or number")]
+    [InlineData("""{"plex_url":true}""", "must be a string or number")]
+    [InlineData("""{"cache_duration_minutes":0}""", "invalid key 'cache_duration_minutes'")]
+    [InlineData("""{"cache_duration_minutes":"many"}""", "invalid key 'cache_duration_minutes'")]
+    [InlineData("{\"tmdb_api_key\":\"SECRET_SENTINEL\",", "contains malformed JSON")]
+    [InlineData("[\"NOT\",\"AN\",\"OBJECT_SENTINEL\"]", "must contain a JSON object")]
     public async Task ResolveAsync_InvalidFile_HasExplicitErrorAndNoSecretLeak(
         string json,
-        string secret)
+        string expectedCategory)
     {
         using var root = new TestDirectory();
         var file = Path.Combine(root.Path, "invalid.json");
@@ -204,14 +300,10 @@ public sealed class ConfigurationFoundationRegressionTests
             () => Task.FromResult(new AppSettings()));
 
         var exception = await action.Should().ThrowAsync<SettingsPersistenceException>();
-        exception.WithMessage("*" + (json.TrimStart().StartsWith('[')
-            ? "must contain a JSON object"
-            : secret == "unknown_SENTINEL_key" || secret == "movies_root" ||
-              secret == "plex_sections" || secret == "plex_url" ||
-              secret == "cache_duration_minutes"
-                ? secret
-                : "invalid") + "*");
+        exception.WithMessage("*" + expectedCategory + "*");
         exception.Which.Message.Should().NotContain("SECRET_SENTINEL");
+        exception.Which.Message.Should().NotContain("VALUE_SENTINEL");
+        exception.Which.Message.Should().NotContain("OBJECT_SENTINEL");
     }
 
     [Fact]
@@ -267,6 +359,21 @@ public sealed class ConfigurationFoundationRegressionTests
         CommandConfigurationResolver.Validate(
             "explicit.json", true, "config list")
             .Should().Contain("cannot be combined");
+    }
+
+    private static string CreateResponseChain(string root, int count)
+    {
+        for (var index = 0; index < count - 1; index++)
+        {
+            var current = Path.Combine(root, $"response-{index:D2}.rsp");
+            File.WriteAllText(
+                current,
+                $"@response-{index + 1:D2}.rsp");
+        }
+
+        var final = Path.Combine(root, $"response-{count - 1:D2}.rsp");
+        File.WriteAllText(final, "--config-path synthetic.json");
+        return Path.Combine(root, "response-00.rsp");
     }
 
     private static Task<CommandConfigurationSnapshot> ResolveAsync(

@@ -15,7 +15,8 @@ public sealed class ConfigurationFoundationProcessTests
         using var fixture = new ConfigurationProcessFixture();
         var invocation = Directory.CreateDirectory(Path.Combine(fixture.Root, "invocation")).FullName;
         var file = Path.Combine(fixture.Root, "synthetic.json");
-        await File.WriteAllTextAsync(file, "{\"tmdb_api_key\":\"SYNTHETIC-FILE-KEY\"}");
+        await File.WriteAllTextAsync(file,
+            "{\"tmdb_api_key\":\"SYNTHETIC-FILE-KEY\",\"movie_pattern\":\"SYNTHETIC-FILE-PATTERN\"}");
         var response = Path.Combine(invocation, "configuration.rsp");
         await File.WriteAllTextAsync(response, $"--config-path\n{file}");
 
@@ -37,6 +38,12 @@ public sealed class ConfigurationFoundationProcessTests
         AssertSecretRedacted(responseResult);
         string.Join("\n", direct.StandardOutput, colon.StandardOutput, responseResult.StandardOutput)
             .Should().NotContain("SYNTHETIC-FILE-KEY");
+
+        var directPattern = await fixture.RunAsync(
+            invocation,
+            "config", "get", "movie_pattern", "--config-path", file, "--format", "json");
+        directPattern.ExitCode.Should().Be(0, directPattern.StandardError);
+        GetJsonValue(directPattern).Should().Be("SYNTHETIC-FILE-PATTERN");
     }
 
     [Fact]
@@ -76,6 +83,15 @@ public sealed class ConfigurationFoundationProcessTests
                 responseResult.StandardError)
             .Should().NotContain("SYNTHETIC-PROFILE-SECRET")
             .And.NotContain("SYNTHETIC-LEGACY-SECRET");
+
+        foreach (var result in new[] { spaced, boolean, responseResult })
+        {
+            using var document = JsonDocument.Parse(result.StandardOutput);
+            var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+            items.Should().Contain(item =>
+                item.GetProperty("key").GetString() == "omdb_api_key" &&
+                item.GetProperty("value").GetString() == "<not set>");
+        }
     }
 
     [Fact]
@@ -99,6 +115,33 @@ public sealed class ConfigurationFoundationProcessTests
         invalid.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
         invalid.StandardOutput.Should().Contain("malformed JSON");
         invalid.StandardOutput.Should().NotContain("SYNTHETIC-SECRET-MUST-NOT-LEAK");
+    }
+
+    [Theory]
+    [InlineData("""{"unknown_SENTINEL_key":"VALUE_SENTINEL"}""", "Unsupported configuration key")]
+    [InlineData("""{"tmdb_api_key":"SECRET_SENTINEL","tmdb-api-key":"duplicate"}""", "more than once")]
+    [InlineData("""{"movies_root":{"bad":"OBJECT_SENTINEL"}}""", "must be a string or number")]
+    [InlineData("""{"cache_duration_minutes":0}""", "invalid key 'cache_duration_minutes'")]
+    [InlineData("{\"tmdb_api_key\":\"SECRET_SENTINEL\",", "malformed JSON")]
+    [InlineData("[\"NOT\",\"AN\",\"OBJECT_SENTINEL\"]", "must contain a JSON object")]
+    public async Task StrictInvalidFiles_ReturnExactCategoryAndNoSentinelValues(
+        string json,
+        string expectedCategory)
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var file = Path.Combine(fixture.Root, "strict-invalid.json");
+        await File.WriteAllTextAsync(file, json);
+
+        var result = await fixture.RunAsync(
+            fixture.Root,
+            "config", "list", "--config-path", file, "--format", "json");
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        (result.StandardOutput + result.StandardError).Should().Contain(expectedCategory);
+        (result.StandardOutput + result.StandardError)
+            .Should().NotContain("SECRET_SENTINEL")
+            .And.NotContain("VALUE_SENTINEL")
+            .And.NotContain("OBJECT_SENTINEL");
     }
 
     [Fact]
@@ -130,24 +173,37 @@ public sealed class ConfigurationFoundationProcessTests
     {
         using var fixture = new ConfigurationProcessFixture();
         var file = Path.Combine(fixture.Root, ".mediamatch.json");
-        await File.WriteAllTextAsync(file, "{\"tmdb_api_key\":\"synthetic-file-key\"}");
-        var fileBefore = await File.ReadAllTextAsync(file);
+        await File.WriteAllTextAsync(file,
+            "{\"tmdb_api_key\":\"synthetic-file-key\",\"movie_pattern\":\"synthetic-file-pattern\"}");
+        var fileBefore = await Sha256Async(file);
 
         var result = await fixture.RunAsync(
             fixture.Root,
-            "config", "set", "omdb_api_key", "SYNTHETIC-PERSISTED-NEW",
+            "config", "set", "movie_pattern", "synthetic-persisted-pattern",
             "--format", "json");
-        var get = await fixture.RunAsync(
+        var getPersisted = await fixture.RunAsync(
             fixture.Root,
-            "config", "get", "tmdb_api_key", "--format", "json");
+            "config", "get", "movie_pattern", "--format", "json");
+        var getShadowed = await fixture.RunAsync(
+            fixture.Root,
+            "config", "get", "omdb_api_key", "--config-ignore", "--format", "json");
 
         result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
         result.StandardOutput.Should().Contain("discovered .mediamatch.json")
             .And.Contain("overrides");
-        get.ExitCode.Should().Be(0, get.StandardError);
-        get.StandardOutput.Should().NotContain("synthetic-file-key");
-        (await File.ReadAllTextAsync(file)).Should().Be(fileBefore);
-        File.Exists(Path.Combine(fixture.SettingsDirectory, "settings.json")).Should().BeTrue();
+        getPersisted.ExitCode.Should().Be(0, getPersisted.StandardError);
+        GetJsonValue(getPersisted).Should().Be("synthetic-file-pattern");
+        getShadowed.ExitCode.Should().Be(0, getShadowed.StandardError);
+        GetJsonValue(getShadowed).Should().Be("<not set>");
+        (await Sha256Async(file)).Should().Be(fileBefore);
+        var settingsFile = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        File.Exists(settingsFile).Should().BeTrue();
+        using var settingsDocument = JsonDocument.Parse(await File.ReadAllTextAsync(settingsFile));
+        settingsDocument.RootElement
+            .GetProperty("renamePatterns")
+            .GetProperty("moviePattern")
+            .GetString()
+            .Should().Be("synthetic-persisted-pattern");
     }
 
     [Fact]
@@ -156,10 +212,12 @@ public sealed class ConfigurationFoundationProcessTests
         using var fixture = new ConfigurationProcessFixture();
         var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
         await File.WriteAllTextAsync(settings,
-            "{\"ApiKeys\":{\"OmdbApiKey\":\"SYNTHETIC-PERSISTED-KEY\"},\"OutputFolders\":{\"MoviesRoot\":\"persisted-root\"}}");
+            "{\"ApiKeys\":{\"OmdbApiKey\":\"SYNTHETIC-PERSISTED-KEY\"},\"RenamePatterns\":{\"MoviePattern\":\"synthetic-persisted-pattern\"},\"OutputFolders\":{\"MoviesRoot\":\"persisted-root\"}}");
         var file = Path.Combine(fixture.Root, "file.json");
         await File.WriteAllTextAsync(file,
-            "{\"plex_sections\":\"Movies,TV\",\"movies_root\":\"synthetic-file-root\"}");
+            "{\"plex_sections\":\"Movies,TV\",\"movies_root\":\"synthetic-file-root\",\"movie_pattern\":\"synthetic-file-pattern\"}");
+        var settingsBefore = await Sha256Async(settings);
+        var fileBefore = await Sha256Async(file);
 
         var result = await fixture.RunAsync(
             fixture.Root,
@@ -167,7 +225,77 @@ public sealed class ConfigurationFoundationProcessTests
 
         result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
         result.StandardOutput.Should().NotContain("SYNTHETIC-PERSISTED-KEY");
-        result.StandardOutput.Should().Contain("synthetic-file-root");
+        result.StandardOutput.Should().Contain("synthetic-file-root")
+            .And.Contain("synthetic-file-pattern");
+        result.StandardOutput.Should().NotContain("synthetic-persisted-pattern");
+        (await Sha256Async(settings)).Should().Be(settingsBefore);
+        (await Sha256Async(file)).Should().Be(fileBefore);
+    }
+
+    [Fact]
+    public async Task NestedResponseAndInvocationCwd_SelectFileNotProcessCwdDecoy()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var invocation = Directory.CreateDirectory(Path.Combine(fixture.Root, "invocation")).FullName;
+        var file = Path.Combine(invocation, "synthetic file.json");
+        await File.WriteAllTextAsync(file,
+            "{\"movie_pattern\":\"SYNTHETIC-INVOCATION-PATTERN\"}");
+        var decoyName = ".media-match-process-decoy-" + Guid.NewGuid().ToString("N");
+        var processDecoy = Path.Combine(Directory.GetCurrentDirectory(), decoyName);
+        var invocationNested = Directory.CreateDirectory(
+            Path.Combine(invocation, decoyName)).FullName;
+        Directory.CreateDirectory(processDecoy);
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(invocation, "outer.rsp"),
+                "@" + decoyName + "/nested.rsp");
+            await File.WriteAllTextAsync(
+                Path.Combine(invocationNested, "nested.rsp"),
+                "# comment\n--config-path \"synthetic file.json\"");
+            await File.WriteAllTextAsync(
+                Path.Combine(processDecoy, "nested.rsp"),
+                "--config-ignore");
+
+            var nested = await fixture.RunAsync(
+                invocation,
+                "config", "get", "movie_pattern", "@outer.rsp", "--format", "json");
+
+            nested.ExitCode.Should().Be(0, nested.StandardOutput + nested.StandardError);
+            GetJsonValue(nested).Should().Be("SYNTHETIC-INVOCATION-PATTERN");
+        }
+        finally
+        {
+            Directory.Delete(processDecoy, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CyclicAndMissingResponseFiles_ReturnExitTwoBeforeExecution()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var first = Path.Combine(fixture.Root, "first.rsp");
+        var second = Path.Combine(fixture.Root, "second.rsp");
+        await File.WriteAllTextAsync(first, "@second.rsp");
+        await File.WriteAllTextAsync(second, "@first.rsp");
+
+        var cycle = await fixture.RunAsync(
+            fixture.Root,
+            "config", "list", "@first.rsp", "--format", "json");
+        var missing = await fixture.RunAsync(
+            fixture.Root,
+            "config", "list", "@missing.rsp", "--format", "json");
+
+        cycle.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        (cycle.StandardOutput + cycle.StandardError).Should().Contain("recursive include");
+        missing.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        (missing.StandardOutput + missing.StandardError).Should().Contain("could not be read");
+    }
+
+    private static string GetJsonValue(ProcessResult result)
+    {
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        return document.RootElement.GetProperty("items").GetProperty("value").GetString()!;
     }
 
     private static void AssertSecretRedacted(ProcessResult result)
