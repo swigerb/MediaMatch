@@ -8,11 +8,11 @@ public release upload, Microsoft Store submission or native-UI sign-off.**
 Compare the supplied installer, package, portable archive and source revision
 before installing or testing:
 
-- Setup.exe SHA-256: `<SETUP_SHA256>`
-- Full nupkg SHA-256: `<NUPKG_SHA256>`
-- Portable ZIP SHA-256: `<PORTABLE_SHA256>`
-- Setup.exe size: `<SETUP_BYTES>` bytes
-- Build commit: `<BUILD_COMMIT>`
+- Setup.exe SHA-256: `ED71E2934D508131E8B379387707B755B4736A38FA353512BC2930246B9E3AEB`
+- Full nupkg SHA-256: `8E08A4106690DA92BBE2366E409F6F78FCF368202144A1EAC7410E02E0449E4C`
+- Portable ZIP SHA-256: `EBFB3914B07A7F3774BB9D2CD17FDC108CA5CF9F5879BCF98F5EF0BDD13DC0C5`
+- Setup.exe size: `114871388` bytes
+- Build commit: `3e412475cc3a4e80928d4401ab50de70ff85a8df`
 
 Use disposable media and isolated settings. The preview.7 package and all
 hashes must be confirmed against the exact coordinator handoff. Do not reuse
@@ -30,7 +30,7 @@ It does not record a pass and does not claim that any issue is closed.
 ## Changes in preview.7
 
 Changes merged via PR #49 (merge `180e4161d22771536ea2983bd863d91aa2b1b20e`)
-and PR #50 (merge `b3f9d332d5f8af7432795f5bce7d843e044f3efc`). Final build commit = `<BUILD_COMMIT>`.
+and PR #50 (merge `b3f9d332d5f8af7432795f5bce7d843e044f3efc`). Final build commit = `3e412475cc3a4e80928d4401ab50de70ff85a8df`.
 
 - NTFS case-only renames now apply instead of being skipped. A rename from
   `movie.mkv` to `Movie.mkv`, or another casing-only change, uses a temporary
