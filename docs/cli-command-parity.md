@@ -93,10 +93,10 @@ not inferred from help text.
 | `--config-dump` | Root `--config-dump` or `config dump` | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.ConfigIgnoreAndDump_UseDefaultsAndRedactPersistedSecrets` |
 | `--config-ignore` | Same option | Supported | `P`; `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.ExecuteAsync_ConfigIgnorePreviewExceptionOrCancellation_DisposesInstrumentedScope` |
 | `--config-path` | Same option plus ancestor/home discovery | Supported | `P`; `MediaMatch.Commands.Tests.ConfigurationFoundationRegressionTests.ResolveAsync_ExplicitNearestAndHomePrecedence_UsesSyntheticPaths` |
-| `--id-imdb` | `--id-imdb` / `--imdb-id` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider` |
-| `--id-tmdb` | `--id-tmdb` / `--tmdb-id` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExplicitEpisodeTmdbIdArgv_IsAccepted` |
-| `--id-tvmaze` | `--id-tvmaze` / `--tvmaze-id` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider` |
-| Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Supported-with-difference | mNamer 2.8.0 deliberately rejects TVDb IDs; MediaMatch retains TVDb as an additional provider. `P` documents the extension rather than claiming 2.8.0 compatibility |
+| `--id-imdb` | `--id-imdb` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider`. The `--imdb-id` alias listed previously does not exist (`MediaMatchCommandLine.cs` registers only `--id-imdb`); see Proposed CLI-1 |
+| `--id-tmdb` | `--id-tmdb` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExplicitEpisodeTmdbIdArgv_IsAccepted`. No `--tmdb-id` alias exists; see Proposed CLI-1 |
+| `--id-tvmaze` | `--id-tvmaze` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider`. No `--tvmaze-id` alias exists; see Proposed CLI-1 |
+| Historical `--id-tvdb` | `--id-tvdb` | Supported-with-difference | mNamer 2.8.0 deliberately rejects TVDb IDs; MediaMatch retains TVDb as an additional provider. `P` documents the extension rather than claiming 2.8.0 compatibility. No `--tvdb-id` alias exists |
 | `--no-cache` | Same option | Supported-with-difference | Bypasses cache reads/writes for one invocation; it never clears persistent entries. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.NoCache_ParsedCommand_ReachesProviderCacheWithoutReplacingIt` |
 | `--media` | `auto`, `movie`, `episode`, `series`, `tv`, or `music` | Supported-with-difference | `movie`/episode aliases control detection, provider domain, pattern and output root on both hosts. `music` is scan-only and is rejected for metadata lookup. `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.InvokeAsync_MediaOverride_UsesResolvedMediaPatternAndRootThroughNativeParser`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint` |
 | `--test` | `rename --test` / `--dry-run` / `--action test` | Supported-with-difference | It performs a non-mutating preview and rejects post-actions; terminal/GUI reviewed-plan safety rules still apply. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameJson_DryRunRejectsPostActions` |
@@ -233,6 +233,76 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 | `1` | Operational or partial/total execution failure |
 | `2` | Invalid command, provider/ID combination, configuration or unsupported option for the selected host |
 | `130` | Cancellation |
+
+## Proposed: GUI capability parity and xbox/cli ergonomics
+
+> **Status: proposed, not implemented, and not approved.** Rows in this section
+> are audit findings for the "Media Match Cross-Platform CLI Parity & Polish"
+> epic (#54). They do not change the retained safety contract, the
+> automation envelope, the exit codes above, or the maintainer approval still
+> pending for #42–#47. The design reference is
+> [xbox/cli](https://github.com/xbox/cli) (`docs/commands.md`,
+> `docs/safety.md`, `docs/commands/context.md`, `docs/cli-for-agents.md`,
+> `docs/installation.md`). Where a convention conflicts with a MediaMatch
+> contract, the MediaMatch contract wins.
+
+### GUI capabilities without a CLI equivalent
+
+| ID | GUI capability | CLI today | Proposed mapping | Status |
+|---|---|---|---|---|
+| CLI-1 | External-ID entry | `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only | Optional `--imdb-id`/`--tmdb-id`/`--tvdb-id`/`--tvmaze-id` aliases, or keep the canonical spellings only | Proposed (#56) |
+| CLI-2 | Undo the last batch (Home) | None; the journal is written but not exposed | `undo <batch-id>` / `undo --last`, previewed and then `--yes` | Proposed (#57) |
+| CLI-3 | History: browse, export, revert, clear | None | `history list\|show <batch-id>\|export\|clear` over shared batch grouping | Proposed (#56) |
+| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` reject `symlink`/`reflink` | Expose them with mandatory no-clobber, or record an approved difference | Proposed (#55) |
+| CLI-5 | Subtitle download | `subtitle` searches only | `subtitle download` | Proposed (#56) |
+| CLI-6 | Series and episode browser | None | Read-only `lookup series\|episodes\|movie` | Proposed (#56) |
+| CLI-7 | Format editor with live preview | `--pattern` with no validation-only path | Offline `template test <expression> --sample …` | Proposed (#56) |
+| CLI-8 | Preset editor | `--preset <name>` only | `preset list\|show` | Proposed (#56) |
+| CLI-9 | Checksum and SFV verification | None | `checksum verify` (P3) | Proposed (#54) |
+| CLI-10 | Media-info inspector | `scan` detection only | `scan --details` or `media info <file>` (P3) | Proposed (#54) |
+| CLI-11 | Product command name in help | The root command has no explicit name, so help shows the host process name (`Usage: MediaMatch.App scan …` in the native console; `MediaMatch.CLI` in the terminal) | Every host shows `mediamatch` in usage/help, including the CLI, the native console and single-file/AOT builds (P1) | Proposed (#56) |
+
+### Shared-logic extraction
+
+Output-root and pattern resolution is implemented four times. The audit found
+these copies:
+
+- the terminal `RenameCommand`
+- the Uno `ApplicationCommandExecutor`
+- the WinUI `HomeViewModel`
+- the Uno `PortableHomePageCoordinator`
+
+The copies already disagree. The terminal CLI refuses mixed movie/TV roots,
+while the native executor groups previews by root and falls back to the file's
+folder. Undo-history batch grouping and the GUI provider vocabulary also live in
+App ViewModels. The proposal moves each concern into one shared service in
+`MediaMatch.Commands` or Application:
+
+- request planning (pattern, matching options, candidate, output root)
+- batch history
+- the provider catalog
+- reviewed-unit replacement
+- subtitle batch download
+
+Status: Proposed (#55).
+
+### Command ergonomics (xbox/cli design bar)
+
+| Area | xbox/cli convention | Proposed MediaMatch design | Status |
+|---|---|---|---|
+| Output flag | `--output terminal\|json\|json-compact\|table`, `-o`, env var | `-o`/`--output-format table\|json\|json-compact` plus `MEDIAMATCH_OUTPUT`. `--format`/`--json` remain aliases. `rename --output` already means the output root, so it is deprecated in favor of `--output-root` before `--output` is reused (user decision) | Proposed (#56) |
+| Confirmation | `--confirm`/`--yes`/`-y` are one flag; non-terminal mutation refuses without it | Add `--confirm` as an alias of `--yes`. The reviewed-plan contract is unchanged. Proposed: a non-interactive direct `rename` without `--plan` requires `--yes`; opt-in in 1.x (user decision) | Proposed (#56) |
+| Exit codes | 0/1/130 plus command-specific codes; usage errors exit 1 | **Keep 0/1/2/130.** Optional new code 3 for a partial apply (user decision) | Proposed (#56) |
+| Agent skill | Root `--skill` prints an embedded SKILL.md of about 3 KB | `mediamatch --skill`: discovery, dry-run then save-plan then plan apply, JSON envelope, exit codes, `undo`. Every named command is test-checked | Proposed (#58) |
+| Context | `context get\|set\|unset\|key list`; flag > env > saved | `context` is a curated view over existing settings keys (provider, format, roots, action, language) plus a new default media directory. `clear` means `unset --all`. No profiles in 1.x | Proposed (#57) |
+| Audit log | Optional local audit log | Append-only `rename-audit.jsonl` beside `undo.json` (batch id, event, host, items) | Proposed (#57) |
+| Completion | `completion bash\|zsh\|fish\|powershell` | The same four shells, with value completion for actions, media, providers and context keys | Proposed (#58) |
+| Info and upgrade | `info`; `upgrade --check\|--install` via WinGet or Homebrew, detected from the install path | `info` (version, runtime, RID, install method, settings/log/journal paths, links; JSON allowed). `upgrade` uses WinGet `swigerb.MediaMatch`, Homebrew `swigerb/tap/mediamatch`, or prints install.sh/manual instructions | Proposed (#58) |
+| Distribution | Self-contained single-file for four RIDs, no .NET required, WinGet, Homebrew tap, `install.sh` | Executable named `mediamatch`. Self-contained single-file plus ReadyToRun for `win-x64`, `win-arm64`, `osx-arm64`, `linux-x64` with SHA256SUMS. WinGet arm64, `swigerb/homebrew-tap`, `install.sh` with checksum verification. Native AOT is a spike; Scriban and reflection-based provider JSON are the known blockers | Proposed (#59) |
+
+Until these rows are implemented and approved, the terminal executable is
+`MediaMatch.CLI`. It is exposed as `mediamatch` only through the WinGet alias.
+Framework-dependent archives still require the .NET 11 runtime.
 
 ## Standalone publish
 
