@@ -40,6 +40,10 @@ internal sealed class MatchSettings
 
     internal bool Quiet { get; set; }
 
+    internal bool Batch { get; set; }
+
+    internal ICommandInteraction? Interaction { get; set; }
+
     internal string? MediaTypeOverride { get; set; }
 
     internal MediaType? ProviderMediaType { get; set; }
@@ -298,8 +302,73 @@ internal sealed class MatchCommand
                         .ProcessAsync(file, cancellationToken)
                         .ConfigureAwait(false);
             }
+
+            if (match.IsAmbiguous &&
+                !settings.Batch &&
+                settings.Interaction is not null &&
+                match.Candidates is { Count: > 0 })
+            {
+                var selectedIndex = await SelectCandidateAsync(
+                    settings.Interaction,
+                    file,
+                    match.Candidates,
+                    cancellationToken).ConfigureAwait(false);
+                if (selectedIndex.HasValue)
+                {
+                    var candidate = match.Candidates[selectedIndex.Value];
+                    var candidateSelection = string.IsNullOrWhiteSpace(candidate.ProviderId)
+                        ? new MatchSelection(
+                            candidate.ProviderSource,
+                            candidateIndex: selectedIndex.Value + 1,
+                            mediaType: match.MediaType)
+                        : MatchSelection.FromIdentity(candidate);
+                    var candidateOptions = new MatchingOptions(
+                        matchingOptions.MediaType,
+                        candidateSelection,
+                        parsedMetadata: matchingOptions.ParsedMetadata,
+                        maxCandidates: matchingOptions.MaxCandidates);
+                    match = _matchingPipeline is IOptionsMatchingPipeline candidatePipeline
+                        ? await candidatePipeline
+                            .ProcessAsync(file, candidateOptions, cancellationToken)
+                            .ConfigureAwait(false)
+                        : _matchingPipeline is IExactMatchingPipeline exactCandidatePipeline
+                            ? await exactCandidatePipeline
+                                .ProcessAsync(file, candidateSelection, cancellationToken)
+                                .ConfigureAwait(false)
+                            : throw new InvalidOperationException(
+                                "Exact provider selection is unavailable.");
+                }
+            }
         }
         return new CommandMatchResult(analysis, match);
+    }
+
+    private static async Task<int?> SelectCandidateAsync(
+        ICommandInteraction interaction,
+        string file,
+        IReadOnlyList<MatchIdentity> candidates,
+        CancellationToken cancellationToken)
+    {
+        var selected = await interaction
+            .SelectAsync(
+                $"Select the exact match for {Path.GetFileName(file)}.",
+                candidates
+                    .Select((candidate, index) => new CommandSelectionOption(
+                        index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        candidate.DisplayText,
+                        candidate.ProviderSource))
+                    .ToArray(),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return int.TryParse(
+            selected,
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var index) &&
+            index >= 0 &&
+            index < candidates.Count
+                ? index
+                : null;
     }
 
     internal static bool TryParseMediaTypeOverride(
@@ -367,27 +436,9 @@ internal sealed class MatchCommand
         string commandName,
         int hits)
     {
-        var items = results.Select(item =>
-        {
-            var result = item.Analysis;
-            var identity = item.Match is { } match ? MatchIdentity.From(match) : null;
-            return new
-            {
-                file = result.FilePath,
-                type = result.MediaType.ToString(),
-                confidence = Math.Round(result.Confidence, 2),
-                title = result.CleanTitle,
-                season = result.Season,
-                episode = result.Episode,
-                year = identity?.Year ?? result.Year,
-                provider = identity?.ProviderSource,
-                providerId = identity?.ProviderId,
-                matchIdentity = identity?.DisplayText,
-                matched = item.Match?.IsMatch ?? false,
-                applyReady = item.Match?.IsApplyReady ?? false,
-                candidates = item.Match?.Candidates?.Take(hits).ToArray()
-            };
-        }).ToArray();
+        var items = results
+            .Select(item => CommandMatchItem.Create(item.Analysis, item.Match, hits))
+            .ToArray();
 
         CliJsonOutput.Write(
             commandName,

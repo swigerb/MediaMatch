@@ -85,6 +85,8 @@ internal sealed class ConfigListSettings : ConfigOutputSettings
 
     internal bool IgnoreConfiguration { get; set; }
 
+    internal bool IsDump { get; set; }
+
     /// <inheritdoc />
     public CliCommandValidation Validate() => ValidateFormat();
 }
@@ -241,10 +243,13 @@ internal sealed class ConfigListCommand
         if (ConfigCommandSupport.IsJson(settings.Format))
         {
             CliJsonOutput.Write(
-                "config list",
+                settings.IsDump ? "config dump" : "config list",
                 "success",
                 CliExitCodes.Success,
-                values);
+                values,
+                message: settings.IsDump
+                    ? $"Configuration dump includes {values.Length} key(s)."
+                    : null);
         }
         else
         {

@@ -59,7 +59,7 @@ public sealed class MediaMatchCommandLine
             invocationDirectory,
             output,
             interaction,
-            out _);
+            out var common);
         var parseResult = root.Parse(
             arguments,
             CreateParserConfiguration(invocationDirectory));
@@ -67,6 +67,18 @@ public sealed class MediaMatchCommandLine
         {
             return await WriteParseErrorsAsync(
                 parseResult,
+                output,
+                operationId,
+                cancellationToken).ConfigureAwait(false);
+        }
+        var parsedFormat = parseResult.GetValue(common.Format);
+        if (parsedFormat is not null &&
+            !string.Equals(parsedFormat, "table", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(parsedFormat, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            return await WriteParseErrorsAsync(
+                GetCommandName(parseResult),
+                ["--format must be either table or json."],
                 output,
                 operationId,
                 cancellationToken).ConfigureAwait(false);
