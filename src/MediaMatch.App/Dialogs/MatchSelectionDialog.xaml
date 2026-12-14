@@ -128,17 +128,20 @@
                 <TextBox
                     x:Name="ProviderIdInput"
                     Header="Provider ID"
-                    InputScope="Number"
+                    InputScope="{x:Bind CreateProviderIdInputScope(ViewModel.UsesWikidataQid), Mode=OneWay}"
                     IsEnabled="{x:Bind ViewModel.HasProviderNames, Mode=OneWay}"
-                    PlaceholderText="Positive whole-number ID"
+                    PlaceholderText="{x:Bind ViewModel.ProviderIdPlaceholder, Mode=OneWay}"
                     Text="{x:Bind ViewModel.ProviderId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     TextChanged="ProviderIdTextBox_TextChanged"
-                    AutomationProperties.Name="Provider ID"
+                    IsSpellCheckEnabled="False"
+                    IsTextPredictionEnabled="False"
+                    AutomationProperties.Name="{x:Bind ViewModel.ProviderIdAccessibleName, Mode=OneWay}"
+                    AutomationProperties.HelpText="{x:Bind ViewModel.ProviderIdAccessibleHelp, Mode=OneWay}"
                     AutomationProperties.AutomationId="ProviderIdInput" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneTime}"
+                    Text="{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneWay}"
                     TextWrapping="Wrap" />
                 <InfoBar
                     IsClosable="False"

@@ -15,6 +15,7 @@ namespace MediaMatch.Infrastructure.Providers;
 public sealed partial class WikidataMovieProvider :
     IMovieProvider,
     IConfiguredMetadataProvider,
+    IExactIdMetadataProvider,
     IProviderStringIdMovieProvider
 {
     private const string FilmTypeId = "Q11424";
@@ -39,7 +40,7 @@ public sealed partial class WikidataMovieProvider :
         string providerId,
         out Movie movie)
     {
-        if (!IsQid(providerId) || providerId[0] != 'Q')
+        if (!WikidataProviderId.IsCanonical(providerId))
         {
             movie = null!;
             return false;
@@ -97,7 +98,7 @@ public sealed partial class WikidataMovieProvider :
                         .ConfigureAwait(false);
                     var candidateIds = search?.Search?
                         .Select(candidate => candidate.Id)
-                        .Where(IsQid)
+                        .Where(WikidataProviderId.IsWellFormed)
                         .Select(id => id!)
                         .Select(NormalizeQid)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -114,7 +115,7 @@ public sealed partial class WikidataMovieProvider :
                         return Array.Empty<Movie>();
 
                     var searchById = search!.Search!
-                        .Where(candidate => IsQid(candidate.Id))
+                        .Where(candidate => WikidataProviderId.IsWellFormed(candidate.Id))
                         .GroupBy(candidate => candidate.Id!, StringComparer.OrdinalIgnoreCase)
                         .ToDictionary(
                             group => group.Key,
@@ -178,7 +179,7 @@ public sealed partial class WikidataMovieProvider :
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(movie);
-        if (!IsQid(movie.ProviderId))
+        if (!WikidataProviderId.IsWellFormed(movie.ProviderId))
             throw new ArgumentException("Movie must have a Wikidata QID.", nameof(movie));
 
         var qid = NormalizeQid(movie.ProviderId!);
@@ -459,21 +460,8 @@ public sealed partial class WikidataMovieProvider :
             .Where(char.IsLetterOrDigit)
             .Select(char.ToUpperInvariant));
 
-    private static bool IsQid(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) ||
-            value.Length < 2 ||
-            value[0] is not ('Q' or 'q') ||
-            value[1] is < '1' or > '9')
-        {
-            return false;
-        }
-
-        return value.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0;
-    }
-
     private static string NormalizeQid(string value) =>
-        $"Q{value.AsSpan(1)}";
+        WikidataProviderId.Normalize(value);
 
     private static bool TryGetEntity(
         IReadOnlyDictionary<string, WikidataEntity> entities,

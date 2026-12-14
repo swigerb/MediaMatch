@@ -1,10 +1,14 @@
 using FluentAssertions;
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using MediaMatch.Application;
+using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.App.Services;
+using MediaMatch.App.Dialogs;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Providers;
@@ -71,6 +75,195 @@ public sealed class ProductionWorkflowWiringTests
                 "tvdb");
             await unconfigured.Should().ThrowAsync<InvalidOperationException>();
             requests.Should().ContainSingle();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DialogWikidataSelection_WithRealProviderAndService_UsesOnlyCanonicalQidLookup()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_wikidata_dialog_");
+        var requests = new List<Uri>();
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0,
+                    WikidataBaseUrl = "https://wikidata.test/w/api.php"
+                },
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    var entityResponse = JsonSerializer.Serialize(new
+                    {
+                        entities = new Dictionary<string, object>
+                        {
+                            ["Q83495"] = new
+                            {
+                                labels = new Dictionary<string, object>
+                                {
+                                    ["en"] = new { language = "en", value = "The Matrix" }
+                                },
+                                claims = new Dictionary<string, object>
+                                {
+                                    ["P31"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new
+                                                {
+                                                    value = new { id = "Q11424" }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    ["P577"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new
+                                                {
+                                                    value = new
+                                                    {
+                                                        time = "+1999-01-01T00:00:00Z",
+                                                        precision = 11
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    ["P1476"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new
+                                                {
+                                                    value = new
+                                                    {
+                                                        text = "The Matrix",
+                                                        language = "en"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    ["P345"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new { value = "tt0133093" }
+                                            }
+                                        }
+                                    },
+                                    ["P4947"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new { value = "603" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            entityResponse,
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var provider = services.BuildServiceProvider();
+
+            var exactPipeline = provider.GetRequiredService<IMatchingPipeline>()
+                .Should().BeAssignableTo<IExactMatchingPipeline>().Which;
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie)
+                .Should().ContainSingle().Which.Should().Be("Wikidata");
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
+                .Should().NotContain("Wikidata");
+
+            var wikidata = provider.GetServices<IMovieProvider>()
+                .OfType<WikidataMovieProvider>()
+                .Should().ContainSingle()
+                .Which;
+            ((IConfiguredMetadataProvider)wikidata).IsConfigured.Should().BeTrue();
+
+            var viewModel = new MatchSelectionViewModel();
+            viewModel.LoadSuggestions(
+                "The.Matrix.1999.mkv",
+                [],
+                MediaType.Movie,
+                new Dictionary<MediaType, IReadOnlyList<string>>
+                {
+                    [MediaType.Movie] = exactPipeline.GetExactIdProviderNames(MediaType.Movie)
+                },
+                providerIdOnly: true);
+            viewModel.ProviderId = "q83495";
+
+            viewModel.TryCreateSelection(out var rejected).Should().BeFalse();
+            rejected.Should().BeNull();
+            requests.Should().BeEmpty();
+
+            viewModel.ProviderId = " Q83495 ";
+            viewModel.TryCreateSelection(out var selection).Should().BeTrue();
+            selection.Should().NotBeNull();
+            selection!.ProviderName.Should().Be("Wikidata");
+            selection.ProviderId.Should().Be("Q83495");
+            selection.MediaType.Should().Be(MediaType.Movie);
+
+            var selectionService = new ProviderSelectionService(
+                provider.GetServices<IMovieProvider>().ToArray(),
+                []);
+            var selected = await selectionService.SelectMovieAsync(
+                "The Matrix",
+                1999,
+                selection);
+
+            selected.Should().NotBeNull();
+            selected!.ProviderName.Should().Be("Wikidata");
+            selected.Movie.ProviderId.Should().Be("Q83495");
+            selected.Movie.Name.Should().Be("The Matrix");
+            selected.Movie.Year.Should().Be(1999);
+            selected.Movie.ImdbId.Should().Be("tt0133093");
+            selected.Movie.TmdbId.Should().Be(603);
+            requests.Should().ContainSingle();
+            requests[0].AbsolutePath.Should().Be("/w/api.php");
+            requests[0].Query.Should().Contain("action=wbgetentities");
+            requests[0].Query.Should().Contain("ids=Q83495");
+            requests.Should().NotContain(request =>
+                request.Query.Contains("wbsearchentities", StringComparison.Ordinal));
         }
         finally
         {
@@ -209,8 +402,7 @@ public sealed class ProductionWorkflowWiringTests
             var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
             exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
             exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("Wikidata",
-                "the numeric exact-ID dialog cannot accept Wikidata QIDs");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("Wikidata");
 
             var result = await pipeline.ProcessBatchAsync(
                 ["Breaking.Bad.S01E01.1080p.mkv"],

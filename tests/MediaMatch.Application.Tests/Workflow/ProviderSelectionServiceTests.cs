@@ -2,6 +2,7 @@ using FluentAssertions;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Enums;
 using Moq;
 
 namespace MediaMatch.Application.Tests.Workflow;
@@ -149,6 +150,51 @@ public sealed class ProviderSelectionServiceTests
             candidate => candidate.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectMovieAsync_SelectedProviderRejectsQid_DoesNotFallbackToAnotherProvider()
+    {
+        var wikidata = new Mock<IMovieProvider>(MockBehavior.Strict);
+        wikidata.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        var rejectedMovie = new Movie("Rejected", 0);
+        wikidata.As<IProviderStringIdMovieProvider>()
+            .Setup(resolver => resolver.TryCreateMovieFromId(
+                "The Matrix",
+                1999,
+                "Q0",
+                out rejectedMovie))
+            .Returns(false);
+
+        var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
+        tmdb.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var service = new ProviderSelectionService(
+            [wikidata.Object, tmdb.Object],
+            []);
+
+        var act = () => service.SelectMovieAsync(
+            "The Matrix",
+            1999,
+            new MatchSelection(
+                "Wikidata",
+                providerId: "Q0",
+                title: "The Matrix",
+                year: 1999,
+                mediaType: MediaType.Movie));
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*does not accept ID*");
+        tmdb.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        tmdb.Verify(
+            candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }

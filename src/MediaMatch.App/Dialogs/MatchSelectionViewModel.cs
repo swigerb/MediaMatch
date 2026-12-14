@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -61,8 +62,22 @@ public partial class MatchSelectionViewModel : ObservableObject
         ? "Choose a configured datasource and enter its exact title ID."
         : "Use an exact ID instead of selecting a search result. The chosen datasource is used without fallback.";
 
-    public string ProviderIdLocationHelp =>
-        "Find the ID in the datasource title URL or item details.";
+    public string ProviderIdPlaceholder => UsesWikidataQid
+        ? "Q83495"
+        : "Positive whole-number ID";
+
+    public string ProviderIdLocationHelp => UsesWikidataQid
+        ? "Enter the film's canonical Wikidata QID: uppercase Q followed by a positive whole number, for example Q83495."
+        : "Find the positive whole-number ID in the datasource title URL or item details.";
+
+    public string ProviderIdAccessibleName => UsesWikidataQid
+        ? "Provider ID (Wikidata QID)"
+        : "Provider ID (positive whole number)";
+
+    public string ProviderIdAccessibleHelp =>
+        string.IsNullOrWhiteSpace(ValidationMessage)
+            ? ProviderIdLocationHelp
+            : $"{ValidationMessage} {ProviderIdLocationHelp}";
 
     public ObservableCollection<string> MediaTypeNames { get; } = ["Movie", "TV"];
 
@@ -75,6 +90,12 @@ public partial class MatchSelectionViewModel : ObservableObject
     public ObservableCollection<string> ProviderNames { get; } = [];
 
     public MatchSelection? SelectedSelection { get; private set; }
+
+    public bool UsesWikidataQid =>
+        string.Equals(
+            SelectedProviderName,
+            "Wikidata",
+            StringComparison.OrdinalIgnoreCase);
 
     private MediaType DetectedMediaType { get; set; }
 
@@ -180,8 +201,26 @@ public partial class MatchSelectionViewModel : ObservableObject
                 return false;
             }
 
+            var enteredProviderId = ProviderId.Trim();
+            if (UsesWikidataQid)
+            {
+                if (!WikidataProviderId.IsCanonical(enteredProviderId))
+                {
+                    ValidationMessage =
+                        "Enter a Wikidata QID with an uppercase Q followed by a positive whole number, for example Q83495.";
+                    return false;
+                }
+
+                selection = new MatchSelection(
+                    SelectedProviderName,
+                    enteredProviderId,
+                    mediaType: mediaType);
+                SelectedSelection = selection;
+                return true;
+            }
+
             if (!int.TryParse(
-                    ProviderId.Trim(),
+                    enteredProviderId,
                     NumberStyles.None,
                     CultureInfo.InvariantCulture,
                     out var providerId) ||
@@ -201,7 +240,9 @@ public partial class MatchSelectionViewModel : ObservableObject
 
         if (IsProviderIdOnly)
         {
-            ValidationMessage = "Enter a positive whole-number provider ID.";
+            ValidationMessage = UsesWikidataQid
+                ? "Enter a Wikidata QID, for example Q83495."
+                : "Enter a positive whole-number provider ID.";
             return false;
         }
 
@@ -240,10 +281,18 @@ public partial class MatchSelectionViewModel : ObservableObject
             SelectedMatch = null;
     }
 
+    partial void OnValidationMessageChanged(string value) =>
+        OnPropertyChanged(nameof(ProviderIdAccessibleHelp));
+
     partial void OnSelectedProviderNameChanged(string? value)
     {
         ValidationMessage = string.Empty;
         SelectedSelection = null;
+        OnPropertyChanged(nameof(UsesWikidataQid));
+        OnPropertyChanged(nameof(ProviderIdPlaceholder));
+        OnPropertyChanged(nameof(ProviderIdLocationHelp));
+        OnPropertyChanged(nameof(ProviderIdAccessibleName));
+        OnPropertyChanged(nameof(ProviderIdAccessibleHelp));
         if (SelectedMatch is not null &&
             !string.Equals(
                 SelectedMatch.ProviderName,

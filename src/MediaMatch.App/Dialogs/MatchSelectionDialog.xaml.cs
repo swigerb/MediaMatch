@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -83,6 +84,18 @@ public sealed partial class MatchSelectionDialog : ContentDialog
     {
         if (ViewModel.SelectedMatch is null)
             SuggestionsList.SelectedItem = null;
+    }
+
+    public InputScope CreateProviderIdInputScope(bool usesWikidataQid)
+    {
+        var scope = new InputScope();
+        scope.Names.Add(new InputScopeName
+        {
+            NameValue = usesWikidataQid
+                ? InputScopeNameValue.Text
+                : InputScopeNameValue.Number
+        });
+        return scope;
     }
 
     public bool HasValidationMessage(string message) =>
