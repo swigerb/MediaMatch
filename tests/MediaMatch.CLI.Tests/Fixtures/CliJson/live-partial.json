@@ -1,0 +1,53 @@
+{
+  "command": "match",
+  "status": "success",
+  "exitCode": 0,
+  "items": [
+    {
+      "file": "<TEMP>/mixed/Breaking.Bad.S01E01.1080p.mkv",
+      "type": "TvSeries",
+      "confidence": 0.7,
+      "title": "Breaking Bad",
+      "season": 1,
+      "episode": 1,
+      "year": 2008,
+      "provider": "TVMaze",
+      "providerId": "169",
+      "matchIdentity": "Breaking Bad S01E01 - Pilot",
+      "matched": true,
+      "applyReady": true,
+      "candidates": [
+        {
+          "mediaType": 2,
+          "title": "Breaking Bad",
+          "year": 2008,
+          "season": 1,
+          "episodeNumber": 1,
+          "episodeTitle": "Pilot",
+          "providerSource": "TVMaze",
+          "providerId": "169",
+          "endEpisode": null,
+          "confidence": 0.95,
+          "displayText": "Breaking Bad S01E01 - Pilot"
+        }
+      ]
+    },
+    {
+      "file": "<TEMP>/mixed/Totally-Unmatched-Live-Artifact-439281.mkv",
+      "type": "Movie",
+      "confidence": 0.55,
+      "title": "Totally-Unmatched-Live-Artifact-439281",
+      "season": null,
+      "episode": null,
+      "year": null,
+      "provider": "none",
+      "providerId": null,
+      "matchIdentity": "",
+      "matched": false,
+      "applyReady": false,
+      "candidates": null
+    }
+  ],
+  "errors": [],
+  "message": null
+}

@@ -756,6 +756,50 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task ConfigGetAndDump_WithMarkerSecret_NeverExposeMarker()
+    {
+        const string marker = "MARKER-SECRET-1234";
+        using var fixture = new CliProcessFixture();
+
+        var set = await fixture.RunAsync(
+            "config",
+            "set",
+            "tmdb_api_key",
+            marker,
+            "--format",
+            "json");
+        var get = await fixture.RunAsync(
+            "config",
+            "get",
+            "tmdb_api_key",
+            "--format",
+            "json");
+        var dump = await fixture.RunAsync("config", "dump", "--format", "json");
+
+        set.ExitCode.Should().Be(CliExitCodes.Success);
+        get.ExitCode.Should().Be(CliExitCodes.Success);
+        dump.ExitCode.Should().Be(CliExitCodes.Success);
+
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        var captured = string.Join(
+            Environment.NewLine,
+            set.StandardOutput,
+            set.StandardError,
+            get.StandardOutput,
+            get.StandardError,
+            dump.StandardOutput,
+            dump.StandardError,
+            settingsJson,
+            fixture.ReadAllLogs());
+
+        captured.Should().NotContain(marker);
+        using var getDocument = JsonDocument.Parse(get.StandardOutput);
+        getDocument.RootElement.GetProperty("items").GetProperty("value")
+            .GetString().Should().Be("****");
+    }
+
+    [Fact]
     public async Task SubtitleJson_UnconfiguredProductionProvider_ReturnsActionableUsageError()
     {
         using var fixture = new CliProcessFixture();

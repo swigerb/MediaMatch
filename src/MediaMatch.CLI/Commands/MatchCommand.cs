@@ -385,7 +385,7 @@ internal sealed class MatchCommand
                 matchIdentity = identity?.DisplayText,
                 matched = item.Match?.IsMatch ?? false,
                 applyReady = item.Match?.IsApplyReady ?? false,
-                candidates = item.Match?.Candidates?.Take(hits).ToArray()
+                candidates = item.Match?.Candidates?.Take(hits).ToArray() ?? []
             };
         }).ToArray();
 

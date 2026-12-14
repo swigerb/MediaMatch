@@ -15,6 +15,11 @@ public static partial class SensitiveDataRedactor
         RegexOptions.CultureInvariant)]
     private static partial Regex BareSensitiveAssignment();
 
+    [GeneratedRegex(
+        @"https?://[^\s""'<>]+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AbsoluteHttpUrl();
+
     /// <summary>Returns a URL with all query and fragment values removed.</summary>
     public static string RedactUrl(string value)
     {
@@ -28,7 +33,8 @@ public static partial class SensitiveDataRedactor
     /// <summary>Masks assignments commonly used for provider credentials.</summary>
     public static string RedactText(string value)
     {
-        var quoted = QuotedSensitiveAssignment().Replace(value, match =>
+        var urlsRemoved = AbsoluteHttpUrl().Replace(value, match => RedactUrl(match.Value));
+        var quoted = QuotedSensitiveAssignment().Replace(urlsRemoved, match =>
             string.Concat(
                 match.Groups["prefix"].Value,
                 match.Groups["quote"].Value,
@@ -36,5 +42,19 @@ public static partial class SensitiveDataRedactor
                 match.Groups["quote"].Value));
         return BareSensitiveAssignment().Replace(quoted, match =>
             string.Concat(match.Groups["prefix"].Value, "****"));
+    }
+
+    /// <summary>Copies an exception graph with credential-bearing messages removed.</summary>
+    public static Exception RedactException(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+
+        var inner = exception.InnerException is null
+            ? null
+            : RedactException(exception.InnerException);
+        var message = RedactText(exception.Message);
+        return exception is HttpRequestException httpRequestException
+            ? new HttpRequestException(message, inner, httpRequestException.StatusCode)
+            : new Exception(message, inner);
     }
 }

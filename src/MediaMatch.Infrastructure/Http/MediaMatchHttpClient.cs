@@ -285,6 +285,10 @@ public sealed class MediaMatchHttpClient
                     delay.TotalSeconds,
                     SensitiveDataRedactor.RedactText(ex.Message));
             }
+            catch (HttpRequestException ex)
+            {
+                throw SensitiveDataRedactor.RedactException(ex);
+            }
             await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
         }
     }

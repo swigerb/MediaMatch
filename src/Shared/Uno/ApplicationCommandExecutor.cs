@@ -379,7 +379,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 IsMatch = match?.IsMatch ?? false,
                 IsAmbiguous = match?.IsAmbiguous ?? false,
                 IsApplyReady = match?.IsApplyReady ?? false,
-                candidates = match?.Candidates?.Take(request.Hits).ToArray()
+                candidates = match?.Candidates?.Take(request.Hits).ToArray() ?? []
             });
         }
 
