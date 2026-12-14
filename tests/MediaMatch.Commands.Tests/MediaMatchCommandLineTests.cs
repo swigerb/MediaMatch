@@ -730,6 +730,67 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_ExplicitEpisodeTmdbIdArgv_IsAccepted()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", ["tmdb"]));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "match",
+                "--path",
+                directory.Path,
+                "--media",
+                "episode",
+                "--id-tmdb",
+                "1399"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<MatchRequest>().Which;
+        request.MediaType.Should().Be("episode");
+        request.ProviderSelection.Should().NotBeNull();
+        request.ProviderSelection!.TmdbId.Should().Be(1399);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ExplicitEpisodeImdbIdArgv_IsRejectedWithDomainConflict()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("OMDb", ["tvdb"]));
+        var output = new RecordingOutput();
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "match",
+                "--path",
+                directory.Path,
+                "--media",
+                "episode",
+                "--id-imdb",
+                "tt0133093"
+            ],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.EffectiveErrors.Should().ContainSingle()
+            .Which.Should().Contain(
+                "conflicts with the provider or ID domain");
+    }
+
+    [Fact]
     public async Task InvokeAsync_ExplicitDomainConflictAndUnsupportedMusic_AreRejectedBeforeExecution()
     {
         using var directory = TempDirectory.Create();
