@@ -10,6 +10,33 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SettingsViewModelTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaveSettings_ClearOutputFolder_ResetsOnlyChosenDestination(bool movies)
+    {
+        var settings = new AppSettings
+        {
+            OutputFolders = new() { MoviesRoot = @"D:\Movies", SeriesRoot = @"E:\Series" }
+        };
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        var clear = movies ? viewModel.ClearMovieOutputFolderCommand : viewModel.ClearSeriesOutputFolderCommand;
+        clear.Execute(null);
+        settings.OutputFolders.MoviesRoot.Should().Be(@"D:\Movies");
+        settings.OutputFolders.SeriesRoot.Should().Be(@"E:\Series");
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        settings.OutputFolders.MoviesRoot.Should().Be(movies ? string.Empty : @"D:\Movies");
+        settings.OutputFolders.SeriesRoot.Should().Be(movies ? @"E:\Series" : string.Empty);
+    }
+
     [Fact]
     public void DefaultRenamePatterns_UseSupportedBindingsInRealEnginePreview()
     {

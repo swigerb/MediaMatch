@@ -418,6 +418,12 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void ClearMovieOutputFolder() => MovieOutputFolder = string.Empty;
+
+    [RelayCommand]
+    private void ClearSeriesOutputFolder() => SeriesOutputFolder = string.Empty;
+
+    [RelayCommand]
     private async Task BrowseMovieOutputFolderAsync()
     {
         var path = await PickFolderAsync();

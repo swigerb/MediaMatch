@@ -232,10 +232,15 @@
                     Style="{StaticResource SubtitleTextBlockStyle}"
                     Text="Output Folders (Preview)"
                     AutomationProperties.HeadingLevel="Level2" />
+                <TextBlock
+                    Text="Leave a folder blank to rename files where they are. Choose a folder to organize files using the full pattern. A preset with an output folder takes priority."
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
                 <Grid ColumnSpacing="8" RowSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
@@ -249,7 +254,7 @@
                         TabIndex="12"
                         Header="Movies Output Folder"
                         IsReadOnly="True"
-                        PlaceholderText="Select a folder..."
+                        PlaceholderText="Keep in original folder"
                         Text="{x:Bind ViewModel.MovieOutputFolder, Mode=OneWay}"
                         AutomationProperties.Name="Movies output folder path" />
                     <Button
@@ -260,24 +265,40 @@
                         Command="{x:Bind ViewModel.BrowseMovieOutputFolderCommand}"
                         Content="Browse..."
                         AutomationProperties.Name="Browse for movies output folder" />
+                    <Button
+                        Grid.Row="0"
+                        Grid.Column="2"
+                        TabIndex="14"
+                        VerticalAlignment="Bottom"
+                        Command="{x:Bind ViewModel.ClearMovieOutputFolderCommand}"
+                        Content="Clear"
+                        AutomationProperties.Name="Clear movies output folder" />
 
                     <TextBox
                         Grid.Row="1"
                         Grid.Column="0"
-                        TabIndex="14"
+                        TabIndex="15"
                         Header="Series Output Folder"
                         IsReadOnly="True"
-                        PlaceholderText="Select a folder..."
+                        PlaceholderText="Keep in original folder"
                         Text="{x:Bind ViewModel.SeriesOutputFolder, Mode=OneWay}"
                         AutomationProperties.Name="Series output folder path" />
                     <Button
                         Grid.Row="1"
                         Grid.Column="1"
-                        TabIndex="15"
+                        TabIndex="16"
                         VerticalAlignment="Bottom"
                         Command="{x:Bind ViewModel.BrowseSeriesOutputFolderCommand}"
                         Content="Browse..."
                         AutomationProperties.Name="Browse for series output folder" />
+                    <Button
+                        Grid.Row="1"
+                        Grid.Column="2"
+                        TabIndex="17"
+                        VerticalAlignment="Bottom"
+                        Command="{x:Bind ViewModel.ClearSeriesOutputFolderCommand}"
+                        Content="Clear"
+                        AutomationProperties.Name="Clear series output folder" />
                 </Grid>
             </StackPanel>
 
@@ -287,19 +308,19 @@
                 Orientation="Horizontal"
                 Spacing="8">
                 <Button
-                    TabIndex="16"
+                    TabIndex="18"
                     Command="{x:Bind ViewModel.SaveSettingsCommand}"
                     Content="Save Settings"
                     Style="{StaticResource AccentButtonStyle}"
                     AutomationProperties.Name="Save all settings"
                     AutomationProperties.AutomationId="SettingsSaveButton" />
                 <Button
-                    TabIndex="17"
+                    TabIndex="19"
                     Command="{x:Bind ViewModel.ClearCacheCommand}"
                     Content="Clear Cache"
                     AutomationProperties.Name="Clear metadata cache" />
                 <Button
-                    TabIndex="18"
+                    TabIndex="20"
                     Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
                     Content="&#xE117; Check for Updates"
                     AutomationProperties.Name="Check for application updates" />
