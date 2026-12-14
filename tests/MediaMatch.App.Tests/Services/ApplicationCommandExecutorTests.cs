@@ -718,8 +718,10 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
-    [Fact]
-    public async Task ExecuteAsync_MatchHits_LimitsCandidateDataWithoutLimitingFiles()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExecuteAsync_AmbiguousMatch_BatchLimitsHitsAndInteractiveCancelStopsLookup(bool batch)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_console_hits_");
         var files = new[]
@@ -784,11 +786,21 @@ public sealed class ApplicationCommandExecutorTests
                     Hits: 2,
                     DetectOnly: false,
                     Language: null,
-                    Output: new CommandOutputOptions(Batch: true)),
+                    Output: new CommandOutputOptions(Batch: batch)),
                 CreateContext(
                     root.FullName,
                     new RecordingConsoleOutput(),
-                    outputOptions: new CommandOutputOptions(Batch: true)));
+                    batch ? new RejectingInteraction() : new SelectingInteraction(null),
+                    new CommandOutputOptions(Batch: batch)));
+
+            if (!batch)
+            {
+                result.ExitCode.Should().Be(MediaMatchExitCodes.Cancelled);
+                result.Items.Should().BeNull();
+                pipeline.Verify(service => service.ProcessAsync(
+                    It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+                return;
+            }
 
             result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
             var items = result.Items!.Value;
@@ -2644,6 +2656,8 @@ public sealed class ApplicationCommandExecutorTests
 
             result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
             interaction.SelectionCount.Should().Be(1);
+            interaction.Options.Select(option => option.Label).Should().OnlyHaveUniqueItems();
+            interaction.Options.Select(option => option.Detail).Should().Equal("tmdb #100", "tmdb #200");
             preview.ExactSelectionCount.Should().Be(1);
             File.Exists(source).Should().BeTrue();
         }
@@ -2874,9 +2888,10 @@ public sealed class ApplicationCommandExecutorTests
             throw new InvalidOperationException("Selection was not expected.");
     }
 
-    private sealed class SelectingInteraction(string selection) : ICommandInteraction
+    private sealed class SelectingInteraction(string? selection) : ICommandInteraction
     {
         public int SelectionCount { get; private set; }
+        public IReadOnlyList<CommandSelectionOption> Options { get; private set; } = [];
 
         public Task<bool> ConfirmAsync(
             string prompt,
@@ -2890,6 +2905,7 @@ public sealed class ApplicationCommandExecutorTests
             CancellationToken cancellationToken = default)
         {
             SelectionCount++;
+            Options = options;
             return Task.FromResult<string?>(selection);
         }
     }
@@ -2950,7 +2966,7 @@ public sealed class ApplicationCommandExecutorTests
             {
                 new MatchIdentity(
                     MediaType.Movie,
-                    "Choice One",
+                    "Same title",
                     2026,
                     null,
                     null,
@@ -2959,7 +2975,7 @@ public sealed class ApplicationCommandExecutorTests
                     "100"),
                 new MatchIdentity(
                     MediaType.Movie,
-                    "Choice Two",
+                    "Same title",
                     2026,
                     null,
                     null,

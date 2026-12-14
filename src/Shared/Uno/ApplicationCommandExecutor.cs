@@ -360,17 +360,19 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     files[index],
                     match.Candidates!,
                     ct);
-                if (selectedCandidate is not null)
-                {
-                    var candidateSelection = selectedCandidate.ToSelection();
-                    match = await MatchAsync(
-                            files[index],
-                            request.MediaType,
-                            candidateSelection,
-                            RequireExactPipeline(),
-                            ct)
-                        .ConfigureAwait(false);
-                }
+                if (selectedCandidate is null)
+                    return CommandExecutionResult.Failure(
+                        request.Command,
+                        "Match cancelled. No candidate was selected.",
+                        MediaMatchExitCodes.Cancelled);
+
+                match = await MatchAsync(
+                        files[index],
+                        request.MediaType,
+                        selectedCandidate.ToSelection(),
+                        RequireExactPipeline(),
+                        ct)
+                    .ConfigureAwait(false);
             }
             var state = request.DetectOnly
                 ? CommandItemState.Succeeded
@@ -1152,8 +1154,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 candidates
                     .Select((candidate, index) => new CommandSelectionOption(
                         index.ToString(CultureInfo.InvariantCulture),
-                        candidate.DisplayText,
-                        candidate.ProviderSource))
+                        $"{index + 1}. {candidate.DisplayText}",
+                        string.IsNullOrWhiteSpace(candidate.ProviderId)
+                            ? candidate.ProviderSource
+                            : $"{candidate.ProviderSource} #{candidate.ProviderId}"))
                     .ToArray(),
                 ct)
             .ConfigureAwait(false);
