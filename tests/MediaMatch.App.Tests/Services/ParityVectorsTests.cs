@@ -144,26 +144,12 @@ public sealed class ParityVectorsTests
                     null,
                     null));
 
-            var matchingPipeline = new Mock<IMatchingPipeline>(MockBehavior.Strict);
-            matchingPipeline
-                .Setup(pipeline => pipeline.ProcessAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync((string file, CancellationToken _) => file.Contains("Breaking.Bad")
-                    ? new MatchResult(
-                        MediaType.TvSeries,
-                        1,
-                        "synthetic",
-                        Episode: new Episode("Series Override", 1, 1, "Pilot"),
-                        SeriesInfo: new SeriesInfo("Series Override", "1", null, null, null, null, null, []))
-                    : new MatchResult(
-                        MediaType.Movie,
-                        1,
-                        "synthetic",
-                        Movie: new Movie("The Movie", 2020)));
+            var matchingPipeline = new MatchingPipeline(
+                episodeProviders,
+                movieProviders);
 
             var preview = new RenamePreviewService(
-                matchingPipeline.Object,
+                matchingPipeline,
                 new ScribanExpressionEngine());
             var subtitleProvider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
             subtitleProvider.SetupGet(provider => provider.Name).Returns("Synthetic");
@@ -180,7 +166,7 @@ public sealed class ParityVectorsTests
                 persistentCacheDirectory: Path.Combine(directory.FullName, "cache"));
             var nativeExecutor = new ApplicationCommandExecutor(
                 analysis.Object,
-                matchingPipeline.Object,
+                matchingPipeline,
                 settingsRepository.Object,
                 liveSettings.Object,
                 new MediaFileDiscovery(new MediaPathFilter()),
@@ -304,12 +290,90 @@ public sealed class ParityVectorsTests
     {
         var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        tmdb.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Movie", 2020, TmdbId: 438631)]);
+        tmdb.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) => new MovieInfo(
+                movie.Name,
+                movie.Year,
+                TmdbId: movie.TmdbId,
+                ImdbId: "tt0133093",
+                Overview: null,
+                Tagline: null,
+                PosterUrl: null,
+                Rating: null,
+                Runtime: null,
+                Certification: null,
+                Genres: [],
+                Cast: [],
+                Crew: []));
         var omdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         omdb.SetupGet(provider => provider.Name).Returns("OMDb");
+        var imdbMovie = new Movie("The Movie", 2020, ProviderId: "tt0133093");
+        omdb.As<IProviderStringIdMovieProvider>()
+            .Setup(resolver => resolver.TryCreateMovieFromId(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                "tt0133093",
+                out imdbMovie))
+            .Returns(true);
+        omdb.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Movie", 2020, TmdbId: 438631)]);
+        omdb.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) => new MovieInfo(
+                movie.Name,
+                movie.Year,
+                TmdbId: movie.TmdbId,
+                ImdbId: "tt0133093",
+                Overview: null,
+                Tagline: null,
+                PosterUrl: null,
+                Rating: null,
+                Runtime: null,
+                Certification: null,
+                Genres: [],
+                Cast: [],
+                Crew: []));
         var tvmaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvmaze.SetupGet(provider => provider.Name).Returns("TVMaze");
+        tvmaze.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SearchResult("The Series", 82)]);
+        tvmaze.Setup(provider => provider.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("The Series", 1, 1, "Pilot")]);
+        tvmaze.Setup(provider => provider.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo("The Series", "82", null, null, null, null, null, []));
         var tvdb = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvdb.SetupGet(provider => provider.Name).Returns("TVDb");
+        tvdb.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new SearchResult("The Series", 81189)]);
+        tvdb.Setup(provider => provider.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("The Series", 1, 1, "Pilot")]);
+        tvdb.Setup(provider => provider.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo("The Series", "81189", null, null, null, null, null, []));
 
         movieProviders = [tmdb.Object, omdb.Object];
         episodeProviders = [tvmaze.Object, tvdb.Object];
