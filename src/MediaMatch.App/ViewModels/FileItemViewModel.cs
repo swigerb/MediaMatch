@@ -47,6 +47,8 @@ public partial class FileItemViewModel : ViewModelBase
         IsMatched = preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
         PreviewWarning = string.Join(Environment.NewLine, preview.Warnings);
+        RetainedCandidates = preview.Candidates ?? [];
+        ReviewState = GetReviewState(preview, PreviewWarning);
         if (resetSelection)
             IsSelected = false;
     }
@@ -139,6 +141,44 @@ public partial class FileItemViewModel : ViewModelBase
     /// <summary>Gets or sets whether this row can recover its owning primary by exact ID.</summary>
     [ObservableProperty]
     public partial bool CanMatchByProviderId { get; set; }
+
+    /// <summary>Gets retained candidates so a cancelled ambiguous selection can be reopened.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<MatchIdentity> RetainedCandidates { get; set; } = [];
+
+    /// <summary>Gets the authoritative review state for this row.</summary>
+    [ObservableProperty]
+    public partial MatchReviewState ReviewState { get; set; }
+
+    /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
+    public bool CanChooseMatch => RetainedCandidates.Count > 0 && !IsMatched;
+
+    /// <summary>Gets whether this row is blocked by an occupied or unsafe destination.</summary>
+    public bool IsConflict => ReviewState == MatchReviewState.Conflict;
+
+    /// <summary>Gets whether this unit was explicitly skipped by the user.</summary>
+    public bool IsSkipped => ReviewState == MatchReviewState.Skipped;
+
+    /// <summary>Gets whether this row has an unresolved review issue.</summary>
+    public bool NeedsReview => !IsMatched && !IsSkipped;
+
+    /// <summary>Gets whether destination recovery actions are available for this row.</summary>
+    public bool CanResolveConflict =>
+        !IsMatched &&
+        ReviewState is not MatchReviewState.Skipped and not MatchReviewState.Ambiguous;
+
+    /// <summary>Gets a concise badge label for the row's review state.</summary>
+    public string ReviewStatusLabel => ReviewState switch
+    {
+        MatchReviewState.Ready => "Ready",
+        MatchReviewState.Ambiguous => "Needs choice",
+        MatchReviewState.Conflict => "Conflict",
+        MatchReviewState.Skipped => "Skipped",
+        _ => "Needs review"
+    };
+
+    /// <summary>Gets the accessible name of the candidate recovery action.</summary>
+    public string ChooseMatchAutomationName => $"Choose match for {OriginalFileName}";
 
     /// <summary>Gets the accessible name of the provider-ID recovery action.</summary>
     public string MatchByProviderIdAutomationName =>
@@ -273,6 +313,7 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnOriginalFileNameChanged(string value)
     {
+        OnPropertyChanged(nameof(ChooseMatchAutomationName));
         OnPropertyChanged(nameof(MatchByProviderIdAutomationName));
         OnPropertyChanged(nameof(AutomationName));
         OnPropertyChanged(nameof(SourceAutomationName));
@@ -292,8 +333,12 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnPreviewWarningChanged(string value) =>
         OnPropertyChanged(nameof(AutomationName));
 
-    partial void OnIsMatchedChanged(bool value) =>
+    partial void OnIsMatchedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(AutomationName));
+    }
 
     partial void OnSourceStatusChanged(SourceMatchStatus value) =>
         OnPropertyChanged(nameof(SourceAutomationName));
@@ -303,6 +348,37 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnCanMatchByProviderIdChanged(bool value) =>
         OnPropertyChanged(nameof(MatchByProviderIdHelpText));
+
+    partial void OnRetainedCandidatesChanged(IReadOnlyList<MatchIdentity> value) =>
+        OnPropertyChanged(nameof(CanChooseMatch));
+
+    partial void OnReviewStateChanged(MatchReviewState value)
+    {
+        OnPropertyChanged(nameof(IsConflict));
+        OnPropertyChanged(nameof(IsSkipped));
+        OnPropertyChanged(nameof(NeedsReview));
+        OnPropertyChanged(nameof(CanResolveConflict));
+        OnPropertyChanged(nameof(ReviewStatusLabel));
+    }
+
+    private static MatchReviewState GetReviewState(
+        FileOrganizationResult preview,
+        string warning)
+    {
+        if (warning.Contains("skipped by user", StringComparison.OrdinalIgnoreCase))
+            return MatchReviewState.Skipped;
+        if (preview.Success && preview.Identity is not null)
+            return MatchReviewState.Ready;
+        if (preview.Candidates is { Count: > 1 })
+            return MatchReviewState.Ambiguous;
+        if (warning.Contains("conflict", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("already exists", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("duplicated", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("outside", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("unsafe", StringComparison.OrdinalIgnoreCase))
+            return MatchReviewState.Conflict;
+        return MatchReviewState.Error;
+    }
 }
 
 /// <summary>Review state of a Source Files row relative to the Matched Names list.</summary>
@@ -311,4 +387,14 @@ public enum SourceMatchStatus
     Pending,
     Matched,
     NoMatch
+}
+
+/// <summary>Review state used consistently by counts, badges, actions, and workflow severity.</summary>
+public enum MatchReviewState
+{
+    Ready,
+    Ambiguous,
+    Conflict,
+    Error,
+    Skipped
 }

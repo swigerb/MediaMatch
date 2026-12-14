@@ -50,7 +50,9 @@ public static class HomeWorkflowState
         bool isProcessing,
         bool hasApprovedPlan,
         bool isActionAvailable,
-        bool hasCompletedApplication = false)
+        bool hasCompletedApplication = false,
+        int needsReviewCount = 0,
+        bool hasFailedApplication = false)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -58,8 +60,11 @@ public static class HomeWorkflowState
         if (fileCount == 0)
             return ("Step 1 of 4: Add files", "Add files, then match, review, and apply.");
 
+        if (hasFailedApplication && !hasApprovedPlan)
+            return ("Apply failed", "Resolve the affected review rows, then Choose Match to create a new plan.");
+
         if (matchedCount == 0 && hasApprovedPlan)
-            return ("No files matched", "Review the warnings in Matched Names, then try Match again.");
+            return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
 
         if (matchedCount == 0)
             return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
@@ -73,12 +78,54 @@ public static class HomeWorkflowState
         if (!hasApprovedPlan)
             return ("New preview required", "Choose Match to create a new plan before applying.");
 
+        if (matchedCount > 0 && needsReviewCount > 0)
+            return ("Review required", "Apply is limited to valid rows. Resolve or skip the rows that need review.");
+
         if (selectedReviewedFileCount == 0)
             return ("Step 3 of 4: Review", "Tick at least one reviewed row to enable Apply.");
 
         var noun = selectedReviewedFileCount == 1 ? "row" : "rows";
         return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
     }
+
+    public static HomeWorkflowSeverity GetSeverity(
+        int fileCount,
+        int matchedCount,
+        int selectedReviewedFileCount,
+        bool isProcessing,
+        bool hasApprovedPlan,
+        bool isActionAvailable,
+        bool hasCompletedApplication = false,
+        int needsReviewCount = 0,
+        bool hasFailedApplication = false)
+    {
+        if (isProcessing || fileCount == 0)
+            return HomeWorkflowSeverity.Informational;
+        if (hasFailedApplication)
+            return HomeWorkflowSeverity.Error;
+        if (!hasApprovedPlan && !hasCompletedApplication)
+            return HomeWorkflowSeverity.Informational;
+        if (!isActionAvailable || hasApprovedPlan && matchedCount == 0)
+            return HomeWorkflowSeverity.Error;
+        if (hasCompletedApplication && !hasApprovedPlan)
+            return HomeWorkflowSeverity.Success;
+        if (matchedCount > 0 && needsReviewCount > 0)
+            return HomeWorkflowSeverity.Warning;
+        if (hasApprovedPlan && matchedCount > 0 && needsReviewCount == 0)
+            return HomeWorkflowSeverity.Success;
+        return selectedReviewedFileCount > 0
+            ? HomeWorkflowSeverity.Success
+            : HomeWorkflowSeverity.Informational;
+    }
+}
+
+/// <summary>Theme-independent severity derived by the authoritative workflow state.</summary>
+public enum HomeWorkflowSeverity
+{
+    Informational,
+    Success,
+    Warning,
+    Error
 }
 /// <summary>
 /// ViewModel for the Home page — manages dual-pane file matching, rename, and undo.
@@ -100,6 +147,7 @@ public partial class HomeViewModel : ViewModelBase
     private FileOrganizationPlan? _approvedPlan;
     private PreviewConfiguration? _previewConfiguration;
     private bool _hasCompletedApplication;
+    private bool _hasFailedApplication;
     private bool _hasExplicitSourceSelection;
     private bool _updatingSelection;
     private int _pendingDropBatches;
@@ -123,6 +171,12 @@ public partial class HomeViewModel : ViewModelBase
     /// </summary>
     public Func<string, IReadOnlyList<MatchIdentity>, MediaType, Task<MatchSelection?>>?
         MatchSelectionSelector { get; set; }
+
+    /// <summary>Optional filename recovery prompt used by tests and alternate heads.</summary>
+    public Func<FileItemViewModel, Task<string?>>? DestinationFileNameEditor { get; set; }
+
+    /// <summary>Optional destination folder picker used by tests and alternate heads.</summary>
+    public Func<FileItemViewModel, Task<string?>>? DestinationFolderSelector { get; set; }
 
     /// <summary>Legacy single collection for backward compatibility with tests.</summary>
     public ObservableCollection<FileItemViewModel> Files => OriginalFiles;
@@ -170,7 +224,11 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Display label for the currently active datasource (e.g., "TheTVDB").</summary>
     [ObservableProperty]
-    public partial string ActiveDatasourceLabel { get; set; } = string.Empty;
+    public partial string ActiveDatasourceLabel { get; set; } = "Auto";
+
+    /// <summary>Stable datasource value used by the next Match operation.</summary>
+    [ObservableProperty]
+    public partial string ActiveDatasource { get; set; } = "auto";
 
     /// <summary>Gets the last datasource recovery warning for the active preset.</summary>
     [ObservableProperty]
@@ -209,6 +267,17 @@ public partial class HomeViewModel : ViewModelBase
     partial void OnActiveDatasourceLabelChanged(string value)
     {
         OnPropertyChanged(nameof(ActiveMatchModeDisplay));
+        OnPropertyChanged(nameof(DatasourceButtonLabel));
+    }
+
+    partial void OnActiveDatasourceChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAutomaticDatasource));
+        OnPropertyChanged(nameof(IsTvMazeDatasource));
+        OnPropertyChanged(nameof(IsTvDbDatasource));
+        OnPropertyChanged(nameof(IsTmdbTvDatasource));
+        OnPropertyChanged(nameof(IsTmdbMovieDatasource));
+        OnPropertyChanged(nameof(IsWikidataDatasource));
     }
 
     /// <summary>Saved presets loaded from settings.</summary>
@@ -230,6 +299,9 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Gets the number of successfully matched rows, excluding unresolved previews.</summary>
     public int MatchedCount => MatchedFiles.Count(file => file.IsMatched);
+
+    /// <summary>Gets the number of unresolved rows that still need review.</summary>
+    public int NeedsReviewCount => MatchedFiles.Count(file => file.NeedsReview);
 
     /// <summary>Gets a value indicating whether original files have been loaded.</summary>
     public bool HasFiles => OriginalFiles.Count > 0;
@@ -271,7 +343,18 @@ public partial class HomeViewModel : ViewModelBase
         selected == 0 ? false : selected == total ? true : null;
 
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
-    public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedCount} matched";
+    public string FileCountDisplay =>
+        $"{OriginalFiles.Count} file(s) | {MatchedCount} matched | {NeedsReviewCount} needs review";
+
+    /// <summary>Gets the datasource selector label, including its active value.</summary>
+    public string DatasourceButtonLabel => $"Datasource: {ActiveDatasourceLabel}";
+
+    public bool IsAutomaticDatasource => ActiveDatasource == "auto";
+    public bool IsTvMazeDatasource => ActiveDatasource == "tvmaze";
+    public bool IsTvDbDatasource => ActiveDatasource == "tvdb";
+    public bool IsTmdbTvDatasource => ActiveDatasource == "tmdb_tv";
+    public bool IsTmdbMovieDatasource => ActiveDatasource == "tmdb";
+    public bool IsWikidataDatasource => ActiveDatasource == "wikidata";
 
     /// <summary>Gets the available rename action labels for the UI combo box.</summary>
     public string[] RenameActionOptions { get; } =
@@ -310,7 +393,9 @@ public partial class HomeViewModel : ViewModelBase
         IsProcessing,
         _approvedPlan is not null,
         IsSelectedRenameActionAvailable,
-        _hasCompletedApplication).Title;
+        _hasCompletedApplication,
+        NeedsReviewCount,
+        _hasFailedApplication).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -320,7 +405,21 @@ public partial class HomeViewModel : ViewModelBase
         IsProcessing,
         _approvedPlan is not null,
         IsSelectedRenameActionAvailable,
-        _hasCompletedApplication).Message;
+        _hasCompletedApplication,
+        NeedsReviewCount,
+        _hasFailedApplication).Message;
+
+    /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
+    public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
+        OriginalFiles.Count,
+        MatchedCount,
+        SelectedReviewedFileCount,
+        IsProcessing,
+        _approvedPlan is not null,
+        IsSelectedRenameActionAvailable,
+        _hasCompletedApplication,
+        NeedsReviewCount,
+        _hasFailedApplication);
 
     /// <summary>
     /// Wires the notification service for operation feedback.
@@ -404,13 +503,15 @@ public partial class HomeViewModel : ViewModelBase
             if (OriginalFiles.Count == 0)
             {
                 ActiveMatchMode = "none";
-                ActiveDatasourceLabel = string.Empty;
+                ActiveDatasource = "auto";
+                ActiveDatasourceLabel = "Auto";
             }
         };
 
         MatchedFiles.CollectionChanged += (_, args) =>
         {
             OnPropertyChanged(nameof(MatchedCount));
+            OnPropertyChanged(nameof(NeedsReviewCount));
             OnPropertyChanged(nameof(HasMatchedFiles));
             OnPropertyChanged(nameof(HasNoMatchedFiles));
             OnPropertyChanged(nameof(FileCountDisplay));
@@ -460,9 +561,12 @@ public partial class HomeViewModel : ViewModelBase
                 break;
             case nameof(FileItemViewModel.IsMatched):
             case nameof(FileItemViewModel.MatchConfidence):
-                if (e.PropertyName == nameof(FileItemViewModel.IsMatched))
+            case nameof(FileItemViewModel.ReviewState):
+                if (e.PropertyName is nameof(FileItemViewModel.IsMatched)
+                    or nameof(FileItemViewModel.ReviewState))
                 {
                     OnPropertyChanged(nameof(MatchedCount));
+                    OnPropertyChanged(nameof(NeedsReviewCount));
                     OnPropertyChanged(nameof(FileCountDisplay));
                 }
                 NotifyReviewSelectionChanged();
@@ -508,14 +612,20 @@ public partial class HomeViewModel : ViewModelBase
     partial void OnSelectedRenameActionIndexChanged(int value)
     {
         var hadApprovedPlan = _approvedPlan is not null;
+        var hadReviewedRows = MatchedFiles.Count > 0;
         InvalidateApprovedPlan();
+        if (hadReviewedRows)
+            MatchedFiles.Clear();
         OnPropertyChanged(nameof(SelectedRenameActionLabel));
         OnPropertyChanged(nameof(SelectedRenameActionAutomationName));
         OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
         OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
         NotifyReviewStateChanged();
-        if (hadApprovedPlan)
+        if (hadApprovedPlan || hadReviewedRows)
+        {
+            _notificationService?.Clear();
             StatusMessage = "File action changed. Regenerate the preview before applying.";
+        }
     }
 
     partial void OnIsProcessingChanged(bool value)
@@ -664,7 +774,7 @@ public partial class HomeViewModel : ViewModelBase
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private Task MatchAsync() =>
-        MatchWithDatasourceOverrideAsync(SelectedPreset?.Datasource);
+        MatchWithDatasourceOverrideAsync(ActiveDatasource);
 
     private async Task MatchWithDatasourceOverrideAsync(string? datasource)
     {
@@ -689,6 +799,7 @@ public partial class HomeViewModel : ViewModelBase
 
         IsProcessing = true;
         StatusMessage = "Matching files against metadata providers...";
+        _notificationService?.Clear();
         MatchedFiles.Clear();
         InvalidateApprovedPlan();
 
@@ -760,6 +871,7 @@ public partial class HomeViewModel : ViewModelBase
                 plan,
                 includeSubtitles: true,
                 includeSidecars: true);
+            plan = ValidatePlanSafety(plan).Plan;
 
             _approvedPlan = plan;
             var previewCount = 0;
@@ -781,14 +893,24 @@ public partial class HomeViewModel : ViewModelBase
                 Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
+            var needsReview = plan.Items.Count(item =>
+                item.Success is false &&
+                !IsSkipped(item));
             if (previewCount == 0)
             {
-                StatusMessage = "No files matched. Review the warnings in Matched Names.";
+                StatusMessage = "No valid matches. Resolve or skip the review rows.";
+                _notificationService?.ShowError(StatusMessage);
+            }
+            else if (needsReview > 0)
+            {
+                StatusMessage =
+                    $"{previewCount} valid; {needsReview} need review. Only valid rows can be applied.";
                 _notificationService?.ShowWarning(StatusMessage);
             }
             else
             {
-                StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Check reviewed rows or select all for Apply.";
+                StatusMessage =
+                    $"Preview ready: {previewCount}/{plan.Items.Count} valid. Select reviewed rows for Apply.";
                 _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
             }
             NotifyReviewStateChanged();
@@ -885,8 +1007,59 @@ public partial class HomeViewModel : ViewModelBase
 #endif
     }
 
+    [RelayCommand(CanExecute = nameof(CanChooseMatch))]
+    private Task ChooseMatchAsync(FileItemViewModel? row) =>
+        RecoverMatchAsync(row, providerIdOnly: false);
+
     [RelayCommand(CanExecute = nameof(CanMatchByProviderId))]
-    private async Task MatchByProviderIdAsync(FileItemViewModel? row)
+    private Task MatchByProviderIdAsync(FileItemViewModel? row) =>
+        RecoverMatchAsync(row, providerIdOnly: true);
+
+    [RelayCommand(CanExecute = nameof(CanResolveReviewedConflict))]
+    private async Task EditDestinationFileNameAsync(FileItemViewModel? row)
+    {
+        if (row is null) return;
+        var fileName = DestinationFileNameEditor is not null
+            ? await DestinationFileNameEditor(row).ConfigureAwait(false)
+            : await PromptForDestinationFileNameAsync(row).ConfigureAwait(false);
+        if (fileName is not null)
+            UpdateReviewedDestination(row, fileName, row.PreviewDestinationFolder);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResolveReviewedConflict))]
+    private async Task ChooseDestinationFolderAsync(FileItemViewModel? row)
+    {
+        if (row is null) return;
+        var folder = DestinationFolderSelector is not null
+            ? await DestinationFolderSelector(row).ConfigureAwait(false)
+            : await PromptForDestinationFolderAsync(row).ConfigureAwait(false);
+        if (folder is not null)
+            UpdateReviewedDestination(row, row.PreviewDestinationFileName, folder);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResolveReviewedConflict))]
+    private void SkipReviewedUnit(FileItemViewModel? row)
+    {
+        if (row is null ||
+            _approvedPlan is null ||
+            !TryResolveRecoveryTarget(row, out var primary))
+        {
+            return;
+        }
+
+        var plan = MarkUnitSkipped(_approvedPlan, primary);
+        _approvedPlan = plan;
+        RefreshPreviewRows(plan, UnitPaths(plan, primary));
+        StatusMessage =
+            $"Skipped {Path.GetFileName(primary.OriginalPath)} and its reviewed companion files.";
+        _notificationService?.Clear();
+        PublishPlanOutcome(plan, StatusMessage);
+        NotifyReviewStateChanged();
+    }
+
+    private async Task RecoverMatchAsync(
+        FileItemViewModel? row,
+        bool providerIdOnly)
     {
         if (row is null ||
             !TryResolveRecoveryTarget(row, out var primary) ||
@@ -895,7 +1068,7 @@ public partial class HomeViewModel : ViewModelBase
             _previewConfiguration is not { } configuration ||
             !configuration.Patterns.TryGetValue(primary.OriginalPath, out var pattern))
         {
-            StatusMessage = "This reviewed row is not available for provider-ID recovery.";
+            StatusMessage = "This reviewed row is not available for match recovery.";
             return;
         }
 
@@ -915,7 +1088,7 @@ public partial class HomeViewModel : ViewModelBase
                     candidates,
                     primary.MediaType,
                     CancellationToken.None,
-                    providerIdOnly: true)
+                    providerIdOnly)
                 .ConfigureAwait(true);
             if (selection is null)
             {
@@ -947,11 +1120,14 @@ public partial class HomeViewModel : ViewModelBase
                 _approvedPlan,
                 primary,
                 exactPreview);
-            _approvedPlan = updatedPlan;
-            RefreshPreviewRows(updatedPlan, resetPaths);
+            var validated = ValidatePlanSafety(updatedPlan);
+            _approvedPlan = validated.Plan;
+            RefreshPreviewRows(validated.Plan, resetPaths);
             StatusMessage =
-                $"Provider ID matched {Path.GetFileName(primary.OriginalPath)}. Review the updated unit before applying.";
-            _notificationService?.ShowSuccess(StatusMessage);
+                providerIdOnly
+                    ? $"Provider ID matched {Path.GetFileName(primary.OriginalPath)}. Review the updated unit before applying."
+                    : $"Selected a match for {Path.GetFileName(primary.OriginalPath)}. Review the updated unit before applying.";
+            PublishPlanOutcome(validated.Plan, StatusMessage);
             NotifyReviewStateChanged();
         }
         catch (Exception ex)
@@ -968,6 +1144,22 @@ public partial class HomeViewModel : ViewModelBase
             IsProcessing = false;
         }
     }
+
+    private bool CanChooseMatch(FileItemViewModel? row) =>
+        row is not null &&
+        !row.IsMatched &&
+        !IsProcessing &&
+        _previewService is IMatchSelectionPreviewService &&
+        TryResolveRecoveryTarget(row, out var primary) &&
+        primary.Candidates is { Count: > 0 };
+
+    private bool CanResolveReviewedConflict(FileItemViewModel? row) =>
+        row is not null &&
+        row.CanResolveConflict &&
+        !IsProcessing &&
+        _approvedPlan is not null &&
+        TryResolveRecoveryTarget(row, out var primary) &&
+        primary.Identity is not null;
 
     private bool CanMatchByProviderId(FileItemViewModel? row) =>
         row is not null &&
@@ -1131,113 +1323,340 @@ public partial class HomeViewModel : ViewModelBase
             MatchedFiles.RemoveAt(MatchedFiles.Count - 1);
     }
 
-    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
-    private async Task MatchWithDatasourceAsync(string datasource)
+    /// <summary>Replaces one reviewed destination safely and resets approval for its full unit.</summary>
+    public bool UpdateReviewedDestination(
+        FileItemViewModel row,
+        string fileName,
+        string folder)
     {
-        if (string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
+        ArgumentNullException.ThrowIfNull(row);
+        if (_approvedPlan is null ||
+            !TryResolveRecoveryTarget(row, out var primary) ||
+            primary.Identity is null)
         {
-            var (autoCategory, autoLabel) = CategorizeDatasource("auto");
-            ActiveMatchMode = autoCategory;
-            ActiveDatasourceLabel = autoLabel;
-            if (OriginalFiles.Count == 0)
-            {
-                StatusMessage = "No files loaded. Add files, then choose Match.";
-                _notificationService?.ShowWarning("No files loaded. Add files to get started.");
-                return;
-            }
-
-            await MatchWithDatasourceOverrideAsync("auto");
-            return;
+            return false;
         }
 
-        // Set the active mode indicator regardless of files
-        var (category, label) = CategorizeDatasource(datasource);
+        if (string.IsNullOrWhiteSpace(fileName) ||
+            !string.Equals(Path.GetFileName(fileName), fileName, StringComparison.Ordinal) ||
+            fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            string.IsNullOrWhiteSpace(folder) ||
+            !Path.IsPathFullyQualified(folder))
+        {
+            var failed = MarkUnitFailed(
+                _approvedPlan,
+                primary,
+                "The edited destination is invalid.");
+            _approvedPlan = failed;
+            RefreshPreviewRows(failed, UnitPaths(failed, primary));
+            StatusMessage = "The edited destination is invalid. Resolve the conflict before applying.";
+            _notificationService?.ShowError(StatusMessage);
+            NotifyReviewStateChanged();
+            return false;
+        }
+
+        var replacement = primary with
+        {
+            NewPath = Path.Combine(folder, fileName),
+            Success = true,
+            Warnings = RemoveSafetyWarnings(primary.Warnings)
+        };
+        var (updatedPlan, resetPaths) = ReplaceReviewedUnit(
+            _approvedPlan,
+            primary,
+            replacement);
+        var validated = ValidatePlanSafety(updatedPlan);
+        _approvedPlan = validated.Plan;
+        RefreshPreviewRows(validated.Plan, resetPaths);
+        var updatedUnit = UnitItems(validated.Plan, replacement).ToList();
+        if (updatedUnit.Any(item => !item.Success))
+        {
+            StatusMessage =
+                $"Destination needs review: {updatedUnit.SelectMany(item => item.Warnings).FirstOrDefault() ?? "Resolve the conflict."}";
+            _notificationService?.ShowError(StatusMessage);
+            NotifyReviewStateChanged();
+            return false;
+        }
+
+        StatusMessage = "Destination updated. Review the full affected unit before applying.";
+        _notificationService?.ShowInfo(StatusMessage);
+        NotifyReviewStateChanged();
+        return true;
+    }
+
+    private static FileOrganizationPlan MarkUnitSkipped(
+        FileOrganizationPlan plan,
+        FileOrganizationResult primary) =>
+        plan with
+        {
+            Items = plan.Items
+                .Select(item => IsSameUnit(plan, item, primary)
+                    ? item with
+                    {
+                        Warnings = item.Warnings.Append("Skipped by user").ToArray(),
+                        Success = false
+                    }
+                    : item)
+                .ToList()
+        };
+
+    private static FileOrganizationPlan MarkUnitFailed(
+        FileOrganizationPlan plan,
+        FileOrganizationResult primary,
+        string warning) =>
+        plan with
+        {
+            Items = plan.Items
+                .Select(item => IsSameUnit(plan, item, primary)
+                    ? item with
+                    {
+                        Warnings = item.Warnings.Append(warning).ToArray(),
+                        Success = false
+                    }
+                    : item)
+                .ToList()
+        };
+
+    private static IReadOnlySet<string> UnitPaths(
+        FileOrganizationPlan plan,
+        FileOrganizationResult primary)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        return UnitItems(plan, primary)
+            .Select(item => item.OriginalPath)
+            .ToHashSet(comparer);
+    }
+
+    private static IEnumerable<FileOrganizationResult> UnitItems(
+        FileOrganizationPlan plan,
+        FileOrganizationResult primary) =>
+        plan.Items.Where(item => IsSameUnit(plan, item, primary));
+
+    private static bool IsSameUnit(
+        FileOrganizationPlan plan,
+        FileOrganizationResult left,
+        FileOrganizationResult right)
+    {
+        if (left.UnitId != Guid.Empty && left.UnitId == right.UnitId)
+            return true;
+
+        var paths = plan.Items.Select(item => item.OriginalPath).ToArray();
+        var leftPrimary = CompanionFileMatcher.FindOwningPrimary(left.OriginalPath, paths);
+        var rightPrimary = CompanionFileMatcher.FindOwningPrimary(right.OriginalPath, paths);
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(
+            leftPrimary ?? left.OriginalPath,
+            rightPrimary ?? right.OriginalPath,
+            comparer);
+    }
+
+    private static IReadOnlyList<string> RemoveSafetyWarnings(
+        IReadOnlyList<string> warnings) =>
+        warnings
+            .Where(warning =>
+                !warning.Contains("Destination", StringComparison.OrdinalIgnoreCase) &&
+                !warning.Contains("conflict", StringComparison.OrdinalIgnoreCase) &&
+                !warning.Contains("preflight", StringComparison.OrdinalIgnoreCase) &&
+                !warning.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    private static (FileOrganizationPlan Plan, bool Changed) ValidatePlanSafety(
+        FileOrganizationPlan plan)
+    {
+        var errors = new Dictionary<string, string>(
+            OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
+        var ready = plan.Items
+            .Where(item =>
+                item.Success &&
+                item.Identity is not null &&
+                !string.IsNullOrWhiteSpace(item.NewPath))
+            .ToList();
+
+        foreach (var item in ready)
+        {
+            if (!File.Exists(item.OriginalPath))
+                errors[item.OriginalPath] = $"Reviewed source is missing: {item.OriginalPath}";
+            else if (!TryValidateDestination(
+                plan.OutputRoot,
+                item.NewPath!,
+                out var error))
+                errors[item.OriginalPath] = error;
+            else if (plan.Items.Any(other =>
+                !ReferenceEquals(other, item) &&
+                PathsReferToSameLocation(
+                    other.OriginalPath,
+                    item.NewPath!)))
+                errors[item.OriginalPath] =
+                    $"Destination conflicts with another source: {item.NewPath}";
+            else if (File.Exists(item.NewPath) &&
+                !PathsReferToSameLocation(
+                    item.OriginalPath,
+                    item.NewPath!))
+                errors[item.OriginalPath] =
+                    $"Destination already exists: {item.NewPath}";
+        }
+
+        for (var index = 0; index < ready.Count; index++)
+        {
+            for (var otherIndex = index + 1; otherIndex < ready.Count; otherIndex++)
+            {
+                if (PathsReferToSameLocation(
+                    ready[index].NewPath!,
+                    ready[otherIndex].NewPath!))
+                {
+                    errors[ready[index].OriginalPath] =
+                        $"Destination conflicts with another reviewed row: {ready[index].NewPath}";
+                    errors[ready[otherIndex].OriginalPath] =
+                        $"Destination conflicts with another reviewed row: {ready[otherIndex].NewPath}";
+                }
+            }
+        }
+
+        if (errors.Count == 0)
+            return (plan, false);
+
+        var failedUnits = plan.Items
+            .Where(item => errors.ContainsKey(item.OriginalPath))
+            .SelectMany(item => errors.Keys
+                .Select(errorPath => plan.Items.First(candidate =>
+                    string.Equals(
+                        candidate.OriginalPath,
+                        errorPath,
+                        OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal)))
+                .Where(errorItem => IsSameUnit(plan, item, errorItem)))
+            .Select(item => item.UnitId)
+            .ToHashSet();
+        var failedPaths = new HashSet<string>(
+            plan.Items
+                .Where(item =>
+                    errors.ContainsKey(item.OriginalPath) ||
+                    item.UnitId != Guid.Empty && failedUnits.Contains(item.UnitId))
+                .Select(item => item.OriginalPath),
+            OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
+        var validated = plan.Items
+            .Select(item =>
+            {
+                if (!failedPaths.Contains(item.OriginalPath))
+                    return item;
+
+                var warning = errors.TryGetValue(item.OriginalPath, out var direct)
+                    ? direct
+                    : errors
+                        .Where(entry => plan.Items.Any(candidate =>
+                            string.Equals(
+                                candidate.OriginalPath,
+                                entry.Key,
+                                OperatingSystem.IsWindows()
+                                    ? StringComparison.OrdinalIgnoreCase
+                                    : StringComparison.Ordinal) &&
+                            IsSameUnit(plan, item, candidate)))
+                        .Select(entry => entry.Value)
+                        .FirstOrDefault()
+                        ?? "The reviewed unit has a destination conflict.";
+                return item with
+                {
+                    Warnings = item.Warnings.Contains(warning)
+                        ? item.Warnings
+                        : item.Warnings.Append(warning).ToArray(),
+                    Success = false
+                };
+            })
+            .ToList();
+        return (plan with { Items = validated }, true);
+    }
+
+    private static bool IsSkipped(FileOrganizationResult item) =>
+        item.Warnings.Any(warning =>
+            warning.Contains("skipped by user", StringComparison.OrdinalIgnoreCase));
+
+    private static bool TryValidateDestination(
+        string outputRoot,
+        string destination,
+        out string error)
+    {
+        if (!Path.IsPathFullyQualified(outputRoot) ||
+            !Path.IsPathFullyQualified(destination))
+        {
+            error = "Destination paths must be absolute.";
+            return false;
+        }
+
+        if (!IsAtOrBelow(Path.GetFullPath(outputRoot), Path.GetFullPath(destination)))
+        {
+            error = $"Destination is outside the reviewed output root: {destination}";
+            return false;
+        }
+
+        error = string.Empty;
+        return true;
+    }
+
+    private static bool PathsReferToSameLocation(string left, string right) =>
+        string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+            OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal);
+
+    private void PublishPlanOutcome(
+        FileOrganizationPlan plan,
+        string contextualMessage)
+    {
+        var validCount = plan.Items.Count(item =>
+            item.Success && item.Identity is not null);
+        var reviewCount = plan.Items.Count(item =>
+            !item.Success && !IsSkipped(item));
+        if (validCount == 0 && reviewCount > 0)
+            _notificationService?.ShowError(contextualMessage);
+        else if (reviewCount > 0)
+            _notificationService?.ShowWarning(contextualMessage);
+        else if (validCount > 0)
+            _notificationService?.ShowSuccess(contextualMessage);
+        else
+            _notificationService?.ShowInfo(contextualMessage);
+    }
+
+    [RelayCommand]
+    private Task MatchWithDatasourceAsync(string? datasource)
+    {
+        var originalDatasource = datasource ?? "auto";
+        var normalizedDatasource = NormalizeDatasource(originalDatasource);
+        PresetDatasourceWarning = string.Empty;
+        if (!IsSupportedDatasource(originalDatasource))
+        {
+            PresetDatasourceWarning =
+                $"The datasource '{originalDatasource}' is no longer available. Auto is selected instead.";
+            StatusMessage = PresetDatasourceWarning;
+            _logger.LogWarning(
+                "Datasource {Datasource} is unavailable; selecting automatic matching",
+                originalDatasource);
+            _notificationService?.ShowWarning(PresetDatasourceWarning);
+        }
+        else
+        {
+            _notificationService?.Clear();
+        }
+
+        ActiveDatasource = normalizedDatasource;
+        var (category, label) = CategorizeDatasource(normalizedDatasource);
         ActiveMatchMode = category;
         ActiveDatasourceLabel = label;
-
-        if (OriginalFiles.Count == 0)
-        {
-            StatusMessage = "No files loaded. Add files, then choose Match.";
-            _notificationService?.ShowWarning("No files loaded. Add files to get started.");
-            return;
-        }
-
-        if (_matchingPipeline is null)
-        {
-            StatusMessage = "Matching pipeline not available.";
-            return;
-        }
-
-        var filePaths = GetFilesToMatch();
-        if (filePaths.Count == 0)
-        {
-            StatusMessage = "Select at least one source file to match.";
-            return;
-        }
-
-        IsProcessing = true;
-        StatusMessage = $"Matching via {datasource}...";
-        MatchedFiles.Clear();
         InvalidateApprovedPlan();
-
-        try
-        {
-            var originalByPath = OriginalFiles.ToDictionary(
-                file => file.FilePath,
-                OperatingSystem.IsWindows()
-                    ? StringComparer.OrdinalIgnoreCase
-                    : StringComparer.Ordinal);
-            var results = _matchingPipeline is IOptionsMatchingPipeline operationPipeline
-                ? await operationPipeline.ProcessBatchAsync(
-                    filePaths,
-                    new MatchingOptions(datasource: datasource))
-                : await _matchingPipeline.ProcessBatchAsync(filePaths, datasource);
-
-            for (var i = 0; i < results.Count; i++)
-            {
-                var result = results[i];
-                var original = i < filePaths.Count &&
-                    originalByPath.TryGetValue(filePaths[i], out var source)
-                    ? source
-                    : null;
-
-                var newName = result.IsMatch
-                    ? BuildNewFileName(result, original?.OriginalFileName ?? string.Empty)
-                    : original?.OriginalFileName ?? string.Empty;
-
-                var matchedItem = new FileItemViewModel
-                {
-                    OriginalFileName = original?.OriginalFileName ?? string.Empty,
-                    NewFileName = newName,
-                    FilePath = original?.FilePath ?? string.Empty,
-                    FileExtension = original?.FileExtension ?? string.Empty,
-                    MatchConfidence = result.Confidence,
-                    MediaType = result.MediaType.ToString(),
-                    ProviderSource = result.ProviderSource,
-                    MatchIdentity = BuildMatchIdentity(result),
-                    ProviderId = GetProviderId(result),
-                    IsMatched = result.IsMatch,
-                    IsSelected = false
-                };
-
-                Enqueue(() => MatchedFiles.Add(matchedItem));
-            }
-
-            var matchCount = results.Count(r => r.IsMatch);
-            StatusMessage = $"Matched {matchCount}/{results.Count} file(s) via {datasource}.";
-            _notificationService?.ShowWarning(
-                $"Matched {matchCount} of {results.Count} file(s), but this datasource preview is review-only. Apply is unavailable.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Matching with {Datasource} failed", datasource);
-            StatusMessage = $"Match error: {ex.Message}";
-            _notificationService?.ShowError($"Match error: {ex.Message}");
-        }
-        finally
-        {
-            IsProcessing = false;
-        }
+        MatchedFiles.Clear();
+        if (string.IsNullOrEmpty(PresetDatasourceWarning))
+            StatusMessage = $"Datasource: {label}. Choose Match to create an apply-ready preview.";
+        return Task.CompletedTask;
     }
 
 #if !MEDIAMATH_TESTS
@@ -1289,14 +1708,39 @@ public partial class HomeViewModel : ViewModelBase
             return;
         }
 
-        IsProcessing = true;
-        BatchProgress.IsRunning = true;
-        _batchCts = new CancellationTokenSource();
-
         var selectedPaths = MatchedFiles
             .Where(file => file.IsSelected && file.IsMatched)
             .Select(file => file.FilePath)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var selectedUnitPaths = CompanionPlanBuilder.SelectUnits(
+                _approvedPlan!.Items,
+                selectedPaths)
+            .Select(item => item.OriginalPath)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var validation = ValidatePlanSafety(_approvedPlan!);
+        if (validation.Changed)
+        {
+            _approvedPlan = validation.Plan;
+            RefreshPreviewRows(validation.Plan, selectedUnitPaths);
+        }
+
+        var selectedBeforeApply = CompanionPlanBuilder.SelectUnits(
+            validation.Plan.Items,
+            selectedPaths);
+        if (selectedBeforeApply.Any(item =>
+                !item.Success || string.IsNullOrWhiteSpace(item.NewPath)))
+        {
+            StatusMessage =
+                "Apply blocked. A selected destination changed or the reviewed unit has a conflict; no files were changed.";
+            _notificationService?.ShowError(StatusMessage);
+            NotifyReviewStateChanged();
+            return;
+        }
+
+        IsProcessing = true;
+        BatchProgress.IsRunning = true;
+        _batchCts = new CancellationTokenSource();
+
         var approvedPlan = _approvedPlan! with
         {
             Items = CompanionPlanBuilder.SelectUnits(
@@ -1320,6 +1764,7 @@ public partial class HomeViewModel : ViewModelBase
         });
 
         var completedApplication = false;
+        var failedApplication = false;
         try
         {
             BatchJob job;
@@ -1336,8 +1781,12 @@ public partial class HomeViewModel : ViewModelBase
             BatchProgress.Update(approvedPlan.Items.Count, job.CompletedCount, job.FailedCount, null);
             completedApplication =
                 job.Status == BatchStatus.Completed &&
+                job.FailedCount == 0 &&
                 job.CompletedCount > 0 &&
                 approvedPlan.Action != RenameAction.Test;
+            failedApplication =
+                job.Status == BatchStatus.Failed ||
+                job.FailedCount > 0;
 
             if (_undoService is not null)
             {
@@ -1370,6 +1819,20 @@ public partial class HomeViewModel : ViewModelBase
                     : result.Error ?? "Not applied.";
             }
 
+            if (job.Status == BatchStatus.Failed || job.FailedCount > 0)
+            {
+                var failedPaths = job.Files
+                    .Where(file => file.Status == BatchFileStatus.Failed)
+                    .Select(file => file.FilePath)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                MarkPlanRowsFailed(
+                    approvedPlan,
+                    failedPaths,
+                    job.Files
+                        .FirstOrDefault(file => failedPaths.Contains(file.FilePath))
+                        ?.Error ?? "The reviewed unit could not be applied.");
+            }
+
             StatusMessage = job.Status switch
             {
                 BatchStatus.Completed when approvedPlan.Action == RenameAction.Test =>
@@ -1388,9 +1851,16 @@ public partial class HomeViewModel : ViewModelBase
                 _notificationService?.ShowError($"Batch finished with {job.FailedCount} error(s).");
             else if (job.Status == BatchStatus.Cancelled)
                 _notificationService?.ShowInfo($"Batch cancelled — {job.CompletedCount} renamed before stop.");
+            else if (job.Status == BatchStatus.Failed)
+                _notificationService?.ShowError("Batch failed. The selected reviewed unit was not applied.");
         }
         catch (Exception ex)
         {
+            failedApplication = true;
+            MarkPlanRowsFailed(
+                approvedPlan,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                ex.Message);
             _logger.LogError(ex, "Batch rename failed");
             StatusMessage = $"Rename error: {ex.Message}";
             _notificationService?.ShowError($"Rename error: {ex.Message}");
@@ -1402,8 +1872,49 @@ public partial class HomeViewModel : ViewModelBase
             _batchCts?.Dispose();
             _batchCts = null;
             InvalidateApprovedPlan(
-                preserveCompletedApplication: completedApplication);
+                preserveCompletedApplication: completedApplication,
+                preserveFailedApplication: failedApplication);
             await RefreshCanUndoAsync();
+        }
+    }
+
+    private void MarkPlanRowsFailed(
+        FileOrganizationPlan plan,
+        IReadOnlySet<string> failedPaths,
+        string error)
+    {
+        var failedItems = plan.Items
+            .Where(item =>
+                failedPaths.Count == 0 ||
+                failedPaths.Contains(item.OriginalPath))
+            .ToList();
+        foreach (var row in MatchedFiles)
+        {
+            var planItem = plan.Items.FirstOrDefault(item =>
+                string.Equals(
+                    item.OriginalPath,
+                    row.FilePath,
+                    StringComparison.OrdinalIgnoreCase));
+            if (planItem is null ||
+                !failedItems.Any(failed =>
+                    IsSameUnit(plan, planItem, failed)))
+            {
+                continue;
+            }
+
+            row.UpdateFromPreview(
+                planItem with
+                {
+                    Success = false,
+                    Warnings = planItem.Warnings.Append(error).ToArray()
+                },
+                OriginalFiles.FirstOrDefault(source =>
+                    string.Equals(
+                        source.FilePath,
+                        row.FilePath,
+                        StringComparison.OrdinalIgnoreCase)),
+                row.CanMatchByProviderId,
+                resetSelection: true);
         }
     }
 
@@ -1750,29 +2261,6 @@ public partial class HomeViewModel : ViewModelBase
             string.Equals(item.OriginalPath, originalPath, StringComparison.OrdinalIgnoreCase))?.MediaType
         ?? MediaType.Unknown;
 
-    private static string BuildNewFileName(MatchResult result, string originalFileName)
-    {
-        // Build a display name from match result metadata
-        var ext = Path.GetExtension(originalFileName);
-
-        if (result.Movie is not null)
-        {
-            var year = result.MovieInfo?.Year > 0 ? $" ({result.MovieInfo.Year})" : string.Empty;
-            return $"{result.Movie.Name}{year}{ext}";
-        }
-
-        if (result.Episode is not null)
-        {
-            var series = result.Episode.SeriesName;
-            var s = result.Episode.Season;
-            var e = result.Episode.EpisodeNumber;
-            var title = result.Episode.Title;
-            return $"{series} - S{s:D2}E{e:D2} - {title}{ext}";
-        }
-
-        return originalFileName;
-    }
-
     private sealed record PreviewConfiguration(
         IReadOnlyDictionary<string, string> Patterns, string OutputRoot, bool InPlace)
     {
@@ -1889,30 +2377,6 @@ public partial class HomeViewModel : ViewModelBase
                     : StringComparison.Ordinal);
     }
 
-    private static string BuildMatchIdentity(MatchResult result)
-    {
-        if (result.Movie is not null)
-            return $"{result.Movie.Name} ({result.Movie.Year})";
-
-        if (result.Episode is not null)
-        {
-            return $"{result.Episode.SeriesName} S{result.Episode.Season:D2}E{result.Episode.EpisodeNumber:D2} — {result.Episode.Title}";
-        }
-
-        return string.Empty;
-    }
-
-    private static string GetProviderId(MatchResult result)
-    {
-        if (result.Movie?.TmdbId is int tmdbId)
-            return tmdbId.ToString();
-
-        if (!string.IsNullOrWhiteSpace(result.Movie?.ImdbId))
-            return result.Movie.ImdbId;
-
-        return result.Episode?.SeriesId ?? string.Empty;
-    }
-
     private void UpdateStatusMessage()
     {
         if (OriginalFiles.Count == 0)
@@ -1961,6 +2425,43 @@ public partial class HomeViewModel : ViewModelBase
     /// Shows the conflict resolution dialog when a target file already exists.
     /// </summary>
 #if !MEDIAMATH_TESTS
+    private static async Task<string?> PromptForDestinationFileNameAsync(
+        FileItemViewModel row)
+    {
+        var textBox = new TextBox
+        {
+            Text = row.PreviewDestinationFileName,
+            PlaceholderText = "New file name",
+            SelectionStart = 0,
+            SelectionLength = Path.GetFileNameWithoutExtension(
+                row.PreviewDestinationFileName).Length
+        };
+        var dialog = new ContentDialog
+        {
+            Title = "Edit destination filename",
+            Content = textBox,
+            PrimaryButtonText = "Update",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = App.MainWindow.Content.XamlRoot
+        };
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary
+            ? textBox.Text
+            : null;
+    }
+
+    private static async Task<string?> PromptForDestinationFolderAsync(
+        FileItemViewModel row)
+    {
+        var picker = new FolderPicker();
+        picker.SuggestedStartLocation = PickerLocationId.VideosLibrary;
+        picker.FileTypeFilter.Add("*");
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        var folder = await picker.PickSingleFolderAsync();
+        return folder?.Path;
+    }
+
     private static async Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session)
     {
         var dialog = new ContentDialog
@@ -2017,6 +2518,14 @@ public partial class HomeViewModel : ViewModelBase
     }
 #endif
 #if MEDIAMATH_TESTS
+    private static Task<string?> PromptForDestinationFileNameAsync(
+        FileItemViewModel row) =>
+        Task.FromResult<string?>(null);
+
+    private static Task<string?> PromptForDestinationFolderAsync(
+        FileItemViewModel row) =>
+        Task.FromResult<string?>(null);
+
     private static Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session) =>
         Task.FromResult(false);
 #endif
@@ -2054,14 +2563,17 @@ public partial class HomeViewModel : ViewModelBase
     }
 
     private void InvalidateApprovedPlan(
-        bool preserveCompletedApplication = false)
+        bool preserveCompletedApplication = false,
+        bool preserveFailedApplication = false)
     {
         var stateChanged =
             _approvedPlan is not null ||
-            _hasCompletedApplication != preserveCompletedApplication;
+            _hasCompletedApplication != preserveCompletedApplication ||
+            _hasFailedApplication != preserveFailedApplication;
         _approvedPlan = null;
         _previewConfiguration = null;
         _hasCompletedApplication = preserveCompletedApplication;
+        _hasFailedApplication = preserveFailedApplication;
         if (!stateChanged) return;
         NotifyReviewStateChanged();
     }
@@ -2074,9 +2586,14 @@ public partial class HomeViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanMatchFiles));
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
+        OnPropertyChanged(nameof(WorkflowSeverity));
         MatchCommand.NotifyCanExecuteChanged();
+        ChooseMatchCommand.NotifyCanExecuteChanged();
         MatchByProviderIdCommand.NotifyCanExecuteChanged();
         MatchWithDatasourceCommand.NotifyCanExecuteChanged();
+        EditDestinationFileNameCommand.NotifyCanExecuteChanged();
+        ChooseDestinationFolderCommand.NotifyCanExecuteChanged();
+        SkipReviewedUnitCommand.NotifyCanExecuteChanged();
         FetchDataCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
     }
@@ -2104,8 +2621,16 @@ public partial class HomeViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(HasActivePreset));
         OnPropertyChanged(nameof(PresetsButtonText));
+        _notificationService?.Clear();
         InvalidateApprovedPlan();
-        if (value is null) return;
+        MatchedFiles.Clear();
+        if (value is null)
+        {
+            ActiveDatasource = "auto";
+            ActiveDatasourceLabel = "Auto";
+            ActiveMatchMode = "smart";
+            return;
+        }
         ApplyPreset(value);
     }
 
@@ -2122,7 +2647,7 @@ public partial class HomeViewModel : ViewModelBase
         if (!IsSupportedDatasource(originalDatasource))
         {
             PresetDatasourceWarning =
-                $"The preset datasource '{originalDatasource}' is no longer available. Automatic is used instead.";
+                $"The preset datasource '{originalDatasource}' is no longer available. Auto is used instead.";
             StatusMessage = PresetDatasourceWarning;
             _logger.LogWarning(
                 "Preset {PresetName} uses unsupported datasource {Datasource}; using automatic matching",
@@ -2131,6 +2656,7 @@ public partial class HomeViewModel : ViewModelBase
         }
 
         var (category, label) = CategorizeDatasource(normalizedDatasource);
+        ActiveDatasource = normalizedDatasource;
         ActiveMatchMode = category;
         ActiveDatasourceLabel = label;
 
@@ -2155,10 +2681,10 @@ public partial class HomeViewModel : ViewModelBase
                 options));
         }
 
-        if (string.IsNullOrEmpty(PresetDatasourceWarning))
-            _notificationService?.ShowSuccess($"Preset \"{preset.Name}\" applied");
-        else
+        if (!string.IsNullOrEmpty(PresetDatasourceWarning))
             _notificationService?.ShowWarning(PresetDatasourceWarning);
+        else
+            _notificationService?.ShowInfo($"Preset \"{preset.Name}\" applied. Choose Match to create a reviewed plan.");
     }
 
     /// <summary>Opens the preset editor dialog to manage presets.</summary>
@@ -2205,7 +2731,7 @@ public partial class HomeViewModel : ViewModelBase
         "tmdb_tv"  => ("episode", "TheMovieDB (TV)"),
         "tmdb"     => ("movie", "TheMovieDB (Movies)"),
         "wikidata" => ("movie", "Wikidata"),
-        "auto"     => ("smart", "Automatic"),
+        "auto"     => ("smart", "Auto"),
         _          => ("smart", datasource)
     };
 
