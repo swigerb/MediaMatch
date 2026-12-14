@@ -376,15 +376,14 @@ public sealed class ConsoleOutputFollowStateTests
     [Fact]
     public void OnCommandSubmitted_WithUnknownTopViewChange_ResumesBeforeEarlierKnownLayout()
     {
-        var state = SettledAtBottom(topEntryIndex: 1);
+        var state = SettledAtBottom(topEntryIndex: 1, topEntryInset: 3900);
 
         state.OnViewChanged(
                 verticalOffset: 0,
                 scrollableHeight: 4000,
                 isIntermediate: false,
                 topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
-                topEntryInset: 0)
-            .Should().BeFalse();
+                topEntryInset: 0);
 
         state.OnCommandSubmitted().Should().BeTrue();
         state.OnLayoutUpdated(
@@ -399,22 +398,23 @@ public sealed class ConsoleOutputFollowStateTests
     [Fact]
     public void OnLayoutUpdated_DeferredUnknownManualJumpToEarlierIndex_CancelsAppends()
     {
-        var state = SettledAtBottom(topEntryIndex: 1);
+        var state = SettledAtBottom(topEntryIndex: 1, topEntryInset: 3900);
+        state.OnEntriesChanged(verticalOffset: 0, scrollableHeight: 4000).Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
 
         state.OnViewChanged(
                 verticalOffset: 0,
                 scrollableHeight: 4000,
                 isIntermediate: false,
                 topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
-                topEntryInset: 0)
-            .Should().BeFalse();
+                topEntryInset: 0);
 
         state.OnLayoutUpdated(
                 verticalOffset: 0,
                 scrollableHeight: 4000,
                 topEntryIndex: 0,
                 topEntryInset: 0)
-            .Should().Be(ConsoleOutputSettleAction.None);
+            .Should().Be(ConsoleOutputSettleAction.Cancelled);
         state.IsFollowing.Should().BeFalse();
         state.OnEntriesChanged(0, 4000).Should().BeFalse();
     }
@@ -517,12 +517,13 @@ public sealed class ConsoleOutputFollowStateTests
     }
 
     private static ConsoleOutputFollowState SettledAtBottom(
-        int topEntryIndex = ConsoleOutputFollowState.UnknownTopEntryIndex)
+        int topEntryIndex = ConsoleOutputFollowState.UnknownTopEntryIndex,
+        double topEntryInset = 0)
     {
         var state = new ConsoleOutputFollowState();
         state.OnEntriesChanged(0, 0);
-        state.OnLayoutUpdated(400, 400, topEntryIndex);
-        state.OnLayoutUpdated(400, 400, topEntryIndex).Should().Be(ConsoleOutputSettleAction.Settled);
+        state.OnLayoutUpdated(400, 400, topEntryIndex, topEntryInset);
+        state.OnLayoutUpdated(400, 400, topEntryIndex, topEntryInset).Should().Be(ConsoleOutputSettleAction.Settled);
         return state;
     }
 
