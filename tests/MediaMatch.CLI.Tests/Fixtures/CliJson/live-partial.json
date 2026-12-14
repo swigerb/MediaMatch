@@ -4,7 +4,7 @@
   "exitCode": 0,
   "items": [
     {
-      "file": "<TEMP>/mixed/Breaking.Bad.S01E01.1080p.mkv",
+      "file": "\u003CTEMP\u003E\\mixed\\Breaking.Bad.S01E01.1080p.mkv",
       "type": "TvSeries",
       "confidence": 0.7,
       "title": "Breaking Bad",
@@ -33,7 +33,7 @@
       ]
     },
     {
-      "file": "<TEMP>/mixed/Totally-Unmatched-Live-Artifact-439281.mkv",
+      "file": "\u003CTEMP\u003E\\mixed\\Totally-Unmatched-Live-Artifact-439281.mkv",
       "type": "Movie",
       "confidence": 0.55,
       "title": "Totally-Unmatched-Live-Artifact-439281",
@@ -45,7 +45,7 @@
       "matchIdentity": "",
       "matched": false,
       "applyReady": false,
-      "candidates": null
+      "candidates": []
     }
   ],
   "errors": [],

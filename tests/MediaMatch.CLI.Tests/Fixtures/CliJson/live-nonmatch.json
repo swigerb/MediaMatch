@@ -4,7 +4,7 @@
   "exitCode": 0,
   "items": [
     {
-      "file": "<TEMP>/Totally-Unmatched-Live-Artifact-439281.mkv",
+      "file": "\u003CTEMP\u003E\\Totally-Unmatched-Live-Artifact-439281.mkv",
       "type": "Movie",
       "confidence": 0.55,
       "title": "Totally-Unmatched-Live-Artifact-439281",
@@ -16,7 +16,7 @@
       "matchIdentity": "",
       "matched": false,
       "applyReady": false,
-      "candidates": null
+      "candidates": []
     }
   ],
   "errors": [],

@@ -152,10 +152,19 @@ public sealed class KeylessLiveJsonAcceptanceTests
         ProcessResult result,
         string root)
     {
+        var rawRedacted = result.StandardOutput.Replace(
+            root,
+            "<TEMP>",
+            StringComparison.Ordinal);
+        var escapedRoot = JsonSerializer.Serialize(root);
+        escapedRoot = escapedRoot.Substring(1, escapedRoot.Length - 2);
+        rawRedacted = rawRedacted.Replace(
+            escapedRoot,
+            "<TEMP>",
+            StringComparison.Ordinal);
         var redacted = JsonSerializer.Serialize(
-            JsonSerializer.Deserialize<JsonElement>(result.StandardOutput),
+            JsonSerializer.Deserialize<JsonElement>(rawRedacted),
             new JsonSerializerOptions { WriteIndented = true });
-        redacted = redacted.Replace(root, "<TEMP>", StringComparison.Ordinal);
 
         var fixtureDirectory = Path.Combine(
             AppContext.BaseDirectory,
