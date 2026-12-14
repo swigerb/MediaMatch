@@ -349,6 +349,9 @@ public partial class MatchSelectionViewModel : ObservableObject
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        if (ProviderNames.SequenceEqual(uniqueNames, StringComparer.OrdinalIgnoreCase))
+            return;
+
         ProviderNames.Clear();
         foreach (var providerName in uniqueNames)
             ProviderNames.Add(providerName);

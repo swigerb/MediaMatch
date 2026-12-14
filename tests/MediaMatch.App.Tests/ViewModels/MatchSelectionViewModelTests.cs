@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using FluentAssertions;
 using MediaMatch.App.Dialogs;
 using MediaMatch.Core.Enums;
@@ -169,6 +170,42 @@ public sealed class MatchSelectionViewModelTests
 
         selection.Should().BeNull();
         sut.ValidationMessage.Should().Contain("datasource");
+    }
+
+    [Fact]
+    public void TryCreateSelection_UnchangedProviders_DoNotResetBoundSelection()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "TMDb";
+        sut.ProviderId = "42";
+        var collectionChangeCount = 0;
+        sut.ProviderNames.CollectionChanged += (_, args) =>
+        {
+            collectionChangeCount++;
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                sut.SelectedProviderName = null;
+        };
+
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+
+        collectionChangeCount.Should().Be(0);
+        sut.SelectedProviderName.Should().Be("TMDb");
+        selection.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void SelectedMediaType_UnavailableProvider_InvalidatesSelection()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Unknown);
+        sut.SelectedMediaTypeName = "Movie";
+        sut.SelectedProviderName = "Wikidata";
+
+        sut.SelectedMediaTypeName = "TV";
+
+        sut.SelectedProviderName.Should().BeNull();
+        sut.ProviderNames.Should().NotContain("Wikidata");
+        sut.TryCreateSelection(out var selection).Should().BeFalse();
+        selection.Should().BeNull();
     }
 
     private static MatchSelectionViewModel CreateProviderIdViewModel(

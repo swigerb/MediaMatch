@@ -84,6 +84,21 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_ProviderIdHelpUsesSecondaryThemeBrush()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var help = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") ==
+                "{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneWay}");
+
+        ((string?)help.Attribute("Foreground")).Should()
+            .Be("{ThemeResource TextFillColorSecondaryBrush}");
+        ((string?)help.Attribute("Style")).Should().Be("{StaticResource CaptionTextBlockStyle}");
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");

@@ -139,7 +139,7 @@
                     AutomationProperties.HelpText="{x:Bind ViewModel.ProviderIdAccessibleHelp, Mode=OneWay}"
                     AutomationProperties.AutomationId="ProviderIdInput" />
                 <TextBlock
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Text="{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneWay}"
                     TextWrapping="Wrap" />
