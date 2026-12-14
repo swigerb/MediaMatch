@@ -3,14 +3,20 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:MediaMatch.App.Linux"
+    xmlns:controls="using:MediaMatch.App.Linux.Controls"
     Title="MediaMatch">
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <NavigationView
             x:Name="NavView"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="True"
             PaneDisplayMode="Left"
+            ItemInvoked="NavView_ItemInvoked"
             SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.MenuItems>
@@ -34,9 +40,26 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem
+                    x:Name="ConsoleNavigationItem"
+                    Content="Command console"
+                    SelectsOnInvoked="False"
+                    ToolTipService.ToolTip="Show or hide command console (Ctrl+Shift+C)"
+                    AutomationProperties.Name="Toggle command console"
+                    AutomationProperties.AutomationId="MainNavigationConsole">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE756;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
             <Frame x:Name="ContentFrame" />
 
         </NavigationView>
+        <controls:CommandConsolePane
+            x:Name="ConsolePane"
+            Grid.Row="1"
+            Visibility="Collapsed" />
     </Grid>
 </Window>

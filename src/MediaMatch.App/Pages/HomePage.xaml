@@ -284,34 +284,16 @@
                                 <FontIcon Glyph="&#xE7F4;" />
                             </MenuFlyoutSubItem.Icon>
                             <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" AutomationProperties.Name="TheTVDB" />
-                            <MenuFlyoutItem Text="AniDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="anidb" AutomationProperties.Name="AniDB" />
-                            <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB" />
-                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" AutomationProperties.Name="TVmaze" />
+                            <MenuFlyoutItem Text="TheMovieDB (TV)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB (TV)" />
+                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" AutomationProperties.Name="TVmaze" AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
                         </MenuFlyoutSubItem>
                         <MenuFlyoutSubItem Text="Movies" AutomationProperties.Name="Movies">
                             <MenuFlyoutSubItem.Icon>
                                 <FontIcon Glyph="&#xE8B2;" />
                             </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="TheMovieDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB" />
-                            <MenuFlyoutItem Text="OMDb" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="omdb" AutomationProperties.Name="OMDb" />
+                            <MenuFlyoutItem Text="TheMovieDB (Movies)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB (Movies)" />
+                            <MenuFlyoutItem Text="Wikidata" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="wikidata" AutomationProperties.Name="Wikidata" AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
                         </MenuFlyoutSubItem>
-                        <MenuFlyoutSubItem Text="Music" AutomationProperties.Name="Music">
-                            <MenuFlyoutSubItem.Icon>
-                                <FontIcon Glyph="&#xE8D6;" />
-                            </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="AcoustID" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="acoustid" AutomationProperties.Name="AcoustID" />
-                            <MenuFlyoutItem Text="ID3 Tags" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="id3" AutomationProperties.Name="ID3 Tags" />
-                        </MenuFlyoutSubItem>
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem
-                            Text="Attributes (xattr)"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="xattr"
-                            AutomationProperties.Name="Attributes (xattr)">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE71C;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
@@ -551,8 +533,8 @@
                         CornerRadius="4"
                         AllowDrop="True"
                         DragOver="SourceFiles_DragOver"
-                        DragLeave="SourceFiles_DragLeave"
                         Drop="SourceFiles_Drop"
+                        AutomationProperties.AutomationId="SourceFilesDropArea"
                         AutomationProperties.Name="Source files drop area. Drop files or folders here, or use Add files.">
                     <Grid>
                     <!-- Empty state -->
@@ -698,6 +680,7 @@
                         Visibility="{x:Bind ViewModel.HasNoMatchedFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
 
                     <ListView
+                        x:Name="RenamePreviewList"
                         ItemsSource="{x:Bind ViewModel.MatchedFiles, Mode=OneWay}"
                         SelectionMode="None"
                         AutomationProperties.Name="Reviewed rename preview"
@@ -709,6 +692,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
@@ -751,6 +735,18 @@
                                             Style="{ThemeResource CaptionTextBlockStyle}"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Border>
+                                    <Button
+                                        Grid.Column="3"
+                                        Grid.RowSpan="3"
+                                        MinHeight="32"
+                                        VerticalAlignment="Center"
+                                        Click="MatchByProviderId_Click"
+                                        Content="Match by ID"
+                                        IsEnabled="{x:Bind CanMatchByProviderId, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                        AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
+                                        AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="MatchByProviderIdButton" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

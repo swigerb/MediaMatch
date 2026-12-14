@@ -1,13 +1,16 @@
 using System.Diagnostics;
 using System.Net;
+using System.Threading.Channels;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Moq.Protected;
 
@@ -38,7 +41,13 @@ public sealed class AniDbProviderTests
                 Content = new StringContent(content)
             });
 
-        var httpClient = new HttpClient(handler.Object) { BaseAddress = new Uri("http://api.anidb.test/") };
+        var httpClient = new MediaMatchHttpClient(
+            new HttpClient(handler.Object)
+            {
+                BaseAddress = new Uri("http://api.anidb.test/")
+            },
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0);
         var cache = MetadataCacheTestFactory.Create();
         var provider = new AniDbProvider(httpClient, cache, CreateDefaultConfig(), NullLogger<AniDbProvider>.Instance);
         return (provider, handler);
@@ -88,7 +97,7 @@ public sealed class AniDbProviderTests
     {
         var (provider, handler) = CreateProvider();
         provider = new AniDbProvider(
-            new HttpClient(handler.Object),
+            CreateHttpClient(handler.Object, new AniDbConfiguration { ClientName = string.Empty }),
             MetadataCacheTestFactory.Create(),
             new AniDbConfiguration { ClientName = string.Empty },
             NullLogger<AniDbProvider>.Instance);
@@ -251,7 +260,7 @@ public sealed class AniDbProviderTests
                 return response;
             });
         var provider = new AniDbProvider(
-            new HttpClient(handler.Object),
+            CreateHttpClient(handler.Object, config),
             MetadataCacheTestFactory.Create(),
             config,
             NullLogger<AniDbProvider>.Instance);
@@ -272,8 +281,8 @@ public sealed class AniDbProviderTests
         var config = CreateDefaultConfig();
         config.MaxRetries = 2;
         config.RateLimitIntervalMs = 50;
-        var stopwatch = Stopwatch.StartNew();
-        var attemptTimes = new List<TimeSpan>();
+        var time = new TimerObservingFakeTimeProvider();
+        var attemptTimes = new List<DateTimeOffset>();
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
             .Setup<Task<HttpResponseMessage>>(
@@ -282,7 +291,7 @@ public sealed class AniDbProviderTests
                 ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() =>
             {
-                attemptTimes.Add(stopwatch.Elapsed);
+                attemptTimes.Add(time.GetUtcNow());
                 if (attemptTimes.Count <= 2)
                 {
                     var retry = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
@@ -298,17 +307,53 @@ public sealed class AniDbProviderTests
                 };
             });
         var provider = new AniDbProvider(
-            new HttpClient(handler.Object),
+            CreateHttpClient(handler.Object, config, time),
             MetadataCacheTestFactory.Create(),
             config,
-            NullLogger<AniDbProvider>.Instance);
+            NullLogger<AniDbProvider>.Instance,
+            timeProvider: time);
 
-        var result = await provider.GetAnimeEpisodesAsync(1);
+        var operation = provider.GetAnimeEpisodesAsync(1);
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(20));
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(30));
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(20));
+        await time.AdvanceToTimerAsync(TimeSpan.FromMilliseconds(30));
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
 
         result.Should().ContainSingle();
         attemptTimes.Should().HaveCount(3);
-        (attemptTimes[1] - attemptTimes[0]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(40));
-        (attemptTimes[2] - attemptTimes[1]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(40));
+        (attemptTimes[1] - attemptTimes[0]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50));
+        (attemptTimes[2] - attemptTimes[1]).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(50));
+    }
+
+    private sealed class TimerObservingFakeTimeProvider : FakeTimeProvider
+    {
+        private readonly Channel<TimeSpan> _timerRegistrations = Channel.CreateUnbounded<TimeSpan>();
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            _timerRegistrations.Writer.TryWrite(dueTime);
+            return timer;
+        }
+
+        public async Task AdvanceToTimerAsync(TimeSpan expectedDueTime)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (true)
+            {
+                var dueTime = await _timerRegistrations.Reader.ReadAsync(timeout.Token);
+                if (dueTime == expectedDueTime)
+                {
+                    Advance(expectedDueTime);
+                    return;
+                }
+            }
+        }
     }
 
     [Fact]
@@ -331,7 +376,10 @@ public sealed class AniDbProviderTests
     {
         var handler = new Mock<HttpMessageHandler>();
         var provider = new AniDbProvider(
-            new HttpClient(handler.Object),
+            CreateHttpClient(handler.Object, new AniDbConfiguration
+            {
+                ClientName = string.Empty
+            }),
             MetadataCacheTestFactory.Create(),
             new AniDbConfiguration { ClientName = string.Empty },
             NullLogger<AniDbProvider>.Instance);
@@ -375,7 +423,7 @@ public sealed class AniDbProviderTests
                 ItExpr.IsAny<CancellationToken>())
             .ThrowsAsync(new TaskCanceledException("simulated HttpClient deadline"));
         var provider = new AniDbProvider(
-            new HttpClient(handler.Object),
+            CreateHttpClient(handler.Object, CreateDefaultConfig()),
             MetadataCacheTestFactory.Create(),
             CreateDefaultConfig(),
             NullLogger<AniDbProvider>.Instance);
@@ -387,18 +435,17 @@ public sealed class AniDbProviderTests
         cts.IsCancellationRequested.Should().BeFalse();
     }
 
-    [Fact]
-    public void GetRetryAfter_DeltaAndDate_AreBounded()
+    private static MediaMatchHttpClient CreateHttpClient(
+        HttpMessageHandler handler,
+        AniDbConfiguration config,
+        TimeProvider? timeProvider = null)
     {
-        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var deltaResponse = new HttpResponseMessage();
-        deltaResponse.Headers.RetryAfter =
-            new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(10));
-        var dateResponse = new HttpResponseMessage();
-        dateResponse.Headers.RetryAfter =
-            new System.Net.Http.Headers.RetryConditionHeaderValue(now.AddHours(1));
-
-        AniDbProvider.GetRetryAfter(deltaResponse, now).Should().Be(TimeSpan.FromSeconds(30));
-        AniDbProvider.GetRetryAfter(dateResponse, now).Should().Be(TimeSpan.FromSeconds(30));
+        return new MediaMatchHttpClient(
+            new HttpClient(handler),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            config.MaxRetries,
+            timeProvider,
+            TimeSpan.FromSeconds(config.TimeoutSeconds),
+            TimeSpan.FromSeconds(Math.Min(30, config.TimeoutSeconds)));
     }
 }

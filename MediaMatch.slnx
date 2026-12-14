@@ -7,6 +7,7 @@
     </Project>
     <Project Path="src/MediaMatch.Application/MediaMatch.Application.csproj" />
     <Project Path="src/MediaMatch.CLI/MediaMatch.CLI.csproj" />
+    <Project Path="src/MediaMatch.Commands/MediaMatch.Commands.csproj" />
     <Project Path="src/MediaMatch.Core/MediaMatch.Core.csproj" />
     <Project Path="src/MediaMatch.Infrastructure/MediaMatch.Infrastructure.csproj" />
     <Project Path="src/MediaMatch.Infrastructure.Unix/MediaMatch.Infrastructure.Unix.csproj" />
@@ -16,6 +17,7 @@
     <Project Path="tests/MediaMatch.App.Tests/MediaMatch.App.Tests.csproj" />
     <Project Path="tests/MediaMatch.Application.Tests/MediaMatch.Application.Tests.csproj" />
     <Project Path="tests/MediaMatch.CLI.Tests/MediaMatch.CLI.Tests.csproj" />
+    <Project Path="tests/MediaMatch.Commands.Tests/MediaMatch.Commands.Tests.csproj" />
     <Project Path="tests/MediaMatch.Core.Tests/MediaMatch.Core.Tests.csproj" />
     <Project Path="tests/MediaMatch.EndToEnd.Tests/MediaMatch.EndToEnd.Tests.csproj" />
     <Project Path="tests/MediaMatch.Infrastructure.Tests/MediaMatch.Infrastructure.Tests.csproj" />

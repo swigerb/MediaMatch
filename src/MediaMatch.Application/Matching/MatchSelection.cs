@@ -1,31 +1,29 @@
+using MediaMatch.Core.Enums;
+
 namespace MediaMatch.Application.Matching;
 
 /// <summary>
-/// Explicitly selects a provider candidate or bypasses search with a provider ID.
+/// Selects a provider search restriction, candidate, or direct provider ID.
 /// </summary>
 public sealed record MatchSelection
 {
-    /// <summary>Initializes an explicit provider match selection.</summary>
-    public MatchSelection(
+    private MatchSelection(
         string providerName,
-        string? providerId = null,
-        int? candidateIndex = null,
-        string? title = null,
-        int? year = null)
+        string? providerId,
+        int? candidateIndex,
+        string? title,
+        int? year,
+        MediaType? mediaType,
+        bool allowProviderOnly)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
-        if (string.IsNullOrWhiteSpace(providerId) && !candidateIndex.HasValue)
+        if (!allowProviderOnly &&
+            string.IsNullOrWhiteSpace(providerId) &&
+            !candidateIndex.HasValue)
         {
             throw new ArgumentException(
                 "A provider ID or candidate index is required.",
                 nameof(providerId));
-        }
-
-        if (candidateIndex < 1)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(candidateIndex),
-                "Candidate indexes are one-based.");
         }
 
         ProviderName = providerName.Trim();
@@ -33,6 +31,48 @@ public sealed record MatchSelection
         CandidateIndex = candidateIndex;
         Title = title;
         Year = year;
+        MediaType = mediaType;
+    }
+
+    /// <summary>Initializes an explicit provider match selection.</summary>
+    public MatchSelection(
+        string providerName,
+        string? providerId = null,
+        int? candidateIndex = null,
+        string? title = null,
+        int? year = null,
+        MediaType? mediaType = null)
+        : this(
+            providerName,
+            providerId,
+            candidateIndex,
+            title,
+            year,
+            mediaType,
+            allowProviderOnly: false)
+    {
+        if (candidateIndex < 1)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(candidateIndex),
+                "Candidate indexes are one-based.");
+        }
+    }
+
+    /// <summary>Creates a provider-only restriction that preserves normal search ambiguity.</summary>
+    public static MatchSelection ForProvider(
+        string providerName,
+        MediaType? mediaType = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerName);
+        return new MatchSelection(
+            providerName,
+            providerId: null,
+            candidateIndex: null,
+            title: null,
+            year: null,
+            mediaType,
+            allowProviderOnly: true);
     }
 
     /// <summary>Gets the exact provider to use.</summary>
@@ -50,6 +90,12 @@ public sealed record MatchSelection
     /// <summary>Gets an optional year for a direct-ID lookup.</summary>
     public int? Year { get; }
 
+    /// <summary>Gets an optional explicit media type for the exact lookup.</summary>
+    public MediaType? MediaType { get; }
+
+    /// <summary>Gets whether this selection restricts normal search to one provider.</summary>
+    public bool IsProviderOnly => ProviderId is null && CandidateIndex is null;
+
     /// <summary>Creates an exact direct-ID selection from reviewed candidate identity.</summary>
     public static MatchSelection FromIdentity(Core.Models.MatchIdentity identity)
     {
@@ -65,7 +111,8 @@ public sealed record MatchSelection
             identity.ProviderSource,
             identity.ProviderId,
             title: identity.Title,
-            year: identity.Year);
+            year: identity.Year,
+            mediaType: identity.MediaType);
     }
 }
 

@@ -8,24 +8,27 @@ public sealed class VelopackBrandingTests
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Fact]
-    public void ProjectMetadata_UsesFriendlyMediaMatchNameAndPreview3()
+    public void ProjectMetadata_UsesFriendlyMediaMatchNameAndPreview6()
     {
         var project = XDocument.Load(
             Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "MediaMatch.App.csproj"));
         var properties = project.Root!.Element("PropertyGroup")!;
 
-        properties.Element("Version")!.Value.Should().Be("0.3.0-preview.3");
-        properties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.3");
-        properties.Element("FileVersion")!.Value.Should().Be("0.3.0.3");
+        properties.Element("Version")!.Value.Should().Be("0.3.0-preview.6");
+        properties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.6");
+        properties.Element("FileVersion")!.Value.Should().Be("0.3.0.6");
         properties.Element("AssemblyTitle")!.Value.Should().Be("Media Match");
         properties.Element("Product")!.Value.Should().Be("Media Match");
         properties.Element("ApplicationIcon")!.Value.Should().Be(@"Assets\AppIcon.ico");
 
-        project
-            .Descendants("Content")
-            .Single(element => (string?)element.Attribute("Include") == @"Assets\AppIcon.ico")
-            .Attribute("CopyToPublishDirectory")!.Value
-            .Should().Be("PreserveNewest");
+        foreach (var asset in new[] { @"Assets\AppIcon.ico", @"Assets\StoreLogo.png" })
+        {
+            project
+                .Descendants("Content")
+                .Single(element => (string?)element.Attribute("Include") == asset)
+                .Attribute("CopyToPublishDirectory")!.Value
+                .Should().Be("PreserveNewest");
+        }
     }
 
     [Fact]
@@ -45,6 +48,7 @@ public sealed class VelopackBrandingTests
         script.Should().NotContain("'--instReadme'");
         script.Should().NotContain("'--instConclusion'");
         script.Should().Contain(@"site\assets\media-match-logo.jpg");
+        script.Should().Contain("'Assets\\StoreLogo.png' = Join-Path");
     }
 
     [Fact]

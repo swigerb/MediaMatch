@@ -489,6 +489,94 @@ public sealed class SettingsRepositoryTests
         }
     }
 
+    [Theory]
+    [InlineData(
+        "moviePattern",
+        "{Name} ({Year})/{Name} ({Year}){extension}",
+        "{n} ({y})/{n} ({y}){extension}")]
+    [InlineData(
+        "seriesPattern",
+        "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}",
+        "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}")]
+    [InlineData(
+        "animePattern",
+        "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}",
+        "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}")]
+    public async Task LoadAsync_ExactLegacyDefaultPattern_MigratesAndPersists(
+        string propertyName,
+        string legacyPattern,
+        string supportedPattern)
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            var baseline = new JsonObject
+            {
+                ["renamePatterns"] = new JsonObject
+                {
+                    [propertyName] = legacyPattern,
+                    ["futurePatternMetadata"] = "keep"
+                },
+                ["futureRootSetting"] = 42
+            };
+            await File.WriteAllTextAsync(path, baseline.ToJsonString());
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            var loaded = await repo.LoadAsync();
+            var migrated = propertyName switch
+            {
+                "moviePattern" => loaded.RenamePatterns.MoviePattern,
+                "seriesPattern" => loaded.RenamePatterns.SeriesPattern,
+                "animePattern" => loaded.RenamePatterns.AnimePattern,
+                _ => throw new InvalidOperationException()
+            };
+
+            migrated.Should().Be(supportedPattern);
+            var persisted = JsonNode.Parse(await File.ReadAllTextAsync(path))!.AsObject();
+            persisted["renamePatterns"]![propertyName]!.GetValue<string>()
+                .Should().Be(supportedPattern);
+            persisted["renamePatterns"]!["futurePatternMetadata"]!.GetValue<string>()
+                .Should().Be("keep");
+            persisted["futureRootSetting"]!.GetValue<int>().Should().Be(42);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_CustomPatternThatResemblesLegacyDefault_IsPreserved()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            const string custom =
+                "{Name} ({Year})/{Name} ({Year}){extension} - custom";
+            await File.WriteAllTextAsync(path, $$"""
+                {
+                  "renamePatterns": {
+                    "moviePattern": "{{custom}}"
+                  }
+                }
+                """);
+            using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
+
+            var loaded = await repo.LoadAsync();
+
+            loaded.RenamePatterns.MoviePattern.Should().Be(custom);
+            JsonNode.Parse(await File.ReadAllTextAsync(path))!
+                ["renamePatterns"]!["moviePattern"]!.GetValue<string>()
+                .Should().Be(custom);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
     [Fact]
     public async Task SaveAndUpdate_PreserveUnknownFieldsIncludingArraysAndNulls()
     {

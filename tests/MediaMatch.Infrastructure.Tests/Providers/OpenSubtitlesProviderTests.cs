@@ -169,4 +169,47 @@ public sealed class OpenSubtitlesProviderTests
         requestedUri.Should().NotBeNull();
         requestedUri!.Query.Should().NotContain("languages=");
     }
+
+    [Fact]
+    public async Task DownloadAsync_UsesSharedHttpPolicyForLinkDownload()
+    {
+        var requestedUris = new List<Uri>();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                requestedUris.Add(request.RequestUri!);
+                return request.Method == HttpMethod.Post
+                    ? new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            """{"link":"https://download.test/file.srt"}""",
+                            Encoding.UTF8,
+                            "application/json")
+                    }
+                    : new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent("subtitle bytes"u8.ToArray())
+                    };
+            });
+        var provider = CreateProvider(handler.Object);
+
+        await using var stream = await provider.DownloadAsync(
+            new Core.Models.SubtitleDescriptor(
+                "Test",
+                "en",
+                Core.Models.SubtitleFormat.SubRip,
+                "OpenSubtitles",
+                "42"));
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+
+        (await reader.ReadToEndAsync()).Should().Be("subtitle bytes");
+        requestedUris.Select(uri => uri.Host).Should().Equal(
+            "api.opensubtitles.com",
+            "download.test");
+    }
 }

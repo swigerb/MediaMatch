@@ -1,0 +1,305 @@
+using System.Collections.Specialized;
+using FluentAssertions;
+using MediaMatch.App.Dialogs;
+using MediaMatch.Core.Enums;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class MatchSelectionViewModelTests
+{
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-an-id")]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    public void TryCreateSelection_InvalidProviderId_ReturnsAccessibleValidation(
+        string providerId)
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "TMDb";
+        sut.ProviderId = providerId;
+
+        var valid = sut.TryCreateSelection(out var selection);
+
+        valid.Should().BeFalse();
+        selection.Should().BeNull();
+        sut.ValidationMessage.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Theory]
+    [InlineData("q83495")]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("Q0")]
+    [InlineData("Q083495")]
+    [InlineData("Q01")]
+    [InlineData("83495")]
+    [InlineData("tt0133093")]
+    [InlineData("Q８３４９５")]
+    [InlineData("Q８3495")]
+    public void TryCreateSelection_InvalidWikidataQid_ReturnsProviderSpecificValidation(
+        string providerId)
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "Wikidata";
+        sut.ProviderId = providerId;
+
+        sut.TryCreateSelection(out var selection).Should().BeFalse();
+
+        selection.Should().BeNull();
+        sut.ValidationMessage.Should().Contain("Wikidata QID");
+        sut.ValidationMessage.Should().Contain("Q83495");
+    }
+
+    [Fact]
+    public void TryCreateSelection_CanonicalWikidataQid_PreservesRawSourceIdentity()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "Wikidata";
+        sut.ProviderId = " Q83495 ";
+
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("Wikidata");
+        selection.ProviderId.Should().Be("Q83495");
+        selection.MediaType.Should().Be(MediaType.Movie);
+    }
+
+    [Fact]
+    public void SelectedProvider_ChangesAccessibleInputGuidance()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+
+        sut.SelectedProviderName = "Wikidata";
+        sut.ProviderIdPlaceholder.Should().Be("Q83495");
+        sut.ProviderIdAccessibleName.Should().Be("Provider ID (Wikidata QID)");
+        sut.ProviderIdLocationHelp.Should().Contain("canonical Wikidata QID");
+
+        sut.SelectedProviderName = "TMDb";
+        sut.ProviderIdPlaceholder.Should().Be("Positive whole-number ID");
+        sut.ProviderIdAccessibleName.Should().Be("Provider ID (positive whole number)");
+        sut.ProviderIdLocationHelp.Should().Contain("positive whole-number ID");
+    }
+
+    [Fact]
+    public void ValidationMessage_IsIncludedInAccessibleHelp()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "Wikidata";
+        sut.ProviderId = "Q0";
+
+        sut.TryCreateSelection(out _).Should().BeFalse();
+
+        sut.ProviderIdAccessibleHelp.Should().Contain(sut.ValidationMessage);
+        sut.ProviderIdAccessibleHelp.Should().Contain(sut.ProviderIdLocationHelp);
+    }
+
+    [Fact]
+    public void SelectedProvider_ChangesNotifyInputScopeBindingBothDirections()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        var changedProperties = new List<string>();
+        sut.PropertyChanged += (_, args) =>
+        {
+            if (!string.IsNullOrEmpty(args.PropertyName))
+                changedProperties.Add(args.PropertyName);
+        };
+
+        sut.SelectedProviderName = "Wikidata";
+        sut.UsesWikidataQid.Should().BeTrue();
+        sut.SelectedProviderName = "TMDb";
+        sut.UsesWikidataQid.Should().BeFalse();
+        sut.SelectedProviderName = "Wikidata";
+        sut.UsesWikidataQid.Should().BeTrue();
+
+        changedProperties.Count(propertyName =>
+            propertyName == "UsesWikidataQid").Should().BeGreaterThanOrEqualTo(3);
+    }
+
+    [Fact]
+    public void SelectedProvider_ChangesInvalidatePriorSelectionAndError()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "Wikidata";
+        sut.ProviderId = "Q83495";
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+        sut.SelectedSelection.Should().BeSameAs(selection);
+
+        sut.ValidationMessage = "old validation";
+        sut.SelectedProviderName = "TMDb";
+
+        sut.SelectedSelection.Should().BeNull();
+        sut.ValidationMessage.Should().BeEmpty();
+        sut.ProviderIdPlaceholder.Should().Be("Positive whole-number ID");
+        sut.ProviderIdAccessibleName.Should().Be("Provider ID (positive whole number)");
+
+        sut.TryCreateSelection(out selection).Should().BeFalse();
+        selection.Should().BeNull();
+        sut.ValidationMessage.Should().Contain("positive whole-number");
+    }
+
+    [Fact]
+    public void TryCreateSelection_UnknownMediaType_RequiresExplicitTypeAndDatasource()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Unknown);
+        sut.ProviderId = "42";
+
+        sut.TryCreateSelection(out _).Should().BeFalse();
+        sut.ValidationMessage.Should().Contain("Movie or TV");
+
+        sut.SelectedMediaTypeName = "TV";
+        sut.SelectedProviderName = "TVDb";
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("TVDb");
+        selection.ProviderId.Should().Be("42");
+        selection.MediaType.Should().Be(MediaType.TvSeries);
+    }
+
+    [Fact]
+    public void TryCreateSelection_ProviderOutsideMediaType_IsRejected()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.ProviderId = "42";
+        sut.SelectedProviderName = "TVDb";
+
+        sut.TryCreateSelection(out var selection).Should().BeFalse();
+
+        selection.Should().BeNull();
+        sut.ValidationMessage.Should().Contain("datasource");
+    }
+
+    [Fact]
+    public void TryCreateSelection_UnchangedProviders_DoNotResetBoundSelection()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "TMDb";
+        sut.ProviderId = "42";
+        var collectionChangeCount = 0;
+        sut.ProviderNames.CollectionChanged += (_, args) =>
+        {
+            collectionChangeCount++;
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                sut.SelectedProviderName = null;
+        };
+
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+
+        collectionChangeCount.Should().Be(0);
+        sut.SelectedProviderName.Should().Be("TMDb");
+        selection.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void SelectedMediaType_UnavailableProvider_InvalidatesSelection()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Unknown);
+        sut.SelectedMediaTypeName = "Movie";
+        sut.SelectedProviderName = "Wikidata";
+        sut.ProviderId = "42";
+
+        sut.SelectedMediaTypeName = "TV";
+
+        sut.SelectedProviderName.Should().BeNull();
+        sut.ProviderNames.Should().NotContain("Wikidata");
+        sut.TryCreateSelection(out var selection).Should().BeFalse();
+        selection.Should().BeNull();
+        sut.ValidationMessage.Should().Contain("datasource");
+    }
+
+    [Fact]
+    public void SelectedMediaType_SharedProvider_PreservesSelectionAcrossCollectionReset()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Unknown);
+        sut.SelectedMediaTypeName = "Movie";
+        sut.SelectedProviderName = "TMDb";
+        sut.ProviderId = "42";
+        sut.ProviderNames.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                sut.SelectedProviderName = null;
+        };
+
+        sut.SelectedMediaTypeName = "TV";
+
+        sut.SelectedProviderName.Should().Be("TMDb");
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("TMDb");
+        selection.MediaType.Should().Be(MediaType.TvSeries);
+    }
+
+    [Fact]
+    public void LoadSuggestions_UnchangedProviders_PreserveSelectionWithoutReset()
+    {
+        var providers = new Dictionary<MediaType, IReadOnlyList<string>>
+        {
+            [MediaType.Movie] = ["TMDb", "Wikidata"],
+            [MediaType.TvSeries] = ["TMDb", "TVDb"]
+        };
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("first.mkv", [], MediaType.Movie, providers, true);
+        sut.SelectedProviderName = "TMDb";
+        var resetCount = 0;
+        sut.ProviderNames.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                resetCount++;
+        };
+
+        sut.LoadSuggestions("second.mkv", [], MediaType.Movie, providers, true);
+
+        resetCount.Should().Be(0);
+        sut.SelectedProviderName.Should().Be("TMDb");
+        sut.ProviderNames.Should().Equal("TMDb", "Wikidata");
+    }
+
+    [Fact]
+    public void LoadSuggestions_EmptyProviders_NotifyReusedAvailabilityState()
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions(
+            "first.mkv",
+            [],
+            MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>>(),
+            providerIdOnly: false);
+        sut.CanUsePrimaryButton.Should().BeTrue();
+        var changedProperties = new List<string>();
+        sut.PropertyChanged += (_, args) =>
+        {
+            if (!string.IsNullOrEmpty(args.PropertyName))
+                changedProperties.Add(args.PropertyName);
+        };
+
+        sut.LoadSuggestions(
+            "second.mkv",
+            [],
+            MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>>(),
+            providerIdOnly: true);
+
+        sut.CanUsePrimaryButton.Should().BeFalse();
+        changedProperties.Should().Contain(nameof(sut.CanUsePrimaryButton));
+    }
+
+    private static MatchSelectionViewModel CreateProviderIdViewModel(
+        MediaType mediaType)
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions(
+            "source.mkv",
+            [],
+            mediaType,
+            new Dictionary<MediaType, IReadOnlyList<string>>
+            {
+                [MediaType.Movie] = ["TMDb", "Wikidata"],
+                [MediaType.TvSeries] = ["TMDb", "TVDb"]
+            },
+            providerIdOnly: true);
+        return sut;
+    }
+}

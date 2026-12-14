@@ -1,0 +1,123 @@
+using MediaMatch.Core.Enums;
+
+namespace MediaMatch.Commands;
+
+public abstract record CommandRequest(
+    string Command,
+    CommandOutputOptions Output)
+{
+    public CommandOptionPresence ExplicitOptions { get; init; } =
+        CommandOptionPresence.AllOptions;
+}
+
+public sealed record ScanRequest(
+    IReadOnlyList<string> Paths,
+    bool Recursive,
+    bool NoCache,
+    string? Preset,
+    string? Mask,
+    IReadOnlyList<string> IgnorePatterns,
+    string? MediaType,
+    ProviderSelectionOptions? ProviderSelection,
+    CommandOutputOptions Output)
+    : CommandRequest("scan", Output);
+
+public sealed record MatchRequest(
+    IReadOnlyList<string> Paths,
+    bool Recursive,
+    bool NoCache,
+    string? Preset,
+    string? Mask,
+    IReadOnlyList<string> IgnorePatterns,
+    string? MediaType,
+    ProviderSelectionOptions? ProviderSelection,
+    int Hits,
+    bool DetectOnly,
+    string? Language,
+    CommandOutputOptions Output)
+    : CommandRequest("match", Output);
+
+public sealed record RenameRequest(
+    IReadOnlyList<string> Paths,
+    string? Pattern,
+    string? MovieFormat,
+    string? EpisodeFormat,
+    string? OutputRoot,
+    string? MovieOutputRoot,
+    string? EpisodeOutputRoot,
+    bool DryRun,
+    bool Recursive,
+    bool NoCache,
+    string? Preset,
+    string? Mask,
+    IReadOnlyList<string> IgnorePatterns,
+    string? MediaType,
+    RenameAction Action,
+    string? PostActions,
+    string? SavePlanPath,
+    string? PlanPath,
+    bool Confirmed,
+    bool NoGuess,
+    bool NoOverwrite,
+    bool Lowercase,
+    bool Scene,
+    string? Language,
+    IReadOnlyList<string> ReplacementsBefore,
+    IReadOnlyList<string> ReplacementsAfter,
+    ProviderSelectionOptions? ProviderSelection,
+    int Hits,
+    bool HitsSpecified,
+    CommandOutputOptions Output)
+    : CommandRequest("rename", Output);
+
+public sealed record SubtitleRequest(
+    string Path,
+    string Language,
+    CommandOutputOptions Output)
+    : CommandRequest("subtitle", Output);
+
+public sealed record CacheClearRequest(
+    CommandOutputOptions Output)
+    : CommandRequest("cache clear", Output);
+
+public sealed record ConfigSetRequest(
+    string Key,
+    string Value,
+    CommandOutputOptions Output)
+    : CommandRequest("config set", Output);
+
+public sealed record ConfigGetRequest(
+    string Key,
+    bool Reveal,
+    CommandOutputOptions Output)
+    : CommandRequest("config get", Output);
+
+public sealed record ConfigListRequest(
+    bool Reveal,
+    CommandOutputOptions Output)
+    : CommandRequest("config list", Output);
+
+public sealed record ConfigCheckRequest(
+    CommandOutputOptions Output)
+    : CommandRequest("config check", Output);
+
+public sealed record ConfigDumpRequest(
+    bool Reveal,
+    CommandOutputOptions Output)
+    : CommandRequest("config dump", Output);
+
+public sealed record ConfigRecoveryShowRequest(
+    bool Reveal,
+    CommandOutputOptions Output)
+    : CommandRequest("config recovery show", Output);
+
+public sealed record ProviderSelectionOptions(
+    string? Provider,
+    string? MovieProvider,
+    string? EpisodeProvider,
+    string? ProviderId,
+    string? ImdbId,
+    int? TmdbId,
+    int? TvdbId,
+    int? TvmazeId,
+    int? CandidateIndex);

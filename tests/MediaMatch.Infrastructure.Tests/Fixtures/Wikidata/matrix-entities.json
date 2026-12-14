@@ -1,0 +1,308 @@
+{
+  "entities": {
+    "Q83495": {
+      "type": "item",
+      "labels": {
+        "en": {
+          "language": "en",
+          "value": "The Matrix"
+        },
+        "de": {
+          "language": "de",
+          "value": "Matrix"
+        }
+      },
+      "aliases": {
+        "en": [
+          {
+            "language": "en",
+            "value": "The Matrix (film)"
+          }
+        ]
+      },
+      "claims": {
+        "P31": [
+          {
+            "rank": "normal",
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "id": "Q11424"
+                },
+                "type": "wikibase-entityid"
+              }
+            }
+          }
+        ],
+        "P577": [
+          {
+            "rank": "preferred",
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "time": "+1999-03-31T00:00:00Z",
+                  "precision": 11,
+                  "timezone": 0,
+                  "before": 0,
+                  "after": 0,
+                  "calendarmodel": "http://www.wikidata.org/entity/Q1985727"
+                },
+                "type": "time"
+              }
+            },
+            "qualifiers": {
+              "P291": [
+                {
+                  "datavalue": {
+                    "value": {
+                      "id": "Q30"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "P1476": [
+          {
+            "rank": "preferred",
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "text": "The Matrix",
+                  "language": "en"
+                },
+                "type": "monolingualtext"
+              }
+            }
+          },
+          {
+            "rank": "deprecated",
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "text": "Matrix",
+                  "language": "de"
+                },
+                "type": "monolingualtext"
+              }
+            }
+          }
+        ],
+        "P345": [
+          {
+            "rank": "normal",
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": "tt0133093",
+                "type": "external-id"
+              }
+            }
+          }
+        ],
+        "P4947": [
+          {
+            "rank": "deprecated",
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": "603",
+                "type": "external-id"
+              }
+            },
+            "qualifiers": {
+              "P1545": [
+                {
+                  "datavalue": {
+                    "value": "1"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Q10003": {
+      "labels": {
+        "en": {
+          "language": "en",
+          "value": "The Matrix"
+        }
+      },
+      "claims": {
+        "P31": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "id": "Q11424"
+                }
+              }
+            }
+          }
+        ],
+        "P577": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "time": "+2003-01-01T00:00:00Z",
+                  "precision": 11
+                }
+              }
+            }
+          }
+        ],
+        "P1476": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "text": "The Matrix",
+                  "language": "en"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "Q10004": {
+      "labels": {
+        "en": {
+          "language": "en",
+          "value": "The Matrix"
+        }
+      },
+      "claims": {
+        "P31": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "id": "Q11173"
+                }
+              }
+            }
+          }
+        ],
+        "P577": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "time": "+1999-01-01T00:00:00Z",
+                  "precision": 11
+                }
+              }
+            }
+          }
+        ],
+        "P1476": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "text": "The Matrix",
+                  "language": "en"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "Q10005": {
+      "labels": {
+        "en": {
+          "language": "en",
+          "value": "The Matrix"
+        }
+      },
+      "aliases": {
+        "en": [
+          {
+            "language": "en",
+            "value": "The Matrix (film)"
+          }
+        ]
+      },
+      "claims": {
+        "P31": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "id": "Q11424"
+                }
+              }
+            }
+          }
+        ],
+        "P1476": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "text": "The Matrix",
+                  "language": "en"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "Q10006": {
+      "labels": {
+        "en": {
+          "language": "en",
+          "value": "The Matrix"
+        }
+      },
+      "claims": {
+        "P577": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "time": "+1999-01-01T00:00:00Z",
+                  "precision": 11
+                }
+              }
+            }
+          }
+        ],
+        "P1476": [
+          {
+            "mainsnak": {
+              "snaktype": "value",
+              "datavalue": {
+                "value": {
+                  "text": "The Matrix",
+                  "language": "en"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "success": 1
+}

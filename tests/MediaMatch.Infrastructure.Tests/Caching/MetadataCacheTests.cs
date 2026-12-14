@@ -236,6 +236,64 @@ public sealed class PersistentMetadataCacheTests : IDisposable
     }
 
     [Fact]
+    public async Task BypassScope_ConcurrentAndNestedOperations_RestoresPolicyWithoutChangingCachedValue()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        var key = CreateKey("operation-scope");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("cached"));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var bypassedOperation = Task.Run(async () =>
+        {
+            using (cache.BeginBypassScope())
+            {
+                entered.SetResult();
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                using (cache.BeginBypassScope())
+                {
+                    (await cache.GetOrCreateAsync(key, _ => Task.FromResult("nested"))).Should().Be("nested");
+                }
+                (await cache.GetOrCreateAsync(key, _ => Task.FromResult("outer"))).Should().Be("outer");
+            }
+            return await cache.GetOrCreateAsync<string>(
+                key, _ => throw new InvalidOperationException("Scope should restore the cached value."));
+        });
+
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            (await cache.GetOrCreateAsync<string>(
+                key, _ => throw new InvalidOperationException("Other operations must still use cache.")))
+                .Should().Be("cached");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        (await bypassedOperation).Should().Be("cached");
+        using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+        (await CreateCache(secondMemory).GetOrCreateAsync<string>(
+            key, _ => throw new InvalidOperationException("Bypass must not replace persistent data.")))
+            .Should().Be("cached");
+    }
+
+    [Fact]
+    public async Task BypassScope_FactoryThrows_RestoresLegacyCachePolicy()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateCache(memory);
+        await cache.GetOrCreateAsync("legacy-scope", () => Task.FromResult("cached"));
+        await Assert.ThrowsAsync<IOException>(async () =>
+        {
+            using var scope = cache.BeginBypassScope();
+            await cache.GetOrCreateAsync<string>("legacy-scope", () => throw new IOException("fixture failure"));
+        });
+        (await cache.GetOrCreateAsync("legacy-scope", () => Task.FromResult("incorrect"))).Should().Be("cached");
+    }
+
+    [Fact]
     public async Task ClearAsync_RemovesMemoryAndPersistentEntries()
     {
         using var firstMemory = new MemoryCache(new MemoryCacheOptions());

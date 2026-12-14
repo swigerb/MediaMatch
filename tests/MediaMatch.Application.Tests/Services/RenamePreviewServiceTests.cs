@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
@@ -68,6 +69,203 @@ public sealed class RenamePreviewServiceTests
         var result = results[0];
         result.Success.Should().BeTrue();
         result.NewPath.Should().Contain("Inception (2010)");
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_BeforeReplacement_UsesTransformedLookupAndFnButRawIdentity()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.Name == "The Matrix"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+        var sut = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+        var root = Directory.CreateTempSubdirectory("mediamatch_preview_transform_");
+        var source = Path.Combine(root.FullName, "The.Matrixx.1999.mkv");
+        await File.WriteAllTextAsync(source, "unchanged-source");
+
+        try
+        {
+            var plan = await sut.PreviewPlanAsync(
+                [source],
+                "{n} ({y}) - {fn} - {ext}",
+                root.FullName,
+                RenameAction.Test,
+                new ParsedMetadataTransformOptions(
+                    ["Matrixx=MATRIX", "MATRIX=Matrix"]));
+
+            plan.Items.Should().ContainSingle();
+            var item = plan.Items[0];
+            item.Success.Should().BeTrue();
+            item.OriginalPath.Should().Be(source);
+            item.NewPath.Should().Be(
+                Path.Combine(
+                    root.FullName,
+                    "The Matrix (1999) - The.Matrix.1999 - .mkv"));
+            item.NewPath.Should().EndWith(".mkv");
+            item.NewPath.Should().NotContain("Matrixx");
+            File.ReadAllText(source).Should().Be("unchanged-source");
+            provider.Verify(candidate => candidate.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_DotOnlyReplacement_FnUsesTransformedRawStemAndKeepsRawBindings()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+        var sut = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+        var root = Directory.CreateTempSubdirectory("mediamatch_preview_fn_boundary_");
+        var source = Path.Combine(root.FullName, "The.Matrixx.1999.mkv");
+        await File.WriteAllBytesAsync(source, [0x01, 0x02, 0x03]);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+
+        try
+        {
+            var plan = await sut.PreviewPlanAsync(
+                [source],
+                "{fn}-{n}-{ext}-{extension}",
+                root.FullName,
+                RenameAction.Test,
+                new ParsedMetadataTransformOptions(
+                    [@"\.= ", "Matrixx=Matrix"]));
+
+            plan.Items.Should().ContainSingle();
+            var item = plan.Items[0];
+            item.Success.Should().BeTrue();
+            item.OriginalPath.Should().Be(source);
+            item.NewPath.Should().Be(
+                Path.Combine(
+                    root.FullName,
+                    "The Matrix 1999-The Matrix-.mkv-.mkv"));
+            item.NewPath.Should().EndWith(".mkv");
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+
+            var bindings = MediaBindings.ForMovie(
+                new Movie("The Matrix", 1999),
+                filePath: source,
+                parsedOriginalFileNameStem: "The Matrix 1999");
+            bindings.GetValue("fn").Should().Be("The Matrix 1999");
+            bindings.GetValue("file").Should().Be(source);
+            bindings.GetValue("ext").Should().Be(".mkv");
+            bindings.GetValue("extension").Should().Be(".mkv");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_DottedMkvSuffixReplacement_DoesNotChangeRawStem()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+        var sut = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+        var root = Directory.CreateTempSubdirectory("mediamatch_preview_suffix_boundary_");
+        var source = Path.Combine(root.FullName, "The.Matrixx.1999.mkv");
+        await File.WriteAllBytesAsync(source, [0x04, 0x05, 0x06]);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+
+        try
+        {
+            var plan = await sut.PreviewPlanAsync(
+                [source],
+                "{fn}-{n}-{ext}-{extension}",
+                root.FullName,
+                RenameAction.Test,
+                new ParsedMetadataTransformOptions(
+                    [@"\.mkv=TAIL", "Matrixx=Matrix"]));
+
+            plan.Items.Should().ContainSingle();
+            var item = plan.Items[0];
+            item.Success.Should().BeTrue();
+            item.OriginalPath.Should().Be(source);
+            item.NewPath.Should().Be(
+                Path.Combine(
+                    root.FullName,
+                    "The.Matrix.1999-The Matrix-.mkv-.mkv"));
+            item.NewPath.Should().EndWith(".mkv");
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -164,6 +362,42 @@ public sealed class RenamePreviewServiceTests
         var results = await sut.PreviewAsync([], "{n}");
 
         results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Invoker_MalformedBeforeReplacement_IsExplicitAndMakesNoPreviewCall()
+    {
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+
+        var action = () => ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
+            preview.Object,
+            ["source.mkv"],
+            "{n}",
+            "library",
+            RenameAction.Test,
+            new ParsedMetadataTransformOptions(["[=broken"]));
+
+        await action.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*--replace-before*Invalid replacement expression*");
+        preview.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Invoker_ReplacementsWithoutParsedCapability_IsExplicitAndMakesNoPreviewCall()
+    {
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+
+        var action = () => ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
+            preview.Object,
+            ["source.mkv"],
+            "{n}",
+            "library",
+            RenameAction.Test,
+            new ParsedMetadataTransformOptions(["broken=fixed"]));
+
+        await action.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*Parsed metadata replacements are unavailable*");
+        preview.VerifyNoOtherCalls();
     }
 
     [Fact]

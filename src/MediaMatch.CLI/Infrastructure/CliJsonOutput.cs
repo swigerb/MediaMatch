@@ -23,6 +23,9 @@ internal static class CliJsonOutput
 
             if (values[index].Equals("--format=json", StringComparison.OrdinalIgnoreCase))
                 return true;
+
+            if (values[index].Equals("--json", StringComparison.OrdinalIgnoreCase))
+                return true;
         }
 
         return false;

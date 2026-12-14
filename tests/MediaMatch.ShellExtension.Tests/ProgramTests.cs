@@ -229,6 +229,34 @@ public sealed class ProgramTests
             .Should().BeOneOf("success", "error", "partial");
     }
 
+    [Fact]
+    public async Task GeneratedArguments_MultiplePathsAndTrailingSeparatorReachProductionParser()
+    {
+        using var fixture = new ShellProcessFixture();
+        var directory = Path.Combine(fixture.Root, "folder with spaces & symbols");
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "Sample & Movie.mkv");
+        await File.WriteAllTextAsync(file, string.Empty);
+        var directoryWithTrailingSeparator = directory + Path.DirectorySeparatorChar;
+
+        var shellArguments = Program.BuildCliArguments(
+            "match",
+            [file, directoryWithTrailingSeparator],
+            dryRun: false);
+        var productionArguments = new List<string> { fixture.CliAssemblyPath };
+        productionArguments.AddRange(shellArguments);
+        productionArguments.AddRange(["--format", "json"]);
+
+        var result = await fixture.RunAsync(productionArguments);
+
+        result.ExitCode.Should().Be(
+            0,
+            $"the production parser rejected generated argv: {result.StandardOutput}{result.StandardError}");
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("success");
+        document.RootElement.GetProperty("items").GetArrayLength().Should().BeGreaterThan(0);
+    }
+
     private static IReadOnlyList<string> BuildOrganizeArguments(string source, string root)
     {
         Program.TryBuildOrganizeArguments(

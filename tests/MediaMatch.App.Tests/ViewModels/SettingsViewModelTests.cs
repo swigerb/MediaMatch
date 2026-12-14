@@ -10,6 +10,72 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SettingsViewModelTests
 {
+    [Fact]
+    public void DefaultRenamePatterns_UseSupportedBindingsInRealEnginePreview()
+    {
+        var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>());
+
+        viewModel.MovieRenamePattern.Should().Be(RenameSettings.DefaultMoviePattern);
+        viewModel.SeriesRenamePattern.Should().Be(RenameSettings.DefaultSeriesPattern);
+        viewModel.AnimeRenamePattern.Should().Be(RenameSettings.DefaultAnimePattern);
+        viewModel.RenamePreview.Should().Contain(
+            "Movie: Inception (2010)/Inception (2010).mkv");
+        viewModel.RenamePreview.Should().Contain(
+            "Series: Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
+        viewModel.RenamePreview.Should().Contain(
+            "Anime: Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
+        viewModel.RenamePreview.Should().NotContain("Error");
+    }
+
+    [Fact]
+    public async Task SaveSettings_InvalidRenameBinding_DoesNotPersistAndExplainsToken()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.MovieRenamePattern = "{unknownMediaToken}";
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should()
+            .Contain("Settings were not changed")
+            .And.Contain("unknownMediaToken");
+        viewModel.RenamePreview.Should().Contain("unknownMediaToken");
+        repository.Verify(
+            repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SaveSettings_ScribanExpression_UsesRealEnginePreview()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.MovieRenamePattern = "{{ mm.upper_first n }}";
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        viewModel.RenamePreview.Should().StartWith("Movie: Inception");
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Success);
+        repository.Verify(
+            repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     [Theory]
     [InlineData(true, "persistent cache")]
     [InlineData(false, "after restart")]

@@ -19,7 +19,7 @@ dotnet test tests\MediaMatch.Application.Tests
 dotnet test --filter "FullyQualifiedName~MetadataProviderChainTests.SearchAsync_ReturnsFirstSuccessfulResult"
 ```
 
-The repository requires the .NET 11 SDK selected by `global.json`. The App project targets `net11.0-windows10.0.26100.0` and requires the Windows App SDK. The shell extension targets `net11.0-windows10.0.22621.0`, the macOS head targets `net11.0-maccatalyst`, and the other projects target `net11.0`.
+The repository requires the .NET 11 SDK selected by `global.json`. The App project targets `net11.0-windows10.0.26100.0` and requires the Windows App SDK. The shell extension targets `net11.0-windows10.0.22621.0`, the Linux and macOS Uno heads target `net11.0-desktop`, the Web head targets `net11.0-browserwasm`, and the other projects target `net11.0`.
 
 ## Architecture
 

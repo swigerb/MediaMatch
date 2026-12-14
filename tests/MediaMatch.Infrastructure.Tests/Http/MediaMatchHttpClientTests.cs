@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -422,6 +423,89 @@ public sealed partial class MediaMatchHttpClientTests
 
         var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
         await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task InfrastructureRegistration_AniDbUsesConfiguredDeadlineAndRetryBudget()
+    {
+        var time = new FakeTimeProvider();
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                attempts++;
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromHours(1));
+                return response;
+            });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler.Object));
+        var services = new ServiceCollection();
+        services.AddMediaMatchInfrastructure(
+            new ApiConfiguration(),
+            new AniDbConfiguration
+            {
+                ClientName = "configured",
+                MaxRetries = 5,
+                TimeoutSeconds = 2,
+                RateLimitIntervalMs = 0
+            });
+        services.AddSingleton(factory.Object);
+        services.AddSingleton<TimeProvider>(time);
+        using var provider = services.BuildServiceProvider();
+
+        var operation = provider.GetRequiredService<IAniDbProvider>()
+            .GetAnimeEpisodesAsync(987654321);
+        time.Advance(TimeSpan.FromSeconds(2));
+
+        var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
+        result.Should().BeEmpty();
+        attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetStreamAsync_Persistent429_UsesSharedBoundedRetryBudget()
+    {
+        var time = new FakeTimeProvider();
+        var attempts = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                attempts++;
+                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter =
+                    new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
+                return response;
+            });
+        var sut = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            2,
+            time,
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromSeconds(2));
+
+        var operation = sut.GetStreamAsync("https://test.local/file.srt");
+        for (var index = 0; index < 3 && !operation.IsCompleted; index++)
+        {
+            time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+
+        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
+        await act.Should().ThrowAsync<HttpRequestException>();
+        attempts.Should().Be(3);
     }
 
     [Theory]

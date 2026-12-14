@@ -60,6 +60,37 @@ public sealed class AppSettings
 
     /// <summary>Performance tuning for file scanning and metadata resolution.</summary>
     public PerformanceSettings Performance { get; set; } = new();
+
+    /// <summary>Reusable defaults for terminal and native command invocations.</summary>
+    public CommandDefaultSettings CommandDefaults { get; set; } = new();
+}
+
+/// <summary>Invocation-local defaults shared by terminal and native command hosts.</summary>
+public sealed class CommandDefaultSettings
+{
+    public bool Batch { get; set; }
+    public bool Verbose { get; set; }
+    public bool NoStyle { get; set; }
+    public bool Quiet { get; set; }
+    public string Format { get; set; } = "table";
+    public bool Recursive { get; set; }
+    public List<string> Mask { get; set; } = [];
+    public List<string> Ignore { get; set; } = [];
+    public string? MediaType { get; set; }
+    public int Hits { get; set; } = 10;
+    public string? Language { get; set; }
+    public string? MovieApi { get; set; }
+    public string? EpisodeApi { get; set; }
+    public bool Lowercase { get; set; }
+    public bool Scene { get; set; }
+    public bool NoGuess { get; set; }
+    public bool NoOverwrite { get; set; }
+    public RenameAction RenameAction { get; set; } = RenameAction.Move;
+    public bool DryRun { get; set; }
+    public List<string> PostActions { get; set; } = [];
+    public string? OutputRoot { get; set; }
+    public List<string> ReplacementsBefore { get; set; } = [];
+    public List<string> ReplacementsAfter { get; set; } = [];
 }
 
 /// <summary>
@@ -95,7 +126,7 @@ public sealed class PresetDefinitionSettings
     /// <summary>Optional post-rename actions.</summary>
     public List<string> PostActions { get; set; } = [];
 
-    /// <summary>Metadata datasource: auto, tmdb, tvdb, anidb, musicbrainz.</summary>
+    /// <summary>Automatic matching datasource: auto, tvmaze, tmdb, tmdb_tv, tvdb, or wikidata.</summary>
     public string Datasource { get; set; } = "auto";
 
     /// <summary>ISO language code for metadata lookups.</summary>
@@ -132,6 +163,9 @@ public sealed class ApiKeySettings
     /// <summary>Gets or sets the TMDb API key.</summary>
     public string TmdbApiKey { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the OMDb API key.</summary>
+    public string OmdbApiKey { get; set; } = string.Empty;
+
     /// <summary>Gets or sets the TVDb API key.</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
 
@@ -147,18 +181,28 @@ public sealed class ApiKeySettings
 
 /// <summary>
 /// Default rename patterns for each media type.
-/// Tokens like {Name}, {Year}, {SeriesName}, {Season}, {Episode}, {Title} are replaced at rename time.
+/// Uses Scriban shorthand tokens such as {n}, {y}, {s00}, {s00e00}, and {t}.
 /// </summary>
 public sealed class RenameSettings
 {
+    /// <summary>The supported default movie rename pattern.</summary>
+    public const string DefaultMoviePattern = "{n} ({y})/{n} ({y}){extension}";
+
+    /// <summary>The supported default TV series rename pattern.</summary>
+    public const string DefaultSeriesPattern =
+        "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
+
+    /// <summary>The supported default anime rename pattern.</summary>
+    public const string DefaultAnimePattern = DefaultSeriesPattern;
+
     /// <summary>Gets or sets the rename pattern for movie files.</summary>
-    public string MoviePattern { get; set; } = "{n} ({y})/{n} ({y}){extension}";
+    public string MoviePattern { get; set; } = DefaultMoviePattern;
 
     /// <summary>Gets or sets the rename pattern for TV series episodes.</summary>
-    public string SeriesPattern { get; set; } = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
+    public string SeriesPattern { get; set; } = DefaultSeriesPattern;
 
     /// <summary>Gets or sets the rename pattern for anime episodes.</summary>
-    public string AnimePattern { get; set; } = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}";
+    public string AnimePattern { get; set; } = DefaultAnimePattern;
 }
 
 /// <summary>

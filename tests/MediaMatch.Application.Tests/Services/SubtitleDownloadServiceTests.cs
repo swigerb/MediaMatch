@@ -118,10 +118,9 @@ public sealed class SubtitleDownloadServiceTests
                 .Setup(p => p.DownloadAsync(
                     It.IsAny<SubtitleDescriptor>(),
                     It.IsAny<CancellationToken>()))
-                .ReturnsAsync(() => new CancelOnOutputCreatedStream(
+                .ReturnsAsync(() => new CancelBeforeWriteStream(
                     Encoding.UTF8.GetBytes(new string('x', 4 * 1024 * 1024)),
-                    cts,
-                    root));
+                    cts));
             var service = new SubtitleDownloadService(
                 [provider.Object], NullLogger<SubtitleDownloadService>.Instance);
             var descriptor = new SubtitleDescriptor(
@@ -216,21 +215,18 @@ public sealed class SubtitleDownloadServiceTests
         return provider;
     }
 
-    private sealed class CancelOnOutputCreatedStream : Stream
+    private sealed class CancelBeforeWriteStream : Stream
     {
         private readonly MemoryStream _inner;
         private readonly CancellationTokenSource _cancellation;
-        private readonly string _destinationDirectory;
         private bool _cancelled;
 
-        public CancelOnOutputCreatedStream(
+        public CancelBeforeWriteStream(
             byte[] content,
-            CancellationTokenSource cancellation,
-            string destinationDirectory)
+            CancellationTokenSource cancellation)
         {
             _inner = new MemoryStream(content);
             _cancellation = cancellation;
-            _destinationDirectory = destinationDirectory;
         }
 
         public override bool CanRead => true;
@@ -282,19 +278,7 @@ public sealed class SubtitleDownloadServiceTests
             if (read == 0 && !_cancelled)
             {
                 _cancelled = true;
-                _ = Task.Run(async () =>
-                {
-                    while (!_cancellation.IsCancellationRequested)
-                    {
-                        if (Directory.EnumerateFiles(_destinationDirectory).Any())
-                        {
-                            _cancellation.Cancel();
-                            return;
-                        }
-
-                        await Task.Delay(1);
-                    }
-                });
+                _cancellation.Cancel();
             }
         }
     }

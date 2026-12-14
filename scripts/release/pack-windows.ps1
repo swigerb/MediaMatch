@@ -13,7 +13,7 @@ $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.csproj'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
 $SplashImagePath = Join-Path $RepositoryRoot 'site\assets\media-match-logo.jpg'
-$ReleaseNotesPath = Join-Path $RepositoryRoot 'docs\releases\windows-0.3.0-preview.3.md'
+$ReleaseNotesPath = Join-Path $RepositoryRoot 'docs\releases\windows-0.3.0-preview.6.md'
 $NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 
 function Invoke-Checked {
@@ -172,6 +172,7 @@ $mainExecutableIcon.Dispose()
 
 $brandingAssets = @{
     'Assets\AppIcon.ico' = $IconPath
+    'Assets\StoreLogo.png' = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\StoreLogo.png'
     'Assets\MediaMatch_Logo.png' = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\MediaMatch_Logo.png'
 }
 foreach ($relativePath in $brandingAssets.Keys) {

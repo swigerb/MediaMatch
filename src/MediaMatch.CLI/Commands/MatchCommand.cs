@@ -1,119 +1,145 @@
 using System.ComponentModel;
+using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
 /// <summary>Command settings for the <c>match</c> CLI command.</summary>
-internal sealed class MatchSettings : CommandSettings
+internal sealed class MatchSettings
 {
+    internal string CommandName { get; set; } = "match";
+
+    internal bool LookupMetadata { get; set; } = true;
+
     /// <summary>Gets or sets one or more paths to scan.</summary>
-    [CommandOption("--path <PATH>")]
     [Description("Directory or file to scan; repeat for multiple paths")]
     public string[] Paths { get; set; } = [];
 
     /// <summary>Gets or sets whether to scan subdirectories recursively.</summary>
-    [CommandOption("--recursive")]
     [Description("Scan subdirectories recursively")]
     public bool Recursive { get; set; }
 
+    [Description("Bypass metadata cache reads and writes for this operation")]
+    public bool NoCache { get; set; }
+
+    internal string? Mask { get; set; }
+
+    internal IReadOnlyList<string> IgnorePatterns { get; set; } = [];
+
+    internal int Hits { get; set; } = 10;
+
+    internal bool Quiet { get; set; }
+
+    internal string? MediaTypeOverride { get; set; }
+
+    internal MediaType? ProviderMediaType { get; set; }
+
+    internal ProviderSelectionOptions? ProviderSelection { get; set; }
+
     /// <summary>Gets or sets the output format.</summary>
-    [CommandOption("--format <FORMAT>")]
     [Description("Output format: table or json")]
     [DefaultValue("table")]
     public string Format { get; set; } = "table";
 
     /// <summary>Gets or sets the provider to use for an explicit match.</summary>
-    [CommandOption("--provider <PROVIDER>")]
     [Description("Provider name for an exact candidate or provider ID")]
     public string? Provider { get; set; }
 
     /// <summary>Gets or sets a provider-specific ID that bypasses search.</summary>
-    [CommandOption("--provider-id <ID>")]
     [Description("Provider-specific ID; bypasses metadata search")]
     public string? ProviderId { get; set; }
 
     /// <summary>Gets or sets the one-based search candidate index.</summary>
-    [CommandOption("--candidate <INDEX>")]
     [Description("One-based provider search candidate; requires --provider")]
     public int? CandidateIndex { get; set; }
 
-    internal MatchSelection? CreateSelection()
+    internal bool HasProviderSelection =>
+        ProviderSelection is not null ||
+        !string.IsNullOrWhiteSpace(Provider);
+
+    internal MatchSelection? CreateSelection(MediaType? detectedMediaType = null)
     {
+        if (ProviderSelection is not null)
+        {
+            return ProviderSelectionConverter.Convert(
+                ProviderSelection,
+                MediaTypeOverride,
+                detectedMediaType);
+        }
+
         if (string.IsNullOrWhiteSpace(Provider))
             return null;
+
+        if (string.IsNullOrWhiteSpace(ProviderId) && !CandidateIndex.HasValue)
+            return MatchSelection.ForProvider(Provider, ProviderMediaType);
 
         return new MatchSelection(
             Provider,
             ProviderId,
-            CandidateIndex);
+            CandidateIndex,
+            mediaType: ProviderMediaType);
     }
 
     /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
-    [CommandOption("--preset <NAME>")]
     [Description("Use the named preset's input filter")]
     public string? Preset { get; set; }
 
-    public override ValidationResult Validate()
+    public CliCommandValidation Validate()
     {
         if (Paths.Length == 0)
-            return ValidationResult.Error("--path is required");
+            return CliCommandValidation.Error("--path is required");
 
         foreach (var path in Paths)
         {
             if (string.IsNullOrWhiteSpace(path))
-                return ValidationResult.Error("--path cannot be empty");
+                return CliCommandValidation.Error("--path cannot be empty");
 
             var fullPath = Path.GetFullPath(path);
             if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
-                return ValidationResult.Error($"Path not found: {fullPath}");
+                return CliCommandValidation.Error($"Path not found: {fullPath}");
         }
 
         if (!Format.Equals("table", StringComparison.OrdinalIgnoreCase) &&
             !Format.Equals("json", StringComparison.OrdinalIgnoreCase))
-            return ValidationResult.Error("--format must be either table or json");
-
-        if (!string.IsNullOrWhiteSpace(Provider) &&
-            string.IsNullOrWhiteSpace(ProviderId) &&
-            !CandidateIndex.HasValue)
-        {
-            return ValidationResult.Error(
-                "--provider requires --provider-id or --candidate");
-        }
+            return CliCommandValidation.Error("--format must be either table or json");
 
         if ((ProviderId is not null || CandidateIndex.HasValue) &&
             string.IsNullOrWhiteSpace(Provider))
         {
-            return ValidationResult.Error(
+            return CliCommandValidation.Error(
                 "--provider is required with --provider-id or --candidate");
         }
 
         if (ProviderId is not null && CandidateIndex.HasValue)
         {
-            return ValidationResult.Error(
+            return CliCommandValidation.Error(
                 "--provider-id and --candidate cannot be used together");
         }
 
         if (CandidateIndex < 1)
-            return ValidationResult.Error("--candidate must be at least 1");
+            return CliCommandValidation.Error("--candidate must be at least 1");
 
-        return ValidationResult.Success();
+        return CliCommandValidation.Success();
     }
 }
 
 /// <summary>Detects media type for files in one or more paths.</summary>
-internal sealed class MatchCommand : AsyncCommand<MatchSettings>
+internal sealed class MatchCommand
 {
     private readonly IMediaAnalysisService _analysisService;
     private readonly IMatchingPipeline _matchingPipeline;
     private readonly AppSettings _appSettings;
+    private readonly MetadataCache? _cache;
 
     /// <summary>Initializes the command with default production workflow settings.</summary>
     public MatchCommand(
@@ -127,33 +153,40 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
     public MatchCommand(
         IMediaAnalysisService analysisService,
         IMatchingPipeline matchingPipeline,
-        AppSettings appSettings)
+        AppSettings appSettings,
+        MetadataCache? cache = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
         _appSettings = appSettings;
+        _cache = cache;
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         MatchSettings settings,
         CancellationToken cancellationToken)
     {
+        using var cacheScope = settings.NoCache
+            ? (_cache ?? throw new InvalidOperationException("Metadata cache service is unavailable.")).BeginBypassScope()
+            : null;
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         var preset = ProductionWorkflowSettings.FindPreset(_appSettings, settings.Preset);
         if (settings.Preset is not null && preset is null)
-            return WritePresetError(isJson, settings.Preset);
+            return WritePresetError(isJson, settings.Preset, settings.CommandName);
         var files = MediaFileScanner.ScanMany(
             settings.Paths.Select(Path.GetFullPath),
             settings.Recursive,
-            preset);
+            preset,
+            settings.Mask,
+            settings.IgnorePatterns);
 
         if (files.Count == 0)
         {
-            if (isJson)
+            if (isJson || settings.Quiet)
             {
                 CliJsonOutput.Write(
-                    "match",
+                    settings.CommandName,
                     "success",
                     CliExitCodes.Success,
                     Array.Empty<object>(),
@@ -167,12 +200,16 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
             return CliExitCodes.Success;
         }
 
-        var selection = settings.CreateSelection();
-        var exactPipeline = selection is null
+        var exactPipeline = !settings.HasProviderSelection
             ? null
-            : _matchingPipeline as MatchingPipeline
-                ?? throw new InvalidOperationException(
-                    "Exact provider selection is unavailable.");
+            : _matchingPipeline as IExactMatchingPipeline;
+        if (settings.HasProviderSelection &&
+            exactPipeline is null &&
+            _matchingPipeline is not IOptionsMatchingPipeline)
+        {
+            throw new InvalidOperationException(
+                "Exact provider selection is unavailable.");
+        }
         var results = new List<CommandMatchResult>(files.Count);
         if (isJson)
         {
@@ -181,7 +218,8 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
                 results.Add(await AnalyzeAsync(
                         file,
                         exactPipeline,
-                        selection,
+                        settings,
+                        settings.LookupMetadata,
                         cancellationToken)
                     .ConfigureAwait(false));
             }
@@ -197,7 +235,8 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
                         results.Add(await AnalyzeAsync(
                                 file,
                                 exactPipeline,
-                                selection,
+                                settings,
+                                settings.LookupMetadata,
                                 cancellationToken)
                             .ConfigureAwait(false));
                     }
@@ -205,41 +244,87 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
         }
 
         if (isJson)
-            WriteJson(results);
+            WriteJson(results, settings.CommandName, settings.Hits);
         else
-            RenderTable(results);
+            RenderTable(results, settings.Quiet);
 
         return CliExitCodes.Success;
     }
 
     private async Task<CommandMatchResult> AnalyzeAsync(
         string file,
-        MatchingPipeline? exactPipeline,
-        MatchSelection? selection,
+        IExactMatchingPipeline? exactPipeline,
+        MatchSettings settings,
+        bool lookupMetadata,
         CancellationToken cancellationToken)
     {
         var analysis = await _analysisService
             .AnalyzeAsync(file, cancellationToken)
             .ConfigureAwait(false);
-        var match = exactPipeline is not null && selection is not null
-            ? await exactPipeline
-                .ProcessAsync(file, selection, cancellationToken)
-                .ConfigureAwait(false)
-            : null;
+        if (TryParseMediaTypeOverride(settings.MediaTypeOverride, out var overrideType))
+            analysis = analysis with { MediaType = overrideType };
+        var selection = settings.CreateSelection(analysis.MediaType);
+        MatchResult? match = null;
+        if (lookupMetadata)
+        {
+            if (selection is null &&
+                ProviderSelectionConverter.HasExactIdentity(
+                    settings.ProviderSelection))
+            {
+                return new CommandMatchResult(
+                    analysis,
+                    MatchResult.NoMatch(analysis.MediaType));
+            }
+
+            TryParseMediaTypeOverride(
+                settings.MediaTypeOverride,
+                out var requestedMediaType);
+            var matchingOptions = new MatchingOptions(
+                requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
+                selection);
+            if (_matchingPipeline is IOptionsMatchingPipeline operationPipeline)
+            {
+                match = await operationPipeline
+                    .ProcessAsync(file, matchingOptions, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                match = exactPipeline is not null && selection is not null
+                    ? await exactPipeline
+                        .ProcessAsync(file, selection, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await _matchingPipeline
+                        .ProcessAsync(file, cancellationToken)
+                        .ConfigureAwait(false);
+            }
+        }
         return new CommandMatchResult(analysis, match);
     }
 
-    private static int WritePresetError(bool isJson, string presetName)
+    internal static bool TryParseMediaTypeOverride(
+        string? value,
+        out MediaType mediaType)
+    {
+        return ProviderSelectionConverter.TryParseMediaType(value, out mediaType);
+    }
+
+    private static int WritePresetError(
+        bool isJson,
+        string presetName,
+        string commandName)
     {
         var message = $"Preset not found: {presetName}.";
         if (isJson)
-            CliJsonOutput.WriteError("match", message);
+            CliJsonOutput.WriteError(commandName, message);
         else
             Console.Error.WriteLine($"Error: {message}");
         return CliExitCodes.UsageOrConfiguration;
     }
 
-    private static void RenderTable(List<CommandMatchResult> results)
+    private static void RenderTable(
+        List<CommandMatchResult> results,
+        bool quiet)
     {
         var table = new Table()
             .Border(TableBorder.Rounded)
@@ -273,10 +358,14 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
         }
 
         AnsiConsole.Write(table);
-        AnsiConsole.MarkupLine($"\n[grey]Analyzed {results.Count} file(s).[/]");
+        if (!quiet)
+            AnsiConsole.MarkupLine($"\n[grey]Analyzed {results.Count} file(s).[/]");
     }
 
-    private static void WriteJson(List<CommandMatchResult> results)
+    private static void WriteJson(
+        List<CommandMatchResult> results,
+        string commandName,
+        int hits)
     {
         var items = results.Select(item =>
         {
@@ -290,18 +379,18 @@ internal sealed class MatchCommand : AsyncCommand<MatchSettings>
                 title = result.CleanTitle,
                 season = result.Season,
                 episode = result.Episode,
-                year = result.Year,
+                year = identity?.Year ?? result.Year,
                 provider = identity?.ProviderSource,
                 providerId = identity?.ProviderId,
                 matchIdentity = identity?.DisplayText,
                 matched = item.Match?.IsMatch ?? false,
                 applyReady = item.Match?.IsApplyReady ?? false,
-                candidates = item.Match?.Candidates
+                candidates = item.Match?.Candidates?.Take(hits).ToArray()
             };
         }).ToArray();
 
         CliJsonOutput.Write(
-            "match",
+            commandName,
             "success",
             CliExitCodes.Success,
             items);

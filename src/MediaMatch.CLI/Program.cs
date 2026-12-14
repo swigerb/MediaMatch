@@ -1,11 +1,29 @@
-using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Events;
-using Spectre.Console.Cli;
+using Spectre.Console;
 
-var jsonRequested = CliJsonOutput.IsRequested(args);
+var workingDirectory = Directory.GetCurrentDirectory();
+var parsedCommand = MediaMatchCommandLine.ParseConfiguration(
+    args,
+    workingDirectory);
+var jsonRequested = parsedCommand.Output.Format == CommandOutputFormat.Json;
+if (parsedCommand.Errors.Count > 0)
+{
+    return await MediaMatchCommandLine
+        .WriteConfigurationParseErrorsAsync(
+            parsedCommand,
+            new CliConsoleOutput(jsonRequested))
+        .ConfigureAwait(false);
+}
+
+if (parsedCommand.Output.NoStyle)
+    AnsiConsole.Profile.Capabilities.Ansi = false;
 var paths = new CliPaths();
 Directory.CreateDirectory(paths.LogDirectory);
 
@@ -23,67 +41,80 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
-    var services = await CliComposition.BuildServicesAsync(paths).ConfigureAwait(false);
+    var services = await CliComposition.BuildServicesAsync(
+        paths,
+        parsedCommand.Configuration.IgnoreConfiguration,
+        configurationPath: parsedCommand.Configuration.ConfigurationPath,
+        workingDirectory: workingDirectory)
+        .ConfigureAwait(false);
     services.AddSingleton(paths);
-
-    var registrar = new TypeRegistrar(services);
-    var app = new CommandApp(registrar);
-
-    app.Configure(config =>
-    {
-        config.PropagateExceptions();
-        config.UseStrictParsing();
-        config.SetApplicationName("mediamatch");
-        config.SetApplicationVersion("0.3.0");
-
-        config.AddCommand<MatchCommand>("match")
-            .WithDescription("Detect media type for files in a path")
-            .WithExample("match", "--path", @"C:\TV Shows", "--recursive");
-
-        config.AddCommand<RenameCommand>("rename")
-            .WithDescription("Rename or organize media files using metadata lookup")
-            .WithExample("rename", "--path", @"C:\TV Shows", "--dry-run")
-            .WithExample("rename", "--path", ".", "--pattern", "{n} ({y})");
-
-        config.AddBranch("config", cfg =>
-        {
-            cfg.SetDescription("Manage shared MediaMatch configuration");
-            cfg.AddCommand<ConfigSetCommand>("set")
-                .WithDescription("Set a typed configuration value");
-            cfg.AddCommand<ConfigGetCommand>("get")
-                .WithDescription("Read a configuration value, masking secrets");
-            cfg.AddCommand<ConfigListCommand>("list")
-                .WithDescription("List typed configuration values");
-            cfg.AddCommand<ConfigCheckCommand>("check")
-                .WithDescription("Check effective provider configuration without network calls");
-            cfg.AddBranch("recovery", recovery =>
-            {
-                recovery.SetDescription("Inspect encrypted legacy configuration recovery files");
-                recovery.AddCommand<ConfigRecoveryShowCommand>("show")
-                    .WithDescription("Show retained legacy values without restoring them");
-            });
-        });
-
-        config.AddCommand<SubtitleCommand>("subtitle")
-            .WithDescription("Search configured providers for subtitles")
-            .WithExample("subtitle", "--path", "movie.mkv", "--lang", "en");
-    });
-
-    return await app.RunAsync(args).ConfigureAwait(false);
+    await using var provider = services.BuildServiceProvider();
+    var effectiveOutput = CommandDefaultsMerger.ApplyOutput(
+        parsedCommand.Output,
+        provider.GetRequiredService<CommandConfigurationSnapshot>()
+            .Settings
+            .CommandDefaults,
+        parsedCommand.ExplicitOptions);
+    jsonRequested = effectiveOutput.Format == CommandOutputFormat.Json;
+    if (effectiveOutput.NoStyle)
+        AnsiConsole.Profile.Capabilities.Ansi = false;
+    var dataSources = new RegisteredDataSourceCatalog(
+        provider.GetServices<IMovieProvider>(),
+        provider.GetServices<IEpisodeProvider>());
+    var commandLine = new MediaMatchCommandLine(
+        new CliCommandExecutor(provider, parsedCommand.Configuration),
+        dataSources,
+        provider.GetRequiredService<ILogger<MediaMatchCommandLine>>());
+    return await commandLine.InvokeAsync(
+        args,
+        new CliConsoleOutput(jsonRequested),
+        new CliCommandInteraction(),
+        workingDirectory).ConfigureAwait(false);
+}
+catch (OperationCanceledException)
+{
+    const string message = "The command was cancelled.";
+    Log.Warning(message);
+    if (jsonRequested)
+        CliJsonOutput.Write(
+            parsedCommand.Command,
+            "cancelled",
+            MediaMatchExitCodes.Cancelled,
+            errors: [message]);
+    else
+        Console.Error.WriteLine($"Error: {message}");
+    return MediaMatchExitCodes.Cancelled;
+}
+catch (SettingsPersistenceException ex)
+{
+    return WriteFailure(
+        ex,
+        MediaMatchExitCodes.UsageOrConfiguration);
 }
 catch (Exception ex)
 {
-    var message = SanitizeExceptionMessage(ex.Message, args);
-    Log.Error("CLI failed: {Error}", message);
-    if (jsonRequested)
-        CliJsonOutput.WriteError(args.FirstOrDefault() ?? "mediamatch", message);
-    else
-        Console.Error.WriteLine($"Error: {message}");
-    return CliExitCodes.UsageOrConfiguration;
+    return WriteFailure(
+        ex,
+        MediaMatchExitCodes.OperationalFailure);
 }
 finally
 {
     await Log.CloseAndFlushAsync().ConfigureAwait(false);
+}
+
+int WriteFailure(Exception ex, int exitCode)
+{
+    var message = SanitizeExceptionMessage(ex.Message, args);
+    Log.Error("CLI failed: {Error}", message);
+    if (jsonRequested)
+        CliJsonOutput.Write(
+            parsedCommand.Command,
+            "error",
+            exitCode,
+            errors: [message]);
+    else
+        Console.Error.WriteLine($"Error: {message}");
+    return exitCode;
 }
 
 static string SanitizeExceptionMessage(string message, string[] commandLine)

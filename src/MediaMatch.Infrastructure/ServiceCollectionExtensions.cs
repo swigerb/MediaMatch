@@ -53,12 +53,19 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(settings.Plex);
         services.AddSingleton(settings.Jellyfin);
         services.AddSingleton(settings.Performance);
-        services.AddSingleton<ILiveProviderConfiguration>(
-            new LiveProviderConfiguration(apiConfig, settings));
+        services.AddSingleton<IMetadataRequestContext, Configuration.MetadataRequestContext>();
+        services.AddSingleton<ILiveProviderConfiguration>(sp =>
+            new LiveProviderConfiguration(
+                apiConfig,
+                settings,
+                sp.GetRequiredService<IMetadataRequestContext>()));
         services.AddSingleton<ILiveSettingsService, LiveSettingsService>();
 
         // Register HttpClientFactory with named clients
         services.AddHttpClient();
+        services.AddHttpClient("Wikidata", client =>
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                "MediaMatch/1.0 (https://github.com/swigerb/MediaMatch)"));
 
         // Register memory cache
         services.AddMemoryCache();
@@ -91,6 +98,26 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMovieProvider, NfoMetadataProvider>();
         services.AddSingleton<IMovieProvider, XmlMetadataProvider>();
         services.AddSingleton<IMovieProvider, TmdbMovieProvider>();
+        services.AddSingleton<IMovieProvider, OmdbMovieProvider>();
+        services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            var timeout = TimeSpan.FromSeconds(apiConfig.TimeoutSeconds);
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("Wikidata"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                Math.Min(2, apiConfig.MaxRetries),
+                timeProvider: sp.GetService<TimeProvider>(),
+                operationTimeout: timeout,
+                maxRetryDelay: TimeSpan.FromSeconds(
+                    Math.Min(10, apiConfig.TimeoutSeconds)));
+            return new WikidataMovieProvider(
+                httpClient,
+                sp.GetRequiredService<MetadataCache>(),
+                apiConfig,
+                sp.GetRequiredService<ILogger<WikidataMovieProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>());
+        });
 
         // Episode providers — local first, then online
         services.AddSingleton<IEpisodeProvider, NfoMetadataProvider>();
@@ -101,12 +128,38 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IEpisodeProvider, AniDbProvider>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AniDB");
+            var timeProvider = sp.GetService<TimeProvider>();
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("AniDB"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                aniDbConf.MaxRetries,
+                timeProvider,
+                TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds),
+                TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)));
             return new AniDbProvider(
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),
                 aniDbConf,
                 sp.GetRequiredService<ILogger<AniDbProvider>>(),
+                sp.GetRequiredService<ILiveProviderConfiguration>(),
+                timeProvider);
+        });
+        services.AddSingleton<IEpisodeProvider, TvMazeEpisodeProvider>(sp =>
+        {
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("TVMaze"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                apiConfig.MaxRetries,
+                timeProvider: sp.GetService<TimeProvider>(),
+                operationTimeout: TimeSpan.FromSeconds(apiConfig.TimeoutSeconds),
+                maxRetryDelay: TimeSpan.FromSeconds(Math.Min(30, apiConfig.TimeoutSeconds)),
+                rateLimitMax: 18);
+            return new TvMazeEpisodeProvider(
+                httpClient,
+                sp.GetRequiredService<MetadataCache>(),
+                apiConfig,
+                sp.GetRequiredService<ILogger<TvMazeEpisodeProvider>>(),
                 sp.GetRequiredService<ILiveProviderConfiguration>());
         });
         services.AddSingleton<IAniDbProvider>(sp =>
@@ -116,7 +169,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AniDbTvdbMappingProvider>(sp =>
         {
             var factory = sp.GetRequiredService<IHttpClientFactory>();
-            var httpClient = factory.CreateClient("AniDBMapping");
+            var timeProvider = sp.GetService<TimeProvider>();
+            var httpClient = new MediaMatchHttpClient(
+                factory.CreateClient("AniDBMapping"),
+                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
+                aniDbConf.MaxRetries,
+                timeProvider,
+                TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds),
+                TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)));
             return new AniDbTvdbMappingProvider(
                 httpClient,
                 sp.GetRequiredService<MetadataCache>(),

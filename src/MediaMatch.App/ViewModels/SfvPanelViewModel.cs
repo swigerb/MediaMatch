@@ -70,6 +70,9 @@ public partial class SfvPanelViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether Clear can change the current collection.</summary>
     public bool CanClear => !IsVerifying;
 
+    /// <summary>Gets a value indicating whether files can be added or replaced.</summary>
+    public bool CanModifyFiles => !IsVerifying;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="SfvPanelViewModel"/> class for design-time use.
     /// </summary>
@@ -102,7 +105,11 @@ public partial class SfvPanelViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CanProcess));
         OnPropertyChanged(nameof(CanClear));
+        OnPropertyChanged(nameof(CanModifyFiles));
         VerifyAllCommand.NotifyCanExecuteChanged();
+        ClearCommand.NotifyCanExecuteChanged();
+        LoadFilesCommand.NotifyCanExecuteChanged();
+        LoadChecksumFileCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedAlgorithmIndexChanged(int value)
@@ -132,13 +139,13 @@ public partial class SfvPanelViewModel : ViewModelBase
     }
 
 #if MEDIAMATH_TESTS
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanModifyFiles))]
     private Task LoadFilesAsync() => Task.CompletedTask;
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanModifyFiles))]
     private Task LoadChecksumFileAsync() => Task.CompletedTask;
 #else
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanModifyFiles))]
     private async Task LoadFilesAsync()
     {
         var picker = new FileOpenPicker();
@@ -154,7 +161,7 @@ public partial class SfvPanelViewModel : ViewModelBase
         AddFiles(files.Select(f => f.Path));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanModifyFiles))]
     private async Task LoadChecksumFileAsync()
     {
         var picker = new FileOpenPicker();
@@ -270,6 +277,7 @@ public partial class SfvPanelViewModel : ViewModelBase
         if (SelectedAlgorithmIndex == 5 && !IsSha3Supported) return;
 
         IsVerifying = true;
+        StatusMessage = string.Empty;
         using var cts = new CancellationTokenSource();
         _cts = cts;
         var algorithm = MapAlgorithm(SelectedAlgorithmIndex);
@@ -332,10 +340,13 @@ public partial class SfvPanelViewModel : ViewModelBase
                 TotalProgress = (double)completed / files.Count * 100;
                 TotalProgressText = $"{completed} / {files.Count}";
             }
+
+            ReportCompletion(files);
         }
         catch (OperationCanceledException)
         {
             TotalProgressText = $"Cancelled — {completed} / {files.Count}";
+            StatusMessage = TotalProgressText;
         }
         finally
         {
@@ -355,6 +366,25 @@ public partial class SfvPanelViewModel : ViewModelBase
 
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();
+
+    private void ReportCompletion(IReadOnlyList<SfvFileItemViewModel> files)
+    {
+        var calculated = files.Count(file => file.State == SfvState.Calculated);
+        var matched = files.Count(file => file.State == SfvState.Match);
+        var mismatched = files.Count(file => file.State == SfvState.Mismatch);
+        var missing = files.Count(file => file.State == SfvState.Missing);
+        var failed = files.Count(file => file.State == SfvState.Failed);
+
+        var outcomes = new List<string>();
+        if (calculated > 0) outcomes.Add($"{calculated} calculated");
+        if (matched > 0) outcomes.Add($"{matched} matched");
+        if (mismatched > 0) outcomes.Add($"{mismatched} mismatched");
+        if (missing > 0) outcomes.Add($"{missing} missing");
+        if (failed > 0) outcomes.Add($"{failed} failed");
+
+        StatusMessage = $"Checksum operation complete — {string.Join(", ", outcomes)}.";
+        TotalProgressText = StatusMessage;
+    }
 
     private static ChecksumAlgorithm MapAlgorithm(int index) => index switch
     {

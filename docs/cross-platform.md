@@ -6,10 +6,10 @@ The Uno heads remain **experimental**. Cross-platform compilation, dependency
 auditing, dependency injection, and automated startup/preview checks are CI gates.
 They do not establish release readiness.
 
-Native file-picker automation, a successful metadata match from a real platform
-selection, and an end-to-end rename preview with user-visible evidence still need
-to pass on each target. A separate manual or UI-test gate is required before any
-Uno head can be promoted from experimental.
+Native file- and folder-picker round trips and rename preview are automated with
+Debug-only test hooks. A successful metadata-provider match from a real platform
+selection still needs to pass. These heads remain experimental until the
+supporting behavior and release evidence are independently reviewed.
 
 ## Supported Uno stack
 
@@ -23,12 +23,12 @@ All Uno heads use the Uno 7 single-project SDK:
 
 `global.json` pins:
 
-- .NET SDK `11.0.100`
+- .NET SDK `11.0.101`
 - `Uno.Sdk` `7.0.22`, which resolves the supported Uno runtime packages to `7.0.65`
 
 Uno 7 removed Mac Catalyst, so macOS uses `net11.0-desktop`; the macOS CI job does
 not install an unconstrained `maccatalyst` workload. Browser CI pins the
-`wasm-tools` workload set to `11.0.100`.
+`wasm-tools` workload set to `11.0.101`.
 
 ## Dependency auditing
 
@@ -59,14 +59,27 @@ The cross-platform workflow runs:
 - all-project direct/transitive vulnerability audit;
 - shared Core, Application, and Infrastructure builds and tests;
 - Linux and macOS Uno 7 builds;
-- Linux and macOS startup/DI/temporary-file preview smoke tests;
+- Linux and macOS Release startup/DI/temporary-file preview smoke tests;
+- Linux and macOS native file/folder picker-to-preview smoke tests using
+  Debug-only app hooks;
 - a browser WebAssembly build with the pinned workload;
 - a Chrome-driven browser picker-to-preview smoke test.
 
-The startup smoke creates a temporary local sample, resolves the current DI
-graph, and calls the rename-preview service. It does not open a native file
-picker, interact with the rendered controls, or verify a successful remote
-metadata match.
+The native smoke launches the real Debug head, waits for Uno to open the platform
+picker, selects a temporary local file and folder through the operating-system
+UI, and calls the production rename-preview service with the returned file path.
+Linux drives the GTK XDG desktop-portal implementation under Xvfb, verifies
+that the FileChooser portal is exported on the private D-Bus session, and
+requires each driven dialog's owning executable to be
+`xdg-desktop-portal-gtk`. macOS
+drives AppKit's native open panel through accessibility UI events. The smoke
+hook is compiled only in Debug builds, so it is absent from Release artifacts.
+It does not activate picker controls through the rendered Home toolbar or
+verify a successful remote metadata match.
+
+The separate Release startup smoke still launches the shipped Release build
+and resolves the production DI/preview graph. Native picker hooks are Debug-only;
+the existing explicitly enabled Release startup hook is retained.
 
 The browser smoke runs against the published static payload. It forces Uno's
 upload fallback, selects a real temporary `.mkv`, clicks the rendered Upload and
@@ -85,15 +98,34 @@ target provides macOS support through Skia and AppKit. The runner/Xcode
 combination comes from the [GitHub macOS 26 image manifest](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md),
 which lists Xcode 26.6 at `/Applications/Xcode_26.6.app`.
 
-## Remaining validation
+## Remaining release validation
 
-Before closing the portability issues:
+The integrated-source results below satisfy the recorded CI startup/picker
+checks. Before declaring the Uno heads release-ready:
 
-1. Dispatch the committed branch through `.github/workflows/cross-platform.yml`
-   on Linux, macOS, and browser runners.
-2. Capture native startup logs and package graphs from each successful job.
-3. Capture native Linux/macOS file-picker and rendered Home-page evidence.
-4. Verify D-Bus file-dialog integration on a Linux session with an actual
-   desktop portal.
-5. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
+1. Repeat the committed cross-platform workflow when the source changes.
+2. Capture successful metadata-provider matches from native selections.
+3. Complete native accessibility and platform packaging acceptance.
+4. Keep rename apply disabled in the Uno heads until the clone/undo safety gates
    are independently accepted.
+
+## Integrated source status
+
+Source `df30d37769e1952b03a1a58adb2d22803885e960` retains macOS arm64 native
+smoke enabled and all 13 [Cross-Platform Build jobs](https://github.com/swigerb/MediaMatch/actions/runs/49173415141)
+succeeded. Hosted logs verify
+reviewed-NFO plan/dry-run/byte-preserving move on native win-x64, linux-x64,
+and osx-arm64; native Linux/macOS file and folder picker-to-preview; and browser
+picker automation.
+
+Six-RID cross-publishing is build/package evidence, not native runtime proof.
+It does not prove Windows ARM64, Linux ARM64 or macOS x64 execution.
+The native NFO and picker evidence above applies only to its tested runners
+and workflows, not to full GUI rename or accessibility acceptance.
+
+Historical run `49170234252` at `dbb837b` is fully successful evidence for
+native Linux GTK and macOS AppKit file and folder picker-to-preview, browser
+picker automation, all six CLI RID artifacts, and native osx-arm64 help,
+scan and config smoke. Native Windows 11 keyboard, Narrator and High Contrast
+acceptance and macOS shortcut acceptance remain blocked/unverified. Keep Uno
+rename apply gated until the independent native and safety gates are accepted.

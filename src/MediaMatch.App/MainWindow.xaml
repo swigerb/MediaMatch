@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:MediaMatch.App"
+    xmlns:controls="using:MediaMatch.App.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     Title="Media Match"
     AutomationProperties.AutomationId="MainWindow"
@@ -28,54 +29,81 @@
             IsPaneToggleButtonVisible="True"
             PaneToggleRequested="TitleBar_PaneToggleRequested">
             <TitleBar.IconSource>
-                <FontIconSource Glyph="&#xE8AB;" />
+                <BitmapIconSource
+                    UriSource="ms-appx:///Assets/StoreLogo.png"
+                    ShowAsMonochrome="False" />
             </TitleBar.IconSource>
         </TitleBar>
 
-        <NavigationView
-            x:Name="NavView"
-            Grid.Row="1"
-            IsBackButtonVisible="Collapsed"
-            IsPaneToggleButtonVisible="False"
-            IsSettingsVisible="True"
-            IsPaneOpen="False"
-            PaneDisplayMode="Auto"
-            CompactModeThresholdWidth="720"
-            ExpandedModeThresholdWidth="1800"
-            OpenPaneLength="180"
-            SelectionChanged="NavView_SelectionChanged"
-            AutomationProperties.Name="Main navigation">
-            <NavigationView.MenuItems>
-                <NavigationViewItem
-                    x:Name="HomeNavigationItem"
-                    Content="Home"
-                    Tag="home"
-                    AutomationProperties.Name="Home page"
-                    AutomationProperties.AutomationId="MainNavigationHome"
-                    AccessKey="H">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE80F;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="History" Tag="history"
-                    AutomationProperties.Name="History page"
-                    AutomationProperties.AutomationId="MainNavigationHistory"
-                    AccessKey="I">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE81C;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="About" Tag="about"
-                    AutomationProperties.Name="About page"
-                    AutomationProperties.AutomationId="MainNavigationAbout"
-                    AccessKey="B">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE946;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.MenuItems>
-            <Frame x:Name="NavFrame" AutomationProperties.Name="Page content" />
-        </NavigationView>
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <NavigationView
+                x:Name="NavView"
+                IsBackButtonVisible="Collapsed"
+                IsPaneToggleButtonVisible="False"
+                IsSettingsVisible="True"
+                IsPaneOpen="False"
+                PaneDisplayMode="Auto"
+                CompactModeThresholdWidth="720"
+                ExpandedModeThresholdWidth="1800"
+                OpenPaneLength="180"
+                ItemInvoked="NavView_ItemInvoked"
+                SelectionChanged="NavView_SelectionChanged"
+                AutomationProperties.Name="Main navigation">
+                <NavigationView.MenuItems>
+                    <NavigationViewItem
+                        x:Name="HomeNavigationItem"
+                        Content="Home"
+                        Tag="home"
+                        AutomationProperties.Name="Home page"
+                        AutomationProperties.AutomationId="MainNavigationHome"
+                        AccessKey="H">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE80F;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="History" Tag="history"
+                        AutomationProperties.Name="History page"
+                        AutomationProperties.AutomationId="MainNavigationHistory"
+                        AccessKey="I">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE81C;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem Content="About" Tag="about"
+                        AutomationProperties.Name="About page"
+                        AutomationProperties.AutomationId="MainNavigationAbout"
+                        AccessKey="B">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE946;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                </NavigationView.MenuItems>
+                <NavigationView.FooterMenuItems>
+                    <NavigationViewItem
+                        x:Name="ConsoleNavigationItem"
+                        Content="Command console"
+                        SelectsOnInvoked="False"
+                        ToolTipService.ToolTip="Show or hide command console (Ctrl+Shift+C)"
+                        AutomationProperties.Name="Toggle command console"
+                        AutomationProperties.AutomationId="MainNavigationConsole">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE756;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                </NavigationView.FooterMenuItems>
+                <Frame x:Name="NavFrame" AutomationProperties.Name="Page content" />
+            </NavigationView>
+
+            <controls:CommandConsolePane
+                x:Name="ConsolePane"
+                Grid.Row="1"
+                Visibility="Collapsed" />
+        </Grid>
 
         <!-- Status Bar -->
         <Grid Grid.Row="2"

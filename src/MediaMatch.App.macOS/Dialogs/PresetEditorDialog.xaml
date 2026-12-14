@@ -111,6 +111,12 @@
                                 ItemsSource="{Binding ViewModel.DatasourceOptions, ElementName=ThisDialog}"
                                 SelectedIndex="{Binding ViewModel.SelectedDatasourceIndex, Mode=TwoWay, ElementName=ThisDialog}"
                                 AutomationProperties.Name="Datasource" />
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="{Binding ViewModel.HasDatasourceRecovery, Mode=OneWay, ElementName=ThisDialog}"
+                                Severity="Warning"
+                                Title="Datasource recovered"
+                                Message="{Binding ViewModel.DatasourceRecoveryMessage, Mode=OneWay, ElementName=ThisDialog}" />
                         </StackPanel>
 
                         <!-- Language -->

@@ -3,12 +3,12 @@
 **Status: Experimental.**
 
 This is the Uno 7 Skia browser head. It targets `net11.0-browserwasm` and uses
-the pinned .NET 11.0.100 `wasm-tools` workload in CI.
+the pinned .NET 11.0.101 `wasm-tools` workload in CI.
 
 ## Build
 
 ```bash
-dotnet workload install wasm-tools --version 11.0.100
+dotnet workload install wasm-tools --version 11.0.101
 dotnet build src/MediaMatch.App.Web -c Release
 ```
 

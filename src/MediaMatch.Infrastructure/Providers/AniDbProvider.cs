@@ -5,6 +5,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Providers;
@@ -14,9 +15,12 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Enforces AniDB's strict rate limit of ≤1 request per 2 seconds.
 /// Uses XML parsing since AniDB returns XML responses.
 /// </summary>
-public sealed class AniDbProvider : IAniDbProvider
+public sealed class AniDbProvider :
+    IAniDbProvider,
+    IConfiguredMetadataProvider,
+    IExactIdMetadataProvider
 {
-    private readonly HttpClient _http;
+    private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly AniDbConfiguration _config;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
@@ -24,31 +28,33 @@ public sealed class AniDbProvider : IAniDbProvider
 
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private DateTimeOffset _lastRequestTime = DateTimeOffset.MinValue;
-    private static readonly TimeSpan MaximumRetryAfter = TimeSpan.FromSeconds(30);
+    private readonly TimeProvider _timeProvider;
 
     /// <inheritdoc />
     public string Name => "AniDB";
 
+    /// <inheritdoc />
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.ClientName);
+
     /// <summary>Initializes a new instance of the <see cref="AniDbProvider"/> class.</summary>
-    /// <param name="http">The HTTP client used for AniDB API requests.</param>
+    /// <param name="http">The bounded HTTP client used for AniDB API requests.</param>
     /// <param name="cache">The metadata cache for storing API responses.</param>
     /// <param name="config">The AniDB-specific configuration.</param>
     /// <param name="logger">The logger instance.</param>
     public AniDbProvider(
-        HttpClient http,
+        MediaMatchHttpClient http,
         MetadataCache cache,
         AniDbConfiguration config,
         ILogger<AniDbProvider> logger,
-        ILiveProviderConfiguration? liveConfiguration = null)
+        ILiveProviderConfiguration? liveConfiguration = null,
+        TimeProvider? timeProvider = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
         _logger = logger;
         _liveConfiguration = liveConfiguration;
-
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
-        _http.Timeout = TimeSpan.FromSeconds(_config.TimeoutSeconds);
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -232,83 +238,42 @@ public sealed class AniDbProvider : IAniDbProvider
             return null;
         }
 
-        var maximumAttempts = Math.Max(1, _config.MaxRetries + 1);
-        var attempt = 0;
-
-        while (attempt < maximumAttempts)
+        try
         {
-            await EnforceRateLimitAsync(ct).ConfigureAwait(false);
-            attempt++;
-            try
+            var content = await _http
+                .GetStringAsync(url, EnforceRateLimitAsync, ct)
+                .ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(content))
+                return null;
+
+            var doc = SafeXmlParser.Parse(content);
+            var errorElement = doc.Root?.Element("error");
+            if (errorElement is not null)
             {
-                using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
-
-                if ((int)response.StatusCode == 429)
-                {
-                    var retryAfter = GetRetryAfter(response, DateTimeOffset.UtcNow);
-                    if (attempt >= maximumAttempts)
-                    {
-                        _logger.LogWarning(
-                            "AniDB remained rate limited after {Attempts} attempts; stopping request",
-                            maximumAttempts);
-                        return null;
-                    }
-
-                    _logger.LogWarning("AniDB rate limited, backing off {Seconds}s", retryAfter.TotalSeconds);
-                    await Task.Delay(retryAfter, ct).ConfigureAwait(false);
-                    continue;
-                }
-
-                response.EnsureSuccessStatusCode();
-
-                var content = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(content))
-                    return null;
-
-                var doc = SafeXmlParser.Parse(content);
-
-                // AniDB returns <error> element on failures
-                var errorElement = doc.Root?.Element("error");
-                if (errorElement is not null)
-                {
-                    _logger.LogWarning("AniDB API error: {Error}", errorElement.Value);
-                    return null;
-                }
-
-                return doc.Root;
-            }
-            catch (HttpRequestException ex) when (
-                attempt < maximumAttempts && IsTransient(ex))
-            {
-                var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt), 10));
-                _logger.LogWarning(ex, "Transient failure on AniDB, retry {Attempt}/{Max} in {Delay}s",
-                    attempt, maximumAttempts, delay.TotalSeconds);
-                await Task.Delay(delay, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException ex) when (
-                !ct.IsCancellationRequested && attempt < maximumAttempts)
-            {
-                var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt), 10));
-                _logger.LogWarning(ex, "AniDB request timed out, retry {Attempt}/{Max} in {Delay}s",
-                    attempt, maximumAttempts, delay.TotalSeconds);
-                await Task.Delay(delay, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-            {
-                _logger.LogWarning(
-                    ex,
-                    "AniDB request timed out after {Attempts} attempts; stopping request",
-                    maximumAttempts);
+                _logger.LogWarning("AniDB API error: {Error}", errorElement.Value);
                 return null;
             }
-            catch (XmlException ex)
-            {
-                _logger.LogWarning(ex, "AniDB returned invalid XML");
-                return null;
-            }
+
+            return doc.Root;
         }
-
-        return null;
+        catch (HttpRequestException ex) when (
+            ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            _logger.LogWarning(
+                ex,
+                "AniDB remained rate limited after the configured retry budget; stopping request");
+            return null;
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "AniDB request timed out within its configured operation budget");
+            return null;
+        }
+        catch (XmlException ex)
+        {
+            _logger.LogWarning(ex, "AniDB returned invalid XML");
+            return null;
+        }
     }
 
     private async Task EnforceRateLimitAsync(CancellationToken ct)
@@ -316,7 +281,7 @@ public sealed class AniDbProvider : IAniDbProvider
         await _rateLimitGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = _timeProvider.GetUtcNow();
             var elapsed = now - _lastRequestTime;
             var minInterval = TimeSpan.FromMilliseconds(_config.RateLimitIntervalMs);
 
@@ -324,10 +289,10 @@ public sealed class AniDbProvider : IAniDbProvider
             {
                 var waitTime = minInterval - elapsed;
                 _logger.LogDebug("AniDB rate limit: waiting {Ms}ms", waitTime.TotalMilliseconds);
-                await Task.Delay(waitTime, ct).ConfigureAwait(false);
+                await Task.Delay(waitTime, _timeProvider, ct).ConfigureAwait(false);
             }
 
-            _lastRequestTime = DateTimeOffset.UtcNow;
+            _lastRequestTime = _timeProvider.GetUtcNow();
         }
         finally
         {
@@ -347,27 +312,4 @@ public sealed class AniDbProvider : IAniDbProvider
         return url;
     }
 
-    internal static TimeSpan GetRetryAfter(
-        HttpResponseMessage response,
-        DateTimeOffset now)
-    {
-        var retryAfter = response.Headers.RetryAfter;
-        var value = retryAfter?.Delta
-            ?? (retryAfter?.Date is { } retryDate
-                ? retryDate - now
-                : TimeSpan.FromSeconds(4));
-
-        if (value <= TimeSpan.Zero)
-            return TimeSpan.Zero;
-
-        return value > MaximumRetryAfter ? MaximumRetryAfter : value;
-    }
-
-    private static bool IsTransient(HttpRequestException ex)
-    {
-        return ex.StatusCode is System.Net.HttpStatusCode.ServiceUnavailable
-            or System.Net.HttpStatusCode.GatewayTimeout
-            or System.Net.HttpStatusCode.RequestTimeout
-            or null;
-    }
 }

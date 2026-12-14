@@ -13,13 +13,17 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Movie provider backed by The Movie Database (TMDb) API v3.
 /// </summary>
-public sealed partial class TmdbMovieProvider : IMovieProvider
+public sealed partial class TmdbMovieProvider :
+    IMovieProvider,
+    IConfiguredMetadataProvider,
+    IExactIdMetadataProvider
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TmdbMovieProvider> _logger;
+    private readonly IMetadataRequestContext? _requestContext;
 
     /// <inheritdoc />
     public string Name => "TMDb";
@@ -34,13 +38,15 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
         MetadataCache cache,
         ApiConfiguration config,
         ILogger<TmdbMovieProvider> logger,
-        ILiveProviderConfiguration? liveConfiguration = null)
+        ILiveProviderConfiguration? liveConfiguration = null,
+        IMetadataRequestContext? requestContext = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
         _liveConfiguration = liveConfiguration;
         _logger = logger;
+        _requestContext = requestContext;
     }
 
     /// <summary>Gets a value indicating whether a TMDb API key has been configured.</summary>
@@ -50,6 +56,7 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
     public async Task<IReadOnlyList<Movie>> SearchAsync(string query, int? year = null, CancellationToken ct = default)
     {
         var config = GetConfiguration();
+        var language = GetLanguage(config);
         if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping movie search");
@@ -60,11 +67,11 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
             "tmdb",
             "movie-search",
             MetadataCacheKey.SerializeIdentity(query, year),
-            config.Language,
+            language,
             "1");
         return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(cacheKey, async token =>
         {
-            var url = $"{config.TmdbBaseUrl}/search/movie?api_key={config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={config.Language}";
+            var url = $"{config.TmdbBaseUrl}/search/movie?api_key={config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={language}";
             if (year.HasValue)
                 url += $"&year={year.Value}";
 
@@ -96,6 +103,7 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
     public async Task<MovieInfo> GetMovieInfoAsync(Movie movie, CancellationToken ct = default)
     {
         var config = GetConfiguration();
+        var language = GetLanguage(config);
         if (string.IsNullOrWhiteSpace(config.TmdbApiKey))
         {
             _logger.LogDebug("TMDb API key not configured, skipping movie info lookup");
@@ -112,11 +120,11 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
             "tmdb",
             "movie-info",
             MetadataCacheKey.SerializeIdentity(movie.TmdbId, movie.Name),
-            config.Language,
+            language,
             "1");
         return await _cache.GetOrCreateAsync<MovieInfo>(cacheKey, async token =>
         {
-            var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={config.Language}&append_to_response=credits,release_dates";
+            var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={language}&append_to_response=credits,release_dates";
 
             _logger.LogDebug("TMDb movie details: {TmdbId}", movie.TmdbId);
 
@@ -180,6 +188,9 @@ public sealed partial class TmdbMovieProvider : IMovieProvider
     }
 
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
+
+    private string GetLanguage(ApiConfiguration config) =>
+        _requestContext?.Language ?? config.Language;
 
     private static int ParseYear(string? dateStr)
     {

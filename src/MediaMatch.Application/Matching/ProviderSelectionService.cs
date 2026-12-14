@@ -44,21 +44,36 @@ public sealed class ProviderSelectionService
         Movie selected;
         if (selection.ProviderId is not null)
         {
-            if (!int.TryParse(
-                    selection.ProviderId,
-                    System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var providerId))
+            if (provider is IProviderStringIdMovieProvider resolver)
+            {
+                if (!resolver.TryCreateMovieFromId(
+                        selection.Title ?? query,
+                        selection.Year ?? year,
+                        selection.ProviderId,
+                        out selected))
+                {
+                    throw new ArgumentException(
+                        $"Provider '{provider.Name}' does not accept ID '{selection.ProviderId}'.",
+                        nameof(selection));
+                }
+            }
+            else if (!int.TryParse(
+                         selection.ProviderId,
+                         System.Globalization.NumberStyles.None,
+                         System.Globalization.CultureInfo.InvariantCulture,
+                         out var providerId))
             {
                 throw new ArgumentException(
                     "The selected movie provider ID must be an integer.",
                     nameof(selection));
             }
-
-            selected = new Movie(
-                selection.Title ?? query,
-                selection.Year ?? year ?? 0,
-                TmdbId: providerId);
+            else
+            {
+                selected = new Movie(
+                    selection.Title ?? query,
+                    selection.Year ?? year ?? 0,
+                    TmdbId: providerId);
+            }
         }
         else
         {
@@ -78,7 +93,8 @@ public sealed class ProviderSelectionService
             info.Year > 0 ? info.Year : selected.Year,
             info.TmdbId ?? selected.TmdbId,
             info.ImdbId ?? selected.ImdbId,
-            selected.Language);
+            selected.Language,
+            info.ProviderId ?? selected.ProviderId);
         return new SelectedMovie(provider.Name, resolvedMovie, info);
     }
 

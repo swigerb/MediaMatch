@@ -64,7 +64,7 @@ public sealed class EpisodesPanelProductionTests
     public async Task ProductionFactory_UnsupportedAndUnconfiguredProviders_MakeNoRequest()
     {
         var tmdb = CreateProvider("TMDb");
-        var unsupported = CreateProvider("TVmaze");
+        var unsupported = CreateProvider("Other");
         using var services = CreateServices(
             [tmdb.Object, unsupported.Object],
             tmdbKey: string.Empty,
@@ -87,6 +87,40 @@ public sealed class EpisodesPanelProductionTests
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task ProductionFactory_TvMazeWithoutCredentials_IsAvailable()
+    {
+        var tvMaze = CreateProvider("TVMaze");
+        tvMaze.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(true);
+        tvMaze
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                It.Is<SearchResult>(result => result.Name == "Dune"),
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([Episode("Dune", 1, 1)]);
+        using var services = CreateServices([tvMaze.Object]);
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SearchQuery = "Dune";
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.DatasourceOptions.Should().Equal("TVmaze");
+        vm.Episodes.Should().ContainSingle();
+        tvMaze.Verify(
+            provider => provider.SearchAsync(
+                "Dune",
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        tvMaze.Verify(
+            provider => provider.GetEpisodesAsync(
+                It.Is<SearchResult>(result => result.Name == "Dune"),
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]

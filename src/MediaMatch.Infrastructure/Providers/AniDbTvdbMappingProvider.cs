@@ -4,6 +4,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Providers;
@@ -15,7 +16,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed class AniDbTvdbMappingProvider
 {
-    private readonly HttpClient _http;
+    private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly AniDbConfiguration _config;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
@@ -24,13 +25,13 @@ public sealed class AniDbTvdbMappingProvider
     private Dictionary<int, int>? _anidbToTvdbMap;
 
     /// <summary>Initializes a new instance of the <see cref="AniDbTvdbMappingProvider"/> class.</summary>
-    /// <param name="http">The HTTP client used to download the mapping file.</param>
+    /// <param name="http">The bounded HTTP client used to download the mapping file.</param>
     /// <param name="cache">The metadata cache for storing API responses.</param>
     /// <param name="config">The AniDB-specific configuration.</param>
     /// <param name="episodeProviders">The registered episode providers, used for TVDb fallback.</param>
     /// <param name="logger">The logger instance.</param>
     public AniDbTvdbMappingProvider(
-        HttpClient http,
+        MediaMatchHttpClient http,
         MetadataCache cache,
         AniDbConfiguration config,
         IEnumerable<IEpisodeProvider> episodeProviders,
@@ -42,7 +43,6 @@ public sealed class AniDbTvdbMappingProvider
         _episodeProviders = episodeProviders.ToList();
         _logger = logger;
 
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
     }
 
     /// <summary>
@@ -129,10 +129,11 @@ public sealed class AniDbTvdbMappingProvider
                     "Downloading AniDB-TVDb mapping file from {Url}",
                     _config.TvdbMappingUrl);
 
-                var response = await _http.GetAsync(_config.TvdbMappingUrl, token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-
-                var content = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                var content = await _http
+                    .GetStringAsync(_config.TvdbMappingUrl, token)
+                    .ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(content))
+                    return new Dictionary<int, int>();
                 var doc = SafeXmlParser.Parse(content);
                 var downloadedMap = new Dictionary<int, int>();
 

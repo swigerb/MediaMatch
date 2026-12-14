@@ -104,6 +104,99 @@ public sealed class SfvPanelViewModelTests
         }
     }
 
+    [Theory]
+    [InlineData(0, ChecksumAlgorithm.Crc32)]
+    [InlineData(1, ChecksumAlgorithm.Md5)]
+    [InlineData(2, ChecksumAlgorithm.Sha1)]
+    [InlineData(3, ChecksumAlgorithm.Sha256)]
+    [InlineData(4, ChecksumAlgorithm.Sha512)]
+    [InlineData(5, ChecksumAlgorithm.Sha3)]
+    public async Task VerifyAll_SelectedAlgorithm_MapsToChecksumService(
+        int algorithmIndex,
+        ChecksumAlgorithm expectedAlgorithm)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sfv_algorithm_").FullName;
+        try
+        {
+            var file = Path.Combine(root, "episode.mkv");
+            await File.WriteAllTextAsync(file, "content");
+            var checksum = new Mock<IChecksumService>();
+            checksum.Setup(service => service.ComputeAsync(
+                    file,
+                    expectedAlgorithm,
+                    It.IsAny<IProgress<double>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync("abc123");
+            var vm = new SfvPanelViewModel(
+                checksum.Object, NullLogger<SfvPanelViewModel>.Instance)
+            {
+                SelectedAlgorithmIndex = algorithmIndex
+            };
+            vm.AddFiles([file]);
+
+            await vm.VerifyAllCommand.ExecuteAsync(null);
+
+            if (algorithmIndex == 5 && !vm.IsSha3Supported)
+            {
+                checksum.Verify(
+                    service => service.ComputeAsync(
+                        It.IsAny<string>(),
+                        It.IsAny<ChecksumAlgorithm>(),
+                        It.IsAny<IProgress<double>>(),
+                        It.IsAny<CancellationToken>()),
+                    Times.Never);
+                vm.Files[0].State.Should().Be(SfvState.Pending);
+                return;
+            }
+
+            checksum.Verify(
+                service => service.ComputeAsync(
+                    file,
+                    expectedAlgorithm,
+                    It.IsAny<IProgress<double>>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            vm.StatusMessage.Should().Be(
+                "Checksum operation complete — 1 calculated.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task VerifyAll_FailedFile_ReportsAggregateFailure()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sfv_failure_").FullName;
+        try
+        {
+            var file = Path.Combine(root, "episode.mkv");
+            await File.WriteAllTextAsync(file, "content");
+            var checksum = new Mock<IChecksumService>();
+            checksum.Setup(service => service.ComputeAsync(
+                    file,
+                    It.IsAny<ChecksumAlgorithm>(),
+                    It.IsAny<IProgress<double>>(),
+                    It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new IOException("synthetic checksum failure"));
+            var vm = new SfvPanelViewModel(
+                checksum.Object, NullLogger<SfvPanelViewModel>.Instance);
+            vm.AddFiles([file]);
+
+            await vm.VerifyAllCommand.ExecuteAsync(null);
+
+            vm.Files[0].State.Should().Be(SfvState.Failed);
+            vm.StatusMessage.Should().Be(
+                "Checksum operation complete — 1 failed.");
+            vm.TotalProgressText.Should().Be(vm.StatusMessage);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task VerifyAll_CollectionClearedDuringCalculation_UsesSnapshotAndCancelsSafely()
     {
@@ -134,6 +227,9 @@ public sealed class SfvPanelViewModelTests
 
             var running = vm.VerifyAllCommand.ExecuteAsync(null);
             await started.Task;
+            vm.ClearCommand.CanExecute(null).Should().BeFalse();
+            vm.LoadFilesCommand.CanExecute(null).Should().BeFalse();
+            vm.LoadChecksumFileCommand.CanExecute(null).Should().BeFalse();
             vm.Files.Clear();
             vm.CancelCommand.Execute(null);
             var act = () => running;
@@ -141,6 +237,7 @@ public sealed class SfvPanelViewModelTests
             await act.Should().NotThrowAsync();
             vm.IsVerifying.Should().BeFalse();
             vm.TotalProgressText.Should().StartWith("Cancelled");
+            vm.StatusMessage.Should().Be(vm.TotalProgressText);
         }
         finally
         {

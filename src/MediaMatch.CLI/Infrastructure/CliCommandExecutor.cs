@@ -1,0 +1,341 @@
+using MediaMatch.CLI.Commands;
+using MediaMatch.Commands;
+using MediaMatch.Core.Providers;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MediaMatch.CLI.Infrastructure;
+
+internal sealed class CliCommandExecutor(
+    IServiceProvider services,
+    CommandConfigurationArguments? parsedConfiguration = null) : ICommandExecutor
+{
+    public async Task<CommandExecutionResult> ExecuteAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var configuration = services.GetRequiredService<CommandConfigurationSnapshot>();
+        if (!ConfigurationMatches(configuration, request.Output) ||
+            parsedConfiguration is not null &&
+            (parsedConfiguration.ConfigurationPath != request.Output.ConfigurationPath ||
+             parsedConfiguration.IgnoreConfiguration != request.Output.IgnoreConfiguration))
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Parsed configuration options do not match the services composed for this invocation.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
+        request = CommandDefaultsMerger.Apply(request, configuration.Settings);
+        var validationErrors = CommandRequestValidator.Validate(
+            request,
+            new RegisteredDataSourceCatalog(
+                services.GetServices<IMovieProvider>(),
+                services.GetServices<IEpisodeProvider>()),
+            context.WorkingDirectory);
+        if (validationErrors.Count > 0)
+        {
+            return new CommandExecutionResult(
+                request.Command,
+                "error",
+                MediaMatchExitCodes.UsageOrConfiguration,
+                Errors: validationErrors,
+                Message: validationErrors[0]);
+        }
+
+        var requestedLanguage = request switch
+        {
+            RenameRequest rename => rename.Language,
+            MatchRequest match => match.Language,
+            _ => null
+        };
+        var requestContext =
+            services.GetService<MediaMatch.Core.Configuration.IMetadataRequestContext>();
+        if (requestedLanguage is not null && requestContext is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Invocation-local metadata language is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
+        var invocationSettingsContext =
+            requestContext as Core.Configuration.IInvocationSettingsContext;
+        if (configuration.RequiresInvocationScope && invocationSettingsContext is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Invocation-local configuration isolation is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+        if (request.Output.Verbose)
+        {
+            await new CommandEventWriter(context)
+                .WriteDiagnosticAsync(configuration.Diagnostic, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        using var languageScope = requestedLanguage is null
+            ? null
+            : requestContext!.BeginLanguage(requestedLanguage);
+        using var settingsScope = configuration.RequiresInvocationScope
+            ? invocationSettingsContext!.BeginSettings(configuration.Settings)
+            : null;
+        var exitCode = request switch
+        {
+            ScanRequest scan => await ExecuteMatchAsync(
+                    scan,
+                    "scan",
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false),
+            MatchRequest match => await ExecuteMatchAsync(
+                    match,
+                    "match",
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false),
+            RenameRequest rename => await ExecuteRenameAsync(
+                    rename,
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false),
+            SubtitleRequest subtitle => await ExecuteSubtitleAsync(
+                    subtitle,
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false),
+            CacheClearRequest => await Create<CacheClearCommand>()
+                .ExecuteAsync(
+                    null!,
+                    new CacheClearSettings
+                    {
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            ConfigSetRequest set => await Create<ConfigSetCommand>()
+                .ExecuteAsync(
+                    null!,
+                    new ConfigSetSettings
+                    {
+                        Key = set.Key,
+                        Value = set.Value,
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            ConfigGetRequest get => await Create<ConfigGetCommand>()
+                .ExecuteAsync(
+                    null!,
+                    new ConfigGetSettings
+                    {
+                        Key = get.Key,
+                        Reveal = get.Reveal,
+                        IgnoreConfiguration = request.Output.IgnoreConfiguration,
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            ConfigListRequest list => await Create<ConfigListCommand>()
+                .ExecuteAsync(
+                    null!,
+                    new ConfigListSettings
+                    {
+                        Reveal = list.Reveal,
+                        IgnoreConfiguration = request.Output.IgnoreConfiguration,
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            ConfigDumpRequest dump => await Create<ConfigListCommand>()
+                .ExecuteAsync(
+                    null!,
+                    new ConfigListSettings
+                    {
+                        Reveal = dump.Reveal,
+                        IgnoreConfiguration = request.Output.IgnoreConfiguration,
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            ConfigCheckRequest => Create<ConfigCheckCommand>()
+                .Execute(
+                    null!,
+                    new ConfigCheckSettings
+                    {
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken),
+            ConfigRecoveryShowRequest recovery => await Create<ConfigRecoveryShowCommand>()
+                .ExecuteAsync(
+                    null!,
+                    new ConfigRecoveryShowSettings
+                    {
+                        Reveal = recovery.Reveal,
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            _ => throw new InvalidOperationException(
+                $"No CLI adapter is registered for {request.GetType().Name}.")
+        };
+
+        return new CommandExecutionResult(
+            request.Command,
+            exitCode switch
+            {
+                MediaMatchExitCodes.Success => "success",
+                MediaMatchExitCodes.UsageOrConfiguration => "error",
+                MediaMatchExitCodes.Cancelled => "cancelled",
+                _ => "error"
+            },
+            exitCode,
+            HostRendered: true);
+    }
+
+    private async Task<int> ExecuteMatchAsync(
+        ScanRequest request,
+        string command,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var settings = new MatchSettings
+        {
+            Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
+            Recursive = request.Recursive,
+            NoCache = request.NoCache,
+            Mask = request.Mask,
+            IgnorePatterns = request.IgnorePatterns,
+            Preset = request.Preset,
+            ProviderSelection = request.ProviderSelection,
+            Format = Format(request.Output),
+            CommandName = command,
+            LookupMetadata = false,
+            Hits = 10,
+            Quiet = request.Output.Quiet,
+            MediaTypeOverride = request.MediaType
+        };
+        return await Create<MatchCommand>()
+            .ExecuteAsync(null!, settings, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<int> ExecuteMatchAsync(
+        MatchRequest request,
+        string command,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var settings = new MatchSettings
+        {
+            Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
+            Recursive = request.Recursive,
+            NoCache = request.NoCache,
+            Mask = request.Mask,
+            IgnorePatterns = request.IgnorePatterns,
+            Preset = request.Preset,
+            ProviderSelection = request.ProviderSelection,
+            Format = Format(request.Output),
+            CommandName = command,
+            LookupMetadata = !request.DetectOnly,
+            Hits = request.Hits,
+            Quiet = request.Output.Quiet,
+            MediaTypeOverride = request.MediaType
+        };
+        return await Create<MatchCommand>()
+            .ExecuteAsync(null!, settings, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<int> ExecuteRenameAsync(
+        RenameRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var settings = new RenameSettings
+        {
+            Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
+            Pattern = request.Pattern,
+            MovieFormat = request.MovieFormat,
+            EpisodeFormat = request.EpisodeFormat,
+            MovieOutput = ResolveOptional(request.MovieOutputRoot, context.WorkingDirectory),
+            EpisodeOutput = ResolveOptional(request.EpisodeOutputRoot, context.WorkingDirectory),
+            Output = ResolveOptional(request.OutputRoot, context.WorkingDirectory),
+            DryRun = request.DryRun,
+            Recursive = request.Recursive,
+            NoCache = request.NoCache,
+            Mask = request.Mask,
+            IgnorePatterns = request.IgnorePatterns,
+            Lowercase = request.Lowercase,
+            Scene = request.Scene,
+            Quiet = request.Output.Quiet,
+            NoGuess = request.NoGuess,
+            MediaTypeOverride = request.MediaType,
+            ReplacementsBefore = request.ReplacementsBefore,
+            ReplacementsAfter = request.ReplacementsAfter,
+            Preset = request.Preset,
+            ProviderSelection = request.ProviderSelection,
+            Format = Format(request.Output),
+            Action = request.Action == Core.Enums.RenameAction.Move
+                ? null
+                : request.Action.ToString(),
+            Apply = request.PostActions,
+            SavePlan = ResolveOptional(request.SavePlanPath, context.WorkingDirectory),
+            Plan = ResolveOptional(request.PlanPath, context.WorkingDirectory),
+            Yes = request.Confirmed,
+            Interaction = context.Interaction
+        };
+        return await Create<RenameCommand>()
+            .ExecuteAsync(null!, settings, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<int> ExecuteSubtitleAsync(
+        SubtitleRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var settings = new SubtitleSettings
+        {
+            Path = Resolve(request.Path, context.WorkingDirectory),
+            Language = request.Language,
+            Format = Format(request.Output),
+            Quiet = request.Output.Quiet
+        };
+        return await Create<SubtitleCommand>()
+            .ExecuteAsync(null!, settings, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private T Create<T>() where T : class =>
+        ActivatorUtilities.CreateInstance<T>(services);
+
+    private static string[] ResolvePaths(
+        IReadOnlyList<string> paths,
+        string workingDirectory) =>
+        paths.Select(path => Resolve(path, workingDirectory)).ToArray();
+
+    private static string? ResolveOptional(
+        string? path,
+        string workingDirectory) =>
+        path is null ? null : Resolve(path, workingDirectory);
+
+    private static string Resolve(string path, string workingDirectory) =>
+        Path.GetFullPath(
+            Path.IsPathRooted(path)
+                ? path
+                : Path.Combine(workingDirectory, path));
+
+    private static string Format(CommandOutputOptions output) =>
+        output.Format == CommandOutputFormat.Json ? "json" : "table";
+
+    private static bool ConfigurationMatches(
+        CommandConfigurationSnapshot snapshot,
+        CommandOutputOptions output) =>
+        string.Equals(
+            snapshot.RequestedPath,
+            output.ConfigurationPath,
+            StringComparison.Ordinal) &&
+        snapshot.RequestedIgnore == output.IgnoreConfiguration;
+}

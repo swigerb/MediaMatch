@@ -1,4 +1,5 @@
 using MediaMatch.Application.Detection;
+using MediaMatch.Application;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
@@ -13,6 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Serilog;
+using MediaMatch.Commands;
+using MediaMatch.App.Linux.Services;
 
 namespace MediaMatch.App.Linux;
 
@@ -47,6 +50,29 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         MainWindow = new MainWindow();
         MainWindow.Activate();
+
+#if DEBUG
+        if (MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled)
+        {
+            try
+            {
+                await MediaMatch.Uno.PortableHomePageCoordinator.RunNativePickerSmokeAsync(
+                    _serviceProvider);
+                Environment.ExitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                Environment.ExitCode = 1;
+                Log.Fatal(ex, "MediaMatch native picker smoke failed");
+            }
+            finally
+            {
+                Microsoft.UI.Xaml.Application.Current.Exit();
+            }
+
+            return;
+        }
+#endif
 
         if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
         {
@@ -113,6 +139,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         var apiConfig = new ApiConfiguration
         {
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
+            OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
@@ -123,6 +150,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddUnixInfrastructure();
 
         // Application-layer services
+        services.AddMediaMatchApplication();
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
@@ -138,6 +166,9 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
+        services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
+        services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
+        services.AddSingleton<MediaMatchCommandLine>();
 
         return services.BuildServiceProvider();
     }
@@ -145,7 +176,11 @@ public partial class App : Microsoft.UI.Xaml.Application
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         Log.Fatal(e.Exception, "Unhandled exception");
-        if (MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled)
+        var isSmoke = MediaMatch.Uno.PortableHomePageCoordinator.IsRuntimeSmokeEnabled;
+#if DEBUG
+        isSmoke |= MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled;
+#endif
+        if (isSmoke)
         {
             Environment.ExitCode = 1;
             e.Handled = false;

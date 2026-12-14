@@ -1,0 +1,934 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
+
+namespace MediaMatch.Commands;
+
+/// <summary>Defines the shared flat configuration schema used by command hosts.</summary>
+public static class CommandConfigurationKeys
+{
+    private static readonly string[] Keys =
+    [
+        "tmdb_api_key",
+        "omdb_api_key",
+        "tvdb_api_key",
+        "tvdb_pin",
+        "opensubtitles_api_key",
+        "acoustid_api_key",
+        "movie_pattern",
+        "series_pattern",
+        "anime_pattern",
+        "music_pattern",
+        "movies_root",
+        "series_root",
+        "cache_duration_minutes",
+        "plex_url",
+        "plex_token",
+        "plex_sections",
+        "jellyfin_url",
+        "jellyfin_api_key",
+        "openai_api_key",
+        "azure_openai_api_key",
+        "batch",
+        "verbose",
+        "no_style",
+        "quiet",
+        "format",
+        "recursive",
+        "mask",
+        "ignore",
+        "media",
+        "hits",
+        "language",
+        "movie_api",
+        "episode_api",
+        "lower",
+        "scene",
+        "no_guess",
+        "no_overwrite",
+        "rename_action",
+        "dry_run",
+        "post_actions",
+        "output",
+        "replace_before",
+        "replace_after"
+    ];
+
+    /// <summary>Gets the supported stable configuration keys.</summary>
+    public static IReadOnlyList<string> All => Keys;
+
+    /// <summary>Returns whether a configuration key contains a credential.</summary>
+    public static bool IsSecret(string key) => Normalize(key) is
+        "tmdb_api_key" or
+        "omdb_api_key" or
+        "tvdb_api_key" or
+        "tvdb_pin" or
+        "opensubtitles_api_key" or
+        "acoustid_api_key" or
+        "plex_token" or
+        "jellyfin_api_key" or
+        "openai_api_key" or
+        "azure_openai_api_key";
+
+    /// <summary>Formats a configuration value without exposing a credential.</summary>
+    public static string Display(string key, string value, bool reveal) =>
+        string.IsNullOrEmpty(value)
+            ? "<not set>"
+            : IsSecret(key) && !reveal
+                ? "****"
+                : value;
+
+    /// <summary>Normalizes case, separators, and legacy aliases.</summary>
+    public static string Normalize(string key) =>
+        key.Trim().Replace('-', '_').ToLowerInvariant() switch
+        {
+            "rename_pattern" => "series_pattern",
+            "movie_format" => "movie_pattern",
+            "episode_format" => "series_pattern",
+            "movie_directory" => "movies_root",
+            "episode_directory" => "series_root",
+            "open_subtitles_api_key" => "opensubtitles_api_key",
+            "api_key_omdb" => "omdb_api_key",
+            "api_key_tmdb" => "tmdb_api_key",
+            "recurse" => "recursive",
+            "lowercase" => "lower",
+            "action" => "rename_action",
+            "apply" => "post_actions",
+            "output_root" => "output",
+            var normalized => normalized
+        };
+
+    /// <summary>Reads a typed setting through its stable command key.</summary>
+    public static string Get(AppSettings settings, string key) =>
+        Normalize(key) switch
+        {
+            "tmdb_api_key" => settings.ApiKeys.TmdbApiKey,
+            "omdb_api_key" => settings.ApiKeys.OmdbApiKey,
+            "tvdb_api_key" => settings.ApiKeys.TvdbApiKey,
+            "tvdb_pin" => settings.ApiKeys.TvdbPin,
+            "opensubtitles_api_key" => settings.ApiKeys.OpenSubtitlesApiKey,
+            "acoustid_api_key" => settings.ApiKeys.AcoustIdApiKey,
+            "movie_pattern" => settings.RenamePatterns.MoviePattern,
+            "series_pattern" => settings.RenamePatterns.SeriesPattern,
+            "anime_pattern" => settings.RenamePatterns.AnimePattern,
+            "music_pattern" => settings.MusicRenamePattern,
+            "movies_root" => settings.OutputFolders.MoviesRoot,
+            "series_root" => settings.OutputFolders.SeriesRoot,
+            "cache_duration_minutes" => settings.CacheDurationMinutes.ToString(
+                CultureInfo.InvariantCulture),
+            "plex_url" => settings.Plex.Url,
+            "plex_token" => settings.Plex.Token,
+            "plex_sections" => string.Join(',', settings.Plex.LibrarySectionIds),
+            "jellyfin_url" => settings.Jellyfin.Url,
+            "jellyfin_api_key" => settings.Jellyfin.ApiKey,
+            "openai_api_key" => settings.LlmSettings.OpenAiApiKey,
+            "azure_openai_api_key" => settings.LlmSettings.AzureOpenAiApiKey,
+            "batch" => Boolean(settings.CommandDefaults.Batch),
+            "verbose" => Boolean(settings.CommandDefaults.Verbose),
+            "no_style" => Boolean(settings.CommandDefaults.NoStyle),
+            "quiet" => Boolean(settings.CommandDefaults.Quiet),
+            "format" => settings.CommandDefaults.Format,
+            "recursive" => Boolean(settings.CommandDefaults.Recursive),
+            "mask" => List(settings.CommandDefaults.Mask),
+            "ignore" => List(settings.CommandDefaults.Ignore),
+            "media" => settings.CommandDefaults.MediaType ?? string.Empty,
+            "hits" => settings.CommandDefaults.Hits.ToString(CultureInfo.InvariantCulture),
+            "language" => settings.CommandDefaults.Language ?? string.Empty,
+            "movie_api" => settings.CommandDefaults.MovieApi ?? string.Empty,
+            "episode_api" => settings.CommandDefaults.EpisodeApi ?? string.Empty,
+            "lower" => Boolean(settings.CommandDefaults.Lowercase),
+            "scene" => Boolean(settings.CommandDefaults.Scene),
+            "no_guess" => Boolean(settings.CommandDefaults.NoGuess),
+            "no_overwrite" => Boolean(settings.CommandDefaults.NoOverwrite),
+            "rename_action" => settings.CommandDefaults.RenameAction
+                .ToString()
+                .ToLowerInvariant(),
+            "dry_run" => Boolean(settings.CommandDefaults.DryRun),
+            "post_actions" => List(settings.CommandDefaults.PostActions),
+            "output" => settings.CommandDefaults.OutputRoot ?? string.Empty,
+            "replace_before" => List(settings.CommandDefaults.ReplacementsBefore),
+            "replace_after" => List(settings.CommandDefaults.ReplacementsAfter),
+            _ => throw Unsupported(key)
+        };
+
+    /// <summary>Validates and writes a stable command value into typed settings.</summary>
+    public static void Set(AppSettings settings, string key, string value)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(value);
+
+        switch (Normalize(key))
+        {
+            case "tmdb_api_key":
+                settings.ApiKeys.TmdbApiKey = value;
+                break;
+            case "omdb_api_key":
+                settings.ApiKeys.OmdbApiKey = value;
+                break;
+            case "tvdb_api_key":
+                settings.ApiKeys.TvdbApiKey = value;
+                break;
+            case "tvdb_pin":
+                settings.ApiKeys.TvdbPin = value;
+                break;
+            case "opensubtitles_api_key":
+                settings.ApiKeys.OpenSubtitlesApiKey = value;
+                break;
+            case "acoustid_api_key":
+                settings.ApiKeys.AcoustIdApiKey = value;
+                break;
+            case "movie_pattern":
+                settings.RenamePatterns.MoviePattern = value;
+                break;
+            case "series_pattern":
+                settings.RenamePatterns.SeriesPattern = value;
+                break;
+            case "anime_pattern":
+                settings.RenamePatterns.AnimePattern = value;
+                break;
+            case "music_pattern":
+                settings.MusicRenamePattern = value;
+                break;
+            case "movies_root":
+                settings.OutputFolders.MoviesRoot = value;
+                break;
+            case "series_root":
+                settings.OutputFolders.SeriesRoot = value;
+                break;
+            case "cache_duration_minutes":
+                if (!int.TryParse(
+                        value,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var minutes) ||
+                    minutes < 1)
+                {
+                    throw new ArgumentException($"'{key}' must be a positive integer.");
+                }
+
+                settings.CacheDurationMinutes = minutes;
+                break;
+            case "plex_url":
+                settings.Plex.Url = value;
+                break;
+            case "plex_token":
+                settings.Plex.Token = value;
+                break;
+            case "plex_sections":
+                settings.Plex.LibrarySectionIds = value
+                    .Split(
+                        ',',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToList();
+                break;
+            case "jellyfin_url":
+                settings.Jellyfin.Url = value;
+                break;
+            case "jellyfin_api_key":
+                settings.Jellyfin.ApiKey = value;
+                break;
+            case "openai_api_key":
+                settings.LlmSettings.OpenAiApiKey = value;
+                break;
+            case "azure_openai_api_key":
+                settings.LlmSettings.AzureOpenAiApiKey = value;
+                break;
+            case "batch":
+                settings.CommandDefaults.Batch = ParseBoolean(key, value);
+                break;
+            case "verbose":
+                settings.CommandDefaults.Verbose = ParseBoolean(key, value);
+                break;
+            case "no_style":
+                settings.CommandDefaults.NoStyle = ParseBoolean(key, value);
+                break;
+            case "quiet":
+                settings.CommandDefaults.Quiet = ParseBoolean(key, value);
+                break;
+            case "format":
+                settings.CommandDefaults.Format = value.Trim().ToLowerInvariant() switch
+                {
+                    "table" => "table",
+                    "json" => "json",
+                    _ => throw new ArgumentException($"'{key}' must be either table or json.")
+                };
+                break;
+            case "recursive":
+                settings.CommandDefaults.Recursive = ParseBoolean(key, value);
+                break;
+            case "mask":
+                settings.CommandDefaults.Mask = ParseList(value);
+                break;
+            case "ignore":
+                settings.CommandDefaults.Ignore = ValidatePatterns(
+                    key,
+                    ParseList(value));
+                break;
+            case "media":
+                settings.CommandDefaults.MediaType = ParseNullableMediaType(key, value);
+                break;
+            case "hits":
+                if (!int.TryParse(
+                        value,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var hits) ||
+                    hits < 1)
+                {
+                    throw new ArgumentException($"'{key}' must be a positive integer.");
+                }
+                settings.CommandDefaults.Hits = hits;
+                break;
+            case "language":
+                settings.CommandDefaults.Language = ParseOptionalText(key, value);
+                break;
+            case "movie_api":
+                settings.CommandDefaults.MovieApi = ParseOptionalText(key, value);
+                break;
+            case "episode_api":
+                settings.CommandDefaults.EpisodeApi = ParseOptionalText(key, value);
+                break;
+            case "lower":
+                settings.CommandDefaults.Lowercase = ParseBoolean(key, value);
+                break;
+            case "scene":
+                settings.CommandDefaults.Scene = ParseBoolean(key, value);
+                break;
+            case "no_guess":
+                settings.CommandDefaults.NoGuess = ParseBoolean(key, value);
+                break;
+            case "no_overwrite":
+                settings.CommandDefaults.NoOverwrite = ParseBoolean(key, value);
+                break;
+            case "rename_action":
+                if (!Enum.TryParse<RenameAction>(
+                        value,
+                        ignoreCase: true,
+                        out var action) ||
+                    action is RenameAction.Symlink or RenameAction.Reflink ||
+                    !Enum.IsDefined(action))
+                {
+                    throw new ArgumentException(
+                        $"'{key}' must be one of move, copy, hardlink, clone, or test.");
+                }
+                settings.CommandDefaults.RenameAction = action;
+                break;
+            case "dry_run":
+                settings.CommandDefaults.DryRun = ParseBoolean(key, value);
+                break;
+            case "post_actions":
+                settings.CommandDefaults.PostActions = ParseList(value);
+                break;
+            case "output":
+                settings.CommandDefaults.OutputRoot = ParseOptionalText(key, value);
+                break;
+            case "replace_before":
+                settings.CommandDefaults.ReplacementsBefore = ValidateReplacements(
+                    key,
+                    ParseReplacementRules(key, value));
+                break;
+            case "replace_after":
+                settings.CommandDefaults.ReplacementsAfter = ValidateReplacements(
+                    key,
+                    ParseReplacementRules(key, value));
+                break;
+            default:
+                throw Unsupported(key);
+        }
+    }
+
+    /// <summary>Validates and writes a typed JSON file value into settings.</summary>
+    public static void SetJson(AppSettings settings, string key, JsonElement value)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(key);
+        var normalized = Normalize(key);
+        var defaults = settings.CommandDefaults;
+
+        switch (normalized)
+        {
+            case "batch" or "verbose" or "no_style" or "quiet" or "recursive" or
+                "lower" or "scene" or "no_guess" or "no_overwrite" or "dry_run":
+                RequireKind(normalized, value, JsonValueKind.True, JsonValueKind.False);
+                Set(settings, normalized, Boolean(value.GetBoolean()));
+                break;
+            case "hits":
+                RequireKind(normalized, value, JsonValueKind.Number);
+                Set(settings, normalized, value.GetRawText());
+                break;
+            case "mask" or "ignore" or "post_actions":
+                RequireKind(normalized, value, JsonValueKind.Array, JsonValueKind.String);
+                if (value.ValueKind is JsonValueKind.Array)
+                {
+                    var values = ReadStringList(normalized, value);
+                    switch (normalized)
+                    {
+                        case "mask": defaults.Mask = ValidateListItems(normalized, values); break;
+                        case "ignore": defaults.Ignore = ValidatePatterns(normalized, values); break;
+                        case "post_actions":
+                            defaults.PostActions = ValidateListItems(normalized, values);
+                            break;
+                    }
+                }
+                else
+                {
+                    Set(settings, normalized, value.GetString()!);
+                }
+                break;
+            case "replace_before" or "replace_after":
+                List<string> rules;
+                if (value.ValueKind is JsonValueKind.Object)
+                {
+                    rules = [];
+                    foreach (var property in value.EnumerateObject())
+                    {
+                        if (property.Value.ValueKind is not JsonValueKind.String)
+                            throw ValueKindError(normalized, "string object values");
+                        ValidateReplacementObjectSearch(normalized, property.Name);
+                        rules.Add($"{property.Name}={property.Value.GetString()}");
+                    }
+                }
+                else if (value.ValueKind is JsonValueKind.Array)
+                {
+                    rules = ReadStringList(normalized, value);
+                }
+                else if (value.ValueKind is JsonValueKind.String)
+                {
+                    rules = [value.GetString()!];
+                }
+                else
+                {
+                    throw ValueKindError(normalized, "an object, array, or string");
+                }
+                if (normalized == "replace_before")
+                    defaults.ReplacementsBefore = ValidateReplacements(normalized, rules);
+                else
+                    defaults.ReplacementsAfter = ValidateReplacements(normalized, rules);
+                break;
+            case "media" or "language" or "movie_api" or "episode_api" or "output":
+                RequireKind(normalized, value, JsonValueKind.String, JsonValueKind.Null);
+                Set(settings, normalized, value.ValueKind is JsonValueKind.Null
+                    ? string.Empty
+                    : value.GetString()!);
+                break;
+            case "format" or "rename_action":
+                RequireKind(normalized, value, JsonValueKind.String);
+                Set(settings, normalized, value.GetString()!);
+                break;
+            default:
+                if (value.ValueKind is not JsonValueKind.String and not JsonValueKind.Number)
+                    throw ValueKindError(normalized, "a string or number");
+                Set(settings, normalized, value.ValueKind is JsonValueKind.String
+                    ? value.GetString()!
+                    : value.GetRawText());
+                break;
+        }
+    }
+
+    /// <summary>Creates the stable unsupported-key diagnostic.</summary>
+    public static ArgumentException Unsupported(string key)
+    {
+        var normalized = key.Trim().Replace('-', '_').ToLowerInvariant();
+        var directiveMessage = normalized switch
+        {
+            "config_path" or "config_ignore" or "config_dump" =>
+                $"Configuration key '{key}' is invocation-only; use --{normalized.Replace('_', '-')} for this invocation.",
+            "yes" or "confirmed" or "plan" or "save_plan" or "candidate" or
+                "provider" or "provider_id" or "id_imdb" or "id_tmdb" or
+                "id_tvdb" or "id_tvmaze" =>
+                $"Configuration key '{key}' carries one-shot approval or identity authority and cannot be a default.",
+            "no_cache" or "clear_cache" or "detect_only" or "version" =>
+                $"Configuration key '{key}' is an invocation-only directive and cannot be a default.",
+            "api_key_tvmaze" =>
+                "TVMaze is keyless; 'api_key_tvmaze' is not supported.",
+            "test" =>
+                "Configuration key 'test' is an mNamer invocation-only directive; use 'dry_run' for a MediaMatch preview default.",
+            _ => null
+        };
+        return new ArgumentException(
+            directiveMessage ??
+            $"Unsupported configuration key '{key}'. Supported keys: {string.Join(", ", Keys)}.");
+    }
+
+    private static bool ParseBoolean(string key, string value)
+    {
+        if (bool.TryParse(value, out var result))
+            return result;
+        throw new ArgumentException($"'{key}' must be either true or false.");
+    }
+
+    private static string? ParseNullableMediaType(string key, string value)
+    {
+        var normalized = value.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "" or "auto" => null,
+            "movie" or "episode" or "series" or "tv" or "music" => normalized,
+            _ => throw new ArgumentException(
+                $"'{key}' must be auto, movie, episode, series, tv, or music.")
+        };
+    }
+
+    private static string? ParseOptionalText(string key, string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0)
+            return null;
+        if (trimmed.IndexOfAny(['\r', '\n']) >= 0)
+            throw new ArgumentException($"'{key}' cannot contain a line break.");
+        return value;
+    }
+
+    private static List<string> ParseList(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return [];
+        var trimmed = value.TrimStart();
+        if (trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(value);
+                return ReadStringList("list", document.RootElement);
+            }
+            catch (JsonException ex)
+            {
+                throw new ArgumentException("List value must contain valid JSON string items.", ex);
+            }
+        }
+        return value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+    }
+
+    private static List<string> ParseReplacementRules(string key, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return [];
+        var trimmed = value.TrimStart();
+        if (trimmed.StartsWith('{'))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(value);
+                var rules = new List<string>();
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (property.Value.ValueKind is not JsonValueKind.String)
+                        throw new ArgumentException("Replacement JSON values must be strings.");
+                    ValidateReplacementObjectSearch(Normalize(key), property.Name);
+                    rules.Add($"{property.Name}={property.Value.GetString()}");
+                }
+                return rules;
+            }
+            catch (JsonException ex)
+            {
+                throw new ArgumentException("Replacement value must contain valid JSON.", ex);
+            }
+        }
+        return ParseList(value);
+    }
+
+    private static void ValidateReplacementObjectSearch(string key, string search)
+    {
+        if (!search.Contains('=', StringComparison.Ordinal))
+            return;
+
+        throw new ArgumentException(
+            $"Configuration key '{key}' cannot represent an object " +
+            $"SEARCH containing '=' ('{search}'); encode an equals " +
+            @"sign in the regular expression as \x3D instead of using '='.");
+    }
+
+    private static List<string> ValidatePatterns(string key, List<string> patterns)
+    {
+        foreach (var pattern in patterns)
+        {
+            if (string.IsNullOrWhiteSpace(pattern))
+                throw new ArgumentException($"'{key}' cannot contain an empty pattern.");
+            try
+            {
+                _ = new Regex(
+                    pattern,
+                    RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(1));
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException(
+                    $"'{key}' contains invalid regular expression '{pattern}': {ex.Message}",
+                    ex);
+            }
+        }
+        return patterns;
+    }
+
+    private static List<string> ValidateReplacements(string key, List<string> rules)
+    {
+        var errors = RenamePathTransformer.ValidateReplacementRules(rules);
+        if (errors.Count > 0)
+            throw new ArgumentException($"'{key}': {errors[0]}");
+        return rules;
+    }
+
+    private static List<string> ValidateListItems(string key, List<string> values)
+    {
+        if (values.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException($"'{key}' cannot contain an empty item.");
+        return values;
+    }
+
+    private static List<string> ReadStringList(string key, JsonElement value)
+    {
+        var values = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind is not JsonValueKind.String)
+                throw ValueKindError(key, "string array items");
+            values.Add(item.GetString()!);
+        }
+        return values;
+    }
+
+    private static void RequireKind(
+        string key,
+        JsonElement value,
+        params JsonValueKind[] accepted)
+    {
+        if (!accepted.Contains(value.ValueKind))
+            throw ValueKindError(key, string.Join(" or ", accepted.Select(kind => kind.ToString())));
+    }
+
+    private static ArgumentException ValueKindError(string key, string expected) =>
+        new($"Configuration key '{key}' must contain {expected}.");
+
+    private static string Boolean(bool value) =>
+        value ? "true" : "false";
+
+    private static string List(IReadOnlyList<string> values) =>
+        JsonSerializer.Serialize(values);
+}
+
+/// <summary>Identifies the effective source for one command invocation.</summary>
+public enum CommandConfigurationSource
+{
+    Defaults,
+    Persisted,
+    File
+}
+
+/// <summary>Immutable source metadata and settings resolved for one command invocation.</summary>
+public sealed record CommandConfigurationSnapshot(
+    AppSettings Settings,
+    CommandConfigurationSource Source,
+    string? FilePath = null,
+    string? RequestedPath = null,
+    bool RequestedIgnore = false)
+{
+    /// <summary>Returns whether host services require an invocation-local settings scope.</summary>
+    public bool RequiresInvocationScope => Source is not CommandConfigurationSource.Persisted;
+
+    /// <summary>Gets the warning required when updating persisted values behind a discovered file.</summary>
+    public string? DiscoveredFileMutationWarning =>
+        Source is CommandConfigurationSource.File &&
+        RequestedPath is null
+            ? "Saved to shared settings, but a discovered .mediamatch.json still overrides " +
+              "the value for command invocations."
+            : null;
+
+    /// <summary>Gets a value-safe diagnostic description of precedence and source.</summary>
+    public string Diagnostic =>
+        Source switch
+        {
+            CommandConfigurationSource.Defaults =>
+                "configuration=defaults; precedence=defaults -> command-line; persisted and file configuration bypassed",
+            CommandConfigurationSource.Persisted =>
+                "configuration=persisted; precedence=defaults -> persisted -> command-line; no configuration file discovered",
+            CommandConfigurationSource.File =>
+                $"configuration=file; path={FilePath}; precedence=defaults -> file -> command-line",
+            _ => "configuration=unknown"
+        };
+}
+
+/// <summary>The command configuration options extracted before CLI service construction.</summary>
+public sealed record CommandConfigurationArguments(
+    string? ConfigurationPath,
+    bool IgnoreConfiguration);
+
+/// <summary>Resolves file-local command configuration without mutating process or persisted state.</summary>
+public static class CommandConfigurationResolver
+{
+    /// <summary>The MediaMatch command configuration filename.</summary>
+    public const string FileName = ".mediamatch.json";
+
+    /// <summary>Parses configuration options with the shared command grammar.</summary>
+    public static CommandConfigurationArguments ReadArguments(
+        IReadOnlyList<string> arguments,
+        string? workingDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var parsed = MediaMatchCommandLine.ParseConfiguration(
+            arguments,
+            workingDirectory);
+        if (parsed.Errors.Count > 0)
+        {
+            throw new SettingsPersistenceException(
+                string.Join(Environment.NewLine, parsed.Errors));
+        }
+
+        return parsed.Configuration;
+    }
+
+    /// <summary>Validates shared command configuration option combinations.</summary>
+    public static string? Validate(
+        string? configurationPath,
+        bool ignoreConfiguration,
+        string? commandName)
+    {
+        if (ignoreConfiguration && configurationPath is not null)
+            return "--config-ignore cannot be combined with --config-path.";
+        if (configurationPath is not null && string.IsNullOrWhiteSpace(configurationPath))
+            return "--config-path cannot be empty.";
+        if (ignoreConfiguration &&
+            commandName is "config set" or "config recovery show")
+        {
+            return "--config-ignore cannot be combined with this configuration command.";
+        }
+        if (configurationPath is not null &&
+            commandName is "config set" or "config recovery show")
+        {
+            return "--config-path cannot be combined with this configuration command.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Resolves one invocation's effective settings and source.</summary>
+    public static async Task<CommandConfigurationSnapshot> ResolveAsync(
+        string? configurationPath,
+        bool ignoreConfiguration,
+        string workingDirectory,
+        Func<CancellationToken, Task<AppSettings>> loadPersisted,
+        CancellationToken cancellationToken = default,
+        string? homeDirectory = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
+        ArgumentNullException.ThrowIfNull(loadPersisted);
+        var validationError = Validate(
+            configurationPath,
+            ignoreConfiguration,
+            commandName: null);
+        if (validationError is not null)
+            throw new SettingsPersistenceException(validationError);
+
+        var invocationDirectory = GetFullPath(workingDirectory);
+        if (ignoreConfiguration)
+            return new(
+                new AppSettings(),
+                CommandConfigurationSource.Defaults,
+                RequestedIgnore: true);
+
+        string? selectedPath;
+        if (configurationPath is not null)
+        {
+            selectedPath = ResolvePath(invocationDirectory, configurationPath);
+            if (!File.Exists(selectedPath))
+            {
+                throw new SettingsPersistenceException(
+                    $"Explicit configuration file not found: {selectedPath}");
+            }
+        }
+        else
+        {
+            selectedPath = Discover(invocationDirectory, homeDirectory);
+        }
+
+        if (selectedPath is null)
+        {
+            var persisted = await loadPersisted(cancellationToken).ConfigureAwait(false);
+            NormalizePathSettings(persisted, invocationDirectory);
+            return new(persisted, CommandConfigurationSource.Persisted);
+        }
+
+        var settings = await LoadFileAsync(
+                selectedPath,
+                invocationDirectory,
+                cancellationToken)
+            .ConfigureAwait(false);
+        return new(
+            settings,
+            CommandConfigurationSource.File,
+            selectedPath,
+            configurationPath);
+    }
+
+    private static async Task<AppSettings> LoadFileAsync(
+        string path,
+        string workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            using var document = await JsonDocument
+                .ParseAsync(stream, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new SettingsPersistenceException(
+                    $"Configuration file '{path}' must contain a JSON object.");
+            }
+
+            var settings = new AppSettings();
+            var normalizedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var normalized = CommandConfigurationKeys.Normalize(property.Name);
+                if (!CommandConfigurationKeys.All.Contains(
+                        normalized,
+                        StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new SettingsPersistenceException(
+                        CommandConfigurationKeysUnsupportedMessage(property.Name));
+                }
+
+                if (!normalizedKeys.Add(normalized))
+                {
+                    throw new SettingsPersistenceException(
+                        $"Configuration file '{path}' defines '{normalized}' more than once.");
+                }
+
+                try
+                {
+                    CommandConfigurationKeys.SetJson(settings, normalized, property.Value);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new SettingsPersistenceException(
+                        $"Configuration file '{path}' has invalid key '{property.Name}': {ex.Message}",
+                        ex);
+                }
+            }
+
+            NormalizePathSettings(settings, workingDirectory);
+            return settings;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (SettingsPersistenceException)
+        {
+            throw;
+        }
+        catch (JsonException ex)
+        {
+            var location = ex.LineNumber is null
+                ? string.Empty
+                : $" at line {ex.LineNumber.Value + 1}";
+            throw new SettingsPersistenceException(
+                $"Configuration file '{path}' contains malformed JSON{location}.",
+                ex);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new SettingsPersistenceException(
+                $"Configuration file '{path}' could not be read.",
+                ex);
+        }
+    }
+
+    private static string? Discover(string workingDirectory, string? homeDirectory)
+    {
+        var visitedHome = false;
+        var current = new DirectoryInfo(workingDirectory);
+        while (current is not null)
+        {
+            var candidate = Path.Combine(current.FullName, FileName);
+            if (File.Exists(candidate))
+                return GetFullPath(candidate);
+            if (!string.IsNullOrWhiteSpace(homeDirectory) &&
+                PathsEqual(current.FullName, homeDirectory))
+            {
+                visitedHome = true;
+            }
+            current = current.Parent;
+        }
+
+        if (visitedHome)
+            return null;
+        var home = homeDirectory;
+        if (string.IsNullOrWhiteSpace(home))
+            home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home))
+            return null;
+        var homeCandidate = Path.Combine(GetFullPath(home), FileName);
+        return File.Exists(homeCandidate) ? GetFullPath(homeCandidate) : null;
+    }
+
+    private static bool PathsEqual(string left, string right) =>
+        string.Equals(
+            GetFullPath(left).TrimEnd(Path.DirectorySeparatorChar),
+            GetFullPath(right).TrimEnd(Path.DirectorySeparatorChar),
+            OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal);
+
+    private static string ResolvePath(string workingDirectory, string path) =>
+        GetFullPath(
+            Path.IsPathRooted(path)
+                ? path
+                : Path.Combine(workingDirectory, path));
+
+    private static string GetFullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is
+            ArgumentException or
+            NotSupportedException or
+            PathTooLongException)
+        {
+            throw new SettingsPersistenceException(
+                "Configuration contains an invalid file-system path.",
+                ex);
+        }
+    }
+
+    private static string ResolveOptionalPath(string workingDirectory, string path) =>
+        string.IsNullOrWhiteSpace(path)
+            ? path
+            : ResolvePath(workingDirectory, path);
+
+    private static void NormalizePathSettings(
+        AppSettings settings,
+        string workingDirectory)
+    {
+        settings.OutputFolders.MoviesRoot = ResolveOptionalPath(
+            workingDirectory,
+            settings.OutputFolders.MoviesRoot);
+        settings.OutputFolders.SeriesRoot = ResolveOptionalPath(
+            workingDirectory,
+            settings.OutputFolders.SeriesRoot);
+        if (settings.CommandDefaults.OutputRoot is not null)
+        {
+            settings.CommandDefaults.OutputRoot = ResolvePath(
+                workingDirectory,
+                settings.CommandDefaults.OutputRoot);
+        }
+    }
+
+    private static string CommandConfigurationKeysUnsupportedMessage(string key) =>
+        CommandConfigurationKeys.Unsupported(key).Message;
+}

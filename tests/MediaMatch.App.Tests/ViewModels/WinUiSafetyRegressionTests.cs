@@ -6,6 +6,65 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class WinUiSafetyRegressionTests
 {
     [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    public void MainWindow_ConsoleFooterUsesSemanticInvocationWithoutChangingPageSelection(string project)
+    {
+        var document = XDocument.Parse(Read($"src/{project}/MainWindow.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var item = document.Descendants()
+            .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId")
+                == "MainNavigationConsole");
+        var navigation = item.Ancestors()
+            .Single(element => element.Name.LocalName == "NavigationView");
+
+        ((string?)item.Attribute(xamlNamespace + "Name")).Should().Be("ConsoleNavigationItem");
+        ((string?)item.Attribute("SelectsOnInvoked")).Should().Be("False");
+        item.Attribute("Tapped").Should().BeNull("keyboard and automation activation must also work");
+        ((string?)navigation.Attribute("ItemInvoked")).Should().Be("NavView_ItemInvoked");
+
+        var codeBehind = Read($"src/{project}/MainWindow.xaml.cs");
+        codeBehind.Should()
+            .Contain("if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))")
+            .And.Contain("DispatcherQueue.TryEnqueue(ConsolePane.FocusInput)")
+            .And.NotContain("ConsoleNavigationItem_Tapped")
+            .And.NotContain("ConsolePane.ViewModel.IsExpanded = false");
+    }
+
+    [Fact]
+    public void MainWindow_TitleBarUsesThePackagedBrandMark()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var icon = document.Descendants()
+            .Single(element => element.Name.LocalName == "TitleBar.IconSource")
+            .Elements()
+            .Single();
+
+        icon.Name.LocalName.Should().Be("BitmapIconSource");
+        ((string?)icon.Attribute("UriSource")).Should()
+            .Be("ms-appx:///Assets/StoreLogo.png");
+        ((string?)icon.Attribute("ShowAsMonochrome")).Should().Be("False");
+    }
+
+    [Fact]
+    public void HomePage_RoutesBothDropTargetsThroughTheDiscoveryBatch()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        codeBehind.Should().Contain("AddDroppedPathsAsync(paths)");
+        codeBehind.Should().Contain("StandardDataFormats.StorageItems");
+        codeBehind.Should().NotContain("ScanDroppedFolderAsync(folder.Path)");
+        codeBehind.Should().Contain("e.AcceptedOperation = DataPackageOperation.None");
+        codeBehind.Should().Contain("await AddDroppedItemsAsync(e)");
+        codeBehind.Should().Contain("var deferral = e.GetDeferral()");
+        codeBehind.Should().Contain("deferral.Complete()");
+        codeBehind.Should().NotContain("SourceFilesBorder.BorderThickness =");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml").Should()
+            .Contain("AutomationProperties.AutomationId=\"SourceFilesDropArea\"");
+    }
+
+    [Theory]
     [InlineData("ExpressionEditorDialog.xaml")]
     [InlineData("MatchSelectionDialog.xaml")]
     public void DialogChoices_ExposeAccessibleNames(string fileName)
@@ -25,6 +84,38 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_ProviderIdHelpUsesSecondaryThemeBrush()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var help = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") ==
+                "{x:Bind ViewModel.ProviderIdLocationHelp, Mode=OneWay}");
+
+        ((string?)help.Attribute("Foreground")).Should()
+            .Be("{ThemeResource TextFillColorSecondaryBrush}");
+        ((string?)help.Attribute("Style")).Should().Be("{StaticResource CaptionTextBlockStyle}");
+    }
+
+    [Fact]
+    public void MatchSelection_MediaTypeAccessibleNameContainsVisibleHeader()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var comboBox = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ComboBox" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "ProviderIdMediaType");
+
+        var header = (string?)comboBox.Attribute("Header");
+        var accessibleName = (string?)comboBox.Attribute("AutomationProperties.Name");
+
+        header.Should().Be("Match type");
+        accessibleName.Should().StartWith(header);
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
@@ -37,6 +128,50 @@ public sealed class WinUiSafetyRegressionTests
                 codeBehind.IndexOf("InitializeComponent()", StringComparison.Ordinal));
         codeBehind.Should().NotContain("catch (Exception ex)");
         codeBehind.Should().NotContain("Log.Error");
+
+        xaml.Should().Contain("AutomationProperties.LiveSetting=\"Polite\"");
+        xaml.Should().Contain("Text=\"{x:Bind ViewModel.StatusMessage, Mode=OneWay}\"");
+        xaml.Should().Contain("TextWrapping=\"WrapWholeWords\"");
+        xaml.Should().Contain("Grid.ColumnSpan=\"2\"");
+    }
+
+    [Fact]
+    public void OwnedWorkflowPanels_BindProductionCommandsAndAccessibleNames()
+    {
+        var history = Read("src/MediaMatch.App/Pages/HistoryPage.xaml");
+        var subtitles = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
+        var checksums = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
+
+        history.Should().Contain("Command=\"{x:Bind ViewModel.RevertSelectedCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.ClearHistoryCommand}\"");
+        history.Should().Contain("AutomationProperties.AutomationId=\"UndoSelectedSessionButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"");
+
+        subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.DownloadSelectedCommand}\"");
+        subtitles.Should().Contain("AutomationProperties.AutomationId=\"FindSubtitlesButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"ChooseSubtitleFolderButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"DownloadSelectedSubtitlesButton\"");
+
+        checksums.Should().Contain("Command=\"{x:Bind ViewModel.VerifyAllCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.LoadFilesCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.LoadChecksumFileCommand}\"")
+            .And.Contain("Command=\"{x:Bind ViewModel.ClearCommand}\"");
+        checksums.Should().Contain("AutomationProperties.AutomationId=\"CalculateChecksumsButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"OpenChecksumManifestButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"ClearChecksumFilesButton\"");
+    }
+
+    [Fact]
+    public void HistoryConfirmations_StateJournalAndSessionBoundaries()
+    {
+        var viewModel = Read("src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
+
+        viewModel.Should().Contain("This removes history records only.")
+            .And.Contain("It will not undo, move, copy, delete, or otherwise change any files.");
+        viewModel.Should().Contain(
+            "Files from other history sessions will not be changed.");
     }
 
     [Fact]
@@ -82,6 +217,62 @@ public sealed class WinUiSafetyRegressionTests
             "[RelayCommand(CanExecute = nameof(CanSaveSettings))]");
         viewModel.Should().Contain("if (!CanSaveSettings)");
         viewModel.Should().Contain("Values shown are not your saved settings");
+    }
+
+    [Fact]
+    public void SettingsRenameHelp_UsesSupportedEngineTokens()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+
+        xaml.Should().Contain("PlaceholderText=\"{}{n} ({y})/");
+        xaml.Should().Contain("{n}/Season {s00}/{n} - {s00e00}");
+        xaml.Should().Contain("Supported tokens include {n}, {s00}");
+        xaml.Should().NotContain("{SeriesName}");
+        xaml.Should().NotContain("{Season:D2}");
+        xaml.Should().NotContain("Use {Name}, {Year}");
+    }
+
+    [Theory]
+    [InlineData("tvmaze", "TV Episodes", "MatchWithTvMazeMenuItem")]
+    [InlineData("wikidata", "Movies", "MatchWithWikidataMenuItem")]
+    public void HomePage_ExposesKeylessProviderForOneOffMatching(
+        string datasource,
+        string category,
+        string automationId)
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var item = document.Descendants()
+            .Single(element => element.Name.LocalName == "MenuFlyoutItem"
+                && (string?)element.Attribute("CommandParameter") == datasource);
+
+        ((string?)item.Attribute("Command")).Should()
+            .Be("{x:Bind ViewModel.MatchWithDatasourceCommand}");
+        ((string?)item.Parent!.Attribute("Text")).Should().Be(category);
+        ((string?)item.Attribute("AutomationProperties.Name")).Should()
+            .Be((string?)item.Attribute("Text"));
+        ((string?)item.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be(automationId);
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    [InlineData("MediaMatch.App.Web")]
+    public void AboutPage_KeylessAttributionLinksRetainTheirVisibleAccessibleNames(string project)
+    {
+        var document = XDocument.Parse(Read($"src/{project}/Pages/AboutPage.xaml"));
+        foreach (var id in new[] { "TvMazeSourceLink", "TvMazeLicenseLink", "WikidataLicenseLink" })
+        {
+            var link = document.Descendants()
+                .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == id);
+
+            link.Name.LocalName.Should().Be("HyperlinkButton");
+            ((string?)link.Attribute("NavigateUri")).Should().StartWith("https://");
+            ((string?)link.Attribute("Content")).Should().NotBeNullOrWhiteSpace();
+            ((string?)link.Attribute("AutomationProperties.Name")).Should()
+                .Be((string?)link.Attribute("Content"));
+        }
     }
 
     [Fact]

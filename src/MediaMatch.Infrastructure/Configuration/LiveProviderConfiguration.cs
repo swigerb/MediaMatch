@@ -6,20 +6,28 @@ namespace MediaMatch.Infrastructure.Configuration;
 public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
 {
     private readonly ApiConfiguration _baseConfiguration;
+    private readonly IInvocationSettingsContext? _requestContext;
     private ProviderConfiguration _current;
 
     /// <summary>Initializes the live configuration from the startup configuration and settings.</summary>
-    public LiveProviderConfiguration(ApiConfiguration baseConfiguration, AppSettings settings)
+    public LiveProviderConfiguration(
+        ApiConfiguration baseConfiguration,
+        AppSettings settings,
+        IMetadataRequestContext? requestContext = null)
     {
         ArgumentNullException.ThrowIfNull(baseConfiguration);
         ArgumentNullException.ThrowIfNull(settings);
 
         _baseConfiguration = baseConfiguration;
+        _requestContext = requestContext as IInvocationSettingsContext;
         _current = CreateSnapshot(settings);
     }
 
     /// <inheritdoc />
-    public ProviderConfiguration Current => Volatile.Read(ref _current);
+    public ProviderConfiguration Current =>
+        _requestContext?.Settings is { } invocationSettings
+            ? CreateSnapshot(invocationSettings)
+            : Volatile.Read(ref _current);
 
     /// <inheritdoc />
     public void Apply(AppSettings settings)
@@ -33,11 +41,15 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
         var api = new ApiConfiguration
         {
             TmdbApiKey = settings.ApiKeys.TmdbApiKey,
+            OmdbApiKey = settings.ApiKeys.OmdbApiKey,
             TmdbBaseUrl = _baseConfiguration.TmdbBaseUrl,
             TmdbImageBaseUrl = _baseConfiguration.TmdbImageBaseUrl,
+            OmdbBaseUrl = _baseConfiguration.OmdbBaseUrl,
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             TvdbBaseUrl = _baseConfiguration.TvdbBaseUrl,
+            TvMazeBaseUrl = _baseConfiguration.TvMazeBaseUrl,
+            WikidataBaseUrl = _baseConfiguration.WikidataBaseUrl,
             TimeoutSeconds = _baseConfiguration.TimeoutSeconds,
             MaxRetries = _baseConfiguration.MaxRetries,
             CacheTtlMinutes = settings.CacheDurationMinutes,
@@ -46,6 +58,7 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
         var keys = new ApiKeySettings
         {
             TmdbApiKey = settings.ApiKeys.TmdbApiKey,
+            OmdbApiKey = settings.ApiKeys.OmdbApiKey,
             TvdbApiKey = settings.ApiKeys.TvdbApiKey,
             TvdbPin = settings.ApiKeys.TvdbPin,
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,

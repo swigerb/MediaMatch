@@ -1,5 +1,9 @@
 # Release gate: MediaMatch 0.3.0-preview.1 (Windows 11 x64, Velopack test prerelease)
 
+> Historical preview.1 checkpoint. For the current private candidate, see
+> [preview.5 release notes](windows-0.3.0-preview.5.md). The evidence, exclusions
+> and residual risks below describe preview.1, not the current implementation.
+
 Status: **release candidate built and verified locally** — not published. License resolved as MIT (2026-12-12); publication remains a separate maintainer decision. Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.
 
 This is a local-test prerelease of the WinUI 3 desktop app packaged with Velopack.

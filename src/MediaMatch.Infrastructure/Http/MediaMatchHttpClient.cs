@@ -26,11 +26,11 @@ public sealed class MediaMatchHttpClient
     private readonly TimeSpan _operationTimeout;
     private readonly TimeSpan _maxRetryDelay;
 
-    // Simple sliding-window rate limiter: TMDb allows 40 req / 10 sec.
+    // The default leaves headroom under TMDb's 40 requests per 10 second limit.
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private readonly Queue<DateTimeOffset> _requestTimestamps = new();
-    private const int RateLimitWindow = 10; // seconds
-    private const int RateLimitMax = 38;    // leave 2-request headroom
+    private readonly int _rateLimitMax;
+    private const int RateLimitWindow = 10;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MediaMatchHttpClient"/> class.
@@ -41,18 +41,22 @@ public sealed class MediaMatchHttpClient
     /// <param name="timeProvider">Clock used for deadlines, throttling and retry delays.</param>
     /// <param name="operationTimeout">Total operation budget, including retries; defaults to 30 seconds.</param>
     /// <param name="maxRetryDelay">Maximum individual backoff; defaults to 30 seconds.</param>
+    /// <param name="rateLimitMax">Maximum requests retained in the ten-second throttle window.</param>
     public MediaMatchHttpClient(
         HttpClient http,
         ILogger<MediaMatchHttpClient> logger,
         int maxRetries = 3,
         TimeProvider? timeProvider = null,
         TimeSpan? operationTimeout = null,
-        TimeSpan? maxRetryDelay = null)
+        TimeSpan? maxRetryDelay = null,
+        int rateLimitMax = 38)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rateLimitMax, 1);
         _http = http;
         _logger = logger;
         _maxRetries = maxRetries;
+        _rateLimitMax = rateLimitMax;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _operationTimeout = operationTimeout ?? TimeSpan.FromSeconds(30);
         _maxRetryDelay = maxRetryDelay ?? TimeSpan.FromSeconds(Math.Min(30, _operationTimeout.TotalSeconds));
@@ -61,7 +65,8 @@ public sealed class MediaMatchHttpClient
         if (_maxRetryDelay < TimeSpan.Zero || _maxRetryDelay > _operationTimeout)
             throw new ArgumentOutOfRangeException(nameof(maxRetryDelay));
 
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
+        if (_http.DefaultRequestHeaders.UserAgent.Count == 0)
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaMatch/1.0");
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
 
@@ -122,6 +127,41 @@ public sealed class MediaMatchHttpClient
         (content, token) => content.ReadFromJsonAsync(jsonTypeInfo, token),
         ct);
     }
+
+    /// <summary>
+    /// Sends a GET request and reads the response body as text.
+    /// </summary>
+    public Task<string?> GetStringAsync(
+        string url,
+        CancellationToken ct = default) =>
+        GetStringAsync(url, beforeAttempt: null, ct);
+
+    /// <summary>
+    /// Sends a GET request and reads the response body as text after applying an
+    /// optional per-attempt throttle.
+    /// </summary>
+    public Task<string?> GetStringAsync(
+        string url,
+        Func<CancellationToken, Task>? beforeAttempt,
+        CancellationToken ct = default) =>
+        SendAsync(
+            url,
+            () => new HttpRequestMessage(HttpMethod.Get, url),
+            ReadStringAsync,
+            ct,
+            beforeAttempt);
+
+    /// <summary>
+    /// Sends a GET request and buffers the response body into an owned stream.
+    /// </summary>
+    public Task<Stream?> GetStreamAsync(
+        string url,
+        CancellationToken ct = default) =>
+        SendAsync(
+            url,
+            () => new HttpRequestMessage(HttpMethod.Get, url),
+            ReadStreamAsync,
+            ct);
 
     /// <summary>
     /// Sends a POST request with a JSON body and deserialises the response.
@@ -199,7 +239,8 @@ public sealed class MediaMatchHttpClient
         string url,
         Func<HttpRequestMessage> createRequest,
         Func<HttpContent, CancellationToken, Task<T?>> readResponse,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<CancellationToken, Task>? beforeAttempt = null)
     {
         using var deadline = new CancellationTokenSource(_operationTimeout, _timeProvider);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
@@ -209,6 +250,8 @@ public sealed class MediaMatchHttpClient
         {
             token.ThrowIfCancellationRequested();
             await EnforceRateLimitAsync(token).ConfigureAwait(false);
+            if (beforeAttempt is not null)
+                await beforeAttempt(token).ConfigureAwait(false);
             TimeSpan delay;
             try
             {
@@ -246,6 +289,29 @@ public sealed class MediaMatchHttpClient
         }
     }
 
+    private static async Task<Stream?> ReadStreamAsync(
+        HttpContent content,
+        CancellationToken ct)
+    {
+        var stream = new MemoryStream();
+        try
+        {
+            await content.CopyToAsync(stream, ct).ConfigureAwait(false);
+            stream.Position = 0;
+            return stream;
+        }
+        catch
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static async Task<string?> ReadStringAsync(
+        HttpContent content,
+        CancellationToken ct) =>
+        await content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
     private TimeSpan GetRetryDelay(RetryConditionHeaderValue? retryAfter, int attempt)
     {
         var delay = retryAfter?.Delta ??
@@ -276,7 +342,7 @@ public sealed class MediaMatchHttpClient
             while (_requestTimestamps.Count > 0 && _requestTimestamps.Peek() < cutoff)
                 _requestTimestamps.Dequeue();
 
-            if (_requestTimestamps.Count >= RateLimitMax)
+            if (_requestTimestamps.Count >= _rateLimitMax)
             {
                 var oldest = _requestTimestamps.Peek();
                 var waitTime = oldest.AddSeconds(RateLimitWindow) - now;

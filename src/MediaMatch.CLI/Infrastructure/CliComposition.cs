@@ -1,6 +1,7 @@
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
+using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
@@ -20,7 +21,11 @@ internal static class CliComposition
     /// <summary>Creates and loads the production service collection.</summary>
     public static async Task<IServiceCollection> BuildServicesAsync(
         CliPaths paths,
-        CancellationToken cancellationToken = default)
+        bool ignoreConfiguration = false,
+        CancellationToken cancellationToken = default,
+        string? configurationPath = null,
+        string? workingDirectory = null,
+        string? homeDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
 
@@ -37,15 +42,34 @@ internal static class CliComposition
         }
 
         var repository = new SettingsRepository(encryption, paths.SettingsDirectory);
-        await LegacyCliConfigurationMigrator
-            .MigrateAsync(repository, encryption, paths.LegacyConfigurationPath, cancellationToken)
+        var invocationDirectory = Path.GetFullPath(
+            workingDirectory ?? Directory.GetCurrentDirectory());
+        var configuration = await CommandConfigurationResolver
+            .ResolveAsync(
+                configurationPath,
+                ignoreConfiguration,
+                invocationDirectory,
+                async ct =>
+                {
+                    await LegacyCliConfigurationMigrator
+                        .MigrateAsync(
+                            repository,
+                            encryption,
+                            paths.LegacyConfigurationPath,
+                            ct)
+                        .ConfigureAwait(false);
+                    return await repository.LoadAsync(ct).ConfigureAwait(false);
+                },
+                cancellationToken,
+                homeDirectory)
             .ConfigureAwait(false);
-        var settings = await repository.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var settings = configuration.Settings;
 
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddSerilog(dispose: true));
         services.AddSingleton<ISettingsEncryption>(encryption);
         services.AddSingleton<ISettingsRepository>(repository);
+        services.AddSingleton(configuration);
         services.AddOpenTelemetry()
             .WithTracing(tracing => tracing.AddHttpClientInstrumentation())
             .WithMetrics(metrics => metrics
@@ -58,6 +82,7 @@ internal static class CliComposition
             persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
+        services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();

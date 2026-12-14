@@ -14,6 +14,12 @@ public sealed class ApiConfiguration
     /// <summary>TMDb image base URL.</summary>
     public string TmdbImageBaseUrl { get; set; } = "https://image.tmdb.org/t/p/original";
 
+    /// <summary>OMDb API key.</summary>
+    public string OmdbApiKey { get; set; } = string.Empty;
+
+    /// <summary>OMDb API base URL.</summary>
+    public string OmdbBaseUrl { get; set; } = "https://www.omdbapi.com";
+
     /// <summary>TVDb API key (v4 auth).</summary>
     public string TvdbApiKey { get; set; } = string.Empty;
 
@@ -22,6 +28,12 @@ public sealed class ApiConfiguration
 
     /// <summary>TVDb API base URL (v4).</summary>
     public string TvdbBaseUrl { get; set; } = "https://api4.thetvdb.com/v4";
+
+    /// <summary>TVmaze public API base URL.</summary>
+    public string TvMazeBaseUrl { get; set; } = "https://api.tvmaze.com";
+
+    /// <summary>Wikidata public API base URL.</summary>
+    public string WikidataBaseUrl { get; set; } = "https://www.wikidata.org/w/api.php";
 
     /// <summary>Total metadata HTTP operation timeout, including throttling and retries, in seconds.</summary>
     public int TimeoutSeconds { get; set; } = 30;

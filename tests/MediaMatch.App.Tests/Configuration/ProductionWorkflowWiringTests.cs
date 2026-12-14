@@ -1,12 +1,22 @@
 using FluentAssertions;
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using MediaMatch.Application;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.App.Services;
+using MediaMatch.App.Dialogs;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Commands;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Providers;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -14,6 +24,429 @@ namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Fact]
+    public async Task ProductionDi_ExplicitTmdbSelectionUsesOnlyConfiguredMovieProvider()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tmdb_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0
+                },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false,
+                    ApiKeys = new ApiKeySettings
+                    {
+                        TmdbApiKey = "configured",
+                        TvdbApiKey = string.Empty
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            """{"results":[]}""",
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var provider = services.BuildServiceProvider();
+            var pipeline = provider.GetRequiredService<IMatchingPipeline>();
+
+            await pipeline.ProcessBatchAsync(
+                ["Selected.Movie.2020.mkv"],
+                "tmdb");
+
+            requests.Should().ContainSingle()
+                .Which.AbsolutePath.Should().Contain("/search/movie");
+            var unconfigured = () => pipeline.ProcessBatchAsync(
+                ["Selected.Show.S01E01.mkv"],
+                "tvdb");
+            await unconfigured.Should().ThrowAsync<InvalidOperationException>();
+            requests.Should().ContainSingle();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DialogWikidataSelection_WithRealProviderAndService_UsesOnlyCanonicalQidLookup()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_wikidata_dialog_");
+        var requests = new List<Uri>();
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0,
+                    WikidataBaseUrl = "https://wikidata.test/w/api.php"
+                },
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    var entityResponse = JsonSerializer.Serialize(new
+                    {
+                        entities = new Dictionary<string, object>
+                        {
+                            ["Q83495"] = new
+                            {
+                                labels = new Dictionary<string, object>
+                                {
+                                    ["en"] = new { language = "en", value = "The Matrix" }
+                                },
+                                claims = new Dictionary<string, object>
+                                {
+                                    ["P31"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new
+                                                {
+                                                    value = new { id = "Q11424" }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    ["P577"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new
+                                                {
+                                                    value = new
+                                                    {
+                                                        time = "+1999-01-01T00:00:00Z",
+                                                        precision = 11
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    ["P1476"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new
+                                                {
+                                                    value = new
+                                                    {
+                                                        text = "The Matrix",
+                                                        language = "en"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    ["P345"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new { value = "tt0133093" }
+                                            }
+                                        }
+                                    },
+                                    ["P4947"] = new[]
+                                    {
+                                        new
+                                        {
+                                            rank = "normal",
+                                            mainsnak = new
+                                            {
+                                                snaktype = "value",
+                                                datavalue = new { value = "603" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            entityResponse,
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var provider = services.BuildServiceProvider();
+
+            var exactPipeline = provider.GetRequiredService<IMatchingPipeline>()
+                .Should().BeAssignableTo<IExactMatchingPipeline>().Which;
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie)
+                .Should().ContainSingle().Which.Should().Be("Wikidata");
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
+                .Should().NotContain("Wikidata");
+
+            var wikidata = provider.GetServices<IMovieProvider>()
+                .OfType<WikidataMovieProvider>()
+                .Should().ContainSingle()
+                .Which;
+            ((IConfiguredMetadataProvider)wikidata).IsConfigured.Should().BeTrue();
+
+            var viewModel = new MatchSelectionViewModel();
+            viewModel.LoadSuggestions(
+                "The.Matrix.1999.mkv",
+                [],
+                MediaType.Movie,
+                new Dictionary<MediaType, IReadOnlyList<string>>
+                {
+                    [MediaType.Movie] = exactPipeline.GetExactIdProviderNames(MediaType.Movie)
+                },
+                providerIdOnly: true);
+            viewModel.ProviderId = "q83495";
+
+            viewModel.TryCreateSelection(out var rejected).Should().BeFalse();
+            rejected.Should().BeNull();
+            requests.Should().BeEmpty();
+
+            viewModel.ProviderId = " Q83495 ";
+            viewModel.TryCreateSelection(out var selection).Should().BeTrue();
+            selection.Should().NotBeNull();
+            selection!.ProviderName.Should().Be("Wikidata");
+            selection.ProviderId.Should().Be("Q83495");
+            selection.MediaType.Should().Be(MediaType.Movie);
+
+            var selectionService = new ProviderSelectionService(
+                provider.GetServices<IMovieProvider>().ToArray(),
+                []);
+            var selected = await selectionService.SelectMovieAsync(
+                "The Matrix",
+                1999,
+                selection);
+
+            selected.Should().NotBeNull();
+            selected!.ProviderName.Should().Be("Wikidata");
+            selected.Movie.ProviderId.Should().Be("Q83495");
+            selected.Movie.Name.Should().Be("The Matrix");
+            selected.Movie.Year.Should().Be(1999);
+            selected.Movie.ImdbId.Should().Be("tt0133093");
+            selected.Movie.TmdbId.Should().Be(603);
+            requests.Should().ContainSingle();
+            requests[0].AbsolutePath.Should().Be("/w/api.php");
+            requests[0].Query.Should().Contain("action=wbgetentities");
+            requests[0].Query.Should().Contain("ids=Q83495");
+            requests.Should().NotContain(request =>
+                request.Query.Contains("wbsearchentities", StringComparison.Ordinal));
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProductionDi_AutoWithConfiguredTmdbDoesNotRequestTvMaze()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tmdb_tvmaze_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false,
+                    ApiKeys = new ApiKeySettings
+                    {
+                        TmdbApiKey = "configured"
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    var json = request.RequestUri!.AbsolutePath switch
+                    {
+                        "/3/search/tv" =>
+                            """{"results":[{"id":1396,"name":"Breaking Bad"}]}""",
+                        "/3/tv/1396" =>
+                            """
+                            {
+                              "id":1396,
+                              "name":"Breaking Bad",
+                              "first_air_date":"2008-01-20",
+                              "seasons":[{"season_number":1}]
+                            }
+                            """,
+                        "/3/tv/1396/season/1" =>
+                            """
+                            {
+                              "episodes":[{
+                                "episode_number":1,
+                                "name":"Pilot",
+                                "air_date":"2008-01-20"
+                              }]
+                            }
+                            """,
+                        _ => throw new InvalidOperationException(
+                            $"Unexpected request: {request.RequestUri}")
+                    };
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            json,
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var result = await serviceProvider
+                .GetRequiredService<IMatchingPipeline>()
+                .ProcessBatchAsync(
+                    ["Breaking.Bad.S01E01.1080p.mkv"],
+                    "auto");
+
+            result.Should().ContainSingle();
+            result[0].IsMatch.Should().BeTrue();
+            result[0].ProviderSource.Should().Be("TMDb");
+            requests.Should().NotBeEmpty();
+            requests.Should().NotContain(
+                request => request.Host.Equals(
+                    "api.tvmaze.com",
+                    StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("tvmaze")]
+    public async Task ProductionDi_AutomaticAndExplicitTvMazeMatchWithoutCredentials(
+        string? datasource)
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tvmaze_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    var json = request.RequestUri!.AbsolutePath switch
+                    {
+                        "/search/shows" =>
+                            """[{"score":1,"show":{"id":169,"name":"Breaking Bad"}}]""",
+                        "/shows/169/episodes" =>
+                            """[{"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"}]""",
+                        "/shows/169" =>
+                            """{"id":169,"name":"Breaking Bad","premiered":"2008-01-20","genres":["Drama"]}""",
+                        _ => throw new InvalidOperationException(
+                            $"Unexpected TVmaze request: {request.RequestUri}")
+                    };
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            json,
+                            System.Text.Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var pipeline = serviceProvider.GetRequiredService<IMatchingPipeline>();
+            var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("Wikidata");
+
+            var result = await pipeline.ProcessBatchAsync(
+                ["Breaking.Bad.S01E01.1080p.mkv"],
+                datasource ?? "auto");
+
+            result.Should().ContainSingle();
+            result[0].IsMatch.Should().BeTrue();
+            result[0].ProviderSource.Should().Be("TVMaze");
+            requests.Select(request => request.AbsolutePath).Should().Equal(
+                "/search/shows",
+                "/shows/169/episodes",
+                "/shows/169");
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProductionDi_FreshProfileRegistersConfiguredTvMazeProvider()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_tvmaze_fresh_profile_");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            using var provider = services.BuildServiceProvider();
+
+            var tvMaze = provider
+                .GetServices<IEpisodeProvider>()
+                .Single(candidate => candidate.Name == "TVMaze");
+
+            ((IConfiguredMetadataProvider)tvMaze).IsConfigured.Should().BeTrue();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void AddDesktopWorkflows_ExistingProfile_ResolvesHomeAndEveryModePanel()
     {
@@ -35,6 +468,11 @@ public sealed class ProductionWorkflowWiringTests
             });
 
             provider.GetRequiredService<HomeViewModel>().HasFiles.Should().BeFalse();
+            provider.GetRequiredService<IMutationBoundary>().Should()
+                .BeSameAs(provider.GetRequiredService<IMutationBoundary>());
+            provider.GetRequiredService<ICommandExecutor>().Should()
+                .BeOfType<ApplicationCommandExecutor>();
+            provider.GetRequiredService<MediaMatchCommandLine>().Should().NotBeNull();
             provider.GetRequiredService<SettingsViewModel>().Should().NotBeNull();
             provider.GetRequiredService<SfvPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<EpisodesPanelViewModel>().Should().NotBeNull();
@@ -42,6 +480,10 @@ public sealed class ProductionWorkflowWiringTests
             provider.GetRequiredService<FilterPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<ListPanelViewModel>().Should().NotBeNull();
             provider.GetRequiredService<MediaInfoInspectorViewModel>().Should().NotBeNull();
+            provider.GetServices<IMovieProvider>()
+                .OfType<WikidataMovieProvider>()
+                .Should().ContainSingle()
+                .Which.IsConfigured.Should().BeTrue();
         }
         finally
         {
@@ -166,6 +608,22 @@ public sealed class ProductionWorkflowWiringTests
         finally
         {
             tempDir.Delete(recursive: true);
+        }
+    }
+
+    private sealed class RecordingHttpClientFactory(
+        Func<HttpRequestMessage, HttpResponseMessage> respond) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) =>
+            new(new RecordingHandler(respond));
+
+        private sealed class RecordingHandler(
+            Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancellationToken) =>
+                Task.FromResult(respond(request));
         }
     }
 }

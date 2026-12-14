@@ -184,7 +184,9 @@ public sealed class OpportunisticMatcher
                             Title: movie.Name,
                             Year: movie.Year,
                             MetadataSummary: summary,
-                            ProviderId: movie.TmdbId?.ToString() ?? movie.ImdbId));
+                            ProviderId: movie.ProviderId ??
+                                movie.TmdbId?.ToString() ??
+                                movie.ImdbId));
                     }
                 }
             }

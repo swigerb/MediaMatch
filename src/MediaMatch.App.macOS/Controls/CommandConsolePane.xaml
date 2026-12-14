@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="MediaMatch.App.macOS.Controls.CommandConsolePane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:MediaMatch.App.macOS.ViewModels"
+    MinWidth="0"
+    AutomationProperties.Name="Command console"
+    AutomationProperties.AutomationId="CommandConsolePane">
+    <Border
+        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+        BorderThickness="0,1,0,0"
+        Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <Grid RowSpacing="8" Padding="12,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <CommandBar Grid.Row="0" IsOpen="False" DefaultLabelPosition="Collapsed" Background="Transparent"
+                        AutomationProperties.Name="Command console actions"
+                        AutomationProperties.AutomationId="CommandConsoleToolbar">
+                <CommandBar.Content>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE756;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock x:Uid="ConsolePane.Title" Text="Command console"
+                                   Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <ProgressRing Width="18" Height="18" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                                      AutomationProperties.Name="Command running"
+                                      AutomationProperties.AutomationId="CommandConsoleBusyIndicator" />
+                        <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxWidth="280"
+                                   TextTrimming="CharacterEllipsis" AutomationProperties.Name="Command status"
+                                   AutomationProperties.AutomationId="CommandConsoleStatus" />
+                    </StackPanel>
+                </CommandBar.Content>
+                <AppBarButton x:Uid="ConsolePane.Clear" Label="Clear" Command="{x:Bind ViewModel.ClearOutputCommand}"
+                              MinWidth="44" MinHeight="44" ToolTipService.ToolTip="Clear console output"
+                              AutomationProperties.Name="Clear command console output"
+                              AutomationProperties.AutomationId="CommandConsoleClearButton">
+                    <AppBarButton.Icon><FontIcon Glyph="&#xE74D;" /></AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarButton x:Uid="ConsolePane.Copy" Label="Copy" Command="{x:Bind ViewModel.CopyOutputCommand}"
+                              MinWidth="44" MinHeight="44" ToolTipService.ToolTip="Copy all console output"
+                              AutomationProperties.Name="Copy command console output"
+                              AutomationProperties.AutomationId="CommandConsoleCopyButton">
+                    <AppBarButton.Icon><FontIcon Glyph="&#xE8C8;" /></AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarButton x:Name="ConsoleToggleButton" x:Uid="ConsolePane.Toggle"
+                              Label="{x:Bind ViewModel.ToggleVisibilityAccessibilityName, Mode=OneWay}"
+                              Command="{x:Bind ViewModel.ToggleVisibilityCommand}" MinWidth="44" MinHeight="44"
+                              ToolTipService.ToolTip="{x:Bind ViewModel.ToggleVisibilityAccessibilityName, Mode=OneWay}"
+                              AutomationProperties.Name="{x:Bind ViewModel.ToggleVisibilityAccessibilityName, Mode=OneWay}"
+                              AutomationProperties.AutomationId="CommandConsoleToggleButton">
+                    <AppBarButton.Icon><FontIcon Glyph="{x:Bind ViewModel.ToggleVisibilityGlyph, Mode=OneWay}" /></AppBarButton.Icon>
+                </AppBarButton>
+            </CommandBar>
+            <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ListView x:Name="OutputList" Grid.Row="0" ItemsSource="{x:Bind ViewModel.Entries, Mode=OneWay}"
+                          SelectionMode="None" IsItemClickEnabled="False" MaxHeight="260" MinHeight="96"
+                          Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                          BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1"
+                          CornerRadius="{ThemeResource ControlCornerRadius}"
+                          AutomationProperties.Name="Command console output"
+                          AutomationProperties.AutomationId="CommandConsoleOutput">
+                    <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel /></ItemsPanelTemplate></ListView.ItemsPanel>
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="8,2" />
+                            <Setter Property="MinHeight" Value="28" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid ColumnSpacing="8" AutomationProperties.AccessibilityView="Raw"
+                                  AutomationProperties.Name="{Binding AccessibilityText}"
+                                  AutomationProperties.AutomationId="CommandConsoleEntry">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24" /><ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="72" /><ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" VerticalAlignment="Top">
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsInfo}"
+                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsSuccess}"
+                                              Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsProgress}"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsWarning}"
+                                              Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsError}"
+                                              Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                    <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsDiff}"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                </Grid>
+                                <TextBlock Grid.Column="1" Text="{Binding TimestampText}" Style="{ThemeResource ConsoleMonospaceTextStyle}"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" IsTextSelectionEnabled="True" />
+                                <TextBlock Grid.Column="2" Text="{Binding SeverityLabel}" Style="{ThemeResource ConsoleMonospaceTextStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" IsTextSelectionEnabled="True" />
+                                <Grid Grid.Column="3">
+                                    <TextBlock Visibility="{Binding IsDiff}" Style="{ThemeResource ConsoleMonospaceTextStyle}"
+                                               TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource TextFillColorPrimaryBrush}">
+                                        <Run Text="OLD  " /><Run Text="{Binding OldName}" />
+                                        <LineBreak /><Run Text="NEW  " /><Run Text="{Binding NewName}" />
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Text}" Visibility="{Binding IsInfo}"
+                                               Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Text}" Visibility="{Binding IsSuccess}"
+                                               Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Text}" Visibility="{Binding IsProgress}"
+                                               Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Text}" Visibility="{Binding IsWarning}"
+                                               Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{Binding Text}" Visibility="{Binding IsError}"
+                                               Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
+                                               IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                </Grid>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Grid Grid.Row="1" ColumnSpacing="8" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="CommandInput" x:Uid="ConsolePane.Input" Grid.Column="0" MinHeight="44"
+                             Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             PlaceholderText="Enter a MediaMatch command" IsSpellCheckEnabled="False"
+                             FontFamily="{StaticResource ConsoleMonospaceFontFamily}"
+                             AutomationProperties.Name="MediaMatch command input"
+                             AutomationProperties.AutomationId="CommandConsoleInput"
+                             AutomationProperties.HelpText="Press Enter to run, Up or Down for history, or Escape to cancel." />
+                    <Button x:Uid="ConsolePane.Run" Grid.Column="1" MinWidth="44" MinHeight="44"
+                            Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.ExecuteCommand}"
+                            AutomationProperties.Name="Run MediaMatch command"
+                            AutomationProperties.AutomationId="CommandConsoleRunButton">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE768;" /><TextBlock Text="Run" /></StackPanel>
+                    </Button>
+                    <Button x:Uid="ConsolePane.Cancel" Grid.Column="2" MinWidth="44" MinHeight="44"
+                            Command="{x:Bind ViewModel.CancelCommand}" AutomationProperties.Name="Cancel running command"
+                            AutomationProperties.AutomationId="CommandConsoleCancelButton">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE711;" /><TextBlock Text="Cancel" /></StackPanel>
+                    </Button>
+                </Grid>
+            </Grid>
+            <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.RetentionStatus, Mode=OneWay}"
+                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}" HorizontalAlignment="Right"
+                       AutomationProperties.Name="Command console retention status"
+                       AutomationProperties.AutomationId="CommandConsoleRetentionStatus" />
+            <TextBlock Width="1" Height="1" Opacity="0" IsHitTestVisible="False"
+                       Text="{x:Bind ViewModel.LiveRegionText, Mode=OneWay}"
+                       AutomationProperties.Name="Command console announcements"
+                       AutomationProperties.AutomationId="CommandConsoleLiveRegion"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+    </Border>
+</UserControl>

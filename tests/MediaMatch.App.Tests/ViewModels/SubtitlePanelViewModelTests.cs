@@ -33,6 +33,55 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public async Task FindAsync_AvailableProvider_ClearsStaleLoginWarning()
+    {
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(p => p.IsAvailable).Returns(true);
+        provider.Setup(p => p.SearchAsync(
+                "Episode",
+                "en",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var vm = new SubtitlePanelViewModel(
+            provider.Object,
+            NullLogger<SubtitlePanelViewModel>.Instance)
+        {
+            SearchQuery = "Episode",
+            SelectedLanguageIndex = 1,
+            NeedsLogin = true
+        };
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.NeedsLogin.Should().BeFalse();
+        vm.StatusMessage.Should().Contain("0 subtitle(s) found");
+    }
+
+    [Fact]
+    public async Task ChooseDestination_FolderPickerThrows_ReportsFailureAndPreservesDestination()
+    {
+        var picker = new Mock<App.Services.IFolderPickerService>();
+        picker.Setup(service => service.PickFolderAsync())
+            .ThrowsAsync(new IOException("picker unavailable"));
+        var originalDestination = Path.Combine(Path.GetTempPath(), "original-destination");
+        var vm = new SubtitlePanelViewModel(
+            null,
+            Mock.Of<ISubtitleDownloadService>(),
+            picker.Object,
+            NullLogger<SubtitlePanelViewModel>.Instance)
+        {
+            DestinationFolder = originalDestination
+        };
+
+        await vm.ChooseDestinationCommand.ExecuteAsync(null);
+
+        vm.DestinationFolder.Should().Be(originalDestination);
+        vm.StatusMessage.Should().Be(
+            "Could not open the subtitle destination picker. Try again.");
+        vm.StatusMessage.Should().NotContain("picker unavailable");
+    }
+
+    [Fact]
     public async Task DownloadSelected_WithExplicitDestination_UsesDownloadService()
     {
         var download = new Mock<ISubtitleDownloadService>();

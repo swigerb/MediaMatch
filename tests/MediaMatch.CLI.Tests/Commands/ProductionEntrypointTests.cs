@@ -1,24 +1,337 @@
 using System.Diagnostics;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using MediaMatch.Commands;
 using MediaMatch.Application.Services;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Moq.Protected;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
 public sealed class ProductionEntrypointTests
 {
+    [Theory]
+    [InlineData("match", false)]
+    [InlineData("match", true)]
+    [InlineData("rename", false)]
+    [InlineData("rename", true)]
+    public async Task NoCache_ParsedCommand_ReachesProviderCacheWithoutReplacingIt(string command, bool bypass)
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Sample.Movie.2020.mkv");
+        await File.WriteAllTextAsync(media, "synthetic media");
+        var outputRoot = Directory.CreateDirectory(Path.Combine(fixture.Root, "library")).FullName;
+        var services = await CliComposition.BuildServicesAsync(new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory, persistentCacheDirectory: Path.Combine(fixture.SettingsDirectory, "cache"));
+        var key = new MetadataCacheKey("fixture", "movie", "2020", "en", "test");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("cached"));
+        string? observed = null;
+        var movieProvider = new Mock<IMovieProvider>();
+        movieProvider.SetupGet(value => value.Name).Returns("fixture");
+        movieProvider.Setup(value => value.GetMovieInfoAsync(It.IsAny<Movie>(), It.IsAny<CancellationToken>()))
+            .Returns(async (Movie movie, CancellationToken ct) =>
+            {
+                observed = await cache.GetOrCreateAsync(key, _ => Task.FromResult("fresh"), ct: ct);
+                return new MovieInfo("Sample Movie", 2020, 42, null, null, null, null,
+                    null, null, null, [], [], []);
+            });
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(value => value.PreviewPlanAsync(
+                It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<RenameAction>(), It.IsAny<CancellationToken>()))
+            .Returns(async (IReadOnlyList<string> files, string pattern, string root, RenameAction action, CancellationToken ct) =>
+            {
+                observed = await cache.GetOrCreateAsync(key, _ => Task.FromResult("fresh"), ct: ct);
+                return new FileOrganizationPlan(Guid.NewGuid(), root, action,
+                    [new FileOrganizationResult(files[0], Path.Combine(root, "Sample Movie.mkv"), 1, MediaType.Movie, [], true)]);
+            });
+        services.AddSingleton(cache);
+        services.AddSingleton(movieProvider.Object);
+        services.AddSingleton(preview.Object);
+        using var provider = services.BuildServiceProvider();
+        var app = new MediaMatchCommandLine(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>()));
+        var arguments = new List<string> { command, "--path", media, "--format", "json" };
+        if (command == "rename")
+            arguments.AddRange(["--dry-run", "--output", outputRoot]);
+        else
+            arguments.AddRange(["--provider", "fixture", "--provider-id", "42"]);
+        if (bypass)
+            arguments.Add("--no-cache");
+
+        (await app.InvokeAsync(
+            arguments,
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+        observed.Should().Be(bypass ? "fresh" : "cached");
+        movieProvider.Verify(value => value.SearchAsync(
+            It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()), Times.Never);
+        (await cache.GetOrCreateAsync<string>(key, _ => throw new InvalidOperationException("Cache entry was lost.")))
+            .Should().Be("cached");
+        File.ReadAllText(media).Should().Be("synthetic media");
+        Directory.EnumerateFiles(outputRoot).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("movie", "Breaking.Bad.S01E01.mkv", "<movie><title>Movie 2020</title><year>2020</year></movie>", "Movie 2020")]
+    [InlineData("episode", "The.Movie.2020.mkv", "<episodedetails><showtitle>Series Override</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>", "Series Override")]
+    public async Task MediaOverride_ProductionProcessWithLocalNfo_PreservesSourceAndNoDryRunMutation(
+        string media,
+        string sourceName,
+        string nfoContents,
+        string expectedTitle)
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, sourceName);
+        var nfo = Path.ChangeExtension(source, ".nfo");
+        var output = Path.Combine(fixture.Root, "dry-run-output");
+        await File.WriteAllBytesAsync(source, [0x4d, 0x45, 0x44, 0x49, 0x41]);
+        await File.WriteAllTextAsync(nfo, nfoContents);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var nfoBytes = await File.ReadAllBytesAsync(nfo);
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            source,
+            "--media",
+            media,
+            "--movie-directory",
+            output,
+            "--episode-directory",
+            output,
+            "--dry-run",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().HaveCount(2);
+        var primary = items.Single(item =>
+            item.GetProperty("original").GetString() == source);
+        var companion = items.Single(item =>
+            item.GetProperty("original").GetString() == nfo);
+        primary.GetProperty("success").GetBoolean().Should().BeTrue();
+        primary.GetProperty("dryRun").GetBoolean().Should().BeTrue();
+        var primaryDestination = primary.GetProperty("newPath").GetString();
+        primaryDestination.Should().Contain(expectedTitle);
+        companion.GetProperty("success").GetBoolean().Should().BeTrue();
+        companion.GetProperty("dryRun").GetBoolean().Should().BeTrue();
+        companion.GetProperty("newPath").GetString().Should()
+            .Be(Path.ChangeExtension(primaryDestination!, ".nfo"));
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBytes);
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MediaOverride_MissingEpisodeIdentity_ProductionProcessRemainsNoMatch()
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, "Movie.Shaped.Name.mkv");
+        await File.WriteAllBytesAsync(source, [0x4d, 0x45, 0x44, 0x49, 0x41]);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(source, ".nfo"),
+            "<episodedetails><showtitle>Unknown Series</showtitle><title>Incomplete</title></episodedetails>");
+
+        var result = await fixture.RunAsync(
+            "match",
+            "--path",
+            source,
+            "--media",
+            "episode",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var item = document.RootElement.GetProperty("items").EnumerateArray()
+            .Should().ContainSingle().Which;
+        item.GetProperty("matched").GetBoolean().Should().BeFalse();
+        item.GetProperty("applyReady").GetBoolean().Should().BeFalse();
+        item.GetProperty("provider").GetString().Should().Be("none");
+        item.GetProperty("title").GetString().Should().Be("Movie Shaped Name");
+    }
+
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task MixedFolder_RealNfoAndMusic_ProcessesVideosPerItemAndPreservesFiles(string command)
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Directory.CreateDirectory(
+            Path.Combine(fixture.Root, "mixed-folder")).FullName;
+        var movie = Path.Combine(input, "Mixed.Movie.2020.mkv");
+        var episode = Path.Combine(input, "Mixed.Show.S01E01.mkv");
+        var music = Path.Combine(input, "Mixed.Artist-Song.mp3");
+        await File.WriteAllBytesAsync(movie, [0x4d, 0x4f, 0x56, 0x49, 0x45]);
+        await File.WriteAllBytesAsync(episode, [0x45, 0x50, 0x49, 0x53, 0x4f, 0x44, 0x45]);
+        await File.WriteAllBytesAsync(music, [0x4d, 0x50, 0x33]);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>Mixed Movie</title><year>2020</year></movie>");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(episode, ".nfo"),
+            "<episodedetails><showtitle>Mixed Show</showtitle><season>1</season>" +
+            "<episode>1</episode><title>Pilot</title></episodedetails>");
+
+        var sourceBytes = new Dictionary<string, byte[]>
+        {
+            [movie] = await File.ReadAllBytesAsync(movie),
+            [episode] = await File.ReadAllBytesAsync(episode),
+            [music] = await File.ReadAllBytesAsync(music),
+            [Path.ChangeExtension(movie, ".nfo")] =
+                await File.ReadAllBytesAsync(Path.ChangeExtension(movie, ".nfo")),
+            [Path.ChangeExtension(episode, ".nfo")] =
+                await File.ReadAllBytesAsync(Path.ChangeExtension(episode, ".nfo"))
+        };
+        var output = Path.Combine(fixture.Root, "dry-run-output");
+        var arguments = new List<string>
+        {
+            command,
+            "--path",
+            input,
+            "--format",
+            "json"
+        };
+        if (command == "rename")
+            arguments.AddRange(["--dry-run", "--output", output]);
+
+        var result = await fixture.RunAsync([.. arguments]);
+
+        result.ExitCode.Should().NotBe(CliExitCodes.UsageOrConfiguration,
+            result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+
+        if (command == "match")
+        {
+            items.Single(item => item.GetProperty("file").GetString() == movie)
+                .GetProperty("matched").GetBoolean().Should().BeTrue();
+            items.Single(item => item.GetProperty("file").GetString() == episode)
+                .GetProperty("matched").GetBoolean().Should().BeTrue();
+            items.Single(item => item.GetProperty("file").GetString() == music)
+                .GetProperty("matched").GetBoolean().Should().BeFalse();
+        }
+        else
+        {
+            items.Single(item => item.GetProperty("original").GetString() == movie)
+                .GetProperty("success").GetBoolean().Should().BeTrue();
+            items.Single(item => item.GetProperty("original").GetString() == episode)
+                .GetProperty("success").GetBoolean().Should().BeTrue();
+            items.Single(item => item.GetProperty("original").GetString() == music)
+                .GetProperty("success").GetBoolean().Should().BeFalse();
+        }
+
+        foreach (var (path, bytes) in sourceBytes)
+            (await File.ReadAllBytesAsync(path)).Should().Equal(bytes);
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task ExplicitMusicOverride_IsRejectedBeforeProcessingOrMutation(string command)
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, "Unsupported.Music.mp3");
+        await File.WriteAllBytesAsync(source, [0x4d, 0x50, 0x33]);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var output = Path.Combine(fixture.Root, "forbidden-output");
+        var arguments = new List<string>
+        {
+            command,
+            "--path",
+            source,
+            "--media",
+            "music",
+            "--format",
+            "json"
+        };
+        if (command == "rename")
+            arguments.AddRange(["--dry-run", "--output", output]);
+
+        var result = await fixture.RunAsync([.. arguments]);
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration,
+            result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("Music metadata lookup is not supported");
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CacheClear_ProductionEntryPoint_RemovesPersistentMetadataButPreservesMedia()
+    {
+        using var fixture = new CliProcessFixture();
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cacheDirectory = Path.Combine(fixture.SettingsDirectory, "cache");
+        var cache = new MetadataCache(memory, persistentCacheDirectory: cacheDirectory);
+        var key = new MetadataCacheKey("fixture", "movie", "42", "en", "test");
+        await cache.GetOrCreateAsync(key, _ => Task.FromResult("old"));
+        var media = Path.Combine(fixture.Root, "preserved.mkv");
+        await File.WriteAllTextAsync(media, "media must remain");
+
+        var result = await fixture.RunAsync("cache", "clear", "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("items").GetProperty("cleared").GetBoolean().Should().BeTrue();
+        using var nextMemory = new MemoryCache(new MemoryCacheOptions());
+        var next = new MetadataCache(nextMemory, persistentCacheDirectory: cacheDirectory);
+        (await next.GetOrCreateAsync(key, _ => Task.FromResult("new"))).Should().Be("new");
+        File.ReadAllText(media).Should().Be("media must remain");
+    }
+
+    [Fact]
+    public async Task CacheClear_InaccessibleCache_ReturnsOperationalFailureWithoutDeletingBlocker()
+    {
+        using var fixture = new CliProcessFixture();
+        var cacheDirectory = Directory.CreateDirectory(Path.Combine(fixture.SettingsDirectory, "cache")).FullName;
+        var blocker = Path.Combine(cacheDirectory, "metadata-v1");
+        await File.WriteAllTextAsync(blocker, "unrelated data");
+
+        var result = await fixture.RunAsync("cache", "clear", "--format", "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Failure, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("items").GetProperty("cleared").GetBoolean().Should().BeFalse();
+        document.RootElement.GetProperty("errors")[0].GetString().Should().Contain("could not be completely cleared");
+        File.ReadAllText(blocker).Should().Be("unrelated data");
+    }
+
     [Fact]
     public async Task MatchJson_EmptyDirectory_ReturnsValidSuccessEnvelope()
     {
@@ -31,6 +344,162 @@ public sealed class ProductionEntrypointTests
         document.RootElement.GetProperty("command").GetString().Should().Be("match");
         document.RootElement.GetProperty("status").GetString().Should().Be("success");
         document.RootElement.GetProperty("items").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task MatchPerformsLookup_WhileScanAndDetectOnlyPreserveDetection()
+    {
+        using var fixture = new CliProcessFixture();
+        var movie = Path.Combine(fixture.Root, "The.Matrix.1999.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+
+        var scan = await fixture.RunAsync(
+            "scan", "--path", movie, "--json");
+        var detectOnly = await fixture.RunAsync(
+            "match", "--path", movie, "--detect-only", "--json");
+        var match = await fixture.RunAsync(
+            "match", "--path", movie, "--json");
+
+        scan.ExitCode.Should().Be(CliExitCodes.Success);
+        detectOnly.ExitCode.Should().Be(CliExitCodes.Success);
+        match.ExitCode.Should().Be(CliExitCodes.Success);
+        using var scanDocument = JsonDocument.Parse(scan.StandardOutput);
+        using var detectOnlyDocument = JsonDocument.Parse(detectOnly.StandardOutput);
+        using var matchDocument = JsonDocument.Parse(match.StandardOutput);
+        scanDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("matched").GetBoolean().Should().BeFalse();
+        detectOnlyDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("matched").GetBoolean().Should().BeFalse();
+        var matched = matchDocument.RootElement.GetProperty("items")[0];
+        matched.GetProperty("matched").GetBoolean().Should().BeTrue();
+        matched.GetProperty("applyReady").GetBoolean().Should().BeTrue();
+        matched.GetProperty("provider").GetString().Should().Be("NFO");
+        matched.GetProperty("year").GetInt32().Should().Be(1999);
+    }
+
+    [Fact]
+    public async Task VerboseJson_KeepsStdoutValidAndWritesDiagnosticsToStderr()
+    {
+        using var fixture = new CliProcessFixture();
+        var movie = Path.Combine(fixture.Root, "Verbose.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+
+        var result = await fixture.RunAsync(
+            "match",
+            "--path",
+            movie,
+            "--detect-only",
+            "--verbose",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        var parse = () => JsonDocument.Parse(result.StandardOutput);
+        parse.Should().NotThrow();
+        result.StandardError.Should().Contain("command=match");
+        result.StandardError.Should().Contain("configuration=persisted");
+        result.StandardOutput.Should().NotContain("command=match");
+    }
+
+    [Fact]
+    public async Task RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Path.Combine(fixture.Root, "input");
+        var output = Path.Combine(fixture.Root, "output");
+        Directory.CreateDirectory(input);
+        var movie = Path.Combine(input, "The.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>The Movie</title><year>2020</year></movie>");
+
+        var result = await fixture.RunAsync(
+            "rename",
+            movie,
+            "--movie-format",
+            "{n} ({y})",
+            "--movie-directory",
+            output,
+            "--lower",
+            "--scene",
+            "--replace-after",
+            "The=Release",
+            "--dry-run",
+            "--quiet",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        result.StandardOutput.Should().NotContain("\u001b[");
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Single(item =>
+                item.GetProperty("original").GetString() == movie &&
+                item.GetProperty("success").GetBoolean())
+            .GetProperty("newPath").GetString()
+            .Should().Be(Path.Combine(output, "release.movie.2020.mkv"));
+        File.ReadAllText(movie).Should().Be("synthetic");
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameReplaceBefore_ProductionProcessUsesTransformedFnAndPreservesNfoSource()
+    {
+        using var fixture = new CliProcessFixture();
+        var output = Path.Combine(fixture.Root, "output");
+        var movie = Path.Combine(fixture.Root, "The.Matrixx.1999.mkv");
+        var nfo = Path.ChangeExtension(movie, ".nfo");
+        await File.WriteAllBytesAsync(movie, [0x31, 0x32, 0x33]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var sourceBytes = await File.ReadAllBytesAsync(movie);
+        var nfoBytes = await File.ReadAllBytesAsync(nfo);
+
+        var result = await fixture.RunAsync(
+            "rename",
+            movie,
+            "--pattern",
+            "{fn}",
+            "--movie-directory",
+            output,
+            "--replace-before",
+            "Matrixx=Matrix",
+            "--dry-run",
+            "--quiet",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var item = document.RootElement.GetProperty("items").EnumerateArray()
+            .Single(value => value.GetProperty("original").GetString() == movie);
+        item.GetProperty("success").GetBoolean().Should().BeTrue();
+        item.GetProperty("newPath").GetString()
+            .Should().Be(Path.Combine(output, "The.Matrix.1999.mkv"));
+        (await File.ReadAllBytesAsync(movie)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBytes);
+        Directory.Exists(output).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameMNamesIgnore_InvalidRegexFailsBeforeMutation()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            fixture.Root,
+            "--ignore",
+            "[",
+            "--dry-run",
+            "--json");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("Invalid --ignore regular expression");
     }
 
     [Fact]
@@ -84,6 +553,15 @@ public sealed class ProductionEntrypointTests
         using var checkDocument = JsonDocument.Parse(check.StandardOutput);
         checkDocument.RootElement.GetProperty("items")[0]
             .GetProperty("configured").GetBoolean().Should().BeTrue();
+        checkDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "tvmaze")
+            .GetProperty("configured")
+            .GetBoolean()
+            .Should().BeTrue();
+        checkDocument.RootElement.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "wikidata")
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
 
         string.Join(
                 Environment.NewLine,
@@ -99,6 +577,113 @@ public sealed class ProductionEntrypointTests
                 fixture.ReadAllLogs())
             .Should()
             .NotContain(marker);
+    }
+
+    [Fact]
+    public async Task ConfigIgnoreAndDump_UseDefaultsAndRedactPersistedSecrets()
+    {
+        const string marker = "SYNTHETIC-OMDB-MARKER";
+        using var fixture = new CliProcessFixture();
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            ApiKeys = new ApiKeySettings
+            {
+                OmdbApiKey = marker
+            }
+        });
+
+        var persisted = await fixture.RunAsync("config", "dump", "--json");
+        var ignored = await fixture.RunAsync(
+            "config", "list", "--config-ignore", "--json");
+        var rootDump = await fixture.RunAsync("--config-dump", "--json");
+
+        persisted.ExitCode.Should().Be(CliExitCodes.Success);
+        ignored.ExitCode.Should().Be(CliExitCodes.Success);
+        rootDump.ExitCode.Should().Be(CliExitCodes.Success);
+        string.Join(
+                Environment.NewLine,
+                persisted.StandardOutput,
+                ignored.StandardOutput,
+                rootDump.StandardOutput)
+            .Should().NotContain(marker);
+        using var ignoredDocument = JsonDocument.Parse(ignored.StandardOutput);
+        ignoredDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "omdb_api_key")
+            .GetProperty("value").GetString().Should().Be("<not set>");
+    }
+
+    [Fact]
+    public async Task SubtitleJson_UnconfiguredProductionProvider_ReturnsActionableUsageError()
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Unconfigured.Movie.2020.mkv");
+        await File.WriteAllTextAsync(media, string.Empty);
+
+        var result = await fixture.RunAsync(
+            "subtitle",
+            "--path",
+            media,
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        result.StandardError.Should().BeEmpty();
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("command").GetString().Should().Be("subtitle");
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("exitCode").GetInt32()
+            .Should().Be(CliExitCodes.UsageOrConfiguration);
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("opensubtitles_api_key")
+            .And.Contain("config set");
+    }
+
+    [Fact]
+    public async Task SubtitleConfiguration_ProductionProviderReceivesEncryptedSyntheticKey()
+    {
+        const string marker = "SYNTHETIC-OPENSUBTITLES-MARKER";
+        using var fixture = new CliProcessFixture();
+
+        var set = await fixture.RunAsync(
+            "config",
+            "set",
+            "opensubtitles_api_key",
+            marker,
+            "--format",
+            "json");
+        var check = await fixture.RunAsync("config", "check", "--format", "json");
+
+        set.ExitCode.Should().Be(CliExitCodes.Success);
+        check.ExitCode.Should().Be(CliExitCodes.Success);
+        using var document = JsonDocument.Parse(check.StandardOutput);
+        document.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "opensubtitles")
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
+
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        string.Join(
+                Environment.NewLine,
+                set.StandardOutput,
+                set.StandardError,
+                check.StandardOutput,
+                check.StandardError,
+                settingsJson,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(marker);
+    }
+
+    [Fact]
+    public void SubtitleProviderAvailability_UsesInterfaceContract()
+    {
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(item => item.IsAvailable).Returns(false);
+
+        SubtitleCommand.IsAvailable(provider.Object).Should().BeFalse();
+        provider.VerifyGet(item => item.IsAvailable, Times.Once);
     }
 
     [Fact]
@@ -152,6 +737,103 @@ public sealed class ProductionEntrypointTests
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("items").GetProperty("value").GetString()
             .Should().Be(marker);
+    }
+
+    [Fact]
+    public async Task ProductionContainer_Issue17TmdbConfiguredKeyIsSentByRealProvider()
+    {
+        const string marker = "SYNTHETIC-ISSUE17-TMDB-MARKER";
+        using var fixture = new CliProcessFixture();
+
+        var set = await fixture.RunAsync(
+            "config",
+            "set",
+            "tmdb_api_key",
+            marker,
+            "--format",
+            "json");
+        var check = await fixture.RunAsync("config", "check", "--format", "json");
+
+        set.ExitCode.Should().Be(CliExitCodes.Success);
+        check.ExitCode.Should().Be(CliExitCodes.Success);
+        using var checkDocument = JsonDocument.Parse(check.StandardOutput);
+        checkDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "tmdb")
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
+
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        settingsJson.Should().NotContain(marker);
+        using var profileDocument = JsonDocument.Parse(settingsJson);
+        profileDocument.RootElement.GetProperty("apiKeys").GetProperty("tmdbApiKey").GetString()
+            .Should().StartWith("ENC:");
+        string.Join(
+                Environment.NewLine,
+                set.StandardOutput,
+                set.StandardError,
+                check.StandardOutput,
+                check.StandardError,
+                settingsJson,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(marker);
+
+        string? outboundUrl = null;
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) =>
+                outboundUrl = request.RequestUri?.AbsoluteUri)
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"results":[{"id":17017,"title":"Issue17 Synthetic Movie","original_title":"Issue17 Synthetic Movie","release_date":"2026-01-01","original_language":"en"}]}""",
+                    Encoding.UTF8,
+                    "application/json")
+            });
+
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory),
+            workingDirectory: fixture.Root,
+            homeDirectory: fixture.Root);
+        var http = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0);
+        services.AddSingleton(http);
+
+        using var provider = services.BuildServiceProvider();
+        var tmdb = provider.GetServices<IMovieProvider>()
+            .OfType<TmdbMovieProvider>()
+            .Single();
+
+        tmdb.IsConfigured.Should().BeTrue();
+        var movies = await tmdb.SearchAsync("Issue17 Synthetic Movie");
+        movies.Should().ContainSingle(movie =>
+            movie.Name == "Issue17 Synthetic Movie" &&
+            movie.TmdbId == 17017);
+
+        outboundUrl.Should().NotBeNullOrWhiteSpace();
+        var queryStart = outboundUrl!.IndexOf('?');
+        queryStart.Should().BeGreaterThanOrEqualTo(0);
+        var parameters = outboundUrl[(queryStart + 1)..]
+            .Split('&', StringSplitOptions.RemoveEmptyEntries);
+        parameters.Count(parameter => parameter.StartsWith("api_key=", StringComparison.Ordinal))
+            .Should().Be(1);
+        var apiKeyParameter = parameters.Single(parameter =>
+            parameter.StartsWith("api_key=", StringComparison.Ordinal));
+        Uri.UnescapeDataString(apiKeyParameter["api_key=".Length..])
+            .Should().Be(marker);
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
     }
 
     [Fact]
@@ -478,6 +1160,365 @@ public sealed class ProductionEntrypointTests
         RenameCommand.GetJsonStatus(results).Should().Be("partial");
     }
 
+    [Theory]
+    [InlineData(
+        "movie",
+        "Breaking.Bad.S01E01.1080p.mkv",
+        "<movie><title>Movie Override</title><year>2020</year></movie>",
+        "MOVIE-Movie Override-2020.mkv")]
+    [InlineData(
+        "episode",
+        "The.Movie.2020.mkv",
+        "<episodedetails><showtitle>Series Override</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>",
+        "SERIES\\Series Override\\Season 01\\Series Override - S01E01 - Pilot.mkv")]
+    public async Task RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint(
+        string mediaOverride,
+        string sourceName,
+        string nfoContents,
+        string expectedRelativePath)
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, sourceName);
+        await File.WriteAllBytesAsync(source, [0x43, 0x4c, 0x49, 0x2d, 0x4d, 0x45, 0x44, 0x49, 0x41]);
+        await File.WriteAllTextAsync(Path.ChangeExtension(source, ".nfo"), nfoContents);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var nfoBytes = await File.ReadAllBytesAsync(Path.ChangeExtension(source, ".nfo"));
+        var movieRoot = Path.Combine(fixture.Root, "DISTINCT-MOVIE-ROOT");
+        var seriesRoot = Path.Combine(fixture.Root, "DISTINCT-SERIES-ROOT");
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            RenamePatterns = new Core.Configuration.RenameSettings
+            {
+                MoviePattern = "MOVIE-{n}-{y}{extension}",
+                SeriesPattern = "SERIES/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+            },
+            OutputFolders = new OutputFolderSettings
+            {
+                MoviesRoot = movieRoot,
+                SeriesRoot = seriesRoot
+            }
+        });
+
+        var pipeline = new Mock<IMatchingPipeline>();
+        pipeline.Setup(value => value.ProcessAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(mediaOverride == "movie"
+                ? new MatchResult(
+                    MediaType.Movie,
+                    1,
+                    "synthetic",
+                    Movie: new Movie("Movie Override", 2020))
+                : new MatchResult(
+                    MediaType.TvSeries,
+                    1,
+                    "synthetic",
+                    Episode: new Episode("Series Override", 1, 1, "Pilot"),
+                    SeriesInfo: new SeriesInfo(
+                        "Series Override", "1", null, null, null, null, null, [])));
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var preview = new RenamePreviewService(
+            pipeline.Object,
+            new ScribanExpressionEngine());
+        var observedPreview = new ObservingRenamePreview(preview);
+        services.AddSingleton<IRenamePreviewService>(observedPreview);
+        services.AddSingleton(pipeline.Object);
+        using var provider = services.BuildServiceProvider();
+        var output = new RecordingCommandOutput();
+        var commandLine = new MediaMatchCommandLine(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>()));
+        var exitCode = await commandLine.InvokeAsync(
+            [
+                "rename",
+                "--path",
+                source,
+                "--media",
+                mediaOverride,
+                "--dry-run",
+                "--format",
+                "json"
+            ],
+            output,
+            new CliCommandInteraction(),
+            fixture.Root);
+
+        exitCode.Should().Be(CliExitCodes.Success);
+        var expectedRoot = mediaOverride == "movie" ? movieRoot : seriesRoot;
+        var expectedDestination = Path.Combine(
+            expectedRoot,
+            expectedRelativePath.Replace('\\', Path.DirectorySeparatorChar));
+        observedPreview.Pattern.Should().Be(
+            mediaOverride == "movie"
+                ? "MOVIE-{n}-{y}{extension}"
+                : "SERIES/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}");
+        observedPreview.OutputRoot.Should().Be(expectedRoot);
+        var sourceItem = observedPreview.Plan!.Items
+            .Single(item => item.OriginalPath == source);
+        sourceItem.NewPath.Should().Be(expectedDestination);
+        sourceItem.Success.Should().BeTrue();
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(Path.ChangeExtension(source, ".nfo"))).Should().Equal(nfoBytes);
+        Directory.Exists(movieRoot).Should().BeFalse();
+        Directory.Exists(seriesRoot).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameJson_UsesPerMediaConfiguredPatternsAndOutputRoot()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Path.Combine(fixture.Root, "input");
+        var output = Path.Combine(fixture.Root, "configured library");
+        Directory.CreateDirectory(input);
+        var movie = Path.Combine(input, "Movie.Input.2020.mkv");
+        var episode = Path.Combine(input, "Show.S01E01.mkv");
+        await File.WriteAllTextAsync(movie, string.Empty);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>Movie Result</title><year>2020</year></movie>");
+        await File.WriteAllTextAsync(episode, string.Empty);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(episode, ".nfo"),
+            "<episodedetails><showtitle>Show Result</showtitle><season>1</season>" +
+            "<episode>1</episode><title>Pilot</title></episodedetails>");
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            RenamePatterns = new Core.Configuration.RenameSettings
+            {
+                MoviePattern = "MOVIE-{n} ({y}){extension}",
+                SeriesPattern = "SERIES-{n}-{s00e00}-{t}{extension}"
+            },
+            OutputFolders = new OutputFolderSettings
+            {
+                MoviesRoot = output,
+                SeriesRoot = output
+            }
+        });
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            input,
+            "--dry-run",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Single(item => item.GetProperty("original").GetString() == movie)
+            .GetProperty("newPath").GetString().Should()
+            .Be(Path.Combine(output, "MOVIE-Movie Result (2020).mkv"));
+        items.Single(item => item.GetProperty("original").GetString() == episode)
+            .GetProperty("newPath").GetString().Should()
+            .Be(Path.Combine(output, "SERIES-Show Result-S01E01-Pilot.mkv"));
+
+        var explicitOutput = Path.Combine(fixture.Root, "explicit output");
+        var overridden = await fixture.RunAsync(
+            "rename",
+            "--path",
+            input,
+            "--pattern",
+            "OVERRIDE-{n}{extension}",
+            "--output",
+            explicitOutput,
+            "--dry-run",
+            "--format",
+            "json");
+
+        overridden.ExitCode.Should().Be(CliExitCodes.Success, overridden.StandardError);
+        using var overriddenDocument = JsonDocument.Parse(overridden.StandardOutput);
+        var overriddenItems = overriddenDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .ToArray();
+        overriddenItems.Single(item => item.GetProperty("original").GetString() == movie)
+            .GetProperty("newPath").GetString().Should()
+            .Be(Path.Combine(explicitOutput, "OVERRIDE-Movie Result.mkv"));
+        overriddenItems.Single(item => item.GetProperty("original").GetString() == episode)
+            .GetProperty("newPath").GetString().Should()
+            .Be(Path.Combine(explicitOutput, "OVERRIDE-Show Result.mkv"));
+
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            OutputFolders = new OutputFolderSettings
+            {
+                MoviesRoot = Path.Combine(fixture.Root, "movies"),
+                SeriesRoot = Path.Combine(fixture.Root, "series")
+            }
+        });
+        var mixedRoots = await fixture.RunAsync(
+            "rename",
+            "--path",
+            input,
+            "--dry-run",
+            "--format",
+            "json");
+
+        mixedRoots.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var mixedDocument = JsonDocument.Parse(mixedRoots.StandardOutput);
+        mixedDocument.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("different output roots")
+            .And.Contain("--output");
+    }
+
+    [Fact]
+    public async Task RenameExactSelection_SavesAndAppliesReviewedPlan()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Path.Combine(fixture.Root, "input");
+        var output = Path.Combine(fixture.Root, "output");
+        var planPath = Path.Combine(fixture.Root, "reviewed.json");
+        Directory.CreateDirectory(input);
+        var movie = Path.Combine(input, "Exact.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "reviewed source");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>Exact Movie</title><year>2020</year></movie>");
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            movie,
+            "--provider",
+            "NFO",
+            "--provider-id",
+            "1",
+            "--action",
+            "copy",
+            "--output",
+            output,
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+
+        saved.ExitCode.Should().Be(
+            CliExitCodes.Success,
+            saved.StandardOutput + saved.StandardError);
+        File.Exists(planPath).Should().BeTrue();
+        File.Exists(movie).Should().BeTrue();
+        Directory.Exists(output).Should().BeFalse();
+        using var savedDocument = JsonDocument.Parse(saved.StandardOutput);
+        var savedItem = savedDocument.RootElement.GetProperty("items")
+            .GetProperty("items")
+            .EnumerateArray()
+            .Single(item =>
+                item.GetProperty("original").GetString() == movie &&
+                item.GetProperty("success").GetBoolean());
+        var destination = savedItem.GetProperty("newPath").GetString();
+        destination.Should().NotBeNullOrWhiteSpace();
+
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            planPath,
+            "--yes",
+            "--format",
+            "json");
+
+        applied.ExitCode.Should().Be(CliExitCodes.Success, applied.StandardError);
+        (await File.ReadAllTextAsync(destination!)).Should().Be("reviewed source");
+        File.Exists(movie).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_AbsentOutputRoot_AppliesCompanionsAndUndoRestoresSources()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Path.Combine(fixture.Root, "input");
+        var output = Path.Combine(fixture.Root, "movie-output");
+        var planPath = Path.Combine(fixture.Root, "movie-nfo-plan.json");
+        var movie = Path.Combine(input, "The.Matrix.1999.1080p.mkv");
+        var nfo = Path.ChangeExtension(movie, ".nfo");
+        Directory.CreateDirectory(input);
+        var movieBytes = Enumerable.Range(0, 4096)
+            .Select(index => (byte)(index % 251))
+            .ToArray();
+        var nfoBytes =
+            "<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>"u8
+                .ToArray();
+        await File.WriteAllBytesAsync(movie, movieBytes);
+        await File.WriteAllBytesAsync(nfo, nfoBytes);
+        var movieHash = Convert.ToHexString(SHA256.HashData(movieBytes));
+        var nfoHash = Convert.ToHexString(SHA256.HashData(nfoBytes));
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            movie,
+            "--pattern",
+            "{n} ({y})",
+            "--output",
+            output,
+            "--action",
+            "move",
+            "--no-cache",
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+
+        saved.ExitCode.Should().Be(CliExitCodes.Success,
+            saved.StandardOutput + saved.StandardError);
+        Directory.Exists(output).Should().BeFalse();
+        using var savedDocument = JsonDocument.Parse(saved.StandardOutput);
+        var savedItems = savedDocument.RootElement.GetProperty("items");
+        var planId = savedItems.GetProperty("planId").GetGuid();
+        var destinations = savedItems.GetProperty("items")
+            .EnumerateArray()
+            .Select(item => (
+                Source: item.GetProperty("original").GetString()!,
+                Destination: item.GetProperty("newPath").GetString()!))
+            .ToDictionary(item => item.Source, item => item.Destination);
+        destinations.Should().HaveCount(2);
+        destinations.Keys.Should().BeEquivalentTo([movie, nfo]);
+
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            planPath,
+            "--yes",
+            "--format",
+            "json");
+
+        applied.ExitCode.Should().Be(CliExitCodes.Success,
+            applied.StandardOutput + applied.StandardError);
+        File.Exists(movie).Should().BeFalse();
+        File.Exists(nfo).Should().BeFalse();
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(destinations[movie]))).Should().Be(movieHash);
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(destinations[nfo]))).Should().Be(nfoHash);
+        using (var journalDocument = JsonDocument.Parse(await File.ReadAllTextAsync(
+                   Path.Combine(fixture.SettingsDirectory, "undo.json"))))
+        {
+            var entries = journalDocument.RootElement.EnumerateArray().ToArray();
+            entries.Should().HaveCount(2).And.OnlyContain(entry =>
+                entry.GetProperty("state").GetInt32() ==
+                (int)UndoEntryState.Committed);
+            entries.Should().Contain(entry =>
+                entry.GetProperty("createdDirectories").EnumerateArray()
+                    .Any(directory => directory.GetString() == output));
+        }
+
+        using var undo = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(fixture.SettingsDirectory, "undo.json"));
+        var restored = await undo.UndoSessionAsync(planId);
+
+        restored.SucceededCount.Should().Be(2);
+        File.Exists(destinations[movie]).Should().BeFalse();
+        File.Exists(destinations[nfo]).Should().BeFalse();
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(movie))).Should().Be(movieHash);
+        Convert.ToHexString(SHA256.HashData(
+            await File.ReadAllBytesAsync(nfo))).Should().Be(nfoHash);
+        Directory.Exists(output).Should().BeFalse();
+    }
+
     [Fact]
     public void RenameJson_PostActionFailureMakesResultUnsuccessful()
     {
@@ -617,10 +1658,202 @@ public sealed class ProductionEntrypointTests
         appliedItem.GetProperty("postActionsSucceeded").ValueKind.Should().Be(JsonValueKind.Null);
         saved.Entries.Should().OnlyContain(entry =>
             !File.Exists(entry.SourcePath) && File.Exists(entry.DestinationPath));
+
+        using var journalDocument = JsonDocument.Parse(
+            await File.ReadAllTextAsync(Path.Combine(fixture.SettingsDirectory, "undo.json")));
+        var journal = journalDocument.RootElement.EnumerateArray().ToArray();
+        journal.Should().HaveCount(saved.Entries.Count);
+        journal.Select(entry => entry.GetProperty("entryId").GetGuid())
+            .Should().OnlyHaveUniqueItems().And.NotContain(Guid.Empty);
+        journal.Select(entry => entry.GetProperty("sessionId").GetGuid()).Distinct()
+            .Should().ContainSingle().Which.Should().NotBe(Guid.Empty);
+        foreach (var expected in saved.Entries)
+        {
+            var entry = journal.Single(item => item.GetProperty("originalPath").GetString() == expected.SourcePath);
+            var destination = new FileInfo(expected.DestinationPath);
+            entry.GetProperty("newPath").GetString().Should().Be(destination.FullName);
+            entry.GetProperty("action").GetInt32().Should().Be((int)Core.Enums.RenameAction.Move);
+            entry.GetProperty("state").GetInt32().Should().Be((int)Core.Enums.UndoEntryState.Committed);
+            entry.GetProperty("destinationLength").GetInt64().Should().Be(destination.Length);
+            entry.GetProperty("destinationCreationTimeUtc").GetDateTime().Should().Be(destination.CreationTimeUtc);
+            entry.GetProperty("destinationLastWriteTimeUtc").GetDateTime().Should().Be(destination.LastWriteTimeUtc);
+            entry.GetProperty("mutationLeaseId").ValueKind.Should().Be(JsonValueKind.Null);
+        }
+    }
+
+    [Fact]
+    public async Task ConfiguredDryRunAndReviewedPlan_ResponseExplicitFalseAuthorizesOnlyApply()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Directory.CreateDirectory(Path.Combine(fixture.Root, "incoming")).FullName;
+        var output = Directory.CreateDirectory(Path.Combine(fixture.Root, "library")).FullName;
+        var plan = Path.Combine(fixture.Root, "plans", "configured-review.json");
+        var source = Path.Combine(input, "The.Matrixx.1999.mkv");
+        var nfo = Path.ChangeExtension(source, ".nfo");
+        await File.WriteAllBytesAsync(source, [0x31, 0x32, 0x33]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var sourceHash = await Sha256Async(source);
+        var nfoHash = await Sha256Async(nfo);
+        var config = Path.Combine(fixture.Root, "command-defaults.json");
+        await File.WriteAllTextAsync(config,
+            $$"""
+            {
+              "dry_run": true,
+              "replace_before": ["Matrixx=Matrix"],
+              "replace_after": ["Matrix=Matrix"],
+              "output": "{{output.Replace("\\", "\\\\")}}",
+              "format": "json"
+            }
+            """);
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            input,
+            "--pattern",
+            "{fn}",
+            "--save-plan",
+            plan,
+            "--config-path",
+            config,
+            "--format",
+            "json");
+        saved.ExitCode.Should().Be(0, saved.StandardOutput + saved.StandardError);
+        var planHash = await Sha256Async(plan);
+        var journalPath = Path.Combine(fixture.SettingsDirectory, "undo.json");
+        var journalHash = File.Exists(journalPath) ? await Sha256Async(journalPath) : null;
+
+        var previewResponse = Path.Combine(fixture.Root, "preview.rsp");
+        await File.WriteAllTextAsync(previewResponse,
+            $"--yes\n--config-path\n{config}\n--format\njson");
+        var preview = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            plan,
+            "@"+previewResponse);
+
+        preview.ExitCode.Should().Be(0, preview.StandardOutput + preview.StandardError);
+        using var previewDocument = JsonDocument.Parse(preview.StandardOutput);
+        previewDocument.RootElement.GetProperty("items").GetProperty("applied")
+            .GetBoolean().Should().BeFalse();
+        (await Sha256Async(source)).Should().Be(sourceHash);
+        (await Sha256Async(nfo)).Should().Be(nfoHash);
+        (await Sha256Async(plan)).Should().Be(planHash);
+        (File.Exists(journalPath) ? await Sha256Async(journalPath) : null).Should().Be(journalHash);
+
+        var destination = Path.Combine(output, "The.Matrix.1999.mkv");
+        var destinationNfo = Path.ChangeExtension(destination, ".nfo");
+        var applyResponse = Path.Combine(fixture.Root, "apply.rsp");
+        await File.WriteAllTextAsync(applyResponse,
+            $"--dry-run=false\n--yes\n--config-path\n{config}\n--format\njson");
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            plan,
+            "@"+applyResponse);
+
+        applied.ExitCode.Should().Be(0, applied.StandardOutput + applied.StandardError);
+        using var appliedDocument = JsonDocument.Parse(applied.StandardOutput);
+        var appliedItems = appliedDocument.RootElement.GetProperty("items");
+        appliedItems.GetProperty("applied").GetBoolean().Should().BeTrue();
+        var item = appliedItems.GetProperty("items").EnumerateArray()
+            .Single(value => value.GetProperty("original").GetString() == source);
+        item.GetProperty("newPath").GetString().Should().Be(destination);
+        item.GetProperty("renameSucceeded").GetBoolean().Should().BeTrue();
+        File.Exists(source).Should().BeFalse();
+        File.Exists(nfo).Should().BeFalse();
+        (await Sha256Async(destination)).Should().Be(sourceHash);
+        (await Sha256Async(destinationNfo)).Should().Be(nfoHash);
+        File.Exists(journalPath).Should().BeTrue();
+        using var journalDocument = JsonDocument.Parse(await File.ReadAllTextAsync(journalPath));
+        var journal = journalDocument.RootElement.EnumerateArray().ToArray();
+        journal.Should().HaveCount(2);
+        var movieJournal = journal.Single(entry =>
+            entry.GetProperty("originalPath").GetString() == source);
+        movieJournal.GetProperty("newPath").GetString().Should().Be(destination);
+        movieJournal.GetProperty("action").GetInt32().Should().Be((int)RenameAction.Move);
+        movieJournal.GetProperty("state").GetInt32().Should().Be((int)UndoEntryState.Committed);
+        var nfoJournal = journal.Single(entry =>
+            entry.GetProperty("originalPath").GetString() == nfo);
+        nfoJournal.GetProperty("newPath").GetString().Should().Be(destinationNfo);
+        nfoJournal.GetProperty("action").GetInt32().Should().Be((int)RenameAction.Move);
+        nfoJournal.GetProperty("state").GetInt32().Should().Be((int)UndoEntryState.Committed);
+    }
+
+    [Fact]
+    public async Task ReviewedPlan_ExistingDestination_DoesNotClobberSourceOrDestination()
+    {
+        using var fixture = new CliProcessFixture();
+        var saved = await SaveReviewedPlanAsync(fixture);
+        var sourceBytes = saved.Entries.ToDictionary(
+            item => item.SourcePath,
+            item => File.ReadAllBytes(item.SourcePath));
+        var entry = saved.Entries[0];
+        Directory.CreateDirectory(Path.GetDirectoryName(entry.DestinationPath)!);
+        await File.WriteAllTextAsync(entry.DestinationPath, "existing");
+
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            saved.PlanPath,
+            "--yes",
+            "--format",
+            "json");
+
+        applied.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var result = JsonDocument.Parse(applied.StandardOutput);
+        result.RootElement.GetProperty("status").GetString().Should().Be("error");
+        result.RootElement.GetProperty("errors")[0].GetString().Should()
+            .Contain("Reviewed destination is now occupied");
+        foreach (var item in saved.Entries)
+        {
+            (await File.ReadAllBytesAsync(item.SourcePath)).Should().Equal(sourceBytes[item.SourcePath]);
+            if (item.DestinationPath != entry.DestinationPath)
+                File.Exists(item.DestinationPath).Should().BeFalse();
+        }
+        (await File.ReadAllTextAsync(entry.DestinationPath)).Should().Be("existing");
+    }
+
+    [Fact]
+    public async Task ReadmeExamples_NonemptyOfflineFixtures_DetectPreviewAndListConfiguration()
+    {
+        using var fixture = new CliProcessFixture();
+        var saved = await SaveReviewedPlanAsync(fixture);
+        var input = Path.GetDirectoryName(saved.Entries[0].SourcePath)!;
+        var detected = await fixture.RunAsync("match", "--path", input, "--recursive", "--format", "json");
+        detected.ExitCode.Should().Be(0, detected.StandardOutput + detected.StandardError);
+        using var detections = JsonDocument.Parse(detected.StandardOutput);
+        var movies = detections.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        movies.Should().HaveCount(2);
+        movies.Should().OnlyContain(item => item.GetProperty("type").GetString() == "Movie");
+        movies.Should().Contain(item => item.GetProperty("title").GetString() == "Sample Movie" &&
+            item.GetProperty("year").GetInt32() == 2020);
+
+        var preview = await fixture.RunAsync("rename", "--path", input,
+            "--pattern", "{n} ({y})", "--dry-run", "--format", "json");
+        preview.ExitCode.Should().Be(0, preview.StandardOutput + preview.StandardError);
+        using var previewDocument = JsonDocument.Parse(preview.StandardOutput);
+        var items = previewDocument.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().HaveCount(4, "both media and their NFO companions are previewed");
+        items.Should().OnlyContain(item => item.GetProperty("dryRun").GetBoolean() &&
+            item.GetProperty("success").GetBoolean());
+        items.Should().Contain(item => item.GetProperty("newPath").GetString() ==
+            Path.Combine(input, "Sample Movie (2020).mkv"));
+        saved.Entries.Should().OnlyContain(entry =>
+            File.Exists(entry.SourcePath) && !File.Exists(entry.DestinationPath));
+
+        var listed = await fixture.RunAsync("config", "list", "--format", "json");
+        listed.ExitCode.Should().Be(0, listed.StandardOutput + listed.StandardError);
+        using var configuration = JsonDocument.Parse(listed.StandardOutput);
+        configuration.RootElement.GetProperty("items").EnumerateArray().Should().Contain(item =>
+            item.GetProperty("key").GetString() == "tmdb_api_key" && item.GetProperty("secret").GetBoolean());
     }
 
     public static IEnumerable<object[]> PlanOverrideArguments()
     {
+        yield return [new[] { "--no-cache" }];
         yield return [new[] { "--path", "input.mkv" }];
         yield return [new[] { "--pattern", "{n}" }];
         yield return [new[] { "--output", "output" }];
@@ -628,6 +1861,9 @@ public sealed class ProductionEntrypointTests
         yield return [new[] { "--recursive" }];
         yield return [new[] { "--apply", "thumbnail" }];
         yield return [new[] { "--save-plan", "other.json" }];
+        yield return [new[] { "--provider", "TMDb" }];
+        yield return [new[] { "--provider-id", "123" }];
+        yield return [new[] { "--candidate", "1" }];
     }
 
     [Theory]
@@ -800,6 +2036,53 @@ public sealed class ProductionEntrypointTests
         File.Exists(source).Should().BeTrue();
     }
 
+    private sealed class RecordingCommandOutput : IConsoleOutput
+    {
+        public List<CommandOutputEvent> Events { get; } = [];
+
+        public ValueTask WriteAsync(
+            CommandOutputEvent outputEvent,
+            CancellationToken cancellationToken = default)
+        {
+            Events.Add(outputEvent);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class ObservingRenamePreview(
+        IRenamePreviewService inner) : IRenamePreviewService
+    {
+        public string? Pattern { get; private set; }
+
+        public string? OutputRoot { get; private set; }
+
+        public FileOrganizationPlan? Plan { get; private set; }
+
+        public async Task<FileOrganizationPlan> PreviewPlanAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            string outputRoot,
+            RenameAction action,
+            CancellationToken ct = default)
+        {
+            Pattern = renamePattern;
+            OutputRoot = outputRoot;
+            Plan = await inner.PreviewPlanAsync(
+                filePaths,
+                renamePattern,
+                outputRoot,
+                action,
+                ct);
+            return Plan;
+        }
+
+        public Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            CancellationToken ct = default) =>
+            inner.PreviewAsync(filePaths, renamePattern, ct);
+    }
+
     private sealed class CliProcessFixture : IDisposable
     {
         public CliProcessFixture()
@@ -814,6 +2097,13 @@ public sealed class ProductionEntrypointTests
         public string Root { get; }
         public string SettingsDirectory { get; }
         public string LogDirectory { get; }
+
+        public Task WriteSettingsAsync(AppSettings settings) =>
+            File.WriteAllTextAsync(
+                Path.Combine(SettingsDirectory, "settings.json"),
+                JsonSerializer.Serialize(
+                    settings,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web)));
 
         public async Task<ProcessResult> RunAsync(params string[] arguments)
         {
@@ -956,6 +2246,12 @@ public sealed class ProductionEntrypointTests
             planItems.GetProperty("planId").GetGuid(),
             outputRoot,
             entries);
+    }
+
+    private static async Task<string> Sha256Async(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream));
     }
 
     private sealed record SavedReviewedPlan(

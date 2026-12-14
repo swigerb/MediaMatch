@@ -2,7 +2,9 @@ using System.Runtime.InteropServices;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Dispatching;
 using Serilog;
+#if !MEDIAMATCH_STORE
 using Velopack;
+#endif
 
 namespace MediaMatch.App;
 
@@ -39,9 +41,11 @@ internal static class Program
                 RuntimeInformation.FrameworkDescription,
                 RuntimeInformation.ProcessArchitecture,
                 debugMode);
+#if !MEDIAMATCH_STORE
             startupPhase = "Velopack";
             Log.Information("Startup phase {StartupPhase}", startupPhase);
             VelopackApp.Build().Run();
+#endif
 
             startupPhase = "WinRT";
             Log.Information("Startup phase {StartupPhase}", startupPhase);

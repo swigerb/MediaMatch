@@ -15,9 +15,9 @@
     <!-- WinUIAnalyzer 0.8.0 WUI2003 falsely rejects Pivot/PivotItem present in WinAppSDK 2.7.0.
          Keep the warning visible, but do not let TreatWarningsAsErrors turn it into a build failure. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);WUI2003</WarningsNotAsErrors>
-    <Version>0.3.0-preview.3</Version>
-    <AssemblyVersion>0.3.0.3</AssemblyVersion>
-    <FileVersion>0.3.0.3</FileVersion>
+    <Version>0.3.0-preview.6</Version>
+    <AssemblyVersion>0.3.0.6</AssemblyVersion>
+    <FileVersion>0.3.0.6</FileVersion>
     <AssemblyTitle>Media Match</AssemblyTitle>
     <Product>Media Match</Product>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
@@ -30,13 +30,40 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(MediaMatchStore)' == 'true'">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <Platform Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</Platform>
+    <Platform Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</Platform>
+    <AppxAddDefaultTargetDeviceFamilyItem>false</AppxAddDefaultTargetDeviceFamilyItem>
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+    <GenerateTemporaryStoreCertificate>false</GenerateTemporaryStoreCertificate>
+    <UapAppxPackageBuildMode>SideloadOnly</UapAppxPackageBuildMode>
+    <AppxBundle>Never</AppxBundle>
+    <AppxGenerateTestArtifacts>false</AppxGenerateTestArtifacts>
+    <AppxPackageDir>$(MSBuildThisFileDirectory)..\..\artifacts\store\$(RuntimeIdentifier)\</AppxPackageDir>
+    <DefineConstants>$(DefineConstants);MEDIAMATCH_STORE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MediaMatchStore)' == 'true'">
+    <TargetDeviceFamily Include="Windows.Desktop">
+      <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+      <TargetPlatformVersion>10.0.26226.0</TargetPlatformVersion>
+    </TargetDeviceFamily>
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\Square150x150Logo.scale-200.png" />
     <Content Include="Assets\Square44x44Logo.scale-200.png" />
     <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
     <Content Include="Assets\Square44x44Logo.targetsize-48_altform-lightunplated.png" />
-    <Content Include="Assets\StoreLogo.png" />
+    <Content Include="Assets\StoreLogo.png"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon.ico"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
@@ -82,12 +109,21 @@
     <PackageReference Include="Serilog.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.Debug" Version="3.0.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Include="Velopack" Version="1.2.161"
+                      Condition="'$(MediaMatchStore)' != 'true'" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
+    <ProjectReference Include="..\MediaMatch.Commands\MediaMatch.Commands.csproj" />
     <ProjectReference Include="..\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Uno\ConsolePresentation.cs" Link="Shared\ConsolePresentation.cs" />
+    <Compile Include="..\Shared\Uno\ConsoleHostAdapter.cs" Link="Shared\ConsoleHostAdapter.cs" />
+    <Compile Include="..\Shared\Uno\ApplicationCommandExecutor.cs" Link="Shared\ApplicationCommandExecutor.cs" />
+    <Compile Include="..\Shared\Uno\NativeConsoleInteraction.cs" Link="Shared\NativeConsoleInteraction.cs" />
   </ItemGroup>
 
   <!--
@@ -105,4 +141,17 @@
     <PublishReadyToRun>False</PublishReadyToRun>
     <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
+
+  <Target Name="ValidateMediaMatchPackagingChannel" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(MediaMatchStore)' == 'true' and '$(MediaMatchVelopack)' == 'true'"
+           Text="MediaMatchStore and MediaMatchVelopack cannot be enabled together." />
+    <Error Condition="'$(MediaMatchStore)' == 'true' and '$(AppxPackageSigningEnabled)' != 'false'"
+           Text="The MediaMatch Store configuration builds unsigned packages only; Microsoft signs them after certification." />
+    <Error Condition="'$(MediaMatchStore)' == 'true' and '$(GenerateTemporaryStoreCertificate)' != 'false'"
+           Text="Temporary certificate generation is not supported by the unsigned Store configuration." />
+    <Error Condition="'$(MediaMatchStore)' == 'true' and
+                      '$(RuntimeIdentifier)' != 'win-x64' and
+                      '$(RuntimeIdentifier)' != 'win-arm64'"
+           Text="Store packaging requires RuntimeIdentifier win-x64 or win-arm64." />
+  </Target>
 </Project>

@@ -1,0 +1,247 @@
+using System.Net;
+using System.Text;
+using FluentAssertions;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Models;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
+using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Tests.Caching;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Moq.Protected;
+
+namespace MediaMatch.Infrastructure.Tests.Providers;
+
+public sealed class TvMazeEpisodeProviderTests
+{
+    private static readonly ApiConfiguration _config = new()
+    {
+        TvMazeBaseUrl = "https://api.tvmaze.com",
+        CacheTtlMinutes = 60
+    };
+
+    [Fact]
+    public async Task SearchAsync_ValidAndMalformedResults_PreservesAmbiguousCandidates()
+    {
+        const string json = """
+            [
+              {"score":1,"show":{"id":169,"name":"Breaking Bad"}},
+              {"score":0.8,"show":{"id":170,"name":"Breaking Bad"}},
+              {"score":0.7,"show":{"id":0,"name":"Invalid"}},
+              {"score":0.6,"show":{"id":171,"name":""}},
+              {"score":0.5,"show":null}
+            ]
+            """;
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
+
+        var results = await provider.SearchAsync("Breaking Bad");
+
+        results.Should().HaveCount(2);
+        results.Select(result => result.Id).Should().Equal(169, 170);
+        results.Select(result => result.Name).Should().OnlyContain(name => name == "Breaking Bad");
+    }
+
+    [Fact]
+    public async Task SearchAsync_EmptyResponse_ReturnsEmpty()
+    {
+        var provider = CreateProvider(SingleResponseHandler(
+            HttpStatusCode.OK,
+            "[]"));
+
+        var results = await provider.SearchAsync("Missing Show");
+
+        results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetEpisodesAsync_IdentityCompleteRows_ReturnsAirdateMetadata()
+    {
+        const string json = """
+            [
+              {"id":12193,"season":1,"number":2,"name":"Cat's in the Bag...","airdate":"2008-01-27"},
+              {"id":12192,"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"},
+              {"id":12194,"season":null,"number":3,"name":"Missing season","airdate":"2008-02-03"},
+              {"id":12195,"season":2,"number":null,"name":"Missing number","airdate":"2009-03-08"}
+            ]
+            """;
+        var handler = RecordingHandler(HttpStatusCode.OK, json);
+        var provider = CreateProvider(handler.Object);
+
+        var episodes = await provider.GetEpisodesAsync(
+            new SearchResult("Breaking Bad", 169));
+
+        episodes.Should().HaveCount(2);
+        episodes[0].Should().Be(new Episode(
+            "Breaking Bad",
+            1,
+            1,
+            "Pilot",
+            AirDate: new SimpleDate(2008, 1, 20),
+            SeriesId: "169",
+            SortOrder: SortOrder.Airdate));
+        episodes[1].EpisodeNumber.Should().Be(2);
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.Is<HttpRequestMessage>(request =>
+                request.RequestUri!.PathAndQuery == "/shows/169/episodes"),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(SortOrder.DvdOrder)]
+    [InlineData(SortOrder.AbsoluteNumber)]
+    public async Task GetEpisodesAsync_UnsupportedOrder_RejectsWithoutRequest(
+        SortOrder sortOrder)
+    {
+        var handler = RecordingHandler(
+            HttpStatusCode.OK,
+            """[{"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"}]""");
+        var provider = CreateProvider(handler.Object);
+
+        var episodes = await provider.GetEpisodesAsync(
+            new SearchResult("Breaking Bad", 169),
+            sortOrder);
+
+        episodes.Should().BeEmpty();
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Never(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetSeriesInfoAsync_MismatchedShowId_RejectsResult()
+    {
+        const string json = """{"id":170,"name":"Another Show"}""";
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
+
+        var act = () => provider.GetSeriesInfoAsync(
+            new SearchResult("Breaking Bad", 169));
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*170*169*");
+    }
+
+    [Fact]
+    public async Task GetSeriesInfoAsync_ValidShow_MapsIdentityAndAttributionFields()
+    {
+        const string json = """
+            {
+              "id":169,
+              "name":"Breaking Bad",
+              "summary":"A chemistry teacher starts making methamphetamine.",
+              "network":{"name":"AMC"},
+              "status":"Ended",
+              "runtime":60,
+              "averageRuntime":47,
+              "genres":["Drama","Crime"],
+              "rating":{"average":9.2},
+              "image":{"medium":"https://static.tvmaze.com/bb-medium.jpg","original":"https://static.tvmaze.com/bb-original.jpg"},
+              "premiered":"2008-01-20",
+              "language":"English",
+              "externals":{"imdb":"tt0903747"}
+            }
+            """;
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
+
+        var info = await provider.GetSeriesInfoAsync(
+            new SearchResult("Breaking Bad", 169));
+
+        info.Id.Should().Be("169");
+        info.Name.Should().Be("Breaking Bad");
+        info.ImdbId.Should().Be("tt0903747");
+        info.Network.Should().Be("AMC");
+        info.Runtime.Should().Be(47);
+        info.StartDate.Should().Be(new SimpleDate(2008, 1, 20));
+        info.PosterUrl.Should().EndWith("bb-original.jpg");
+    }
+
+    [Fact]
+    public async Task SearchAsync_TransientRateLimit_RetriesAndCachesResult()
+    {
+        var callCount = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() =>
+            {
+                callCount++;
+                var response = new HttpResponseMessage(
+                    callCount == 1 ? HttpStatusCode.TooManyRequests : HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """[{"score":1,"show":{"id":169,"name":"Breaking Bad"}}]""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+                if (callCount == 1)
+                    response.Headers.RetryAfter =
+                        new System.Net.Http.Headers.RetryConditionHeaderValue(
+                            TimeSpan.Zero);
+                return response;
+            });
+        var provider = CreateProvider(handler.Object, maxRetries: 1);
+
+        var first = await provider.SearchAsync("Breaking Bad");
+        var second = await provider.SearchAsync("Breaking Bad");
+
+        first.Should().ContainSingle();
+        second.Should().BeEquivalentTo(first);
+        callCount.Should().Be(2);
+    }
+
+    [Fact]
+    public void IsConfigured_WithoutCredentials_IsTrue()
+    {
+        var provider = CreateProvider(
+            RecordingHandler(HttpStatusCode.OK, "[]").Object);
+
+        provider.IsConfigured.Should().BeTrue();
+    }
+
+    private static TvMazeEpisodeProvider CreateProvider(
+        HttpMessageHandler handler,
+        int maxRetries = 0)
+    {
+        var http = new MediaMatchHttpClient(
+            new HttpClient(handler),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries);
+        return new TvMazeEpisodeProvider(
+            http,
+            MetadataCacheTestFactory.Create(),
+            _config,
+            NullLogger<TvMazeEpisodeProvider>.Instance);
+    }
+
+    private static HttpMessageHandler SingleResponseHandler(
+        HttpStatusCode statusCode,
+        string content) =>
+        RecordingHandler(statusCode, content).Object;
+
+    private static Mock<HttpMessageHandler> RecordingHandler(
+        HttpStatusCode statusCode,
+        string content)
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(statusCode)
+            {
+                Content = new StringContent(
+                    content,
+                    Encoding.UTF8,
+                    "application/json")
+            });
+        return handler;
+    }
+}

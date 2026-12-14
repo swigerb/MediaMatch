@@ -4,6 +4,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Tests.Caching;
 using Microsoft.Extensions.Caching.Memory;
@@ -56,7 +57,11 @@ public sealed class AniDbTvdbMappingProviderTests
             .ReturnsAsync(new SeriesInfo("Mapped Show", "100", null, null, null, null, null, new List<string>()));
 
         var provider = new AniDbTvdbMappingProvider(
-            httpClient, cache, CreateDefaultConfig(),
+            new MediaMatchHttpClient(
+                httpClient,
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
+            cache, CreateDefaultConfig(),
             new[] { tvdbProvider.Object },
             NullLogger<AniDbTvdbMappingProvider>.Instance);
 
@@ -154,7 +159,10 @@ public sealed class AniDbTvdbMappingProviderTests
             });
 
         var provider = new AniDbTvdbMappingProvider(
-            new HttpClient(handler.Object),
+            new MediaMatchHttpClient(
+                new HttpClient(handler.Object),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
             MetadataCacheTestFactory.Create(),
             CreateDefaultConfig(),
             Enumerable.Empty<IEpisodeProvider>(),
@@ -177,7 +185,10 @@ public sealed class AniDbTvdbMappingProviderTests
             });
 
         var provider = new AniDbTvdbMappingProvider(
-            new HttpClient(handler.Object),
+            new MediaMatchHttpClient(
+                new HttpClient(handler.Object),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
             MetadataCacheTestFactory.Create(),
             CreateDefaultConfig(),
             Enumerable.Empty<IEpisodeProvider>(),

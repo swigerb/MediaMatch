@@ -23,6 +23,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private readonly ILogger<FileOrganizationService> _logger;
     private readonly IUndoJournalService? _undoJournal;
     private readonly ReviewedPlanExecutionGuard? _reviewedPlanGuard;
+    private readonly IMutationBoundary? _mutationBoundary;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileOrganizationService"/> class.
@@ -36,7 +37,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
         IFileSystem fileSystem,
         ILogger<FileOrganizationService>? logger = null,
         IUndoJournalService? undoJournal = null,
-        ReviewedPlanExecutionGuard? reviewedPlanGuard = null)
+        ReviewedPlanExecutionGuard? reviewedPlanGuard = null,
+        IMutationBoundary? mutationBoundary = null)
     {
         ArgumentNullException.ThrowIfNull(previewService);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -46,6 +48,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         _logger = logger ?? NullLogger<FileOrganizationService>.Instance;
         _undoJournal = undoJournal;
         _reviewedPlanGuard = reviewedPlanGuard;
+        _mutationBoundary = mutationBoundary;
     }
 
     /// <inheritdoc/>
@@ -72,6 +75,17 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (plan.Action == RenameAction.Test)
             return plan.Items;
 
+        return _mutationBoundary is null
+            ? await ApplyMutatingPlanAsync(plan, ct).ConfigureAwait(false)
+            : await _mutationBoundary
+                .ExecuteAsync(token => ApplyMutatingPlanAsync(plan, token), ct)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<FileOrganizationResult>> ApplyMutatingPlanAsync(
+        FileOrganizationPlan plan,
+        CancellationToken ct)
+    {
         var preflight = Preflight(plan);
         if (preflight is not null)
             return preflight;
@@ -156,7 +170,9 @@ public sealed class FileOrganizationService : IFileOrganizationService
                             entryId,
                             identity?.Length,
                             identity?.LastWriteTimeUtc,
-                            CancellationToken.None).ConfigureAwait(false);
+                            CancellationToken.None,
+                            identity?.CreationTimeUtc,
+                            createdDirectories).ConfigureAwait(false);
                     }
 
                     finalResults.Add(item);
@@ -395,7 +411,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out var error))
             throw new IOException(error);
 
-        EnsureOwnedDirectories(destination, outputRoot, createdDirectories);
+        EnsureOwnedDirectories(
+            source,
+            destination,
+            outputRoot,
+            createdDirectories);
 
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out error))
             throw new IOException(error);
@@ -488,9 +508,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
+                if (operation.Identity is null)
+                {
+                    const string reason =
+                        "Rollback refused because destination ownership could not be established.";
+                    _logger.LogWarning("{Reason} {Destination}", reason, operation.To);
+                    await MarkRollbackFailedAsync(operation, reason).ConfigureAwait(false);
+                    outcomes.Add(new RollbackOutcome(operation, false, reason));
+                    continue;
+                }
+
                 var currentIdentity = _fileSystem.GetFileArtifactIdentity(operation.To);
-                if (operation.Identity is not null &&
-                    (currentIdentity is null || currentIdentity != operation.Identity))
+                if (currentIdentity != operation.Identity)
                 {
                     const string reason =
                         "Rollback refused because destination ownership changed.";
@@ -581,6 +610,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     }
 
     private void EnsureOwnedDirectories(
+        string source,
         string destination,
         string outputRoot,
         ICollection<string> createdDirectories)
@@ -589,14 +619,26 @@ public sealed class FileOrganizationService : IFileOrganizationService
         var current = Path.GetDirectoryName(destination);
         var missing = new Stack<string>();
 
-        while (!string.IsNullOrEmpty(current) &&
-            !DestinationPathSafety.PathsReferToSameLocation(
-                Path.GetFullPath(current),
-                root))
+        while (!string.IsNullOrEmpty(current))
         {
             if (!_fileSystem.DirectoryExists(current))
                 missing.Push(current);
+
+            if (DestinationPathSafety.PathsReferToSameLocation(
+                Path.GetFullPath(current),
+                root))
+            {
+                break;
+            }
+
             current = Path.GetDirectoryName(current);
+        }
+
+        if (missing.Count > 0 &&
+            _fileSystem.FileExists(destination) &&
+            !DestinationPathSafety.PathsReferToSameLocation(source, destination))
+        {
+            throw new IOException($"Destination already exists: {destination}");
         }
 
         while (missing.TryPop(out var directory))

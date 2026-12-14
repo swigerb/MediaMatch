@@ -2,6 +2,7 @@ using FluentAssertions;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Enums;
 using Moq;
 
 namespace MediaMatch.Application.Tests.Workflow;
@@ -96,6 +97,104 @@ public sealed class ProviderSelectionServiceTests
             candidate => candidate.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectMovieAsync_WikidataProviderId_PreservesQidWithoutNumericConversion()
+    {
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        var movieFromId = new Movie("Direct", 0, ProviderId: "Q83495");
+        provider.As<IProviderStringIdMovieProvider>()
+            .Setup(resolver => resolver.TryCreateMovieFromId(
+                "Direct", null, "Q83495", out movieFromId))
+            .Returns(true);
+        provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        provider
+            .Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie =>
+                    movie.ProviderId == "Q83495" &&
+                    movie.TmdbId == null &&
+                    movie.Name == "Direct"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                "tt0133093",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                [],
+                ProviderId: null));
+        var service = new ProviderSelectionService([provider.Object], []);
+
+        var selected = await service.SelectMovieAsync(
+            "ignored query",
+            null,
+            new MatchSelection(
+                "Wikidata",
+                providerId: "Q83495",
+                title: "Direct"));
+
+        selected!.Movie.ProviderId.Should().Be("Q83495");
+        selected.Movie.TmdbId.Should().Be(603);
+        selected.Movie.ImdbId.Should().Be("tt0133093");
+        provider.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SelectMovieAsync_SelectedProviderRejectsQid_DoesNotFallbackToAnotherProvider()
+    {
+        var wikidata = new Mock<IMovieProvider>(MockBehavior.Strict);
+        wikidata.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        var rejectedMovie = new Movie("Rejected", 0);
+        wikidata.As<IProviderStringIdMovieProvider>()
+            .Setup(resolver => resolver.TryCreateMovieFromId(
+                "The Matrix",
+                1999,
+                "Q0",
+                out rejectedMovie))
+            .Returns(false);
+
+        var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
+        tmdb.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var service = new ProviderSelectionService(
+            [wikidata.Object, tmdb.Object],
+            []);
+
+        var act = () => service.SelectMovieAsync(
+            "The Matrix",
+            1999,
+            new MatchSelection(
+                "Wikidata",
+                providerId: "Q0",
+                title: "The Matrix",
+                year: 1999,
+                mediaType: MediaType.Movie));
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*does not accept ID*");
+        tmdb.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        tmdb.Verify(
+            candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }

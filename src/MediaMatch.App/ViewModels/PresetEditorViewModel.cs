@@ -58,12 +58,17 @@ public partial class PresetEditorViewModel : ViewModelBase
     [ObservableProperty]
     public partial int SelectedRenameActionIndex { get; set; }
 
+    /// <summary>Gets the warning shown when a removed datasource is recovered.</summary>
+    [ObservableProperty]
+    public partial string DatasourceRecoveryMessage { get; set; } = string.Empty;
+
+    /// <summary>Gets whether the loaded preset needs datasource recovery.</summary>
+    public bool HasDatasourceRecovery => !string.IsNullOrEmpty(DatasourceRecoveryMessage);
+
     /// <summary>Gets the available data source labels.</summary>
     public string[] DatasourceOptions { get; } =
     [
-        "Auto", "TheTVDB", "AniDB", "TheMovieDB::TV", "TVmaze",
-        "TheMovieDB", "OMDb", "AcoustID", "ID3 Tags",
-        "Exif Metadata", "Extended Attributes", "Plain File"
+        "Automatic", "TVmaze", "TheTVDB", "TheMovieDB (TV)", "TheMovieDB (Movies)", "Wikidata"
     ];
 
     /// <summary>Gets the available language labels with flag emoji.</summary>
@@ -148,9 +153,7 @@ public partial class PresetEditorViewModel : ViewModelBase
 
     private static readonly string[] DatasourceValues =
     [
-        "auto", "tvdb", "anidb", "tmdb_tv", "tvmaze",
-        "tmdb", "omdb", "acoustid", "id3",
-        "exif", "xattr", "plain"
+        "auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"
     ];
     private static readonly string[] LanguageCodes =
     [
@@ -176,7 +179,22 @@ public partial class PresetEditorViewModel : ViewModelBase
         RenamePattern = preset.RenamePattern;
         OutputFolder = preset.OutputFolder;
 
-        SelectedDatasourceIndex= Math.Max(0, Array.IndexOf(DatasourceValues, preset.Datasource));
+        SelectedDatasourceIndex = Array.FindIndex(
+            DatasourceValues,
+            datasource => string.Equals(
+                datasource,
+                preset.Datasource,
+                StringComparison.OrdinalIgnoreCase));
+        if (SelectedDatasourceIndex < 0)
+        {
+            SelectedDatasourceIndex = 0;
+            DatasourceRecoveryMessage =
+                $"The preset datasource '{preset.Datasource}' is no longer available. Automatic will be saved instead.";
+        }
+        else
+        {
+            DatasourceRecoveryMessage = string.Empty;
+        }
         SelectedLanguageIndex = Math.Max(0, Array.IndexOf(LanguageCodes, preset.Language));
         SelectedEpisodeOrderIndex = Math.Max(0, Array.IndexOf(EpisodeOrderValues, preset.EpisodeOrder));
         SelectedMatchModeIndex = Math.Max(0, Array.IndexOf(MatchModeValues, preset.MatchMode));

@@ -56,10 +56,22 @@ public sealed class MetadataProviderChain
         string filePath,
         float baseConfidence,
         CancellationToken ct = default)
+        => await MatchMovieAsync(
+                filePath,
+                _releaseParser.Parse(Path.GetFileName(filePath)),
+                baseConfidence,
+                ct)
+            .ConfigureAwait(false);
+
+    internal async Task<MatchResult> MatchMovieAsync(
+        string filePath,
+        ReleaseInfo releaseInfo,
+        float baseConfidence,
+        CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(releaseInfo);
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.movie");
-        var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
 
         foreach (var provider in _movieProviders)
         {
@@ -114,7 +126,9 @@ public sealed class MetadataProviderChain
                             null,
                             null,
                             provider.Name,
-                            movie.TmdbId?.ToString() ?? movie.ImdbId,
+                            movie.ProviderId ??
+                                movie.TmdbId?.ToString() ??
+                                movie.ImdbId,
                             Confidence: candidate.Confidence),
                         candidate.Confidence,
                         provider.Name,
@@ -140,18 +154,33 @@ public sealed class MetadataProviderChain
         MediaType mediaType,
         CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
         var releaseInfo = _releaseParser.Parse(Path.GetFileName(filePath));
+        return await MatchEpisodeAsync(
+                filePath,
+                releaseInfo,
+                EpisodeIdentityHint.Parse(filePath),
+                baseConfidence,
+                mediaType,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    internal async Task<MatchResult> MatchEpisodeAsync(
+        string filePath,
+        ReleaseInfo releaseInfo,
+        EpisodeIdentityHint hint,
+        float baseConfidence,
+        MediaType mediaType,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(releaseInfo);
+        ArgumentNullException.ThrowIfNull(hint);
+        using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
         var fileIdentity = releaseInfo.SeasonEpisode;
-        var hint = EpisodeIdentityHint.Parse(filePath);
-        if (fileIdentity is null && !hint.HasIdentity)
-            return MatchResult.NoMatch(mediaType);
+        var hasParsedIdentity = fileIdentity is not null || hint.HasIdentity;
 
         var seriesTitle = hint.SeriesTitle ?? releaseInfo.CleanTitle;
-        if (string.IsNullOrWhiteSpace(seriesTitle))
-            return MatchResult.NoMatch(mediaType);
-
         foreach (var provider in _episodeProviders)
         {
             ct.ThrowIfCancellationRequested();
@@ -162,8 +191,11 @@ public sealed class MetadataProviderChain
                 {
                     var localEpisode = await local.SearchEpisodeByFileAsync(filePath, ct).ConfigureAwait(false);
                     if (localEpisode is null ||
-                        !MatchesEpisodeHint(fileIdentity, hint, localEpisode) ||
-                        (fileIdentity is null &&
+                        (!hasParsedIdentity && !HasCanonicalLocalEpisodeIdentity(localEpisode)) ||
+                        (hasParsedIdentity &&
+                            !MatchesEpisodeHint(fileIdentity, hint, localEpisode)) ||
+                        (hasParsedIdentity &&
+                            fileIdentity is null &&
                             MatchEvidence.TitleSimilarity(seriesTitle, localEpisode.SeriesName) < 1f))
                     {
                         continue;
@@ -180,6 +212,9 @@ public sealed class MetadataProviderChain
                         SeriesInfo: localSeries,
                         EndEpisode: fileIdentity?.EndEpisode ?? localEpisode.EndEpisode);
                 }
+
+                if (!hasParsedIdentity || string.IsNullOrWhiteSpace(seriesTitle))
+                    continue;
 
                 var searchResults = await provider
                     .SearchAsync(seriesTitle, ct)
@@ -337,6 +372,11 @@ public sealed class MetadataProviderChain
         fileIdentity is not null
             ? MatchesIdentity(fileIdentity, episode)
             : hint.Match([episode]) is not null;
+
+    private static bool HasCanonicalLocalEpisodeIdentity(Episode episode) =>
+        !string.IsNullOrWhiteSpace(episode.SeriesName) &&
+        episode.EpisodeNumber > 0 &&
+        (episode.Season >= 0 || episode.AirDate is not null);
 
     private static bool MatchesIdentity(SeasonEpisodeMatch identity, Episode episode)
     {

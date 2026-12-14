@@ -28,6 +28,7 @@ public sealed partial class MetadataCache
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim[] _entryLocks;
     private readonly ConcurrentDictionary<string, byte> _trackedMemoryKeys = new(StringComparer.Ordinal);
+    private readonly AsyncLocal<bool> _bypassForCurrentOperation = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MetadataCache"/> class.
@@ -66,6 +67,31 @@ public sealed partial class MetadataCache
     }
 
     /// <summary>
+    /// Bypasses cache reads and writes in the current async operation until disposed.
+    /// Concurrent operations retain their own policy; nested scopes restore the previous policy.
+    /// </summary>
+    public IDisposable BeginBypassScope()
+    {
+        var previous = _bypassForCurrentOperation.Value;
+        _bypassForCurrentOperation.Value = true;
+        return new BypassScope(_bypassForCurrentOperation, previous);
+    }
+
+    private sealed class BypassScope(AsyncLocal<bool> state, bool previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            state.Value = previous;
+            _disposed = true;
+        }
+    }
+
+    /// <summary>
     /// Gets an in-memory cached value or creates it asynchronously using the provided factory.
     /// </summary>
     /// <typeparam name="T">The type of the cached value.</typeparam>
@@ -77,6 +103,9 @@ public sealed partial class MetadataCache
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(factory);
+
+        if (_bypassForCurrentOperation.Value)
+            return await factory().ConfigureAwait(false);
 
         var entryTtl = GetTtl(ttl);
         var memoryKey = $"legacy:{key}";
@@ -155,7 +184,7 @@ public sealed partial class MetadataCache
         ArgumentNullException.ThrowIfNull(valueTypeInfo);
         ct.ThrowIfCancellationRequested();
 
-        if (bypass)
+        if (bypass || _bypassForCurrentOperation.Value)
             return await factory(ct).ConfigureAwait(false);
 
         var entryTtl = GetTtl(ttl);

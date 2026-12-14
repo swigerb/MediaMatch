@@ -2,20 +2,18 @@ using System.ComponentModel;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Core.Configuration;
 using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace MediaMatch.CLI.Commands;
 
 internal sealed class ConfigRecoveryShowSettings : ConfigOutputSettings
 {
-    [CommandOption("--reveal")]
     [Description("Reveal supported secret values explicitly; unsupported keys remain masked")]
     public bool Reveal { get; set; }
 
-    public override ValidationResult Validate() => ValidateFormat();
+    public CliCommandValidation Validate() => ValidateFormat();
 }
 
-internal sealed class ConfigRecoveryShowCommand : AsyncCommand<ConfigRecoveryShowSettings>
+internal sealed class ConfigRecoveryShowCommand
 {
     private readonly ISettingsEncryption _encryption;
     private readonly CliPaths _paths;
@@ -28,8 +26,8 @@ internal sealed class ConfigRecoveryShowCommand : AsyncCommand<ConfigRecoverySho
         _paths = paths;
     }
 
-    public override async Task<int> ExecuteAsync(
-        CommandContext context,
+    public async Task<int> ExecuteAsync(
+        object? context,
         ConfigRecoveryShowSettings settings,
         CancellationToken cancellationToken)
     {

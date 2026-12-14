@@ -119,6 +119,12 @@
                                 ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
                                 AutomationProperties.Name="Datasource" />
+                            <InfoBar
+                                IsClosable="False"
+                                IsOpen="{x:Bind ViewModel.HasDatasourceRecovery, Mode=OneWay}"
+                                Severity="Warning"
+                                Title="Datasource recovered"
+                                Message="{x:Bind ViewModel.DatasourceRecoveryMessage, Mode=OneWay}" />
                         </StackPanel>
 
                         <!-- Language -->

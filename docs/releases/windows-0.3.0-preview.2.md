@@ -102,9 +102,9 @@ Windows CLI and Sandbox screenshots evidence layout behavior only and are not fu
 - **Integrated manifest:** The integrated app manifest references `Microsoft.WindowsAppSDK` 2.7.0 and `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` 0.8.0 with `PrivateAssets=all`. The analyzer is build-only and must not be described as redistributed.
 - **Existing notice inventory:** The integrated source retains a 62-entry machine-readable Windows inventory at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`. `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES/package-inventory.json` are the source of truth for recorded packages and hashes; exact candidate notice and license copies are present under `THIRD_PARTY_LICENSES` in the publish payload and `lib/app` in the nupkg.
 - **License text gap:** Existing package metadata or exact upstream license files may be inventoried, but missing third-party license or notice text must not be reconstructed or guessed. The protected `microsoft/winappCli` source request is out of scope and was not retried.
-- **Branded assets:** The repository history identifies generated/introduced assets, but not distribution rights or third-party provenance:
+- **Branded assets:** The repository history identifies where the branded assets entered and how derivatives were generated. The maintainer has now confirmed creator and distribution rights for the newer preview.3 artwork:
   - `assets/MediaMatch_Logo.png` and `src/MediaMatch.App/Assets/MediaMatch_Logo.png` were added by commit `968b270`.
   - `assets/MediaMatch.ico` and the packaged app icons derived from `MediaMatch_Logo.png` were generated at commit `0718ac8`.
   - `site/assets/media-match-logo.jpg` and `site/assets/media-match-mark.png` were added by commit `a35fcf8`.
-  - No evidence in the current repository history establishes an external creator, license, or redistribution permission for these assets. Do not make a rights claim or replace/rebrand them without maintainer authorization.
+  - The maintainer confirms that the preview.3 artwork was created with Google Gemini and that the maintainer owns and may distribute the output. This is the maintainer's attestation, not an independent review of Google service terms. Commit `a35fcf8` remains the source asset provenance record.
 

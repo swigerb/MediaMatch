@@ -195,26 +195,26 @@
                 <TextBox
                     TabIndex="9"
                     Header="Movie Pattern"
-                    PlaceholderText="{}{Name} ({Year})/{Name} ({Year}){extension}"
+                    PlaceholderText="{}{n} ({y})/{n} ({y}){extension}"
                     Text="{x:Bind ViewModel.MovieRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     AutomationProperties.Name="Movie rename pattern"
-                    AutomationProperties.HelpText="Template for renaming movie files. Use {Name}, {Year}, {extension} placeholders." />
+                    AutomationProperties.HelpText="Template for renaming movie files. Supported tokens include {n}, {y}, {t}, and {extension}." />
 
                 <TextBox
                     TabIndex="10"
                     Header="Series Pattern"
-                    PlaceholderText="{}{SeriesName}/Season {Season}/..."
+                    PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
                     Text="{x:Bind ViewModel.SeriesRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     AutomationProperties.Name="Series rename pattern"
-                    AutomationProperties.HelpText="Template for renaming TV series files. Use {SeriesName}, {Season}, {Episode}, {Title} placeholders." />
+                    AutomationProperties.HelpText="Template for renaming TV episodes. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}." />
 
                 <TextBox
                     TabIndex="11"
                     Header="Anime Pattern"
-                    PlaceholderText="{}{SeriesName}/Season {Season}/..."
+                    PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
                     Text="{x:Bind ViewModel.AnimeRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     AutomationProperties.Name="Anime rename pattern"
-                    AutomationProperties.HelpText="Template for renaming anime files. Uses same placeholders as series pattern." />
+                    AutomationProperties.HelpText="Template for renaming anime episodes. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}." />
 
                 <InfoBar
                     IsClosable="False"

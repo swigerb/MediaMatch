@@ -1,7 +1,10 @@
 using FluentAssertions;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Moq;
 
@@ -9,6 +12,128 @@ namespace MediaMatch.Application.Tests.ReleaseGate;
 
 public sealed class RenameSafetyRegressionTests
 {
+    public static TheoryData<UnsafeIdentityCase> UnsafeIdentityCases => new()
+    {
+        new(
+            "Show.S01E05.mkv",
+            "Show",
+            2,
+            5,
+            "Unrelated Movie",
+            2001),
+        new(
+            "Show.mkv",
+            "Show",
+            1,
+            5,
+            "Unrelated Movie",
+            2001),
+        new(
+            "Real.Movie.2019.mkv",
+            "Show",
+            1,
+            1,
+            "Home Video",
+            2005),
+        new(
+            "Real.Movie.2019.mkv",
+            "Show",
+            1,
+            1,
+            "Different Movie",
+            2019),
+        new(
+            "Real.Movie.2019.mkv",
+            "Show",
+            1,
+            1,
+            "Real Movie",
+            2020)
+    };
+
+    [Theory]
+    [MemberData(nameof(UnsafeIdentityCases))]
+    public async Task PreviewAndApply_UnsafeIdentity_LeavesRealFileSystemUnchanged(
+        UnsafeIdentityCase testCase)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_unsafe_identity_").FullName;
+        try
+        {
+            var output = Path.Combine(root, "output");
+            var source = Path.Combine(root, testCase.FileName);
+            const string payload = "original-media-payload";
+            await File.WriteAllTextAsync(source, payload);
+            var episodeProvider = new Mock<IEpisodeProvider>();
+            episodeProvider.Setup(provider => provider.Name).Returns("fixture-tv");
+            episodeProvider.Setup(provider => provider.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new SearchResult(testCase.SeriesName, 42)]);
+            episodeProvider.Setup(provider => provider.GetEpisodesAsync(
+                    It.IsAny<SearchResult>(),
+                    It.IsAny<SortOrder>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([
+                    new Episode(
+                        testCase.SeriesName,
+                        testCase.ProviderSeason,
+                        testCase.ProviderEpisode,
+                        "Candidate")
+                ]);
+            episodeProvider.Setup(provider => provider.GetSeriesInfoAsync(
+                    It.IsAny<SearchResult>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new SeriesInfo(
+                    testCase.SeriesName,
+                    "42",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    []));
+            var movieProvider = new Mock<IMovieProvider>();
+            movieProvider.Setup(provider => provider.Name).Returns("fixture-movie");
+            movieProvider.Setup(provider => provider.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([
+                    new Movie(testCase.MovieTitle, testCase.MovieYear)
+                ]);
+            var pipeline = new MatchingPipeline(
+                [episodeProvider.Object],
+                [movieProvider.Object]);
+            var preview = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+            var organization = new FileOrganizationService(
+                preview,
+                new PhysicalFileSystem());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                "{n} ({y})",
+                output,
+                RenameAction.Move);
+            var previewBeforeApply = await File.ReadAllTextAsync(source);
+            var results = await organization.ApplyAsync(plan);
+
+            plan.Items.Should().ContainSingle()
+                .Which.Success.Should().BeFalse();
+            results.Should().ContainSingle()
+                .Which.Success.Should().BeFalse();
+            previewBeforeApply.Should().Be(payload);
+            (await File.ReadAllTextAsync(source)).Should().Be(payload);
+            Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories)
+                .Should().Equal(source);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ApplyAsync_DestinationOutsideOutputRoot_IsRejected()
     {
@@ -78,4 +203,12 @@ public sealed class RenameSafetyRegressionTests
             Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    public sealed record UnsafeIdentityCase(
+        string FileName,
+        string SeriesName,
+        int ProviderSeason,
+        int ProviderEpisode,
+        string MovieTitle,
+        int MovieYear);
 }

@@ -27,14 +27,17 @@ public sealed class ProductionWorkflowSettings
         IReadOnlyList<string>? excludePatterns = null,
         IReadOnlyList<string>? excludeDirectories = null,
         bool includeSubtitles = true,
-        bool includeSidecars = false) =>
+        bool includeSidecars = false,
+        IReadOnlyList<string>? includePatterns = null,
+        IReadOnlyList<string>? excludeRegexPatterns = null) =>
         new(
             Path.GetFullPath(rootPath),
-            ParsePatterns(preset?.IncludeFilter),
+            includePatterns ?? ParsePatterns(preset?.IncludeFilter),
             excludePatterns ?? [],
             excludeDirectories ?? preset?.ExcludeDirectories ?? [],
             includeSubtitles,
-            includeSidecars);
+            includeSidecars,
+            excludeRegexPatterns ?? []);
 
     /// <summary>
     /// Selects the pattern for one file. A supplied override, including an empty string,
@@ -44,7 +47,8 @@ public sealed class ProductionWorkflowSettings
         AppSettings settings,
         string filePath,
         string? explicitOverride = null,
-        PresetDefinitionSettings? preset = null)
+        PresetDefinitionSettings? preset = null,
+        MediaType? resolvedMediaType = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -59,7 +63,7 @@ public sealed class ProductionWorkflowSettings
                 overrideValue,
                 overrideValue,
                 overrideValue);
-        var mediaType = _detector.DetectMediaType(filePath);
+        var mediaType = resolvedMediaType ?? _detector.DetectMediaType(filePath);
         if (mediaType is not MediaType.Movie
             and not MediaType.TvSeries
             and not MediaType.Anime

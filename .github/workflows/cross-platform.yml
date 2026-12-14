@@ -7,6 +7,7 @@ on:
       - 'global.json'
       - 'Directory.Build.props'
       - '.github/workflows/cross-platform.yml'
+      - 'scripts/smoke/**'
       - 'src/**'
       - 'tests/**'
   pull_request:
@@ -26,10 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 11.0.100
+      - name: Setup .NET 11.0.101
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
+
+      - name: Verify explicit deterministic package versions
+        shell: pwsh
+        run: .\scripts\validation\Validate-DependencyVersions.ps1
 
       - name: Restore every project
         shell: pwsh
@@ -69,10 +74,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 11.0.100
+      - name: Setup .NET 11.0.101
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
 
       - name: Build shared libraries
         run: |
@@ -91,6 +96,168 @@ jobs:
       - name: Test Infrastructure.Unix
         run: dotnet test tests/MediaMatch.Infrastructure.Unix.Tests -c Release
 
+  cli:
+    needs: shared-libs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            native: true
+          - os: windows-latest
+            rid: win-arm64
+            native: false
+          - os: ubuntu-latest
+            rid: linux-x64
+            native: true
+          - os: ubuntu-latest
+            rid: linux-arm64
+            native: false
+          - os: macos-latest
+            rid: osx-x64
+            native: false
+          - os: macos-latest
+            rid: osx-arm64
+            native: true
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 11.0.101
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Publish standalone CLI
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
+          dotnet publish src/MediaMatch.CLI/MediaMatch.CLI.csproj `
+            -c Release `
+            -r '${{ matrix.rid }}' `
+            --self-contained false `
+            -o $publish
+          if ($LASTEXITCODE -ne 0) { throw "CLI publish failed for ${{ matrix.rid }}" }
+          Get-ChildItem $publish -Recurse -File |
+            Select-Object FullName,Length |
+            Format-Table -AutoSize
+
+      - name: Run native CLI smoke
+        if: ${{ matrix.native }}
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
+          $profile = Join-Path $env:RUNNER_TEMP "mediamatch-cli-profile-${{ matrix.rid }}"
+          New-Item -ItemType Directory -Force `
+            -Path (Join-Path $profile 'settings'),(Join-Path $profile 'logs'),(Join-Path $profile 'input') |
+            Out-Null
+          $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $profile 'settings'
+          $env:MEDIAMATCH_LOG_DIR = Join-Path $profile 'logs'
+          $entry = if ($IsWindows) {
+            Join-Path $publish 'MediaMatch.CLI.exe'
+          } else {
+            Join-Path $publish 'MediaMatch.CLI'
+          }
+          & $entry --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "help smoke failed for ${{ matrix.rid }}"
+          }
+          & $entry --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "version smoke failed for ${{ matrix.rid }}"
+          }
+          function Invoke-CliJson {
+            param([string[]]$Arguments)
+            $json = & $entry @Arguments
+            if ($LASTEXITCODE -ne 0) {
+              throw "CLI command failed: $($Arguments[0]) (exit $LASTEXITCODE)"
+            }
+            $result = $json | ConvertFrom-Json
+            if ($result.exitCode -ne 0) {
+              throw "CLI result failed: $($Arguments[0])"
+            }
+            return $result
+          }
+          $null = Invoke-CliJson -Arguments @('scan', '--path', (Join-Path $profile 'input'), '--json')
+          $null = Invoke-CliJson -Arguments @('config', 'check', '--quiet', '--json')
+
+          # Deliberately synthetic media and explicit local NFO metadata, not a live provider test.
+          $inputDirectory = Join-Path $profile ('input with spaces ' + [char]0xE9)
+          New-Item -ItemType Directory -Path $inputDirectory | Out-Null
+          $movie = Join-Path $inputDirectory 'The.Matrix.1999.1080p.mkv'
+          $nfo = [IO.Path]::ChangeExtension($movie, '.nfo')
+          [IO.File]::WriteAllBytes($movie, [byte[]](0..255))
+          [IO.File]::WriteAllText(
+            $nfo, '<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>')
+          $output = Join-Path $profile 'new output directory'
+          $plan = Join-Path $profile 'reviewed plan.json'
+          $hashes = @{}
+          foreach ($source in @($movie, $nfo)) {
+            $hashes[$source] = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          }
+          $saved = Invoke-CliJson -Arguments @(
+            'rename', '--path', $movie, '--pattern', '{n} ({y})',
+            '--output', $output, '--action', 'move', '--no-cache',
+            '--save-plan', $plan, '--batch', '--json')
+          $rows = @($saved.items.items)
+          if ($rows.Count -ne 2 -or
+              (Compare-Object @($movie, $nfo) @($rows.original)) -or
+              ($rows | Where-Object { -not $_.success }) -or
+              @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).mkv') -or
+              @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).nfo')) {
+            throw 'Saved plan did not preserve the exact movie and companion destinations.'
+          }
+          $planHash = (Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash
+          $preview = Invoke-CliJson -Arguments @('rename', '--plan', $plan, '--dry-run', '--batch', '--json')
+          if ($preview.items.applied -ne $false -or (Test-Path -LiteralPath $output)) {
+            throw 'Dry run mutated the output directory.'
+          }
+          foreach ($source in @($movie, $nfo)) {
+            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $hashes[$source]) {
+              throw "Dry run changed source bytes: $source"
+            }
+          }
+          $applied = Invoke-CliJson -Arguments @('rename', '--plan', $plan, '--yes', '--batch', '--json')
+          if ($applied.items.applied -ne $true) { throw 'Reviewed plan was not applied.' }
+          foreach ($row in $rows) {
+            if ((Test-Path -LiteralPath $row.original) -or
+                (Get-FileHash -LiteralPath $row.newPath -Algorithm SHA256).Hash -ne $hashes[$row.original]) {
+              throw "Move did not preserve reviewed bytes: $($row.original)"
+            }
+          }
+          if ((Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash -ne $planHash) {
+            throw 'Applying the reviewed plan changed its bytes.'
+          }
+          $journal = @(Get-Content -LiteralPath (Join-Path (Join-Path $profile 'settings') 'undo.json') -Raw | ConvertFrom-Json)
+          if ($journal.Count -ne 2 -or ($journal | Where-Object { $_.state -ne 1 })) {
+            throw 'Expected two committed undo entries for the movie and companion.'
+          }
+          Write-Host 'Native CLI reviewed NFO plan, dry-run and byte-preserving move passed.'
+
+      - name: Archive CLI
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
+          $archiveRoot = Join-Path $env:RUNNER_TEMP 'mediamatch-cli-archives'
+          New-Item -ItemType Directory -Force -Path $archiveRoot | Out-Null
+          if ($IsWindows) {
+            $archive = Join-Path $archiveRoot 'MediaMatch-CLI-${{ matrix.rid }}.zip'
+            Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $archive -Force
+          } else {
+            $archive = Join-Path $archiveRoot 'MediaMatch-CLI-${{ matrix.rid }}.tar.gz'
+            tar -C $publish -czf $archive .
+          }
+          Get-Item $archive | Select-Object FullName,Length
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mediamatch-cli-${{ matrix.rid }}
+          path: ${{ runner.temp }}/mediamatch-cli-archives/
+          retention-days: 14
+
   macos:
     needs: shared-libs
     runs-on: macos-26
@@ -100,10 +267,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 11.0.100
+      - name: Setup .NET 11.0.101
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
 
       - name: Select pinned Xcode
         shell: bash
@@ -117,9 +284,48 @@ jobs:
       - name: Build macOS desktop head
         run: dotnet build src/MediaMatch.App.macOS -c Release
 
-      - name: Run macOS startup and preview smoke
+      - name: Run macOS Release startup and preview smoke
         timeout-minutes: 2
         run: MEDIAMATCH_RUNTIME_SMOKE=1 dotnet run --project src/MediaMatch.App.macOS -c Release --no-build
+
+      - name: Build Debug-native smoke host
+        run: dotnet build src/MediaMatch.App.macOS -c Debug
+
+      - name: Run macOS AppKit picker-to-preview smoke
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture_dir="$RUNNER_TEMP/mediamatch-native-picker"
+          fixture_file="$fixture_dir/Native.Smoke.2026.mkv"
+          mkdir -p "$fixture_dir"
+          : > "$fixture_file"
+
+          export MEDIAMATCH_NATIVE_PICKER_SMOKE=1
+          export MEDIAMATCH_NATIVE_PICKER_SMOKE_FILE="$fixture_file"
+          export MEDIAMATCH_NATIVE_PICKER_SMOKE_FOLDER="$fixture_dir"
+          dotnet run --project src/MediaMatch.App.macOS -c Debug --no-build \
+            > macos-native-picker.log 2>&1 &
+          app_pid=$!
+          trap 'cat macos-native-picker.log; kill "$app_pid" 2>/dev/null || true' EXIT
+
+          osascript scripts/smoke/macos-native-picker.applescript \
+            "$fixture_file" \
+            "$fixture_dir" \
+            "$PWD/macos-native-picker.log"
+          for _ in {1..120}; do
+            if ! kill -0 "$app_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          if kill -0 "$app_pid" 2>/dev/null; then
+            echo "MediaMatch did not exit cleanly after the native picker smoke." >&2
+            exit 1
+          fi
+          wait "$app_pid"
+          grep -F 'MediaMatch native file picker preview passed:' macos-native-picker.log
+          grep -F 'MediaMatch native file/folder picker smoke passed.' macos-native-picker.log
 
       - name: Upload macOS artifact
         if: success()
@@ -136,10 +342,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 11.0.100
+      - name: Setup .NET 11.0.101
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
 
       - name: Install Linux desktop dependencies
         run: |
@@ -153,10 +359,16 @@ jobs:
             libxi-dev \
             libxinerama-dev \
             libxrandr-dev \
+            xdg-desktop-portal \
+            xdg-desktop-portal-gtk \
+            xdotool \
             xvfb
 
       - name: Build Linux desktop head
         run: dotnet build src/MediaMatch.App.Linux -c Release
+
+      - name: Build Debug-native smoke host
+        run: dotnet build src/MediaMatch.App.Linux -c Debug
 
       - name: Audit Linux direct and transitive dependencies
         run: |
@@ -167,13 +379,27 @@ jobs:
             | tee linux-vulnerability-audit.log
           ! grep -q "has the following vulnerable packages" linux-vulnerability-audit.log
 
-      - name: Run Linux startup and preview smoke
+      - name: Run Linux Release startup and preview smoke
         timeout-minutes: 2
         run: |
           dbus-run-session -- \
             xvfb-run -a \
             env MEDIAMATCH_RUNTIME_SMOKE=1 \
             dotnet run --project src/MediaMatch.App.Linux -c Release --no-build
+
+      - name: Run Linux D-Bus portal picker-to-preview smoke
+        timeout-minutes: 2
+        run: |
+          fixture_dir="$RUNNER_TEMP/mediamatch-native-picker"
+          fixture_file="$fixture_dir/Native.Smoke.2026.mkv"
+          mkdir -p "$fixture_dir"
+          : > "$fixture_file"
+          xvfb-run -a \
+            dbus-run-session -- \
+            bash scripts/smoke/linux-native-picker.sh \
+              src/MediaMatch.App.Linux \
+              "$fixture_file" \
+              "$fixture_dir"
 
       - name: Upload Linux artifact
         if: success()
@@ -190,13 +416,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup .NET 11.0.100
+      - name: Setup .NET 11.0.101
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.100'
+          dotnet-version: '11.0.101'
 
       - name: Install pinned WebAssembly workload
-        run: dotnet workload install wasm-tools --version 11.0.100
+        run: dotnet workload install wasm-tools --version 11.0.101
 
       - name: Build browser head
         run: dotnet build src/MediaMatch.App.Web -c Release

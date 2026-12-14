@@ -8,6 +8,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -32,6 +33,9 @@ internal static class WorkflowServiceRegistration
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
+        services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
+        services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
+        services.AddSingleton<MediaMatchCommandLine>();
 
         services.AddSingleton<HomeViewModel>(sp => new HomeViewModel(
             sp.GetRequiredService<IBatchOperationService>(),

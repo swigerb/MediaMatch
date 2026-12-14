@@ -246,6 +246,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             {
                 "TMDb" => "TheMovieDB",
                 "TVDb" => "TheTVDB",
+                "TVMaze" => "TVmaze",
                 "AniDB" => "AniDB",
                 _ => provider.Name
             }));
@@ -264,6 +265,10 @@ public partial class EpisodesPanelViewModel : ViewModelBase
                 providerConfiguration?.Current.ApiKeys.TmdbApiKey),
             "TVDb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TvdbApiKey),
+            "TVMaze" => provider is IConfiguredMetadataProvider
+            {
+                IsConfigured: true
+            },
             "AniDB" => provider is IAniDbProvider &&
                 !string.IsNullOrWhiteSpace(aniDbConfiguration?.ClientName),
             _ => false

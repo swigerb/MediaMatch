@@ -88,6 +88,524 @@ public sealed class MatchingPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_NoKeyedMovieResult_FallsBackToWikidata()
+    {
+        var tmdb = new Mock<IMovieProvider>();
+        tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        tmdb.Setup(provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var movie = new Movie(
+            "The Matrix",
+            1999,
+            603,
+            "tt0133093",
+            ProviderId: "Q83495");
+        var info = new MovieInfo(
+            "The Matrix",
+            1999,
+            603,
+            "tt0133093",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            [],
+            [],
+            ProviderId: "Q83495");
+        var wikidata = new Mock<IMovieProvider>();
+        wikidata.SetupGet(provider => provider.Name).Returns("Wikidata");
+        wikidata.Setup(provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([movie]);
+        wikidata.Setup(provider => provider.GetMovieInfoAsync(
+                movie,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(info);
+        var pipeline = new MatchingPipeline([], [tmdb.Object, wikidata.Object]);
+
+        var result = await pipeline.ProcessAsync("The.Matrix.1999.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.ProviderSource.Should().Be("Wikidata");
+        result.Movie!.ProviderId.Should().Be("Q83495");
+        result.Candidates.Should().ContainSingle()
+            .Which.ProviderId.Should().Be("Q83495");
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MultipleYearlessWikidataMatches_RequiresReview()
+    {
+        var movies = new[]
+        {
+            new Movie("The Matrix", 1999, ProviderId: "Q83495"),
+            new Movie("The Matrix", 2003, ProviderId: "Q10003")
+        };
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrix",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(movies);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) =>
+                new MovieInfo(
+                    movie.Name,
+                    movie.Year,
+                    movie.TmdbId,
+                    movie.ImdbId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    [],
+                    [],
+                    [],
+                    ProviderId: movie.ProviderId));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        var result = await pipeline.ProcessAsync("The.Matrix.mkv");
+
+        result.IsApplyReady.Should().BeFalse();
+        result.IsAmbiguous.Should().BeTrue();
+        result.Candidates.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ProviderOnly_RestrictsSearchAndPreservesAmbiguity()
+    {
+        var selected = new Mock<IMovieProvider>();
+        selected.SetupGet(provider => provider.Name).Returns("Selected");
+        selected.Setup(provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new Movie("The Matrix", 1999, TmdbId: 603),
+                new Movie("The Matrix", 1999, TmdbId: 604)
+            ]);
+        selected.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Movie movie, CancellationToken _) =>
+                new MovieInfo(
+                    movie.Name,
+                    movie.Year,
+                    movie.TmdbId,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    [],
+                    [],
+                    []));
+        var excluded = new Mock<IMovieProvider>();
+        excluded.SetupGet(provider => provider.Name).Returns("Excluded");
+        var pipeline = new MatchingPipeline([], [selected.Object, excluded.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            "The.Matrix.1999.mkv",
+            MatchSelection.ForProvider("Selected"));
+
+        result.IsAmbiguous.Should().BeTrue();
+        result.IsApplyReady.Should().BeFalse();
+        result.Candidates.Should().HaveCount(2);
+        selected.VerifyAll();
+        excluded.Verify(
+            provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_OrderedBeforeReplacements_QueryCanonicalProviderTitle()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.Name == "The Matrix" && movie.Year == 1999),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_ordered_transform_");
+        var source = Path.Combine(root.FullName, "The.Matrixx.1999.mkv");
+        await File.WriteAllTextAsync(source, "unchanged");
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+
+        try
+        {
+            var result = await pipeline.ProcessAsync(
+                source,
+                new ParsedMetadataTransformOptions(
+                    ["Matrixx=MATRIX", "MATRIX=Matrix"]));
+
+            result.IsApplyReady.Should().BeTrue();
+            result.Movie.Should().NotBeNull();
+            result.Movie!.Name.Should().Be("The Matrix");
+            provider.Verify(candidate => candidate.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()),
+                Times.Once);
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ProviderOnlyWithBeforeReplacement_LimitsLookupAndUsesTransformedTitle()
+    {
+        var selected = new Mock<IMovieProvider>();
+        selected.SetupGet(provider => provider.Name).Returns("Selected");
+        selected.Setup(provider => provider.SearchAsync(
+                "Dune",
+                2021,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("Dune", 2021, TmdbId: 438631)]);
+        selected.Setup(provider => provider.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "Dune",
+                2021,
+                438631,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var excluded = new Mock<IMovieProvider>();
+        excluded.SetupGet(provider => provider.Name).Returns("Excluded");
+        var pipeline = new MatchingPipeline([], [selected.Object, excluded.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            "Dunee.2021.mkv",
+            MatchSelection.ForProvider("Selected"),
+            new ParsedMetadataTransformOptions(["Dunee=Dune"]));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Movie!.Name.Should().Be("Dune");
+        selected.Verify(candidate => candidate.SearchAsync(
+            "Dune",
+            2021,
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+        excluded.Verify(candidate => candidate.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<int?>(),
+            It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_DetectedEpisodeWithTmdbId_UsesEpisodeProviderOnly()
+    {
+        var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        episodeProvider.Setup(provider => provider.GetEpisodesAsync(
+                It.Is<SearchResult>(series => series.Id == 1399),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("Breaking Bad", 1, 1, "Pilot")]);
+        episodeProvider.Setup(provider => provider.GetSeriesInfoAsync(
+                It.Is<SearchResult>(series => series.Id == 1399),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Breaking Bad", "1399", null, null, null, null, null, []));
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        var pipeline = new MatchingPipeline([episodeProvider.Object], [movieProvider.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            "Breaking.Bad.S01E01.mkv",
+            new MatchSelection("TMDb", "1399"));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.TvSeries);
+        result.Episode!.SeriesName.Should().Be("Breaking Bad");
+        episodeProvider.Verify(
+            provider => provider.GetEpisodesAsync(
+                It.Is<SearchResult>(series => series.Id == 1399),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        movieProvider.Verify(
+            provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ParsedEpisodeWithTmdbId_UsesEpisodeProviderOnly()
+    {
+        var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        episodeProvider.Setup(provider => provider.GetEpisodesAsync(
+                It.Is<SearchResult>(series => series.Id == 1399),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Episode("Breaking Bad", 1, 1, "Pilot")]);
+        episodeProvider.Setup(provider => provider.GetSeriesInfoAsync(
+                It.Is<SearchResult>(series => series.Id == 1399),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Breaking Bad", "1399", null, null, null, null, null, []));
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        var pipeline = new MatchingPipeline([episodeProvider.Object], [movieProvider.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            "Breaking.Bad.S01E01.mkv",
+            new MatchSelection("TMDb", "1399", mediaType: MediaType.TvSeries));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.TvSeries);
+        result.Episode!.EpisodeNumber.Should().Be(1);
+        movieProvider.Verify(
+            provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ExplicitMovieWithTmdbId_UsesMovieProviderOnly()
+    {
+        var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        movieProvider.Setup(provider => provider.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.TmdbId == 438631),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "Dune",
+                2021,
+                438631,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([episodeProvider.Object], [movieProvider.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            "Dune.2021.mkv",
+            new MatchSelection("TMDb", "438631", mediaType: MediaType.Movie));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.Movie);
+        result.Movie!.TmdbId.Should().Be(438631);
+        episodeProvider.Verify(
+            provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ExplicitCandidateWithBeforeReplacement_SearchesTransformedTitleAndSelectsCandidate()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var first = new Movie("Dune", 2021, TmdbId: 1);
+        var second = new Movie("Dune", 2021, TmdbId: 2);
+        provider.Setup(candidate => candidate.SearchAsync(
+                "Dune",
+                2021,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([first, second]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                second,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "Dune",
+                2021,
+                2,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            "Dunee.2021.mkv",
+            new MatchSelection("TMDb", candidateIndex: 2),
+            new ParsedMetadataTransformOptions(["Dunee=Dune"]));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Movie!.TmdbId.Should().Be(2);
+        provider.Verify(candidate => candidate.SearchAsync(
+            "Dune",
+            2021,
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+        provider.Verify(candidate => candidate.GetMovieInfoAsync(
+            second,
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+        provider.Verify(candidate => candidate.GetMovieInfoAsync(
+            first,
+            It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_NoBeforeReplacement_SearchesUnchangedParsedTitle()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Matrixx",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.IsAny<Movie>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        await pipeline.ProcessAsync(
+            "The.Matrixx.1999.mkv",
+            ParsedMetadataTransformOptions.None);
+
+        provider.Verify(candidate => candidate.SearchAsync(
+            "The Matrixx",
+            1999,
+            It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_BeforeReplacement_LocalProviderStillUsesRawFilePath()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_local_transform_");
+        var source = Path.Combine(root.FullName, "The.Matrixx.1999.mkv");
+        await File.WriteAllTextAsync(source, "synthetic");
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("NFO");
+        var local = provider.As<ILocalMetadataProvider>();
+        local.Setup(candidate => candidate.SearchByFileAsync(
+                source,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        local.Setup(candidate => candidate.GetMovieInfoByFileAsync(
+                source,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        try
+        {
+            var result = await pipeline.ProcessAsync(
+                source,
+                new ParsedMetadataTransformOptions(["Matrixx=Matrix"]));
+
+            result.IsApplyReady.Should().BeTrue();
+            result.Movie!.Name.Should().Be("The Matrix");
+            local.Verify(candidate => candidate.SearchByFileAsync(
+                source,
+                It.IsAny<CancellationToken>()),
+                Times.Once);
+            provider.Verify(candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ProcessAsync_UnknownType_ReturnsNoMatch()
     {
         var pipeline = CreatePipeline();
@@ -212,6 +730,36 @@ public sealed class MatchingPipelineTests
             It.IsAny<CancellationToken>()), Times.AtLeastOnce);
         anidb.Verify(provider => provider.SearchAsync(
             It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_SelectedWikidataProvider_DoesNotQueryTmdb()
+    {
+        var tmdb = new Mock<IMovieProvider>();
+        tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        var wikidata = new Mock<IMovieProvider>();
+        wikidata.SetupGet(provider => provider.Name).Returns("Wikidata");
+        wikidata.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [tmdb.Object, wikidata.Object]);
+
+        await pipeline.ProcessBatchAsync(
+            ["The.Matrix.1999.mkv"],
+            "wikidata");
+
+        wikidata.Verify(provider => provider.SearchAsync(
+            "The Matrix",
+            1999,
+            It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        tmdb.Verify(provider => provider.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<int?>(),
             It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -403,17 +951,166 @@ public sealed class MatchingPipelineTests
     }
 
     [Fact]
-    public async Task ProcessBatchAsync_UnsupportedDatasource_MakesZeroRequests()
+    public async Task ProcessAsync_AutomaticMissingEpisodeIdentity_AllowsAnimeOpportunisticLookup()
+    {
+        const string seriesName = "Frieren";
+        const string fileName = "[HorribleSubs] Frieren 1080p.mkv";
+        var parser = new ReleaseInfoParser();
+        var detector = new MediaDetector(parser);
+        detector.DetectMediaType(fileName).Should().Be(MediaType.Anime);
+        parser.ParseSeasonEpisode(fileName).Should().BeNull();
+        parser.Parse(fileName).CleanTitle.Should().Be(seriesName);
+        detector.Detect(fileName).Confidence.Should().BeGreaterThanOrEqualTo(0.60f);
+
+        var provider = new Mock<IEpisodeProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        var series = new SearchResult(seriesName, 1399);
+        var episodeCandidate = new Episode(seriesName, 1, 1, "The Adventure");
+        provider.Setup(candidate => candidate.SearchAsync(
+                seriesName,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([series]);
+        provider.Setup(candidate => candidate.GetEpisodesAsync(
+                series,
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([episodeCandidate]);
+        provider.Setup(candidate => candidate.GetSeriesInfoAsync(
+                series,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                seriesName, "1399", null, null, null, null, null, []));
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync(fileName);
+
+        result.IsMatch.Should().BeFalse();
+        result.MediaType.Should().Be(MediaType.Anime);
+        result.IsApplyReady.Should().BeFalse();
+        provider.Verify(candidate => candidate.SearchAsync(
+            seriesName,
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+        provider.Verify(candidate => candidate.GetEpisodesAsync(
+            series,
+            It.IsAny<SortOrder>(),
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+        pipeline.LastSuggestions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ForcedEpisodeMissingIdentity_MakesNoRemoteQueries()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync(
+            "Unknown.Series.1080p.mkv",
+            new MatchingOptions(MediaType.TvSeries));
+
+        result.IsMatch.Should().BeFalse();
+        provider.Verify(candidate => candidate.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()),
+            Times.Never);
+        provider.Verify(candidate => candidate.GetEpisodesAsync(
+            It.IsAny<SearchResult>(),
+            It.IsAny<SortOrder>(),
+            It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_LocalSeasonZeroAbsoluteAnimeIdentity_PreservesSpecialIdentityMatch()
+    {
+        var local = new Mock<ILocalEpisodeProvider>();
+        local.SetupGet(provider => provider.Name).Returns("LocalEpisodeProvider");
+        local.Setup(provider => provider.SearchEpisodeByFileAsync(
+                "Naruto.Episode 42.mkv",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Episode(
+                "Naruto",
+                0,
+                42,
+                "Local Absolute Episode",
+                AbsoluteNumber: 42,
+                Special: 42));
+        local.Setup(provider => provider.GetSeriesInfoByFileAsync(
+                "Naruto.Episode 42.mkv",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Naruto", "1", null, null, null, null, null, []));
+        var pipeline = new MatchingPipeline([local.Object], []);
+
+        var result = await pipeline.ProcessAsync("Naruto.Episode 42.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.Anime);
+        result.Episode!.SeriesName.Should().Be("Naruto");
+        result.Episode.Season.Should().Be(0);
+        result.Episode.EpisodeNumber.Should().Be(42);
+        result.Episode.AbsoluteNumber.Should().Be(42);
+        result.Episode.Special.Should().Be(42);
+        result.ProviderSource.Should().Be("LocalEpisodeProvider");
+    }
+
+    [Theory]
+    [InlineData("omdb")]
+    [InlineData("xattr")]
+    public async Task ProcessBatchAsync_UnsupportedDatasource_ThrowsExplicitError(
+        string datasource)
     {
         var provider = new Mock<IEpisodeProvider>();
         provider.Setup(p => p.Name).Returns("TVDb");
         var pipeline = new MatchingPipeline([provider.Object], []);
 
-        var result = await pipeline.ProcessBatchAsync(
+        var act = () => pipeline.ProcessBatchAsync(
             ["Show.S01E01.mkv"],
-            "tvmaze");
+            datasource);
 
-        result[0].IsMatch.Should().BeFalse();
+        await act.Should().ThrowAsync<NotSupportedException>()
+            .WithMessage($"*{datasource}*not supported*");
+        provider.Verify(p => p.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_UnconfiguredDatasource_ThrowsBeforeRequest()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("TVDb");
+        provider.As<IConfiguredMetadataProvider>()
+            .SetupGet(candidate => candidate.IsConfigured)
+            .Returns(false);
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var act = () => pipeline.ProcessBatchAsync(
+            ["Show.S01E01.mkv"],
+            "tvdb");
+
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*TVDb*not configured*");
+        provider.Verify(p => p.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_AniDbFilenameDatasource_ExplainsTitleIndexLimitation()
+    {
+        var provider = new Mock<IEpisodeProvider>();
+        provider.Setup(p => p.Name).Returns("AniDB");
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var act = () => pipeline.ProcessBatchAsync(
+            ["Cowboy.Bebop.S01E01.mkv"],
+            "anidb");
+
+        await act.Should().ThrowAsync<NotSupportedException>()
+            .WithMessage("*title matching is unavailable*");
         provider.Verify(p => p.SearchAsync(
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);

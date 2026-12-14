@@ -32,6 +32,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MediaMatch.Core\MediaMatch.Core.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Application\MediaMatch.Application.csproj" />
+    <ProjectReference Include="..\..\src\MediaMatch.Commands\MediaMatch.Commands.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
   </ItemGroup>
 
@@ -50,6 +51,7 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\UpdateViewModel.cs" Link="LinkedSources\UpdateViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\UpdateCheckService.cs" Link="LinkedSources\UpdateCheckService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\TokenInfo.cs" Link="LinkedSources\TokenInfo.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\MatchSelectionViewModel.cs" Link="LinkedSources\MatchSelectionViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FilterPanelViewModel.cs" Link="LinkedSources\FilterPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.cs" Link="LinkedSources\EpisodesPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SubtitlePanelViewModel.cs" Link="LinkedSources\SubtitlePanelViewModel.cs" />
@@ -59,6 +61,10 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsoleHostAdapter.cs" Link="LinkedSources\ConsoleHostAdapter.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ApplicationCommandExecutor.cs" Link="LinkedSources\ApplicationCommandExecutor.cs" />
+    <Compile Include="..\..\src\Shared\Uno\PortableHomePageCoordinator.cs" Link="LinkedSources\PortableHomePageCoordinator.cs" />
   </ItemGroup>
 
 </Project>

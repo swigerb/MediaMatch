@@ -23,6 +23,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     private readonly ILogger<UndoService> _logger;
     private readonly string _journalPath;
     private readonly string _journalLockPath;
+    private readonly IMutationBoundary? _mutationBoundary;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly object _mutationLeaseSync = new();
     private readonly Guid _mutationLeaseId = Guid.NewGuid();
@@ -33,11 +34,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     public UndoService(
         IFileSystem fileSystem,
         ILogger<UndoService>? logger = null,
-        string? journalPath = null)
+        string? journalPath = null,
+        IMutationBoundary? mutationBoundary = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<UndoService>.Instance;
+        _mutationBoundary = mutationBoundary;
         _journalPath = journalPath ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "MediaMatch",
@@ -72,6 +75,8 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     EntryId = input.EntryId == Guid.Empty ? Guid.NewGuid() : input.EntryId,
                     SessionId = effectiveSessionId,
                     DestinationLength = input.DestinationLength ?? identity?.Length,
+                    DestinationCreationTimeUtc =
+                        input.DestinationCreationTimeUtc ?? identity?.CreationTimeUtc,
                     DestinationLastWriteTimeUtc =
                         input.DestinationLastWriteTimeUtc ?? identity?.LastWriteTimeUtc,
                     State = UndoEntryState.Committed,
@@ -134,6 +139,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 EntryId = entryId,
                 SessionId = sessionId,
                 DestinationLength = null,
+                DestinationCreationTimeUtc = null,
                 DestinationLastWriteTimeUtc = null,
                 State = UndoEntryState.Pending,
                 StateReason = "Mutation pending.",
@@ -150,16 +156,22 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         Guid entryId,
         long? destinationLength,
         DateTime? destinationLastWriteTimeUtc,
-        CancellationToken ct = default) =>
+        CancellationToken ct = default,
+        DateTime? destinationCreationTimeUtc = null,
+        IReadOnlyList<string>? createdDirectories = null) =>
         UpdateEntryAsync(
             entryId,
             entry => entry with
             {
                 DestinationLength = destinationLength,
+                DestinationCreationTimeUtc = destinationCreationTimeUtc,
                 DestinationLastWriteTimeUtc = destinationLastWriteTimeUtc,
                 State = UndoEntryState.Committed,
                 StateReason = null,
-                MutationLeaseId = null
+                MutationLeaseId = null,
+                CreatedDirectories = createdDirectories is null
+                    ? entry.CreatedDirectories
+                    : [.. createdDirectories]
             },
             ct);
 
@@ -259,6 +271,15 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         if (count <= 0)
             return 0;
 
+        return _mutationBoundary is null
+            ? await UndoCoreAsync(count, ct).ConfigureAwait(false)
+            : await _mutationBoundary
+                .ExecuteAsync(token => UndoCoreAsync(count, token), ct)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<int> UndoCoreAsync(int count, CancellationToken ct)
+    {
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
@@ -325,6 +346,19 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         if (sessionId == Guid.Empty)
             throw new ArgumentException("Session id is required.", nameof(sessionId));
 
+        return _mutationBoundary is null
+            ? await UndoSessionCoreAsync(sessionId, ct).ConfigureAwait(false)
+            : await _mutationBoundary
+                .ExecuteAsync(
+                    token => UndoSessionCoreAsync(sessionId, token),
+                    ct)
+                .ConfigureAwait(false);
+    }
+
+    private async Task<UndoSessionResult> UndoSessionCoreAsync(
+        Guid sessionId,
+        CancellationToken ct)
+    {
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
@@ -455,7 +489,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 var current = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
                 if (current is null ||
                     current.Length != entry.DestinationLength ||
-                    current.LastWriteTimeUtc != entry.DestinationLastWriteTimeUtc)
+                    current.LastWriteTimeUtc != entry.DestinationLastWriteTimeUtc ||
+                    entry.DestinationCreationTimeUtc is not null &&
+                    current.CreationTimeUtc != entry.DestinationCreationTimeUtc)
                 {
                     return Result(entry, false, "Destination changed after it was created.");
                 }
@@ -471,6 +507,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     _fileSystem.CreateDirectory(dir);
 
                 _fileSystem.MoveFile(entry.NewPath, entry.OriginalPath);
+                CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Moved destination back to the original path.");
             }
 
@@ -485,6 +522,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     return Result(entry, false, "Destination identity was not recorded; unsafe to delete.");
 
                 _fileSystem.DeleteFile(entry.NewPath);
+                CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Removed the unchanged destination; original preserved.");
             }
 
@@ -499,6 +537,48 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private static UndoEntryResult Result(UndoEntry entry, bool success, string reason) =>
         new(entry.EntryId, entry.OriginalPath, entry.NewPath, success, reason);
+
+    private void CleanupOwnedDirectories(UndoEntry entry)
+    {
+        if (entry.CreatedDirectories is null)
+            return;
+
+        foreach (var directory in entry.CreatedDirectories
+            .Where(directory => IsDestinationAncestor(entry.NewPath, directory))
+            .Select(Path.GetFullPath)
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .OrderByDescending(directory => directory.Length))
+        {
+            try
+            {
+                _fileSystem.DeleteDirectoryIfEmpty(directory);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Could not remove operation-owned directory {Directory}",
+                    directory);
+            }
+        }
+    }
+
+    private static bool IsDestinationAncestor(string destination, string directory)
+    {
+        var current = Path.GetDirectoryName(Path.GetFullPath(destination));
+        var candidate = Path.GetFullPath(directory);
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (DestinationPathSafety.PathsReferToSameLocation(current, candidate))
+                return true;
+
+            current = Path.GetDirectoryName(current);
+        }
+
+        return false;
+    }
 
     private async Task<List<UndoEntry>> LoadJournalAsync()
     {
@@ -581,6 +661,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                         "Destination appeared during an uncommitted copy-like mutation; ownership requires manual review.",
                     MutationLeaseId = null,
                     DestinationLength = null,
+                    DestinationCreationTimeUtc = null,
                     DestinationLastWriteTimeUtc = null
                 };
             }
@@ -589,6 +670,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             return entry with
             {
                 DestinationLength = identity?.Length,
+                DestinationCreationTimeUtc = identity?.CreationTimeUtc,
                 DestinationLastWriteTimeUtc = identity?.LastWriteTimeUtc,
                 State = UndoEntryState.Committed,
                 StateReason = "Recovered after an interrupted mutation.",

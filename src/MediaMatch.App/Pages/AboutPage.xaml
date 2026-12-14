@@ -79,8 +79,23 @@
                     TextWrapping="WrapWholeWords" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="Metadata powered by TMDB and TVDB."
+                    Text="Metadata powered by TVmaze, TMDB, TVDB, and Wikidata."
                     TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="TVmaze"
+                    NavigateUri="https://www.tvmaze.com/"
+                    AutomationProperties.Name="TVmaze"
+                    AutomationProperties.AutomationId="TvMazeSourceLink" />
+                <HyperlinkButton
+                    Content="TVmaze API data · CC BY-SA 4.0"
+                    NavigateUri="https://creativecommons.org/licenses/by-sa/4.0/"
+                    AutomationProperties.Name="TVmaze API data · CC BY-SA 4.0"
+                    AutomationProperties.AutomationId="TvMazeLicenseLink" />
+                <HyperlinkButton
+                    Content="Wikidata data · CC0 1.0"
+                    NavigateUri="https://www.wikidata.org/wiki/Wikidata:Licensing"
+                    AutomationProperties.Name="Wikidata data · CC0 1.0"
+                    AutomationProperties.AutomationId="WikidataLicenseLink" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

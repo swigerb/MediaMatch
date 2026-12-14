@@ -9,11 +9,13 @@ assets. Keep upstream license, copyright, and NOTICE files intact.
 The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
 texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
 [The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
-records 62 package/version entries from the Windows App and CLI dependency
-graphs at upgrade commit `02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including
-the self-contained Windows x64 runtime and Windows SDK reference pack found in
-the publish output. It includes direct, transitive, and build-only packages;
-inclusion does not imply that every package is redistributed.
+records 62 package/version entries from the Windows App, Commands, and CLI dependency
+graphs originally captured at upgrade commit
+`02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including the self-contained
+Windows x64 runtime and Windows SDK reference pack. The runtime entry was
+refreshed from a .NET 11.0.101 self-contained publish to 11.0.1. The inventory
+includes direct, transitive, and build-only packages; inclusion does not imply
+that every package is redistributed.
 
 Each entry records the package's declared license and copyright metadata,
 upstream repository/commit when available, and the retained license/NOTICE
@@ -21,9 +23,16 @@ filenames with SHA-256 hashes. Files come from the resolved NuGet package or its
 declared upstream commit. Identical texts are shared by hash rather than copied
 under every package name. Git preserves their original bytes.
 
-The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.0,
+The [direct package policy](THIRD_PARTY_LICENSES/DIRECT_PACKAGE_POLICY.md)
+records the license basis and support disposition for every direct package
+reference, including test-only dependencies not present in the Windows publish
+graph. It identifies the .NET 11 STS end date and the support limitations of
+third-party, tooling and file-licensed packages. It is a review record, not a
+claim that every package is redistributed or independently supported.
+
+The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.1,
 Microsoft.Extensions 11.0.1, OpenTelemetry 1.21.0, Serilog 4.4.2,
-Scriban 7.6.1, Spectre.Console 0.57.2, Velopack 1.2.161, and their resolved
+Scriban 7.6.1, Spectre.Console 0.57.2, System.CommandLine 3.0.1, Velopack 1.2.161, and their resolved
 dependencies. The [Windows SDK terms](THIRD_PARTY_LICENSES/WindowsSDK-sdk_license.rtf)
 are retained in their original RTF format from the official download referenced
 by package metadata.
@@ -47,6 +56,13 @@ exception in this build. WUI2003 therefore remains visible as a warning but is
 excluded from warnings-as-errors; the app project does not suppress it.
 No analyzer is removed, and every other WUI rule remains build-breaking under
 the repository's existing warnings-as-errors policy.
+
+## Metadata attribution
+
+MediaMatch uses Wikidata structured data through the public Action API for
+keyless movie identity. Wikidata's structured data is dedicated to the public
+domain under [CC0 1.0](https://www.wikidata.org/wiki/Wikidata:Licensing).
+This data-source attribution does not change the MediaMatch code license.
 
 Older Windows App SDK 1.8 and OpenTelemetry 1.15.3 notice files remain for earlier
 dependency snapshots; the JSON inventory identifies the current upgrade
@@ -79,6 +95,15 @@ their actual release payloads or these dependency versions change.
 - Preserve third-party notices rather than replacing them with MediaMatch's
   first-party license or generic license summaries.
 
+## Metadata data source
+
+TV series and episode metadata retrieved from the
+[TVmaze public API](https://www.tvmaze.com/api) is licensed by TVmaze under
+[Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/).
+MediaMatch credits [TVmaze](https://www.tvmaze.com/) as the source in the
+application About page and repository documentation. It uses the public,
+unauthenticated endpoints and does not use TVmaze's separate premium user API.
+
 ## Repository asset provenance
 
 The following records identify where branded assets entered the repository.
@@ -90,10 +115,14 @@ Commit provenance does not independently establish third-party reuse rights.
 | `src/MediaMatch.App/Assets/MediaMatch_Logo.png` and `assets/MediaMatch_Logo.png` | Regenerated from `site/assets/media-match-logo.jpg` for the preview.3 branding update; the replaced assets entered the repository in `968b2707ea8fe29c3dfaee8012ea197a721e68d3` |
 | `src/MediaMatch.App/Assets/AppIcon.ico`, `assets/MediaMatch.ico`, and Square/Store/Wide/Splash variants | Regenerated from `site/assets/media-match-mark.png` and `site/assets/media-match-logo.jpg` for the preview.3 branding update; the replaced icon set was generated in `0718ac88d42c20fc70da58513ef0def3e8755a96` |
 
-No external source or separate font, stock-image, or icon license is recorded
-for these branded assets. Maintainer confirmation of their origin and rights
-remains part of the distribution review; this inventory asserts neither that
-they are third-party works nor that their rights have been independently verified.
+On December 13, 2026, the maintainer confirmed that the logo and branded assets introduced with
+the preview.3 artwork were created with Google Gemini and that the maintainer
+owns the resulting output and distribution rights. This confirmation attributes
+the assets to their creator and resolves the repository's provenance-rights
+question; it is not an independent review or certification of Google's service
+terms. Commit `a35fcf8ee035cf527ff8debed0d2bb284602ad9a` remains the source
+asset provenance record. No separate third-party font, stock-image, or icon
+rights are recorded.
 
 ## Clean-room comparison
 
