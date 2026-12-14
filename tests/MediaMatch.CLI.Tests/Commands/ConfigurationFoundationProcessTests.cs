@@ -190,6 +190,7 @@ public sealed class ConfigurationFoundationProcessTests
             "config", "get", "replace_before", "--format", "json");
         get.ExitCode.Should().Be(0, get.StandardOutput + get.StandardError);
         get.StandardOutput.Should().Contain("A=B").And.Contain("C");
+        get.StandardOutput.Should().NotContain("Existing=Keep");
     }
 
     [Fact]
@@ -214,6 +215,7 @@ public sealed class ConfigurationFoundationProcessTests
     [InlineData("=x")]
     [InlineData("")]
     [InlineData("foo")]
+    [InlineData(@"A\x3D=C")]
     public async Task LegacyReplacementSentinel_LoadsAndRoundTripsByteIdentically(string sentinel)
     {
         using var fixture = new ConfigurationProcessFixture();
@@ -234,6 +236,26 @@ public sealed class ConfigurationFoundationProcessTests
         dump.ExitCode.Should().Be(0, dump.StandardOutput + dump.StandardError);
         (await File.ReadAllTextAsync(settings)).Should().Be(beforeText);
         (await Sha256Async(settings)).Should().Be(beforeHash);
+    }
+
+    [Fact]
+    public async Task ParseableLegacyRule_UnrelatedUpdatePreservesRuleBytes()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"CommandDefaults":{"ReplacementsBefore":["A\\x3D=C"]}}""");
+        var beforeText = await File.ReadAllTextAsync(settings);
+
+        var result = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "movie_pattern", "MOVIE-{n}",
+            "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        var afterText = await File.ReadAllTextAsync(settings);
+        afterText.Should().Contain(@"A\\x3D=C");
+        afterText.Should().NotBe(beforeText);
     }
 
     [Fact]
