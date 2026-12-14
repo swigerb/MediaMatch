@@ -56,9 +56,9 @@ internal sealed class RenameSettings
 
     internal bool Scene { get; set; }
 
-    internal IReadOnlyList<string> ReplacementsBefore { get; set; } = [];
+    internal IReadOnlyList<ReplacementRule> ReplacementsBefore { get; set; } = [];
 
-    internal IReadOnlyList<string> ReplacementsAfter { get; set; } = [];
+    internal IReadOnlyList<ReplacementRule> ReplacementsAfter { get; set; } = [];
 
     internal bool Quiet { get; set; }
 

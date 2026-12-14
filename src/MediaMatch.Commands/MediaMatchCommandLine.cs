@@ -468,6 +468,9 @@ public sealed class MediaMatchCommandLine
                 result.AddError(
                     $"Invalid action: {actionValue}. Valid options: move, copy, hardlink, clone, test.");
             }
+
+            ValidateReplacementOptions(result.GetValue(replaceBefore), "--replace-before", result);
+            ValidateReplacementOptions(result.GetValue(replaceAfter), "--replace-after", result);
         });
         command.SetAction(
             (parseResult, cancellationToken) =>
@@ -502,8 +505,8 @@ public sealed class MediaMatchCommandLine
                         parseResult.GetValue(lower),
                         parseResult.GetValue(scene),
                         parseResult.GetValue(language),
-                        parseResult.GetValue(replaceBefore) ?? [],
-                        parseResult.GetValue(replaceAfter) ?? [],
+                        ParseReplacementRules(parseResult.GetValue(replaceBefore)),
+                        ParseReplacementRules(parseResult.GetValue(replaceAfter)),
                         selection.Create(parseResult),
                         parseResult.GetValue(hits) ?? 10,
                         parseResult.GetValue(hits).HasValue,
@@ -538,6 +541,31 @@ public sealed class MediaMatchCommandLine
                     cancellationToken);
             });
         return command;
+    }
+
+    private static IReadOnlyList<ReplacementRule> ParseReplacementRules(
+        IReadOnlyList<string>? values) =>
+        values?.Select(ReplacementRule.Parse).ToArray() ??
+        Array.Empty<ReplacementRule>();
+
+    private static void ValidateReplacementOptions(
+        IReadOnlyList<string>? values,
+        string option,
+        CommandResult result)
+    {
+        if (values is null)
+            return;
+        foreach (var value in values)
+        {
+            try
+            {
+                _ = ReplacementRule.Parse(value);
+            }
+            catch (ArgumentException ex)
+            {
+                result.AddError($"{option}: {ex.Message}");
+            }
+        }
     }
 
     private Command CreateConfigCommand(

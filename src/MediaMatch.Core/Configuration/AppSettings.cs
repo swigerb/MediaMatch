@@ -89,8 +89,8 @@ public sealed class CommandDefaultSettings
     public bool DryRun { get; set; }
     public List<string> PostActions { get; set; } = [];
     public string? OutputRoot { get; set; }
-    public List<string> ReplacementsBefore { get; set; } = [];
-    public List<string> ReplacementsAfter { get; set; } = [];
+    public List<ReplacementRule> ReplacementsBefore { get; set; } = [];
+    public List<ReplacementRule> ReplacementsAfter { get; set; } = [];
 }
 
 /// <summary>

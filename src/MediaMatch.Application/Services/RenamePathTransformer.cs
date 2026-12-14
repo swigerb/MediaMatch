@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 
 namespace MediaMatch.Application.Services;
@@ -6,7 +7,7 @@ namespace MediaMatch.Application.Services;
 public sealed record RenamePathTransformOptions(
     bool Lowercase = false,
     bool SceneStyle = false,
-    IReadOnlyList<string>? ReplacementsAfter = null);
+    IReadOnlyList<ReplacementRule>? ReplacementsAfter = null);
 
 public static class RenamePathTransformer
 {
@@ -22,6 +23,18 @@ public static class RenamePathTransformer
     public static string ApplyReplacementRules(
         string value,
         IReadOnlyList<string> replacements)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(replacements);
+        return ApplyReplacementRulePairs(
+            value,
+            replacements.Select(ReplacementRule.Parse).ToArray());
+    }
+
+    /// <summary>Applies ordered, bounded structured replacement rules.</summary>
+    public static string ApplyReplacementRulePairs(
+        string value,
+        IReadOnlyList<ReplacementRule> replacements)
     {
         ArgumentNullException.ThrowIfNull(value);
         ArgumentNullException.ThrowIfNull(replacements);
@@ -57,26 +70,36 @@ public static class RenamePathTransformer
         var errors = new List<string>();
         foreach (var rule in rules)
         {
-            var separator = rule.IndexOf('=');
-            if (separator < 1)
-            {
-                errors.Add($"Replacement '{rule}' must use SEARCH=REPLACEMENT syntax.");
-                continue;
-            }
-
             try
             {
-                _ = new Regex(
-                    rule[..separator],
-                    RegexOptions.CultureInvariant,
-                    TimeSpan.FromSeconds(1));
+                var parsed = ReplacementRule.Parse(rule);
+                if (ValidateReplacementRulePair(parsed) is { } error)
+                    errors.Add(error);
             }
             catch (ArgumentException ex)
             {
-                errors.Add($"Invalid replacement expression '{rule[..separator]}': {ex.Message}");
+                errors.Add(ex.Message);
             }
         }
 
+        return errors;
+    }
+
+    /// <summary>Validates replacement search expressions in a structured list.</summary>
+    public static IReadOnlyList<string> ValidateReplacementRules(
+        IReadOnlyList<ReplacementRule> rules) =>
+        ValidateReplacementRulePairs(rules);
+
+    /// <summary>Validates structured replacement search expressions.</summary>
+    public static IReadOnlyList<string> ValidateReplacementRulePairs(
+        IReadOnlyList<ReplacementRule> rules)
+    {
+        var errors = new List<string>();
+        foreach (var rule in rules)
+        {
+            if (ValidateReplacementRulePair(rule) is { } error)
+                errors.Add(error);
+        }
         return errors;
     }
 
@@ -128,7 +151,9 @@ public static class RenamePathTransformer
         var stem = extension.Length > 0
             ? segment[..^extension.Length]
             : segment;
-        stem = ApplyReplacements(stem, options.ReplacementsAfter ?? []);
+        stem = ApplyReplacements(
+            stem,
+            options.ReplacementsAfter ?? Array.Empty<ReplacementRule>());
         if (options.SceneStyle)
         {
             stem = Regex.Replace(
@@ -151,24 +176,35 @@ public static class RenamePathTransformer
 
     private static string ApplyReplacements(
         string value,
-        IReadOnlyList<string> replacements)
+        IReadOnlyList<ReplacementRule> replacements)
     {
         var transformed = value;
         foreach (var replacement in replacements)
         {
-            var separator = replacement.IndexOf('=');
-            if (separator < 1)
-                throw new ArgumentException(
-                    $"Replacement '{replacement}' must use SEARCH=REPLACEMENT syntax.",
-                    nameof(replacements));
             transformed = Regex.Replace(
                 transformed,
-                replacement[..separator],
-                replacement[(separator + 1)..],
+                replacement.Search,
+                replacement.Replace,
                 RegexOptions.CultureInvariant,
                 TimeSpan.FromSeconds(1));
         }
 
         return transformed;
+    }
+
+    private static string? ValidateReplacementRulePair(ReplacementRule rule)
+    {
+        try
+        {
+            _ = new Regex(
+                rule.Search,
+                RegexOptions.CultureInvariant,
+                TimeSpan.FromSeconds(1));
+            return null;
+        }
+        catch (ArgumentException ex)
+        {
+            return $"Invalid replacement expression '{rule.Search}': {ex.Message}";
+        }
     }
 }
