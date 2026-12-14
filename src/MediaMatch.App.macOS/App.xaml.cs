@@ -66,7 +66,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             }
             finally
             {
-                Microsoft.UI.Xaml.Application.Current.Exit();
+                await ExitSmokeAsync();
             }
 
             return;
@@ -87,7 +87,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             }
             finally
             {
-                Microsoft.UI.Xaml.Application.Current.Exit();
+                await ExitSmokeAsync();
             }
 
             return;
@@ -99,6 +99,21 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             MainWindow.NavigateToSettings();
         }
+    }
+
+    private static async Task ExitSmokeAsync()
+    {
+        MainWindow.Close();
+        if (_serviceProvider is IAsyncDisposable asyncDisposable)
+        {
+            await asyncDisposable.DisposeAsync();
+        }
+        else if (_serviceProvider is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+
+        Microsoft.UI.Xaml.Application.Current.Exit();
     }
 
     private static IServiceProvider ConfigureServices()
