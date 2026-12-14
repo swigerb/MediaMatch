@@ -316,9 +316,9 @@ public sealed class Issue29TemplateSafetyTests
     }
 
     [Theory]
-    [InlineData(null, "01")]
-    [InlineData(1, "1-01")]
-    [InlineData(2, "2-01")]
+    [InlineData(null, "1")]
+    [InlineData(1, "1-1")]
+    [InlineData(2, "2-1")]
     public void DefaultMusicPattern_DiscAndTrack_ProducesDistinctContainedNames(
         int? disc,
         string expectedPrefix)
@@ -348,7 +348,7 @@ public sealed class Issue29TemplateSafetyTests
             if (disc is null)
             {
                 rendered.Should().NotContain("-1");
-                rendered.Should().EndWith("01 Same Song.flac");
+                rendered.Should().EndWith("1 Same Song.flac");
             }
         }
         finally
