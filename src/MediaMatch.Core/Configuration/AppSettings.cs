@@ -197,7 +197,7 @@ public sealed class RenameSettings
 
     /// <summary>The supported default music rename pattern.</summary>
     public const string DefaultMusicPattern =
-        "{albumartist}/{album}/{track} {title}{extension}";
+        "{albumartist}/{album}/{disc}-{track} {title}{extension}";
 
     /// <summary>Gets or sets the rename pattern for movie files.</summary>
     public string MoviePattern { get; set; } = DefaultMoviePattern;

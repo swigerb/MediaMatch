@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Models;
 using Scriban;
 using Scriban.Runtime;
 using Scriban.Syntax;
@@ -16,49 +17,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     internal const string OptionalTokenSentinel = "\uE000";
 
     private static readonly IReadOnlyDictionary<string, object> SupportedBindingValues =
-        new Dictionary<string, object>
-        {
-            ["n"] = "Name",
-            ["s"] = 1,
-            ["e"] = 1,
-            ["s00"] = "01",
-            ["e00"] = "01",
-            ["s00e00"] = "S01E01",
-            ["sxe"] = "1x01",
-            ["t"] = "Title",
-            ["airdate"] = "2026-01-01",
-            ["absolute"] = 1,
-            ["startEpisode"] = 1,
-            ["endEpisode"] = 1,
-            ["isMultiEpisode"] = false,
-            ["series"] = new ScriptObject { ["name"] = "Series" },
-            ["y"] = 2026,
-            ["genre"] = "Genre",
-            ["genres"] = new[] { "Genre" },
-            ["rating"] = 1f,
-            ["director"] = "Director",
-            ["actors"] = new[] { "Actor" },
-            ["certification"] = "Rating",
-            ["imdb"] = "tt0000001",
-            ["tmdb"] = 1,
-            ["fn"] = "Original File",
-            ["ext"] = ".mkv",
-            ["extension"] = ".mkv",
-            ["file"] = "Original File.mkv",
-            ["acf"] = "2.0",
-            ["dovi"] = false,
-            ["hdr"] = "HDR10",
-            ["resolution"] = "1920x1080",
-            ["bitdepth"] = 8,
-            ["jellyfin"] = "Jellyfin Name",
-            ["artist"] = "Artist",
-            ["album"] = "Album",
-            ["albumartist"] = "Album Artist",
-            ["title"] = "Title",
-            ["track"] = 1,
-            ["disc"] = 1,
-            ["featuring"] = "Featured Artist"
-        };
+        BuildSupportedBindingValues();
 
     // Matches single-brace variable references like {n}, {s00e00}, {mm.clean_filename t}
     // but NOT double-brace (already Scriban) or content that looks like literal JSON/code.
@@ -234,6 +193,81 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         global.SetValue("mm", new ExpressionFormatHelper(), readOnly: false);
         context.PushGlobal(global);
         return context;
+    }
+
+    private static IReadOnlyDictionary<string, object> BuildSupportedBindingValues()
+    {
+        var technicalInfo = new MediaTechnicalInfo(
+            "5.1",
+            "Profile 8",
+            "HDR10",
+            "1920x1080",
+            "10bit",
+            "HEVC",
+            "AAC");
+        var episodeBindings = MediaBindings.ForEpisode(
+            new Episode(
+                "Series",
+                1,
+                1,
+                "Episode",
+                AbsoluteNumber: 1,
+                AirDate: new SimpleDate(2026, 1, 1),
+                EndEpisode: 2),
+            new SeriesInfo(
+                "Series",
+                "series-id",
+                null,
+                null,
+                "Continuing",
+                8.0,
+                45,
+                ["Genre"],
+                StartDate: new SimpleDate(2026, 1, 1)),
+            "episode.mkv",
+            technicalInfo);
+        var movieBindings = MediaBindings.ForMovie(
+            new Movie("Movie", 2026, TmdbId: 1, ImdbId: "tt0000001"),
+            new MovieInfo(
+                "Movie",
+                2026,
+                1,
+                "tt0000001",
+                null,
+                null,
+                null,
+                8.0,
+                120,
+                "PG",
+                ["Genre"],
+                [new Person("Actor")],
+                [new Person("Director", Job: "Director")]),
+            "movie.mkv",
+            technicalInfo);
+        var musicBindings = MediaBindings.ForMusic(
+            new MusicTrack(
+                "Title",
+                "Artist",
+                "Album",
+                "Album Artist",
+                1,
+                1,
+                1,
+                "Genre",
+                2026,
+                ["Featured Artist"]),
+            "track.flac");
+
+        return episodeBindings
+            .GetAllBindings()
+            .Concat(movieBindings.GetAllBindings())
+            .Concat(musicBindings.GetAllBindings())
+            .Where(pair => pair.Value is not null)
+            .GroupBy(pair => pair.Key, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.First().Value!,
+                StringComparer.Ordinal);
     }
 
     private static string CleanOptionalTokenArtifacts(string rendered)

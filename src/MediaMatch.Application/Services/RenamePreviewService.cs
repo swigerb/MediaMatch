@@ -398,48 +398,41 @@ public sealed class RenamePreviewService :
         string outputRoot,
         ParsedMetadataTransformOptions options)
     {
-        var musicTrack = matchResult.MediaType is MediaType.Music &&
-            matchResult.Confidence > 0f
-            ? NormalizeMusicTrack(_musicDetector.DetectFromFile(filePath), filePath)
-            : null;
-        if (!matchResult.IsApplyReady && musicTrack is null)
+        var warnings = new List<string>();
+        if (matchResult.Confidence < 0.5f)
+            warnings.Add("Low confidence match");
+
+        if (!matchResult.IsApplyReady)
         {
             var reason = matchResult.IsAmbiguous
                 ? "Ambiguous match requires explicit manual selection"
                 : matchResult.IsMatch
                     ? "Low confidence or incomplete match requires explicit manual approval"
                     : "No match found from any provider";
+            warnings.Add(reason);
             return new FileOrganizationResult(
                 filePath, null, matchResult.Confidence, matchResult.MediaType,
-                [reason],
+                warnings,
                 Success: false,
                 Identity: matchResult.IsAmbiguous ? null : MatchIdentity.From(matchResult),
                 Candidates: matchResult.Candidates);
         }
 
-        var identity = musicTrack is null
-            ? MatchIdentity.From(matchResult)
-            : new MatchIdentity(
-                MediaType.Music,
-                musicTrack.Title,
-                musicTrack.Year,
-                null,
-                null,
-                null,
-                "Local music metadata",
-                musicTrack.MusicBrainzId,
-                Confidence: 1f);
-        var confidence = musicTrack is null ? matchResult.Confidence : 1f;
+        var musicTrack = matchResult.MediaType is MediaType.Music
+            ? _musicDetector.DetectFromFile(filePath)
+            : null;
+        var identity = MatchIdentity.From(matchResult);
         var bindings = new SanitizedMediaBindings(
-            CreateBindings(matchResult, musicTrack, filePath, options));
+            CreateBindings(matchResult, musicTrack, filePath, options),
+            warnings);
         if (!_expressionEngine.Validate(renamePattern, bindings, out var bindingError))
         {
             return new FileOrganizationResult(
                 filePath,
                 null,
-                confidence,
+                matchResult.Confidence,
                 matchResult.MediaType,
-                [$"Invalid pattern: {bindingError}"],
+                [.. warnings, $"Invalid pattern: {bindingError}"],
                 Success: false,
                 identity);
         }
@@ -451,18 +444,14 @@ public sealed class RenamePreviewService :
         if (string.IsNullOrWhiteSpace(newName))
         {
             return new FileOrganizationResult(
-                filePath, null, confidence, matchResult.MediaType,
-                ["Pattern produced empty result"], Success: false, identity);
+                filePath, null, matchResult.Confidence, matchResult.MediaType,
+                [.. warnings, "Pattern produced empty result"], Success: false, identity);
         }
 
         // Preserve original extension
         var ext = Path.GetExtension(filePath);
         if (!string.IsNullOrEmpty(ext) && !newName.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
             newName += ext;
-
-        var warnings = new List<string>();
-        if (confidence < 0.5f)
-            warnings.Add("Low confidence match");
 
         if (!DestinationPathSafety.TryCreateDestination(
             outputRoot,
@@ -474,7 +463,7 @@ public sealed class RenamePreviewService :
             return new FileOrganizationResult(
                 filePath,
                 string.IsNullOrEmpty(newPath) ? Path.Combine(outputRoot, newName) : newPath,
-                confidence,
+                matchResult.Confidence,
                 matchResult.MediaType,
                 warnings,
                 Success: false,
@@ -482,7 +471,7 @@ public sealed class RenamePreviewService :
         }
 
         return new FileOrganizationResult(
-            filePath, newPath, confidence, matchResult.MediaType,
+            filePath, newPath, matchResult.Confidence, matchResult.MediaType,
             warnings, Success: true, identity, matchResult.Candidates);
     }
 
@@ -518,45 +507,44 @@ public sealed class RenamePreviewService :
             parsedOriginalFileNameStem: parsedFileNameStem);
     }
 
-    private static MusicTrack? NormalizeMusicTrack(MusicTrack? track, string filePath)
+    private sealed class SanitizedMediaBindings(
+        IMediaBindings inner,
+        List<string> warnings) : IMediaBindings
     {
-        if (track is null)
-            return null;
-
-        var title = string.IsNullOrWhiteSpace(track.Title)
-            ? Path.GetFileNameWithoutExtension(filePath)
-            : track.Title;
-        var artist = string.IsNullOrWhiteSpace(track.Artist)
-            ? "Unknown Artist"
-            : track.Artist;
-        return track with
-        {
-            Title = title,
-            Artist = artist,
-            Album = string.IsNullOrWhiteSpace(track.Album) ? "Unknown Album" : track.Album,
-            AlbumArtist = string.IsNullOrWhiteSpace(track.AlbumArtist)
-                ? artist
-                : track.AlbumArtist,
-            TrackNumber = track.TrackNumber ?? 0
-        };
-    }
-
-    private sealed class SanitizedMediaBindings(IMediaBindings inner) : IMediaBindings
-    {
-        public object? GetValue(string name) => Sanitize(inner.GetValue(name));
+        public object? GetValue(string name) => Sanitize(
+            name,
+            inner.GetValue(name));
 
         public IReadOnlyDictionary<string, object?> GetAllBindings() =>
-            inner.GetAllBindings().ToDictionary(pair => pair.Key, pair => Sanitize(pair.Value));
+            inner.GetAllBindings().ToDictionary(
+                pair => pair.Key,
+                pair => Sanitize(pair.Key, pair.Value));
 
         public bool HasBinding(string name) => inner.HasBinding(name);
 
-        private static object? Sanitize(object? value) => value switch
+        private object? Sanitize(string token, object? value) => value switch
         {
-            string text => DestinationPathSafety.SanitizeMetadataSegment(text),
+            string text => SanitizeText(token, text),
             IEnumerable<string> values => values
-                .Select(DestinationPathSafety.SanitizeMetadataSegment)
+                .Select(text => SanitizeText(token, text))
                 .ToList(),
             _ => value
         };
+
+        private string SanitizeText(string token, string text)
+        {
+            var sanitized = DestinationPathSafety.SanitizeMetadataSegment(
+                text,
+                out var changedPathSemantics);
+            if (changedPathSemantics)
+            {
+                var warning =
+                    $"Metadata for {{{token}}} was sanitized: '{text}' -> '{sanitized}'";
+                if (!warnings.Contains(warning, StringComparer.Ordinal))
+                    warnings.Add(warning);
+            }
+
+            return sanitized;
+        }
     }
 }
