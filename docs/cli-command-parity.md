@@ -238,7 +238,7 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 
 > **Status: proposed, not implemented, and not approved.** Rows in this section
 > are audit findings for the "Media Match Cross-Platform CLI Parity & Polish"
-> epic (issue TBD). They do not change the retained safety contract, the
+> epic (#54). They do not change the retained safety contract, the
 > automation envelope, the exit codes above, or the maintainer approval still
 > pending for #42–#47. The design reference is
 > [xbox/cli](https://github.com/xbox/cli) (`docs/commands.md`,
@@ -250,17 +250,17 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 
 | ID | GUI capability | CLI today | Proposed mapping | Status |
 |---|---|---|---|---|
-| CLI-1 | External-ID entry | `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only | Optional `--imdb-id`/`--tmdb-id`/`--tvdb-id`/`--tvmaze-id` aliases, or keep the canonical spellings only | Proposed (issue TBD) |
-| CLI-2 | Undo the last batch (Home) | None; the journal is written but not exposed | `undo <batch-id>` / `undo --last`, previewed and then `--yes` | Proposed (issue TBD) |
-| CLI-3 | History: browse, export, revert, clear | None | `history list\|show <batch-id>\|export\|clear` over shared batch grouping | Proposed (issue TBD) |
-| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` reject `symlink`/`reflink` | Expose them with mandatory no-clobber, or record an approved difference | Proposed (issue TBD) |
-| CLI-5 | Subtitle download | `subtitle` searches only | `subtitle download` | Proposed (issue TBD) |
-| CLI-6 | Series and episode browser | None | Read-only `lookup series\|episodes\|movie` | Proposed (issue TBD) |
-| CLI-7 | Format editor with live preview | `--pattern` with no validation-only path | Offline `template test <expression> --sample …` | Proposed (issue TBD) |
-| CLI-8 | Preset editor | `--preset <name>` only | `preset list\|show` | Proposed (issue TBD) |
-| CLI-9 | Checksum and SFV verification | None | `checksum verify` (P3) | Proposed (issue TBD) |
-| CLI-10 | Media-info inspector | `scan` detection only | `scan --details` or `media info <file>` (P3) | Proposed (issue TBD) |
-| CLI-11 | Product command name in help | The root command has no explicit name, so help shows the host process name (`Usage: MediaMatch.App scan …` in the native console; `MediaMatch.CLI` in the terminal) | Every host shows `mediamatch` in usage/help, including the CLI, the native console and single-file/AOT builds (P1) | Proposed (issue TBD) |
+| CLI-1 | External-ID entry | `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only | Optional `--imdb-id`/`--tmdb-id`/`--tvdb-id`/`--tvmaze-id` aliases, or keep the canonical spellings only | Proposed (#56) |
+| CLI-2 | Undo the last batch (Home) | None; the journal is written but not exposed | `undo <batch-id>` / `undo --last`, previewed and then `--yes` | Proposed (#57) |
+| CLI-3 | History: browse, export, revert, clear | None | `history list\|show <batch-id>\|export\|clear` over shared batch grouping | Proposed (#56) |
+| CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` reject `symlink`/`reflink` | Expose them with mandatory no-clobber, or record an approved difference | Proposed (#55) |
+| CLI-5 | Subtitle download | `subtitle` searches only | `subtitle download` | Proposed (#56) |
+| CLI-6 | Series and episode browser | None | Read-only `lookup series\|episodes\|movie` | Proposed (#56) |
+| CLI-7 | Format editor with live preview | `--pattern` with no validation-only path | Offline `template test <expression> --sample …` | Proposed (#56) |
+| CLI-8 | Preset editor | `--preset <name>` only | `preset list\|show` | Proposed (#56) |
+| CLI-9 | Checksum and SFV verification | None | `checksum verify` (P3) | Proposed (#54) |
+| CLI-10 | Media-info inspector | `scan` detection only | `scan --details` or `media info <file>` (P3) | Proposed (#54) |
+| CLI-11 | Product command name in help | The root command has no explicit name, so help shows the host process name (`Usage: MediaMatch.App scan …` in the native console; `MediaMatch.CLI` in the terminal) | Every host shows `mediamatch` in usage/help, including the CLI, the native console and single-file/AOT builds (P1) | Proposed (#56) |
 
 ### Shared-logic extraction
 
@@ -284,21 +284,21 @@ App ViewModels. The proposal moves each concern into one shared service in
 - reviewed-unit replacement
 - subtitle batch download
 
-Status: Proposed (issue TBD).
+Status: Proposed (#55).
 
 ### Command ergonomics (xbox/cli design bar)
 
 | Area | xbox/cli convention | Proposed MediaMatch design | Status |
 |---|---|---|---|
-| Output flag | `--output terminal\|json\|json-compact\|table`, `-o`, env var | `-o`/`--output-format table\|json\|json-compact` plus `MEDIAMATCH_OUTPUT`. `--format`/`--json` remain aliases. `rename --output` already means the output root, so it is deprecated in favor of `--output-root` before `--output` is reused (user decision) | Proposed (issue TBD) |
-| Confirmation | `--confirm`/`--yes`/`-y` are one flag; non-terminal mutation refuses without it | Add `--confirm` as an alias of `--yes`. The reviewed-plan contract is unchanged. Proposed: a non-interactive direct `rename` without `--plan` requires `--yes`; opt-in in 1.x (user decision) | Proposed (issue TBD) |
-| Exit codes | 0/1/130 plus command-specific codes; usage errors exit 1 | **Keep 0/1/2/130.** Optional new code 3 for a partial apply (user decision) | Proposed (issue TBD) |
-| Agent skill | Root `--skill` prints an embedded SKILL.md of about 3 KB | `mediamatch --skill`: discovery, dry-run then save-plan then plan apply, JSON envelope, exit codes, `undo`. Every named command is test-checked | Proposed (issue TBD) |
-| Context | `context get\|set\|unset\|key list`; flag > env > saved | `context` is a curated view over existing settings keys (provider, format, roots, action, language) plus a new default media directory. `clear` means `unset --all`. No profiles in 1.x | Proposed (issue TBD) |
-| Audit log | Optional local audit log | Append-only `rename-audit.jsonl` beside `undo.json` (batch id, event, host, items) | Proposed (issue TBD) |
-| Completion | `completion bash\|zsh\|fish\|powershell` | The same four shells, with value completion for actions, media, providers and context keys | Proposed (issue TBD) |
-| Info and upgrade | `info`; `upgrade --check\|--install` via WinGet or Homebrew, detected from the install path | `info` (version, runtime, RID, install method, settings/log/journal paths, links; JSON allowed). `upgrade` uses WinGet `swigerb.MediaMatch`, Homebrew `swigerb/tap/mediamatch`, or prints install.sh/manual instructions | Proposed (issue TBD) |
-| Distribution | Self-contained single-file for four RIDs, no .NET required, WinGet, Homebrew tap, `install.sh` | Executable named `mediamatch`. Self-contained single-file plus ReadyToRun for `win-x64`, `win-arm64`, `osx-arm64`, `linux-x64` with SHA256SUMS. WinGet arm64, `swigerb/homebrew-tap`, `install.sh` with checksum verification. Native AOT is a spike; Scriban and reflection-based provider JSON are the known blockers | Proposed (issue TBD) |
+| Output flag | `--output terminal\|json\|json-compact\|table`, `-o`, env var | `-o`/`--output-format table\|json\|json-compact` plus `MEDIAMATCH_OUTPUT`. `--format`/`--json` remain aliases. `rename --output` already means the output root, so it is deprecated in favor of `--output-root` before `--output` is reused (user decision) | Proposed (#56) |
+| Confirmation | `--confirm`/`--yes`/`-y` are one flag; non-terminal mutation refuses without it | Add `--confirm` as an alias of `--yes`. The reviewed-plan contract is unchanged. Proposed: a non-interactive direct `rename` without `--plan` requires `--yes`; opt-in in 1.x (user decision) | Proposed (#56) |
+| Exit codes | 0/1/130 plus command-specific codes; usage errors exit 1 | **Keep 0/1/2/130.** Optional new code 3 for a partial apply (user decision) | Proposed (#56) |
+| Agent skill | Root `--skill` prints an embedded SKILL.md of about 3 KB | `mediamatch --skill`: discovery, dry-run then save-plan then plan apply, JSON envelope, exit codes, `undo`. Every named command is test-checked | Proposed (#58) |
+| Context | `context get\|set\|unset\|key list`; flag > env > saved | `context` is a curated view over existing settings keys (provider, format, roots, action, language) plus a new default media directory. `clear` means `unset --all`. No profiles in 1.x | Proposed (#57) |
+| Audit log | Optional local audit log | Append-only `rename-audit.jsonl` beside `undo.json` (batch id, event, host, items) | Proposed (#57) |
+| Completion | `completion bash\|zsh\|fish\|powershell` | The same four shells, with value completion for actions, media, providers and context keys | Proposed (#58) |
+| Info and upgrade | `info`; `upgrade --check\|--install` via WinGet or Homebrew, detected from the install path | `info` (version, runtime, RID, install method, settings/log/journal paths, links; JSON allowed). `upgrade` uses WinGet `swigerb.MediaMatch`, Homebrew `swigerb/tap/mediamatch`, or prints install.sh/manual instructions | Proposed (#58) |
+| Distribution | Self-contained single-file for four RIDs, no .NET required, WinGet, Homebrew tap, `install.sh` | Executable named `mediamatch`. Self-contained single-file plus ReadyToRun for `win-x64`, `win-arm64`, `osx-arm64`, `linux-x64` with SHA256SUMS. WinGet arm64, `swigerb/homebrew-tap`, `install.sh` with checksum verification. Native AOT is a spike; Scriban and reflection-based provider JSON are the known blockers | Proposed (#59) |
 
 Until these rows are implemented and approved, the terminal executable is
 `MediaMatch.CLI`. It is exposed as `mediamatch` only through the WinGet alias.
