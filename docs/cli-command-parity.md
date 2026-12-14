@@ -53,7 +53,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--recurse` | `--recursive` / `--recurse` | Implemented | Implemented | E1 request equivalence; E3 README process example |
 | `--ignore` | Repeat `--ignore <REGEX>` | Bounded regex filtering | Bounded regex filtering | E1 malformed regex; E3 before-mutation rejection; complete filter parity not yet demonstrated |
 | `--mask` | `--mask <GLOB[,GLOB...]>` | Implemented | Implemented | Shared discovery source; dedicated cross-host filter case still needed |
-| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Forced-media and provider-domain preservation are source-corrected at `a4af890` | Shared forced-media/provider-domain behavior is source-corrected at `a4af890` | Caller-native domain QA is approved and integrated at `5591e63`; mixed automatic `movie_api`/`episode_api` routing remains a separate implementation follow-up |
+| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Forced-media and provider-domain preservation are source-corrected at `a4af890` | Shared forced-media/provider-domain behavior is source-corrected at `a4af890` | Caller-native domain QA is approved and integrated at `5591e63`; mixed automatic `movie_api`/`episode_api` routing per detected file is in source `36e3df3` |
 | `--lower`, `--scene` | Same long options on rename | Transform generated path segments | Same shared transformation | E2/E3 contained-path cases |
 | `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
 | `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
@@ -188,8 +188,15 @@ waived parity differences:
 - Rename hits, native post-action execution, and Uno rename apply remain gated.
 - Full native/CLI parity and the `match` migration decision remain incomplete.
 - Full regex representability remains an explicit restriction.
-- Mixed automatic `movie_api`/`episode_api` provider routing remains in separate
-  implementation follow-up.
+- Configured `movie_api`/`episode_api` defaults are provider-only selection,
+  not identity authority. Without `--media`, each file now routes to the
+  configured provider for its detected domain (source `36e3df3`); files whose
+  domain has no configured route, including Music, stay on unrouted automatic
+  lookup. Because the selection is provider-only, a plain applying `rename`
+  with these defaults is refused with exit 2 until an exact ID or candidate is
+  given; `--dry-run`, `--action test` and `--save-plan` still preview, and
+  `--config-ignore` bypasses the defaults. Exact IDs or candidates that match
+  no file's route produce a per-file no-match or failure rather than a guess.
 - Native Windows 11 keyboard, Narrator, High Contrast, external-provider, and
   native installation gates are not waived.
 
