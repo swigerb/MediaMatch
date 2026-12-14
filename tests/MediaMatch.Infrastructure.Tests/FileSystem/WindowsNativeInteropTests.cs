@@ -131,43 +131,72 @@ public sealed class WindowsNativeInteropTests
             if (!string.Equals(drive.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
                 return;
 
-            var source = Path.Combine(directory.FullName, "source.bin");
-            var destination = Path.Combine(directory.FullName, "destination.bin");
             var bytes = new byte[16 * 1024 * 1024];
             Array.Fill(bytes, (byte)0x5A);
-            File.WriteAllBytes(source, bytes);
-
-            var raceTask = Task.Run(async () =>
-            {
-                var deadline = DateTime.UtcNow.AddSeconds(10);
-                while (DateTime.UtcNow < deadline)
-                {
-                    var temporary = Directory.EnumerateFiles(
-                            directory.FullName,
-                            "." + Path.GetFileName(destination) + "*.tmp",
-                            SearchOption.TopDirectoryOnly)
-                        .FirstOrDefault();
-                    if (temporary is not null)
-                    {
-                        await File.WriteAllBytesAsync(destination, [0xCC, 0xDD, 0xEE]);
-                        return;
-                    }
-
-                    await Task.Delay(1);
-                }
-            });
-
             var service = new FileCloneService(
                 new ReFsCloneHandler(),
                 new HardLinkHandler(),
                 NullLogger<FileCloneService>.Instance);
+            var raceWinnerObserved = false;
 
-            var act = () => service.CloneFile(source, destination);
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                var source = Path.Combine(directory.FullName, $"source-{attempt}.bin");
+                var destination = Path.Combine(directory.FullName, $"destination-{attempt}.bin");
+                await File.WriteAllBytesAsync(source, bytes);
 
-            act.Should().Throw<IOException>();
-            await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
-            File.ReadAllBytes(destination).Should().Equal(0xCC, 0xDD, 0xEE);
-            File.ReadAllBytes(source).Should().Equal(bytes);
+                var raceTask = Task.Run(async () =>
+                {
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (DateTime.UtcNow < deadline)
+                    {
+                        var temporary = Directory.EnumerateFiles(
+                                directory.FullName,
+                                "." + Path.GetFileName(destination) + "*.tmp",
+                                SearchOption.TopDirectoryOnly)
+                            .FirstOrDefault();
+                        if (temporary is not null)
+                        {
+                            await File.WriteAllBytesAsync(destination, [0xCC, 0xDD, 0xEE]);
+                            return true;
+                        }
+
+                        await Task.Delay(1);
+                    }
+
+                    return false;
+                });
+
+                IOException? cloneException = null;
+                try
+                {
+                    service.CloneFile(source, destination);
+                }
+                catch (IOException ex)
+                {
+                    cloneException = ex;
+                }
+
+                var raceWon = await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+                if (cloneException is not null)
+                {
+                    raceWon.Should().BeTrue(
+                        "if the no-clobber clone loses the destination race, the racer must own the destination");
+                    raceWinnerObserved = true;
+                    File.ReadAllBytes(destination).Should().Equal(0xCC, 0xDD, 0xEE);
+                }
+                else
+                {
+                    raceWon.Should().BeFalse(
+                        "a successful clone must be the only writer to the destination");
+                    File.ReadAllBytes(destination).Should().Equal(bytes);
+                }
+
+                File.ReadAllBytes(source).Should().Equal(bytes);
+            }
+
+            raceWinnerObserved.Should().BeTrue(
+                "the test should exercise at least one destination race winner");
             Directory.EnumerateFiles(directory.FullName, "*.tmp").Should().BeEmpty();
         }
         finally
