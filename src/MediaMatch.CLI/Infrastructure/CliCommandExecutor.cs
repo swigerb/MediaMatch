@@ -276,6 +276,7 @@ internal sealed class CliCommandExecutor(
             ReplacementsAfter = request.ReplacementsAfter,
             Preset = request.Preset,
             ProviderSelection = request.ProviderSelection,
+            Hits = request.Hits,
             Format = Format(request.Output),
             Action = request.Action == Core.Enums.RenameAction.Move
                 ? null

@@ -64,6 +64,8 @@ internal sealed class RenameSettings
 
     internal bool NoGuess { get; set; }
 
+    internal int Hits { get; set; } = 10;
+
     internal string? MediaTypeOverride { get; set; }
 
     internal MediaType? ProviderMediaType { get; set; }
@@ -279,7 +281,8 @@ internal sealed record RenameJsonItem(
     bool RenameSucceeded,
     bool? PostActionsSucceeded,
     IReadOnlyList<string> Warnings,
-    bool DryRun);
+    bool DryRun,
+    IReadOnlyList<MatchIdentity>? Candidates);
 
 internal sealed class RenameCommand
 {
@@ -844,7 +847,8 @@ internal sealed class RenameCommand
             requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
             selection,
             parsedMetadata: new ParsedMetadataTransformOptions(
-                settings.ReplacementsBefore));
+                settings.ReplacementsBefore),
+            maxCandidates: settings.Hits);
     }
 
     private bool TryResolveOutputRoot(
@@ -1056,7 +1060,8 @@ internal sealed class RenameCommand
             organization.Success,
             result.PostActionsSucceeded,
             warnings,
-            dryRun);
+            dryRun,
+            organization.Candidates);
     }
 
     internal static string GetJsonStatus(IReadOnlyList<FileOrganizationResult> results)

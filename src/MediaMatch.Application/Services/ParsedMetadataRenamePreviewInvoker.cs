@@ -11,7 +11,7 @@ namespace MediaMatch.Application.Services;
 public static class ParsedMetadataRenamePreviewInvoker
 {
     /// <summary>Previews a rename through the shared operation-options contract.</summary>
-    public static Task<FileOrganizationPlan> PreviewPlanAsync(
+    public static async Task<FileOrganizationPlan> PreviewPlanAsync(
         IRenamePreviewService previewService,
         IReadOnlyList<string> filePaths,
         string renamePattern,
@@ -23,13 +23,14 @@ public static class ParsedMetadataRenamePreviewInvoker
         Validate(options);
         if (previewService is IOptionsRenamePreviewService operationPreview)
         {
-            return operationPreview.PreviewPlanAsync(
+            var plan = await operationPreview.PreviewPlanAsync(
                 filePaths,
                 renamePattern,
                 outputRoot,
                 action,
                 options,
-                ct);
+                ct).ConfigureAwait(false);
+            return LimitCandidates(plan, options.MaxCandidates);
         }
 
         if (options.Selection is not null ||
@@ -39,14 +40,16 @@ public static class ParsedMetadataRenamePreviewInvoker
                 "Operation-scoped matching options are unavailable for this rename preview service.");
         }
 
-        return PreviewPlanAsync(
-            previewService,
-            filePaths,
-            renamePattern,
-            outputRoot,
-            action,
-            options.ParsedMetadata,
-            ct);
+        var legacyPlan = await PreviewPlanAsync(
+                previewService,
+                filePaths,
+                renamePattern,
+                outputRoot,
+                action,
+                options.ParsedMetadata,
+                ct)
+            .ConfigureAwait(false);
+        return LimitCandidates(legacyPlan, options.MaxCandidates);
     }
 
     /// <summary>Previews one selected operation through the shared options contract.</summary>
@@ -73,7 +76,7 @@ public static class ParsedMetadataRenamePreviewInvoker
                     options,
                     ct)
                 .ConfigureAwait(false);
-            return plan.Items.FirstOrDefault(item =>
+            return LimitCandidates(plan, options.MaxCandidates).Items.FirstOrDefault(item =>
                        string.Equals(
                            item.OriginalPath,
                            filePath,
@@ -91,7 +94,7 @@ public static class ParsedMetadataRenamePreviewInvoker
                 "Operation-scoped matching options are unavailable for this rename preview service.");
         }
 
-        return await PreviewSelectedAsync(
+        var legacyResult = await PreviewSelectedAsync(
                 selectedPreview,
                 filePath,
                 options.Selection,
@@ -100,6 +103,7 @@ public static class ParsedMetadataRenamePreviewInvoker
                 options.ParsedMetadata,
                 ct)
             .ConfigureAwait(false);
+        return LimitCandidates(legacyResult, options.MaxCandidates);
     }
 
     /// <summary>Previews automatic matching with parsed metadata replacements.</summary>
@@ -190,5 +194,37 @@ public static class ParsedMetadataRenamePreviewInvoker
     {
         ArgumentNullException.ThrowIfNull(options);
         Validate(options.ParsedMetadata);
+        if (options.MaxCandidates < 1)
+            throw new InvalidOperationException("--hits must be at least 1.");
+    }
+
+    private static FileOrganizationPlan LimitCandidates(
+        FileOrganizationPlan plan,
+        int? maxCandidates)
+    {
+        if (maxCandidates is null)
+            return plan;
+        return plan with
+        {
+            Items = plan.Items
+                .Select(item => LimitCandidates(item, maxCandidates))
+                .ToArray()
+        };
+    }
+
+    private static FileOrganizationResult LimitCandidates(
+        FileOrganizationResult result,
+        int? maxCandidates)
+    {
+        if (maxCandidates is null ||
+            result.Candidates is not { Count: > 0 })
+        {
+            return result;
+        }
+
+        return result with
+        {
+            Candidates = result.Candidates.Take(maxCandidates.Value).ToArray()
+        };
     }
 }

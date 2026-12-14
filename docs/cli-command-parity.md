@@ -46,7 +46,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | Targets | Repeat `--path` or positional paths after a verb | Implemented | Implemented, invocation-local CWD | E1 path/quoted-input tests; E2 scan test |
 | `--batch` | `--batch` / `--non-interactive` | No unattended prompts; reviewed apply requires `--yes` | Same authorization rule | E2 batch-without-yes; E3 reviewed-plan authorization |
 | `--verbose` | `--verbose` | Redacted invocation summary on stderr | Structured informational summary | E1/E2 diagnostics cases; not per-item execution tracing or a global log-level change |
-| `--hits` | `match --hits <COUNT>` | Limits candidate output; rename always rejects it with exit 2 | Same match limit and rename rejection | E1 rename-hits rejection; E2 candidate limit |
+| `--hits` | `match --hits <COUNT>` / `rename --hits <COUNT>` | Defaults to 10 for rename (previously unlimited) and limits retained candidates returned or offered for each metadata search | Same shared rename/match candidate limit | The configured `hits` default now applies to rename when `--hits` is omitted; explicit options override it |
 | `--no-style` | `--no-style` | Disables Spectre ANSI styling | Structured XAML output has no terminal ANSI styling | Source behavior; no dedicated styling-equivalence case |
 | Interactive selection | `--provider` with `--candidate` or exact ID; native selection dialog | Implemented | Implemented | E2 ambiguous selection; E3 exact selection |
 | Help/version | `--help`, `--version` | Implemented | Same command tree | Native-RID CLI smoke; installed pane interaction still unverified |
@@ -66,7 +66,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Infers TVDb | Same shared converter | MediaMatch extension, not an active mNamer 2.8.0 option |
 | Generic exact selection | `--provider NAME --provider-id ID` or `--candidate INDEX` | Explicit provider required | Same validation | E1 provider/namespace tests; E3 exact reviewed selection |
 | `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Preview only; Uno apply stays gated | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
-| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run/save may omit selection | Same validation | `--action test` alone is not the `--dry-run` exemption and still requires selection |
+| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run, test and save-plan may omit selection | Same validation | `--action test` is a non-mutating preview for the no-guess rule |
 | `--no-overwrite` | Same long option; no-clobber is mandatory | Cannot disable no-clobber | Cannot disable no-clobber | E2/E3 occupied-destination preservation |
 | `--no-cache` | Invocation-local cache bypass | Does not delete cache | Does not delete cache | E3 provider-cache bypass; native scope is source-reviewed |
 | `--clear-cache` | `cache clear` | Explicit clear, with failures reported | Same command/service | E3 real cache clear/failure; no equivalent root alias is claimed |
@@ -172,8 +172,8 @@ unimplemented non-safety capabilities:
 - Overwrite remains prohibited. Use a new output path, remove the conflicting
   destination explicitly, or rely on the failed result.
 - Ambiguous candidates are not auto-applied. Batch mode fails or previews them
-  for review; `--hits` controls emitted match candidates only and does not
-  authorize a candidate.
+  for review; `--hits` bounds match and rename candidates returned or offered
+  for review and does not authorize a candidate.
 - Applying saved work uses exact reviewed-plan identities and destinations.
   `--plan` cannot be combined with pattern, provider, filter, language or
   mutation overrides.
@@ -185,7 +185,7 @@ unimplemented non-safety capabilities:
 The reviewed source has the following retained restrictions; they are not
 waived parity differences:
 
-- Rename hits, native post-action execution, and Uno rename apply remain gated.
+- Native post-action execution and Uno rename apply remain gated.
 - Full native/CLI parity and the `match` migration decision remain incomplete.
 - Full regex representability remains an explicit restriction.
 - Configured `movie_api`/`episode_api` defaults are provider-only selection,
