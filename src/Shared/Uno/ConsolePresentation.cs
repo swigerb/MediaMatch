@@ -673,7 +673,7 @@ public static partial class ConsoleTextSanitizer
     private static partial Regex CredentialOptionPattern();
 
     [GeneratedRegex(
-        @"(?im)(\b[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*\b)(\s*(?:=|:)\s*)(?!(?:<|\\u003C)input(?:>|\\u003E)\(\d+,\d+\))(?:""[^""]*""|'[^']*'|\S+)",
+        @"(?im)(\b[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*\b)(\s*(?:=|:)\s*)(?!(?:<|\\u003C)input(?:>|\\u003E)\(\d+,\d+\)(?:\s*:\s*error\b|\s*$))(?:""[^""]*""|'[^']*'|\S+)",
         RegexOptions.CultureInvariant)]
     private static partial Regex CredentialAssignmentPattern();
 

@@ -358,6 +358,8 @@ public sealed class ConsoleViewModelTests
     [InlineData("api_key=MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "api_key=<redacted>")]
     [InlineData("""{"plex_token": "MEDIAMATCH_SYNTHETIC_SECRET_MARKER"}""", """{"plex_token": "<redacted>"}""")]
     [InlineData("token: <input>MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    [InlineData("token: <input>(1,9)MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    [InlineData("token: \\u003Cinput\\u003E(1,9)MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
     public void Sanitize_CredentialValuesNearTemplateDiagnosticFix_RemainRedacted(string input, string expected) =>
         ConsoleTextSanitizer.Sanitize(input).Should().Be(expected);
 
