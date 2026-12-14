@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          dotnet restore MediaMatch.slnx --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
+          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
           dotnet list MediaMatch.slnx package --vulnerable --include-transitive --no-restore
       
       - name: Build cross-platform core and test projects
