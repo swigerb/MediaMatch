@@ -96,7 +96,8 @@ public partial class HomeViewModel : ViewModelBase
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
     private IReadOnlyDictionary<string, string>? _previewPatterns;
-    private string? _previewOutputRoot;
+    private IReadOnlyDictionary<string, string>? _previewOutputRoots;
+    private bool _previewUsesInPlaceDestinations;
     private bool _hasCompletedApplication;
     private int _pendingDropBatches;
 
@@ -591,13 +592,18 @@ public partial class HomeViewModel : ViewModelBase
         try
         {
             var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
-            var (patterns, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
+            var (patterns, outputRoots, outputRoot, useInPlaceDestinations) =
+                await GetPreviewConfigurationAsync(filePaths);
             _previewPatterns = patterns;
-            _previewOutputRoot = outputRoot;
+            _previewOutputRoots = outputRoots;
+            _previewUsesInPlaceDestinations = useInPlaceDestinations;
             var planItems = new List<FileOrganizationResult>();
             foreach (var group in filePaths.GroupBy(
-                         path => patterns[path],
-                         StringComparer.Ordinal))
+                         path => new
+                         {
+                             Pattern = patterns[path],
+                             OutputRoot = outputRoots[path]
+                         }))
             {
                 FileOrganizationPlan groupPlan;
                 var options = new MatchingOptions(
@@ -612,8 +618,8 @@ public partial class HomeViewModel : ViewModelBase
                 {
                     groupPlan = await operationPreview.PreviewPlanAsync(
                         group.ToList(),
-                        group.Key,
-                        outputRoot,
+                        group.Key.Pattern,
+                        group.Key.OutputRoot,
                         GetSelectedRenameAction(),
                         options,
                         CancellationToken.None);
@@ -622,8 +628,8 @@ public partial class HomeViewModel : ViewModelBase
                 {
                     groupPlan = await _previewService.PreviewPlanAsync(
                         group.ToList(),
-                        group.Key,
-                        outputRoot,
+                        group.Key.Pattern,
+                        group.Key.OutputRoot,
                         GetSelectedRenameAction(),
                         CancellationToken.None);
                 }
@@ -631,8 +637,8 @@ public partial class HomeViewModel : ViewModelBase
                 {
                     groupPlan = await datasourcePreview.PreviewPlanAsync(
                         group.ToList(),
-                        group.Key,
-                        outputRoot,
+                        group.Key.Pattern,
+                        group.Key.OutputRoot,
                         GetSelectedRenameAction(),
                         options.Datasource,
                         CancellationToken.None);
@@ -641,6 +647,16 @@ public partial class HomeViewModel : ViewModelBase
                 {
                     throw new NotSupportedException(
                         $"Datasource '{datasource}' is not supported by the configured preview service.");
+                }
+
+                if (useInPlaceDestinations)
+                {
+                    groupPlan = groupPlan with
+                    {
+                        Items = groupPlan.Items
+                            .Select(UseInPlaceDestination)
+                            .ToList()
+                    };
                 }
 
                 planItems.AddRange(groupPlan.Items);
@@ -654,7 +670,8 @@ public partial class HomeViewModel : ViewModelBase
             plan = await ReviewAmbiguousMatchesAsync(
                 plan,
                 patterns,
-                outputRoot,
+                outputRoots,
+                useInPlaceDestinations,
                 CancellationToken.None);
             plan = CompanionPlanBuilder.Expand(
                 plan,
@@ -698,7 +715,8 @@ public partial class HomeViewModel : ViewModelBase
     private async Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
         FileOrganizationPlan plan,
         IReadOnlyDictionary<string, string> patterns,
-        string outputRoot,
+        IReadOnlyDictionary<string, string> outputRoots,
+        bool useInPlaceDestinations,
         CancellationToken ct)
     {
         if (_previewService is not IMatchSelectionPreviewService selectionPreview)
@@ -725,9 +743,11 @@ public partial class HomeViewModel : ViewModelBase
                     preview.OriginalPath,
                     selection,
                     patterns[preview.OriginalPath],
-                    outputRoot,
+                    outputRoots[preview.OriginalPath],
                     ct)
                 .ConfigureAwait(true);
+            if (useInPlaceDestinations)
+                reviewedItems[index] = UseInPlaceDestination(reviewedItems[index]);
         }
 
         return plan with { Items = reviewedItems };
@@ -783,8 +803,10 @@ public partial class HomeViewModel : ViewModelBase
             _approvedPlan is null ||
             _previewService is not IMatchSelectionPreviewService selectionPreview ||
             _previewPatterns is null ||
+            _previewOutputRoots is null ||
             !_previewPatterns.TryGetValue(primary.OriginalPath, out var pattern) ||
-            string.IsNullOrWhiteSpace(_previewOutputRoot))
+            !_previewOutputRoots.TryGetValue(primary.OriginalPath, out var previewOutputRoot) ||
+            string.IsNullOrWhiteSpace(previewOutputRoot))
         {
             StatusMessage = "This reviewed row is not available for provider-ID recovery.";
             return;
@@ -819,9 +841,11 @@ public partial class HomeViewModel : ViewModelBase
                     primary.OriginalPath,
                     selection,
                     pattern,
-                    _previewOutputRoot,
+                    previewOutputRoot,
                     CancellationToken.None)
                 .ConfigureAwait(true);
+            if (_previewUsesInPlaceDestinations)
+                exactPreview = UseInPlaceDestination(exactPreview);
             if (!exactPreview.Success ||
                 exactPreview.Identity is null ||
                 string.IsNullOrWhiteSpace(exactPreview.NewPath))
@@ -1644,7 +1668,9 @@ public partial class HomeViewModel : ViewModelBase
 
     private async Task<(
         IReadOnlyDictionary<string, string> Patterns,
-        string OutputRoot)> GetPreviewConfigurationAsync(
+        IReadOnlyDictionary<string, string> OutputRoots,
+        string PlanOutputRoot,
+        bool UseInPlaceDestinations)> GetPreviewConfigurationAsync(
         IReadOnlyList<string> filePaths)
     {
         var settings = _settingsRepository is null
@@ -1685,10 +1711,24 @@ public partial class HomeViewModel : ViewModelBase
 
         if (outputRoots.All(string.IsNullOrWhiteSpace))
         {
-            var fallbackRoot = !string.IsNullOrWhiteSpace(SelectedFolder)
-                ? SelectedFolder
-                : OriginalFiles.FirstOrDefault()?.OriginalFolder;
-            outputRoots = [fallbackRoot ?? string.Empty];
+            var inPlaceRoots = filePaths.ToDictionary(
+                path => path,
+                path =>
+                {
+                    var directory = Path.GetDirectoryName(Path.GetFullPath(path));
+                    if (string.IsNullOrWhiteSpace(directory))
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot determine the source folder for {path}.");
+                    }
+
+                    return directory;
+                },
+                OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase
+                    : StringComparer.Ordinal);
+            var planOutputRoot = GetCommonOutputRoot(inPlaceRoots.Values);
+            return (patterns, inPlaceRoots, planOutputRoot, true);
         }
         else if (outputRoots.Any(string.IsNullOrWhiteSpace) ||
             outputRoots.Count > 1)
@@ -1702,7 +1742,89 @@ public partial class HomeViewModel : ViewModelBase
             throw new InvalidOperationException(
                 "Select an output folder before previewing.");
 
-        return (patterns, Path.GetFullPath(outputRoot));
+        var fullOutputRoot = Path.GetFullPath(outputRoot);
+        return (
+            patterns,
+            filePaths.ToDictionary(
+                path => path,
+                _ => fullOutputRoot,
+                OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase
+                    : StringComparer.Ordinal),
+            fullOutputRoot,
+            false);
+    }
+
+    private static FileOrganizationResult UseInPlaceDestination(
+        FileOrganizationResult preview)
+    {
+        if (!preview.Success || string.IsNullOrWhiteSpace(preview.NewPath))
+            return preview;
+
+        var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(preview.OriginalPath));
+        if (string.IsNullOrWhiteSpace(sourceDirectory))
+            return preview with
+            {
+                NewPath = null,
+                Success = false,
+                Warnings = (string[])
+                [
+                    .. preview.Warnings,
+                    "Cannot determine the source folder for an in-place rename."
+                ]
+            };
+
+        return preview with
+        {
+            NewPath = Path.Combine(
+                sourceDirectory,
+                Path.GetFileName(preview.NewPath))
+        };
+    }
+
+    private static string GetCommonOutputRoot(IEnumerable<string> directories)
+    {
+        var roots = directories
+            .Select(Path.GetFullPath)
+            .Distinct(OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal)
+            .ToList();
+        if (roots.Count == 0)
+            throw new InvalidOperationException("Cannot determine an output root.");
+
+        var common = Path.TrimEndingDirectorySeparator(roots[0]);
+        foreach (var directory in roots.Skip(1))
+        {
+            while (!IsAtOrBelow(common, directory))
+            {
+                var parent = Path.GetDirectoryName(common);
+                if (string.IsNullOrEmpty(parent))
+                {
+                    throw new InvalidOperationException(
+                        "In-place rename cannot combine files from different volumes. Process each volume separately.");
+                }
+
+                common = Path.TrimEndingDirectorySeparator(parent);
+            }
+        }
+
+        return common;
+    }
+
+    private static bool IsAtOrBelow(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        if (Path.IsPathRooted(relative))
+            return false;
+
+        return relative == "." ||
+            !relative.Equals("..", StringComparison.Ordinal) &&
+            !relative.StartsWith(
+                $"..{Path.DirectorySeparatorChar}",
+                OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal);
     }
 
     private static string BuildMatchIdentity(MatchResult result)
@@ -1857,7 +1979,8 @@ public partial class HomeViewModel : ViewModelBase
             _hasCompletedApplication != preserveCompletedApplication;
         _approvedPlan = null;
         _previewPatterns = null;
-        _previewOutputRoot = null;
+        _previewOutputRoots = null;
+        _previewUsesInPlaceDestinations = false;
         _hasCompletedApplication = preserveCompletedApplication;
         if (!stateChanged) return;
         NotifyReviewStateChanged();
