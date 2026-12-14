@@ -33,6 +33,7 @@ public sealed class UxAuditHookTests
             $dimensions = [Collections.Generic.List[object]]::new()
             $commands = [Collections.Generic.List[object]]::new()
             $inspectionAttempts = 0
+            $homeSelected = $false
             function Set-RunnerTheme { param([string]$Theme) }
             function Stop-UiProcess { param([int]$ProcessId); $stopped.Add($ProcessId) }
             function Set-UiWindowDimension {
@@ -53,9 +54,31 @@ public sealed class UxAuditHookTests
                 $commands.Add([pscustomobject]@{ arguments = $Arguments })
                 if ($Arguments[0] -eq 'run') {
                     '{'; '  "ProcessId": 4242'; '}'
+                } elseif ($Arguments[1] -eq 'invoke') {
+                    if (($Arguments -join ' ') -ne 'ui invoke MainNavigationHome -w 4242 --action select --json') {
+                        throw "Unexpected Home navigation: $Arguments"
+                    }
+                    $script:homeSelected = $true
+                    '{}'
                 } elseif ($Arguments[1] -eq 'inspect') {
                     $script:inspectionAttempts++
-                    if ($inspectionAttempts -eq 1) {
+                    if ($homeSelected) {
+                        $homeItem = if ($dimensions.Count -gt 0 -and $dimensions[-1].dimension -eq 'minimum') {
+                            '    { "automationId": "PART_PaneToggleButton", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 28 },'
+                        } else {
+                            '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 },'
+                        }
+                        '{'; '  "windows": ['
+                        '    { "hwnd": 1111, "elements": [{ "automationId": "UnrelatedDialog", "isOffscreen": false, "width": 100, "height": 100 }] },'
+                        '    { "hwnd": 4242, "elements": ['
+                        $homeItem
+                        '    { "automationId": "NavFrame", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554, "children": ['
+                        '      { "name": "File Matching", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554, "children": ['
+                        '        { "automationId": "FileMatchingCommandBar", "isOffscreen": false, "isEnabled": true, "width": 480, "height": 48 }'
+                        '      ] }'
+                        '    ] }'
+                        '  ] }]'; '}'
+                    } elseif ($inspectionAttempts -eq 1) {
                         '{'; '  "windows": ['
                         '    { "hwnd": 1111, "elements": [{ "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 }] },'
                         '    { "hwnd": 4242, "elements": ['
@@ -72,11 +95,14 @@ public sealed class UxAuditHookTests
                         '{'; '  "windows": ['
                         '    { "hwnd": 1111, "elements": [{ "automationId": "UnrelatedDialog", "isOffscreen": false, "width": 100, "height": 100 }] },'
                         '    { "hwnd": 4242, "elements": ['
-                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
+                        '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 },'
+                        '    { "automationId": "NavFrame", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554, "children": ['
+                        '      { "name": "Settings", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554 }'
+                        '    ] }'
                         '  ] }]'; '}'
                     }
                 } elseif ($Arguments[1] -eq 'screenshot') {
-                    if ($inspectionAttempts -lt 3) { throw 'Screenshot attempted while SplashOverlay still covered Home.' }
+                    if (-not $homeSelected) { throw 'Screenshot attempted before the Home page was loaded.' }
                     [IO.File]::WriteAllBytes($Arguments[5], [byte[]]@(1, 2, 3))
                     '{}'
                 } else {
@@ -86,6 +112,8 @@ public sealed class UxAuditHookTests
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
             foreach ($name in @(
                 'Get-UiAutomationElements',
+                'Test-UiElementUsable',
+                'Test-HomePageContentReady',
                 'Get-CaptureReadiness',
                 'Get-MediaMatchWindowHandle'
             )) {
@@ -138,7 +166,12 @@ public sealed class UxAuditHookTests
         resizedWindows.Should().OnlyContain(entry =>
             entry.GetProperty("hwnd").GetInt64() == 4242,
             "the HWND must belong to the ready window containing MainNavigationHome, not windows[0]");
-        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(9);
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(11);
+        var invokeCommands = result.RootElement.GetProperty("commands").EnumerateArray()
+            .Where(command => command.GetProperty("arguments")[1].GetString() == "invoke")
+            .ToArray();
+        invokeCommands.Should().ContainSingle(
+            "first-run Settings must be replaced by deliberately selecting Home while its item is visible");
         result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
             .Should().Be(@"fixture folder\MediaMatch.App.csproj");
         var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
@@ -152,7 +185,7 @@ public sealed class UxAuditHookTests
             .Select(command => command.GetProperty("arguments").EnumerateArray()
                 .Select(argument => argument.GetString()).ToArray())
             .ToArray();
-        inspectCommands.Should().HaveCount(5);
+        inspectCommands.Should().HaveCount(6);
         var expectedInspectArguments = new[]
         {
             "ui", "inspect", "-a", "4242", "--depth", "8", "--json"
@@ -172,6 +205,15 @@ public sealed class UxAuditHookTests
             element.GetProperty("automationId").GetString() == "MainNavigationHome");
         inspectedElements.Should().NotContain(element =>
             element.GetProperty("automationId").GetString() == "SplashOverlay");
+        inspectedElements.Should().Contain(element =>
+            element.GetProperty("automationId").GetString() == "NavFrame" &&
+            element.GetProperty("children")[0].GetProperty("name").GetString() == "File Matching");
+        using var minimumInspection = JsonDocument.Parse(File.ReadAllText(
+            captures[1].GetProperty("inspect").GetString()!));
+        minimumInspection.RootElement.GetProperty("windows")[1].GetProperty("elements").EnumerateArray()
+            .Select(element => element.GetProperty("automationId").GetString())
+            .Should().NotContain("MainNavigationHome",
+                "the collapsed Minimal pane hides the Home item; Home content alone proves minimum readiness");
     }
 
     [Fact]
@@ -281,7 +323,12 @@ public sealed class UxAuditHookTests
             param([string]$CaptureScript)
             $ErrorActionPreference = 'Stop'
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
-            foreach ($name in @('Get-UiAutomationElements', 'Get-CaptureReadiness')) {
+            foreach ($name in @(
+                'Get-UiAutomationElements',
+                'Test-UiElementUsable',
+                'Test-HomePageContentReady',
+                'Get-CaptureReadiness'
+            )) {
                 $definition = $ast.Find({
                     param($node)
                     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -344,6 +391,77 @@ public sealed class UxAuditHookTests
         var readyAfterObservation = result.RootElement.GetProperty("readyAfterObservation");
         readyAfterObservation.GetProperty("ready").GetBoolean().Should().BeTrue();
         readyAfterObservation.GetProperty("detail").GetString().Should().Contain("Home landmark");
+    }
+
+    [Fact]
+    public void CaptureReadiness_MinimumRequiresLoadedHomePageNotNavigationChrome()
+    {
+        using var repo = GitFixture.Create();
+        var script = repo.Write("home-content-contract.ps1", """
+            param([string]$CaptureScript)
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @(
+                'Get-UiAutomationElements',
+                'Test-UiElementUsable',
+                'Test-HomePageContentReady',
+                'Get-CaptureReadiness'
+            )) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            function New-Shell([string]$PageName, [bool]$CommandBarOffscreen) {
+                @"
+            {
+              "windows": [{
+                "elements": [
+                  { "automationId": "PART_PaneToggleButton", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 28 },
+                  { "automationId": "NavView", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 555, "children": [
+                    { "automationId": "NavFrame", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554, "children": [
+                      { "name": "$PageName", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554, "children": [
+                        { "automationId": "HomePageScrollViewer", "isOffscreen": false, "isEnabled": true, "width": 504, "height": 554, "children": [
+                          { "automationId": "FileMatchingCommandBar", "isOffscreen": $($CommandBarOffscreen.ToString().ToLowerInvariant()), "isEnabled": true, "width": 480, "height": 48 }
+                        ] }
+                      ] }
+                    ] }
+                  ] }
+                ]
+              }]
+            }
+            "@ | ConvertFrom-Json
+            }
+            [ordered]@{
+              firstRunSettings = Get-CaptureReadiness -Inspection (New-Shell 'Settings' $false) `
+                -SplashWasObserved $true -RequireHomeNavigation $false -RequireHomeContent $true
+              homeCommandsOffscreen = Get-CaptureReadiness -Inspection (New-Shell 'File Matching' $true) `
+                -SplashWasObserved $true -RequireHomeNavigation $false -RequireHomeContent $true
+              homeAtMinimum = Get-CaptureReadiness -Inspection (New-Shell 'File Matching' $false) `
+                -SplashWasObserved $true -RequireHomeNavigation $false -RequireHomeContent $true
+              homeWithoutNavigationAtDefault = Get-CaptureReadiness -Inspection (New-Shell 'File Matching' $false) `
+                -SplashWasObserved $true -RequireHomeNavigation $true -RequireHomeContent $true
+            } | ConvertTo-Json -Depth 8
+            """);
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+
+        var process = RunPowerShell(script, ["-CaptureScript", captureScript], null, repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        var firstRunSettings = result.RootElement.GetProperty("firstRunSettings");
+        firstRunSettings.GetProperty("ready").GetBoolean().Should().BeFalse(
+            "a usable pane toggle over first-run Settings is not a loaded Home screen");
+        firstRunSettings.GetProperty("detail").GetString().Should().Contain("Home page");
+        result.RootElement.GetProperty("homeCommandsOffscreen").GetProperty("ready").GetBoolean()
+            .Should().BeFalse();
+        var homeAtMinimum = result.RootElement.GetProperty("homeAtMinimum");
+        homeAtMinimum.GetProperty("ready").GetBoolean().Should().BeTrue(process.Stdout);
+        homeAtMinimum.GetProperty("homeNavigationReady").GetBoolean().Should().BeFalse();
+        homeAtMinimum.GetProperty("homeContentReady").GetBoolean().Should().BeTrue();
+        result.RootElement.GetProperty("homeWithoutNavigationAtDefault").GetProperty("ready").GetBoolean()
+            .Should().BeFalse("default and maximized captures still require the visible Home navigation item");
     }
 
     [Fact]
