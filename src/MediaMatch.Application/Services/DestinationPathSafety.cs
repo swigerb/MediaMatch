@@ -157,7 +157,7 @@ internal static partial class DestinationPathSafety
     {
         var leftFull = Path.GetFullPath(left);
         var rightFull = Path.GetFullPath(right);
-        if (string.Equals(leftFull, rightFull, StringComparison.Ordinal))
+        if (PathsAreOrdinallyIdentical(leftFull, rightFull))
             return true;
 
         if (!string.Equals(leftFull, rightFull, StringComparison.OrdinalIgnoreCase))
@@ -168,6 +168,35 @@ internal static partial class DestinationPathSafety
             existingAncestor = Path.GetDirectoryName(existingAncestor);
 
         return !UsesCaseSensitiveNames(existingAncestor);
+    }
+
+    public static bool PathsAreOrdinallyIdentical(string left, string right) =>
+        string.Equals(
+            Path.GetFullPath(left),
+            Path.GetFullPath(right),
+            StringComparison.Ordinal);
+
+    public static bool FileExistsWithOrdinalPath(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+            return false;
+
+        try
+        {
+            return Directory
+                .EnumerateFiles(directory)
+                .Any(candidate =>
+                    string.Equals(
+                        Path.GetFullPath(candidate),
+                        fullPath,
+                        StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool IsContained(string root, string destination)
