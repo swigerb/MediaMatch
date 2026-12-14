@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
 using MediaMatch.Core.Providers;
 using Spectre.Console;
 
@@ -106,14 +107,7 @@ internal sealed class SubtitleCommand
         {
             var items = allResults
                 .OrderByDescending(subtitle => subtitle.Downloads ?? 0)
-                .Select(subtitle => new
-                {
-                    subtitle.Name,
-                    subtitle.Language,
-                    format = subtitle.Format.ToString(),
-                    provider = subtitle.ProviderName,
-                    subtitle.Downloads
-                })
+                .Select(CommandSubtitleItem.Create)
                 .ToArray();
             var status = errors.Count == 0
                 ? "success"

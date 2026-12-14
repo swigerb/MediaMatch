@@ -66,6 +66,8 @@ internal sealed class RenameSettings
 
     internal bool NoGuess { get; set; }
 
+    internal bool Batch { get; set; }
+
     internal int Hits { get; set; } = 10;
 
     internal string? MediaTypeOverride { get; set; }
@@ -464,7 +466,7 @@ internal sealed class RenameCommand
                     preset);
                 if (selection is not null)
                 {
-                    selectedResults.Add(await ParsedMetadataRenamePreviewInvoker
+                    var selected = await ParsedMetadataRenamePreviewInvoker
                         .PreviewSelectedAsync(
                             _previewService,
                             file,
@@ -472,7 +474,35 @@ internal sealed class RenameCommand
                             outputRoot,
                             CreateMatchingOptions(settings, selection),
                             cancellationToken)
-                        .ConfigureAwait(false));
+                        .ConfigureAwait(false);
+                    if (selection.IsProviderOnly &&
+                        !selected.Success &&
+                        selected.Identity is null &&
+                        selected.Candidates is { Count: >= 1 } &&
+                        !settings.Batch &&
+                        settings.Interaction is not null)
+                    {
+                        var candidate = await SelectCandidateAsync(
+                            settings.Interaction,
+                            file,
+                            selected.Candidates,
+                            cancellationToken).ConfigureAwait(false);
+                        if (candidate is not null)
+                        {
+                            selected = await ParsedMetadataRenamePreviewInvoker
+                                .PreviewSelectedAsync(
+                                    _previewService,
+                                    file,
+                                    pattern,
+                                    outputRoot,
+                                    CreateMatchingOptions(
+                                        settings,
+                                        candidate.ToSelection()),
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+                    }
+                    selectedResults.Add(selected);
                     continue;
                 }
 
@@ -519,14 +549,53 @@ internal sealed class RenameCommand
                          preset),
                      StringComparer.Ordinal))
         {
-            plans.Add(await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
+            var previewPlan = await ParsedMetadataRenamePreviewInvoker.PreviewPlanAsync(
                 _previewService,
                 group.ToList(),
                 group.Key,
                 outputRoot,
                 action,
                 CreateMatchingOptions(settings),
-                cancellationToken).ConfigureAwait(false));
+                cancellationToken).ConfigureAwait(false);
+            if (settings.Batch || settings.Interaction is null)
+            {
+                plans.Add(previewPlan);
+                continue;
+            }
+
+            var resolvedItems = new List<FileOrganizationResult>(previewPlan.Items.Count);
+            foreach (var item in previewPlan.Items)
+            {
+                if (item.Candidates is not { Count: > 1 })
+                {
+                    resolvedItems.Add(item);
+                    continue;
+                }
+
+                var candidate = await SelectCandidateAsync(
+                    settings.Interaction,
+                    item.OriginalPath,
+                    item.Candidates,
+                    cancellationToken).ConfigureAwait(false);
+                resolvedItems.Add(candidate is null
+                    ? item
+                    : await ParsedMetadataRenamePreviewInvoker
+                        .PreviewSelectedAsync(
+                            _previewService,
+                            item.OriginalPath,
+                            group.Key,
+                            outputRoot,
+                            CreateMatchingOptions(
+                                settings,
+                                candidate.ToSelection()),
+                            cancellationToken)
+                        .ConfigureAwait(false));
+            }
+            plans.Add(new FileOrganizationPlan(
+                previewPlan.Id,
+                previewPlan.OutputRoot,
+                previewPlan.Action,
+                resolvedItems));
         }
 
         return plans.Count == 1
@@ -570,7 +639,10 @@ internal sealed class RenameCommand
     {
         if (!settings.DryRun &&
             !settings.Yes &&
-            (isJson || Console.IsInputRedirected))
+            (isJson ||
+             settings.Batch ||
+             Console.IsInputRedirected ||
+             Console.IsOutputRedirected))
         {
             return WriteUsageError(
                 isJson,
@@ -823,6 +895,35 @@ internal sealed class RenameCommand
             maxCandidates: settings.Hits);
     }
 
+    private static async Task<SelectedCandidate?> SelectCandidateAsync(
+        ICommandInteraction interaction,
+        string file,
+        IReadOnlyList<MatchIdentity> candidates,
+        CancellationToken cancellationToken)
+    {
+        var selected = await interaction
+            .SelectAsync(
+                $"Select the exact match for {Path.GetFileName(file)}.",
+                candidates
+                    .Select((candidate, index) => new CommandSelectionOption(
+                        index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        candidate.DisplayText,
+                        candidate.ProviderSource))
+                    .ToArray(),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return selected is not null &&
+            int.TryParse(
+                selected,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var index) &&
+            index >= 0 &&
+            index < candidates.Count
+                ? new SelectedCandidate(candidates[index], index + 1)
+                : null;
+    }
+
     private bool TryResolveOutputRoot(
         RenameSettings settings,
         PresetDefinitionSettings? preset,
@@ -911,6 +1012,16 @@ internal sealed class RenameCommand
         else
             Console.Error.WriteLine($"Error: {message}");
         return CliExitCodes.UsageOrConfiguration;
+    }
+
+    private sealed record SelectedCandidate(MatchIdentity Identity, int CandidateIndex)
+    {
+        public MatchSelection ToSelection() =>
+            string.IsNullOrWhiteSpace(Identity.ProviderId)
+                ? new MatchSelection(
+                    Identity.ProviderSource,
+                    candidateIndex: CandidateIndex)
+                : MatchSelection.FromIdentity(Identity);
     }
 
     private static int WriteUsageError(bool json, string message)
