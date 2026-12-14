@@ -481,8 +481,12 @@ function Capture-Theme {
                     Start-Sleep -Milliseconds 250
                 } while ($true)
 
+                if ($windowHandle -eq 0) {
+                    throw "No validated MediaMatch window handle is available for the $dimension screenshot."
+                }
+                # --capture-screen needs exactly one window; the process can own several top-level windows.
                 Invoke-WinApp @(
-                    'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath,
+                    'ui', 'screenshot', '-w', "$windowHandle", '--output', $screenshotPath,
                     '--capture-screen', '--json'
                 ) | Out-File -LiteralPath (Join-Path $themeDirectory "$dimension-screenshot.json") -Encoding utf8
                 if (-not (Test-Path -LiteralPath $screenshotPath -PathType Leaf) -or
