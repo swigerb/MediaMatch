@@ -1,0 +1,24 @@
+{
+  "command": "match",
+  "status": "success",
+  "exitCode": 0,
+  "items": [
+    {
+      "file": "<TEMP>/Totally-Unmatched-Live-Artifact-439281.mkv",
+      "type": "Movie",
+      "confidence": 0.0,
+      "title": "Totally Unmatched Live Artifact 439281",
+      "season": null,
+      "episode": null,
+      "year": 439281,
+      "provider": null,
+      "providerId": null,
+      "matchIdentity": null,
+      "matched": false,
+      "applyReady": false,
+      "candidates": []
+    }
+  ],
+  "errors": [],
+  "message": null
+}
