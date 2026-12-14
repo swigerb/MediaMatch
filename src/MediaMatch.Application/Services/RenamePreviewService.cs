@@ -409,7 +409,7 @@ public sealed class RenamePreviewService :
                 : matchResult.IsMatch
                     ? "Low confidence or incomplete match requires explicit manual approval"
                     : "No match found from any provider";
-            warnings.Add(reason);
+            warnings.Insert(0, reason);
             return new FileOrganizationResult(
                 filePath, null, matchResult.Confidence, matchResult.MediaType,
                 warnings,
@@ -433,7 +433,7 @@ public sealed class RenamePreviewService :
                 null,
                 matchResult.Confidence,
                 matchResult.MediaType,
-                [.. warnings, $"Invalid pattern: {bindingError}"],
+                [$"Invalid pattern: {bindingError}", .. warnings],
                 Success: false,
                 identity);
         }
@@ -446,7 +446,7 @@ public sealed class RenamePreviewService :
         {
             return new FileOrganizationResult(
                 filePath, null, matchResult.Confidence, matchResult.MediaType,
-                [.. warnings, "Pattern produced empty result"], Success: false, identity);
+                ["Pattern produced empty result", .. warnings], Success: false, identity);
         }
 
         // Preserve original extension
@@ -460,7 +460,7 @@ public sealed class RenamePreviewService :
             out var newPath,
             out var pathError))
         {
-            warnings.Add(pathError);
+            warnings.Insert(0, pathError);
             return new FileOrganizationResult(
                 filePath,
                 string.IsNullOrEmpty(newPath) ? Path.Combine(outputRoot, newName) : newPath,
