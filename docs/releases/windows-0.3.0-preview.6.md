@@ -14,7 +14,10 @@ Preview.6 retains the private, unsigned Velopack test-candidate boundary.
 The filename, installed version and runtime payload must be confirmed from the
 actual package. Do not reuse preview.5's hash or source as preview.6 evidence.
 
-## Changes from preview.5
+## Changes proposed for preview.6
+
+These changes are from the reviewed source and remain conditional on the final
+committed preview.6 package source.
 
 - The reviewed source includes the approved QID GUI changes and media/default
   fixes for forced media, parsed queries, TMDb provider-domain preservation,
@@ -25,7 +28,8 @@ actual package. Do not reuse preview.5's hash or source as preview.6 evidence.
   acceptance and IMDb episode conflict rejection through the shared
   parser/native path. The pinned composed evidence passed Commands 67/67 and
   App 318/318; it is not a full-suite result.
-- The historical composed source evidence passed 1,788 tests with 3 skipped
+- The reviewed composed source evidence at `a4af890c72b4cfa9b68b5397db4d88267190d5ef`
+  passed 1,788 tests with 3 skipped
   and 0 failures. This count is source evidence, not package or native-UI
   acceptance.
 - Mixed automatic `movie_api`/`episode_api` provider routing remains under
@@ -39,8 +43,9 @@ Use disposable copies, not your library or only a backup.
    package. Compare the supplied installer SHA-256 before running it.
 2. Test TMDb episode IDs in the native and CLI paths. Confirm TMDb episode
    identity is accepted without moving to a movie or search fallback.
-3. Test an IMDb episode ID where the provider domain conflicts. Confirm the
-   shared parser/native path rejects it before execution.
+3. Test an IMDb episode ID where the provider domain conflicts through the CLI
+   or native console argv path. Confirm the shared parser/native path rejects it
+   before execution; this is not a GUI-dialog test.
 4. Test the approved QID GUI recovery and force-media behavior with disposable
    movie and episode inputs. Preserve explicit provider-domain boundaries.
 5. Test command defaults and explicit-presence precedence for supported

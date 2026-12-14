@@ -9,15 +9,15 @@ pane supplies its own structured output and interaction adapters.
 | Revision | Role | Evidence boundary |
 |---|---|---|
 | `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Published CI evidence checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
-| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf` warning in this run. |
+| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
 
 Revision `8bbc8a0135b41659f547cf95b97a198fd04c73c8` was UX-rejected for tertiary
 help text at 3.30:1 Light and is superseded by the later reviewed
-`a4af890c72b4cfa9b68b5397db4d88267190d5ef` source. The 66-focused-check and
-1-live-check-skip result belongs to the rejected intermediate source and is not
-release evidence.
+`a4af890c72b4cfa9b68b5397db4d88267190d5ef` source. The 66 focused checks passed
+and 1 live check was skipped; that result belongs to the rejected intermediate
+source and is not release evidence.
 
 ## Scan and match migration
 
@@ -251,14 +251,13 @@ do not establish the later reviewed source or authorize a release.
 The reviewed composed source is
 `a4af890c72b4cfa9b68b5397db4d88267190d5ef`. Pinned acceptance evidence from nine
 TRX files passed 1,788 tests with 3 skipped and 0 failures. The parent App
-Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf`
-warning in this run.
+Release x64 build had 0 errors and 5 Pivot warnings.
 
 Caller-native argv-domain QA is approved and integrated at
 `5591e63bf4bebf76874a5bd41d60dcc435f887ee`: actual `InvokeAsync` TMDb episode
 calls are accepted and IMDb episode conflicts are rejected through the shared
 parser/native path. The composed focused evidence passed Commands 67/67 and
-App 318/318 in `files/native-id-domain-composed`; it is not a full-suite
+App 318/318 in retained session-local evidence; it is not a full-suite
 recount. Native UI, mixed-provider routing, and full regex representability
 remain unapproved or restricted.
 
