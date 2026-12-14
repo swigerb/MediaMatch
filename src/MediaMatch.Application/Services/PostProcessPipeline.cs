@@ -21,6 +21,7 @@ public sealed class PostProcessPipeline
 
     private readonly IReadOnlyList<IPostProcessAction> _actions;
     private readonly ILogger<PostProcessPipeline> _logger;
+    private readonly IMutationBoundary? _mutationBoundary;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PostProcessPipeline"/> class.
@@ -29,10 +30,12 @@ public sealed class PostProcessPipeline
     /// <param name="logger">Optional logger instance.</param>
     public PostProcessPipeline(
         IEnumerable<IPostProcessAction> actions,
-        ILogger<PostProcessPipeline>? logger = null)
+        ILogger<PostProcessPipeline>? logger = null,
+        IMutationBoundary? mutationBoundary = null)
     {
         _actions = actions.ToList();
         _logger = logger ?? NullLogger<PostProcessPipeline>.Instance;
+        _mutationBoundary = mutationBoundary;
     }
 
     /// <summary>
@@ -48,10 +51,20 @@ public sealed class PostProcessPipeline
     /// Execute specific named actions for a rename result.
     /// </summary>
     /// <returns>One outcome for every filtered action processed.</returns>
-    public async Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteAsync(
+    public Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteAsync(
         FileOrganizationResult result,
         IReadOnlySet<string>? actionFilter,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        _mutationBoundary is null
+            ? ExecuteCoreAsync(result, actionFilter, ct)
+            : _mutationBoundary.ExecuteAsync(
+                token => ExecuteCoreAsync(result, actionFilter, token),
+                ct);
+
+    private async Task<IReadOnlyList<PostProcessActionOutcome>> ExecuteCoreAsync(
+        FileOrganizationResult result,
+        IReadOnlySet<string>? actionFilter,
+        CancellationToken ct)
     {
         var outcomes = new List<PostProcessActionOutcome>();
         foreach (var action in _actions)
@@ -80,7 +93,7 @@ public sealed class PostProcessPipeline
                 activity?.SetTag("mediamatch.action.success", true);
                 outcomes.Add(new(action.Name, true));
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Post-process action {Action} failed", action.Name);
                 activity?.SetTag("mediamatch.action.success", false);

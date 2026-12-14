@@ -174,6 +174,20 @@ public sealed record CommandExecutionResult(
             [],
             message);
 
+    public static CommandExecutionResult WithItems<T>(
+        string command,
+        string status,
+        int exitCode,
+        T items,
+        string? message = null) =>
+        new(
+            command,
+            status,
+            exitCode,
+            JsonSerializer.SerializeToElement(items, ItemSerializerOptions),
+            [],
+            message);
+
     public static CommandExecutionResult Failure(
         string command,
         string message,
