@@ -6,6 +6,23 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class ConsoleOutputFollowStateTests
 {
     [Fact]
+    public void OnEntriesChanged_WhileNotFollowing_ThenBottomViewChange_ResumesFollowing()
+    {
+        var state = ScrolledUpByUser();
+
+        state.OnEntriesChanged(verticalOffset: 80, scrollableHeight: 400)
+            .Should().BeFalse();
+        state.OnViewChanged(
+                verticalOffset: 400,
+                scrollableHeight: 400,
+                isIntermediate: false)
+            .Should().BeTrue();
+
+        state.IsFollowing.Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
+    }
+
+    [Fact]
     public void OnViewChanged_UnmarkedAwayFromBottom_StopsFollowing()
     {
         var state = SettledAtBottom();
@@ -16,6 +33,20 @@ public sealed class ConsoleOutputFollowStateTests
         state.IsFollowing.Should().BeFalse();
         state.OnEntriesChanged(80, 400).Should()
             .BeFalse("an AT/manual scroll away from the bottom must not start a settle");
+        state.IsSettlePending.Should().BeFalse();
+    }
+
+    [Fact]
+    public void OnViewChanged_UnmarkedIntermediateScrollUp_StopsFollowingOnFinalChange()
+    {
+        var state = SettledAtBottom();
+
+        state.OnViewChanged(verticalOffset: 200, scrollableHeight: 400, isIntermediate: true)
+            .Should().BeFalse();
+        state.OnViewChanged(verticalOffset: 80, scrollableHeight: 400, isIntermediate: false)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeFalse();
         state.IsSettlePending.Should().BeFalse();
     }
 
@@ -32,6 +63,28 @@ public sealed class ConsoleOutputFollowStateTests
         state.IsFollowing.Should().BeTrue();
         state.IsSettlePending.Should().BeTrue();
         state.OnEntriesChanged(40, 340).Should().BeTrue("later appends must still be followed");
+    }
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(40)]
+    public void OnViewChanged_AfterMarkedScrollMovesDownOrStays_ShortOfBottom_KeepsFollowing(
+        double finalOffset)
+    {
+        var state = new ConsoleOutputFollowState();
+        state.OnEntriesChanged(verticalOffset: 20, scrollableHeight: 300).Should().BeTrue();
+
+        state.MarkFollowOwnedScroll();
+        state.OnViewChanged(verticalOffset: 40, scrollableHeight: 400, isIntermediate: false)
+            .Should().BeFalse();
+        state.OnViewChanged(
+                verticalOffset: finalOffset,
+                scrollableHeight: 400,
+                isIntermediate: false)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
     }
 
     [Fact]
