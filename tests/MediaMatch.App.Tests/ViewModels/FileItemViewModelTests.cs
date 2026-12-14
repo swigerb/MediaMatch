@@ -30,6 +30,10 @@ public sealed class FileItemViewModelTests
         };
 
         item.PreviewDestination.Should().Be(@"D:\Library\Series\Season 01\Episode 01.mkv");
+        item.PreviewDestinationFileName.Should().Be("Episode 01.mkv");
+        item.PreviewDestinationFolder.Should().Be(@"D:\Library\Series\Season 01");
+        item.DestinationAutomationName.Should()
+            .Be(@"Proposed destination: D:\Library\Series\Season 01\Episode 01.mkv");
     }
 
     [Fact]

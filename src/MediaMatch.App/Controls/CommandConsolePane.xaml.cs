@@ -21,6 +21,8 @@ public sealed partial class CommandConsolePane : UserControl
     private bool _scrollToBottomPending;
     private bool _isDisposed;
 
+    public event EventHandler? ToggleRequested;
+
     public CommandConsolePane()
     {
         ViewModel = new ConsoleViewModel(
@@ -132,6 +134,14 @@ public sealed partial class CommandConsolePane : UserControl
 
         args.Handled = true;
         await ViewModel.ExecuteCommand.ExecuteAsync(null);
+    }
+
+    private void CommandConsoleToggleAccelerator_Invoked(
+        KeyboardAccelerator sender,
+        KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        ToggleRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void MoveCaretToEnd() =>

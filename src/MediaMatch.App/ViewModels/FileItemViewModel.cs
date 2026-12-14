@@ -100,6 +100,17 @@ public partial class FileItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Gets the proposed destination file name without its folder path.</summary>
+    public string PreviewDestinationFileName => Path.GetFileName(PreviewDestination);
+
+    /// <summary>Gets the proposed destination folder without the file name.</summary>
+    public string PreviewDestinationFolder =>
+        Path.GetDirectoryName(PreviewDestination) ?? string.Empty;
+
+    /// <summary>Gets the full destination announced to assistive technology.</summary>
+    public string DestinationAutomationName =>
+        $"Proposed destination: {PreviewDestination}";
+
     /// <summary>Gets or sets the name of the metadata provider that produced the match.</summary>
     [ObservableProperty]
     public partial string ProviderSource { get; set; } = string.Empty;
@@ -163,14 +174,29 @@ public partial class FileItemViewModel : ViewModelBase
         }
     }
 
-    partial void OnNewFileNameChanged(string value) =>
+    partial void OnNewFileNameChanged(string value)
+    {
         OnPropertyChanged(nameof(PreviewDestination));
+        OnPropertyChanged(nameof(PreviewDestinationFileName));
+        OnPropertyChanged(nameof(PreviewDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+    }
 
-    partial void OnNewFolderChanged(string value) =>
+    partial void OnNewFolderChanged(string value)
+    {
         OnPropertyChanged(nameof(PreviewDestination));
+        OnPropertyChanged(nameof(PreviewDestinationFileName));
+        OnPropertyChanged(nameof(PreviewDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+    }
 
-    partial void OnFilePathChanged(string value) =>
+    partial void OnFilePathChanged(string value)
+    {
         OnPropertyChanged(nameof(PreviewDestination));
+        OnPropertyChanged(nameof(PreviewDestinationFileName));
+        OnPropertyChanged(nameof(PreviewDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+    }
 
     partial void OnMatchIdentityChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));

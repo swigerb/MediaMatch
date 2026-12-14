@@ -69,6 +69,7 @@
             HorizontalAlignment="Stretch"
             Click="RenameButton_Click"
             Content="Rename (append number)"
-            Style="{StaticResource DefaultButtonStyle}" />
+            Style="{StaticResource DefaultButtonStyle}"
+            AutomationProperties.Name="Rename conflicting file by appending a number" />
     </StackPanel>
 </ContentDialog>

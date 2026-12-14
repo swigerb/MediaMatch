@@ -113,6 +113,25 @@
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                 </VisualState>
+                <VisualState x:Name="MinimumPageLayout">
+                    <VisualState.Setters>
+                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Collapsed" />
+                        <Setter Target="SourcePane.(Grid.RowSpan)" Value="2" />
+                        <Setter Target="SourcePane.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="PreviewPane.(Grid.Row)" Value="0" />
+                        <Setter Target="PreviewPane.(Grid.Column)" Value="1" />
+                        <Setter Target="PreviewPane.(Grid.RowSpan)" Value="2" />
+                        <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
+                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
+                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="520" />
+                    </VisualState.StateTriggers>
+                </VisualState>
                 <VisualState x:Name="WidePageLayout">
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="1000" />
@@ -176,14 +195,18 @@
             <ScrollViewer
                 x:Name="SelectorBarScrollViewer"
                 Grid.Column="0"
+                MinWidth="0"
                 HorizontalScrollBarVisibility="Auto"
-                HorizontalScrollMode="Auto"
+                HorizontalScrollMode="Enabled"
+                IsHorizontalRailEnabled="True"
                 VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled">
+                VerticalScrollMode="Disabled"
+                ZoomMode="Disabled">
                 <SelectorBar
                     x:Name="ModeSelectorBar"
+                    MinWidth="0"
                     SelectionChanged="ModeSelectorBar_SelectionChanged"
-                    AutomationProperties.Name="Mode selector">
+                    AutomationProperties.Name="Modes">
                     <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
                                      AutomationProperties.Name="Rename mode" />
                     <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
@@ -511,6 +534,7 @@
                 Grid.Row="0"
                 Grid.Column="0"
                 Grid.RowSpan="2"
+                MinHeight="110"
                 RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -648,6 +672,7 @@
                 Grid.Row="0"
                 Grid.Column="1"
                 Grid.RowSpan="2"
+                MinHeight="110"
                 RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -699,10 +724,11 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <CheckBox
                                         Grid.Column="0"
-                                        Grid.RowSpan="3"
+                                        Grid.RowSpan="4"
                                         MinHeight="32"
                                         VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
@@ -711,19 +737,29 @@
                                     <TextBlock
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        Text="{x:Bind PreviewDestination, Mode=OneWay}"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        TextTrimming="CharacterEllipsis" />
+                                        Text="{x:Bind PreviewDestinationFileName, Mode=OneWay}"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
+                                        AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         Grid.Row="1"
+                                        Text="{x:Bind PreviewDestinationFolder, Mode=OneWay}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTipService.ToolTip="{x:Bind PreviewDestinationFolder, Mode=OneWay}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Grid.Row="2"
                                         Text="{x:Bind MatchIdentityDisplay, Mode=OneWay}"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
                                         TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         Grid.Column="1"
-                                        Grid.Row="2"
+                                        Grid.Row="3"
                                         Text="{x:Bind PreviewWarning, Mode=OneWay}"
                                         Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
@@ -737,7 +773,7 @@
                                     </Border>
                                     <Button
                                         Grid.Column="3"
-                                        Grid.RowSpan="3"
+                                        Grid.RowSpan="4"
                                         MinHeight="32"
                                         VerticalAlignment="Center"
                                         Click="MatchByProviderId_Click"

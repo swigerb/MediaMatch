@@ -1,6 +1,7 @@
 using MediaMatch.Core.Configuration;
 using MediaMatch.App.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MediaMatch.App.Dialogs;
@@ -62,7 +63,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
 
     private async void AddPreset_Click(object sender, RoutedEventArgs e)
     {
-        var editor = new PresetEditorDialog
+        var editor = new PresetEditorDialog(existingPresetNames: _presets.Select(preset => preset.Name))
         {
             XamlRoot = this.XamlRoot
         };
@@ -73,7 +74,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
         Hide();
 
         var result = await editor.ShowThemedAsync();
-        if (result == ContentDialogResult.Primary)
+        if (result == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(editor.Preset.Name))
         {
             _presets.Add(editor.Preset);
         }
@@ -89,7 +90,9 @@ public sealed partial class PresetManagerDialog : ContentDialog
         var index = _presets.IndexOf(preset);
         if (index < 0) return;
 
-        var editor = new PresetEditorDialog(preset)
+        var editor = new PresetEditorDialog(
+            preset,
+            _presets.Select(candidate => candidate.Name))
         {
             XamlRoot = this.XamlRoot
         };
@@ -98,7 +101,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
         Hide();
 
         var result = await editor.ShowThemedAsync();
-        if (result == ContentDialogResult.Primary)
+        if (result == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(editor.Preset.Name))
         {
             _presets[index] = editor.Preset;
         }
@@ -113,4 +116,21 @@ public sealed partial class PresetManagerDialog : ContentDialog
         _presets.Remove(preset);
         RefreshList();
     }
+
+    private static void PresetList_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
+    {
+        if (args.Item is PresetDefinitionSettings preset)
+            AutomationProperties.SetName(args.ItemContainer, PresetDisplayName(preset.Name));
+    }
+
+    public static string PresetDisplayName(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? "Unnamed preset" : name.Trim();
+
+    public static string EditPresetAutomationName(string? name) =>
+        $"Edit preset {PresetDisplayName(name)}";
+
+    public static string DeletePresetAutomationName(string? name) =>
+        $"Delete preset {PresetDisplayName(name)}";
 }
