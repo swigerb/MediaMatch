@@ -815,6 +815,170 @@ public partial class HomeViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Builds a nonmutating Rename review from one explicitly selected Episodes series.
+    /// </summary>
+    public async Task PreviewEpisodesHandoffAsync(
+        EpisodesRenameHandoffEventArgs handoff)
+    {
+        ArgumentNullException.ThrowIfNull(handoff);
+        if (_previewService is not IOptionsRenamePreviewService previewService)
+        {
+            StatusMessage =
+                "Episode handoff preview is unavailable for this matching pipeline.";
+            return;
+        }
+
+        if (!IsSelectedRenameActionAvailable)
+        {
+            StatusMessage = HomeWorkflowState.UnavailableActionMessage;
+            return;
+        }
+
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var handedOffPaths = handoff.LoadedFiles.ToHashSet(comparer);
+        var loadedPaths = OriginalFiles
+            .Select(file => file.FilePath)
+            .Where(path =>
+                handedOffPaths.Contains(path) &&
+                File.Exists(path))
+            .ToArray();
+        var compatiblePaths = loadedPaths
+            .Where(path => IsEpisodeHandoffCompatible(path, handoff))
+            .ToArray();
+        var incompatibleCount = loadedPaths.Length - compatiblePaths.Length;
+
+        MatchedFiles.Clear();
+        InvalidateApprovedPlan();
+        if (compatiblePaths.Length == 0)
+        {
+            StatusMessage =
+                "No loaded files have a season/episode identity compatible with the selected series.";
+            _notificationService?.ShowWarning(StatusMessage);
+            return;
+        }
+
+        IsProcessing = true;
+        StatusMessage = $"Preparing an episode preview for \"{handoff.Series.Name}\"...";
+        try
+        {
+            var configuration = await GetPreviewConfigurationAsync(compatiblePaths);
+            _previewConfiguration = configuration;
+            var mediaType = string.Equals(
+                    handoff.ProviderName,
+                    "AniDB",
+                    StringComparison.OrdinalIgnoreCase)
+                ? MediaType.Anime
+                : MediaType.TvSeries;
+            var selection = new MatchSelection(
+                handoff.ProviderName,
+                handoff.Series.Id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                title: handoff.Series.Name,
+                year: handoff.SeriesInfo.StartDate?.Year,
+                mediaType: mediaType);
+            var options = new MatchingOptions(
+                mediaType: mediaType,
+                selection: selection,
+                episodeSeriesContext: new EpisodeSeriesContext(
+                    handoff.ProviderName,
+                    handoff.Series,
+                    handoff.SeriesInfo,
+                    handoff.Episodes));
+            var planItems = new List<FileOrganizationResult>();
+            foreach (var group in compatiblePaths.GroupBy(
+                         path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))
+            {
+                var groupPlan = await previewService.PreviewPlanAsync(
+                    group.ToList(),
+                    group.Key.Pattern,
+                    group.Key.OutputRoot,
+                    GetSelectedRenameAction(),
+                    options,
+                    CancellationToken.None);
+                planItems.AddRange(
+                    groupPlan.Items.Select(configuration.ResolveDestination));
+            }
+
+            var plan = CompanionPlanBuilder.Expand(
+                new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    configuration.OutputRoot,
+                    GetSelectedRenameAction(),
+                    planItems),
+                includeSubtitles: true,
+                includeSidecars: true);
+            _approvedPlan = plan;
+            var previewCount = 0;
+            foreach (var preview in plan.Items)
+            {
+                var original = OriginalFiles.FirstOrDefault(file =>
+                    comparer.Equals(file.FilePath, preview.OriginalPath));
+                var matchedItem = FileItemViewModel.FromPreview(
+                    preview,
+                    original,
+                    CanRecoverPlanItem(plan, preview.OriginalPath));
+                if (matchedItem.IsMatched)
+                    previewCount++;
+                Enqueue(() => MatchedFiles.Add(matchedItem));
+            }
+
+            var skippedText = incompatibleCount > 0
+                ? $"; {incompatibleCount} incompatible file(s) were not associated"
+                : string.Empty;
+            StatusMessage =
+                $"Episode preview ready: {previewCount}/{plan.Items.Count} valid for \"{handoff.Series.Name}\"{skippedText}. Review before applying.";
+            if (previewCount == 0)
+                _notificationService?.ShowWarning(StatusMessage);
+            else
+                _notificationService?.ShowSuccess(StatusMessage);
+            NotifyReviewStateChanged();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Episode handoff preview failed for {SeriesName}",
+                handoff.Series.Name);
+            StatusMessage = $"Episode preview error: {ex.Message}";
+            _notificationService?.ShowError(StatusMessage);
+        }
+        finally
+        {
+            IsProcessing = false;
+        }
+    }
+
+    private static bool IsEpisodeHandoffCompatible(
+        string filePath,
+        EpisodesRenameHandoffEventArgs handoff)
+    {
+        var identity = EpisodeIdentityHint.Parse(filePath);
+        if (!identity.HasIdentity || identity.Match(handoff.Episodes) is null)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(identity.SeriesTitle))
+            return true;
+
+        var names = new List<string> { handoff.Series.Name };
+        if (!string.IsNullOrWhiteSpace(handoff.SeriesInfo.Name))
+            names.Add(handoff.SeriesInfo.Name);
+        if (handoff.Series.AliasNames is not null)
+            names.AddRange(handoff.Series.AliasNames);
+        if (handoff.SeriesInfo.AliasNames is not null)
+            names.AddRange(handoff.SeriesInfo.AliasNames);
+        var parsedTitle = Normalization.NormalizeName(identity.SeriesTitle);
+        return names
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(Normalization.NormalizeName)
+            .Any(name => string.Equals(
+                name,
+                parsedTitle,
+                StringComparison.Ordinal));
+    }
+
     private async Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
         FileOrganizationPlan plan,
         PreviewConfiguration configuration,

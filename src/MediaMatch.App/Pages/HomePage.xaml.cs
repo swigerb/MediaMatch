@@ -283,7 +283,7 @@ public sealed partial class HomePage : Page
             EpisodesPanel.NotifyLoadedFilesChanged();
     }
 
-    private void EpisodesPanel_RenameHandoffRequested(
+    private async void EpisodesPanel_RenameHandoffRequested(
         object? sender,
         EpisodesRenameHandoffEventArgs e)
     {
@@ -291,8 +291,7 @@ public sealed partial class HomePage : Page
             return;
 
         ModeSelectorBar.SelectedItem = RenameMode;
-        ViewModel.StatusMessage =
-            $"{e.LoadedFiles.Count} loaded file(s) ready in Rename. Review and match before applying.";
+        await ViewModel.PreviewEpisodesHandoffAsync(e);
     }
 
     private void FilterPanel_UseLoadedRenameFilesRequested(object? sender, EventArgs e)

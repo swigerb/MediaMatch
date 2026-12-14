@@ -244,9 +244,21 @@ public sealed class MatchingPipeline :
             return MatchResult.NoMatch(mediaType);
         }
 
-        var selectedSeries = await selectionService
-            .SelectSeriesAsync(query, selection, ct)
-            .ConfigureAwait(false);
+        SelectedSeries? selectedSeries;
+        if (options.EpisodeSeriesContext is { } context)
+        {
+            selectedSeries = new SelectedSeries(
+                context.ProviderName,
+                context.Series,
+                context.SeriesInfo,
+                context.Episodes);
+        }
+        else
+        {
+            selectedSeries = await selectionService
+                .SelectSeriesAsync(query, selection, ct)
+                .ConfigureAwait(false);
+        }
         if (selectedSeries is null)
             return MatchResult.NoMatch(mediaType);
 
@@ -545,6 +557,31 @@ public sealed class MatchingPipeline :
             throw new ArgumentException(
                 "An explicit provider selection cannot be combined with a datasource restriction.",
                 nameof(options));
+        }
+
+        if (options.EpisodeSeriesContext is { } episodeContext)
+        {
+            if (options.Selection is null)
+            {
+                throw new ArgumentException(
+                    "Preloaded episode metadata requires an explicit provider selection.",
+                    nameof(options));
+            }
+
+            if (!string.Equals(
+                    episodeContext.ProviderName,
+                    options.Selection.ProviderName,
+                    StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(
+                    episodeContext.Series.Id.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture),
+                    options.Selection.ProviderId,
+                    StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "The preloaded episode metadata does not match the explicit provider selection.",
+                    nameof(options));
+            }
         }
 
         if (options.MediaType is not null and not MediaType.Unknown &&

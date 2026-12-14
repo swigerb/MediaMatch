@@ -19,6 +19,127 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
+    public async Task EpisodeHandoff_PreviewsOnlyCompatibleFilesAndUsesSelectedSeriesIdentity()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_episode_handoff_").FullName;
+        try
+        {
+            var severance = await CreateFileAsync(
+                root,
+                "Severance.S01E01.mkv");
+            var wrongEpisode = await CreateFileAsync(
+                root,
+                "Severance.S09E09.mkv");
+            var unrelated = await CreateFileAsync(
+                root,
+                "The.Office.S01E01.mkv");
+            var alternate = await CreateFileAsync(
+                root,
+                "Severance.UK.S01E01.mkv");
+            var preview = new Mock<IRenamePreviewService>();
+            var optionPreview = preview.As<IOptionsRenamePreviewService>();
+            var calls = new List<(string[] Paths, MatchingOptions Options)>();
+            optionPreview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    root,
+                    RenameAction.Move,
+                    It.IsAny<MatchingOptions>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    IReadOnlyList<string> paths,
+                    string _,
+                    string outputRoot,
+                    RenameAction action,
+                    MatchingOptions options,
+                    CancellationToken _) =>
+                {
+                    calls.Add((paths.ToArray(), options));
+                    return new FileOrganizationPlan(
+                        Guid.NewGuid(),
+                        outputRoot,
+                        action,
+                        paths.Select(path => new FileOrganizationResult(
+                            path,
+                            Path.Combine(
+                                outputRoot,
+                                $"{options.Selection!.Title}.S01E01{Path.GetExtension(path)}"),
+                            1,
+                            MediaType.TvSeries,
+                            [],
+                            true,
+                            new MatchIdentity(
+                                MediaType.TvSeries,
+                                options.Selection.Title!,
+                                options.Selection.Year,
+                                1,
+                                1,
+                                "Pilot",
+                                options.Selection.ProviderName,
+                                options.Selection.ProviderId,
+                                Confidence: 1)))
+                            .ToList());
+                });
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = root,
+                    SeriesRoot = root
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            var loaded = new[] { severance, wrongEpisode, unrelated, alternate };
+            vm.AddFiles(loaded);
+            var selected = Handoff(
+                loaded,
+                "Severance",
+                101,
+                [new Episode("Severance", 1, 1, "Good News About Hell")]);
+
+            await vm.PreviewEpisodesHandoffAsync(selected);
+
+            calls.Should().ContainSingle();
+            calls[0].Paths.Should().Equal(severance);
+            calls[0].Options.Selection!.ProviderId.Should().Be("101");
+            calls[0].Options.EpisodeSeriesContext!.Series.Id.Should().Be(101);
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.MatchedFiles[0].NewFileName.Should().Contain("Severance");
+            vm.MatchedFiles[0].IsSelected.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.StatusMessage.Should().Contain("3 incompatible file(s)");
+
+            var otherSeries = Handoff(
+                loaded,
+                "Severance UK",
+                202,
+                [new Episode("Severance UK", 1, 1, "A Different Pilot")]);
+            await vm.PreviewEpisodesHandoffAsync(otherSeries);
+
+            calls.Should().HaveCount(2);
+            calls[1].Paths.Should().Equal(alternate);
+            calls[1].Options.Selection!.ProviderId.Should().Be("202");
+            calls[1].Options.EpisodeSeriesContext!.Series.Name.Should()
+                .Be("Severance UK");
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.MatchedFiles[0].NewFileName.Should().Contain("Severance UK");
+            vm.CanApplyRenames.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_ExplicitSubset_OnlyPreviewsCheckedSourcesAndNeverApprovesThem()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_subset_").FullName;
@@ -1846,6 +1967,38 @@ public sealed class HomeViewModelProductionTests
             preview.Object);
 
         return (vm, preview);
+    }
+
+    private static async Task<string> CreateFileAsync(
+        string root,
+        string name)
+    {
+        var path = Path.Combine(root, name);
+        await File.WriteAllTextAsync(path, name);
+        return path;
+    }
+
+    private static EpisodesRenameHandoffEventArgs Handoff(
+        IReadOnlyList<string> loadedFiles,
+        string name,
+        int id,
+        IReadOnlyList<Episode> episodes)
+    {
+        var series = new SearchResult(name, id);
+        return new EpisodesRenameHandoffEventArgs(
+            loadedFiles,
+            "TVMaze",
+            series,
+            new SeriesInfo(
+                name,
+                id.ToString(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                []),
+            episodes);
     }
 
     private static IEnumerable<string> BlockingPath(

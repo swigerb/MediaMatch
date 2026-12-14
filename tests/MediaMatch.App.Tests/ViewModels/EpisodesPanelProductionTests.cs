@@ -404,6 +404,64 @@ public sealed class EpisodesPanelProductionTests
                 "S01E01 - Good News About Hell - 2022-02-18");
             handoff.Should().NotBeNull();
             handoff!.LoadedFiles.Should().Equal(existing);
+            handoff.ProviderName.Should().Be("TVMaze");
+            handoff.Series.Id.Should().Be(42);
+            handoff.SeriesInfo.Name.Should().Be("Severance");
+            handoff.Episodes.Should().ContainSingle();
+        }
+        finally
+        {
+            File.Delete(existing);
+        }
+    }
+
+    [Fact]
+    public async Task SelectSeriesAsync_ChangingCandidate_ChangesHandoffIdentity()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        var severance = new SearchResult("Severance", 101);
+        var severanceUk = new SearchResult("Severance UK", 202);
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Severance",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([severance, severanceUk]);
+        provider
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SearchResult result, CancellationToken _) => Series(result));
+        provider
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SearchResult result, SortOrder _, CancellationToken _) =>
+                [Episode(result.Name, 1, 1)]);
+        using var services = CreateServices(
+            [provider.Object],
+            tvdbKey: "tvdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        var existing = Path.GetTempFileName();
+        try
+        {
+            vm.SearchQuery = "Severance";
+            vm.SetLoadedFilesProvider(() => [existing]);
+            var identities = new List<(string Provider, int SeriesId)>();
+            vm.RenameHandoffRequested += (_, args) =>
+                identities.Add((args.ProviderName, args.Series.Id));
+
+            await vm.FindCommand.ExecuteAsync(null);
+            await vm.SelectSeriesCommand.ExecuteAsync(vm.Candidates[0]);
+            vm.SendToRenameCommand.Execute(null);
+            await vm.FindCommand.ExecuteAsync(null);
+            await vm.SelectSeriesCommand.ExecuteAsync(vm.Candidates[1]);
+            vm.SendToRenameCommand.Execute(null);
+
+            identities.Should().Equal(
+                ("TVDb", 101),
+                ("TVDb", 202));
         }
         finally
         {
@@ -543,6 +601,18 @@ public sealed class EpisodesPanelProductionTests
             EpisodeGroups.Add(new EpisodeSeasonGroup(
                 $"Season {episode.Season}",
                 [new EpisodeListItem(episode)]));
+            SetSelectedSeriesContext(
+                "TVMaze",
+                new SearchResult(episode.SeriesName, 42),
+                new SeriesInfo(
+                    episode.SeriesName,
+                    "42",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    []));
         }
 
         internal override void CopyTextToClipboard(string text) =>

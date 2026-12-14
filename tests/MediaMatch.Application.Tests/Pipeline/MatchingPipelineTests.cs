@@ -1027,6 +1027,72 @@ public sealed class MatchingPipelineTests
     }
 
     [Fact]
+    public async Task ProcessAsync_PreloadedEpisodeSeries_UsesReviewedMetadataWithoutProviderLookup()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TVMaze");
+        var series = new SearchResult("Severance", 101);
+        IReadOnlyList<Episode> episodes =
+        [
+            new Episode(
+                "Severance",
+                1,
+                1,
+                "Good News About Hell")
+        ];
+        var info = new SeriesInfo(
+            series.Name,
+            "101",
+            null,
+            "Apple TV+",
+            "Ended",
+            null,
+            null,
+            []);
+        var pipeline = new MatchingPipeline([provider.Object], []);
+        var options = new MatchingOptions(
+            mediaType: MediaType.TvSeries,
+            selection: new MatchSelection(
+                "TVMaze",
+                "101",
+                title: "Severance",
+                mediaType: MediaType.TvSeries),
+            episodeSeriesContext: new EpisodeSeriesContext(
+                "TVMaze",
+                series,
+                info,
+                episodes));
+
+        var result = await pipeline.ProcessAsync(
+            "Severance.S01E01.mkv",
+            options);
+
+        result.IsApplyReady.Should().BeTrue();
+        result.ProviderSource.Should().Be("TVMaze");
+        result.Episode.Should().BeEquivalentTo(
+            episodes[0],
+            options => options.Excluding(episode => episode.SeriesId));
+        result.Episode!.SeriesId.Should().Be("101");
+        result.SeriesInfo.Should().Be(info);
+        provider.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        provider.Verify(
+            candidate => candidate.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        provider.Verify(
+            candidate => candidate.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task ProcessAsync_LocalSeasonZeroAbsoluteAnimeIdentity_PreservesSpecialIdentityMatch()
     {
         var local = new Mock<ILocalEpisodeProvider>();
