@@ -214,6 +214,11 @@ public sealed class WinUiSafetyRegressionTests
 
         xaml.Should().Contain("AutomationProperties.AutomationId=\"SeriesCandidatesList\"")
             .And.Contain("AutomationProperties.AutomationId=\"EpisodeGroupsList\"")
+            .And.Contain("AutomationProperties.AutomationId=\"EpisodeSearchBox\"")
+            .And.Contain("AutomationProperties.AutomationId=\"EpisodeDatasourceSelector\"")
+            .And.Contain("AutomationProperties.AutomationId=\"EpisodeSeasonSelector\"")
+            .And.Contain("AutomationProperties.AutomationId=\"EpisodeOrderSelector\"")
+            .And.Contain("AutomationProperties.AutomationId=\"EpisodeLanguageSelector\"")
             .And.Contain("AutomationProperties.AutomationId=\"CopyEpisodeListButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"SendEpisodesToRenameButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"{Binding AutomationId}\"");

@@ -23,6 +23,9 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     private CancellationTokenSource? _searchCancellation;
     private EpisodeDatasource? _candidateDatasource;
     private int _operationId;
+    private string? _selectedProviderName;
+    private SearchResult? _selectedSeries;
+    private SeriesInfo? _selectedSeriesInfo;
 
     /// <summary>Gets the collection of episodes returned by search.</summary>
     public ObservableCollection<Episode> Episodes { get; } = [];
@@ -214,6 +217,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         EpisodeGroups.Clear();
         Candidates.Clear();
         _candidateDatasource = null;
+        ClearSelectedSeriesContext();
         StatusMessage = $"Searching for \"{query}\"...";
 
         try
@@ -264,6 +268,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             await LoadEpisodesAsync(
                 datasource,
                 results[0],
+                info: null,
                 operationId,
                 cancellationToken);
         }
@@ -302,6 +307,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             await LoadEpisodesAsync(
                 _candidateDatasource,
                 candidate.Result,
+                candidate.SeriesInfo,
                 operationId,
                 cancellationToken);
         }
@@ -348,11 +354,20 @@ public partial class EpisodesPanelViewModel : ViewModelBase
 
         RenameHandoffRequested?.Invoke(
             this,
-            new EpisodesRenameHandoffEventArgs(loadedFiles));
+            new EpisodesRenameHandoffEventArgs(
+                loadedFiles,
+                _selectedProviderName!,
+                _selectedSeries!,
+                _selectedSeriesInfo!,
+                Episodes.ToArray()));
     }
 
     private bool CanSendToRename =>
-        Episodes.Count > 0 && GetRealLoadedFiles().Count > 0;
+        _selectedProviderName is not null &&
+        _selectedSeries is not null &&
+        _selectedSeriesInfo is not null &&
+        Episodes.Count > 0 &&
+        GetRealLoadedFiles().Count > 0;
 
     private async Task FindAniDbAsync(
         IAniDbProvider provider,
@@ -372,8 +387,22 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         if (!IsCurrentOperation(operationId, cancellationToken))
             return;
 
+        var info = await GetSeriesInfoAsync(
+            provider,
+            animeId,
+            cancellationToken);
+        if (!IsCurrentOperation(operationId, cancellationToken))
+            return;
+
         BreadcrumbText = $"AniDB > {animeId}";
         PopulateEpisodes(episodes);
+        SetSelectedSeriesContext(
+            provider.Name,
+            new SearchResult(
+                episodes.FirstOrDefault()?.SeriesName ??
+                    info.Name,
+                animeId),
+            info);
     }
 
     private async Task PopulateCandidatesAsync(
@@ -419,6 +448,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     private async Task LoadEpisodesAsync(
         EpisodeDatasource datasource,
         SearchResult selected,
+        SeriesInfo? info,
         int operationId,
         CancellationToken cancellationToken)
     {
@@ -429,8 +459,89 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         if (!IsCurrentOperation(operationId, cancellationToken))
             return;
 
+        info ??= await GetSeriesInfoAsync(
+            datasource.Provider,
+            selected,
+            cancellationToken);
+        if (!IsCurrentOperation(operationId, cancellationToken))
+            return;
+
         BreadcrumbText = $"Search Results > {selected.Name}";
         PopulateEpisodes(episodes);
+        SetSelectedSeriesContext(
+            datasource.Provider.Name,
+            selected,
+            info);
+    }
+
+    private async Task<SeriesInfo> GetSeriesInfoAsync(
+        IEpisodeProvider provider,
+        SearchResult selected,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await provider.GetSeriesInfoAsync(
+                selected,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (
+            cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to load selected series details for {SeriesId}",
+                selected.Id);
+            return new SeriesInfo(
+                selected.Name,
+                selected.Id.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                null,
+                null,
+                null,
+                null,
+                null,
+                []);
+        }
+    }
+
+    private async Task<SeriesInfo> GetSeriesInfoAsync(
+        IAniDbProvider provider,
+        int animeId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await provider.GetAnimeInfoAsync(
+                animeId,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (
+            cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to load selected AniDB series details for {AnimeId}",
+                animeId);
+            return new SeriesInfo(
+                $"AniDB {animeId}",
+                animeId.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                null,
+                null,
+                null,
+                null,
+                null,
+                []);
+        }
     }
 
     private void PopulateEpisodes(IEnumerable<Episode> episodes)
@@ -478,6 +589,24 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         int operationId,
         CancellationToken cancellationToken) =>
         operationId == _operationId && !cancellationToken.IsCancellationRequested;
+
+    protected void SetSelectedSeriesContext(
+        string providerName,
+        SearchResult series,
+        SeriesInfo seriesInfo)
+    {
+        _selectedProviderName = providerName;
+        _selectedSeries = series;
+        _selectedSeriesInfo = seriesInfo;
+        SendToRenameCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ClearSelectedSeriesContext()
+    {
+        _selectedProviderName = null;
+        _selectedSeries = null;
+        _selectedSeriesInfo = null;
+    }
 
     private IReadOnlyList<string> GetRealLoadedFiles()
     {
@@ -594,6 +723,7 @@ public sealed class SeriesCandidate
     internal SeriesCandidate(SearchResult result, SeriesInfo? info)
     {
         Result = result;
+        SeriesInfo = info;
         Title = info?.Name ?? result.Name;
         PremiereYear = info?.StartDate?.Year.ToString(
             System.Globalization.CultureInfo.InvariantCulture);
@@ -604,6 +734,7 @@ public sealed class SeriesCandidate
     }
 
     internal SearchResult Result { get; }
+    internal SeriesInfo? SeriesInfo { get; }
 
     public string Title { get; }
     public string? PremiereYear { get; }
@@ -669,8 +800,23 @@ public sealed class EpisodeListItem
 /// <summary>Details for an explicit handoff to the Rename mode.</summary>
 public sealed class EpisodesRenameHandoffEventArgs : EventArgs
 {
-    public EpisodesRenameHandoffEventArgs(IReadOnlyList<string> loadedFiles) =>
+    public EpisodesRenameHandoffEventArgs(
+        IReadOnlyList<string> loadedFiles,
+        string providerName,
+        SearchResult series,
+        SeriesInfo seriesInfo,
+        IReadOnlyList<Episode> episodes)
+    {
         LoadedFiles = loadedFiles;
+        ProviderName = providerName;
+        Series = series;
+        SeriesInfo = seriesInfo;
+        Episodes = episodes;
+    }
 
     public IReadOnlyList<string> LoadedFiles { get; }
+    public string ProviderName { get; }
+    public SearchResult Series { get; }
+    public SeriesInfo SeriesInfo { get; }
+    public IReadOnlyList<Episode> Episodes { get; }
 }

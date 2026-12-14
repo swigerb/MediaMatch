@@ -14,47 +14,27 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Toolbar -->
-        <ScrollViewer
-            Grid.Row="0"
-            HorizontalScrollBarVisibility="Auto"
-            HorizontalScrollMode="Enabled"
-            VerticalScrollBarVisibility="Disabled"
-            VerticalScrollMode="Disabled"
-            ZoomMode="Disabled"
-            AutomationProperties.Name="Episode search controls">
-        <StackPanel Orientation="Horizontal" Spacing="8" Padding="12,8">
-            <ComboBox
-                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
-                SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Datasource"
-                MinWidth="140" />
-
+        <!-- Toolbar: primary search stays visible while secondary selectors adapt. -->
+        <Grid Grid.Row="0" RowSpacing="6" Padding="12,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
             <TextBox
+                Grid.Column="0"
                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 PlaceholderText="Search series..."
                 AutomationProperties.Name="Search query"
-                MinWidth="200" />
-
-            <ComboBox
-                ItemsSource="{x:Bind ViewModel.SeasonOptions, Mode=OneTime}"
-                SelectedIndex="{x:Bind ViewModel.SelectedSeasonIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Season"
-                MinWidth="120" />
-
-            <ComboBox
-                ItemsSource="{x:Bind ViewModel.OrderOptions, Mode=OneTime}"
-                SelectedIndex="{x:Bind ViewModel.SelectedOrderIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Sort order"
-                MinWidth="100" />
-
-            <ComboBox
-                ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
-                SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Language"
-                MinWidth="110" />
+                AutomationProperties.AutomationId="EpisodeSearchBox"
+                MinWidth="160" />
 
             <Button
+                Grid.Column="1"
                 Command="{x:Bind ViewModel.FindCommand}"
                 AutomationProperties.Name="Find episodes"
                 AutomationProperties.AutomationId="FindEpisodesButton"
@@ -64,8 +44,46 @@
                     <TextBlock Text="Find" />
                 </StackPanel>
             </Button>
-        </StackPanel>
-        </ScrollViewer>
+            </Grid>
+
+            <ScrollViewer
+                Grid.Row="1"
+                HorizontalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Enabled"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled"
+                ZoomMode="Disabled"
+                AutomationProperties.Name="Episode selector controls">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+            <ComboBox
+                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Datasource"
+                AutomationProperties.AutomationId="EpisodeDatasourceSelector"
+                MinWidth="140" />
+            <ComboBox
+                ItemsSource="{x:Bind ViewModel.SeasonOptions, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.SelectedSeasonIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Season"
+                AutomationProperties.AutomationId="EpisodeSeasonSelector"
+                MinWidth="120" />
+
+            <ComboBox
+                ItemsSource="{x:Bind ViewModel.OrderOptions, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.SelectedOrderIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Sort order"
+                AutomationProperties.AutomationId="EpisodeOrderSelector"
+                MinWidth="100" />
+
+            <ComboBox
+                ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Language"
+                AutomationProperties.AutomationId="EpisodeLanguageSelector"
+                MinWidth="110" />
+            </StackPanel>
+            </ScrollViewer>
+        </Grid>
 
         <!-- Breadcrumb -->
         <TextBlock
