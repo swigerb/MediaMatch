@@ -1,0 +1,28 @@
+{
+  "entities": {
+    "Q468700": {
+      "labels": {"en":{"language":"en","value":"The Fly"}},
+      "claims": {
+        "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+        "P577":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"time":"+1986-01-01T00:00:00Z","precision":11}}}}],
+        "P1476":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"text":"The Fly","language":"en"}}}}]
+      }
+    },
+    "Q1212494": {
+      "labels": {"en":{"language":"en","value":"The Fly"}},
+      "claims": {
+        "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+        "P577":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"time":"+1958-01-01T00:00:00Z","precision":11}}}}],
+        "P1476":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"text":"The Fly","language":"en"}}}}]
+      }
+    },
+    "Q468678": {
+      "labels": {"en":{"language":"en","value":"The Fly"}},
+      "claims": {
+        "P31":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q11424"}}}}],
+        "P577":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"time":"+1980-01-01T00:00:00Z","precision":11}}}}],
+        "P1476":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"text":"The Fly","language":"en"}}}}]
+      }
+    }
+  }
+}

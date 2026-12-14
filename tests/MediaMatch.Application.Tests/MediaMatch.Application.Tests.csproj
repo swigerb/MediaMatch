@@ -24,10 +24,13 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="Fixtures\KeylessNearMatch\*.json"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MediaMatch.Application\MediaMatch.Application.csproj" />
+    <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
