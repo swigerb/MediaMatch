@@ -169,7 +169,7 @@ public sealed class ConfigurationFoundationProcessTests
     }
 
     [Fact]
-    public async Task ConfigSetReplacementObjectLiteralEquals_IsRejectedWithoutProfileWrites()
+    public async Task ConfigSetReplacementObjectLiteralEquals_IsPersistedAsTypedRule()
     {
         using var fixture = new ConfigurationProcessFixture();
         var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
@@ -182,15 +182,275 @@ public sealed class ConfigurationFoundationProcessTests
             "config", "set", "replace_before", """{"A=B":"C"}""",
             "--format", "json");
 
-        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
-        (result.StandardOutput + result.StandardError)
-            .Should().Contain("SEARCH containing")
-            .And.Contain(@"\x3D");
-        (await Sha256Async(settings)).Should().Be(settingsBefore);
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            result.StandardOutput + result.StandardError);
+        (await Sha256Async(settings)).Should().NotBe(settingsBefore);
+        var get = await fixture.RunAsync(
+            fixture.Root,
+            "config", "get", "replace_before", "--format", "json");
+        get.ExitCode.Should().Be(0, get.StandardOutput + get.StandardError);
+        get.StandardOutput.Should().Contain("A=B").And.Contain("C");
+        get.StandardOutput.Should().NotContain("Existing=Keep");
     }
 
     [Fact]
-    public async Task ExplicitFileReplacementObjectLiteralEquals_IsRejectedWithoutProfileWrites()
+    public async Task EmptyReplacementSearch_IsRejectedAndProfileIsUnchanged()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"CommandDefaults":{"ReplacementsBefore":["Existing=Keep"]}}""");
+        var before = await Sha256Async(settings);
+
+        var objectSet = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "replace_before", """{"":"","A=B":"C"}""",
+            "--format", "json");
+
+        objectSet.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        (await Sha256Async(settings)).Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData("=x")]
+    [InlineData("")]
+    [InlineData("foo")]
+    [InlineData(@"A\x3D=C")]
+    public async Task LegacyReplacementSentinel_LoadsAndRoundTripsByteIdentically(string sentinel)
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        var json = "{\"CommandDefaults\":{\"ReplacementsBefore\":[\"" + sentinel.Replace("\\", "\\\\") + "\"]}}";
+        await File.WriteAllTextAsync(settings, json);
+        var beforeText = await File.ReadAllTextAsync(settings);
+        var beforeHash = await Sha256Async(settings);
+
+        var get = await fixture.RunAsync(
+            fixture.Root,
+            "config", "get", "replace_before", "--format", "json");
+        var dump = await fixture.RunAsync(
+            fixture.Root,
+            "config", "dump", "--format", "json");
+
+        get.ExitCode.Should().Be(0, get.StandardOutput + get.StandardError);
+        dump.ExitCode.Should().Be(0, dump.StandardOutput + dump.StandardError);
+        (await File.ReadAllTextAsync(settings)).Should().Be(beforeText);
+        (await Sha256Async(settings)).Should().Be(beforeHash);
+    }
+
+    [Fact]
+    public async Task ParseableLegacyRule_UnrelatedUpdatePreservesRuleBytes()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"CommandDefaults":{"ReplacementsBefore":["A\\x3D=C"]}}""");
+        var beforeText = await File.ReadAllTextAsync(settings);
+
+        var result = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "movie_pattern", "MOVIE-{n}",
+            "--format", "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        var afterText = await File.ReadAllTextAsync(settings);
+        afterText.Should().Contain(@"A\\x3D=C");
+        afterText.Should().NotBe(beforeText);
+    }
+
+    [Fact]
+    public async Task LookbehindObject_SetGetDumpRoundTripsAndReloads()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var set = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "replace_before",
+            """{"(?<=Season )0":"","A=B":"C"}""",
+            "--format", "json");
+        set.ExitCode.Should().Be(0, set.StandardOutput + set.StandardError);
+
+        var get = await fixture.RunAsync(
+            fixture.Root,
+            "config", "get", "replace_before", "--format", "json");
+        var dump = await fixture.RunAsync(
+            fixture.Root,
+            "config", "dump", "--format", "json");
+
+        get.ExitCode.Should().Be(0, get.StandardOutput + get.StandardError);
+        dump.ExitCode.Should().Be(0, dump.StandardOutput + dump.StandardError);
+        using var getDocument = JsonDocument.Parse(get.StandardOutput);
+        var getValue = getDocument.RootElement
+            .GetProperty("items").GetProperty("value").GetString()!;
+        using var getValueDocument = JsonDocument.Parse(getValue);
+        getValueDocument.RootElement.EnumerateArray()
+            .Select(value => value.GetProperty("search").GetString())
+            .Should().Contain(@"(?<=Season )0")
+            .And.Contain("A=B");
+        dump.StandardOutput.Should().Contain("replace_before");
+    }
+
+    [Theory]
+    [InlineData("{\"CommandDefaults\":{\"ReplacementsBefore\":[\"foo\"]}}")]
+    [InlineData("{\"commandDefaults\":{\"replacementsBefore\":[\"foo\"]}}")]
+    public async Task LegacySentinelProfile_FailsRenamePreviewWithoutMutation(string profileJson)
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var source = Path.Combine(fixture.Root, "Synthetic.2026.mkv");
+        await File.WriteAllBytesAsync(source, [0x53, 0x59, 0x4e, 0x54, 0x48]);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(source, ".nfo"),
+            "<movie><title>Synthetic</title><year>2026</year></movie>");
+        var nfo = Path.ChangeExtension(source, ".nfo");
+        var nfoBytes = await File.ReadAllBytesAsync(nfo);
+        await File.WriteAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"),
+            profileJson);
+        var rootBefore = await SnapshotFilesAsync(fixture.Root);
+
+        var result = await fixture.RunAsync(
+            fixture.Root,
+            "rename",
+            "--path", source,
+            "--media", "movie",
+            "--action", "copy",
+            "--format", "json");
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration,
+            result.StandardOutput + result.StandardError);
+        var output = result.StandardOutput + result.StandardError;
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("message").GetString()
+            .Should().Be(
+                "--replace-before: Invalid replacement expression 'foo': " +
+                "Invalid replacement rule 'foo': expected SEARCH=REPLACE syntax.");
+        output.Should().NotContain("Synthetic");
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBytes);
+        (await SnapshotFilesAsync(fixture.Root)).Should().BeEquivalentTo(rootBefore);
+    }
+
+    [Fact]
+    public async Task MixedCaseValidProfile_LoadsAndRoundTripsWithoutLosingUnrelatedSettings()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"cOmMaNdDeFaUlTs":{"rEpLaCeMeNtSbEfOrE":["A=B"]},"rEnAmEpAtTeRnS":{"mOvIePaTtErN":"KEEP-{n}-{y}"}}""");
+        var beforeText = await File.ReadAllTextAsync(settings);
+
+        var set = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "tmdb_api_key", "SYNTHETIC-UNRELATED-UPDATE",
+            "--format", "json");
+
+        set.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            set.StandardOutput + set.StandardError);
+        var afterText = await File.ReadAllTextAsync(settings);
+        afterText.Should().NotBe(beforeText);
+
+        var get = await fixture.RunAsync(
+            fixture.Root,
+            "config", "get", "replace_before",
+            "--format", "json");
+        get.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            get.StandardOutput + get.StandardError);
+        get.StandardOutput.Should().Contain("A=B");
+
+        using var document = JsonDocument.Parse(afterText);
+        var renamePatterns = FindProperty(document.RootElement, "RenamePatterns");
+        FindProperty(renamePatterns, "MoviePattern").GetString()
+            .Should().Be("KEEP-{n}-{y}");
+        var commandDefaults = FindProperty(document.RootElement, "CommandDefaults");
+        FindProperty(commandDefaults, "ReplacementsBefore")
+            .EnumerateArray()
+            .Select(value => value.GetString())
+            .Should().Equal("A=B");
+    }
+
+    [Fact]
+    public async Task PascalCaseProfile_UnrelatedSetPreservesValuesWithoutDuplicateKeys()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"CommandDefaults":{"ReplacementsBefore":["A=B"]},"RenamePatterns":{"MoviePattern":"KEEP-{n}-{y}"}}""");
+
+        var set = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "tmdb_api_key", "SYNTHETIC-UNRELATED-UPDATE",
+            "--format", "json");
+
+        set.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            set.StandardOutput + set.StandardError);
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(settings));
+        document.RootElement.EnumerateObject()
+            .Count(property => property.Name.Equals("CommandDefaults", StringComparison.OrdinalIgnoreCase))
+            .Should().Be(1);
+        var commandDefaults = FindProperty(document.RootElement, "CommandDefaults");
+        commandDefaults.EnumerateObject()
+            .Count(property => property.Name.Equals("ReplacementsBefore", StringComparison.OrdinalIgnoreCase))
+            .Should().Be(1);
+        FindProperty(commandDefaults, "ReplacementsBefore")
+            .EnumerateArray()
+            .Select(value => value.GetString())
+            .Should().Equal("A=B");
+        FindProperty(document.RootElement, "RenamePatterns")
+            .TryGetProperty("MoviePattern", out var moviePattern)
+            .Should().BeTrue();
+        moviePattern.GetString().Should().Be("KEEP-{n}-{y}");
+    }
+
+    [Fact]
+    public async Task PascalCaseProfile_SameKeySetRemovesStalePascalValue()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"CommandDefaults":{"ReplacementsBefore":["STALE=B"]}}""");
+
+        var set = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", "replace_before", """{"NEW=B":""}""",
+            "--format", "json");
+
+        set.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            set.StandardOutput + set.StandardError);
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(settings));
+        document.RootElement.EnumerateObject()
+            .Count(property => property.Name.Equals("CommandDefaults", StringComparison.OrdinalIgnoreCase))
+            .Should().Be(1);
+        var commandDefaults = FindProperty(document.RootElement, "CommandDefaults");
+        var rules = FindProperty(commandDefaults, "ReplacementsBefore");
+        rules.EnumerateArray()
+            .Select(value => value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : value.GetProperty("search").GetString())
+            .Should().Contain("NEW=B")
+            .And.NotContain("STALE=B");
+    }
+
+    [Fact]
+    public async Task HandAuthoredCaseCollision_LastKeyWinsDeterministically()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"CommandDefaults":{"ReplacementsBefore":["STALE=B"]},"commandDefaults":{"replacementsBefore":["LAST=B"]}}""");
+
+        var get = await fixture.RunAsync(
+            fixture.Root,
+            "config", "get", "replace_before",
+            "--format", "json");
+
+        get.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            get.StandardOutput + get.StandardError);
+        get.StandardOutput.Should().Contain("LAST=B");
+        get.StandardOutput.Should().NotContain("STALE=B");
+    }
+
+    [Fact]
+    public async Task ExplicitFileReplacementObjectLiteralEquals_IsLoadedAsTypedRule()
     {
         using var fixture = new ConfigurationProcessFixture();
         var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
@@ -205,10 +465,8 @@ public sealed class ConfigurationFoundationProcessTests
             fixture.Root,
             "config", "list", "--config-path", file, "--format", "json");
 
-        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
-        (result.StandardOutput + result.StandardError)
-            .Should().Contain("SEARCH containing")
-            .And.Contain(@"\x3D");
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            result.StandardOutput + result.StandardError);
         (await Sha256Async(settings)).Should().Be(settingsBefore);
     }
 
@@ -591,6 +849,8 @@ public sealed class ConfigurationFoundationProcessTests
             return snapshot;
         foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
         {
+            if (string.Equals(Path.GetExtension(file), ".lock", StringComparison.OrdinalIgnoreCase))
+                continue;
             snapshot[Path.GetRelativePath(directory, file)] = await Sha256Async(file);
         }
         return snapshot;

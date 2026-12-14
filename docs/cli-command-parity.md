@@ -9,7 +9,7 @@ pane supplies its own structured output and interaction adapters.
 | Revision | Role | Evidence boundary |
 |---|---|---|
 | `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Published CI evidence checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
-| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
+| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and structured replacement rules. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
 
@@ -58,8 +58,8 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
 | `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
 | Per-type directories | `--movie-directory`, `--episode-directory` | Implemented | Implemented, including explicit media override | E4 exact destination roots |
-| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Transforms parsed string metadata before lookup | Same shared parsed-metadata pipeline | E5 real provider queries and CLI/native preview paths; templates are not rewritten |
-| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Same shared transformation | E2/E3 contained-path cases |
+| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Transforms parsed string metadata before lookup | Same shared parsed-metadata pipeline | E5 real provider queries and CLI/native preview paths; JSON config supports every .NET regex search; templates are not rewritten |
+| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Same shared transformation | E2/E3 contained-path cases; JSON config supports every .NET regex search |
 | `movie_api` | `--movie-api` with `TMDb` or `OMDb` | Restricts normal search to that provider; provider-only rename is review-only | Same shared selection contract | E1/E5 provider-only search and selection tests; exact selection is still required to authorize ambiguous work |
 | `episode_api` | `--episode-api` with `TVMaze` or `TVDb` | Restricts normal search to that provider | Same shared selection contract | TVDb is a MediaMatch extension; 2.8.0 removed it |
 | `--id-imdb`, `--id-tmdb`, `--id-tvmaze` | Those options or `--imdb-id`, `--tmdb-id`, `--tvmaze-id` | Infer OMDb, TMDb or TVMaze respectively | Same shared converter | E1 canonical provider inference and namespace tests |
@@ -133,6 +133,17 @@ only the raw filename stem; `{file}`, `{ext}` and `{extension}` retain raw
 identity. `ReleaseInfo.OriginalFileName` is a transformed metadata label, not a
 physical path or the source of the `{fn}` binding.
 
+Configuration files accept `replace_before` and `replace_after` as JSON objects
+whose property names are regex SEARCH values and whose string values are
+REPLACEMENT values. Object SEARCH values are carried as structured
+`(search, replace)` pairs, so regex constructs and literal text containing `=`
+are represented without reinterpretation. Existing arrays and strings using
+`SEARCH=REPLACEMENT` remain accepted. On the command line, each argument is
+split at its first unescaped `=`; an encoded regex form such as `\x3D` remains
+accepted in SEARCH. The persisted settings reader accepts existing string
+rules and preserves them on unrelated updates; changed rules are serialized
+as structured objects whenever a string form would be ambiguous.
+
 Configuration precedence is explicit file, otherwise nearest ancestor
 `.mediamatch.json` (including the invocation directory), otherwise a home file.
 A selected file overlays fresh defaults, **not** the persisted profile. With no
@@ -197,7 +208,6 @@ waived parity differences:
 - Native post-actions are gated pending an approved reviewed-plan post-action
   design. Use the terminal `mediamatch` CLI for current post-action execution.
 - Full native/CLI parity and the `match` migration decision remain incomplete.
-- Full regex representability remains an explicit restriction.
 - Configured `movie_api`/`episode_api` defaults are provider-only selection,
   not identity authority. Without `--media`, each file now routes to the
   configured provider for its detected domain (source `36e3df3`); files whose
@@ -214,7 +224,7 @@ Revision `a4af890c72b4cfa9b68b5397db4d88267190d5ef` includes reviewed GUI source
 `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI
 `6d8f6215b595643148ac855a66c924e39a5d0c5d`. It adds forced-media and parsed-query
 corrections, TMDb domain preservation, reusable command defaults with explicit
-presence, and shared object-replacement rejection. Source approval is not native
+presence, and structured replacement rules. Source approval is not native
 Windows 11 keyboard, Narrator, High Contrast, or external-provider acceptance.
 
 The explicit approval or deprecation of the `match` semantic migration remains

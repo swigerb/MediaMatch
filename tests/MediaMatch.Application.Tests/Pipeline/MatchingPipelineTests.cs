@@ -2,6 +2,7 @@ using FluentAssertions;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -274,7 +275,10 @@ public sealed class MatchingPipelineTests
             var result = await pipeline.ProcessAsync(
                 source,
                 new ParsedMetadataTransformOptions(
-                    ["Matrixx=MATRIX", "MATRIX=Matrix"]));
+                    [
+                        ReplacementRule.Parse("Matrixx=MATRIX"),
+                        ReplacementRule.Parse("MATRIX=Matrix")
+                    ]));
 
             result.IsApplyReady.Should().BeTrue();
             result.Movie.Should().NotBeNull();
@@ -326,7 +330,7 @@ public sealed class MatchingPipelineTests
         var result = await pipeline.ProcessAsync(
             "Dunee.2021.mkv",
             MatchSelection.ForProvider("Selected"),
-            new ParsedMetadataTransformOptions(["Dunee=Dune"]));
+            new ParsedMetadataTransformOptions([ReplacementRule.Parse("Dunee=Dune")]));
 
         result.IsApplyReady.Should().BeTrue();
         result.Movie!.Name.Should().Be("Dune");
@@ -490,7 +494,7 @@ public sealed class MatchingPipelineTests
         var result = await pipeline.ProcessAsync(
             "Dunee.2021.mkv",
             new MatchSelection("TMDb", candidateIndex: 2),
-            new ParsedMetadataTransformOptions(["Dunee=Dune"]));
+            new ParsedMetadataTransformOptions([ReplacementRule.Parse("Dunee=Dune")]));
 
         result.IsApplyReady.Should().BeTrue();
         result.Movie!.TmdbId.Should().Be(2);
@@ -585,7 +589,7 @@ public sealed class MatchingPipelineTests
         {
             var result = await pipeline.ProcessAsync(
                 source,
-                new ParsedMetadataTransformOptions(["Matrixx=Matrix"]));
+                new ParsedMetadataTransformOptions([ReplacementRule.Parse("Matrixx=Matrix")]));
 
             result.IsApplyReady.Should().BeTrue();
             result.Movie!.Name.Should().Be("The Matrix");

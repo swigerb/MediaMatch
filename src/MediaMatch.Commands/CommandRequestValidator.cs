@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
 
 namespace MediaMatch.Commands;
 
@@ -456,11 +457,11 @@ public static class CommandRequestValidator
     }
 
     private static void ValidateReplacementRules(
-        IReadOnlyList<string> rules,
+        IReadOnlyList<ReplacementRule> rules,
         string option,
         ICollection<string> errors)
     {
-        foreach (var error in RenamePathTransformer.ValidateReplacementRules(rules))
+        foreach (var error in RenamePathTransformer.ValidateReplacementRulePairs(rules))
             errors.Add($"{option}: {error}");
     }
 

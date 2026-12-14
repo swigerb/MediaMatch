@@ -118,9 +118,9 @@ public static class ParsedMetadataTransformer
     {
         try
         {
-            return RenamePathTransformer.ApplyReplacementRules(
+            return RenamePathTransformer.ApplyReplacementRulePairs(
                 value,
-                options.ReplacementsBefore);
+                options.ReplacementRulesBefore);
         }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException ex)
         {

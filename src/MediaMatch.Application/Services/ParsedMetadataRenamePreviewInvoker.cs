@@ -181,8 +181,8 @@ public static class ParsedMetadataRenamePreviewInvoker
     private static void Validate(ParsedMetadataTransformOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var errors = RenamePathTransformer.ValidateReplacementRules(
-            options.ReplacementsBefore);
+        var errors = RenamePathTransformer.ValidateReplacementRulePairs(
+            options.ReplacementRulesBefore);
         if (errors.Count > 0)
         {
             throw new InvalidOperationException(
