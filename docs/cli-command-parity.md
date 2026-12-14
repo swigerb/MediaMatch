@@ -27,6 +27,23 @@ lookup and returns resolved provider, provider ID, year, confidence and
 `applyReady`. Existing scripts that only need detection can replace `match` with
 `scan`, or keep the command name and pass `--detect-only`.
 
+## Accepted native behavior changes
+
+The accepted native behavior in revision
+`69f756e1675a9fbf268e3bd741c73bc0e63ba141` differs from the earlier host
+contract in these documented ways:
+
+- Native `match` reports analysis confidence in `confidence`; this is not
+  provider match confidence.
+- Native result item keys are camelCase (`isMatch`, for example), and items
+  expose both `file`/`path` and `type`/`mediaType` aliases.
+- Native `config dump` emits a `[{key, value, secret}]` array instead of a
+  key-to-value object.
+- Native subtitle processing continues after a provider failure, returns any
+  successful partial results, and exits with code 1 when an error occurred.
+- Native `scan` performs file analysis rather than only name detection.
+- Native provider names are lowercased.
+
 ## mNamer settings mapping
 
 This is a capability inventory for the command source based on

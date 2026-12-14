@@ -27,6 +27,12 @@ internal sealed class CliCommandExecutor(
         }
 
         request = CommandDefaultsMerger.Apply(request, configuration.Settings);
+        context = context with
+        {
+            Interaction = CliCommandInteraction.ForRequest(
+                request.Output,
+                context.Interaction)
+        };
         var validationErrors = CommandRequestValidator.Validate(
             request,
             new RegisteredDataSourceCatalog(
