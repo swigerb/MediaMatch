@@ -580,8 +580,16 @@ public sealed class WinUiSafetyRegressionTests
         var reviewList = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") == "RenamePreviewList");
-        reviewList.Ancestors(presentationNamespace + "ScrollViewer").Should().BeEmpty(
-            "a nested outer ScrollViewer would disable bounded list virtualization");
+        var pageScroller = reviewList.Ancestors(presentationNamespace + "ScrollViewer").Should().ContainSingle(
+            "only the page scroll host may wrap the review list").Which;
+        ((string?)pageScroller.Attribute(xamlNamespace + "Name")).Should().Be("HomePageScrollViewer");
+        var contentGrid = pageScroller.Elements(presentationNamespace + "Grid").Should().ContainSingle().Which;
+        ((string?)contentGrid.Attribute(xamlNamespace + "Name")).Should().Be("HomeContentGrid");
+        ((string?)contentGrid.Attribute("Height")).Should().Be("0",
+            "an explicit finite content height keeps list virtualization bounded inside the page scroll host");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        codeBehind.Should().Contain("HomeContentGrid.Height = target");
+        codeBehind.Should().Contain("HomePageLayoutMetrics.ContentHeight(");
         document.Descendants(presentationNamespace + "CheckBox")
             .Where(element => (string?)element.Attribute("MinHeight") is not null)
             .Should().HaveCountGreaterThanOrEqualTo(2)
@@ -830,7 +838,7 @@ public sealed class WinUiSafetyRegressionTests
             "a fixed height cap taller than the dialog reintroduces clipping");
         ((string?)scroller.Attribute("AutomationProperties.Name")).Should().NotBeNullOrWhiteSpace();
 
-        var body = scroller.Elements().Should().ContainSingle().Subject;
+        var body = scroller.Elements().Should().ContainSingle().Which;
         body.Name.LocalName.Should().Be("StackPanel");
         return body;
     }

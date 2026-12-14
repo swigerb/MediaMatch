@@ -342,6 +342,25 @@ public sealed class ConsoleViewModelTests
             .Should().Be("""{"tmdb_api_key":"<redacted>"}""");
     }
 
+    [Theory]
+    [InlineData("--pattern: Invalid pattern: Unknown or unavailable token: \\u003Cinput\\u003E(1,9) : error : The variable or function \\u0060bogus_token\\u0060 was not found")]
+    [InlineData("--pattern: Invalid pattern: Unknown or unavailable token: <input>(1,9) : error : The variable or function `bogus_token` was not found")]
+    public void Sanitize_TemplateDiagnosticLocation_IsNotRedacted(string diagnostic)
+    {
+        var envelope = $$"""{"errors":["{{diagnostic.Replace("\"", "\\\"")}}"]}""";
+
+        ConsoleTextSanitizer.Sanitize(diagnostic).Should().Be(diagnostic);
+        ConsoleTextSanitizer.Sanitize(envelope).Should().Be(envelope);
+    }
+
+    [Theory]
+    [InlineData("token: MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    [InlineData("api_key=MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "api_key=<redacted>")]
+    [InlineData("""{"plex_token": "MEDIAMATCH_SYNTHETIC_SECRET_MARKER"}""", """{"plex_token": "<redacted>"}""")]
+    [InlineData("token: <input>MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    public void Sanitize_CredentialValuesNearTemplateDiagnosticFix_RemainRedacted(string input, string expected) =>
+        ConsoleTextSanitizer.Sanitize(input).Should().Be(expected);
+
     [Fact]
     public void Sanitize_JsonEnvelopeWithNonStringCredentialValues_RemainsParseable()
     {

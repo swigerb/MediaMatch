@@ -661,8 +661,9 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
 public static partial class ConsoleTextSanitizer
 {
+    // JSON credentials require a quoted key so prose such as "unavailable token: ..." is not treated as JSON.
     [GeneratedRegex(
-        @"(?im)(""?(?:[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*)""?\s*:\s*)(""[^""]*""|'[^']*'|[^\s,}\]]+)",
+        @"(?im)(""(?:[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*)""\s*:\s*)(""[^""]*""|'[^']*'|[^\s,}\]]+)",
         RegexOptions.CultureInvariant)]
     private static partial Regex JsonCredentialPattern();
 
@@ -672,7 +673,7 @@ public static partial class ConsoleTextSanitizer
     private static partial Regex CredentialOptionPattern();
 
     [GeneratedRegex(
-        @"(?im)(\b[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*\b)(\s*(?:=|:)\s*)(?:""[^""]*""|'[^']*'|\S+)",
+        @"(?im)(\b[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*\b)(\s*(?:=|:)\s*)(?!(?:<|\\u003C)input(?:>|\\u003E)\(\d+,\d+\))(?:""[^""]*""|'[^']*'|\S+)",
         RegexOptions.CultureInvariant)]
     private static partial Regex CredentialAssignmentPattern();
 

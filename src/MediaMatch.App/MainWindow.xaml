@@ -102,6 +102,7 @@
             <controls:CommandConsolePane
                 x:Name="ConsolePane"
                 Grid.Row="1"
+                MaxHeight="240"
                 Visibility="Collapsed" />
         </Grid>
 

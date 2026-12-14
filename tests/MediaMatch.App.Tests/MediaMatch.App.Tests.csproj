@@ -66,6 +66,7 @@
     <Compile Include="..\..\src\Shared\Uno\ApplicationCommandExecutor.cs" Link="LinkedSources\ApplicationCommandExecutor.cs" />
     <Compile Include="..\..\src\Shared\Uno\PortableHomePageCoordinator.cs" Link="LinkedSources\PortableHomePageCoordinator.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="LinkedSources\ConsoleNavigationActivationGate.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\HomePageLayoutMetrics.cs" Link="LinkedSources\HomePageLayoutMetrics.cs" />
   </ItemGroup>
 
 </Project>

@@ -11,10 +11,12 @@
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <!-- MainWindow caps this pane at 240 DIP: the output row flexes so the toolbar, input and
+             retention rows always stay within the pane at the 520x640 minimum window. -->
         <Grid RowSpacing="8" Padding="12,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -91,7 +93,7 @@
 
             <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -102,7 +104,7 @@
                     SelectionMode="None"
                     IsItemClickEnabled="False"
                     MaxHeight="260"
-                    MinHeight="96"
+                    MinHeight="48"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                     BorderThickness="1"

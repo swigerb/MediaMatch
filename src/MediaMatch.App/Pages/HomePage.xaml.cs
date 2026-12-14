@@ -60,12 +60,48 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
         UpdateMatchModeVisualState();
         RebuildPresetsFlyout();
+        HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+    }
+
+    private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
+
+    // The page content sits in a vertical ScrollViewer so the review lists keep their minimum height when
+    // the console shrinks the page (520x640 DIP). An explicit Height keeps the star row finite so the lists
+    // still virtualize and scroll internally instead of measuring every item.
+    private void UpdateHomeContentHeight()
+    {
+        var rows = HomeContentGrid.RowDefinitions;
+        var rowHeights = new double[rows.Count];
+        for (var i = 0; i < rows.Count; i++)
+            rowHeights[i] = rows[i].ActualHeight;
+
+        var panesStacked = Grid.GetRow(PreviewPane) > Grid.GetRow(SourcePane);
+        var minimumListArea = HomePageLayoutMetrics.MinimumListAreaHeight(
+            RenamePanel.Visibility == Visibility.Visible,
+            SourcePane.MinHeight,
+            PreviewPane.MinHeight,
+            RenamePanel.RowSpacing,
+            panesStacked);
+        var target = HomePageLayoutMetrics.ContentHeight(
+            HomePageScrollViewer.ViewportHeight,
+            HomeContentGrid.Padding.Top + HomeContentGrid.Padding.Bottom,
+            HomeContentGrid.RowSpacing,
+            rowHeights,
+            Grid.GetRow(RenamePanel),
+            minimumListArea);
+
+        if (double.IsNaN(target))
+            return;
+        if (double.IsNaN(HomeContentGrid.Height) || Math.Abs(HomeContentGrid.Height - target) > 0.5)
+            HomeContentGrid.Height = target;
     }
 
     private void UpdateMatchModeVisualState()
