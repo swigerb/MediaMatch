@@ -836,6 +836,103 @@ public sealed class MatchingPipelineTests
         result.IsMatch.Should().BeFalse();
     }
 
+    [Fact]
+    public async Task ProcessAsync_AutomaticMissingEpisodeIdentity_PreservesOpportunisticSuggestion()
+    {
+        var provider = new Mock<IMovieProvider>();
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.SetupSequence(candidate => candidate.SearchAsync(
+                "Unknown Series",
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([])
+            .ReturnsAsync([new Movie("Unknown Series", 2020, TmdbId: 42)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.Name == "Unknown Series"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "Unknown Series",
+                2020,
+                42,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+
+        var result = await pipeline.ProcessAsync("Unknown.Series.1080p.mkv");
+
+        result.IsMatch.Should().BeFalse();
+        pipeline.LastSuggestions.Should().ContainSingle()
+            .Which.Title.Should().Be("Unknown Series");
+        provider.Verify(candidate => candidate.SearchAsync(
+            "Unknown Series",
+            null,
+            It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ForcedEpisodeMissingIdentity_MakesNoRemoteQueries()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        var pipeline = new MatchingPipeline([provider.Object], []);
+
+        var result = await pipeline.ProcessAsync(
+            "Unknown.Series.1080p.mkv",
+            new MatchingOptions(MediaType.TvSeries));
+
+        result.IsMatch.Should().BeFalse();
+        provider.Verify(candidate => candidate.SearchAsync(
+            It.IsAny<string>(),
+            It.IsAny<CancellationToken>()),
+            Times.Never);
+        provider.Verify(candidate => candidate.GetEpisodesAsync(
+            It.IsAny<SearchResult>(),
+            It.IsAny<SortOrder>(),
+            It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ParsedAbsoluteAnimeWithSeasonlessLocalMetadata_AppliesIdentityMatch()
+    {
+        var local = new Mock<ILocalEpisodeProvider>();
+        local.SetupGet(provider => provider.Name).Returns("NFO");
+        local.Setup(provider => provider.SearchEpisodeByFileAsync(
+                "Naruto.Episode 42.mkv",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Episode(
+                "Naruto",
+                0,
+                42,
+                "Local Absolute Episode",
+                AbsoluteNumber: 42));
+        local.Setup(provider => provider.GetSeriesInfoByFileAsync(
+                "Naruto.Episode 42.mkv",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Naruto", "1", null, null, null, null, null, []));
+        var pipeline = new MatchingPipeline([local.Object], []);
+
+        var result = await pipeline.ProcessAsync("Naruto.Episode 42.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.Anime);
+        result.Episode!.SeriesName.Should().Be("Naruto");
+        result.Episode.Season.Should().Be(0);
+        result.Episode.EpisodeNumber.Should().Be(42);
+        result.Episode.AbsoluteNumber.Should().Be(42);
+        result.ProviderSource.Should().Be("NFO");
+    }
+
     [Theory]
     [InlineData("omdb")]
     [InlineData("xattr")]

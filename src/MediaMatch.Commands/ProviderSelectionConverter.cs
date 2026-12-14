@@ -6,7 +6,9 @@ namespace MediaMatch.Commands;
 
 public static class ProviderSelectionConverter
 {
-    public static MatchSelection? Convert(ProviderSelectionOptions? options)
+    public static MatchSelection? Convert(
+        ProviderSelectionOptions? options,
+        string? requestedMediaType = null)
     {
         if (options is null)
             return null;
@@ -27,17 +29,18 @@ public static class ProviderSelectionConverter
             options.TvdbId?.ToString(CultureInfo.InvariantCulture) ??
             options.TvmazeId?.ToString(CultureInfo.InvariantCulture) ??
             options.ImdbId;
+        var mediaType = ResolveMediaType(options, requestedMediaType);
         if (string.IsNullOrWhiteSpace(providerId) &&
             !options.CandidateIndex.HasValue)
         {
-            return MatchSelection.ForProvider(provider, GetMediaType(options));
+            return MatchSelection.ForProvider(provider, mediaType);
         }
 
         return new MatchSelection(
             provider,
             providerId,
             options.CandidateIndex,
-            mediaType: GetMediaType(options));
+            mediaType: mediaType);
     }
 
     public static bool IsProviderOnly(ProviderSelectionOptions? options) =>
@@ -66,12 +69,57 @@ public static class ProviderSelectionConverter
         return null;
     }
 
-    private static MediaType? GetMediaType(ProviderSelectionOptions options) =>
-        options.Provider is null
-            ? options.MovieProvider is not null
-                ? MediaType.Movie
-                : options.EpisodeProvider is not null
-                    ? MediaType.TvSeries
-                    : null
-            : null;
+    /// <summary>Gets the movie or episode domain implied by provider and ID selectors.</summary>
+    public static MediaType? GetMediaType(ProviderSelectionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.MovieProvider is not null)
+            return MediaType.Movie;
+        if (options.EpisodeProvider is not null)
+            return MediaType.TvSeries;
+        if (options.TmdbId.HasValue || !string.IsNullOrWhiteSpace(options.ImdbId))
+            return MediaType.Movie;
+        if (options.TvdbId.HasValue || options.TvmazeId.HasValue)
+            return MediaType.TvSeries;
+        return null;
+    }
+
+    /// <summary>Parses an operation-level media override used by all command hosts.</summary>
+    public static bool TryParseMediaType(string? requested, out MediaType mediaType)
+    {
+        mediaType = requested?.ToLowerInvariant() switch
+        {
+            "movie" => MediaType.Movie,
+            "episode" or "series" or "tv" => MediaType.TvSeries,
+            "music" => MediaType.Music,
+            _ => MediaType.Unknown
+        };
+        return mediaType != MediaType.Unknown;
+    }
+
+    /// <summary>Combines operation and provider selector domains, rejecting conflicts.</summary>
+    public static MediaType? ResolveMediaType(
+        ProviderSelectionOptions options,
+        string? requestedMediaType)
+    {
+        var providerType = GetMediaType(options);
+        if (!TryParseMediaType(requestedMediaType, out var requestedType))
+            return providerType;
+
+        if (providerType is not null &&
+            NormalizeDomain(providerType.Value) != NormalizeDomain(requestedType))
+        {
+            throw new ArgumentException(
+                $"--media {requestedMediaType} conflicts with the provider or ID domain {providerType}.",
+                nameof(options));
+        }
+
+        return requestedType;
+    }
+
+    /// <summary>Normalizes TV and anime domains to the same provider namespace.</summary>
+    public static MediaType NormalizeDomain(MediaType mediaType) =>
+        mediaType is MediaType.TvSeries or MediaType.Anime
+            ? MediaType.TvSeries
+            : mediaType;
 }

@@ -22,7 +22,8 @@ namespace MediaMatch.Application.Pipeline;
 public sealed class MatchingPipeline :
     IMatchingPipeline,
     IExactMatchingPipeline,
-    IParsedMetadataMatchingPipeline
+    IParsedMetadataMatchingPipeline,
+    IOptionsMatchingPipeline
 {
     private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
 
@@ -100,10 +101,7 @@ public sealed class MatchingPipeline :
     public async Task<MatchResult> ProcessAsync(string filePath, CancellationToken ct = default)
         => await ProcessAsync(
             filePath,
-            _episodeProviders,
-            _movieProviders,
-            _opportunisticMatcher,
-            ParsedMetadataTransformOptions.None,
+            new MatchingOptions(),
             ct).ConfigureAwait(false);
 
     /// <inheritdoc/>
@@ -113,10 +111,7 @@ public sealed class MatchingPipeline :
         CancellationToken ct = default)
         => await ProcessAsync(
             filePath,
-            _episodeProviders,
-            _movieProviders,
-            _opportunisticMatcher,
-            options,
+            new MatchingOptions(parsedMetadata: options),
             ct).ConfigureAwait(false);
 
     /// <summary>Matches one file from an explicit provider candidate or provider ID.</summary>
@@ -126,8 +121,7 @@ public sealed class MatchingPipeline :
         CancellationToken ct = default) =>
         await ProcessAsync(
             filePath,
-            selection,
-            ParsedMetadataTransformOptions.None,
+            new MatchingOptions(selection: selection),
             ct).ConfigureAwait(false);
 
     /// <inheritdoc/>
@@ -137,31 +131,63 @@ public sealed class MatchingPipeline :
         ParsedMetadataTransformOptions options,
         CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentNullException.ThrowIfNull(selection);
-        ArgumentNullException.ThrowIfNull(options);
+        return await ProcessAsync(
+                filePath,
+                new MatchingOptions(selection: selection, parsedMetadata: options),
+                ct)
+            .ConfigureAwait(false);
+    }
 
-        if (selection.IsProviderOnly)
+    /// <inheritdoc/>
+    public async Task<MatchResult> ProcessAsync(
+        string filePath,
+        MatchingOptions options,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(options);
+        ValidateOptions(options);
+        var (episodeProviders, movieProviders) = options.Datasource is null
+            ? (_episodeProviders, _movieProviders)
+            : SelectProviders(options.Datasource);
+        var selection = options.Selection;
+        var requestedMediaType = GetRequestedMediaType(options);
+        if (requestedMediaType is MediaType.Movie)
         {
-            var movieProviders = _movieProviders
+            episodeProviders = [];
+        }
+        else if (requestedMediaType is MediaType.TvSeries or MediaType.Anime)
+        {
+            movieProviders = [];
+        }
+
+        if (selection is { IsProviderOnly: true })
+        {
+            movieProviders = movieProviders
                 .Where(provider =>
-                    selection.MediaType != MediaType.TvSeries &&
-                    selection.MediaType != MediaType.Anime &&
+                    requestedMediaType != MediaType.TvSeries &&
+                    requestedMediaType != MediaType.Anime &&
                     provider.Name.Equals(
                         selection.ProviderName,
                         StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-            var episodeProviders = _episodeProviders
+            episodeProviders = episodeProviders
                 .Where(provider =>
-                    selection.MediaType != MediaType.Movie &&
+                    requestedMediaType != MediaType.Movie &&
                     provider.Name.Equals(
                         selection.ProviderName,
                         StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-            var opportunisticMatcher = new OpportunisticMatcher(
-                episodeProviders,
-                movieProviders,
-                logger: null);
+            selection = null;
+        }
+
+        var opportunisticMatcher =
+            episodeProviders.SequenceEqual(_episodeProviders) &&
+            movieProviders.SequenceEqual(_movieProviders)
+                ? _opportunisticMatcher
+                : new OpportunisticMatcher(episodeProviders, movieProviders, logger: null);
+        if (selection is null)
+        {
             return await ProcessAsync(
                     filePath,
                     episodeProviders,
@@ -174,10 +200,10 @@ public sealed class MatchingPipeline :
 
         var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath, options);
         var releaseInfo = detection.ReleaseInfo;
-        var mediaType = selection.MediaType is not null and not MediaType.Unknown
-            ? selection.MediaType.Value
-            : detection.MediaType;
-        var selectionService = new ProviderSelectionService(_movieProviders, _episodeProviders);
+        var mediaType = detection.MediaType;
+        var selectionService = new ProviderSelectionService(
+            movieProviders,
+            episodeProviders);
         var query = episodeHint.SeriesTitle ?? releaseInfo.CleanTitle;
         if (string.IsNullOrWhiteSpace(query))
             query = selection.Title ?? Path.GetFileNameWithoutExtension(filePath);
@@ -280,7 +306,7 @@ public sealed class MatchingPipeline :
         IReadOnlyList<IEpisodeProvider> episodeProviders,
         IReadOnlyList<IMovieProvider> movieProviders,
         OpportunisticMatcher opportunisticMatcher,
-        ParsedMetadataTransformOptions options,
+        MatchingOptions options,
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -337,7 +363,11 @@ public sealed class MatchingPipeline :
                 .ToList();
             activity?.SetTag("mediamatch.ambiguous_candidates", LastSuggestions.Count);
         }
-        else if (result.Confidence < HighConfidenceThreshold && _enableOpportunisticMode)
+        else if (result.Confidence < HighConfidenceThreshold &&
+                 _enableOpportunisticMode &&
+                 (GetRequestedMediaType(options) is not (MediaType.TvSeries or MediaType.Anime) ||
+                  detection.ReleaseInfo.SeasonEpisode is not null ||
+                  episodeHint.HasIdentity))
         {
             // Opportunistic fallback when strict matching fails.
             _logger.LogInformation("Strict matching below threshold ({Confidence:F2}), trying opportunistic mode",
@@ -358,11 +388,29 @@ public sealed class MatchingPipeline :
     private (DetectionResult Detection, EpisodeIdentityHint EpisodeHint)
         DetectWithEpisodeIdentity(
             string filePath,
-            ParsedMetadataTransformOptions options)
+            MatchingOptions options)
     {
         var detection = _detector.Detect(filePath);
         var episodeHint = EpisodeIdentityHint.Parse(filePath);
-        if (detection.MediaType == MediaType.Movie && episodeHint.HasIdentity)
+        var requestedMediaType = GetRequestedMediaType(options);
+        if (requestedMediaType is MediaType.Movie)
+        {
+            detection = detection with { MediaType = MediaType.Movie };
+        }
+        else if (requestedMediaType is MediaType.TvSeries or MediaType.Anime)
+        {
+            detection = detection with
+            {
+                MediaType = detection.MediaType == MediaType.Anime
+                    ? MediaType.Anime
+                    : MediaType.TvSeries
+            };
+        }
+        else if (requestedMediaType == MediaType.Music)
+        {
+            detection = detection with { MediaType = MediaType.Music };
+        }
+        else if (detection.MediaType == MediaType.Movie && episodeHint.HasIdentity)
         {
             detection = detection with
             {
@@ -376,8 +424,8 @@ public sealed class MatchingPipeline :
         }
 
         return (
-            ParsedMetadataTransformer.Apply(detection, options),
-            ParsedMetadataTransformer.Apply(episodeHint, options));
+            ParsedMetadataTransformer.Apply(detection, options.ParsedMetadata),
+            ParsedMetadataTransformer.Apply(episodeHint, options.ParsedMetadata));
     }
 
     /// <inheritdoc/>
@@ -402,19 +450,21 @@ public sealed class MatchingPipeline :
         IReadOnlyList<string> filePaths,
         string datasource,
         CancellationToken ct = default)
+        => await ProcessBatchAsync(
+                filePaths,
+                new MatchingOptions(datasource: datasource),
+                ct)
+            .ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<MatchResult>> ProcessBatchAsync(
+        IReadOnlyList<string> filePaths,
+        MatchingOptions options,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-
-        var (episodeProviders, movieProviders) = SelectProviders(datasource);
-        var opportunisticMatcher = episodeProviders.SequenceEqual(_episodeProviders) &&
-            movieProviders.SequenceEqual(_movieProviders)
-                ? _opportunisticMatcher
-                : new OpportunisticMatcher(episodeProviders, movieProviders);
-        _logger.LogInformation(
-            "Batch match with datasource: {Datasource} ({EpisodeProviders} episode, {MovieProviders} movie)",
-            datasource,
-            episodeProviders.Count,
-            movieProviders.Count);
+        ArgumentNullException.ThrowIfNull(options);
+        ValidateOptions(options);
 
         var results = new MatchResult[filePaths.Count];
         for (int i = 0; i < filePaths.Count; i++)
@@ -422,10 +472,7 @@ public sealed class MatchingPipeline :
             ct.ThrowIfCancellationRequested();
             results[i] = await ProcessAsync(
                 filePaths[i],
-                episodeProviders,
-                movieProviders,
-                opportunisticMatcher,
-                ParsedMetadataTransformOptions.None,
+                options,
                 ct).ConfigureAwait(false);
         }
 
@@ -489,6 +536,42 @@ public sealed class MatchingPipeline :
         return (
             episodeProviders,
             movieProviders);
+    }
+
+    private static void ValidateOptions(MatchingOptions options)
+    {
+        if (options.Selection is not null && options.Datasource is not null)
+        {
+            throw new ArgumentException(
+                "An explicit provider selection cannot be combined with a datasource restriction.",
+                nameof(options));
+        }
+
+        if (options.MediaType is not null and not MediaType.Unknown &&
+            options.Selection?.MediaType is not null &&
+            NormalizeDomain(options.MediaType.Value) !=
+            NormalizeDomain(options.Selection.MediaType.Value))
+        {
+            throw new ArgumentException(
+                $"--media {options.MediaType} conflicts with the provider or ID domain {options.Selection.MediaType}.",
+                nameof(options));
+        }
+    }
+
+    private static MediaType NormalizeDomain(MediaType mediaType) =>
+        mediaType is MediaType.TvSeries or MediaType.Anime
+            ? MediaType.TvSeries
+            : mediaType;
+
+    private static MediaType? GetRequestedMediaType(MatchingOptions options)
+    {
+        var requested = options.MediaType is not null and not MediaType.Unknown
+            ? options.MediaType
+            : null;
+        var selected = options.Selection?.MediaType is not null and not MediaType.Unknown
+            ? options.Selection.MediaType
+            : null;
+        return requested ?? selected;
     }
 
     private static bool IsConfigured(object provider) =>

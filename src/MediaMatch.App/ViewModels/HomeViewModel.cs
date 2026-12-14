@@ -557,8 +557,25 @@ public partial class HomeViewModel : ViewModelBase
                          StringComparer.Ordinal))
             {
                 FileOrganizationPlan groupPlan;
-                if (string.IsNullOrWhiteSpace(datasource) ||
-                    string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
+                var options = new MatchingOptions(
+                    datasource: string.IsNullOrWhiteSpace(datasource) ||
+                        string.Equals(
+                            datasource,
+                            "auto",
+                            StringComparison.OrdinalIgnoreCase)
+                            ? null
+                            : datasource);
+                if (_previewService is IOptionsRenamePreviewService operationPreview)
+                {
+                    groupPlan = await operationPreview.PreviewPlanAsync(
+                        group.ToList(),
+                        group.Key,
+                        outputRoot,
+                        GetSelectedRenameAction(),
+                        options,
+                        CancellationToken.None);
+                }
+                else if (options.Datasource is null)
                 {
                     groupPlan = await _previewService.PreviewPlanAsync(
                         group.ToList(),
@@ -574,7 +591,7 @@ public partial class HomeViewModel : ViewModelBase
                         group.Key,
                         outputRoot,
                         GetSelectedRenameAction(),
-                        datasource,
+                        options.Datasource,
                         CancellationToken.None);
                 }
                 else
@@ -1006,7 +1023,11 @@ public partial class HomeViewModel : ViewModelBase
         try
         {
             var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
-            var results = await _matchingPipeline.ProcessBatchAsync(filePaths, datasource);
+            var results = _matchingPipeline is IOptionsMatchingPipeline operationPipeline
+                ? await operationPipeline.ProcessBatchAsync(
+                    filePaths,
+                    new MatchingOptions(datasource: datasource))
+                : await _matchingPipeline.ProcessBatchAsync(filePaths, datasource);
 
             for (var i = 0; i < results.Count; i++)
             {

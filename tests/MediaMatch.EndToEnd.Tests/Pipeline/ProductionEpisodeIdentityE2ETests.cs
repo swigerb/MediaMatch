@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using FluentAssertions;
+using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -13,6 +14,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.EndToEnd.Tests.Fixtures;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -20,6 +22,151 @@ namespace MediaMatch.EndToEnd.Tests.Pipeline;
 
 public sealed class ProductionEpisodeIdentityE2ETests
 {
+    [Fact]
+    public async Task ForcedMovie_EpisodeFilenameAndMovieNfo_NeverQueriesEpisodeProvider()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile("Breaking.Bad.S01E01.mkv");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(filePath, ".nfo"),
+            "<movie><title>Movie 2020</title><year>2020</year><tmdbid>2020</tmdbid></movie>");
+        var tvMaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        tvMaze.SetupGet(provider => provider.Name).Returns("TVMaze");
+        var nfo = new NfoMetadataProvider();
+        var pipeline = new MatchingPipeline([tvMaze.Object], [nfo]);
+
+        var result = await pipeline.ProcessAsync(
+            filePath,
+            new MatchingOptions(MediaType.Movie));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.Movie);
+        result.Movie!.Name.Should().Be("Movie 2020");
+        result.Movie.Year.Should().Be(2020);
+        result.ProviderSource.Should().Be("NFO");
+        tvMaze.Verify(
+            provider => provider.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        tvMaze.Verify(
+            provider => provider.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ForcedEpisode_MovieFilenameAndCanonicalEpisodeNfo_ProducesExactEpisode()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile("The.Movie.2020.mkv");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(filePath, ".nfo"),
+            """
+            <episodedetails>
+              <showtitle>Series Override</showtitle>
+              <season>1</season>
+              <episode>1</episode>
+              <title>Pilot</title>
+            </episodedetails>
+            """);
+        var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        var nfo = new NfoMetadataProvider();
+        var pipeline = new MatchingPipeline([nfo], [movieProvider.Object]);
+
+        var result = await pipeline.ProcessAsync(
+            filePath,
+            new MatchingOptions(MediaType.TvSeries));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.TvSeries);
+        result.Episode!.SeriesName.Should().Be("Series Override");
+        result.Episode.Season.Should().Be(1);
+        result.Episode.EpisodeNumber.Should().Be(1);
+        result.ProviderSource.Should().Be("NFO");
+        movieProvider.Verify(
+            provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ForcedEpisode_PreservesDetectedAnimeWithinEpisodeDomain()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile("[SubGroup] One.Piece.S01E02.1080p.mkv");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(filePath, ".nfo"),
+            "<episodedetails><showtitle>One Piece</showtitle><season>1</season><episode>2</episode><title>Buggy</title></episodedetails>");
+        var nfo = new NfoMetadataProvider();
+        var pipeline = new MatchingPipeline([nfo], []);
+
+        var result = await pipeline.ProcessAsync(
+            filePath,
+            new MatchingOptions(MediaType.TvSeries));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.MediaType.Should().Be(MediaType.Anime);
+        result.Episode!.SeriesName.Should().Be("One Piece");
+        result.Episode.EpisodeNumber.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task BatchWithMovieOverrideAndReplacement_PreservesBothOptions()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile("The.Matrixx.1999.mkv");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(filePath, ".nfo"),
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var tvMaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        tvMaze.SetupGet(provider => provider.Name).Returns("TVMaze");
+        var nfo = new NfoMetadataProvider();
+        var pipeline = new MatchingPipeline([tvMaze.Object], [nfo]);
+
+        var results = await pipeline.ProcessBatchAsync(
+            [filePath],
+            new MatchingOptions(
+                MediaType.Movie,
+                parsedMetadata: new ParsedMetadataTransformOptions(["Matrixx=Matrix"])));
+
+        results.Should().ContainSingle();
+        results[0].IsApplyReady.Should().BeTrue();
+        results[0].Movie!.Name.Should().Be("The Matrix");
+        results[0].Movie!.Year.Should().Be(1999);
+        tvMaze.Verify(
+            provider => provider.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ForcedEpisode_MissingEpisodeIdentity_RemainsReviewOnlyWithoutRemoteGuessing()
+    {
+        using var temp = new TempDirectoryFixture();
+        var filePath = temp.CreateFile("Movie.Shaped.Name.mkv");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(filePath, ".nfo"),
+            "<episodedetails><showtitle>Unknown Series</showtitle><title>Incomplete</title></episodedetails>");
+        var tvMaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        tvMaze.SetupGet(provider => provider.Name).Returns("TVMaze");
+        var nfo = new NfoMetadataProvider();
+        var pipeline = new MatchingPipeline([nfo, tvMaze.Object], []);
+
+        var result = await pipeline.ProcessAsync(
+            filePath,
+            new MatchingOptions(MediaType.TvSeries));
+
+        result.IsMatch.Should().BeFalse();
+        result.IsApplyReady.Should().BeFalse();
+        result.IsAmbiguous.Should().BeFalse();
+        tvMaze.Verify(
+            provider => provider.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     [Fact]
     public async Task DailyDate_ProductionCompositionAndTvdbFixture_ProducesExactPreview()
     {

@@ -572,6 +572,105 @@ public sealed class MediaMatchCommandLineTests
             .Which.Should().Contain(failure.GetType().Name).And.NotContain("secret-token");
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task InvokeAsync_MediaAndReplaceBefore_PreserveBothConstraints(
+        bool providerSelection,
+        bool exactSelection)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", ["tvdb"]));
+        var arguments = new List<string>
+        {
+            "rename",
+            "--path",
+            directory.Path,
+            "--media",
+            "movie",
+            "--replace-before",
+            "Matrixx=Matrix",
+            "--dry-run"
+        };
+        if (providerSelection)
+        {
+            arguments.AddRange(["--provider", exactSelection ? "tmdb" : "tmdb"]);
+            if (exactSelection)
+                arguments.AddRange(["--provider-id", "438631"]);
+        }
+
+        var exitCode = await runner.InvokeAsync(
+            arguments,
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
+        request.MediaType.Should().Be("movie");
+        request.ReplacementsBefore.Should().ContainSingle()
+            .Which.Should().Be("Matrixx=Matrix");
+        if (providerSelection)
+        {
+            var selection = ProviderSelectionConverter.Convert(
+                request.ProviderSelection,
+                request.MediaType);
+            selection.Should().NotBeNull();
+            selection!.ProviderName.Should().Be("tmdb");
+            selection.ProviderId.Should().Be(
+                exactSelection ? "438631" : null);
+        }
+        else
+        {
+            request.ProviderSelection.Should().BeNull();
+        }
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ExplicitDomainConflictAndUnsupportedMusic_AreRejectedBeforeExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", ["tvdb"]));
+
+        var conflict = await runner.InvokeAsync(
+            [
+                "match",
+                "--path",
+                directory.Path,
+                "--media",
+                "movie",
+                "--provider",
+                "tvdb",
+                "--provider-id",
+                "42"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+        var music = await runner.InvokeAsync(
+            [
+                "match",
+                "--path",
+                directory.Path,
+                "--media",
+                "music"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        conflict.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        music.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+    }
+
     [Fact]
     public async Task InvokeAsync_UnicodePathWithTrailingSeparator_IsNotNormalizedInRequest()
     {

@@ -1,5 +1,6 @@
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
@@ -9,6 +10,98 @@ namespace MediaMatch.Application.Services;
 /// <summary>Invokes the shared parsed-metadata preview contract for command hosts.</summary>
 public static class ParsedMetadataRenamePreviewInvoker
 {
+    /// <summary>Previews a rename through the shared operation-options contract.</summary>
+    public static Task<FileOrganizationPlan> PreviewPlanAsync(
+        IRenamePreviewService previewService,
+        IReadOnlyList<string> filePaths,
+        string renamePattern,
+        string outputRoot,
+        RenameAction action,
+        MatchingOptions options,
+        CancellationToken ct = default)
+    {
+        Validate(options);
+        if (previewService is IOptionsRenamePreviewService operationPreview)
+        {
+            return operationPreview.PreviewPlanAsync(
+                filePaths,
+                renamePattern,
+                outputRoot,
+                action,
+                options,
+                ct);
+        }
+
+        if (options.Selection is not null ||
+            options.Datasource is not null)
+        {
+            throw new InvalidOperationException(
+                "Operation-scoped matching options are unavailable for this rename preview service.");
+        }
+
+        return PreviewPlanAsync(
+            previewService,
+            filePaths,
+            renamePattern,
+            outputRoot,
+            action,
+            options.ParsedMetadata,
+            ct);
+    }
+
+    /// <summary>Previews one selected operation through the shared options contract.</summary>
+    public static async Task<FileOrganizationResult> PreviewSelectedAsync(
+        IRenamePreviewService previewService,
+        string filePath,
+        string renamePattern,
+        string outputRoot,
+        MatchingOptions options,
+        CancellationToken ct = default)
+    {
+        Validate(options);
+        if (options.Selection is null)
+            throw new ArgumentException("An explicit provider selection is required.", nameof(options));
+
+        if (previewService is IOptionsRenamePreviewService operationPreview)
+        {
+            var plan = await operationPreview
+                .PreviewPlanAsync(
+                    [filePath],
+                    renamePattern,
+                    outputRoot,
+                    RenameAction.Move,
+                    options,
+                    ct)
+                .ConfigureAwait(false);
+            return plan.Items.FirstOrDefault(item =>
+                       string.Equals(
+                           item.OriginalPath,
+                           filePath,
+                           OperatingSystem.IsWindows()
+                               ? StringComparison.OrdinalIgnoreCase
+                               : StringComparison.Ordinal))
+                ?? throw new InvalidOperationException(
+                    "The selected provider preview did not contain the source file.");
+        }
+
+        if (options.Datasource is not null ||
+            previewService is not IMatchSelectionPreviewService selectedPreview)
+        {
+            throw new InvalidOperationException(
+                "Operation-scoped matching options are unavailable for this rename preview service.");
+        }
+
+        return await PreviewSelectedAsync(
+                selectedPreview,
+                filePath,
+                options.Selection,
+                renamePattern,
+                outputRoot,
+                options.ParsedMetadata,
+                ct)
+            .ConfigureAwait(false);
+    }
+
     /// <summary>Previews automatic matching with parsed metadata replacements.</summary>
     public static Task<FileOrganizationPlan> PreviewPlanAsync(
         IRenamePreviewService previewService,
@@ -91,5 +184,11 @@ public static class ParsedMetadataRenamePreviewInvoker
             throw new InvalidOperationException(
                 $"--replace-before: {string.Join(" ", errors)}");
         }
+    }
+
+    private static void Validate(MatchingOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Validate(options.ParsedMetadata);
     }
 }

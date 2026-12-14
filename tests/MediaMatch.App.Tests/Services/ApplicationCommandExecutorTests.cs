@@ -14,12 +14,113 @@ using MediaMatch.Core.Services;
 using Microsoft.Extensions.Caching.Memory;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Configuration;
+using MediaMatch.Infrastructure.Providers;
 using Moq;
 
 namespace MediaMatch.App.Tests.Services;
 
 public sealed class ApplicationCommandExecutorTests
 {
+    [Theory]
+    [InlineData("movie", "Breaking.Bad.S01E01.1080p.mkv", "<movie><title>Movie 2020</title><year>2020</year></movie>", "MOVIE-Movie 2020-2020.mkv")]
+    [InlineData("episode", "The.Movie.2020.mkv", "<episodedetails><showtitle>Series Override</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>", "SERIES-Series Override-S01E01-Pilot.mkv")]
+    public async Task InvokeAsync_MediaOverrideWithLocalNfo_UsesNativeParserExecutorAndRealPreview(
+        string mediaOverride,
+        string sourceName,
+        string nfoContents,
+        string expectedFileName)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_real_nfo_");
+        var movieRoot = Path.Combine(root.FullName, "MOVIES");
+        var seriesRoot = Path.Combine(root.FullName, "SERIES");
+        var source = Path.Combine(root.FullName, sourceName);
+        await File.WriteAllBytesAsync(source, [0x4d, 0x45, 0x44, 0x49, 0x41]);
+        var nfoPath = Path.ChangeExtension(source, ".nfo");
+        await File.WriteAllTextAsync(nfoPath, nfoContents);
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var nfoBytes = await File.ReadAllBytesAsync(nfoPath);
+        var nfo = new NfoMetadataProvider();
+        var movieProvider = mediaOverride == "movie"
+            ? new Mock<IMovieProvider>(MockBehavior.Strict).Object
+            : nfo;
+        var episodeProvider = mediaOverride == "episode"
+            ? new Mock<IEpisodeProvider>(MockBehavior.Strict).Object
+            : nfo;
+        var pipeline = new MatchingPipeline(
+            [mediaOverride == "episode" ? nfo : episodeProvider],
+            [mediaOverride == "movie" ? nfo : movieProvider]);
+        var preview = new RenamePreviewService(
+            pipeline,
+            new ScribanExpressionEngine());
+        var settings = new AppSettings
+        {
+            RenamePatterns = new RenameSettings
+            {
+                MoviePattern = "MOVIE-{n}-{y}{extension}",
+                SeriesPattern = "SERIES-{n}-S{s00}E{e00}-{t}{extension}"
+            },
+            OutputFolders = new OutputFolderSettings
+            {
+                MoviesRoot = movieRoot,
+                SeriesRoot = seriesRoot
+            }
+        };
+        var settingsRepository = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settingsRepository.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        var executor = CreateExecutor(
+            settingsRepository.Object,
+            Mock.Of<IFileOrganizationService>(),
+            previewService: preview,
+            matchingPipeline: pipeline,
+            metadataRequestContext: new MetadataRequestContext());
+        var commandLine = new MediaMatchCommandLine(
+            executor,
+            new RegisteredDataSourceCatalog(
+                [nfo],
+                [nfo]));
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            var exitCode = await commandLine.InvokeAsync(
+                [
+                    "rename",
+                    "--path",
+                    source,
+                    "--media",
+                    mediaOverride,
+                    "--replace-before",
+                    "Bad.S01E01=Movie",
+                    "--dry-run",
+                    "--json"
+                ],
+                output,
+                new RejectingInteraction(),
+                root.FullName);
+
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
+            var diffs = output.Events.OfType<CommandDiffEvent>().ToArray();
+            diffs.Should().HaveCount(2);
+            var primary = diffs.Single(diff => diff.OriginalPath == source);
+            var companion = diffs.Single(diff => diff.OriginalPath == nfoPath);
+            primary.NewPath.Should().EndWith(expectedFileName);
+            primary.NewPath.Should().StartWith(
+                mediaOverride == "movie"
+                    ? movieRoot + Path.DirectorySeparatorChar
+                    : seriesRoot + Path.DirectorySeparatorChar);
+            companion.NewPath.Should().Be(Path.ChangeExtension(primary.NewPath, ".nfo"));
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+            (await File.ReadAllBytesAsync(nfoPath)).Should().Equal(nfoBytes);
+            Directory.Exists(movieRoot).Should().BeFalse();
+            Directory.Exists(seriesRoot).Should().BeFalse();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("movie", "Breaking.Bad.S01E01.1080p.mkv", "SERIES-{n}-{s00e00}-{t}{extension}", "MOVIE-Movie Override-2020.mkv")]
     [InlineData("episode", "The.Movie.2020.mkv", "SERIES/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}", "SERIES\\Series Override\\Season 01\\Series Override - S01E01 - Pilot.mkv")]
@@ -726,7 +827,7 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_ReplaceBefore_PassesRulesToRealPreviewAndLeavesRawSource()
+    public async Task ExecuteAsync_MediaAndReplaceBefore_PassesRulesToRealPreviewAndSelectedProvider()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_native_replace_before_");
         var outputRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "library")).FullName;
@@ -757,7 +858,9 @@ public sealed class ApplicationCommandExecutorTests
                 [],
                 [],
                 []));
-        var pipeline = new MatchingPipeline([], [provider.Object]);
+        var excluded = new Mock<IMovieProvider>(MockBehavior.Strict);
+        excluded.SetupGet(candidate => candidate.Name).Returns("Excluded");
+        var pipeline = new MatchingPipeline([], [provider.Object, excluded.Object]);
         var preview = new RenamePreviewService(
             pipeline,
             new ScribanExpressionEngine());
@@ -771,7 +874,7 @@ public sealed class ApplicationCommandExecutorTests
             metadataRequestContext: requestContext);
         var commandLine = new MediaMatchCommandLine(
             executor,
-            new RegisteredDataSourceCatalog([provider.Object], []));
+            new RegisteredDataSourceCatalog([provider.Object, excluded.Object], []));
         var output = new RecordingConsoleOutput();
 
         try
@@ -780,6 +883,8 @@ public sealed class ApplicationCommandExecutorTests
                 [
                     "rename", "--path", source, "--pattern", "{fn}",
                     "--movie-directory", outputRoot,
+                    "--media", "movie",
+                    "--provider", "TMDb",
                     "--replace-before", "Matrixx=Matrix",
                     "--config-ignore", "--dry-run", "--json"
                 ],
@@ -797,6 +902,11 @@ public sealed class ApplicationCommandExecutorTests
                 1999,
                 It.IsAny<CancellationToken>()),
                 Times.Once);
+            excluded.Verify(candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<int?>(),
+                It.IsAny<CancellationToken>()),
+                Times.Never);
             settings.VerifyNoOtherCalls();
         }
         finally

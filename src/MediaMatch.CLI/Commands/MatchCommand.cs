@@ -1,8 +1,10 @@
 using System.ComponentModel;
+using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -187,9 +189,14 @@ internal sealed class MatchCommand
         var selection = settings.CreateSelection();
         var exactPipeline = selection is null
             ? null
-            : _matchingPipeline as MatchingPipeline
-                ?? throw new InvalidOperationException(
-                    "Exact provider selection is unavailable.");
+            : _matchingPipeline as IExactMatchingPipeline;
+        if (selection is not null &&
+            exactPipeline is null &&
+            _matchingPipeline is not IOptionsMatchingPipeline)
+        {
+            throw new InvalidOperationException(
+                "Exact provider selection is unavailable.");
+        }
         var results = new List<CommandMatchResult>(files.Count);
         if (isJson)
         {
@@ -235,7 +242,7 @@ internal sealed class MatchCommand
 
     private async Task<CommandMatchResult> AnalyzeAsync(
         string file,
-        MatchingPipeline? exactPipeline,
+        IExactMatchingPipeline? exactPipeline,
         MatchSelection? selection,
         bool lookupMetadata,
         string? mediaTypeOverride,
@@ -249,13 +256,26 @@ internal sealed class MatchCommand
         MatchResult? match = null;
         if (lookupMetadata)
         {
-            match = exactPipeline is not null && selection is not null
-                ? await exactPipeline
-                    .ProcessAsync(file, selection, cancellationToken)
-                    .ConfigureAwait(false)
-                : await _matchingPipeline
-                    .ProcessAsync(file, cancellationToken)
+            TryParseMediaTypeOverride(mediaTypeOverride, out var requestedMediaType);
+            var matchingOptions = new MatchingOptions(
+                requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
+                selection);
+            if (_matchingPipeline is IOptionsMatchingPipeline operationPipeline)
+            {
+                match = await operationPipeline
+                    .ProcessAsync(file, matchingOptions, cancellationToken)
                     .ConfigureAwait(false);
+            }
+            else
+            {
+                match = exactPipeline is not null && selection is not null
+                    ? await exactPipeline
+                        .ProcessAsync(file, selection, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await _matchingPipeline
+                        .ProcessAsync(file, cancellationToken)
+                        .ConfigureAwait(false);
+            }
         }
         return new CommandMatchResult(analysis, match);
     }
@@ -264,14 +284,7 @@ internal sealed class MatchCommand
         string? value,
         out MediaType mediaType)
     {
-        mediaType = value?.ToLowerInvariant() switch
-        {
-            "movie" => MediaType.Movie,
-            "episode" or "series" or "tv" => MediaType.TvSeries,
-            "music" => MediaType.Music,
-            _ => MediaType.Unknown
-        };
-        return mediaType != MediaType.Unknown;
+        return ProviderSelectionConverter.TryParseMediaType(value, out mediaType);
     }
 
     private static int WritePresetError(

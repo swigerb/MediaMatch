@@ -182,7 +182,9 @@ internal sealed class CliCommandExecutor(
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(
+            request.ProviderSelection,
+            request.MediaType);
         var settings = new MatchSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -213,7 +215,9 @@ internal sealed class CliCommandExecutor(
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(
+            request.ProviderSelection,
+            request.MediaType);
         var settings = new MatchSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -243,7 +247,9 @@ internal sealed class CliCommandExecutor(
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(
+            request.ProviderSelection,
+            request.MediaType);
         var settings = new RenameSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),

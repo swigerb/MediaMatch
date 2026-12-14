@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Commands;
@@ -448,7 +449,8 @@ internal sealed class RenameCommand
         var selection = settings.CreateSelection();
         if (selection is not null)
         {
-            if (_previewService is not IMatchSelectionPreviewService selectionPreview)
+            if (_previewService is not IMatchSelectionPreviewService &&
+                _previewService is not IOptionsRenamePreviewService)
                 throw new InvalidOperationException("Exact provider selection is unavailable.");
 
             var selectedResults = new List<FileOrganizationResult>(files.Count);
@@ -456,9 +458,8 @@ internal sealed class RenameCommand
             {
                 selectedResults.Add(await ParsedMetadataRenamePreviewInvoker
                     .PreviewSelectedAsync(
-                        selectionPreview,
+                        _previewService,
                         file,
-                        selection,
                         SelectRenamePattern(
                             file,
                             settings.Pattern,
@@ -467,8 +468,7 @@ internal sealed class RenameCommand
                             settings.MediaTypeOverride,
                             preset),
                         outputRoot,
-                        new ParsedMetadataTransformOptions(
-                            settings.ReplacementsBefore),
+                        CreateMatchingOptions(settings, selection),
                         cancellationToken)
                     .ConfigureAwait(false));
             }
@@ -500,7 +500,7 @@ internal sealed class RenameCommand
                 group.Key,
                 outputRoot,
                 action,
-                new ParsedMetadataTransformOptions(settings.ReplacementsBefore),
+                CreateMatchingOptions(settings),
                 cancellationToken).ConfigureAwait(false));
         }
 
@@ -781,6 +781,20 @@ internal sealed class RenameCommand
 
         var selected = RenamePatternSelector.Select(_appSettings, mediaType, overrides);
         return selected;
+    }
+
+    private static MatchingOptions CreateMatchingOptions(
+        RenameSettings settings,
+        MatchSelection? selection = null)
+    {
+        MatchCommand.TryParseMediaTypeOverride(
+            settings.MediaTypeOverride,
+            out var requestedMediaType);
+        return new MatchingOptions(
+            requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
+            selection,
+            parsedMetadata: new ParsedMetadataTransformOptions(
+                settings.ReplacementsBefore));
     }
 
     private bool TryResolveOutputRoot(

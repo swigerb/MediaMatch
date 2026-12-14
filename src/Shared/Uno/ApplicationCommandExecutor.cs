@@ -273,7 +273,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             context.WorkingDirectory,
             ct,
             invocationSettings);
-        var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
+        var selection = ProviderSelectionConverter.Convert(
+            request.ProviderSelection,
+            request.MediaType);
         var exactPipeline = selection is null
             ? null
             : _matchingPipeline as MatchingPipeline
@@ -293,13 +295,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 analysis = analysis with { MediaType = overrideType };
             MatchResult? match = request.DetectOnly
                 ? null
-                : exactPipeline is not null
-                    ? await exactPipeline
-                        .ProcessAsync(files[index], selection!, ct)
-                        .ConfigureAwait(false)
-                    : await _matchingPipeline
-                        .ProcessAsync(files[index], ct)
-                        .ConfigureAwait(false);
+                : await MatchAsync(
+                    files[index],
+                    request.MediaType,
+                    selection,
+                    exactPipeline,
+                    ct).ConfigureAwait(false);
             if (match is not null &&
                 (selection is null || selection.IsProviderOnly) &&
                 match.IsAmbiguous &&
@@ -312,10 +313,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     ct);
                 if (selectedCandidate is not null)
                 {
-                    match = await RequireExactPipeline()
-                        .ProcessAsync(
+                    var candidateSelection = selectedCandidate.ToSelection();
+                    match = await MatchAsync(
                             files[index],
-                            selectedCandidate.ToSelection(),
+                            request.MediaType,
+                            candidateSelection,
+                            RequireExactPipeline(),
                             ct)
                         .ConfigureAwait(false);
                 }
@@ -756,23 +759,24 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         {
             ct.ThrowIfCancellationRequested();
             var results = new List<FileOrganizationResult>();
-            var selection = ProviderSelectionConverter.Convert(request.ProviderSelection);
+            var selection = ProviderSelectionConverter.Convert(
+                request.ProviderSelection,
+                request.MediaType);
             foreach (var file in group)
             {
                 if (selection is not null)
                 {
-                    if (_previewService is not IMatchSelectionPreviewService exact)
+                    if (_previewService is not IMatchSelectionPreviewService &&
+                        _previewService is not IOptionsRenamePreviewService)
                         throw new InvalidOperationException(
                             "Exact provider selection is unavailable.");
                     var selected = await ParsedMetadataRenamePreviewInvoker
                         .PreviewSelectedAsync(
-                            exact,
+                            _previewService,
                             file,
-                            selection,
                             group.Key.Pattern,
                             group.Key.OutputRoot,
-                            new ParsedMetadataTransformOptions(
-                                request.ReplacementsBefore),
+                            CreateMatchingOptions(request, selection),
                             ct)
                         .ConfigureAwait(false);
                     if (selection.IsProviderOnly &&
@@ -788,13 +792,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                         {
                             selected = await ParsedMetadataRenamePreviewInvoker
                                 .PreviewSelectedAsync(
-                                    exact,
+                                    _previewService,
                                     file,
-                                    candidate.ToSelection(),
                                     group.Key.Pattern,
                                     group.Key.OutputRoot,
-                                    new ParsedMetadataTransformOptions(
-                                        request.ReplacementsBefore),
+                                    CreateMatchingOptions(
+                                        request,
+                                        candidate.ToSelection()),
                                     ct)
                                 .ConfigureAwait(false);
                         }
@@ -810,8 +814,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                             group.Key.Pattern,
                             group.Key.OutputRoot,
                             request.Action,
-                            new ParsedMetadataTransformOptions(
-                                request.ReplacementsBefore),
+                            CreateMatchingOptions(request),
                             ct)
                         .ConfigureAwait(false);
                     foreach (var item in previewPlan.Items)
@@ -834,18 +837,19 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                             continue;
                         }
 
-                        if (_previewService is not IMatchSelectionPreviewService exact)
+                        if (_previewService is not IMatchSelectionPreviewService &&
+                            _previewService is not IOptionsRenamePreviewService)
                             throw new InvalidOperationException(
                                 "Exact provider selection is unavailable.");
                         results.Add(await ParsedMetadataRenamePreviewInvoker
                             .PreviewSelectedAsync(
-                                exact,
+                                _previewService,
                                 item.OriginalPath,
-                                selectedCandidate.ToSelection(),
                                 group.Key.Pattern,
                                 group.Key.OutputRoot,
-                                new ParsedMetadataTransformOptions(
-                                    request.ReplacementsBefore),
+                                CreateMatchingOptions(
+                                    request,
+                                    selectedCandidate.ToSelection()),
                                 ct)
                             .ConfigureAwait(false));
                     }
@@ -891,6 +895,18 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             mediaType);
     }
 
+    private static MatchingOptions CreateMatchingOptions(
+        RenameRequest request,
+        MatchSelection? selection = null)
+    {
+        TryParseMediaType(request.MediaType, out var requestedMediaType);
+        return new MatchingOptions(
+            requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
+            selection,
+            parsedMetadata: new ParsedMetadataTransformOptions(
+                request.ReplacementsBefore));
+    }
+
     private string GetOutputRoot(
         RenameRequest request,
         AppSettings settings,
@@ -934,24 +950,42 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     }
 
     private MediaType ResolveMediaType(string? requested, string filePath) =>
-        requested?.ToLowerInvariant() switch
-        {
-            "movie" => MediaType.Movie,
-            "episode" or "series" or "tv" => MediaType.TvSeries,
-            "music" => MediaType.Music,
-            _ => _mediaDetector.DetectMediaType(filePath)
-        };
+        ProviderSelectionConverter.TryParseMediaType(requested, out var mediaType)
+            ? mediaType
+            : _mediaDetector.DetectMediaType(filePath);
 
     private static bool TryParseMediaType(string? requested, out MediaType mediaType)
     {
-        mediaType = requested?.ToLowerInvariant() switch
+        return ProviderSelectionConverter.TryParseMediaType(requested, out mediaType);
+    }
+
+    private async Task<MatchResult> MatchAsync(
+        string filePath,
+        string? requestedMediaType,
+        MatchSelection? selection,
+        MatchingPipeline? exactPipeline,
+        CancellationToken ct)
+    {
+        if (_matchingPipeline is IOptionsMatchingPipeline operationPipeline)
         {
-            "movie" => MediaType.Movie,
-            "episode" or "series" or "tv" => MediaType.TvSeries,
-            "music" => MediaType.Music,
-            _ => MediaType.Unknown
-        };
-        return mediaType != MediaType.Unknown;
+            TryParseMediaType(requestedMediaType, out var requestedType);
+            return await operationPipeline
+                .ProcessAsync(
+                    filePath,
+                    new MatchingOptions(
+                        requestedType == MediaType.Unknown ? null : requestedType,
+                        selection),
+                    ct)
+                .ConfigureAwait(false);
+        }
+
+        return exactPipeline is not null && selection is not null
+            ? await exactPipeline
+                .ProcessAsync(filePath, selection, ct)
+                .ConfigureAwait(false)
+            : await _matchingPipeline
+                .ProcessAsync(filePath, ct)
+                .ConfigureAwait(false);
     }
 
     private static string Resolve(string workingDirectory, string path) =>

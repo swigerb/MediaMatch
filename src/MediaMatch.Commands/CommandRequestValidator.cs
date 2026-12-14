@@ -22,12 +22,21 @@ internal static class CommandRequestValidator
             case ScanRequest scan:
                 ValidatePaths(scan.Paths, workingDirectory, errors);
                 ValidateFilter(scan.Mask, scan.IgnorePatterns, scan.MediaType, errors);
-                ValidateProvider(scan.ProviderSelection, dataSources, errors);
+                ValidateProvider(scan.ProviderSelection, scan.MediaType, dataSources, errors);
                 break;
             case MatchRequest match:
                 ValidatePaths(match.Paths, workingDirectory, errors);
                 ValidateFilter(match.Mask, match.IgnorePatterns, match.MediaType, errors);
-                ValidateProvider(match.ProviderSelection, dataSources, errors);
+                ValidateProvider(match.ProviderSelection, match.MediaType, dataSources, errors);
+                if (!match.DetectOnly &&
+                    ProviderSelectionConverter.TryParseMediaType(
+                        match.MediaType,
+                        out var matchMediaType) &&
+                    matchMediaType == MediaMatch.Core.Enums.MediaType.Music)
+                {
+                    errors.Add(
+                        "Music metadata lookup is not supported by match; use --detect-only or scan.");
+                }
                 if (match.DetectOnly && match.ProviderSelection is not null)
                     errors.Add("--detect-only cannot be combined with provider selection.");
                 if (match.Language is not null && string.IsNullOrWhiteSpace(match.Language))
@@ -135,7 +144,14 @@ internal static class CommandRequestValidator
         }
 
         ValidateFilter(request.Mask, request.IgnorePatterns, request.MediaType, errors);
-        ValidateProvider(request.ProviderSelection, dataSources, errors);
+        ValidateProvider(request.ProviderSelection, request.MediaType, dataSources, errors);
+        if (ProviderSelectionConverter.TryParseMediaType(
+                request.MediaType,
+                out var renameMediaType) &&
+            renameMediaType == MediaMatch.Core.Enums.MediaType.Music)
+        {
+            errors.Add("Music metadata lookup is not supported by rename.");
+        }
         ValidateReplacementRules(request.ReplacementsBefore, "--replace-before", errors);
         ValidateReplacementRules(request.ReplacementsAfter, "--replace-after", errors);
     }
@@ -213,6 +229,7 @@ internal static class CommandRequestValidator
 
     private static void ValidateProvider(
         ProviderSelectionOptions? selection,
+        string? requestedMediaType,
         IDataSourceCatalog dataSources,
         ICollection<string> errors)
     {
@@ -245,6 +262,39 @@ internal static class CommandRequestValidator
             .Count(value => !string.IsNullOrWhiteSpace(value));
         if (explicitProviderCount > 1)
             errors.Add("Use only one of --provider, --movie-api, or --episode-api.");
+        var providerDomainConflict = false;
+        if (ProviderSelectionConverter.TryParseMediaType(
+                requestedMediaType,
+                out var requestedType))
+        {
+            var providerType = ProviderSelectionConverter.GetMediaType(selection);
+            if (providerType is not null &&
+                ProviderSelectionConverter.NormalizeDomain(providerType.Value) !=
+                ProviderSelectionConverter.NormalizeDomain(requestedType))
+            {
+                providerDomainConflict = true;
+                errors.Add(
+                    $"--media {requestedMediaType} conflicts with the provider or ID domain {providerType}.");
+            }
+
+            if (selection.Provider is not null)
+            {
+                var registeredInDomain = requestedType switch
+                {
+                    MediaMatch.Core.Enums.MediaType.Movie =>
+                        dataSources.TryResolveMovie(selection.Provider, out _),
+                    MediaMatch.Core.Enums.MediaType.TvSeries or
+                        MediaMatch.Core.Enums.MediaType.Anime =>
+                        dataSources.TryResolveEpisode(selection.Provider, out _),
+                    _ => true
+                };
+                if (!registeredInDomain)
+                {
+                    errors.Add(
+                        $"Provider '{selection.Provider}' is not registered for --media {requestedMediaType}.");
+                }
+            }
+        }
         var explicitIdCount =
             new[] { selection.ProviderId, selection.ImdbId }
                 .Count(value => !string.IsNullOrWhiteSpace(value)) +
@@ -308,7 +358,8 @@ internal static class CommandRequestValidator
         }
         try
         {
-            _ = ProviderSelectionConverter.Convert(selection);
+            if (!providerDomainConflict)
+                _ = ProviderSelectionConverter.Convert(selection, requestedMediaType);
         }
         catch (ArgumentException ex)
         {
