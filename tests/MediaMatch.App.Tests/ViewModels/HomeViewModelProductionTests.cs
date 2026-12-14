@@ -54,6 +54,76 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task FilterRoundTrip_FourLoadedFilesSendOneAndOnlyMatchesThatSource()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_filter_round_trip_").FullName;
+        try
+        {
+            var sources = await CreateSourcesAsync(root, 4);
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    root,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    IReadOnlyList<string> paths,
+                    string _,
+                    string outputRoot,
+                    RenameAction action,
+                    CancellationToken _) =>
+                    CreatePlan(
+                        outputRoot,
+                        action,
+                        paths,
+                        paths.Select(path =>
+                            Path.Combine(outputRoot, $"filtered-{Path.GetFileName(path)}")).ToArray()));
+            var rename = CreateProductionSelectionViewModel(preview.Object, root);
+            rename.AddFiles(sources);
+            await rename.MatchCommand.ExecuteAsync(null);
+            rename.SelectAllReviewedCommand.Execute(null);
+            rename.CanApplyRenames.Should().BeTrue();
+
+            var filter = new FilterPanelViewModel();
+            filter.UseLoadedRenameFiles(
+                rename.OriginalFiles.Select(file => file.FilePath));
+            filter.SearchText = "source-3";
+            var filteredPaths = filter.GetFilteredFilePaths();
+            filteredPaths.Should().Equal(sources[2]);
+
+            rename.AddFiles(filteredPaths);
+            var selectedPaths = filteredPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            rename.SetOriginalFilesSelected(false);
+            foreach (var file in rename.OriginalFiles)
+                file.IsSelected = selectedPaths.Contains(file.FilePath);
+
+            rename.OriginalFiles.Should().HaveCount(4);
+            rename.OriginalFiles.Should().ContainSingle(file => file.IsSelected)
+                .Which.FilePath.Should().Be(sources[2]);
+            rename.OriginalFiles.Where(file => !file.IsSelected)
+                .Should().HaveCount(3);
+            rename.CanApplyRenames.Should().BeFalse(
+                "the Filter handoff must invalidate the previous approved preview");
+
+            await rename.MatchCommand.ExecuteAsync(null);
+
+            preview.Verify(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths =>
+                        paths.Count == 1 && paths[0] == sources[2]),
+                    It.IsAny<string>(),
+                    root,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_AllSourcesDirectMatch_DoesNotExpandCheckedSubset()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_direct_match_").FullName;

@@ -2,7 +2,6 @@ using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Serilog;
 
 namespace MediaMatch.App.Controls;
 
@@ -15,16 +14,8 @@ public sealed partial class FilterPanel : UserControl
 
     public FilterPanel()
     {
-        InitializeComponent();
         ViewModel = new FilterPanelViewModel();
-        try
-        {
-            Bindings.Update();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "FilterPanel binding initialization failed");
-        }
+        InitializeComponent();
     }
 
     public void SetViewModel(FilterPanelViewModel vm)
@@ -61,6 +52,9 @@ public sealed partial class FilterPanel : UserControl
 
     private void SelectTab(int index)
     {
+        if (ViewModel.SelectedTabIndex == index)
+            return;
+
         ViewModel.SelectedTabIndex = index;
         Bindings.Update();
     }

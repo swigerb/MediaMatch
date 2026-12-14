@@ -1014,6 +1014,35 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void FilterPanel_InitializesViewModelBeforeXamlAndGuardsInitialTabEvent()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Controls/FilterPanel.xaml.cs");
+        var viewModelInitialization = codeBehind.IndexOf(
+            "ViewModel = new FilterPanelViewModel();",
+            StringComparison.Ordinal);
+        var xamlInitialization = codeBehind.IndexOf(
+            "InitializeComponent();",
+            StringComparison.Ordinal);
+
+        viewModelInitialization.Should().BeGreaterThanOrEqualTo(0);
+        xamlInitialization.Should().BeGreaterThan(viewModelInitialization);
+        codeBehind.Should().Contain(
+            "if (ViewModel.SelectedTabIndex == index)");
+        codeBehind.Should().NotContain("catch (Exception ex)");
+    }
+
+    [Fact]
+    public void HomePage_FilterHandoffMakesFilteredPathsTheExplicitRenameSelection()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        codeBehind.Should().Contain("ViewModel.AddFiles(paths);");
+        codeBehind.Should().Contain("ViewModel.SetOriginalFilesSelected(false);");
+        codeBehind.Should().Contain(
+            "file.IsSelected = selectedPaths.Contains(file.FilePath);");
+    }
+
+    [Fact]
     public void PresetDialogs_ShrinkWithoutHidingActionsOrFields()
     {
         var editor = XDocument.Parse(
