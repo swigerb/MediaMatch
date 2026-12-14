@@ -1041,7 +1041,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IReadOnlyList<MatchIdentity> candidates,
         CancellationToken ct)
     {
-        if (candidates.Count < 2)
+        if (candidates.Count == 0)
             return null;
 
         var selected = await context.Interaction
