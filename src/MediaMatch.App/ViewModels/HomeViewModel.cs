@@ -1074,13 +1074,20 @@ public partial class HomeViewModel : ViewModelBase
     }
 
 #if !MEDIAMATH_TESTS
+    /// <summary>
+    /// Opens the expression editor as a test/preview tool. It never applies the edited
+    /// expression; saved formats are changed in a preset or in Settings.
+    /// </summary>
     [RelayCommand]
     private async Task EditFormatAsync()
     {
         try
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
-            var dialog = new ExpressionEditorDialog(expressionEngine) { XamlRoot = App.MainWindow.Content.XamlRoot };
+            var dialog = new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern)
+            {
+                XamlRoot = App.MainWindow.Content.XamlRoot
+            };
             await dialog.ShowThemedAsync();
         }
         catch (Exception ex)

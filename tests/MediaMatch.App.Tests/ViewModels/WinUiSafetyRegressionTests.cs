@@ -680,6 +680,47 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void ExpressionEditor_IsTestOnlyToolWithoutPrimaryApplyAction()
+    {
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var dialog = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml")).Root!;
+
+        dialog.Attribute("PrimaryButtonText").Should().BeNull(
+            "the editor cannot apply a format, so it must not offer a primary action");
+        dialog.Attribute("SecondaryButtonText").Should().BeNull();
+        dialog.Attribute("DefaultButton").Should().BeNull();
+        ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Close");
+
+        var help = dialog.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ExpressionEditorHelpText");
+        ((string?)help.Attribute("TextWrapping")).Should().Be("Wrap");
+        ((string?)help.Attribute("Text")).Should()
+            .Contain("Presets > Edit Presets").And.Contain("Settings");
+
+        var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
+        codeBehind.Should().NotContain("public string Expression");
+
+        var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
+        var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);
+        start.Should().BeGreaterThan(0);
+        var end = homeViewModel.IndexOf("[RelayCommand]", start, StringComparison.Ordinal);
+        var editFormat = homeViewModel[start..end];
+        editFormat.Should().NotContain("ContentDialogResult")
+            .And.NotContain("dialog.Expression")
+            .And.NotContain("RenamePattern =");
+
+        var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var button = home.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "EditFormatButton");
+        ((string?)button.Attribute("Label")).Should().Be("Test format");
+        ((string?)button.Attribute("AutomationProperties.Name"))
+            .Should().Be("Open expression editor to test a naming format");
+    }
+
+    [Fact]
     public void ExpressionEditor_UsesDialogScrollingAndKeepsOnlyChildListsBounded()
     {
         var xaml = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml");

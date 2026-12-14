@@ -7,10 +7,8 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:MediaMatch.App.ViewModels"
     Title="Expression Editor"
-    CloseButtonText="Cancel"
-    DefaultButton="Primary"
+    CloseButtonText="Close"
     FullSizeDesired="True"
-    PrimaryButtonText="Use Format"
     mc:Ignorable="d">
 
     <ContentDialog.Resources>
@@ -36,6 +34,14 @@
         VerticalScrollMode="Auto"
         AutomationProperties.Name="Expression editor content">
     <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="12">
+
+        <TextBlock
+            x:Name="ExpressionEditorHelpText"
+            Style="{StaticResource BodyTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Text="Test and preview naming expressions with sample data. Changes here aren't saved. To change the format used for renaming, edit a preset (Presets &gt; Edit Presets) or the rename patterns in Settings."
+            TextWrapping="Wrap"
+            AutomationProperties.AutomationId="ExpressionEditorHelpText" />
 
         <!-- Live preview banner -->
         <Border

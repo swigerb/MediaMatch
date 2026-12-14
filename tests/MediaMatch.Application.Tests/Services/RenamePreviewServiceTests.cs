@@ -748,6 +748,65 @@ public sealed class RenamePreviewServiceTests
     }
 
     [Fact]
+    public async Task PreviewPlanAsync_SanitizedEpisodeTitle_WarnsWithFieldNameNotTokenSyntax()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sanitize_warning_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "original");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.TvSeries,
+                    0.95f,
+                    "Fixture",
+                    Episode: new Episode("Breaking Bad", 1, 2, "Cat's in the Bag...")));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n} - {s00e00} - {t} - {{t}}",
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].Warnings.Should().ContainSingle().Which.Should().Be(
+                "Episode title was adjusted for safe file naming: " +
+                "'Cat's in the Bag...' became 'Cat's in the Bag'");
+            plan.Items[0].Warnings.Should().OnlyContain(
+                warning => !warning.Contains('{') && !warning.Contains('}'));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SanitizedBindings_UnknownToken_WarnsWithGenericPhrasingWithoutBraces()
+    {
+        var wrapperType = typeof(RenamePreviewService).Assembly
+            .GetType("MediaMatch.Application.Services.RenamePreviewService+SanitizedMediaBindings");
+        wrapperType.Should().NotBeNull();
+        var inner = new Mock<IMediaBindings>();
+        inner.Setup(b => b.HasBinding(It.IsAny<string>())).Returns(false);
+        inner.Setup(b => b.GetValue("customField")).Returns("AC/DC");
+        var warnings = new List<string>();
+        var bindings = (IMediaBindings)Activator.CreateInstance(
+            wrapperType!,
+            inner.Object,
+            "{customField}",
+            warnings)!;
+
+        bindings.GetValue("customField").Should().Be("AC-DC");
+        bindings.GetValue("customField");
+
+        warnings.Should().ContainSingle().Which.Should().Be(
+            "A metadata value was adjusted for safe file naming: 'AC/DC' became 'AC-DC'");
+    }
+
+    [Fact]
     public async Task PreviewPlanAsync_MetadataPathSyntax_IsSanitizedWithinOutputRoot()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_preview_").FullName;

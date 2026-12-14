@@ -8,15 +8,13 @@ using Microsoft.UI.Xaml.Controls;
 namespace MediaMatch.App.Dialogs;
 
 /// <summary>
-/// ContentDialog for editing expression format strings with live preview, clickable
-/// examples, category selection, and token insertion.
+/// ContentDialog for testing and previewing expression format strings with live preview,
+/// clickable examples, category selection, and token insertion. It has no apply action:
+/// saved formats are edited in presets or Settings.
 /// </summary>
 public sealed partial class ExpressionEditorDialog : ContentDialog
 {
     public ExpressionEditorViewModel ViewModel { get; }
-
-    /// <summary>The resulting expression after the dialog is closed via Apply.</summary>
-    public string Expression => ViewModel.Expression;
 
     public ExpressionEditorDialog(IExpressionEngine expressionEngine, string? initialExpression = null)
     {

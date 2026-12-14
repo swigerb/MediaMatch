@@ -513,6 +513,11 @@ public sealed class RenamePreviewService :
         string renamePattern,
         List<string> warnings) : IMediaBindings
     {
+        private ExpressionMediaKind MediaKind =>
+            inner.HasBinding("artist") ? ExpressionMediaKind.Music
+            : inner.HasBinding("s00e00") ? ExpressionMediaKind.Episode
+            : ExpressionMediaKind.Movie;
+
         public object? GetValue(string name) => Sanitize(
             name,
             inner.GetValue(name));
@@ -540,8 +545,9 @@ public sealed class RenamePreviewService :
                 out var changedPathSemantics);
             if (changedPathSemantics && IsReferenced(token))
             {
+                var field = ExpressionTokenDisplayNames.Resolve(token, MediaKind);
                 var warning =
-                    $"Metadata for {{{token}}} was sanitized: '{text}' -> '{sanitized}'";
+                    $"{field} was adjusted for safe file naming: '{text}' became '{sanitized}'";
                 if (!warnings.Contains(warning, StringComparer.Ordinal))
                     warnings.Add(warning);
             }
