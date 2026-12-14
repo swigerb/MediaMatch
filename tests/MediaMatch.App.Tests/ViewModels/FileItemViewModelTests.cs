@@ -277,6 +277,92 @@ public sealed class FileItemViewModelTests
         matched.AutomationName.Should().NotContain("warning");
     }
 
+    [Fact]
+    public void AutomationName_MatchedUnchangedName_AnnouncesMatchedState()
+    {
+        var row = new FileItemViewModel
+        {
+            OriginalFileName = "episode.mkv",
+            NewFileName = "episode.mkv",
+            MediaType = "Video",
+            MatchConfidence = 0.95,
+            IsMatched = true
+        };
+
+        row.AutomationName.Should().Be(
+            $"episode.mkv, Video, matched, {0.95:P0} confidence");
+    }
+
+    [Fact]
+    public void AutomationName_MatchedEmptyName_AnnouncesMatchedState()
+    {
+        var row = new FileItemViewModel
+        {
+            OriginalFileName = "episode.mkv",
+            NewFileName = string.Empty,
+            MediaType = "Video",
+            MatchConfidence = 0.8,
+            IsMatched = true
+        };
+
+        row.AutomationName.Should().Be(
+            $"episode.mkv, Video, matched, {0.8:P0} confidence");
+    }
+
+    [Fact]
+    public void AutomationName_NoMatch_AnnouncesNoMatch()
+    {
+        var row = new FileItemViewModel
+        {
+            OriginalFileName = "episode.mkv",
+            NewFileName = "renamed.mkv",
+            MediaType = "Video",
+            MatchConfidence = 0.2,
+            IsMatched = false,
+            PreviewWarning = "No provider match"
+        };
+
+        row.AutomationName.Should().Be(
+            "episode.mkv, Video, no match, warning: No provider match");
+    }
+
+    [Fact]
+    public void AutomationName_RenamedMatchedRow_KeepsDestinationAndConfidence()
+    {
+        var row = new FileItemViewModel
+        {
+            OriginalFileName = "episode.mkv",
+            NewFileName = "Episode 01.mkv",
+            MediaType = "Video",
+            MatchConfidence = 0.95,
+            IsMatched = true
+        };
+
+        row.AutomationName.Should().Be(
+            $"episode.mkv → Episode 01.mkv, Video, {0.95:P0} confidence");
+    }
+
+    [Fact]
+    public void AutomationName_IsMatchedFlip_RaisesPropertyChanged()
+    {
+        var row = new FileItemViewModel
+        {
+            OriginalFileName = "episode.mkv",
+            NewFileName = "episode.mkv",
+            MediaType = "Video",
+            MatchConfidence = 0.95,
+            IsMatched = false
+        };
+        var changed = new List<string?>();
+        row.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        row.IsMatched = true;
+
+        changed.Should().Contain(nameof(FileItemViewModel.AutomationName));
+        row.AutomationName.Should().Be(
+            $"episode.mkv, Video, matched, {0.95:P0} confidence");
+    }
+
     private static FileItemViewModel SourceRow() => new()
     {
         OriginalFileName = "show.s01e01.mkv",
