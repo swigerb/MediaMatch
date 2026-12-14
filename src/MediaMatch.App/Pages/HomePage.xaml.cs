@@ -30,6 +30,9 @@ public sealed partial class HomePage : Page
         // constructors only exist for design-time / XAML binding initialization).
         SfvPanel.SetViewModel(App.GetService<SfvPanelViewModel>());
         EpisodesPanel.SetViewModel(App.GetService<EpisodesPanelViewModel>());
+        EpisodesPanel.SetLoadedFilesProvider(() =>
+            ViewModel.OriginalFiles.Select(file => file.FilePath).ToArray());
+        EpisodesPanel.RenameHandoffRequested += EpisodesPanel_RenameHandoffRequested;
         SubtitlesPanel.SetViewModel(App.GetService<SubtitlePanelViewModel>());
         FilterPanel.SetViewModel(App.GetService<FilterPanelViewModel>());
         ListPanel.SetViewModel(App.GetService<ListPanelViewModel>());
@@ -274,6 +277,20 @@ public sealed partial class HomePage : Page
         SfvPanel.Visibility = sender.SelectedItem == SfvMode ? Visibility.Visible : Visibility.Collapsed;
         FilterPanel.Visibility = sender.SelectedItem == FilterMode ? Visibility.Visible : Visibility.Collapsed;
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
+        if (sender.SelectedItem == EpisodesMode)
+            EpisodesPanel.NotifyLoadedFilesChanged();
+    }
+
+    private void EpisodesPanel_RenameHandoffRequested(
+        object? sender,
+        EpisodesRenameHandoffEventArgs e)
+    {
+        if (e.LoadedFiles.Count == 0)
+            return;
+
+        ModeSelectorBar.SelectedItem = RenameMode;
+        ViewModel.StatusMessage =
+            $"{e.LoadedFiles.Count} loaded file(s) ready in Rename. Review and match before applying.";
     }
 
     private void SourceFilesListView_KeyDown(object sender, KeyRoutedEventArgs args)

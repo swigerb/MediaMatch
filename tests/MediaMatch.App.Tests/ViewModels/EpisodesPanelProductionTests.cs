@@ -176,13 +176,239 @@ public sealed class EpisodesPanelProductionTests
         await vm.FindCommand.ExecuteAsync(null);
 
         vm.Episodes.Should().BeEmpty();
-        vm.StatusMessage.Should().Contain("no ambiguous result");
+        vm.Candidates.Should().HaveCount(2);
+        vm.StatusMessage.Should().Contain("Select a series");
         provider.Verify(
             candidate => candidate.GetEpisodesAsync(
                 It.IsAny<SearchResult>(),
                 It.IsAny<SortOrder>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task FindAsync_SeveranceCandidates_UsesOnlyProviderSuppliedMetadata()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var severance = new SearchResult("Severance", 101);
+        var severancePay = new SearchResult("Severance: The Pay", 202);
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Severance",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([severance, severancePay]);
+        provider
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                severance,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Severance",
+                "101",
+                null,
+                "Apple TV+",
+                "Returning Series",
+                null,
+                null,
+                [],
+                StartDate: new SimpleDate(2022, 2, 18),
+                Country: "US",
+                EpisodeCount: 19));
+        provider
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                severancePay,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Severance: The Pay",
+                "202",
+                null,
+                null,
+                null,
+                null,
+                null,
+                []));
+        using var services = CreateServices([provider.Object], tmdbKey: "tmdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SearchQuery = "Severance";
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.Candidates.Should().HaveCount(2);
+        vm.Candidates[0].MetadataSummary.Should()
+            .Be("2022 | Apple TV+ | US | Returning Series | 19 episode(s)");
+        vm.Candidates[1].MetadataSummary.Should().BeEmpty();
+        vm.Candidates[1].AutomationName.Should().Be(
+            "Load episodes for Severance: The Pay");
+    }
+
+    [Fact]
+    public async Task SelectSeriesAsync_LoadsOnlyChosenCandidateAndGroupsEpisodes()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var first = new SearchResult("Severance", 101);
+        var second = new SearchResult("Severance UK", 202);
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Severance",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([first, second]);
+        provider
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                first,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Series(first));
+        provider
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                second,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Series(second));
+        provider
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                second,
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new Episode(
+                    "Severance UK",
+                    2,
+                    1,
+                    "Return",
+                    AirDate: new SimpleDate(2025, 1, 17)),
+                new Episode("Severance UK", 1, 1, "Pilot"),
+                new Episode("Severance UK", 1, 2, "Half Loop")
+            ]);
+        using var services = CreateServices([provider.Object], tmdbKey: "tmdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SearchQuery = "Severance";
+        await vm.FindCommand.ExecuteAsync(null);
+        var chosen = vm.Candidates[1];
+
+        await vm.SelectSeriesCommand.ExecuteAsync(chosen);
+
+        vm.Candidates.Should().BeEmpty();
+        vm.Episodes.Should().HaveCount(3);
+        vm.EpisodeGroups.Select(group => group.Title)
+            .Should().Equal("Season 1", "Season 2");
+        vm.EpisodeGroups[0].Episodes.Select(item => item.Code)
+            .Should().Equal("S01E01", "S01E02");
+        vm.EpisodeGroups[1].Episodes[0].AirDateText.Should().Be("2025-01-17");
+        provider.Verify(
+            candidate => candidate.GetEpisodesAsync(
+                first,
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task FindAsync_StaleSearch_DoesNotReplaceNewerResults()
+    {
+        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var oldCompletion =
+            new TaskCompletionSource<IReadOnlyList<SearchResult>>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        var oldResult = new SearchResult("Old", 1);
+        var currentResult = new SearchResult("Current", 2);
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Old",
+                It.IsAny<CancellationToken>()))
+            .Returns(oldCompletion.Task);
+        provider
+            .Setup(candidate => candidate.SearchAsync(
+                "Current",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([currentResult]);
+        provider
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                currentResult,
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([Episode("Current", 1, 1)]);
+        using var services = CreateServices([provider.Object], tmdbKey: "tmdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SearchQuery = "Old";
+        var oldSearch = vm.FindCommand.ExecuteAsync(null);
+        vm.SearchQuery = "Current";
+
+        await vm.FindCommand.ExecuteAsync(null);
+        oldCompletion.SetResult([oldResult]);
+        await oldSearch;
+
+        vm.Episodes.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("Current");
+        provider.Verify(
+            candidate => candidate.GetEpisodesAsync(
+                oldResult,
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task FindAsync_SelectedSeason_PopulatesOnlyMatchingGroup()
+    {
+        var provider = CreateProvider("TMDb");
+        provider
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                It.Is<SearchResult>(result => result.Name == "Dune"),
+                SortOrder.DvdOrder,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                Episode("Dune", 0, 1),
+                Episode("Dune", 1, 1),
+                Episode("Dune", 2, 1)
+            ]);
+        using var services = CreateServices(
+            [provider.Object],
+            tmdbKey: "tmdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SearchQuery = "Dune";
+        vm.SelectedSeasonIndex = 2;
+        vm.SelectedOrderIndex = (int)SortOrder.DvdOrder;
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.Episodes.Should().ContainSingle()
+            .Which.Season.Should().Be(2);
+        vm.EpisodeGroups.Should().ContainSingle()
+            .Which.Title.Should().Be("Season 2");
+    }
+
+    [Fact]
+    public void CopyAndHandoff_UseFormattedMetadataAndOnlyExistingFiles()
+    {
+        var vm = new TestEpisodesPanelViewModel();
+        vm.Populate(
+            new Episode(
+                "Severance",
+                1,
+                1,
+                "Good News About Hell",
+                AirDate: new SimpleDate(2022, 2, 18)));
+        var existing = Path.GetTempFileName();
+        try
+        {
+            vm.SetLoadedFilesProvider(() =>
+                [existing, Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".mkv")]);
+            EpisodesRenameHandoffEventArgs? handoff = null;
+            vm.RenameHandoffRequested += (_, args) => handoff = args;
+
+            vm.CopyEpisodeListCommand.Execute(null);
+            vm.SendToRenameCommand.Execute(null);
+
+            vm.CopiedText.Should().Be(
+                "Season 1" + Environment.NewLine +
+                "S01E01 - Good News About Hell - 2022-02-18");
+            handoff.Should().NotBeNull();
+            handoff!.LoadedFiles.Should().Equal(existing);
+        }
+        finally
+        {
+            File.Delete(existing);
+        }
     }
 
     [Fact]
@@ -295,4 +521,31 @@ public sealed class EpisodesPanelProductionTests
 
     private static Episode Episode(string series, int season, int episode) =>
         new(series, season, episode, "Episode");
+
+    private static SeriesInfo Series(SearchResult result) =>
+        new(
+            result.Name,
+            result.Id.ToString(),
+            null,
+            null,
+            null,
+            null,
+            null,
+            []);
+
+    private sealed class TestEpisodesPanelViewModel : EpisodesPanelViewModel
+    {
+        public string? CopiedText { get; private set; }
+
+        public void Populate(Episode episode)
+        {
+            Episodes.Add(episode);
+            EpisodeGroups.Add(new EpisodeSeasonGroup(
+                $"Season {episode.Season}",
+                [new EpisodeListItem(episode)]));
+        }
+
+        internal override void CopyTextToClipboard(string text) =>
+            CopiedText = text;
+    }
 }

@@ -204,7 +204,9 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
                     StartDate: SimpleDate.TryParse(response.Premiered),
                     ImdbId: response.Externals?.Imdb,
                     Language: response.Language,
-                    AliasNames: series.AliasNames);
+                    AliasNames: series.AliasNames,
+                    Country: response.Network?.Country?.Code ??
+                        response.WebChannel?.Country?.Code);
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
@@ -259,6 +261,12 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
     private sealed class TvMazeNetwork
     {
         public string? Name { get; set; }
+        public TvMazeCountry? Country { get; set; }
+    }
+
+    private sealed class TvMazeCountry
+    {
+        public string? Code { get; set; }
     }
 
     private sealed class TvMazeImage

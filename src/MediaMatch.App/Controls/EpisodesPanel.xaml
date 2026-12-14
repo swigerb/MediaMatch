@@ -15,7 +15,15 @@
         </Grid.RowDefinitions>
 
         <!-- Toolbar -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Padding="12,8">
+        <ScrollViewer
+            Grid.Row="0"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            ZoomMode="Disabled"
+            AutomationProperties.Name="Episode search controls">
+        <StackPanel Orientation="Horizontal" Spacing="8" Padding="12,8">
             <ComboBox
                 ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
                 SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
@@ -49,6 +57,7 @@
             <Button
                 Command="{x:Bind ViewModel.FindCommand}"
                 AutomationProperties.Name="Find episodes"
+                AutomationProperties.AutomationId="FindEpisodesButton"
                 Style="{ThemeResource AccentButtonStyle}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE11A;" FontSize="14" />
@@ -56,6 +65,7 @@
                 </StackPanel>
             </Button>
         </StackPanel>
+        </ScrollViewer>
 
         <!-- Breadcrumb -->
         <TextBlock
@@ -66,37 +76,105 @@
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Padding="12,0" />
 
-        <!-- Episode list -->
+        <!-- Results -->
         <Border Grid.Row="2"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="4"
                 Margin="12,0">
         <Grid>
-            <ListView
-                ItemsSource="{x:Bind ViewModel.Episodes, Mode=OneTime}"
+            <ScrollViewer
+                Visibility="{x:Bind ViewModel.HasCandidates, Mode=OneWay}"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                ZoomMode="Disabled"
+                Padding="8">
+                <ItemsControl
+                    ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneTime}"
+                    AutomationProperties.Name="Series search results"
+                    AutomationProperties.AutomationId="SeriesCandidatesList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button
+                                Click="Candidate_Click"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Margin="0,0,0,8"
+                                Padding="12"
+                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                AutomationProperties.Name="{Binding AutomationName}"
+                                AutomationProperties.AutomationId="{Binding AutomationId}">
+                                <StackPanel Spacing="4">
+                                    <TextBlock
+                                        Text="{Binding Title}"
+                                        Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                    <TextBlock
+                                        Text="{Binding MetadataSummary}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <ScrollViewer
                 Visibility="{x:Bind ViewModel.HasEpisodes, Mode=OneWay}"
-                SelectionMode="Extended"
-                Padding="0,0"
-                AutomationProperties.Name="Episodes list">
-                <ListView.ItemTemplate>
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                ZoomMode="Disabled"
+                Padding="8">
+            <ItemsControl
+                ItemsSource="{x:Bind ViewModel.EpisodeGroups, Mode=OneTime}"
+                AutomationProperties.Name="Episodes grouped by season"
+                AutomationProperties.AutomationId="EpisodeGroupsList">
+                <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Padding="4,6">
-                            <Run Text="{Binding SeriesName}" FontWeight="SemiBold" />
-                            <Run Text=" - " />
-                            <Run Text="{Binding Season}" />
-                            <Run Text="x" />
-                            <Run Text="{Binding EpisodeNumber}" />
-                            <Run Text=" - " />
-                            <Run Text="{Binding Title}" />
-                        </TextBlock>
+                        <StackPanel Margin="0,0,0,12">
+                            <TextBlock
+                                Text="{Binding Title}"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                AutomationProperties.HeadingLevel="Level3"
+                                Margin="4,0,0,4" />
+                            <ItemsControl ItemsSource="{Binding Episodes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Padding="4,6" ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Grid.Column="0"
+                                                Text="{Binding Code}"
+                                                FontWeight="SemiBold"
+                                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{Binding Episode.Title}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                Text="{Binding AirDateText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </DataTemplate>
-                </ListView.ItemTemplate>
-            </ListView>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </ScrollViewer>
 
             <!-- Empty state -->
             <StackPanel
-                Visibility="{x:Bind ViewModel.HasNoEpisodes, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.ShowEmptyState, Mode=OneWay}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Spacing="8">
@@ -117,12 +195,37 @@
         </Grid>
         </Border>
 
-        <!-- Status bar -->
-        <Border Grid.Row="3" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+        <!-- Actions and status -->
+        <Grid Grid.Row="3" Padding="12,6"
+              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <TextBlock
+                Grid.Column="0"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Border>
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap"
+                VerticalAlignment="Center" />
+            <Button
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.CopyEpisodeListCommand}"
+                AutomationProperties.Name="Copy episode list"
+                AutomationProperties.AutomationId="CopyEpisodeListButton">
+                Copy Episode List
+            </Button>
+            <Button
+                Grid.Column="2"
+                Command="{x:Bind ViewModel.SendToRenameCommand}"
+                AutomationProperties.Name="Send loaded files to Rename"
+                AutomationProperties.AutomationId="SendEpisodesToRenameButton"
+                Style="{ThemeResource AccentButtonStyle}">
+                Send to Rename
+            </Button>
+        </Grid>
     </Grid>
 </UserControl>
