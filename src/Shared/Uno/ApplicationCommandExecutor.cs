@@ -40,6 +40,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private readonly IReadOnlyList<ISubtitleProvider> _subtitleProviders;
+    private readonly IProviderFailureDiagnostics? _providerFailureDiagnostics;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -57,7 +58,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<ISubtitleProvider> subtitleProviders,
         IMetadataRequestContext metadataRequestContext,
-        IEnumerable<IPostProcessAction>? postActions = null)
+        IEnumerable<IPostProcessAction>? postActions = null,
+        IProviderFailureDiagnostics? providerFailureDiagnostics = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -75,6 +77,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _movieProviders = movieProviders.ToArray();
         _episodeProviders = episodeProviders.ToArray();
         _subtitleProviders = subtitleProviders.ToArray();
+        _providerFailureDiagnostics = providerFailureDiagnostics;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -113,7 +116,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 new RegisteredDataSourceCatalog(
                     _movieProviders,
                     _episodeProviders),
-                context.WorkingDirectory);
+                context.WorkingDirectory,
+                settings: invocationSettings);
             if (validationErrors.Count > 0)
             {
                 return new CommandExecutionResult(
@@ -160,7 +164,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             using var languageScope = language is null
                 ? null
                 : _metadataRequestContext.BeginLanguage(language);
-            return request switch
+            using var failureScope = _providerFailureDiagnostics?.BeginScope();
+            var result = request switch
             {
                 ScanRequest scan => await ExecuteScanAsync(
                     scan,
@@ -212,6 +217,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     $"Unsupported command request '{request.GetType().Name}'.",
                     MediaMatchExitCodes.UsageOrConfiguration)
             };
+            return ApplyProviderFailures(result, failureScope);
         }
         catch (OperationCanceledException)
         {
@@ -1167,6 +1173,29 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _matchingPipeline as MatchingPipeline
             ?? throw new InvalidOperationException(
                 "Exact provider selection is unavailable.");
+
+    private static CommandExecutionResult ApplyProviderFailures(
+        CommandExecutionResult result,
+        IProviderFailureScope? failureScope)
+    {
+        if (failureScope is null || failureScope.Failures.Count == 0)
+            return result;
+
+        var providerErrors = failureScope.Failures
+            .Select(failure => failure.Message)
+            .ToArray();
+        var errors = result.EffectiveErrors
+            .Concat(providerErrors)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return result with
+        {
+            Status = "error",
+            ExitCode = MediaMatchExitCodes.UsageOrConfiguration,
+            Errors = errors,
+            Message = providerErrors[0]
+        };
+    }
 
     private static CommandExecutionResult? ValidateNativeOptions(CommandRequest request)
     {

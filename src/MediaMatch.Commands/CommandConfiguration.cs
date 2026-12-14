@@ -184,15 +184,19 @@ public static class CommandConfigurationKeys
                 settings.ApiKeys.AcoustIdApiKey = value;
                 break;
             case "movie_pattern":
+                ValidateRenamePattern(key, value);
                 settings.RenamePatterns.MoviePattern = value;
                 break;
             case "series_pattern":
+                ValidateRenamePattern(key, value);
                 settings.RenamePatterns.SeriesPattern = value;
                 break;
             case "anime_pattern":
+                ValidateRenamePattern(key, value);
                 settings.RenamePatterns.AnimePattern = value;
                 break;
             case "music_pattern":
+                ValidateRenamePattern(key, value);
                 settings.MusicRenamePattern = value;
                 break;
             case "movies_root":
@@ -577,6 +581,12 @@ public static class CommandConfigurationKeys
         if (errors.Count > 0)
             throw new ArgumentException($"'{key}': {errors[0]}");
         return rules;
+    }
+
+    private static void ValidateRenamePattern(string key, string value)
+    {
+        if (!CommandRenamePatternValidator.TryValidate(value, out var error))
+            throw new ArgumentException($"'{key}': {error}");
     }
 
     private static List<string> ValidateListItems(string key, List<string> values)

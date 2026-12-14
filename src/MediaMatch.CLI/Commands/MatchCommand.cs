@@ -8,6 +8,7 @@ using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using Spectre.Console;
@@ -144,6 +145,7 @@ internal sealed class MatchCommand
     private readonly IMatchingPipeline _matchingPipeline;
     private readonly AppSettings _appSettings;
     private readonly MetadataCache? _cache;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     /// <summary>Initializes the command with default production workflow settings.</summary>
     public MatchCommand(
@@ -158,12 +160,14 @@ internal sealed class MatchCommand
         IMediaAnalysisService analysisService,
         IMatchingPipeline matchingPipeline,
         AppSettings appSettings,
-        MetadataCache? cache = null)
+        MetadataCache? cache = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
         _appSettings = appSettings;
         _cache = cache;
+        _failureDiagnostics = failureDiagnostics;
     }
 
     public async Task<int> ExecuteAsync(
@@ -171,6 +175,7 @@ internal sealed class MatchCommand
         MatchSettings settings,
         CancellationToken cancellationToken)
     {
+        using var failureScope = _failureDiagnostics?.BeginScope();
         using var cacheScope = settings.NoCache
             ? (_cache ?? throw new InvalidOperationException("Metadata cache service is unavailable.")).BeginBypassScope()
             : null;
@@ -247,12 +252,24 @@ internal sealed class MatchCommand
                 }).ConfigureAwait(false);
         }
 
+        var providerErrors = failureScope?.Failures
+            .Select(failure => failure.Message)
+            .ToArray() ?? [];
         if (isJson)
-            WriteJson(results, settings.CommandName, settings.Hits);
+            WriteJson(
+                results,
+                settings.CommandName,
+                settings.Hits,
+                providerErrors);
         else
+        {
             RenderTable(results, settings.Quiet);
+            WriteProviderErrors(providerErrors);
+        }
 
-        return CliExitCodes.Success;
+        return providerErrors.Length > 0
+            ? CliExitCodes.UsageOrConfiguration
+            : CliExitCodes.Success;
     }
 
     private async Task<CommandMatchResult> AnalyzeAsync(
@@ -434,7 +451,8 @@ internal sealed class MatchCommand
     private static void WriteJson(
         List<CommandMatchResult> results,
         string commandName,
-        int hits)
+        int hits,
+        IReadOnlyList<string> errors)
     {
         var items = results
             .Select(item => CommandMatchItem.Create(item.Analysis, item.Match, hits))
@@ -442,9 +460,18 @@ internal sealed class MatchCommand
 
         CliJsonOutput.Write(
             commandName,
-            "success",
-            CliExitCodes.Success,
-            items);
+            errors.Count == 0 ? "success" : "error",
+            errors.Count == 0
+                ? CliExitCodes.Success
+                : CliExitCodes.UsageOrConfiguration,
+            items,
+            errors);
+    }
+
+    private static void WriteProviderErrors(IReadOnlyList<string> errors)
+    {
+        foreach (var error in errors)
+            Console.Error.WriteLine($"Error: {error}");
     }
 
     private sealed record CommandMatchResult(

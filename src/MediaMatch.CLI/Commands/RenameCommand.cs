@@ -9,6 +9,7 @@ using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
@@ -273,6 +274,7 @@ internal sealed class RenameCommand
     private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly AppSettings _appSettings;
     private readonly MetadataCache? _cache;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     /// <summary>Initializes the production rename command.</summary>
     public RenameCommand(
@@ -283,7 +285,8 @@ internal sealed class RenameCommand
         MediaDetector mediaDetector,
         IEnumerable<IPostProcessAction> postActions,
         AppSettings appSettings,
-        MetadataCache? cache = null)
+        MetadataCache? cache = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _previewService = previewService;
         _organizationService = organizationService;
@@ -293,6 +296,7 @@ internal sealed class RenameCommand
         _postActions = postActions.ToList();
         _appSettings = appSettings;
         _cache = cache;
+        _failureDiagnostics = failureDiagnostics;
     }
 
     public async Task<int> ExecuteAsync(
@@ -300,9 +304,18 @@ internal sealed class RenameCommand
         RenameSettings settings,
         CancellationToken cancellationToken)
     {
+        using var failureScope = _failureDiagnostics?.BeginScope();
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         if (settings.Plan is not null)
             return await ExecutePlanAsync(settings, isJson, cancellationToken).ConfigureAwait(false);
+
+        var patternErrors = CommandRenamePatternValidator.Validate(
+            _appSettings,
+            settings.Pattern,
+            settings.MovieFormat,
+            settings.EpisodeFormat);
+        if (patternErrors.Count > 0)
+            return WriteUsageError(isJson, patternErrors[0]);
 
         using var cacheScope = settings.NoCache
             ? (_cache ?? throw new InvalidOperationException("Metadata cache service is unavailable.")).BeginBypassScope()
@@ -388,6 +401,9 @@ internal sealed class RenameCommand
                 settings.Lowercase,
                 settings.Scene,
                 settings.ReplacementsAfter));
+        var providerErrors = failureScope?.Failures
+            .Select(failure => failure.Message)
+            .ToArray() ?? [];
         if (settings.SavePlan is not null)
         {
             await _reviewedPlanService
@@ -397,11 +413,22 @@ internal sealed class RenameCommand
                 .Select(result => new RenameExecutionResult(result))
                 .ToArray();
             if (isJson)
-                WritePlanJson(plan, savedExecutionResults, dryRun: true, applied: false, settings.SavePlan);
+                WritePlanJson(
+                    plan,
+                    savedExecutionResults,
+                    dryRun: true,
+                    applied: false,
+                    settings.SavePlan,
+                    providerErrors);
             else
+            {
                 RenderPlan(plan, savedExecutionResults, applied: false);
+                WriteProviderErrors(providerErrors);
+            }
 
-            return CliExitCodes.Success;
+            return providerErrors.Length > 0
+                ? CliExitCodes.UsageOrConfiguration
+                : CliExitCodes.Success;
         }
 
         var results = await ExecuteOperationAsync(
@@ -419,12 +446,19 @@ internal sealed class RenameCommand
             .ConfigureAwait(false);
 
         if (isJson)
-            WriteJson(executionResults, isDryRun);
+            WriteJson(executionResults, isDryRun, providerErrors);
         else
+        {
             RenderTable(executionResults, isDryRun);
+            WriteProviderErrors(providerErrors);
+        }
 
         var failed = executionResults.Count(result => !result.OverallSuccess);
-        var exitCode = failed > 0 ? CliExitCodes.Failure : CliExitCodes.Success;
+        var exitCode = providerErrors.Length > 0
+            ? CliExitCodes.UsageOrConfiguration
+            : failed > 0
+                ? CliExitCodes.Failure
+                : CliExitCodes.Success;
 
         if (!isJson && !settings.Quiet)
         {
@@ -761,7 +795,8 @@ internal sealed class RenameCommand
         IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
         bool applied,
-        string? savedPlanPath = null) =>
+        string? savedPlanPath = null,
+        IReadOnlyList<string>? errors = null) =>
         WritePlanJson(
             plan.Id,
             plan.OutputRoot,
@@ -769,14 +804,16 @@ internal sealed class RenameCommand
             results,
             dryRun,
             applied,
-            savedPlanPath);
+            savedPlanPath,
+            errors);
 
     private static void WritePlanJson(
         FileOrganizationPlan plan,
         IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
         bool applied,
-        string? savedPlanPath = null) =>
+        string? savedPlanPath = null,
+        IReadOnlyList<string>? errors = null) =>
         WritePlanJson(
             plan.Id,
             plan.OutputRoot,
@@ -784,7 +821,8 @@ internal sealed class RenameCommand
             results,
             dryRun,
             applied,
-            savedPlanPath);
+            savedPlanPath,
+            errors);
 
     private static void WritePlanJson(
         Guid planId,
@@ -793,13 +831,18 @@ internal sealed class RenameCommand
         IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
         bool applied,
-        string? savedPlanPath = null)
+        string? savedPlanPath = null,
+        IReadOnlyList<string>? errors = null)
     {
         var failed = results.Count(result => !result.OverallSuccess);
         CliJsonOutput.Write(
             "rename",
-            GetJsonStatus(results),
-            failed == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
+            errors is { Count: > 0 } ? "error" : GetJsonStatus(results),
+            errors is { Count: > 0 }
+                ? CliExitCodes.UsageOrConfiguration
+                : failed == 0
+                    ? CliExitCodes.Success
+                    : CliExitCodes.Failure,
             new
             {
                 planId,
@@ -809,7 +852,8 @@ internal sealed class RenameCommand
                 applied,
                 dryRun,
                 items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray()
-            });
+            },
+            errors: errors);
     }
 
     private static string? TryGetSharedRoot(IReadOnlyList<string> files)
@@ -1069,15 +1113,27 @@ internal sealed class RenameCommand
 
     private static void WriteJson(
         IReadOnlyList<RenameExecutionResult> results,
-        bool dryRun)
+        bool dryRun,
+        IReadOnlyList<string> errors)
     {
         var items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray();
         var failed = results.Count(result => !result.OverallSuccess);
         CliJsonOutput.Write(
             "rename",
-            GetJsonStatus(results),
-            failed == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
-            items);
+            errors.Count > 0 ? "error" : GetJsonStatus(results),
+            errors.Count > 0
+                ? CliExitCodes.UsageOrConfiguration
+                : failed == 0
+                    ? CliExitCodes.Success
+                    : CliExitCodes.Failure,
+            items,
+            errors);
+    }
+
+    private static void WriteProviderErrors(IReadOnlyList<string> errors)
+    {
+        foreach (var error in errors)
+            Console.Error.WriteLine($"Error: {error}");
     }
 
     internal static RenameExecutionItem CreateJsonItem(

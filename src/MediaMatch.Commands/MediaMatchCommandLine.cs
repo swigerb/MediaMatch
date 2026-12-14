@@ -63,10 +63,16 @@ public sealed class MediaMatchCommandLine
         var parseResult = root.Parse(
             arguments,
             CreateParserConfiguration(invocationDirectory));
-        if (parseResult.Errors.Count > 0)
+        var unrecognizedOptionErrors = FindUnrecognizedOptions(arguments, parseResult);
+        if (parseResult.Errors.Count > 0 || unrecognizedOptionErrors.Count > 0)
         {
             return await WriteParseErrorsAsync(
-                parseResult,
+                GetCommandName(parseResult),
+                parseResult.Errors
+                    .Select(error => error.Message)
+                    .Concat(unrecognizedOptionErrors)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray(),
                 output,
                 operationId,
                 cancellationToken).ConfigureAwait(false);
@@ -153,6 +159,7 @@ public sealed class MediaMatchCommandLine
         var errors = parseResult.Errors
             .Select(error => error.Message)
             .ToList();
+        errors.AddRange(FindUnrecognizedOptions(arguments, parseResult));
         var configurationError = CommandConfigurationResolver.Validate(
             parsedOutput.ConfigurationPath,
             parsedOutput.IgnoreConfiguration,
@@ -1154,6 +1161,86 @@ public sealed class MediaMatchCommandLine
             "show" => "config recovery show",
             var command => command
         };
+
+    private static IReadOnlyList<string> FindUnrecognizedOptions(
+        IReadOnlyList<string> arguments,
+        ParseResult parseResult)
+    {
+        var options = new Dictionary<string, Option>(StringComparer.Ordinal);
+        for (Command? command = parseResult.CommandResult.Command;
+             command is not null;
+             command = command.Parents.OfType<Command>().FirstOrDefault())
+        {
+            foreach (var option in command.Options)
+            {
+                options.TryAdd(option.Name, option);
+                foreach (var alias in option.Aliases)
+                    options.TryAdd(alias, option);
+            }
+        }
+
+        var builtIns = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "--help",
+            "-h",
+            "-?",
+            "/?",
+            "--version"
+        };
+        var errors = new List<string>();
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var token = arguments[index];
+            if (token == "--")
+                break;
+            if (!token.StartsWith('-') || token == "-" || IsNegativeNumber(token))
+                continue;
+
+            var separator = token.IndexOfAny(['=', ':']);
+            var optionName = separator >= 0 ? token[..separator] : token;
+            if (builtIns.Contains(optionName))
+                continue;
+            if (!options.TryGetValue(optionName, out var option))
+            {
+                var suggestion = optionName.ToLowerInvariant() switch
+                {
+                    "--tmdb-id" => " Use '--id-tmdb' instead.",
+                    "--tvdb-id" => " Use '--id-tvdb' instead.",
+                    "--tvmaze-id" => " Use '--id-tvmaze' instead.",
+                    "--imdb-id" => " Use '--id-imdb' instead.",
+                    _ => string.Empty
+                };
+                errors.Add($"Unrecognized option '{optionName}'.{suggestion}");
+                continue;
+            }
+
+            if (separator >= 0 || option.Arity.MinimumNumberOfValues == 0)
+                continue;
+            for (var valueIndex = 0;
+                 valueIndex < option.Arity.MinimumNumberOfValues &&
+                 index + 1 < arguments.Count;
+                 valueIndex++)
+            {
+                var nextName = arguments[index + 1];
+                var nextSeparator = nextName.IndexOfAny(['=', ':']);
+                var normalizedNext = nextSeparator >= 0 ? nextName[..nextSeparator] : nextName;
+                if (options.ContainsKey(normalizedNext) || builtIns.Contains(normalizedNext))
+                    break;
+                index++;
+            }
+        }
+
+        return errors;
+    }
+
+    private static bool IsNegativeNumber(string token) =>
+        token.Length > 1 &&
+        token[0] == '-' &&
+        double.TryParse(
+            token,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out _);
 
     private static string DescribeInvocation(
         CommandRequest request,

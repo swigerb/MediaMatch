@@ -1089,6 +1089,75 @@ public sealed class MediaMatchCommandLineTests
             @"\\library\Media\Show\");
     }
 
+    [Theory]
+    [InlineData("--bogus-option", "Unrecognized option '--bogus-option'.")]
+    [InlineData("--tmdb-id", "Use '--id-tmdb' instead.")]
+    public async Task InvokeAsync_UnrecognizedOption_IsUsageError(
+        string option,
+        string expected)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["scan", directory.Path, option],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        output.Result!.Errors.Should().ContainSingle()
+            .Which.Should().Contain(expected);
+        executor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task InvokeAsync_EndOfOptions_AllowsDashPrefixedPath()
+    {
+        using var directory = TempDirectory.Create();
+        var path = Path.Combine(directory.Path, "-library");
+        Directory.CreateDirectory(path);
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["scan", "--", path],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        executor.Request.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task InvokeAsync_MalformedPattern_IsUsageErrorBeforeExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", directory.Path, "--pattern", "{n", "--dry-run"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        output.Result!.Errors.Should().ContainSingle()
+            .Which.Should().Contain("Invalid pattern").And.Contain("Unbalanced");
+        executor.Request.Should().BeNull();
+    }
+
     private static RegisteredDataSourceCatalog Catalog(
         string movie,
         IEnumerable<string> episodeProviders) =>
