@@ -22,6 +22,154 @@ public sealed class RenamePreviewServiceTests
     private RenamePreviewService CreateService() =>
         new(_pipeline.Object, _expressionEngine);
 
+    [Theory]
+    [InlineData("Fate/Zero", "{n}", "Fate-Zero")]
+    [InlineData("Name. ", "{n}", "Name")]
+    [InlineData("Bad:Name?*", "{n}", "Bad-Name--")]
+    public async Task PreviewPlanAsync_MetadataNameRequiringSanitization_ProducesContainedName(
+        string metadataName,
+        string pattern,
+        string expectedName)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sanitized_preview_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "original");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "Fixture",
+                    Movie: new Movie(metadataName, 2026)));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                pattern,
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].NewPath.Should().Be(
+                Path.Combine(root, $"{expectedName}.mkv"));
+            (await File.ReadAllTextAsync(source)).Should().Be("original");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewPlanAsync_MissingLeadingGenreToken_DoesNotCreateRootedDestination()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_missing_leading_token_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "original");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "Fixture",
+                    Movie: new Movie("Safe Name", 2026),
+                    MovieInfo: new MovieInfo(
+                        "Safe Name",
+                        2026,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        [],
+                        [],
+                        [])));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{genre}/{n} ({y})",
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeFalse();
+            plan.Items[0].NewPath.Should().NotBeNull();
+            (await File.ReadAllTextAsync(source)).Should().Be("original");
+            Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories)
+                .Should().ContainSingle(path => path == source);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_PlanOutputRootChangedAfterPreview_RejectsAndPreservesOriginal()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("mediamatch_preview_recheck_").FullName;
+        try
+        {
+            var previewRoot = Directory.CreateDirectory(
+                Path.Combine(tempRoot, "preview-output")).FullName;
+            var changedRoot = Directory.CreateDirectory(
+                Path.Combine(tempRoot, "changed-output")).FullName;
+            var outside = Directory.CreateDirectory(
+                Path.Combine(tempRoot, "outside")).FullName;
+            var source = Path.Combine(tempRoot, "source.mkv");
+            await File.WriteAllTextAsync(source, "original");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "Fixture",
+                    Movie: new Movie("Safe Name", 2026)));
+
+            var preview = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n} ({y})",
+                previewRoot,
+                RenameAction.Move);
+            preview.Items.Should().ContainSingle();
+            preview.Items[0].NewPath.Should().NotBeNull();
+
+            var mutatedRootPlan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                changedRoot,
+                RenameAction.Move,
+                [
+                    preview.Items[0] with
+                    {
+                        NewPath = Path.Combine(outside, "escaped.mkv")
+                    }
+                ]);
+            var organization = new FileOrganizationService(
+                CreateService(),
+                new PhysicalFileSystem());
+
+            var results = await organization.ApplyAsync(mutatedRootPlan);
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeFalse();
+            (await File.ReadAllTextAsync(source)).Should().Be("original");
+            File.Exists(preview.Items[0].NewPath).Should().BeFalse();
+            File.Exists(Path.Combine(outside, "escaped.mkv")).Should().BeFalse();
+            Directory.GetFileSystemEntries(outside).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task PreviewAsync_EpisodeMatch_GeneratesCorrectPath()
     {

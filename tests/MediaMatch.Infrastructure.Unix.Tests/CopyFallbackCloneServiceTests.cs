@@ -100,6 +100,45 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CloneFile_DestinationRace_PreservesRaceWinner()
+    {
+        var source = Path.Combine(_tempDir, "source-race.txt");
+        var dest = Path.Combine(_tempDir, "dest-race.txt");
+        var sourceBytes = Enumerable.Repeat((byte)0x5A, 64 * 1024 * 1024).ToArray();
+        await File.WriteAllBytesAsync(source, sourceBytes);
+
+        var raceTask = Task.Run(async () =>
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                var temporary = Directory.EnumerateFiles(_tempDir)
+                    .FirstOrDefault(path =>
+                    {
+                        var name = Path.GetFileName(path);
+                        return name.StartsWith("." + Path.GetFileName(dest), StringComparison.Ordinal) &&
+                               name.EndsWith(".tmp", StringComparison.Ordinal);
+                    });
+                if (temporary is not null)
+                {
+                    await File.WriteAllBytesAsync(dest, [0xCC, 0xDD, 0xEE]);
+                    return;
+                }
+
+                await Task.Delay(1);
+            }
+        });
+
+        var act = () => _service.CloneFile(source, dest);
+
+        act.Should().Throw<IOException>();
+        await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+        (await File.ReadAllBytesAsync(dest)).Should().Equal(0xCC, 0xDD, 0xEE);
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        Directory.EnumerateFiles(_tempDir, "*.tmp").Should().BeEmpty();
+    }
+
+    [Fact]
     public void CloneFile_PathSpecificFailure_DoesNotPoisonCache()
     {
         // Arrange — first call fails for path-specific reason, second succeeds.

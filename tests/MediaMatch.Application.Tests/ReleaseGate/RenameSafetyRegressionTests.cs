@@ -204,6 +204,52 @@ public sealed class RenameSafetyRegressionTests
         }
     }
 
+    [Theory]
+    [InlineData(RenameAction.Move)]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Hardlink)]
+    [InlineData(RenameAction.Symlink)]
+    [InlineData(RenameAction.Reflink)]
+    [InlineData(RenameAction.Clone)]
+    public async Task ApplyAsync_EveryAction_PreexistingDestination_PreservesBytes(
+        RenameAction action)
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("mediamatch_gate12_actions_").FullName;
+        try
+        {
+            var source = Path.Combine(tempRoot, "source.bin");
+            var destination = Path.Combine(tempRoot, "existing.bin");
+            await File.WriteAllBytesAsync(source, [0x10, 0x20, 0x30]);
+            await File.WriteAllBytesAsync(destination, [0xA1, 0xB2, 0xC3]);
+
+            var organization = new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(),
+                new PhysicalFileSystem());
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                tempRoot,
+                action,
+                [new FileOrganizationResult(
+                    source,
+                    destination,
+                    1,
+                    MediaType.Movie,
+                    [],
+                    true)]);
+
+            var results = await organization.ApplyAsync(plan);
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeFalse();
+            (await File.ReadAllBytesAsync(source)).Should().Equal(0x10, 0x20, 0x30);
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(0xA1, 0xB2, 0xC3);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     public sealed record UnsafeIdentityCase(
         string FileName,
         string SeriesName,
