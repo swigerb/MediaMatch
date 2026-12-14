@@ -420,6 +420,30 @@ public sealed class ConsoleOutputFollowStateTests
     }
 
     [Fact]
+    public void OnViewChanged_UnknownJumpWhenSettled_DefersLayoutThenStopsAtEarlierPosition()
+    {
+        var state = SettledAtBottom(topEntryIndex: 1, topEntryInset: 3900);
+
+        state.OnViewChanged(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                isIntermediate: false,
+                topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
+                topEntryInset: 0)
+            .Should().BeTrue("an unknown top position must request layout while the known position is pending");
+
+        state.IsFollowing.Should().BeTrue();
+        state.OnLayoutUpdated(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                topEntryIndex: 0,
+                topEntryInset: 0)
+            .Should().Be(ConsoleOutputSettleAction.Cancelled);
+        state.IsFollowing.Should().BeFalse();
+        state.OnEntriesChanged(0, 4000).Should().BeFalse();
+    }
+
+    [Fact]
     public void OnViewChanged_FollowOwnedUnknownThenKnownPosition_KeepsFollowing()
     {
         var state = SettledAtBottom(topEntryIndex: 1);
