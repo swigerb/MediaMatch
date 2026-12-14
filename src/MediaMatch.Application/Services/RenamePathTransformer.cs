@@ -194,6 +194,7 @@ public static class RenamePathTransformer
 
     private static string? ValidateReplacementRulePair(ReplacementRule rule)
     {
+        var display = rule.ToDelimitedString();
         try
         {
             _ = new Regex(
@@ -204,7 +205,7 @@ public static class RenamePathTransformer
         }
         catch (ArgumentException ex)
         {
-            return $"Invalid replacement expression '{rule.Search}': {ex.Message}";
+            return $"Invalid replacement expression '{display}': {ex.Message}";
         }
     }
 }

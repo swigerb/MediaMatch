@@ -7,15 +7,28 @@ namespace MediaMatch.Core.Configuration;
 [JsonConverter(typeof(ReplacementRuleJsonConverter))]
 public sealed class ReplacementRule : IEquatable<ReplacementRule>
 {
+    private readonly string? _legacyText;
+    private readonly string? _search;
+    private readonly string? _replace;
+
     public ReplacementRule(string search, string replace)
     {
-        Search = search;
-        Replace = replace;
+        ArgumentNullException.ThrowIfNull(search);
+        ArgumentNullException.ThrowIfNull(replace);
+        if (search.Length == 0)
+            throw new ArgumentException("A replacement rule SEARCH cannot be empty.", nameof(search));
+
+        _search = search;
+        _replace = replace;
     }
 
-    public string Search { get; }
+    private ReplacementRule(string legacyText) => _legacyText = legacyText;
 
-    public string Replace { get; }
+    public string Search =>
+        _search ?? throw InvalidLegacyRule();
+
+    public string Replace =>
+        _replace ?? throw InvalidLegacyRule();
 
     /// <summary>Parses the legacy and command-line SEARCH=REPLACE representation.</summary>
     public static ReplacementRule Parse(string value)
@@ -32,32 +45,50 @@ public sealed class ReplacementRule : IEquatable<ReplacementRule>
         return new(value[..separator], value[(separator + 1)..]);
     }
 
-    public static implicit operator ReplacementRule(string value) => Parse(value);
-
     public override bool Equals(object? obj) =>
-        obj switch
+        obj is ReplacementRule rule && Equals(rule);
+
+    public bool Equals(ReplacementRule? other)
+    {
+        if (other is null)
+            return false;
+        if (_legacyText is not null || other._legacyText is not null)
         {
-            ReplacementRule rule => Equals(rule),
-            string text when TryParse(text, out var rule) => Equals(rule),
-            _ => false
-        };
+            return _legacyText is not null &&
+                _legacyText == other._legacyText;
+        }
 
-    public bool Equals(ReplacementRule? other) =>
-        other is not null &&
-        Search == other.Search &&
-        Replace == other.Replace;
+        return Search == other.Search && Replace == other.Replace;
+    }
 
-    public override int GetHashCode() => HashCode.Combine(Search, Replace);
+    public override int GetHashCode() =>
+        _legacyText is not null
+            ? HashCode.Combine(typeof(ReplacementRule), _legacyText)
+            : HashCode.Combine(Search, Replace);
 
-    public override string ToString() => ToDelimitedString();
+    public override string ToString() => _legacyText ?? ToDelimitedString();
 
     /// <summary>Formats a rule for legacy command-line and diagnostic boundaries.</summary>
-    public string ToDelimitedString() => $"{Search}={Replace}";
+    public string ToDelimitedString() =>
+        _legacyText ?? $"{Search}={Replace}";
 
     internal bool RequiresStructuredJson() =>
-        FindSeparator(Search) >= 0;
+        _legacyText is null && FindSeparator(Search) >= 0;
 
-    private static int FindSeparator(string value)
+    internal static ReplacementRule FromLegacyText(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Length == 0)
+            throw new ArgumentException("A replacement rule SEARCH cannot be empty.", nameof(value));
+        if (FindSeparator(value) >= 0)
+            throw new ArgumentException(
+                $"Replacement '{value}' has a separator and must be parsed.",
+                nameof(value));
+
+        return new ReplacementRule(value);
+    }
+
+    internal static int FindSeparator(string value)
     {
         for (var index = 0; index < value.Length; index++)
         {
@@ -74,19 +105,8 @@ public sealed class ReplacementRule : IEquatable<ReplacementRule>
         return -1;
     }
 
-    private static bool TryParse(string value, out ReplacementRule? rule)
-    {
-        try
-        {
-            rule = Parse(value);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            rule = null;
-            return false;
-        }
-    }
+    private ArgumentException InvalidLegacyRule() =>
+        new($"Invalid replacement rule '{_legacyText}': expected SEARCH=REPLACE syntax.");
 }
 
 /// <summary>Reads legacy strings and writes compact legacy strings when lossless.</summary>
@@ -99,9 +119,23 @@ public sealed class ReplacementRuleJsonConverter : JsonConverter<ReplacementRule
     {
         if (reader.TokenType == JsonTokenType.String)
         {
+            var value = reader.GetString()!;
+            var separator = ReplacementRule.FindSeparator(value);
+            if (separator < 0)
+            {
+                try
+                {
+                    return ReplacementRule.FromLegacyText(value);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new JsonException(ex.Message, ex);
+                }
+            }
+
             try
             {
-                return ReplacementRule.Parse(reader.GetString()!);
+                return ReplacementRule.Parse(value);
             }
             catch (ArgumentException ex)
             {
