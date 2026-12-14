@@ -329,8 +329,15 @@ public sealed partial class HomePage : Page
         switch (sender.Key)
         {
             case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
-                if (ViewModel.SelectAllCommand.CanExecute(null))
+                if (IsDescendantOfFocusedElement(PreviewPane))
+                {
+                    if (ViewModel.SelectAllReviewedCommand.CanExecute(null))
+                        ViewModel.SelectAllReviewedCommand.Execute(null);
+                }
+                else if (ViewModel.SelectAllCommand.CanExecute(null))
+                {
                     ViewModel.SelectAllCommand.Execute(null);
+                }
                 args.Handled = true;
                 break;
 
@@ -373,6 +380,36 @@ public sealed partial class HomePage : Page
         }
 
         return false;
+    }
+
+    private bool IsDescendantOfFocusedElement(DependencyObject ancestor)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused)
+            return false;
+
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (ReferenceEquals(element, ancestor))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void SelectAllSourceFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var selectAll = ViewModel.AreAllOriginalFilesSelected != true;
+        ViewModel.SetOriginalFilesSelected(selectAll);
+        if (sender is CheckBox checkBox)
+            checkBox.IsChecked = selectAll;
+    }
+
+    private void SelectAllReviewedFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var selectAll = ViewModel.AreAllReviewedFilesSelected != true;
+        ViewModel.SetReviewedFilesSelected(selectAll);
+        if (sender is CheckBox checkBox)
+            checkBox.IsChecked = selectAll;
     }
 
     // Invoked fire-and-forget from the F1 accelerator, so every failure is caught and logged here

@@ -307,7 +307,7 @@
                 Icon="Play"
                 Label="Match"
                 Command="{x:Bind ViewModel.MatchCommand}"
-                ToolTipService.ToolTip="Generate a rename preview"
+                ToolTipService.ToolTip="Generate a rename preview for checked source files, or all files when no selection was made"
                 AutomationProperties.Name="Match and preview files"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchPreviewButton" />
@@ -571,13 +571,25 @@
                 </Grid.RowDefinitions>
 
                 <!-- Header -->
-                <TextBlock
+                <StackPanel
                     x:Name="SourceFilesHeader"
                     Grid.Row="0"
-                    Text="Source Files"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Padding="8,4" />
+                    Padding="8,4"
+                    Spacing="2">
+                    <TextBlock
+                        Text="Source Files"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <CheckBox
+                        Content="Select all files"
+                        MinHeight="32"
+                        IsThreeState="True"
+                        IsChecked="{x:Bind ViewModel.AreAllOriginalFilesSelected, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.HasFiles, Mode=OneWay}"
+                        Click="SelectAllSourceFiles_Click"
+                        AutomationProperties.Name="Select all source files"
+                        AutomationProperties.AutomationId="SelectAllSourceFilesCheckBox" />
+                </StackPanel>
 
                 <!-- File list or empty state — entire area is a drop target -->
                 <Border x:Name="SourceFilesBorder"
@@ -712,13 +724,26 @@
                 </Grid.RowDefinitions>
 
                 <!-- Header -->
-                <TextBlock
+                <StackPanel
                     x:Name="MatchedNamesHeader"
                     Grid.Row="0"
-                    Text="Matched Names"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Padding="8,4" />
+                    Padding="8,4"
+                    Spacing="2">
+                    <TextBlock
+                        Text="Matched Names"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <CheckBox
+                        Content="Select all for Apply"
+                        MinHeight="32"
+                        IsThreeState="True"
+                        IsChecked="{x:Bind ViewModel.AreAllReviewedFilesSelected, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.HasSelectableReviewedFiles, Mode=OneWay}"
+                        Click="SelectAllReviewedFiles_Click"
+                        AutomationProperties.Name="Select all matched files for Apply"
+                        AutomationProperties.HelpText="Check only the reviewed rows that Apply should use."
+                        AutomationProperties.AutomationId="SelectAllReviewedFilesCheckBox" />
+                </StackPanel>
 
                 <!-- Matched files list or placeholder -->
                 <Border x:Name="PreviewFilesBorder"
