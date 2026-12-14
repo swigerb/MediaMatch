@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
@@ -10,6 +11,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using Spectre.Console;
 
 namespace MediaMatch.CLI.Commands;
@@ -257,30 +259,6 @@ internal sealed class RenameSettings
     }
 }
 
-/// <summary>Renames or organizes media files using metadata lookup.</summary>
-internal sealed record RenameExecutionResult(
-    FileOrganizationResult Organization,
-    bool? PostActionsSucceeded = null,
-    IReadOnlyList<string>? PostActionWarnings = null)
-{
-    public IReadOnlyList<string> EffectivePostActionWarnings =>
-        PostActionWarnings ?? [];
-
-    public bool OverallSuccess =>
-        Organization.Success &&
-        (PostActionsSucceeded ?? true);
-}
-
-internal sealed record RenameJsonItem(
-    string Original,
-    string? NewPath,
-    float Confidence,
-    bool Success,
-    bool RenameSucceeded,
-    bool? PostActionsSucceeded,
-    IReadOnlyList<string> Warnings,
-    bool DryRun);
-
 internal sealed class RenameCommand
 {
     private readonly IRenamePreviewService _previewService;
@@ -351,8 +329,15 @@ internal sealed class RenameCommand
             settings.Mask,
             settings.IgnorePatterns);
 
-        if (!TryParsePostActions(settings.Apply, isDryRun, out var postActions, out var actionError))
-            return WriteUsageError(isJson, actionError!);
+        if (!RenamePostActionService.TrySelect(
+                settings.Apply,
+                isDryRun,
+                _postActions,
+                out var postActions,
+                out var actionError))
+            return WriteUsageError(
+                isJson,
+                SensitiveDataRedactor.RedactText(actionError!));
 
         if (files.Count == 0)
         {
@@ -421,25 +406,13 @@ internal sealed class RenameCommand
             isJson,
             settings.Quiet,
             cancellationToken).ConfigureAwait(false);
-        var executionResults = results
-            .Select(result => new RenameExecutionResult(result))
-            .ToArray();
-
-        if (!isDryRun && postActions.Count > 0)
-        {
-            for (var index = 0; index < executionResults.Length; index++)
-            {
-                if (!executionResults[index].Organization.Success)
-                    continue;
-
-                var outcomes = await _postProcessPipeline
-                    .ExecuteAsync(executionResults[index].Organization, postActions, cancellationToken)
-                    .ConfigureAwait(false);
-                executionResults[index] = ApplyPostActionOutcomes(
-                    executionResults[index].Organization,
-                    outcomes);
-            }
-        }
+        var executionResults = await RenamePostActionService
+            .ExecuteAfterApplyAsync(
+                results,
+                postActions,
+                _postProcessPipeline,
+                cancellationToken)
+            .ConfigureAwait(false);
 
         if (isJson)
             WriteJson(executionResults, isDryRun);
@@ -451,7 +424,7 @@ internal sealed class RenameCommand
 
         if (!isJson && !settings.Quiet)
         {
-            var succeeded = executionResults.Length - failed;
+            var succeeded = executionResults.Count - failed;
             var status = failed > 0
                 ? $"\n[green]{succeeded} succeeded[/], [red]{failed} failed[/]"
                 : $"\n[green]All {succeeded} file(s) processed successfully.[/]";
@@ -683,13 +656,13 @@ internal sealed class RenameCommand
 
     private static void RenderPlan(
         ReviewedPlanHandle plan,
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool applied) =>
         RenderPlan(plan.Id, plan.OutputRoot, plan.Action, results, applied);
 
     private static void RenderPlan(
         FileOrganizationPlan plan,
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool applied) =>
         RenderPlan(plan.Id, plan.OutputRoot, plan.Action, results, applied);
 
@@ -697,7 +670,7 @@ internal sealed class RenameCommand
         Guid planId,
         string outputRoot,
         RenameAction action,
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool applied)
     {
         AnsiConsole.MarkupLine(
@@ -711,7 +684,7 @@ internal sealed class RenameCommand
 
     private static void WritePlanJson(
         ReviewedPlanHandle plan,
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
         bool applied,
         string? savedPlanPath = null) =>
@@ -726,7 +699,7 @@ internal sealed class RenameCommand
 
     private static void WritePlanJson(
         FileOrganizationPlan plan,
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
         bool applied,
         string? savedPlanPath = null) =>
@@ -743,7 +716,7 @@ internal sealed class RenameCommand
         Guid planId,
         string outputRoot,
         RenameAction action,
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool dryRun,
         bool applied,
         string? savedPlanPath = null)
@@ -927,53 +900,6 @@ internal sealed class RenameCommand
         }
     }
 
-    private bool TryParsePostActions(
-        string? value,
-        bool isDryRun,
-        out HashSet<string> selected,
-        out string? error)
-    {
-        selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        error = null;
-        if (string.IsNullOrWhiteSpace(value))
-            return true;
-
-        if (isDryRun)
-        {
-            error = "--apply cannot be used with --dry-run or --action test.";
-            return false;
-        }
-
-        var names = value.Split(
-            ',',
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var known = _postActions.ToDictionary(action => action.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var name in names)
-        {
-            if (!known.TryGetValue(name, out var action))
-            {
-                error = $"Unsupported post-action '{name}'. Supported: {string.Join(", ", known.Keys.Order())}.";
-                return false;
-            }
-
-            if (!action.IsAvailable)
-            {
-                error = $"Post-action '{name}' is unavailable. Check its required configuration or tools.";
-                return false;
-            }
-
-            selected.Add(action.Name);
-        }
-
-        if (selected.Count == 0)
-        {
-            error = "--apply requires at least one action name.";
-            return false;
-        }
-
-        return true;
-    }
-
     private static int WritePresetError(bool isJson, string presetName)
     {
         var message = $"Preset not found: {presetName}.";
@@ -994,7 +920,7 @@ internal sealed class RenameCommand
     }
 
     private static void RenderTable(
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool dryRun)
     {
         var table = new Table()
@@ -1028,7 +954,7 @@ internal sealed class RenameCommand
     }
 
     private static void WriteJson(
-        RenameExecutionResult[] results,
+        IReadOnlyList<RenameExecutionResult> results,
         bool dryRun)
     {
         var items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray();
@@ -1040,24 +966,10 @@ internal sealed class RenameCommand
             items);
     }
 
-    internal static RenameJsonItem CreateJsonItem(
+    internal static RenameExecutionItem CreateJsonItem(
         RenameExecutionResult result,
-        bool dryRun)
-    {
-        var organization = result.Organization;
-        var warnings = organization.Warnings
-            .Concat(result.EffectivePostActionWarnings)
-            .ToArray();
-        return new RenameJsonItem(
-            organization.OriginalPath,
-            organization.NewPath,
-            (float)Math.Round(organization.MatchConfidence, 2),
-            result.OverallSuccess,
-            organization.Success,
-            result.PostActionsSucceeded,
-            warnings,
-            dryRun);
-    }
+        bool dryRun) =>
+        RenamePostActionService.CreateItem(result, dryRun);
 
     internal static string GetJsonStatus(IReadOnlyList<FileOrganizationResult> results)
     {
@@ -1077,18 +989,6 @@ internal sealed class RenameCommand
 
     internal static RenameExecutionResult ApplyPostActionOutcomes(
         FileOrganizationResult result,
-        IReadOnlyList<PostProcessActionOutcome> outcomes)
-    {
-        var failures = outcomes
-            .Where(outcome => !outcome.Success)
-            .Select(outcome => $"Post-action '{outcome.ActionName}' failed or was unavailable.")
-            .ToList();
-        if (outcomes.Count == 0)
-            failures.Add("No requested post-action completed.");
-
-        return new RenameExecutionResult(
-            result,
-            failures.Count == 0,
-            failures);
-    }
+        IReadOnlyList<PostProcessActionOutcome> outcomes) =>
+        RenamePostActionService.ApplyOutcomes(result, outcomes);
 }

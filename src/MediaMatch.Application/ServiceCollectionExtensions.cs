@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.MediaPathFilter>();
         services.AddSingleton<Services.MediaFileDiscovery>();
         services.AddSingleton<Services.ProductionWorkflowSettings>();
+        services.AddSingleton<Services.PostProcessPipeline>();
 
         return services;
     }

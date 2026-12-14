@@ -1,4 +1,5 @@
 using System.Globalization;
+using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
@@ -32,6 +33,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
     private readonly ReviewedPlanService _reviewedPlans;
+    private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly MetadataCache _cache;
     private readonly IMetadataRequestContext _metadataRequestContext;
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
@@ -53,7 +55,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<IMovieProvider> movieProviders,
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<ISubtitleProvider> subtitleProviders,
-        IMetadataRequestContext metadataRequestContext)
+        IMetadataRequestContext metadataRequestContext,
+        IEnumerable<IPostProcessAction>? postActions = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -65,6 +68,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _previewService = previewService;
         _organizationService = organizationService;
         _reviewedPlans = reviewedPlans;
+        _postActions = postActions?.ToArray() ?? [];
         _cache = cache;
         _metadataRequestContext = metadataRequestContext;
         _movieProviders = movieProviders.ToArray();
@@ -392,11 +396,25 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         AppSettings? invocationSettings,
         CancellationToken ct)
     {
+        var actionIsDryRun = request.DryRun || request.Action == RenameAction.Test;
         if (request.PostActions is not null)
         {
+            if (!RenamePostActionService.TrySelect(
+                    request.PostActions,
+                    actionIsDryRun,
+                    _postActions,
+                    out _,
+                    out var postActionError))
+            {
+                return CommandExecutionResult.Failure(
+                    request.Command,
+                    SensitiveDataRedactor.RedactText(postActionError!),
+                    MediaMatchExitCodes.UsageOrConfiguration);
+            }
+
             return CommandExecutionResult.Failure(
                 request.Command,
-                "This host does not support post-actions yet; no files were changed.",
+                "Native console post-actions are not supported. Post-actions require the terminal mediamatch CLI or a future reviewed-plan post-action design; no files were changed.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -419,7 +437,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         foreach (var plan in plans)
             await WritePlanAsync(writer, plan.Items, ct);
 
-        var actionIsDryRun = request.DryRun || request.Action == RenameAction.Test;
         var items = plans.SelectMany(plan => plan.Items).ToArray();
         if (request.SavePlanPath is not null)
         {
