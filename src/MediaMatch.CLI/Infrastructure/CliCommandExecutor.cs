@@ -4,13 +4,27 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MediaMatch.CLI.Infrastructure;
 
-internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandExecutor
+internal sealed class CliCommandExecutor(
+    IServiceProvider services,
+    CommandConfigurationArguments? parsedConfiguration = null) : ICommandExecutor
 {
     public async Task<CommandExecutionResult> ExecuteAsync(
         CommandRequest request,
         CommandExecutionContext context,
         CancellationToken cancellationToken = default)
     {
+        var configuration = services.GetRequiredService<CommandConfigurationSnapshot>();
+        if (!ConfigurationMatches(configuration, request.Output) ||
+            parsedConfiguration is not null &&
+            (parsedConfiguration.ConfigurationPath != request.Output.ConfigurationPath ||
+             parsedConfiguration.IgnoreConfiguration != request.Output.IgnoreConfiguration))
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Parsed configuration options do not match the services composed for this invocation.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
         var requestedLanguage = request switch
         {
             RenameRequest rename => rename.Language,
@@ -27,13 +41,28 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
+        var invocationSettingsContext =
+            requestContext as Core.Configuration.IInvocationSettingsContext;
+        if (configuration.RequiresInvocationScope && invocationSettingsContext is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Invocation-local configuration isolation is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+        if (context.OutputOptions.Verbose)
+        {
+            await new CommandEventWriter(context)
+                .WriteDiagnosticAsync(configuration.Diagnostic, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         using var languageScope = requestedLanguage is null
             ? null
             : requestContext!.BeginLanguage(requestedLanguage);
-        using var settingsScope = context.OutputOptions.IgnoreConfiguration &&
-            requestContext is Core.Configuration.IInvocationSettingsContext invocationContext
-                ? invocationContext.BeginSettings(new Core.Configuration.AppSettings())
-                : null;
+        using var settingsScope = configuration.RequiresInvocationScope
+            ? invocationSettingsContext!.BeginSettings(configuration.Settings)
+            : null;
         var exitCode = request switch
         {
             ScanRequest scan => await ExecuteMatchAsync(
@@ -294,4 +323,13 @@ internal sealed class CliCommandExecutor(IServiceProvider services) : ICommandEx
 
     private static string Format(CommandOutputOptions output) =>
         output.Format == CommandOutputFormat.Json ? "json" : "table";
+
+    private static bool ConfigurationMatches(
+        CommandConfigurationSnapshot snapshot,
+        CommandOutputOptions output) =>
+        string.Equals(
+            snapshot.RequestedPath,
+            output.ConfigurationPath,
+            StringComparison.Ordinal) &&
+        snapshot.RequestedIgnore == output.IgnoreConfiguration;
 }

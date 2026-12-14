@@ -11,6 +11,12 @@ internal static class CommandRequestValidator
         string workingDirectory)
     {
         var errors = new List<string>();
+        var configurationError = CommandConfigurationResolver.Validate(
+            request.Output.ConfigurationPath,
+            request.Output.IgnoreConfiguration,
+            request.Command);
+        if (configurationError is not null)
+            errors.Add(configurationError);
         switch (request)
         {
             case ScanRequest scan:

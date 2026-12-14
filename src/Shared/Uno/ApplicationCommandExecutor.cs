@@ -86,23 +86,45 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
         try
         {
-            var invocationSettings = request.Output.IgnoreConfiguration
-                ? new AppSettings()
-                : null;
+            CommandConfigurationSnapshot? configuration = request is
+                ConfigRecoveryShowRequest
+                ? null
+                : await CommandConfigurationResolver
+                    .ResolveAsync(
+                        request.Output.ConfigurationPath,
+                        request.Output.IgnoreConfiguration,
+                        context.WorkingDirectory,
+                        request is RenameRequest { PlanPath: not null }
+                            ? _ => Task.FromResult(new AppSettings())
+                            : _settingsRepository.LoadAsync,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            var invocationSettings = configuration?.Settings;
             var invocationContext =
                 _metadataRequestContext as IInvocationSettingsContext;
-            if (invocationSettings is not null &&
+            var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
+                request is ScanRequest or MatchRequest or RenameRequest or
+                    SubtitleRequest or CacheClearRequest or ConfigCheckRequest;
+            if (requiresInvocationScope &&
                 invocationContext is null &&
-                request is ScanRequest or MatchRequest or RenameRequest or SubtitleRequest or CacheClearRequest)
+                invocationSettings is not null)
             {
                 return CommandExecutionResult.Failure(
                     request.Command,
                     "Invocation-local configuration isolation is unavailable on this host.",
                     MediaMatchExitCodes.UsageOrConfiguration);
             }
-            using var settingsScope = invocationSettings is null
-                ? null
-                : invocationContext?.BeginSettings(invocationSettings);
+            if (configuration is not null && request.Output.Verbose)
+            {
+                await writer
+                    .WriteDiagnosticAsync(
+                        configuration.Diagnostic,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            using var settingsScope = requiresInvocationScope
+                ? invocationContext!.BeginSettings(invocationSettings!)
+                : null;
             var language = request switch
             {
                 MatchRequest match => match.Language,
@@ -134,11 +156,27 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     cancellationToken),
                 SubtitleRequest subtitle => await ExecuteSubtitleAsync(subtitle, context, writer, cancellationToken),
                 CacheClearRequest cache => await ExecuteCacheClearAsync(cache, writer, cancellationToken),
-                ConfigSetRequest set => await ExecuteConfigSetAsync(set, writer, cancellationToken),
-                ConfigGetRequest get => await ExecuteConfigGetAsync(get, writer, cancellationToken),
-                ConfigListRequest list => await ExecuteConfigListAsync(list, writer, cancellationToken),
+                ConfigSetRequest set => await ExecuteConfigSetAsync(
+                    set,
+                    writer,
+                    configuration,
+                    cancellationToken),
+                ConfigGetRequest get => await ExecuteConfigGetAsync(
+                    get,
+                    writer,
+                    invocationSettings!,
+                    cancellationToken),
+                ConfigListRequest list => await ExecuteConfigListAsync(
+                    list,
+                    writer,
+                    invocationSettings!,
+                    cancellationToken),
                 ConfigCheckRequest check => await ExecuteConfigCheckAsync(check, writer, cancellationToken),
-                ConfigDumpRequest dump => await ExecuteConfigDumpAsync(dump, writer, cancellationToken),
+                ConfigDumpRequest dump => await ExecuteConfigDumpAsync(
+                    dump,
+                    writer,
+                    invocationSettings!,
+                    cancellationToken),
                 ConfigRecoveryShowRequest => CommandExecutionResult.Failure(
                     request.Command,
                     "Legacy recovery inspection is not available through the native console. Use the terminal companion for recovery evidence.",
@@ -508,6 +546,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private async Task<CommandExecutionResult> ExecuteConfigSetAsync(
         ConfigSetRequest request,
         CommandEventWriter writer,
+        CommandConfigurationSnapshot? configuration,
         CancellationToken ct)
     {
         var normalized = ConsoleConfigurationKeys.Normalize(request.Key);
@@ -524,21 +563,27 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 CommandMessageSeverity.Success,
                 ct);
         }
+        var warning = configuration?.DiscoveredFileMutationWarning;
+        if (warning is not null)
+        {
+            await writer.WriteMessageAsync(
+                warning,
+                CommandMessageSeverity.Warning,
+                ct);
+        }
         return CommandExecutionResult.SuccessWithItems(
             request.Command,
             new { key = normalized, updated = true },
-            "Setting saved.");
+            warning is null ? "Setting saved." : $"Setting saved. {warning}");
     }
 
     private async Task<CommandExecutionResult> ExecuteConfigGetAsync(
         ConfigGetRequest request,
         CommandEventWriter writer,
+        AppSettings settings,
         CancellationToken ct)
     {
         var normalized = ConsoleConfigurationKeys.Normalize(request.Key);
-        var settings = request.Output.IgnoreConfiguration
-            ? new AppSettings()
-            : await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
         var value = ConsoleConfigurationKeys.Get(settings, normalized);
         var display = ConsoleConfigurationKeys.Display(
             normalized,
@@ -564,11 +609,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private async Task<CommandExecutionResult> ExecuteConfigListAsync(
         ConfigListRequest request,
         CommandEventWriter writer,
+        AppSettings settings,
         CancellationToken ct)
     {
-        var settings = request.Output.IgnoreConfiguration
-            ? new AppSettings()
-            : await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
         var items = ConsoleConfigurationKeys.All
             .Select(key => new
             {
@@ -637,11 +680,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private async Task<CommandExecutionResult> ExecuteConfigDumpAsync(
         ConfigDumpRequest request,
         CommandEventWriter writer,
+        AppSettings settings,
         CancellationToken ct)
     {
-        var settings = request.Output.IgnoreConfiguration
-            ? new AppSettings()
-            : await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
         var items = ConsoleConfigurationKeys.All.ToDictionary(
             key => key,
             key => ConsoleConfigurationKeys.Display(
@@ -958,14 +999,15 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
     private static CommandExecutionResult? ValidateNativeOptions(CommandRequest request)
     {
-        if (request.Output.IgnoreConfiguration &&
-            request is ConfigSetRequest or
-                ConfigCheckRequest or
-                ConfigRecoveryShowRequest)
+        var configurationError = CommandConfigurationResolver.Validate(
+            request.Output.ConfigurationPath,
+            request.Output.IgnoreConfiguration,
+            request.Command);
+        if (configurationError is not null)
         {
             return CommandExecutionResult.Failure(
                 request.Command,
-                "--config-ignore cannot be combined with this configuration command.",
+                configurationError,
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -1038,126 +1080,18 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
 internal static class ConsoleConfigurationKeys
 {
-    private static readonly string[] Keys =
-    [
-        "tmdb_api_key",
-        "omdb_api_key",
-        "tvdb_api_key",
-        "tvdb_pin",
-        "opensubtitles_api_key",
-        "acoustid_api_key",
-        "movie_pattern",
-        "series_pattern",
-        "anime_pattern",
-        "music_pattern",
-        "movies_root",
-        "series_root",
-        "cache_duration_minutes",
-        "plex_url",
-        "plex_token",
-        "plex_sections",
-        "jellyfin_url",
-        "jellyfin_api_key",
-        "openai_api_key",
-        "azure_openai_api_key"
-    ];
+    public static IReadOnlyList<string> All => CommandConfigurationKeys.All;
 
-    public static IReadOnlyList<string> All => Keys;
-
-    public static bool IsSecret(string key) => Normalize(key) is
-        "tmdb_api_key" or
-        "omdb_api_key" or
-        "tvdb_api_key" or
-        "tvdb_pin" or
-        "opensubtitles_api_key" or
-        "acoustid_api_key" or
-        "plex_token" or
-        "jellyfin_api_key" or
-        "openai_api_key" or
-        "azure_openai_api_key";
+    public static bool IsSecret(string key) => CommandConfigurationKeys.IsSecret(key);
 
     public static string Display(string key, string value, bool reveal) =>
-        string.IsNullOrEmpty(value)
-            ? "<not set>"
-            : IsSecret(key) && !reveal
-                ? "****"
-                : value;
+        CommandConfigurationKeys.Display(key, value, reveal);
 
-    public static string Normalize(string key) => key.Trim().Replace('-', '_').ToLowerInvariant() switch
-    {
-        "rename_pattern" => "series_pattern",
-        "open_subtitles_api_key" => "opensubtitles_api_key",
-        var normalized => normalized
-    };
+    public static string Normalize(string key) => CommandConfigurationKeys.Normalize(key);
 
-    public static string Get(AppSettings settings, string key) => Normalize(key) switch
-    {
-        "tmdb_api_key" => settings.ApiKeys.TmdbApiKey,
-        "omdb_api_key" => settings.ApiKeys.OmdbApiKey,
-        "tvdb_api_key" => settings.ApiKeys.TvdbApiKey,
-        "tvdb_pin" => settings.ApiKeys.TvdbPin,
-        "opensubtitles_api_key" => settings.ApiKeys.OpenSubtitlesApiKey,
-        "acoustid_api_key" => settings.ApiKeys.AcoustIdApiKey,
-        "movie_pattern" => settings.RenamePatterns.MoviePattern,
-        "series_pattern" => settings.RenamePatterns.SeriesPattern,
-        "anime_pattern" => settings.RenamePatterns.AnimePattern,
-        "music_pattern" => settings.MusicRenamePattern,
-        "movies_root" => settings.OutputFolders.MoviesRoot,
-        "series_root" => settings.OutputFolders.SeriesRoot,
-        "cache_duration_minutes" => settings.CacheDurationMinutes.ToString(CultureInfo.InvariantCulture),
-        "plex_url" => settings.Plex.Url,
-        "plex_token" => settings.Plex.Token,
-        "plex_sections" => string.Join(',', settings.Plex.LibrarySectionIds),
-        "jellyfin_url" => settings.Jellyfin.Url,
-        "jellyfin_api_key" => settings.Jellyfin.ApiKey,
-        "openai_api_key" => settings.LlmSettings.OpenAiApiKey,
-        "azure_openai_api_key" => settings.LlmSettings.AzureOpenAiApiKey,
-        _ => throw Unsupported(key)
-    };
+    public static string Get(AppSettings settings, string key) =>
+        CommandConfigurationKeys.Get(settings, key);
 
-    public static void Set(AppSettings settings, string key, string value)
-    {
-        switch (Normalize(key))
-        {
-            case "tmdb_api_key": settings.ApiKeys.TmdbApiKey = value; break;
-            case "omdb_api_key": settings.ApiKeys.OmdbApiKey = value; break;
-            case "tvdb_api_key": settings.ApiKeys.TvdbApiKey = value; break;
-            case "tvdb_pin": settings.ApiKeys.TvdbPin = value; break;
-            case "opensubtitles_api_key": settings.ApiKeys.OpenSubtitlesApiKey = value; break;
-            case "acoustid_api_key": settings.ApiKeys.AcoustIdApiKey = value; break;
-            case "movie_pattern": settings.RenamePatterns.MoviePattern = value; break;
-            case "series_pattern": settings.RenamePatterns.SeriesPattern = value; break;
-            case "anime_pattern": settings.RenamePatterns.AnimePattern = value; break;
-            case "music_pattern": settings.MusicRenamePattern = value; break;
-            case "movies_root": settings.OutputFolders.MoviesRoot = value; break;
-            case "series_root": settings.OutputFolders.SeriesRoot = value; break;
-            case "cache_duration_minutes":
-                if (!int.TryParse(
-                    value,
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out var minutes) ||
-                    minutes < 1)
-                {
-                    throw new ArgumentException($"'{key}' must be a positive integer.");
-                }
-                settings.CacheDurationMinutes = minutes;
-                break;
-            case "plex_url": settings.Plex.Url = value; break;
-            case "plex_token": settings.Plex.Token = value; break;
-            case "plex_sections":
-                settings.Plex.LibrarySectionIds = value
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .ToList();
-                break;
-            case "jellyfin_url": settings.Jellyfin.Url = value; break;
-            case "jellyfin_api_key": settings.Jellyfin.ApiKey = value; break;
-            case "openai_api_key": settings.LlmSettings.OpenAiApiKey = value; break;
-            case "azure_openai_api_key": settings.LlmSettings.AzureOpenAiApiKey = value; break;
-            default: throw Unsupported(key);
-        }
-    }
-
-    private static ArgumentException Unsupported(string key) =>
-        new($"Unsupported configuration key '{key}'. Supported keys: {string.Join(", ", Keys)}.");
+    public static void Set(AppSettings settings, string key, string value) =>
+        CommandConfigurationKeys.Set(settings, key, value);
 }

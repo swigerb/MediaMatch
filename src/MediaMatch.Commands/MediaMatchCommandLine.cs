@@ -7,20 +7,38 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MediaMatch.Commands;
 
+/// <summary>The shared parser result needed before a command host composes services.</summary>
+public sealed record CommandLineConfigurationParseResult(
+    CommandConfigurationArguments Configuration,
+    CommandOutputOptions Output,
+    string Command,
+    IReadOnlyList<string> Errors);
+
 public sealed class MediaMatchCommandLine
 {
     private readonly ICommandExecutor _executor;
     private readonly IDataSourceCatalog _dataSources;
     private readonly ILogger<MediaMatchCommandLine> _logger;
+    private readonly bool _validateProviderRegistration;
 
     public MediaMatchCommandLine(
         ICommandExecutor executor,
         IDataSourceCatalog dataSources,
-        ILogger<MediaMatchCommandLine>? logger = null)
+        ILogger<MediaMatchCommandLine>? logger = null) :
+        this(executor, dataSources, logger, validateProviderRegistration: true)
+    {
+    }
+
+    private MediaMatchCommandLine(
+        ICommandExecutor executor,
+        IDataSourceCatalog dataSources,
+        ILogger<MediaMatchCommandLine>? logger,
+        bool validateProviderRegistration)
     {
         _executor = executor;
         _dataSources = dataSources;
         _logger = logger ?? NullLogger<MediaMatchCommandLine>.Instance;
+        _validateProviderRegistration = validateProviderRegistration;
     }
 
     public static IReadOnlyList<string> Split(string commandLine) =>
@@ -39,8 +57,11 @@ public sealed class MediaMatchCommandLine
             operationId,
             invocationDirectory,
             output,
-            interaction);
-        var parseResult = root.Parse(arguments);
+            interaction,
+            out _);
+        var parseResult = root.Parse(
+            arguments,
+            CreateParserConfiguration(invocationDirectory));
         if (parseResult.Errors.Count > 0)
         {
             return await WriteParseErrorsAsync(
@@ -91,11 +112,75 @@ public sealed class MediaMatchCommandLine
             workingDirectory,
             cancellationToken);
 
+    /// <summary>Parses a complete invocation before configuration-dependent service construction.</summary>
+    public static CommandLineConfigurationParseResult ParseConfiguration(
+        IReadOnlyList<string> arguments,
+        string? workingDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var invocationDirectory = NormalizeWorkingDirectory(workingDirectory);
+        var parser = new MediaMatchCommandLine(
+            new BootstrapExecutor(),
+            new RegisteredDataSourceCatalog([], []),
+            logger: null,
+            validateProviderRegistration: false);
+        var output = new BootstrapConsoleOutput();
+        var interaction = new BootstrapInteraction();
+        var root = parser.CreateRootCommand(
+            Guid.NewGuid(),
+            invocationDirectory,
+            output,
+            interaction,
+            out var common);
+        var parseResult = root.Parse(
+            arguments,
+            CreateParserConfiguration(invocationDirectory));
+        var parsedOutput = CreateOutputOptions(parseResult, common);
+        var command = GetCommandName(parseResult);
+        var errors = parseResult.Errors
+            .Select(error => error.Message)
+            .ToList();
+        var configurationError = CommandConfigurationResolver.Validate(
+            parsedOutput.ConfigurationPath,
+            parsedOutput.IgnoreConfiguration,
+            command);
+        if (configurationError is not null &&
+            !errors.Contains(configurationError, StringComparer.Ordinal))
+        {
+            errors.Add(configurationError);
+        }
+
+        return new(
+            new(
+                parsedOutput.ConfigurationPath,
+                parsedOutput.IgnoreConfiguration),
+            parsedOutput,
+            command,
+            errors.Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>Writes parser errors produced before command host construction.</summary>
+    public static Task<int> WriteConfigurationParseErrorsAsync(
+        CommandLineConfigurationParseResult parseResult,
+        IConsoleOutput output,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parseResult);
+        ArgumentNullException.ThrowIfNull(output);
+        return WriteParseErrorsAsync(
+            parseResult.Command,
+            parseResult.Errors,
+            output,
+            Guid.NewGuid(),
+            cancellationToken);
+    }
+
     internal RootCommand CreateRootCommand(
         Guid operationId,
         string workingDirectory,
         IConsoleOutput output,
-        ICommandInteraction interaction)
+        ICommandInteraction interaction,
+        out CommonOptions parsedCommon)
     {
         var root = new RootCommand(
             "Match, preview, and safely organize media files.");
@@ -134,6 +219,7 @@ public sealed class MediaMatchCommandLine
                     cancellationToken).ConfigureAwait(false);
                 return MediaMatchExitCodes.UsageOrConfiguration;
             });
+        parsedCommon = common;
         return root;
     }
 
@@ -684,7 +770,12 @@ public sealed class MediaMatchCommandLine
         };
         var configIgnore = new Option<bool>("--config-ignore")
         {
-            Description = "Ignore persisted configuration for this invocation.",
+            Description = "Ignore persisted and file configuration for this invocation.",
+            Recursive = true
+        };
+        var configPath = new Option<string>("--config-path")
+        {
+            Description = "Use an explicit MediaMatch JSON configuration file.",
             Recursive = true
         };
         var configDump = new Option<bool>("--config-dump")
@@ -699,6 +790,7 @@ public sealed class MediaMatchCommandLine
         root.Add(noStyle);
         root.Add(batch);
         root.Add(configIgnore);
+        root.Add(configPath);
         root.Add(configDump);
         root.Validators.Add(result =>
         {
@@ -709,6 +801,13 @@ public sealed class MediaMatchCommandLine
             {
                 result.AddError("--format must be either table or json.");
             }
+
+            var configurationError = CommandConfigurationResolver.Validate(
+                result.GetValue(configPath),
+                result.GetValue(configIgnore),
+                commandName: null);
+            if (configurationError is not null)
+                result.AddError(configurationError);
         });
         return new CommonOptions(
             format,
@@ -718,6 +817,7 @@ public sealed class MediaMatchCommandLine
             noStyle,
             batch,
             configIgnore,
+            configPath,
             configDump);
     }
 
@@ -733,7 +833,8 @@ public sealed class MediaMatchCommandLine
             parseResult.GetValue(common.Verbose),
             parseResult.GetValue(common.NoStyle),
             parseResult.GetValue(common.Batch),
-            parseResult.GetValue(common.ConfigIgnore));
+            parseResult.GetValue(common.ConfigIgnore),
+            parseResult.GetValue(common.ConfigPath));
 
     private static Option<string[]> PathOption() =>
         new("--path", "-p")
@@ -791,6 +892,7 @@ public sealed class MediaMatchCommandLine
         };
         return new ProviderSelectionOptionSet(
             _dataSources,
+            _validateProviderRegistration,
             provider,
             movieProvider,
             episodeProvider,
@@ -815,13 +917,24 @@ public sealed class MediaMatchCommandLine
         ParseResult parseResult,
         IConsoleOutput output,
         Guid operationId,
+        CancellationToken cancellationToken) =>
+        await WriteParseErrorsAsync(
+            parseResult.CommandResult.Command.Name,
+            parseResult.Errors
+                .Select(error => error.Message)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray(),
+            output,
+            operationId,
+            cancellationToken).ConfigureAwait(false);
+
+    private static async Task<int> WriteParseErrorsAsync(
+        string command,
+        IReadOnlyList<string> messages,
+        IConsoleOutput output,
+        Guid operationId,
         CancellationToken cancellationToken)
     {
-        var messages = parseResult.Errors
-            .Select(error => error.Message)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        var command = parseResult.CommandResult.Command.Name;
         var result = new CommandExecutionResult(
             command,
             "error",
@@ -844,6 +957,88 @@ public sealed class MediaMatchCommandLine
             : workingDirectory;
         return Path.GetFullPath(selected);
     }
+
+    private static ParserConfiguration CreateParserConfiguration(
+        string workingDirectory)
+    {
+        return new ParserConfiguration
+        {
+            ResponseFileTokenReplacer =
+                (token, out replacementTokens, out errorMessage) =>
+                {
+                    var tokens = new List<string>();
+                    var activeFiles = new HashSet<string>(
+                        OperatingSystem.IsWindows()
+                            ? StringComparer.OrdinalIgnoreCase
+                            : StringComparer.Ordinal);
+
+                    void ReadResponseFile(string path)
+                    {
+                        var fullPath = Path.GetFullPath(path, workingDirectory);
+                        if (activeFiles.Count >= 32)
+                            throw new InvalidDataException("Response-file nesting exceeds 32 files.");
+                        if (!activeFiles.Add(fullPath))
+                            throw new InvalidDataException("Response files contain a recursive include.");
+
+                        try
+                        {
+                            foreach (var line in File.ReadLines(fullPath))
+                            {
+                                var trimmed = line.Trim();
+                                if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+                                    continue;
+
+                                foreach (var value in Split(trimmed))
+                                {
+                                    if (value.StartsWith('@') && value.Length > 1)
+                                        ReadResponseFile(value[1..]);
+                                    else
+                                        tokens.Add(value);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            activeFiles.Remove(fullPath);
+                        }
+                    }
+
+                    try
+                    {
+                        ReadResponseFile(token);
+                        replacementTokens = tokens;
+                        errorMessage = null;
+                        return true;
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        replacementTokens = [];
+                        errorMessage = ex.Message;
+                        return false;
+                    }
+                    catch (Exception ex) when (ex is
+                        IOException or UnauthorizedAccessException or
+                        ArgumentException or NotSupportedException)
+                    {
+                        replacementTokens = [];
+                        errorMessage = "A response file could not be read or contains an invalid path.";
+                        return false;
+                    }
+                }
+        };
+    }
+
+    private static string GetCommandName(ParseResult parseResult) =>
+        parseResult.CommandResult.Command.Name switch
+        {
+            "set" => "config set",
+            "get" => "config get",
+            "list" => "config list",
+            "check" => "config check",
+            "dump" => "config dump",
+            "show" => "config recovery show",
+            var command => command
+        };
 
     private static string DescribeInvocation(
         CommandRequest request,
@@ -873,12 +1068,19 @@ public sealed class MediaMatchCommandLine
             $"paths={pathCount}",
             $"workingDirectory={workingDirectory}",
             $"format={request.Output.Format.ToString().ToLowerInvariant()}",
-            $"configuration={(request.Output.IgnoreConfiguration ? "defaults" : "persisted")}",
+            $"configuration={(request.Output.IgnoreConfiguration
+                ? "defaults"
+                : request.Output.ConfigurationPath is null
+                    ? "persisted-or-discovered"
+                    : "explicit-file")}",
+            request.Output.ConfigurationPath is null
+                ? "configurationPath=not-specified"
+                : $"configurationPath={request.Output.ConfigurationPath}",
             $"batch={request.Output.Batch}",
             provider is null ? "provider=auto" : $"provider={provider}");
     }
 
-    private sealed record CommonOptions(
+    internal sealed record CommonOptions(
         Option<string> Format,
         Option<bool> Json,
         Option<bool> Quiet,
@@ -886,11 +1088,13 @@ public sealed class MediaMatchCommandLine
         Option<bool> NoStyle,
         Option<bool> Batch,
         Option<bool> ConfigIgnore,
+        Option<string> ConfigPath,
         Option<bool> ConfigDump);
 
     private sealed class ProviderSelectionOptionSet
     {
         private readonly IDataSourceCatalog _catalog;
+        private readonly bool _validateProviderRegistration;
         private readonly Option<string> _provider;
         private readonly Option<string> _movieProvider;
         private readonly Option<string> _episodeProvider;
@@ -903,6 +1107,7 @@ public sealed class MediaMatchCommandLine
 
         public ProviderSelectionOptionSet(
             IDataSourceCatalog catalog,
+            bool validateProviderRegistration,
             Option<string> provider,
             Option<string> movieProvider,
             Option<string> episodeProvider,
@@ -914,6 +1119,7 @@ public sealed class MediaMatchCommandLine
             Option<int?> candidate)
         {
             _catalog = catalog;
+            _validateProviderRegistration = validateProviderRegistration;
             _provider = provider;
             _movieProvider = movieProvider;
             _episodeProvider = episodeProvider;
@@ -979,16 +1185,20 @@ public sealed class MediaMatchCommandLine
             var tvmazeId = result.GetValue(_tvmazeId);
             var candidate = result.GetValue(_candidate);
 
-            if (!string.IsNullOrWhiteSpace(provider) && !_catalog.TryResolve(provider, out _))
+            if (_validateProviderRegistration &&
+                !string.IsNullOrWhiteSpace(provider) &&
+                !_catalog.TryResolve(provider, out _))
                 result.AddError($"Provider '{provider}' is not registered. Available: {Available(_catalog)}.");
-            if (!string.IsNullOrWhiteSpace(movieProvider) &&
+            if (_validateProviderRegistration &&
+                !string.IsNullOrWhiteSpace(movieProvider) &&
                 !_catalog.TryResolveMovie(movieProvider, out _))
             {
                 result.AddError(
                     $"Movie provider '{movieProvider}' is not registered. Available: " +
                     $"{string.Join(", ", _catalog.MovieProviders)}.");
             }
-            if (!string.IsNullOrWhiteSpace(episodeProvider) &&
+            if (_validateProviderRegistration &&
+                !string.IsNullOrWhiteSpace(episodeProvider) &&
                 !_catalog.TryResolveEpisode(episodeProvider, out _))
             {
                 result.AddError(
@@ -1026,5 +1236,38 @@ public sealed class MediaMatchCommandLine
                 catalog.MovieProviders
                     .Concat(catalog.EpisodeProviders)
                     .Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private sealed class BootstrapExecutor : ICommandExecutor
+    {
+        public Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException(
+                "The bootstrap parser cannot execute commands.");
+    }
+
+    private sealed class BootstrapConsoleOutput : IConsoleOutput
+    {
+        public ValueTask WriteAsync(
+            CommandOutputEvent outputEvent,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.CompletedTask;
+    }
+
+    private sealed class BootstrapInteraction : ICommandInteraction
+    {
+        public Task<bool> ConfirmAsync(
+            string prompt,
+            bool defaultValue = false,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(defaultValue);
+
+        public Task<string?> SelectAsync(
+            string prompt,
+            IReadOnlyList<CommandSelectionOption> options,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
     }
 }

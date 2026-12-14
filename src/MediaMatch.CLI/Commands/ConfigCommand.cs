@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Providers;
@@ -100,14 +101,17 @@ internal sealed class ConfigSetCommand
 {
     private readonly ISettingsRepository _repository;
     private readonly ILiveSettingsService _liveSettings;
+    private readonly CommandConfigurationSnapshot _configuration;
 
     /// <summary>Initializes the command with the production settings services.</summary>
     public ConfigSetCommand(
         ISettingsRepository repository,
-        ILiveSettingsService liveSettings)
+        ILiveSettingsService liveSettings,
+        CommandConfigurationSnapshot configuration)
     {
         _repository = repository;
         _liveSettings = liveSettings;
+        _configuration = configuration;
     }
 
     public async Task<int> ExecuteAsync(
@@ -122,6 +126,7 @@ internal sealed class ConfigSetCommand
                 current => CliConfigurationKeys.Set(current, normalized, settings.Value),
                 cancellationToken).ConfigureAwait(false);
             await _liveSettings.ApplySavedAsync(cancellationToken).ConfigureAwait(false);
+            var warning = _configuration.DiscoveredFileMutationWarning;
 
             if (ConfigCommandSupport.IsJson(settings.Format))
             {
@@ -130,13 +135,17 @@ internal sealed class ConfigSetCommand
                     "success",
                     CliExitCodes.Success,
                     new { key = normalized, updated = true },
-                    message: "Setting saved.");
+                    message: warning is null
+                        ? "Setting saved."
+                        : $"Setting saved. {warning}");
             }
             else
             {
                 AnsiConsole.MarkupLine(
                     $"[green]Set[/] [blue]{Markup.Escape(normalized)}[/]. " +
                     "[grey]The value is stored in the shared encrypted settings store.[/]");
+                if (warning is not null)
+                    AnsiConsole.MarkupLine($"[yellow]Warning:[/] {Markup.Escape(warning)}");
             }
 
             return CliExitCodes.Success;
@@ -151,19 +160,15 @@ internal sealed class ConfigSetCommand
 /// <summary>Reads a typed shared application setting.</summary>
 internal sealed class ConfigGetCommand
 {
-    private readonly ISettingsRepository _repository;
     private readonly AppSettings _appSettings;
 
     /// <summary>Initializes the command with the production settings repository.</summary>
-    public ConfigGetCommand(
-        ISettingsRepository repository,
-        AppSettings appSettings)
+    public ConfigGetCommand(AppSettings appSettings)
     {
-        _repository = repository;
         _appSettings = appSettings;
     }
 
-    public async Task<int> ExecuteAsync(
+    public Task<int> ExecuteAsync(
         object? context,
         ConfigGetSettings settings,
         CancellationToken cancellationToken)
@@ -171,10 +176,7 @@ internal sealed class ConfigGetCommand
         try
         {
             var normalized = CliConfigurationKeys.Normalize(settings.Key);
-            var config = settings.IgnoreConfiguration
-                ? _appSettings
-                : await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
-            var value = CliConfigurationKeys.Get(config, normalized);
+            var value = CliConfigurationKeys.Get(_appSettings, normalized);
             var display = ConfigCommandSupport.DisplayValue(normalized, value, settings.Reveal);
 
             if (ConfigCommandSupport.IsJson(settings.Format))
@@ -191,11 +193,15 @@ internal sealed class ConfigGetCommand
                     $"[blue]{Markup.Escape(normalized)}[/] = [yellow]{Markup.Escape(display)}[/]");
             }
 
-            return CliExitCodes.Success;
+            return Task.FromResult(CliExitCodes.Success);
         }
         catch (ArgumentException ex)
         {
-            return ConfigCommandSupport.WriteError(settings.Format, "config get", ex.Message);
+            return Task.FromResult(
+                ConfigCommandSupport.WriteError(
+                    settings.Format,
+                    "config get",
+                    ex.Message));
         }
     }
 }
@@ -203,36 +209,30 @@ internal sealed class ConfigGetCommand
 /// <summary>Lists supported typed application settings.</summary>
 internal sealed class ConfigListCommand
 {
-    private readonly ISettingsRepository _repository;
     private readonly CliPaths _paths;
     private readonly AppSettings _appSettings;
 
     /// <summary>Initializes the command with the production settings services.</summary>
     public ConfigListCommand(
-        ISettingsRepository repository,
         CliPaths paths,
         AppSettings appSettings)
     {
-        _repository = repository;
         _paths = paths;
         _appSettings = appSettings;
     }
 
-    public async Task<int> ExecuteAsync(
+    public Task<int> ExecuteAsync(
         object? context,
         ConfigListSettings settings,
         CancellationToken cancellationToken)
     {
-        var config = settings.IgnoreConfiguration
-            ? _appSettings
-            : await _repository.LoadAsync(cancellationToken).ConfigureAwait(false);
         var values = CliConfigurationKeys.All
             .Select(key => new
             {
                 Key = key,
                 Value = ConfigCommandSupport.DisplayValue(
                     key,
-                    CliConfigurationKeys.Get(config, key),
+                    CliConfigurationKeys.Get(_appSettings, key),
                     settings.Reveal),
                 Secret = CliConfigurationKeys.IsSecret(key)
             })
@@ -261,7 +261,7 @@ internal sealed class ConfigListCommand
                 $"\n[grey]Settings file: {Markup.Escape(Path.Combine(_paths.SettingsDirectory, "settings.json"))}[/]");
         }
 
-        return CliExitCodes.Success;
+        return Task.FromResult(CliExitCodes.Success);
     }
 }
 

@@ -8,8 +8,21 @@ using Serilog;
 using Serilog.Events;
 using Spectre.Console;
 
-var jsonRequested = CliJsonOutput.IsRequested(args);
-if (args.Contains("--no-style", StringComparer.OrdinalIgnoreCase))
+var workingDirectory = Directory.GetCurrentDirectory();
+var parsedCommand = MediaMatchCommandLine.ParseConfiguration(
+    args,
+    workingDirectory);
+var jsonRequested = parsedCommand.Output.Format == CommandOutputFormat.Json;
+if (parsedCommand.Errors.Count > 0)
+{
+    return await MediaMatchCommandLine
+        .WriteConfigurationParseErrorsAsync(
+            parsedCommand,
+            new CliConsoleOutput(jsonRequested))
+        .ConfigureAwait(false);
+}
+
+if (parsedCommand.Output.NoStyle)
     AnsiConsole.Profile.Capabilities.Ansi = false;
 var paths = new CliPaths();
 Directory.CreateDirectory(paths.LogDirectory);
@@ -30,21 +43,24 @@ try
 {
     var services = await CliComposition.BuildServicesAsync(
         paths,
-        args.Contains("--config-ignore", StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
+        parsedCommand.Configuration.IgnoreConfiguration,
+        configurationPath: parsedCommand.Configuration.ConfigurationPath,
+        workingDirectory: workingDirectory)
+        .ConfigureAwait(false);
     services.AddSingleton(paths);
     await using var provider = services.BuildServiceProvider();
     var dataSources = new RegisteredDataSourceCatalog(
         provider.GetServices<IMovieProvider>(),
         provider.GetServices<IEpisodeProvider>());
     var commandLine = new MediaMatchCommandLine(
-        new CliCommandExecutor(provider),
+        new CliCommandExecutor(provider, parsedCommand.Configuration),
         dataSources,
         provider.GetRequiredService<ILogger<MediaMatchCommandLine>>());
     return await commandLine.InvokeAsync(
         args,
         new CliConsoleOutput(jsonRequested),
         new CliCommandInteraction(),
-        Directory.GetCurrentDirectory()).ConfigureAwait(false);
+        workingDirectory).ConfigureAwait(false);
 }
 catch (OperationCanceledException)
 {
@@ -52,7 +68,7 @@ catch (OperationCanceledException)
     Log.Warning(message);
     if (jsonRequested)
         CliJsonOutput.Write(
-            args.FirstOrDefault() ?? "mediamatch",
+            parsedCommand.Command,
             "cancelled",
             MediaMatchExitCodes.Cancelled,
             errors: [message]);
@@ -83,7 +99,7 @@ int WriteFailure(Exception ex, int exitCode)
     Log.Error("CLI failed: {Error}", message);
     if (jsonRequested)
         CliJsonOutput.Write(
-            args.FirstOrDefault() ?? "mediamatch",
+            parsedCommand.Command,
             "error",
             exitCode,
             errors: [message]);

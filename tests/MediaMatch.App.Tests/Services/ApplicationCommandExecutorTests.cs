@@ -387,6 +387,57 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_ExplicitFileAndIgnoreControlNativeConfigurationScope()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_config_scope_");
+        try
+        {
+            var file = Path.Combine(root.FullName, "synthetic.json");
+            await File.WriteAllTextAsync(
+                file,
+                "{\"tmdb_api_key\":\"SYNTHETIC-NATIVE-FILE-KEY\"}");
+            var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+            var executor = CreateExecutor(
+                settings.Object,
+                Mock.Of<IFileOrganizationService>());
+
+            var fileOutput = new CommandOutputOptions(ConfigurationPath: file);
+            var fileResult = await executor.ExecuteAsync(
+                new ConfigGetRequest(
+                    "tmdb_api_key",
+                    Reveal: false,
+                    fileOutput),
+                CreateContext(
+                    root.FullName,
+                    new RecordingConsoleOutput(),
+                    outputOptions: fileOutput));
+            var ignoreOutput = new CommandOutputOptions(IgnoreConfiguration: true);
+            var ignoredResult = await executor.ExecuteAsync(
+                new ConfigGetRequest(
+                    "tmdb_api_key",
+                    Reveal: false,
+                    ignoreOutput),
+                CreateContext(
+                    root.FullName,
+                    new RecordingConsoleOutput(),
+                    outputOptions: ignoreOutput));
+
+            fileResult.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            fileResult.Items!.Value.GetProperty("value").GetString().Should().Be("****");
+            ignoredResult.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            ignoredResult.Items!.Value.GetProperty("value").GetString()
+                .Should().Be("<not set>");
+            settings.Verify(
+                repository => repository.LoadAsync(It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("rename-hits")]
     [InlineData("config-ignore-set")]

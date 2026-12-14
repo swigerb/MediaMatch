@@ -40,7 +40,8 @@ public sealed record CommandOutputOptions(
     bool Verbose = false,
     bool NoStyle = false,
     bool Batch = false,
-    bool IgnoreConfiguration = false);
+    bool IgnoreConfiguration = false,
+    string? ConfigurationPath = null);
 
 public interface IConsoleOutput
 {
