@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -1764,6 +1765,185 @@ public sealed class ProductionEntrypointTests
         Directory.Exists(Path.Combine(fixture.Root, "library")).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("success")]
+    [InlineData("failed")]
+    [InlineData("skipped")]
+    public async Task CliProcess_PostActionRunsOnlyAfterSuccessfulCommittedMove(
+        string scenario)
+    {
+        using var fixture = new CliProcessFixture();
+        using var plex = new RecordingPlexServer();
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            Plex = new PlexSettings
+            {
+                Url = plex.Url,
+                Token = "synthetic-token",
+                LibrarySectionIds = ["1"]
+            }
+        });
+        var input = Directory.CreateDirectory(Path.Combine(fixture.Root, "input")).FullName;
+        var output = Directory.CreateDirectory(Path.Combine(fixture.Root, "output")).FullName;
+        var sourceName = scenario == "failed" ? "Blocked.2026.mkv" : "Process.Success.2026.mkv";
+        if (scenario == "skipped")
+            sourceName = "notes.txt";
+        var source = Path.Combine(input, sourceName);
+        await File.WriteAllBytesAsync(source, [0x43, 0x4c, 0x49]);
+        if (scenario != "skipped")
+        {
+            var nfo = Path.ChangeExtension(source, ".nfo");
+            var title = scenario == "failed" ? "Blocked" : "Process Success";
+            await File.WriteAllTextAsync(
+                nfo,
+                $"<movie><title>{title}</title><year>2026</year></movie>");
+        }
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+
+        string destinationName = scenario == "failed"
+            ? "Blocked (2026).mkv"
+            : "Process Success (2026).mkv";
+        var destination = Path.Combine(output, destinationName);
+        if (scenario == "failed")
+            await File.WriteAllBytesAsync(destination, [0x45, 0x58, 0x49, 0x53, 0x54, 0x53]);
+
+        var arguments = new List<string>
+        {
+            "rename",
+            "--path",
+            source,
+            "--output",
+            output,
+            "--pattern",
+            "{n} ({y})",
+            "--apply",
+            "plex-refresh",
+            "--format",
+            "json"
+        };
+        if (scenario != "skipped")
+        {
+            arguments.AddRange(["--provider", "NFO", "--provider-id", "1", "--action", "move"]);
+        }
+
+        var result = await fixture.RunAsync([.. arguments]);
+        await plex.WaitForRequestsAsync(TimeSpan.FromMilliseconds(500));
+
+        if (scenario == "success")
+        {
+            result.ExitCode.Should().Be(CliExitCodes.Success,
+                result.StandardOutput + result.StandardError);
+            File.Exists(source).Should().BeFalse();
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(sourceBytes);
+            plex.RequestCount.Should().Be(2);
+        }
+        else
+        {
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+            plex.RequestCount.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task CliEntryPoint_FailingPostAction_ExitOneKeepsCommittedDestination()
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, "Failing.2026.mkv");
+        await File.WriteAllBytesAsync(source, [0x43, 0x4f, 0x4d, 0x4d, 0x49, 0x54]);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(source, ".nfo"),
+            "<movie><title>Failing</title><year>2026</year></movie>");
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var output = Directory.CreateDirectory(Path.Combine(fixture.Root, "output")).FullName;
+        var destination = Path.Combine(output, "Failing (2026).mkv");
+
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var action = new Mock<IPostProcessAction>(MockBehavior.Strict);
+        action.SetupGet(value => value.Name).Returns("recording");
+        action.SetupGet(value => value.IsAvailable).Returns(true);
+        action.Setup(value => value.ExecuteAsync(
+                It.IsAny<FileOrganizationResult>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("synthetic action failure"));
+        services.AddSingleton(action.Object);
+        using var provider = services.BuildServiceProvider();
+        var app = new MediaMatchCommandLine(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>()));
+
+        var exitCode = await app.InvokeAsync(
+            [
+                "rename",
+                "--path", source,
+                "--provider", "NFO",
+                "--provider-id", "1",
+                "--action", "move",
+                "--output", output,
+                "--pattern", "{n} ({y})",
+                "--apply", "recording",
+                "--format", "json"
+            ],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root);
+
+        exitCode.Should().Be(CliExitCodes.Failure);
+        action.Verify(
+            value => value.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+        File.Exists(source).Should().BeFalse();
+        File.Exists(destination).Should().BeTrue();
+        (await File.ReadAllBytesAsync(destination)).Should().Equal(sourceBytes);
+    }
+
+    [Theory]
+    [InlineData("dry-run")]
+    [InlineData("action-test")]
+    [InlineData("apply-preview")]
+    public async Task CliProcess_PreviewPathsNeverInvokePostAction(string scenario)
+    {
+        using var fixture = new CliProcessFixture();
+        using var plex = new RecordingPlexServer();
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            Plex = new PlexSettings
+            {
+                Url = plex.Url,
+                Token = "synthetic-token",
+                LibrarySectionIds = ["1"]
+            }
+        });
+        var source = Path.Combine(fixture.Root, "Preview.2026.mkv");
+        await File.WriteAllBytesAsync(source, [0x50, 0x52, 0x45, 0x56, 0x49, 0x45, 0x57]);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(source, ".nfo"),
+            "<movie><title>Preview</title><year>2026</year></movie>");
+
+        var arguments = new List<string>
+        {
+            "rename", "--path", source, "--format", "json"
+        };
+        if (scenario == "dry-run")
+            arguments.AddRange(["--dry-run"]);
+        else if (scenario == "action-test")
+            arguments.AddRange(["--action", "test"]);
+        else
+            arguments.AddRange(["--dry-run", "--apply", "plex-refresh"]);
+
+        var result = await fixture.RunAsync([.. arguments]);
+        await plex.WaitForRequestsAsync(TimeSpan.FromMilliseconds(300));
+
+        if (scenario == "apply-preview")
+            result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        else
+            result.ExitCode.Should().Be(CliExitCodes.Success);
+        plex.RequestCount.Should().Be(0);
+        (await File.ReadAllBytesAsync(source)).Should().Equal([0x50, 0x52, 0x45, 0x56, 0x49, 0x45, 0x57]);
+    }
+
     [Fact]
     public async Task RenameJson_ReviewedPlanRejectsApplyPostActions()
     {
@@ -2277,6 +2457,90 @@ public sealed class ProductionEntrypointTests
             string renamePattern,
             CancellationToken ct = default) =>
             inner.PreviewAsync(filePaths, renamePattern, ct);
+    }
+
+    private sealed class RecordingPlexServer : IDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cancellation = new();
+        private readonly Task _serveTask;
+        private int _requestCount;
+
+        public RecordingPlexServer()
+        {
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            var endpoint = (IPEndPoint)_listener.LocalEndpoint;
+            Url = $"http://127.0.0.1:{endpoint.Port}";
+            _serveTask = ServeAsync(_cancellation.Token);
+        }
+
+        public string Url { get; }
+
+        public int RequestCount => Volatile.Read(ref _requestCount);
+
+        public async Task WaitForRequestsAsync(TimeSpan timeout)
+        {
+            using var timeoutSource = new CancellationTokenSource(timeout);
+            try
+            {
+                while (RequestCount == 0 && !timeoutSource.IsCancellationRequested)
+                    await Task.Delay(10, timeoutSource.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Timeout means no matching request arrived.
+            }
+        }
+
+        private async Task ServeAsync(CancellationToken cancellationToken)
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                TcpClient? client = null;
+                try
+                {
+                    client = await _listener.AcceptTcpClientAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                    await using var stream = client.GetStream();
+                    var buffer = new byte[4096];
+                    var read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)
+                        .ConfigureAwait(false);
+                    if (read > 0)
+                    {
+                        var request = Encoding.ASCII.GetString(buffer, 0, read);
+                        if (request.StartsWith("POST ", StringComparison.OrdinalIgnoreCase) &&
+                            request.Contains("/library/sections/1/refresh", StringComparison.Ordinal))
+                        {
+                            Interlocked.Increment(ref _requestCount);
+                            var response = Encoding.ASCII.GetBytes(
+                                "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                            await stream.WriteAsync(response, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception)
+                {
+                    // The process tests only use this loop as a local recorder.
+                }
+                finally
+                {
+                    client?.Dispose();
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _cancellation.Cancel();
+            _listener.Stop();
+            _cancellation.Dispose();
+        }
     }
 
     private sealed class CliProcessFixture : IDisposable
