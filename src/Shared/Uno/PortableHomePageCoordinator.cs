@@ -1,11 +1,13 @@
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Services;
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
 using MediaMatch.Commands;
+using System.Text.Json;
+#endif
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
-using System.Text.Json;
 #if DEBUG && __DESKTOP__
 using Windows.Storage.Pickers;
 #endif
@@ -110,6 +112,7 @@ internal sealed class PortableHomePageCoordinator
             if (results.Count != 1 || string.IsNullOrWhiteSpace(results[0]))
                 throw new InvalidOperationException("Runtime preview smoke test returned no usable result.");
 
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
             var commandLine = services.GetRequiredService<MediaMatchCommandLine>();
             var interaction = new RuntimeSmokeInteraction();
             var helpOutput = new RuntimeSmokeConsoleOutput();
@@ -172,6 +175,9 @@ internal sealed class PortableHomePageCoordinator
 
             Console.WriteLine(json);
             Console.WriteLine("MediaMatch runtime composition/preview and command smoke passed.");
+#else
+            Console.WriteLine("MediaMatch runtime composition/preview smoke passed.");
+#endif
         }
         finally
         {
@@ -179,6 +185,7 @@ internal sealed class PortableHomePageCoordinator
         }
     }
 
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
     private sealed class RuntimeSmokeConsoleOutput : IConsoleOutput
     {
         public List<CommandOutputEvent> Events { get; } = [];
@@ -206,6 +213,7 @@ internal sealed class PortableHomePageCoordinator
             CancellationToken cancellationToken = default) =>
             Task.FromResult<string?>(null);
     }
+#endif
 
 #if DEBUG && __DESKTOP__
     public static bool IsNativePickerSmokeEnabled =>
