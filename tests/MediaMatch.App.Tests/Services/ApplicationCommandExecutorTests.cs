@@ -2010,6 +2010,73 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ConsoleAndGuiMutations_SerializeThroughSharedOperationGate()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_shared_mutation_gate_");
+        var guiSource = Path.Combine(root.FullName, "gui-source.mkv");
+        var guiDestination = Path.Combine(root.FullName, "gui-destination.mkv");
+        var consoleSource = Path.Combine(root.FullName, "console-source.mkv");
+        var consoleDestination = Path.Combine(root.FullName, "console-destination.mkv");
+        var consolePlanPath = Path.Combine(root.FullName, "console-reviewed-plan.json");
+        await File.WriteAllTextAsync(guiSource, "gui media");
+        await File.WriteAllTextAsync(consoleSource, "console media");
+        var checksum = new ChecksumService();
+        var reviewedGuard = new ReviewedPlanExecutionGuard(checksum);
+        var reviewedPlans = new ReviewedPlanService(checksum, reviewedGuard);
+        await reviewedPlans.SaveAsync(CreatePlan(consoleSource, consoleDestination), consolePlanPath);
+        using var boundary = new MutationBoundary();
+        var firstMoveEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstMove = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var fileSystem = new BlockingFirstMoveFileSystem(
+            new PhysicalFileSystem(),
+            firstMoveEntered,
+            releaseFirstMove);
+        var organization = new FileOrganizationService(
+            Mock.Of<IRenamePreviewService>(),
+            fileSystem,
+            reviewedPlanGuard: reviewedGuard,
+            mutationBoundary: boundary);
+        var executor = CreateExecutor(
+            Mock.Of<ISettingsRepository>(),
+            organization,
+            reviewedPlans);
+
+        try
+        {
+            var guiTask = Task.Run(
+                async () => await organization.ApplyAsync(
+                    CreatePlan(guiSource, guiDestination)));
+            await firstMoveEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var consoleTask = executor.ExecuteAsync(
+                ReviewedApplyRequest(consolePlanPath, confirmed: true, batch: true),
+                CreateContext(root.FullName, new RecordingConsoleOutput()));
+
+            await Task.Delay(100);
+            consoleTask.IsCompleted.Should().BeFalse(
+                "the console mutation must not enter the shared gate while the GUI mutation owns it");
+
+            releaseFirstMove.TrySetResult();
+            var guiResults = await guiTask.WaitAsync(TimeSpan.FromSeconds(5));
+            var consoleResult = await consoleTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+            guiResults.Should().ContainSingle();
+            consoleResult.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            File.Exists(guiSource).Should().BeFalse();
+            (await File.ReadAllTextAsync(guiDestination)).Should().Be("gui media");
+            File.Exists(consoleSource).Should().BeFalse();
+            (await File.ReadAllTextAsync(consoleDestination)).Should().Be("console media");
+        }
+        finally
+        {
+            releaseFirstMove.TrySetResult();
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ReviewedPlanYes_AppliesThroughSharedOrganizationService()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_console_apply_");
@@ -2294,6 +2361,54 @@ public sealed class ApplicationCommandExecutorTests
                     [],
                     true)
             ]);
+
+    private sealed class BlockingFirstMoveFileSystem(
+        IFileSystem inner,
+        TaskCompletionSource firstMoveEntered,
+        TaskCompletionSource releaseFirstMove) : IFileSystem
+    {
+        private int _moveCount;
+
+        public bool FileExists(string path) => inner.FileExists(path);
+
+        public FileArtifactIdentity? GetFileArtifactIdentity(string path) =>
+            inner.GetFileArtifactIdentity(path);
+
+        public void MoveFile(string source, string destination)
+        {
+            if (Interlocked.Increment(ref _moveCount) == 1)
+            {
+                firstMoveEntered.TrySetResult();
+                releaseFirstMove.Task.GetAwaiter().GetResult();
+            }
+
+            inner.MoveFile(source, destination);
+        }
+
+        public void CopyFile(string source, string destination) =>
+            inner.CopyFile(source, destination);
+
+        public void CreateHardLink(string linkPath, string targetPath) =>
+            inner.CreateHardLink(linkPath, targetPath);
+
+        public void CreateSymbolicLink(string linkPath, string targetPath) =>
+            inner.CreateSymbolicLink(linkPath, targetPath);
+
+        public void DeleteFile(string path) => inner.DeleteFile(path);
+
+        public void CreateDirectory(string path) => inner.CreateDirectory(path);
+
+        public bool DirectoryExists(string path) => inner.DirectoryExists(path);
+
+        public void DeleteDirectoryIfEmpty(string path) =>
+            inner.DeleteDirectoryIfEmpty(path);
+
+        public Task CloneFileAsync(
+            string source,
+            string destination,
+            CancellationToken ct = default) =>
+            inner.CloneFileAsync(source, destination, ct);
+    }
 
     private sealed class RecordingConsoleOutput : IConsoleOutput
     {

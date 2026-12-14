@@ -346,6 +346,96 @@ public sealed class ProductionEntrypointTests
         document.RootElement.GetProperty("items").GetArrayLength().Should().Be(0);
     }
 
+    [Theory]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- scan --path \"C:\\MediaMatch-Offline\" --recursive --format json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- match --path \"C:\\MediaMatch-Offline\" --recursive --json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- match --path \"C:\\MediaMatch-Offline\" --recursive --detect-only --format json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- rename --path \"C:\\MediaMatch-Offline\" --pattern \"{n} ({y})\" --dry-run --format json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- config list --format json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- rename --path \"D:\\Incoming\" --output \"D:\\Library\" --pattern \"{n} ({y})\" --save-plan \".\\plan.json\" --format json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- rename --plan \".\\plan.json\" --dry-run --format json")]
+    [InlineData("dotnet run --project src\\MediaMatch.CLI -- rename --plan \".\\plan.json\" --yes --format json")]
+    public async Task ReadmeCliExample_ProductionEntrypoint_ParsesAndBehavesOffline(
+        string readmeExample)
+    {
+        var readme = File.ReadAllText(FindRepositoryRoot("README.md"));
+        readme.Should().Contain(readmeExample,
+            "the production-entrypoint test must cover the README text verbatim");
+
+        using var fixture = new CliProcessFixture();
+        var input = Directory.CreateDirectory(
+            Path.Combine(fixture.Root, "offline-input")).FullName;
+        var output = Directory.CreateDirectory(
+            Path.Combine(fixture.Root, "offline-library")).FullName;
+        var movie = Path.Combine(input, "The.Matrix.1999.mkv");
+        await File.WriteAllBytesAsync(movie, [0x4d, 0x45, 0x44, 0x49, 0x41]);
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var planPath = Path.Combine(fixture.Root, "plan.json");
+
+        ProcessResult result;
+        if (readmeExample.Contains(" config list ", StringComparison.Ordinal))
+        {
+            result = await fixture.RunAsync("config", "list", "--format", "json");
+        }
+        else if (readmeExample.Contains(" --save-plan ", StringComparison.Ordinal))
+        {
+            result = await fixture.RunAsync(
+                "rename", "--path", input, "--output", output,
+                "--pattern", "{n} ({y})", "--save-plan", planPath, "--format", "json");
+        }
+        else if (readmeExample.Contains(" --detect-only ", StringComparison.Ordinal))
+        {
+            result = await fixture.RunAsync(
+                "match", "--path", input, "--recursive", "--detect-only", "--format", "json");
+        }
+        else if (readmeExample.Contains(" --plan ", StringComparison.Ordinal) &&
+                 readmeExample.Contains(" --dry-run ", StringComparison.Ordinal))
+        {
+            await SaveSmallMoviePlanAsync(fixture, input, output, planPath);
+            result = await fixture.RunAsync(
+                "rename", "--plan", planPath, "--dry-run", "--format", "json");
+        }
+        else if (readmeExample.Contains(" --plan ", StringComparison.Ordinal) &&
+                 readmeExample.Contains(" --yes ", StringComparison.Ordinal))
+        {
+            await SaveSmallMoviePlanAsync(fixture, input, output, planPath);
+            result = await fixture.RunAsync(
+                "rename", "--plan", planPath, "--yes", "--format", "json");
+        }
+        else if (readmeExample.Contains(" rename ", StringComparison.Ordinal))
+        {
+            result = await fixture.RunAsync(
+                "rename", "--path", input, "--pattern", "{n} ({y})",
+                "--dry-run", "--format", "json");
+        }
+        else
+        {
+            var arguments = readmeExample.Contains(" scan ", StringComparison.Ordinal)
+                ? new[] { "scan", "--path", input, "--recursive", "--format", "json" }
+                : new[] { "match", "--path", input, "--recursive", "--json" };
+            result = await fixture.RunAsync(arguments);
+        }
+
+        result.ExitCode.Should().Be(CliExitCodes.Success,
+            readmeExample + Environment.NewLine + result.StandardError);
+        result.StandardOutput.Should().NotBeNullOrWhiteSpace();
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("success");
+    }
+
+    [Fact]
+    public void ReadmeLiveProviderExample_IsExplicitlyMarkedAndNotRunOffline()
+    {
+        var readme = File.ReadAllText(FindRepositoryRoot("README.md"));
+        var example =
+            "dotnet run --project src\\MediaMatch.CLI -- match --path \".\\The.Matrix.1999.mkv\" --provider Wikidata --provider-id Q83495";
+
+        readme.Should().Contain("Live-provider example:");
+        readme.Should().Contain(example);
+    }
+
     [Fact]
     public async Task MatchPerformsLookup_WhileScanAndDetectOnlyPreserveDetection()
     {
@@ -2195,6 +2285,43 @@ public sealed class ProductionEntrypointTests
             .Aggregate(string.Empty, string.Concat);
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+
+    private static string FindRepositoryRoot(string relativePath)
+    {
+        for (var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
+             directory is not null;
+             directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        throw new DirectoryNotFoundException(
+            $"Could not locate README.md from {Directory.GetCurrentDirectory()}");
+    }
+
+    private static async Task SaveSmallMoviePlanAsync(
+        CliProcessFixture fixture,
+        string input,
+        string output,
+        string planPath)
+    {
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            input,
+            "--output",
+            output,
+            "--pattern",
+            "{n} ({y})",
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+        saved.ExitCode.Should().Be(CliExitCodes.Success,
+            saved.StandardOutput + saved.StandardError);
     }
 
     private static async Task<SavedReviewedPlan> SaveReviewedPlanAsync(
