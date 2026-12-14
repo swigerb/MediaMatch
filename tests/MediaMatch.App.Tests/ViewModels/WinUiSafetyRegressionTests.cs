@@ -965,6 +965,25 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void FilterPanel_ProvidesSelectedDetailsAndNamesFileRows()
+    {
+        var xaml = Read("src/MediaMatch.App/Controls/FilterPanel.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Controls/FilterPanel.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var fileList = document.Descendants()
+            .Single(element => element.Name.LocalName == "ListView" &&
+                               (string?)element.Attribute("AutomationProperties.Name") == "File list");
+
+        ((string?)fileList.Attribute("ContainerContentChanging")).Should()
+            .Be("FileListView_ContainerContentChanging");
+        codeBehind.Should().Contain("AutomationProperties.SetName(args.ItemContainer, file.FileName)");
+        xaml.Should().Contain("ViewModel.DetailEntries");
+        xaml.Should().Contain("ViewModel.DetailMessage");
+        xaml.Should().NotContain("Text=\"Select a file to view details.\"",
+            "the selection-aware state belongs in the view model");
+    }
+
+    [Fact]
     public void PresetDialogs_ShrinkWithoutHidingActionsOrFields()
     {
         var editor = XDocument.Parse(

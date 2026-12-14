@@ -17,12 +17,17 @@ public partial class FilterPanelViewModel : ViewModelBase
 {
     private readonly IMediaAnalysisService? _analysisService;
     private readonly ILogger<FilterPanelViewModel> _logger;
+    private int _selectionVersion;
+    private MediaAnalysisResult? _selectedAnalysis;
 
     /// <summary>Gets the collection of files loaded for analysis.</summary>
     public ObservableCollection<FilterFileItemViewModel> Files { get; } = [];
 
     /// <summary>Gets the collection of media info key-value entries for the selected file.</summary>
     public ObservableCollection<MediaInfoEntry> MediaInfoEntries { get; } = [];
+
+    /// <summary>Gets the local file details displayed by the selected non-MediaInfo tab.</summary>
+    public ObservableCollection<MediaInfoEntry> DetailEntries { get; } = [];
 
     /// <summary>Gets or sets the currently selected file in the panel.</summary>
     [ObservableProperty]
@@ -35,6 +40,10 @@ public partial class FilterPanelViewModel : ViewModelBase
     /// <summary>Gets or sets the status message displayed in the panel.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanatory message for the selected detail view.</summary>
+    [ObservableProperty]
+    public partial string DetailMessage { get; set; } = "Select a file to view details.";
 
     /// <summary>Gets the available tab labels for the detail view.</summary>
     public string[] TabOptions { get; } = ["Archives", "Types", "Parts", "Attributes", "MediaInfo"];
@@ -82,14 +91,85 @@ public partial class FilterPanelViewModel : ViewModelBase
 
     partial void OnSelectedFileChanged(FilterFileItemViewModel? value)
     {
+        var selectionVersion = ++_selectionVersion;
+        _selectedAnalysis = null;
+        MediaInfoEntries.Clear();
+        StatusMessage = string.Empty;
+        RefreshDetailEntries();
+
         if (value is not null)
+            _ = AnalyzeSelectedFileAsync(value.FilePath, selectionVersion);
+    }
+
+    partial void OnSelectedTabIndexChanged(int value) => RefreshDetailEntries();
+
+    private void RefreshDetailEntries()
+    {
+        DetailEntries.Clear();
+        var selectedFile = SelectedFile;
+        if (selectedFile is null)
         {
-            _ = LoadMediaInfoAsync(value.FilePath);
+            DetailMessage = "Select a file to view details.";
+            return;
+        }
+
+        switch (SelectedTabIndex)
+        {
+            case 0:
+                DetailMessage = "Unavailable: archive contents are not inspected.";
+                break;
+            case 1:
+                DetailMessage = string.Empty;
+                DetailEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+                DetailEntries.Add(new MediaInfoEntry(
+                    "Extension",
+                    Path.GetExtension(selectedFile.FilePath).TrimStart('.')));
+                if (_selectedAnalysis is not null)
+                    DetailEntries.Add(new MediaInfoEntry(
+                        "Media type",
+                        _selectedAnalysis.MediaType.ToString()));
+                break;
+            case 2:
+                DetailMessage = "Unavailable: content parts are not inspected.";
+                break;
+            case 3:
+                DetailMessage = string.Empty;
+                PopulateFileAttributes(selectedFile);
+                break;
+            case 4:
+                DetailMessage = string.Empty;
+                break;
+            default:
+                DetailMessage = "Unavailable: this detail view is not supported.";
+                break;
         }
     }
 
+    private void PopulateFileAttributes(FilterFileItemViewModel selectedFile)
+    {
+        DetailEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+        DetailEntries.Add(new MediaInfoEntry("Folder", selectedFile.FolderName));
+        DetailEntries.Add(new MediaInfoEntry("Path", selectedFile.FilePath));
+
+        var fileInfo = new FileInfo(selectedFile.FilePath);
+        if (!fileInfo.Exists)
+        {
+            DetailEntries.Add(new MediaInfoEntry("Status", "Unavailable"));
+            return;
+        }
+
+        DetailEntries.Add(new MediaInfoEntry("Size", FormatFileSize(fileInfo.Length)));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Modified",
+            fileInfo.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")));
+        DetailEntries.Add(new MediaInfoEntry("Attributes", fileInfo.Attributes.ToString()));
+    }
+
     [RelayCommand]
-    private async Task LoadMediaInfoAsync(string filePath)
+    private Task LoadMediaInfoAsync(string filePath) =>
+        AnalyzeSelectedFileAsync(filePath, ++_selectionVersion);
+
+    private async Task AnalyzeSelectedFileAsync(string filePath, int selectionVersion)
     {
         if (_analysisService is null)
         {
@@ -97,10 +177,17 @@ public partial class FilterPanelViewModel : ViewModelBase
             return;
         }
 
-        MediaInfoEntries.Clear();
         try
         {
             var result = await _analysisService.AnalyzeAsync(filePath);
+            if (selectionVersion != _selectionVersion ||
+                SelectedFile is null ||
+                !string.Equals(SelectedFile.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            _selectedAnalysis = result;
             if (result is not null)
             {
                 MediaInfoEntries.Add(new MediaInfoEntry("File", Path.GetFileName(filePath)));
@@ -109,9 +196,14 @@ public partial class FilterPanelViewModel : ViewModelBase
                 MediaInfoEntries.Add(new MediaInfoEntry("Year", result.Year?.ToString() ?? "N/A"));
                 MediaInfoEntries.Add(new MediaInfoEntry("ReleaseGroup", result.ReleaseGroup ?? "N/A"));
             }
+
+            RefreshDetailEntries();
         }
         catch (Exception ex)
         {
+            if (selectionVersion != _selectionVersion)
+                return;
+
             _logger.LogWarning(ex, "Failed to analyze {File}", filePath);
             StatusMessage = $"Analysis error: {ex.Message}";
         }
@@ -123,7 +215,16 @@ public partial class FilterPanelViewModel : ViewModelBase
         Files.Clear();
         MediaInfoEntries.Clear();
         SelectedFile = null;
+        StatusMessage = string.Empty;
     }
+
+    private static string FormatFileSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+        < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024):F1} MB",
+        _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB"
+    };
 
 #if WINDOWS
     [RelayCommand]
