@@ -284,7 +284,7 @@ jobs:
       - name: Build macOS desktop head
         run: dotnet build src/MediaMatch.App.macOS -c Release
 
-      - name: Run macOS headless command smoke
+      - name: Run macOS startup and command smoke
         timeout-minutes: 2
         shell: bash
         run: |
@@ -386,7 +386,7 @@ jobs:
             | tee linux-vulnerability-audit.log
           ! grep -q "has the following vulnerable packages" linux-vulnerability-audit.log
 
-      - name: Run Linux headless command smoke
+      - name: Run Linux startup and command smoke
         timeout-minutes: 2
         shell: bash
         run: |
