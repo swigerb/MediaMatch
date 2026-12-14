@@ -284,9 +284,16 @@ jobs:
       - name: Build macOS desktop head
         run: dotnet build src/MediaMatch.App.macOS -c Release
 
-      - name: Run macOS Release startup and preview smoke
+      - name: Run macOS startup and command smoke
         timeout-minutes: 2
-        run: MEDIAMATCH_RUNTIME_SMOKE=1 dotnet run --project src/MediaMatch.App.macOS -c Release --no-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/mediamatch-macos-runtime-smoke.log"
+          MEDIAMATCH_RUNTIME_SMOKE=1 \
+            dotnet run --project src/MediaMatch.App.macOS -c Release --no-build \
+            2>&1 | tee "$output"
+          python3 -c 'import json, sys; rows = [json.loads(line.strip()) for line in open(sys.argv[1], encoding="utf-8") if line.strip().startswith("{\"command\":\"rename\"")]; assert len(rows) == 1 and rows[0]["exitCode"] == 0, rows' "$output"
 
       - name: Build Debug-native smoke host
         run: dotnet build src/MediaMatch.App.macOS -c Debug
@@ -379,13 +386,18 @@ jobs:
             | tee linux-vulnerability-audit.log
           ! grep -q "has the following vulnerable packages" linux-vulnerability-audit.log
 
-      - name: Run Linux Release startup and preview smoke
+      - name: Run Linux startup and command smoke
         timeout-minutes: 2
+        shell: bash
         run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/mediamatch-linux-runtime-smoke.log"
           dbus-run-session -- \
             xvfb-run -a \
             env MEDIAMATCH_RUNTIME_SMOKE=1 \
-            dotnet run --project src/MediaMatch.App.Linux -c Release --no-build
+            dotnet run --project src/MediaMatch.App.Linux -c Release --no-build \
+            2>&1 | tee "$output"
+          python3 -c 'import json, sys; rows = [json.loads(line.strip()) for line in open(sys.argv[1], encoding="utf-8") if line.strip().startswith("{\"command\":\"rename\"")]; assert len(rows) == 1 and rows[0]["exitCode"] == 0, rows' "$output"
 
       - name: Run Linux D-Bus portal picker-to-preview smoke
         timeout-minutes: 2
