@@ -1,5 +1,6 @@
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Serilog;
 
@@ -35,6 +36,14 @@ public sealed partial class FilterPanel : UserControl
 
     public Visibility IsNotMediaInfoTab =>
         ViewModel?.SelectedTabIndex != 4 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void FileListView_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is not null && args.Item is FilterFileItemViewModel file)
+            AutomationProperties.SetName(args.ItemContainer, file.FileName);
+    }
 
     // Tab radio button handlers — null-guard ViewModel since Checked fires during InitializeComponent
     private void SetTab0(object sender, RoutedEventArgs e) { if (ViewModel is not null) { ViewModel.SelectedTabIndex = 0; Bindings.Update(); } }
