@@ -200,9 +200,6 @@ internal sealed class CliCommandExecutor(
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = ProviderSelectionConverter.Convert(
-            request.ProviderSelection,
-            request.MediaType);
         var settings = new MatchSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -211,10 +208,7 @@ internal sealed class CliCommandExecutor(
             Mask = request.Mask,
             IgnorePatterns = request.IgnorePatterns,
             Preset = request.Preset,
-            Provider = selection?.ProviderName,
-            ProviderMediaType = selection?.MediaType,
-            ProviderId = selection?.ProviderId,
-            CandidateIndex = selection?.CandidateIndex,
+            ProviderSelection = request.ProviderSelection,
             Format = Format(request.Output),
             CommandName = command,
             LookupMetadata = false,
@@ -233,9 +227,6 @@ internal sealed class CliCommandExecutor(
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = ProviderSelectionConverter.Convert(
-            request.ProviderSelection,
-            request.MediaType);
         var settings = new MatchSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -244,10 +235,7 @@ internal sealed class CliCommandExecutor(
             Mask = request.Mask,
             IgnorePatterns = request.IgnorePatterns,
             Preset = request.Preset,
-            Provider = selection?.ProviderName,
-            ProviderMediaType = selection?.MediaType,
-            ProviderId = selection?.ProviderId,
-            CandidateIndex = selection?.CandidateIndex,
+            ProviderSelection = request.ProviderSelection,
             Format = Format(request.Output),
             CommandName = command,
             LookupMetadata = !request.DetectOnly,
@@ -265,9 +253,6 @@ internal sealed class CliCommandExecutor(
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        var selection = ProviderSelectionConverter.Convert(
-            request.ProviderSelection,
-            request.MediaType);
         var settings = new RenameSettings
         {
             Paths = ResolvePaths(request.Paths, context.WorkingDirectory),
@@ -290,10 +275,7 @@ internal sealed class CliCommandExecutor(
             ReplacementsBefore = request.ReplacementsBefore,
             ReplacementsAfter = request.ReplacementsAfter,
             Preset = request.Preset,
-            Provider = selection?.ProviderName,
-            ProviderMediaType = selection?.MediaType,
-            ProviderId = selection?.ProviderId,
-            CandidateIndex = selection?.CandidateIndex,
+            ProviderSelection = request.ProviderSelection,
             Format = Format(request.Output),
             Action = request.Action == Core.Enums.RenameAction.Move
                 ? null

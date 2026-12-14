@@ -68,6 +68,8 @@ internal sealed class RenameSettings
 
     internal MediaType? ProviderMediaType { get; set; }
 
+    internal ProviderSelectionOptions? ProviderSelection { get; set; }
+
     internal ICommandInteraction? Interaction { get; set; }
 
     /// <summary>Gets or sets the named preset whose input filter should be applied.</summary>
@@ -124,6 +126,7 @@ internal sealed class RenameSettings
                 NoCache ||
                 Apply is not null ||
                 Provider is not null ||
+                ProviderSelection is not null ||
                 ProviderId is not null ||
                 CandidateIndex.HasValue)
             {
@@ -197,9 +200,8 @@ internal sealed class RenameSettings
 
         if (!DryRun &&
             !string.Equals(Action, "test", StringComparison.OrdinalIgnoreCase) &&
-            string.IsNullOrWhiteSpace(ProviderId) &&
-            !CandidateIndex.HasValue &&
-            !string.IsNullOrWhiteSpace(Provider) &&
+            HasProviderSelection &&
+            IsProviderOnlySelection &&
             SavePlan is null &&
             Plan is null)
         {
@@ -210,8 +212,28 @@ internal sealed class RenameSettings
         return CliCommandValidation.Success();
     }
 
-    internal MatchSelection? CreateSelection() =>
-        string.IsNullOrWhiteSpace(Provider)
+    internal bool HasProviderSelection =>
+        ProviderSelection is not null ||
+        !string.IsNullOrWhiteSpace(Provider);
+
+    internal bool IsProviderOnlySelection =>
+        ProviderSelection is not null
+            ? ProviderSelectionConverter.IsProviderOnly(ProviderSelection)
+            : !string.IsNullOrWhiteSpace(Provider) &&
+                string.IsNullOrWhiteSpace(ProviderId) &&
+                !CandidateIndex.HasValue;
+
+    internal MatchSelection? CreateSelection(MediaType? detectedMediaType = null)
+    {
+        if (ProviderSelection is not null)
+        {
+            return ProviderSelectionConverter.Convert(
+                ProviderSelection,
+                MediaTypeOverride,
+                detectedMediaType);
+        }
+
+        return string.IsNullOrWhiteSpace(Provider)
             ? null
             : string.IsNullOrWhiteSpace(ProviderId) && !CandidateIndex.HasValue
                 ? MatchSelection.ForProvider(Provider, ProviderMediaType)
@@ -220,6 +242,7 @@ internal sealed class RenameSettings
                     ProviderId,
                     CandidateIndex,
                     mediaType: ProviderMediaType);
+    }
 
     internal static bool TryParseAction(string value, out RenameAction action)
     {
@@ -310,8 +333,8 @@ internal sealed class RenameCommand
         var isDryRun = settings.DryRun || action == RenameAction.Test;
         if (settings.NoGuess &&
             !isDryRun &&
-            (settings.CreateSelection() is null ||
-                settings.CreateSelection()!.IsProviderOnly) &&
+            (!settings.HasProviderSelection ||
+                settings.IsProviderOnlySelection) &&
             settings.SavePlan is null)
         {
             return WriteUsageError(
@@ -446,8 +469,7 @@ internal sealed class RenameCommand
         RenameAction action,
         CancellationToken cancellationToken)
     {
-        var selection = settings.CreateSelection();
-        if (selection is not null)
+        if (settings.HasProviderSelection)
         {
             if (_previewService is not IMatchSelectionPreviewService &&
                 _previewService is not IOptionsRenamePreviewService)
@@ -456,21 +478,49 @@ internal sealed class RenameCommand
             var selectedResults = new List<FileOrganizationResult>(files.Count);
             foreach (var file in files)
             {
-                selectedResults.Add(await ParsedMetadataRenamePreviewInvoker
-                    .PreviewSelectedAsync(
-                        _previewService,
-                        file,
-                        SelectRenamePattern(
+                var selection = settings.CreateSelection(
+                    DetectMediaType(file, settings.MediaTypeOverride));
+                var pattern = SelectRenamePattern(
+                    file,
+                    settings.Pattern,
+                    settings.MovieFormat,
+                    settings.EpisodeFormat,
+                    settings.MediaTypeOverride,
+                    preset);
+                if (selection is not null)
+                {
+                    selectedResults.Add(await ParsedMetadataRenamePreviewInvoker
+                        .PreviewSelectedAsync(
+                            _previewService,
                             file,
-                            settings.Pattern,
-                            settings.MovieFormat,
-                            settings.EpisodeFormat,
-                            settings.MediaTypeOverride,
-                            preset),
+                            pattern,
+                            outputRoot,
+                            CreateMatchingOptions(settings, selection),
+                            cancellationToken)
+                        .ConfigureAwait(false));
+                    continue;
+                }
+
+                if (ProviderSelectionConverter.HasExactIdentity(
+                        settings.ProviderSelection))
+                {
+                    selectedResults.Add(FileOrganizationResult.Failed(
+                        file,
+                        "The exact provider selection does not have a route for this media type."));
+                    continue;
+                }
+
+                var previewPlan = await ParsedMetadataRenamePreviewInvoker
+                    .PreviewPlanAsync(
+                        _previewService,
+                        new[] { file },
+                        pattern,
                         outputRoot,
-                        CreateMatchingOptions(settings, selection),
+                        action,
+                        CreateMatchingOptions(settings),
                         cancellationToken)
-                    .ConfigureAwait(false));
+                    .ConfigureAwait(false);
+                selectedResults.AddRange(previewPlan.Items);
             }
 
             return CompanionPlanBuilder.Expand(

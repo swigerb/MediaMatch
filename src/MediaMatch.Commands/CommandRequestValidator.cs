@@ -273,8 +273,13 @@ public static class CommandRequestValidator
         }
 
         var provider = selection.Provider
-            ?? selection.MovieProvider
-            ?? selection.EpisodeProvider
+            ?? (selection.MovieProvider is not null &&
+                selection.EpisodeProvider is null
+                    ? selection.MovieProvider
+                    : selection.MovieProvider is null &&
+                        selection.EpisodeProvider is not null
+                            ? selection.EpisodeProvider
+                            : null)
             ?? ProviderSelectionConverter.InferProvider(selection);
         var explicitProviderCount = new[]
             {
@@ -283,12 +288,17 @@ public static class CommandRequestValidator
                 selection.EpisodeProvider
             }
             .Count(value => !string.IsNullOrWhiteSpace(value));
-        if (explicitProviderCount > 1)
+        var hasPerMediaProviders =
+            selection.MovieProvider is not null &&
+            selection.EpisodeProvider is not null;
+        if (explicitProviderCount > 1 &&
+            (selection.Provider is not null || !hasPerMediaProviders))
             errors.Add("Use only one of --provider, --movie-api, or --episode-api.");
         var providerDomainConflict = false;
-        if (ProviderSelectionConverter.TryParseMediaType(
-                requestedMediaType,
-                out var requestedType))
+        var hasRequestedMediaType = ProviderSelectionConverter.TryParseMediaType(
+            requestedMediaType,
+            out var requestedType);
+        if (hasRequestedMediaType)
         {
             var providerType = ProviderSelectionConverter.GetMediaType(selection);
             if (providerType is not null &&
@@ -330,6 +340,9 @@ public static class CommandRequestValidator
                 .Count(value => value);
         if (explicitIdCount > 1)
             errors.Add("Use only one provider or external ID option.");
+        if (hasPerMediaProviders && explicitIdCount > 0)
+            errors.Add(
+                "Per-media provider routes cannot be combined with an exact provider ID.");
         if (explicitIdCount > 0 &&
             explicitProviderCount == 0 &&
             !string.IsNullOrWhiteSpace(selection.ProviderId))
@@ -338,7 +351,8 @@ public static class CommandRequestValidator
         }
         var missingCandidateProvider =
             selection.CandidateIndex.HasValue &&
-            provider is null;
+            provider is null &&
+            !hasPerMediaProviders;
         if (missingCandidateProvider && !deferProviderDefaults)
         {
             errors.Add("--candidate requires an explicit provider option.");
@@ -377,7 +391,17 @@ public static class CommandRequestValidator
         if (explicitProviderCount == 0 && provider is not null)
         {
             var registered = provider.Equals("tmdb", StringComparison.OrdinalIgnoreCase)
-                ? dataSources.TryResolveMovie(provider, out _)
+                ? hasRequestedMediaType
+                    ? requestedType switch
+                    {
+                        MediaMatch.Core.Enums.MediaType.Movie =>
+                            dataSources.TryResolveMovie(provider, out _),
+                        MediaMatch.Core.Enums.MediaType.TvSeries or
+                            MediaMatch.Core.Enums.MediaType.Anime =>
+                            dataSources.TryResolveEpisode(provider, out _),
+                        _ => false
+                    }
+                    : dataSources.TryResolve(provider, out _)
                 : provider.Equals("omdb", StringComparison.OrdinalIgnoreCase)
                     ? dataSources.TryResolveMovie(provider, out _)
                     : dataSources.TryResolveEpisode(provider, out _);
@@ -391,8 +415,25 @@ public static class CommandRequestValidator
 
         try
         {
-            if (!providerDomainConflict)
-                _ = ProviderSelectionConverter.Convert(selection, requestedMediaType);
+            if (!providerDomainConflict &&
+                selection.MovieProvider is not null &&
+                selection.EpisodeProvider is not null)
+            {
+                _ = ProviderSelectionConverter.Convert(
+                    selection,
+                    requestedMediaType,
+                    MediaMatch.Core.Enums.MediaType.Movie);
+                _ = ProviderSelectionConverter.Convert(
+                    selection,
+                    requestedMediaType,
+                    MediaMatch.Core.Enums.MediaType.TvSeries);
+            }
+            else if (!providerDomainConflict)
+            {
+                _ = ProviderSelectionConverter.Convert(
+                    selection,
+                    requestedMediaType);
+            }
         }
         catch (ArgumentException ex)
         {
