@@ -98,6 +98,7 @@ public partial class HomeViewModel : ViewModelBase
     private IReadOnlyDictionary<string, string>? _previewPatterns;
     private string? _previewOutputRoot;
     private bool _hasCompletedApplication;
+    private bool _hasExplicitSourceSelection;
     private int _pendingDropBatches;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
@@ -243,11 +244,47 @@ public partial class HomeViewModel : ViewModelBase
     public bool ShowEmptyState => HasNoFiles && !IsScanning;
 
     /// <summary>Gets a value indicating whether matching can start.</summary>
-    public bool CanMatchFiles => HomeWorkflowState.CanMatch(OriginalFiles.Count, IsProcessing);
+    public bool CanMatchFiles =>
+        HomeWorkflowState.CanMatch(OriginalFiles.Count, IsProcessing) &&
+        (!_hasExplicitSourceSelection || SelectedOriginalFileCount > 0);
+
+    /// <summary>Gets the number of Source Files rows currently checked for matching.</summary>
+    public int SelectedOriginalFileCount => OriginalFiles.Count(file => file.IsSelected);
+
+    /// <summary>Gets whether the user has explicitly defined a source-file subset.</summary>
+    public bool HasExplicitSourceSelection => _hasExplicitSourceSelection;
+
+    /// <summary>Gets the checked state of the Source Files select-all control.</summary>
+    public bool? AreAllOriginalFilesSelected
+    {
+        get
+        {
+            if (OriginalFiles.Count == 0 || SelectedOriginalFileCount == 0)
+                return false;
+
+            return SelectedOriginalFileCount == OriginalFiles.Count ? true : null;
+        }
+    }
 
     /// <summary>Gets the number of matched rows currently approved by the user.</summary>
     public int SelectedReviewedFileCount =>
         MatchedFiles.Count(file => file.IsSelected && file.IsMatched);
+
+    /// <summary>Gets whether any Matched Names row can be checked for Apply.</summary>
+    public bool HasSelectableReviewedFiles => MatchedFiles.Any(file => file.IsMatched);
+
+    /// <summary>Gets the checked state of the Matched Names select-all control.</summary>
+    public bool? AreAllReviewedFilesSelected
+    {
+        get
+        {
+            var selectableCount = MatchedFiles.Count(file => file.IsMatched);
+            if (selectableCount == 0 || SelectedReviewedFileCount == 0)
+                return false;
+
+            return SelectedReviewedFileCount == selectableCount ? true : null;
+        }
+    }
 
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
     public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedFiles.Count} matched";
@@ -356,9 +393,27 @@ public partial class HomeViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(FileCountDisplay));
+            if (args.OldItems is not null)
+            {
+                foreach (FileItemViewModel file in args.OldItems)
+                    file.PropertyChanged -= OnOriginalRowPropertyChanged;
+            }
+
             if (args.NewItems is not null)
+            {
+                foreach (FileItemViewModel file in args.NewItems)
+                {
+                    file.PropertyChanged -= OnOriginalRowPropertyChanged;
+                    file.PropertyChanged += OnOriginalRowPropertyChanged;
+                }
+
+                if (args.NewItems.OfType<FileItemViewModel>().Any(file => file.IsSelected))
+                    _hasExplicitSourceSelection = true;
+
                 SyncSourceMatchStatuses(args.NewItems.OfType<FileItemViewModel>());
+            }
             NotifyReviewStateChanged();
+            NotifySourceSelectionChanged();
             UpdateStatusMessage();
 
             // Clear match mode indicator when all files are removed
@@ -376,6 +431,12 @@ public partial class HomeViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasNoMatchedFiles));
             OnPropertyChanged(nameof(FileCountDisplay));
 
+            if (args.OldItems is not null)
+            {
+                foreach (FileItemViewModel file in args.OldItems)
+                    file.PropertyChanged -= OnMatchedRowPropertyChanged;
+            }
+
             if (args.NewItems is not null)
             {
                 foreach (FileItemViewModel file in args.NewItems)
@@ -387,10 +448,21 @@ public partial class HomeViewModel : ViewModelBase
 
             SyncSourceMatchStatuses();
             NotifyReviewStateChanged();
+            NotifyReviewSelectionChanged();
         };
 
         _ = RefreshCanUndoAsync();
         _ = LoadPresetsAsync();
+    }
+
+    private void OnOriginalRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(FileItemViewModel.IsSelected))
+            return;
+
+        _hasExplicitSourceSelection = true;
+        NotifySourceSelectionChanged();
+        NotifyReviewStateChanged();
     }
 
     private void OnMatchedRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -398,10 +470,12 @@ public partial class HomeViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(FileItemViewModel.IsSelected):
+                NotifyReviewSelectionChanged();
                 NotifyReviewStateChanged();
                 break;
             case nameof(FileItemViewModel.IsMatched):
             case nameof(FileItemViewModel.MatchConfidence):
+                NotifyReviewSelectionChanged();
                 if (sender is FileItemViewModel row && MatchedFiles.Contains(row))
                 {
                     foreach (var source in OriginalFiles)
@@ -410,6 +484,7 @@ public partial class HomeViewModel : ViewModelBase
                             source.ApplySourceMatch(row);
                     }
                 }
+                NotifyReviewStateChanged();
                 break;
             case nameof(FileItemViewModel.FilePath):
                 if (sender is FileItemViewModel moved && MatchedFiles.Contains(moved))
@@ -532,6 +607,9 @@ public partial class HomeViewModel : ViewModelBase
             MatchedFiles.Remove(file);
         }
 
+        if (OriginalFiles.Count == 0)
+            ResetSourceSelectionIntent();
+
         UpdateStatusMessage();
     }
 
@@ -555,12 +633,30 @@ public partial class HomeViewModel : ViewModelBase
 #endif
 
     [RelayCommand]
-    private void SelectAll()
+    private void SelectAll() => SetOriginalFilesSelected(true);
+
+    /// <summary>Sets every Source Files row to one selection state.</summary>
+    public void SetOriginalFilesSelected(bool isSelected)
     {
+        _hasExplicitSourceSelection = true;
         foreach (var file in OriginalFiles)
-        {
-            file.IsSelected = true;
-        }
+            file.IsSelected = isSelected;
+
+        NotifySourceSelectionChanged();
+        NotifyReviewStateChanged();
+    }
+
+    [RelayCommand]
+    private void SelectAllReviewed() => SetReviewedFilesSelected(true);
+
+    /// <summary>Sets every selectable Matched Names row to one checked-for-Apply state.</summary>
+    public void SetReviewedFilesSelected(bool isSelected)
+    {
+        foreach (var file in MatchedFiles.Where(file => file.IsMatched))
+            file.IsSelected = isSelected;
+
+        NotifyReviewSelectionChanged();
+        NotifyReviewStateChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
@@ -569,7 +665,12 @@ public partial class HomeViewModel : ViewModelBase
 
     private async Task MatchWithDatasourceOverrideAsync(string? datasource)
     {
-        if (OriginalFiles.Count == 0) return;
+        var filePaths = GetFilesToMatch();
+        if (filePaths.Count == 0)
+        {
+            StatusMessage = "Select at least one source file to match.";
+            return;
+        }
 
         if (_previewService is null)
         {
@@ -590,7 +691,6 @@ public partial class HomeViewModel : ViewModelBase
 
         try
         {
-            var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
             var (patterns, outputRoot) = await GetPreviewConfigurationAsync(filePaths);
             _previewPatterns = patterns;
             _previewOutputRoot = outputRoot;
@@ -1024,6 +1124,13 @@ public partial class HomeViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task MatchWithDatasourceAsync(string datasource)
     {
+        var filePaths = GetFilesToMatch();
+        if (filePaths.Count == 0)
+        {
+            StatusMessage = "Select at least one source file to match.";
+            return;
+        }
+
         if (string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
         {
             var (autoCategory, autoLabel) = CategorizeDatasource("auto");
@@ -1065,7 +1172,11 @@ public partial class HomeViewModel : ViewModelBase
 
         try
         {
-            var filePaths = OriginalFiles.Select(f => f.FilePath).ToList();
+            var originalByPath = OriginalFiles.ToDictionary(
+                file => file.FilePath,
+                OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase
+                    : StringComparer.Ordinal);
             var results = _matchingPipeline is IOptionsMatchingPipeline operationPipeline
                 ? await operationPipeline.ProcessBatchAsync(
                     filePaths,
@@ -1075,7 +1186,10 @@ public partial class HomeViewModel : ViewModelBase
             for (var i = 0; i < results.Count; i++)
             {
                 var result = results[i];
-                var original = i < OriginalFiles.Count ? OriginalFiles[i] : null;
+                var original = i < filePaths.Count &&
+                    originalByPath.TryGetValue(filePaths[i], out var source)
+                    ? source
+                    : null;
 
                 var newName = result.IsMatch
                     ? BuildNewFileName(result, original?.OriginalFileName ?? string.Empty)
@@ -1364,6 +1478,7 @@ public partial class HomeViewModel : ViewModelBase
 
         OriginalFiles.Clear();
         MatchedFiles.Clear();
+        ResetSourceSelectionIntent();
         IsProcessing = true;
         IsScanning = true;
         StatusMessage = "Refreshing...";
@@ -1436,6 +1551,8 @@ public partial class HomeViewModel : ViewModelBase
     public void AddFiles(IEnumerable<string> filePaths)
     {
         InvalidateApprovedPlan();
+        var wasEmpty = OriginalFiles.Count == 0;
+        var addedAny = false;
         var comparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
@@ -1467,7 +1584,11 @@ public partial class HomeViewModel : ViewModelBase
             };
 
             OriginalFiles.Add(item);
+            addedAny = true;
         }
+
+        if (wasEmpty && addedAny)
+            ResetSourceSelectionIntent();
 
         UpdateStatusMessage();
     }
@@ -1849,6 +1970,35 @@ public partial class HomeViewModel : ViewModelBase
     private RenameAction GetSelectedRenameAction() =>
         RenameActionValues[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionValues.Length - 1)];
 
+    private List<string> GetFilesToMatch()
+    {
+        var source = _hasExplicitSourceSelection
+            ? OriginalFiles.Where(file => file.IsSelected)
+            : OriginalFiles;
+        return source.Select(file => file.FilePath).ToList();
+    }
+
+    private void ResetSourceSelectionIntent()
+    {
+        _hasExplicitSourceSelection = false;
+        NotifySourceSelectionChanged();
+        NotifyReviewStateChanged();
+    }
+
+    private void NotifySourceSelectionChanged()
+    {
+        OnPropertyChanged(nameof(SelectedOriginalFileCount));
+        OnPropertyChanged(nameof(HasExplicitSourceSelection));
+        OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
+    }
+
+    private void NotifyReviewSelectionChanged()
+    {
+        OnPropertyChanged(nameof(SelectedReviewedFileCount));
+        OnPropertyChanged(nameof(HasSelectableReviewedFiles));
+        OnPropertyChanged(nameof(AreAllReviewedFilesSelected));
+    }
+
     private void InvalidateApprovedPlan(
         bool preserveCompletedApplication = false)
     {
@@ -1867,7 +2017,6 @@ public partial class HomeViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
-        OnPropertyChanged(nameof(SelectedReviewedFileCount));
         OnPropertyChanged(nameof(WorkflowStepTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
         MatchCommand.NotifyCanExecuteChanged();
