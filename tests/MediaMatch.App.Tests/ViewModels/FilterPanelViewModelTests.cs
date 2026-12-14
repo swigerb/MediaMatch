@@ -25,15 +25,19 @@ public sealed class FilterPanelViewModelTests
             vm.SelectedTabIndex = 0;
             vm.SelectedFile = vm.Files[0];
 
-            vm.DetailMessage.Should().Contain("Unavailable");
+            vm.DetailMessage.Should().NotContain("Unavailable");
             vm.DetailMessage.Should().NotContain("Select a file");
-            vm.DetailEntries.Should().BeEmpty();
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "Archive" && entry.Value == "Not an archive file");
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "File" && entry.Value == "Show.S01E01.mp4");
+            vm.DetailEntries.Should().Contain(entry => entry.Key == "Size");
 
             vm.SelectedTabIndex = 1;
             vm.DetailEntries.Should().Contain(entry =>
                 entry.Key == "File" && entry.Value == "Show.S01E01.mp4");
             vm.DetailEntries.Should().Contain(entry =>
-                entry.Key == "Extension" && entry.Value == "mp4");
+                entry.Key == "File type" && entry.Value == "MPEG-4 video");
 
             vm.SelectedTabIndex = 3;
             vm.SelectedFile = vm.Files[1];
@@ -101,7 +105,9 @@ public sealed class FilterPanelViewModelTests
             vm.DetailEntries.Should().ContainSingle(entry => entry.Key == "File")
                 .Which.Value.Should().Be("Show.S01E02.mkv");
             vm.DetailEntries.Should().ContainSingle(entry => entry.Key == "Media type")
-                .Which.Value.Should().Be("TvSeries");
+                .Which.Value.Should().Be("TV Series");
+            vm.DetailEntries.Should().NotContain(entry =>
+                entry.Value == "TvSeries");
 
             await vm.LoadMediaInfoCommand.ExecuteAsync(secondPath);
             vm.MediaInfoEntries.Should().ContainSingle(entry => entry.Key == "File")
@@ -113,7 +119,150 @@ public sealed class FilterPanelViewModelTests
         }
     }
 
-    private static MediaAnalysisResult CreateAnalysisResult(string filePath, MediaType mediaType) =>
+    [Fact]
+    public async Task Filters_CombineSearchAndSelectedMediaTypes()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var episodePath = Path.Combine(directory, "Show.S01E02.1080p.mkv");
+            var moviePath = Path.Combine(directory, "Movie.2026.mkv");
+            var songPath = Path.Combine(directory, "Artist - Song.flac");
+            File.WriteAllText(episodePath, "episode");
+            File.WriteAllText(moviePath, "movie");
+            File.WriteAllText(songPath, "song");
+
+            var analysis = new Mock<IMediaAnalysisService>();
+            analysis.Setup(service =>
+                    service.AnalyzeAsync(episodePath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateAnalysisResult(episodePath, MediaType.TvSeries));
+            analysis.Setup(service =>
+                    service.AnalyzeAsync(moviePath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateAnalysisResult(moviePath, MediaType.Movie));
+            analysis.Setup(service =>
+                    service.AnalyzeAsync(songPath, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateAnalysisResult(songPath, MediaType.Music));
+            var vm = new FilterPanelViewModel(analysis.Object, null);
+            vm.AddFiles([episodePath, moviePath, songPath]);
+            await WaitUntilAsync(() => vm.Files.All(file => file.IsAnalyzed));
+
+            vm.IncludeTvSeries = true;
+            vm.SearchText = "S01E02";
+
+            vm.FilteredFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(episodePath);
+            vm.GetFilteredFilePaths().Should().Equal(episodePath);
+            vm.FileListSummary.Should().Be("1 of 3 files");
+
+            vm.IncludeMovies = true;
+            vm.FilteredFiles.Should().ContainSingle()
+                .Which.MediaType.Should().Be(MediaType.TvSeries);
+
+            vm.SearchText = "not present";
+            vm.FilteredFiles.Should().BeEmpty();
+            vm.HasFilteredFiles.Should().BeFalse();
+            vm.FileListSummary.Should().Be("0 of 3 files");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void FileHandoffs_CopyPathsWithoutMutationOrDuplicates()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var firstPath = Path.Combine(directory, "Episode.01.mkv");
+            var secondPath = Path.Combine(directory, "Episode.02.mkv");
+            File.WriteAllText(firstPath, "first");
+            File.WriteAllText(secondPath, "second");
+            var renamePaths = new List<string> { firstPath, secondPath, firstPath };
+            var vm = new FilterPanelViewModel();
+
+            vm.UseLoadedRenameFiles(renamePaths);
+            vm.UseLoadedRenameFiles(renamePaths);
+            vm.SearchText = "Episode.02";
+
+            vm.Files.Should().HaveCount(2);
+            vm.GetFilteredFilePaths().Should().Equal(secondPath);
+            renamePaths.Should().Equal(firstPath, secondPath, firstPath);
+            vm.Files.Select(file => file.FilePath)
+                .Should().OnlyHaveUniqueItems();
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public async Task SelectedFileDetails_UseFriendlyMediaArchiveAndPartValues()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var firstPart = Path.Combine(directory, "Movie.part1.rar");
+            var secondPart = Path.Combine(directory, "Movie.part2.rar");
+            File.WriteAllText(firstPart, "first");
+            File.WriteAllText(secondPart, "second");
+            var result = CreateAnalysisResult(
+                firstPart,
+                MediaType.Movie,
+                "1080p",
+                null,
+                null);
+            var analysis = new Mock<IMediaAnalysisService>();
+            analysis.Setup(service =>
+                    service.AnalyzeAsync(firstPart, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(result);
+            analysis.Setup(service =>
+                    service.AnalyzeAsync(secondPart, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(CreateAnalysisResult(secondPart, MediaType.Movie));
+            var vm = new FilterPanelViewModel(analysis.Object, null);
+            vm.AddFiles([firstPart, secondPart]);
+            vm.SelectedFile = vm.Files[0];
+            await WaitUntilAsync(() => vm.MediaInfoEntries.Any(
+                entry => entry.Key == "Quality" && entry.Value == "1080p HD"));
+
+            vm.SelectedTabIndex = 0;
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "Archive" && entry.Value == "RAR archive");
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "Contents" && entry.Value.Contains("never extracted"));
+
+            vm.SelectedTabIndex = 2;
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "Multipart" && entry.Value == "Yes");
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "Part" && entry.Value == "1");
+            vm.DetailEntries.Should().Contain(entry =>
+                entry.Key == "Total parts" && entry.Value == "2");
+
+            vm.SelectedTabIndex = 4;
+            vm.MediaInfoEntries.Should().Contain(entry =>
+                entry.Key == "Media type" && entry.Value == "Movie");
+            vm.MediaInfoEntries.Should().Contain(entry =>
+                entry.Key == "Quality" && entry.Value == "1080p HD");
+            vm.MediaInfoEntries.Should().Contain(entry =>
+                entry.Key == "Release group" && entry.Value == "-");
+            vm.MediaInfoEntries.Should().NotContain(entry =>
+                entry.Key == "MediaType" || entry.Key == "ReleaseGroup");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static MediaAnalysisResult CreateAnalysisResult(
+        string filePath,
+        MediaType mediaType,
+        string? quality = "1080p",
+        string? releaseGroup = "GROUP",
+        int? year = 2026) =>
         new(
             filePath,
             mediaType,
@@ -121,9 +270,9 @@ public sealed class FilterPanelViewModelTests
             "Show",
             1,
             2,
-            2026,
-            "1080p",
-            "GROUP",
+            year,
+            quality,
+            releaseGroup,
             "WEB");
 
     private static string CreateTempDirectory()

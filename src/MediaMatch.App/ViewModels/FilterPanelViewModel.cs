@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,13 +17,28 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class FilterPanelViewModel : ViewModelBase
 {
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+    private static readonly Regex PartNumberRegex = new(
+        @"(?:^|[ ._-])(part|pt|cd|disc|disk)[ ._-]*(?<part>\d+)(?:[ ._-]*of[ ._-]*(?<total>\d+))?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex ArchiveVolumeRegex = new(
+        @"\.(?:r|z)?(?<part>\d{2,3})$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private readonly IMediaAnalysisService? _analysisService;
     private readonly ILogger<FilterPanelViewModel> _logger;
+    private readonly Dictionary<string, Task<MediaAnalysisResult>> _analysisTasks =
+        new(PathComparer);
     private int _selectionVersion;
+    private int _fileSetVersion;
     private MediaAnalysisResult? _selectedAnalysis;
 
-    /// <summary>Gets the collection of files loaded for analysis.</summary>
+    /// <summary>Gets all files loaded for filtering and analysis.</summary>
     public ObservableCollection<FilterFileItemViewModel> Files { get; } = [];
+
+    /// <summary>Gets the files that satisfy the active search and media-type filters.</summary>
+    public ObservableCollection<FilterFileItemViewModel> FilteredFiles { get; } = [];
 
     /// <summary>Gets the collection of media info key-value entries for the selected file.</summary>
     public ObservableCollection<MediaInfoEntry> MediaInfoEntries { get; } = [];
@@ -37,6 +54,34 @@ public partial class FilterPanelViewModel : ViewModelBase
     [ObservableProperty]
     public partial int SelectedTabIndex { get; set; }
 
+    /// <summary>Gets or sets the current filename or folder search text.</summary>
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether movie files are included by the active type filter.</summary>
+    [ObservableProperty]
+    public partial bool IncludeMovies { get; set; }
+
+    /// <summary>Gets or sets whether TV series files are included by the active type filter.</summary>
+    [ObservableProperty]
+    public partial bool IncludeTvSeries { get; set; }
+
+    /// <summary>Gets or sets whether anime files are included by the active type filter.</summary>
+    [ObservableProperty]
+    public partial bool IncludeAnime { get; set; }
+
+    /// <summary>Gets or sets whether music files are included by the active type filter.</summary>
+    [ObservableProperty]
+    public partial bool IncludeMusic { get; set; }
+
+    /// <summary>Gets or sets whether subtitle files are included by the active type filter.</summary>
+    [ObservableProperty]
+    public partial bool IncludeSubtitles { get; set; }
+
+    /// <summary>Gets or sets whether unidentified files are included by the active type filter.</summary>
+    [ObservableProperty]
+    public partial bool IncludeUnknown { get; set; }
+
     /// <summary>Gets or sets the status message displayed in the panel.</summary>
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
@@ -50,6 +95,14 @@ public partial class FilterPanelViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether any files are loaded.</summary>
     public bool HasFiles => Files.Count > 0;
+
+    /// <summary>Gets a value indicating whether the current filters contain a file.</summary>
+    public bool HasFilteredFiles => FilteredFiles.Count > 0;
+
+    /// <summary>Gets the summary shown above the Filter file list.</summary>
+    public string FileListSummary => Files.Count == 0
+        ? "No files loaded"
+        : $"{FilteredFiles.Count} of {Files.Count} files";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FilterPanelViewModel"/> class for design-time use.
@@ -65,29 +118,66 @@ public partial class FilterPanelViewModel : ViewModelBase
     {
         _analysisService = analysisService;
         _logger = logger ?? NullLogger<FilterPanelViewModel>.Instance;
-
-        Files.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasFiles));
     }
 
-    /// <summary>
-    /// Adds files from the specified paths to the panel.
-    /// </summary>
-    /// <param name="filePaths">The file paths to add.</param>
-    public void AddFiles(IEnumerable<string> filePaths)
+    /// <summary>Adds existing files to the Filter panel without duplicating paths.</summary>
+    /// <param name="filePaths">The paths to add.</param>
+    /// <returns>The number of files newly loaded.</returns>
+    public int AddFiles(IEnumerable<string> filePaths)
     {
+        ArgumentNullException.ThrowIfNull(filePaths);
+
+        var existingPaths = Files
+            .Select(file => file.FilePath)
+            .ToHashSet(PathComparer);
+        var added = new List<FilterFileItemViewModel>();
         foreach (var path in filePaths)
         {
-            var fi = new FileInfo(path);
-            if (!fi.Exists) continue;
+            if (string.IsNullOrWhiteSpace(path))
+                continue;
 
-            Files.Add(new FilterFileItemViewModel
+            var fileInfo = new FileInfo(path);
+            if (!fileInfo.Exists || !existingPaths.Add(fileInfo.FullName))
+                continue;
+
+            var item = new FilterFileItemViewModel
             {
-                FileName = fi.Name,
-                FilePath = fi.FullName,
-                FolderName = fi.Directory?.Name ?? string.Empty
-            });
+                FileName = fileInfo.Name,
+                FilePath = fileInfo.FullName,
+                FolderName = fileInfo.Directory?.Name ?? string.Empty,
+                MediaType = InferBasicMediaType(fileInfo.Extension)
+            };
+            Files.Add(item);
+            added.Add(item);
         }
+
+        if (added.Count > 0)
+        {
+            var fileSetVersion = _fileSetVersion;
+            foreach (var item in added)
+                _ = AnalyzeLoadedFileAsync(item, fileSetVersion);
+        }
+
+        RefreshFilteredFiles();
+        OnPropertyChanged(nameof(HasFiles));
+        return added.Count;
     }
+
+    /// <summary>Loads the files already present in Rename without mutating that collection.</summary>
+    /// <param name="renameFilePaths">The current Rename file paths.</param>
+    /// <returns>The number of files newly loaded.</returns>
+    public int UseLoadedRenameFiles(IEnumerable<string> renameFilePaths)
+    {
+        var added = AddFiles(renameFilePaths);
+        StatusMessage = added == 0
+            ? "No new Rename files were available."
+            : $"Loaded {added} file{(added == 1 ? string.Empty : "s")} from Rename.";
+        return added;
+    }
+
+    /// <summary>Gets a stable snapshot of the paths currently visible in Filter.</summary>
+    public IReadOnlyList<string> GetFilteredFilePaths() =>
+        FilteredFiles.Select(file => file.FilePath).ToArray();
 
     partial void OnSelectedFileChanged(FilterFileItemViewModel? value)
     {
@@ -95,59 +185,185 @@ public partial class FilterPanelViewModel : ViewModelBase
         _selectedAnalysis = null;
         MediaInfoEntries.Clear();
         StatusMessage = string.Empty;
-        RefreshDetailEntries();
+        RefreshSelectedDetails();
 
         if (value is not null)
             _ = AnalyzeSelectedFileAsync(value.FilePath, selectionVersion);
     }
 
-    partial void OnSelectedTabIndexChanged(int value) => RefreshDetailEntries();
+    partial void OnSelectedTabIndexChanged(int value) => RefreshSelectedDetails();
+    partial void OnSearchTextChanged(string value) => RefreshFilteredFiles();
+    partial void OnIncludeMoviesChanged(bool value) => RefreshFilteredFiles();
+    partial void OnIncludeTvSeriesChanged(bool value) => RefreshFilteredFiles();
+    partial void OnIncludeAnimeChanged(bool value) => RefreshFilteredFiles();
+    partial void OnIncludeMusicChanged(bool value) => RefreshFilteredFiles();
+    partial void OnIncludeSubtitlesChanged(bool value) => RefreshFilteredFiles();
+    partial void OnIncludeUnknownChanged(bool value) => RefreshFilteredFiles();
 
-    private void RefreshDetailEntries()
+    private void RefreshFilteredFiles()
+    {
+        var matchingFiles = Files
+            .Where(MatchesSearch)
+            .Where(MatchesMediaType)
+            .ToArray();
+
+        for (var index = FilteredFiles.Count - 1; index >= 0; index--)
+        {
+            if (!matchingFiles.Contains(FilteredFiles[index]))
+                FilteredFiles.RemoveAt(index);
+        }
+
+        for (var index = 0; index < matchingFiles.Length; index++)
+        {
+            var expected = matchingFiles[index];
+            if (index < FilteredFiles.Count && ReferenceEquals(FilteredFiles[index], expected))
+                continue;
+
+            var currentIndex = FilteredFiles.IndexOf(expected);
+            if (currentIndex >= 0)
+                FilteredFiles.Move(currentIndex, index);
+            else
+                FilteredFiles.Insert(index, expected);
+        }
+
+        if (SelectedFile is not null &&
+            !matchingFiles.Contains(SelectedFile))
+        {
+            SelectedFile = null;
+        }
+
+        OnPropertyChanged(nameof(HasFilteredFiles));
+        OnPropertyChanged(nameof(FileListSummary));
+    }
+
+    private bool MatchesSearch(FilterFileItemViewModel file)
+    {
+        if (string.IsNullOrWhiteSpace(SearchText))
+            return true;
+
+        return file.FileName.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || file.FolderName.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+            || file.FilePath.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool MatchesMediaType(FilterFileItemViewModel file)
+    {
+        var hasTypeFilter = IncludeMovies
+            || IncludeTvSeries
+            || IncludeAnime
+            || IncludeMusic
+            || IncludeSubtitles
+            || IncludeUnknown;
+        if (!hasTypeFilter)
+            return true;
+
+        return file.MediaType switch
+        {
+            MediaType.Movie => IncludeMovies,
+            MediaType.TvSeries => IncludeTvSeries,
+            MediaType.Anime => IncludeAnime,
+            MediaType.Music => IncludeMusic,
+            MediaType.Subtitle => IncludeSubtitles,
+            _ => IncludeUnknown
+        };
+    }
+
+    private void RefreshSelectedDetails()
     {
         DetailEntries.Clear();
         var selectedFile = SelectedFile;
         if (selectedFile is null)
         {
             DetailMessage = "Select a file to view details.";
+            PopulateUnavailableMediaInfo();
             return;
         }
 
         switch (SelectedTabIndex)
         {
             case 0:
-                DetailMessage = "Unavailable: archive contents are not inspected.";
+                PopulateArchiveDetails(selectedFile);
                 break;
             case 1:
-                DetailMessage = string.Empty;
-                DetailEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
-                DetailEntries.Add(new MediaInfoEntry(
-                    "Extension",
-                    Path.GetExtension(selectedFile.FilePath).TrimStart('.')));
-                if (_selectedAnalysis is not null)
-                    DetailEntries.Add(new MediaInfoEntry(
-                        "Media type",
-                        _selectedAnalysis.MediaType.ToString()));
+                PopulateTypeDetails(selectedFile);
                 break;
             case 2:
-                DetailMessage = "Unavailable: content parts are not inspected.";
+                PopulatePartDetails(selectedFile);
                 break;
             case 3:
-                DetailMessage = string.Empty;
                 PopulateFileAttributes(selectedFile);
                 break;
             case 4:
                 DetailMessage = string.Empty;
+                PopulateMediaInfo(selectedFile);
                 break;
             default:
-                DetailMessage = "Unavailable: this detail view is not supported.";
+                DetailMessage = "This detail view is unavailable.";
                 break;
         }
     }
 
+    private void PopulateArchiveDetails(FilterFileItemViewModel selectedFile)
+    {
+        var archiveType = GetArchiveType(selectedFile.FilePath);
+        var fileInfo = new FileInfo(selectedFile.FilePath);
+        AddFileIdentityEntries(selectedFile);
+        DetailEntries.Add(new MediaInfoEntry(
+            "Archive",
+            archiveType ?? "Not an archive file"));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Size",
+            fileInfo.Exists ? FormatFileSize(fileInfo.Length) : "Unavailable"));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Contents",
+            archiveType is null ? "Not applicable" : "Not inspected; archives are never extracted"));
+        DetailMessage = archiveType is null
+            ? "Archive status is based on the file type and disk metadata."
+            : "Archive contents are intentionally not extracted.";
+    }
+
+    private void PopulateTypeDetails(FilterFileItemViewModel selectedFile)
+    {
+        AddFileIdentityEntries(selectedFile);
+        DetailEntries.Add(new MediaInfoEntry(
+            "File type",
+            GetFriendlyFileType(selectedFile.FilePath)));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Media type",
+            _selectedAnalysis is null
+                ? selectedFile.MediaTypeLabel
+                : FormatMediaType(_selectedAnalysis.MediaType)));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Size",
+            GetFileSize(selectedFile.FilePath)));
+        DetailMessage = _selectedAnalysis is null && _analysisService is not null
+            ? "Media type analysis is in progress."
+            : string.Empty;
+    }
+
+    private void PopulatePartDetails(FilterFileItemViewModel selectedFile)
+    {
+        AddFileIdentityEntries(selectedFile);
+        if (!TryGetPartInfo(selectedFile.FilePath, out var partInfo))
+        {
+            DetailEntries.Add(new MediaInfoEntry("Multipart", "No"));
+            DetailEntries.Add(new MediaInfoEntry("Reason", "No part marker was found in the filename."));
+            DetailMessage = "This is not identified as part of a multipart set.";
+            return;
+        }
+
+        DetailEntries.Add(new MediaInfoEntry("Multipart", "Yes"));
+        DetailEntries.Add(new MediaInfoEntry("Part", partInfo.Number.ToString()));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Total parts",
+            partInfo.Total?.ToString() ?? "-"));
+        DetailEntries.Add(new MediaInfoEntry("Part marker", partInfo.Marker));
+        DetailMessage = "Part information is read from the filename and neighboring files.";
+    }
+
     private void PopulateFileAttributes(FilterFileItemViewModel selectedFile)
     {
-        DetailEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+        AddFileIdentityEntries(selectedFile);
         DetailEntries.Add(new MediaInfoEntry("Folder", selectedFile.FolderName));
         DetailEntries.Add(new MediaInfoEntry("Path", selectedFile.FilePath));
 
@@ -155,6 +371,7 @@ public partial class FilterPanelViewModel : ViewModelBase
         if (!fileInfo.Exists)
         {
             DetailEntries.Add(new MediaInfoEntry("Status", "Unavailable"));
+            DetailMessage = "The selected file is no longer available on disk.";
             return;
         }
 
@@ -162,43 +379,108 @@ public partial class FilterPanelViewModel : ViewModelBase
         DetailEntries.Add(new MediaInfoEntry(
             "Modified",
             fileInfo.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")));
-        DetailEntries.Add(new MediaInfoEntry("Attributes", fileInfo.Attributes.ToString()));
+        DetailEntries.Add(new MediaInfoEntry(
+            "Attributes",
+            FormatFileAttributes(fileInfo.Attributes)));
+        DetailMessage = string.Empty;
+    }
+
+    private void AddFileIdentityEntries(FilterFileItemViewModel selectedFile) =>
+        DetailEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+
+    private void PopulateMediaInfo(FilterFileItemViewModel selectedFile)
+    {
+        MediaInfoEntries.Clear();
+        MediaInfoEntries.Add(new MediaInfoEntry("File", selectedFile.FileName));
+        if (_selectedAnalysis is null)
+        {
+            MediaInfoEntries.Add(new MediaInfoEntry(
+                "Analysis",
+                _analysisService is null ? "Unavailable" : "Analyzing"));
+            return;
+        }
+
+        MediaInfoEntries.Add(new MediaInfoEntry(
+            "Media type",
+            FormatMediaType(_selectedAnalysis.MediaType)));
+        MediaInfoEntries.Add(new MediaInfoEntry(
+            "Quality",
+            FormatVideoQuality(_selectedAnalysis.VideoQuality)));
+        MediaInfoEntries.Add(new MediaInfoEntry(
+            "Year",
+            _selectedAnalysis.Year?.ToString() ?? "-"));
+        MediaInfoEntries.Add(new MediaInfoEntry(
+            "Release group",
+            DisplayOrDash(_selectedAnalysis.ReleaseGroup)));
+        MediaInfoEntries.Add(new MediaInfoEntry(
+            "Source",
+            DisplayOrDash(_selectedAnalysis.VideoSource)));
+        MediaInfoEntries.Add(new MediaInfoEntry(
+            "Clean title",
+            DisplayOrDash(_selectedAnalysis.CleanTitle)));
+    }
+
+    private void PopulateUnavailableMediaInfo()
+    {
+        MediaInfoEntries.Clear();
     }
 
     [RelayCommand]
     private Task LoadMediaInfoAsync(string filePath) =>
         AnalyzeSelectedFileAsync(filePath, ++_selectionVersion);
 
+    private async Task AnalyzeLoadedFileAsync(
+        FilterFileItemViewModel file,
+        int fileSetVersion)
+    {
+        if (_analysisService is null)
+            return;
+
+        try
+        {
+            var result = await GetAnalysisAsync(file.FilePath);
+            if (fileSetVersion != _fileSetVersion || !Files.Contains(file))
+                return;
+
+            file.MediaType = result.MediaType;
+            file.IsAnalyzed = true;
+            RefreshFilteredFiles();
+        }
+        catch (Exception ex)
+        {
+            if (fileSetVersion == _fileSetVersion && Files.Contains(file))
+            {
+                file.IsAnalyzed = true;
+                _logger.LogWarning(ex, "Failed to classify Filter file {File}", file.FilePath);
+                RefreshFilteredFiles();
+            }
+        }
+    }
+
     private async Task AnalyzeSelectedFileAsync(string filePath, int selectionVersion)
     {
         if (_analysisService is null)
         {
+            PopulateMediaInfo(SelectedFile ?? CreateUnavailableFile(filePath));
             StatusMessage = "Media analysis service not available.";
+            RefreshSelectedDetails();
             return;
         }
 
         try
         {
-            var result = await _analysisService.AnalyzeAsync(filePath);
+            var result = await GetAnalysisAsync(filePath);
             if (selectionVersion != _selectionVersion ||
                 SelectedFile is null ||
-                !string.Equals(SelectedFile.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+                !PathComparer.Equals(SelectedFile.FilePath, filePath))
             {
                 return;
             }
 
             _selectedAnalysis = result;
-            MediaInfoEntries.Clear();
-            if (result is not null)
-            {
-                MediaInfoEntries.Add(new MediaInfoEntry("File", Path.GetFileName(filePath)));
-                MediaInfoEntries.Add(new MediaInfoEntry("MediaType", result.MediaType.ToString()));
-                MediaInfoEntries.Add(new MediaInfoEntry("Quality", result.VideoQuality ?? "Unknown"));
-                MediaInfoEntries.Add(new MediaInfoEntry("Year", result.Year?.ToString() ?? "N/A"));
-                MediaInfoEntries.Add(new MediaInfoEntry("ReleaseGroup", result.ReleaseGroup ?? "N/A"));
-            }
-
-            RefreshDetailEntries();
+            StatusMessage = string.Empty;
+            PopulateMediaInfo(SelectedFile);
+            RefreshSelectedDetails();
         }
         catch (Exception ex)
         {
@@ -207,16 +489,222 @@ public partial class FilterPanelViewModel : ViewModelBase
 
             _logger.LogWarning(ex, "Failed to analyze {File}", filePath);
             StatusMessage = $"Analysis error: {ex.Message}";
+            RefreshSelectedDetails();
         }
     }
+
+    private Task<MediaAnalysisResult> GetAnalysisAsync(string filePath)
+    {
+        if (_analysisTasks.TryGetValue(filePath, out var existing))
+            return existing;
+
+        var task = _analysisService!.AnalyzeAsync(filePath);
+        _analysisTasks[filePath] = task;
+        return task;
+    }
+
+    private static FilterFileItemViewModel CreateUnavailableFile(string filePath) =>
+        new()
+        {
+            FileName = Path.GetFileName(filePath),
+            FilePath = filePath,
+            FolderName = Path.GetFileName(Path.GetDirectoryName(filePath)) ?? string.Empty
+        };
 
     [RelayCommand]
     private void Clear()
     {
+        _fileSetVersion++;
+        _selectionVersion++;
+        _analysisTasks.Clear();
         Files.Clear();
+        FilteredFiles.Clear();
         MediaInfoEntries.Clear();
+        DetailEntries.Clear();
         SelectedFile = null;
+        SearchText = string.Empty;
+        IncludeMovies = false;
+        IncludeTvSeries = false;
+        IncludeAnime = false;
+        IncludeMusic = false;
+        IncludeSubtitles = false;
+        IncludeUnknown = false;
         StatusMessage = string.Empty;
+        OnPropertyChanged(nameof(HasFiles));
+        OnPropertyChanged(nameof(HasFilteredFiles));
+        OnPropertyChanged(nameof(FileListSummary));
+    }
+
+    private static MediaType InferBasicMediaType(string extension) =>
+        extension.ToLowerInvariant() switch
+        {
+            ".srt" or ".sub" or ".idx" or ".ssa" or ".ass" or ".vtt" => MediaType.Subtitle,
+            ".mp3" or ".flac" or ".m4a" or ".aac" or ".ogg" or ".wav" => MediaType.Music,
+            _ => MediaType.Unknown
+        };
+
+    private static string FormatMediaType(MediaType mediaType) => mediaType switch
+    {
+        MediaType.Movie => "Movie",
+        MediaType.TvSeries => "TV Series",
+        MediaType.Anime => "Anime",
+        MediaType.Music => "Music",
+        MediaType.Subtitle => "Subtitle",
+        _ => "Unknown"
+    };
+
+    private static string FormatVideoQuality(string? quality)
+    {
+        if (string.IsNullOrWhiteSpace(quality))
+            return "-";
+
+        return quality.Trim().ToLowerInvariant() switch
+        {
+            "1080p" => "1080p HD",
+            "720p" => "720p HD",
+            "2160p" or "4k" or "uhd" => "4K UHD",
+            "480p" => "480p SD",
+            "sd" => "Standard definition",
+            _ => quality.Trim()
+        };
+    }
+
+    private static string GetFriendlyFileType(string path)
+    {
+        var extension = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+        return extension switch
+        {
+            "mkv" => "Matroska video",
+            "mp4" => "MPEG-4 video",
+            "avi" => "AVI video",
+            "mov" => "QuickTime video",
+            "m4v" => "MPEG-4 video",
+            "mp3" => "MP3 audio",
+            "flac" => "FLAC audio",
+            "m4a" => "MPEG-4 audio",
+            "srt" => "SubRip subtitle",
+            "ass" or "ssa" => "SubStation Alpha subtitle",
+            "vtt" => "WebVTT subtitle",
+            _ when extension.Length > 0 => $"{extension.ToUpperInvariant()} file",
+            _ => "File"
+        };
+    }
+
+    private static string? GetArchiveType(string path)
+    {
+        var fileName = Path.GetFileName(path);
+        var extension = Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
+        return extension switch
+        {
+            "zip" => "ZIP archive",
+            "rar" => "RAR archive",
+            "7z" => "7-Zip archive",
+            "tar" => "TAR archive",
+            "gz" or "tgz" => "GZIP archive",
+            "bz2" => "BZIP2 archive",
+            "xz" => "XZ archive",
+            _ when IsSplitArchiveVolume(fileName) => "Split archive volume",
+            _ => null
+        };
+    }
+
+    private static bool TryGetPartInfo(string path, out PartInfo info)
+    {
+        var fileName = Path.GetFileName(path);
+        var partMatch = PartNumberRegex.Match(fileName);
+        if (partMatch.Success &&
+            int.TryParse(partMatch.Groups["part"].Value, out var partNumber))
+        {
+            int? explicitTotal = null;
+            if (int.TryParse(partMatch.Groups["total"].Value, out var parsedTotal))
+                explicitTotal = parsedTotal;
+
+            info = new PartInfo(
+                partNumber,
+                explicitTotal ?? CountMatchingParts(path, PartNumberRegex, partMatch),
+                partMatch.Value.Trim(' ', '.', '_', '-'));
+            return true;
+        }
+
+        var volumeMatch = ArchiveVolumeRegex.Match(fileName);
+        if (volumeMatch.Success &&
+            int.TryParse(volumeMatch.Groups["part"].Value, out var volumeNumber))
+        {
+            info = new PartInfo(
+                volumeNumber,
+                CountMatchingParts(path, ArchiveVolumeRegex, volumeMatch),
+                $".{volumeMatch.Groups["part"].Value}");
+            return true;
+        }
+
+        info = default;
+        return false;
+    }
+
+    private static int? CountMatchingParts(
+        string path,
+        Regex matcher,
+        Match selectedMatch)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            return null;
+
+        var selectedSet = NormalizePartName(Path.GetFileName(path), matcher, selectedMatch);
+        var count = 0;
+        try
+        {
+            foreach (var sibling in Directory.EnumerateFiles(directory))
+            {
+                var siblingName = Path.GetFileName(sibling);
+                var siblingMatch = matcher.Match(siblingName);
+                if (siblingMatch.Success &&
+                    PathComparer.Equals(
+                        selectedSet,
+                        NormalizePartName(siblingName, matcher, siblingMatch)))
+                {
+                    count++;
+                }
+            }
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        return count > 0 ? count : null;
+    }
+
+    private static string NormalizePartName(
+        string fileName,
+        Regex matcher,
+        Match match) =>
+        matcher.Replace(
+            fileName,
+            string.Empty,
+            1,
+            match.Index);
+
+    private static bool IsSplitArchiveVolume(string fileName)
+    {
+        var archiveExtensions = new[] { ".rar", ".zip", ".7z" };
+        var withoutVolume = fileName;
+        var match = ArchiveVolumeRegex.Match(fileName);
+        if (match.Success)
+            withoutVolume = fileName[..match.Index];
+
+        return archiveExtensions.Any(
+            extension => withoutVolume.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetFileSize(string path)
+    {
+        var fileInfo = new FileInfo(path);
+        return fileInfo.Exists ? FormatFileSize(fileInfo.Length) : "Unavailable";
     }
 
     private static string FormatFileSize(long bytes) => bytes switch
@@ -227,23 +715,52 @@ public partial class FilterPanelViewModel : ViewModelBase
         _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB"
     };
 
+    private static string FormatFileAttributes(FileAttributes attributes)
+    {
+        var values = new List<string>();
+        if ((attributes & FileAttributes.ReadOnly) != 0)
+            values.Add("Read-only");
+        if ((attributes & FileAttributes.Hidden) != 0)
+            values.Add("Hidden");
+        if ((attributes & FileAttributes.System) != 0)
+            values.Add("System");
+        if ((attributes & FileAttributes.Archive) != 0)
+            values.Add("Ready for backup");
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            values.Add("Link or reparse point");
+        if ((attributes & FileAttributes.Encrypted) != 0)
+            values.Add("Encrypted");
+        if ((attributes & FileAttributes.Compressed) != 0)
+            values.Add("Compressed");
+        return values.Count == 0 ? "None" : string.Join(", ", values);
+    }
+
+    private static string DisplayOrDash(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "-" : value;
+
 #if WINDOWS
     [RelayCommand]
     private async Task LoadFilesAsync()
     {
-        var picker = new FileOpenPicker();
-        picker.SuggestedStartLocation = PickerLocationId.VideosLibrary;
+        var picker = new FileOpenPicker
+        {
+            SuggestedStartLocation = PickerLocationId.VideosLibrary
+        };
         picker.FileTypeFilter.Add("*");
 
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
         var files = await picker.PickMultipleFilesAsync();
-        if (files is null || files.Count == 0) return;
+        if (files is null || files.Count == 0)
+            return;
 
-        AddFiles(files.Select(f => f.Path));
+        var added = AddFiles(files.Select(file => file.Path));
+        StatusMessage = $"Loaded {added} file{(added == 1 ? string.Empty : "s")}.";
     }
 #endif
+
+    private readonly record struct PartInfo(int Number, int? Total, string Marker);
 }
 
 /// <summary>
@@ -262,6 +779,32 @@ public partial class FilterFileItemViewModel : ViewModelBase
     /// <summary>Gets or sets the parent folder name.</summary>
     [ObservableProperty]
     public partial string FolderName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the classified media type.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MediaTypeLabel))]
+    [NotifyPropertyChangedFor(nameof(AutomationName))]
+    public partial MediaType MediaType { get; set; }
+
+    /// <summary>Gets or sets whether media analysis has completed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutomationName))]
+    public partial bool IsAnalyzed { get; set; }
+
+    /// <summary>Gets a friendly media type label.</summary>
+    public string MediaTypeLabel => MediaType switch
+    {
+        MediaType.Movie => "Movie",
+        MediaType.TvSeries => "TV Series",
+        MediaType.Anime => "Anime",
+        MediaType.Music => "Music",
+        MediaType.Subtitle => "Subtitle",
+        _ => "Unknown"
+    };
+
+    /// <summary>Gets the screen-reader name for a Filter file row.</summary>
+    public string AutomationName =>
+        $"{FileName}, {MediaTypeLabel}, {FolderName}";
 
     /// <summary>Gets or sets a value indicating whether this item is selected.</summary>
     [ObservableProperty]

@@ -33,6 +33,8 @@ public sealed partial class HomePage : Page
         SubtitlesPanel.SetViewModel(App.GetService<SubtitlePanelViewModel>());
         FilterPanel.SetViewModel(App.GetService<FilterPanelViewModel>());
         ListPanel.SetViewModel(App.GetService<ListPanelViewModel>());
+        FilterPanel.UseLoadedRenameFilesRequested += FilterPanel_UseLoadedRenameFilesRequested;
+        FilterPanel.SendFilteredFilesRequested += FilterPanel_SendFilteredFilesRequested;
 
         // Wire the notification InfoBar to the NotificationService
         var notificationService = App.GetService<NotificationService>();
@@ -274,6 +276,30 @@ public sealed partial class HomePage : Page
         SfvPanel.Visibility = sender.SelectedItem == SfvMode ? Visibility.Visible : Visibility.Collapsed;
         FilterPanel.Visibility = sender.SelectedItem == FilterMode ? Visibility.Visible : Visibility.Collapsed;
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void FilterPanel_UseLoadedRenameFilesRequested(object? sender, EventArgs e)
+    {
+        FilterPanel.ViewModel.UseLoadedRenameFiles(
+            ViewModel.OriginalFiles.Select(file => file.FilePath));
+    }
+
+    private void FilterPanel_SendFilteredFilesRequested(object? sender, EventArgs e)
+    {
+        var paths = FilterPanel.ViewModel.GetFilteredFilePaths();
+        if (paths.Count == 0)
+        {
+            FilterPanel.ViewModel.StatusMessage = "No files match the current filters.";
+            return;
+        }
+
+        var previousCount = ViewModel.OriginalFiles.Count;
+        ViewModel.AddFiles(paths);
+        var addedCount = ViewModel.OriginalFiles.Count - previousCount;
+        ModeSelectorBar.SelectedItem = RenameMode;
+        ViewModel.StatusMessage = addedCount == 0
+            ? $"Rename already contains all {paths.Count} filtered files."
+            : $"Sent {addedCount} filtered file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
     }
 
     private void SourceFilesListView_KeyDown(object sender, KeyRoutedEventArgs args)

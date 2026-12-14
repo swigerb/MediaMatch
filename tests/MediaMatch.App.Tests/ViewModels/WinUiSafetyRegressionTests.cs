@@ -1000,11 +1000,13 @@ public sealed class WinUiSafetyRegressionTests
         var document = XDocument.Parse(xaml);
         var fileList = document.Descendants()
             .Single(element => element.Name.LocalName == "ListView" &&
-                               (string?)element.Attribute("AutomationProperties.Name") == "File list");
+                               (string?)element.Attribute("AutomationProperties.Name") ==
+                               "Filtered file list");
 
         ((string?)fileList.Attribute("ContainerContentChanging")).Should()
             .Be("FileListView_ContainerContentChanging");
-        codeBehind.Should().Contain("AutomationProperties.SetName(args.ItemContainer, file.FileName)");
+        codeBehind.Should().Contain(
+            "AutomationProperties.SetName(args.ItemContainer, file.AutomationName)");
         xaml.Should().Contain("ViewModel.DetailEntries");
         xaml.Should().Contain("ViewModel.DetailMessage");
         xaml.Should().NotContain("Text=\"Select a file to view details.\"",
