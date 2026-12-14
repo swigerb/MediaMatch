@@ -271,7 +271,11 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         JsonObject document,
         AppSettings settings)
     {
-        if (document["renamePatterns"] is not JsonObject renamePatterns)
+        if (!TryGetPropertyValueIgnoreCase(
+                document,
+                "renamePatterns",
+                out var renamePatternsValue) ||
+            renamePatternsValue is not JsonObject renamePatterns)
             return false;
 
         var migrated = false;
@@ -296,6 +300,9 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             LegacyEpisodePattern,
             RenameSettings.DefaultAnimePattern,
             value => settings.RenamePatterns.AnimePattern = value);
+        if (migrated)
+            SetCanonicalProperty(document, "renamePatterns", renamePatterns);
+
         return migrated;
     }
 
@@ -310,7 +317,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         if (!string.Equals(currentValue, legacyValue, StringComparison.Ordinal))
             return false;
 
-        document[propertyName] = replacementValue;
+        SetCanonicalProperty(document, propertyName, JsonValue.Create(replacementValue));
         updateSettings(replacementValue);
         return true;
     }
@@ -421,7 +428,10 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         {
             foreach (var (name, existingValue) in existingObject)
             {
-                if (!replacementObject.TryGetPropertyValue(name, out var replacementValue))
+                if (!TryGetPropertyValueIgnoreCase(
+                        replacementObject,
+                        name,
+                        out var replacementValue))
                 {
                     replacementObject[name] = existingValue?.DeepClone();
                     continue;
@@ -470,7 +480,7 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         // Current settings lists use Name; an unknown future ID must not mask it.
         foreach (var name in new[] { "name", "id" })
         {
-            if (item.TryGetPropertyValue(name, out var valueNode) &&
+            if (TryGetPropertyValueIgnoreCase(item, name, out var valueNode) &&
                 valueNode is JsonValue value &&
                 value.TryGetValue<string>(out var text) &&
                 !string.IsNullOrWhiteSpace(text))
@@ -498,12 +508,16 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                 updatedValue is JsonObject updatedObject &&
                 encryptedUpdated[name] is JsonObject encryptedObject)
             {
-                if (target[name] is not JsonObject targetObject)
+                if (!TryGetPropertyValueIgnoreCase(
+                        target,
+                        name,
+                        out var targetValue) ||
+                    targetValue is not JsonObject targetObject)
                 {
-                    target[name] = new JsonObject();
-                    targetObject = (JsonObject)target[name]!;
+                    targetObject = new JsonObject();
                 }
 
+                SetCanonicalProperty(target, name, targetObject);
                 ApplyChangedProperties(targetObject, beforeObject, updatedObject, encryptedObject);
                 continue;
             }
@@ -512,16 +526,66 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             {
                 var replacement = encryptedValue?.DeepClone();
                 PreserveUnknownProperties(
-                    target.TryGetPropertyValue(name, out var targetValue) ? targetValue : null,
+                    TryGetPropertyValueIgnoreCase(
+                        target,
+                        name,
+                        out var targetValue)
+                        ? targetValue
+                        : null,
                     replacement);
-                target[name] = replacement;
+                SetCanonicalProperty(target, name, replacement);
             }
         }
 
         foreach (var name in before.Select(pair => pair.Key))
         {
             if (!updated.ContainsKey(name))
-                target.Remove(name);
+                RemovePropertiesIgnoreCase(target, name);
+        }
+    }
+
+    private static bool TryGetPropertyValueIgnoreCase(
+        JsonObject document,
+        string propertyName,
+        out JsonNode? value)
+    {
+        if (document.TryGetPropertyValue(propertyName, out value))
+            return true;
+
+        foreach (var (name, candidate) in document)
+        {
+            if (!name.Equals(propertyName, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            value = candidate;
+            return true;
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static void SetCanonicalProperty(
+        JsonObject document,
+        string propertyName,
+        JsonNode? value)
+    {
+        RemovePropertiesIgnoreCase(document, propertyName);
+        document[propertyName] = value;
+    }
+
+    private static void RemovePropertiesIgnoreCase(
+        JsonObject document,
+        string propertyName)
+    {
+        foreach (var name in document
+                     .Select(pair => pair.Key)
+                     .Where(name => name.Equals(
+                         propertyName,
+                         StringComparison.OrdinalIgnoreCase))
+                     .ToArray())
+        {
+            document.Remove(name);
         }
     }
 
