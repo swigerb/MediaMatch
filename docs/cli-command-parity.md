@@ -260,6 +260,7 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 | CLI-8 | Preset editor | `--preset <name>` only | `preset list\|show` | Proposed (issue TBD) |
 | CLI-9 | Checksum and SFV verification | None | `checksum verify` (P3) | Proposed (issue TBD) |
 | CLI-10 | Media-info inspector | `scan` detection only | `scan --details` or `media info <file>` (P3) | Proposed (issue TBD) |
+| CLI-11 | Product command name in help | The root command has no explicit name, so help shows the host process name (`Usage: MediaMatch.App scan …` in the native console; `MediaMatch.CLI` in the terminal) | Every host shows `mediamatch` in usage/help, including the CLI, the native console and single-file/AOT builds (P1) | Proposed (issue TBD) |
 
 ### Shared-logic extraction
 
