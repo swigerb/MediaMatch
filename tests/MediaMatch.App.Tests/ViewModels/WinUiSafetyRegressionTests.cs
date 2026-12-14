@@ -5,6 +5,156 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class WinUiSafetyRegressionTests
 {
+    [Fact]
+    public void MainWindow_FooterAndConsoleLayoutKeepUsableMinimumSizes()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var navigation = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "NavigationView" &&
+                (string?)element.Attribute("AutomationProperties.Name") == "Main navigation");
+
+        ((int?)navigation.Attribute("OpenPaneLength")).Should().BeGreaterThanOrEqualTo(240);
+
+        var contentRows = navigation.Parent!
+            .Element(document.Root!.Name.Namespace + "Grid.RowDefinitions");
+
+        contentRows.Should().NotBeNull();
+        var rows = contentRows!.Elements().ToList();
+        rows[0].Attribute("Height").Should().NotBeNull();
+        rows[0].Attribute("MinHeight")!.Value.Should().Be("320");
+        rows[1].Attribute("Height")!.Value.Should().Be("Auto");
+        rows[1].Attribute("MaxHeight")!.Value.Should().Be("240");
+
+        var logButton = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "LogViewerButton");
+        ((int?)logButton.Attribute("MinWidth")).Should().BeGreaterThanOrEqualTo(32);
+        ((int?)logButton.Attribute("MinHeight")).Should().BeGreaterThanOrEqualTo(32);
+    }
+
+    [Fact]
+    public void HomePage_ListPanesAndMinimumLayoutKeepUsableBounds()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var presentationNamespace = document.Root!.Name.Namespace;
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        foreach (var name in new[] { "SourcePane", "PreviewPane" })
+        {
+            var pane = document.Descendants()
+                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == name);
+            ((int?)pane.Attribute("MinHeight")).Should().BeGreaterThanOrEqualTo(110);
+        }
+
+        var minimum = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "MinimumPageLayout");
+        var trigger = minimum.Descendants(presentationNamespace + "AdaptiveTrigger").Single();
+        ((string?)trigger.Attribute("MinWindowWidth")).Should().Be("520");
+
+        var selectorScroll = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "SelectorBarScrollViewer");
+        ((string?)selectorScroll.Attribute("HorizontalScrollBarVisibility")).Should().Be("Auto");
+        ((string?)selectorScroll.Attribute("HorizontalScrollMode")).Should().Be("Enabled");
+
+        var selector = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "ModeSelectorBar");
+        ((string?)selector.Attribute("AutomationProperties.Name")).Should().Be("Modes");
+    }
+
+    [Fact]
+    public void ExpressionEditor_UnknownTokenValidationWrapsInRemainingColumn()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml"));
+        var validation = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") ==
+                "{x:Bind ViewModel.ValidationMessage, Mode=OneWay}");
+
+        ((string?)validation.Attribute("TextWrapping")).Should().Be("Wrap");
+        var grid = validation.Ancestors()
+            .Single(element => element.Name.LocalName == "Grid");
+        grid.Descendants()
+            .Where(element => element.Name.LocalName == "ColumnDefinition")
+            .Should().Contain(element =>
+                (string?)element.Attribute("Width") == "*",
+                "validation text must have a flexible column for wrapping");
+    }
+
+    [Fact]
+    public void PresetManager_PresetItemsExposePresetNamedAutomationContracts()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/PresetManagerDialog.xaml"));
+
+        document.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Grid" &&
+                (string?)element.Attribute("AutomationProperties.Name") ==
+                "{x:Bind dialogs:PresetManagerDialog.PresetDisplayName(Name), Mode=OneTime}");
+
+        var buttons = document.Descendants()
+            .Where(element => element.Name.LocalName == "Button")
+            .ToList();
+        buttons.Should().Contain(element =>
+            (string?)element.Attribute("AutomationProperties.Name") ==
+            "{x:Bind dialogs:PresetManagerDialog.EditPresetAutomationName(Name), Mode=OneTime}");
+        buttons.Should().Contain(element =>
+            (string?)element.Attribute("AutomationProperties.Name") ==
+            "{x:Bind dialogs:PresetManagerDialog.DeletePresetAutomationName(Name), Mode=OneTime}");
+
+        var codeBehind = Read("src/MediaMatch.App/Dialogs/PresetManagerDialog.xaml.cs");
+        codeBehind.Should().Contain("string.IsNullOrWhiteSpace(name) ? \"Unnamed preset\" : name.Trim()");
+        codeBehind.Should().Contain("Edit preset {PresetDisplayName(name)}");
+        codeBehind.Should().Contain("Delete preset {PresetDisplayName(name)}");
+        codeBehind.Should().Contain("!string.IsNullOrWhiteSpace(editor.Preset.Name)");
+    }
+
+    [Fact]
+    public void ConflictDialog_RenameActionHasMeaningfulAutomationName()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var rename = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "RenameButton");
+
+        ((string?)rename.Attribute("AutomationProperties.Name")).Should()
+            .Be("Rename conflicting file by appending a number");
+    }
+
+    [Fact]
+    public void ConsoleToggle_WiresAcceleratorAndFooterSelectionContracts()
+    {
+        var pane = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml"));
+        var accelerator = pane.Descendants()
+            .Single(element => element.Name.LocalName == "KeyboardAccelerator");
+        ((string?)accelerator.Attribute("Key")).Should().Be("C");
+        ((string?)accelerator.Attribute("Modifiers")).Should().Be("Control,Shift");
+        ((string?)accelerator.Attribute("Invoked")).Should()
+            .Be("CommandConsoleToggleAccelerator_Invoked");
+
+        var paneCode = Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml.cs");
+        paneCode.Should().Contain("ToggleRequested?.Invoke");
+        paneCode.Should().Contain("args.Handled = true");
+
+        var mainDocument = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var consoleItem = mainDocument.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ConsoleNavigationItem");
+        ((string?)consoleItem.Attribute("SelectsOnInvoked")).Should().Be("False");
+        ((string?)consoleItem.Attribute("AutomationProperties.Name"))
+            .Should().Be("Toggle command console");
+
+        var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        mainCode.Should().Contain("ConsolePane.ToggleRequested");
+        mainCode.Should().Contain("NavView_SelectionChanged");
+        mainCode.Should().Contain("ReferenceEquals(args.SelectedItem, ConsoleNavigationItem)");
+    }
+
     [Theory]
     [InlineData("MediaMatch.App")]
     [InlineData("MediaMatch.App.Linux")]
