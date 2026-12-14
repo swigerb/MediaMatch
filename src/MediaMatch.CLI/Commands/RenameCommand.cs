@@ -423,7 +423,8 @@ internal sealed class RenameCommand
         else
             RenderTable(executionResults, isDryRun);
 
-        var failed = executionResults.Count(result => !result.OverallSuccess);
+        var failed = executionResults.Count(result =>
+            !IsSuccessfulResult(result, isDryRun));
         var exitCode = failed > 0 ? CliExitCodes.Failure : CliExitCodes.Success;
 
         if (!isJson && !settings.Quiet)
@@ -1069,10 +1070,10 @@ internal sealed class RenameCommand
         bool dryRun)
     {
         var items = results.Select(result => CreateJsonItem(result, dryRun)).ToArray();
-        var failed = results.Count(result => !result.OverallSuccess);
+        var failed = results.Count(result => !IsSuccessfulResult(result, dryRun));
         CliJsonOutput.Write(
             "rename",
-            GetJsonStatus(results),
+            GetJsonStatus(results, dryRun),
             failed == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
             items);
     }
@@ -1091,12 +1092,25 @@ internal sealed class RenameCommand
     }
 
     internal static string GetJsonStatus(IReadOnlyList<RenameExecutionResult> results)
+        => GetJsonStatus(results, dryRun: false);
+
+    internal static string GetJsonStatus(
+        IReadOnlyList<RenameExecutionResult> results,
+        bool dryRun)
     {
-        var failed = results.Count(result => !result.OverallSuccess);
+        var failed = results.Count(result => !IsSuccessfulResult(result, dryRun));
         return failed == 0
             ? "success"
             : failed == results.Count ? "error" : "partial";
     }
+
+    private static bool IsSuccessfulResult(
+        RenameExecutionResult result,
+        bool dryRun) =>
+        result.OverallSuccess ||
+        dryRun &&
+        !result.Organization.Success &&
+        result.Organization.Candidates is { Count: > 1 };
 
     internal static RenameExecutionResult ApplyPostActionOutcomes(
         FileOrganizationResult result,
