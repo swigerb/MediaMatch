@@ -721,6 +721,96 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void ContentDialogs_SecondDialogOnSameRootIsDeclinedAndF1IsObserved()
+    {
+        var helper = Read("src/MediaMatch.App/Services/ContentDialogExtensions.cs");
+        helper.Should().Contain("VisualTreeHelper.GetOpenPopupsForXamlRoot(root)");
+        helper.Should().Contain("popup.Child is ContentDialog other && !ReferenceEquals(other, dialog)");
+        helper.IndexOf("IsAnotherDialogOpen(dialog)", StringComparison.Ordinal).Should()
+            .BeLessThan(helper.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
+        helper.Should().Contain("return ContentDialogResult.None;");
+
+        var homePage = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var shortcuts = homePage[homePage.IndexOf("private async Task ShowKeyboardShortcutsAsync()", StringComparison.Ordinal)..];
+        shortcuts = shortcuts[..shortcuts.IndexOf("private async void MediaInfoInspector_Click", StringComparison.Ordinal)];
+        shortcuts.Should().Contain("try").And.Contain("catch (Exception ex)").And.Contain("LogWarning(ex,");
+    }
+
+    [Fact]
+    public void LogViewer_LevelBadgesUseThemeDictionariesAndRowsHaveAccessibleNames()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml.cs");
+        var entries = Read("src/MediaMatch.App/Dialogs/LogViewerEntries.cs");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        xaml.Should().NotContain("Foreground=\"White\"");
+        xaml.Should().NotContain("Tapped=");
+        xaml.Should().NotContain("Click to filter");
+        (codeBehind + entries).Should().NotContain("SolidColorBrush").And.NotContain("FromArgb");
+
+        var themes = document.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+            .ToDictionary(element => (string)element.Attribute(xamlNamespace + "Key")!);
+        themes.Keys.Should().BeEquivalentTo(["Default", "Light", "HighContrast"]);
+        string BrushColor(string theme, string key) => (string)themes[theme].Elements()
+            .Single(brush => (string?)brush.Attribute(xamlNamespace + "Key") == key)
+            .Attribute("Color")!;
+        foreach (var kind in new[] { "Neutral", "Attention", "Caution", "Critical" })
+        {
+            BrushColor("Light", $"LogBadge{kind}BackgroundBrush").Should()
+                .Be($"{{ThemeResource SystemFillColor{kind}Background}}");
+            BrushColor("Default", $"LogBadge{kind}BackgroundBrush").Should()
+                .Be($"{{ThemeResource SystemFillColor{kind}Background}}");
+            BrushColor("HighContrast", $"LogBadge{kind}BackgroundBrush").Should()
+                .Be("{ThemeResource SystemColorWindowColor}");
+        }
+
+        BrushColor("Light", "LogBadgeForegroundBrush").Should().Be("{ThemeResource TextFillColorPrimary}");
+        BrushColor("HighContrast", "LogBadgeForegroundBrush").Should().Be("{ThemeResource SystemColorWindowTextColor}");
+        BrushColor("HighContrast", "LogBadgeBorderBrush").Should().Be("{ThemeResource SystemColorWindowTextColor}");
+
+        var badges = document.Descendants()
+            .Where(element => element.Name.LocalName == "Border" &&
+                              ((string?)element.Attribute("Background"))?.StartsWith("{ThemeResource LogBadge", StringComparison.Ordinal) == true)
+            .ToList();
+        badges.Should().HaveCount(4);
+        badges.Should().OnlyContain(border =>
+            (string?)border.Attribute("BorderBrush") == "{ThemeResource LogBadgeBorderBrush}" &&
+            border.Descendants().Any(text =>
+                text.Name.LocalName == "TextBlock" &&
+                (string?)text.Attribute("Foreground") == "{ThemeResource LogBadgeForegroundBrush}"));
+
+        foreach (var listName in new[] { "LogListView", "TraceListView" })
+        {
+            var list = document.Descendants()
+                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == listName);
+            ((string?)list.Attribute("ContainerContentChanging")).Should().Be($"{listName}_ContainerContentChanging");
+        }
+
+        codeBehind.Should().Contain("args.Item is LogEntryViewModel");
+        codeBehind.Should().Contain("args.Item is TraceEntryViewModel");
+        codeBehind.Split("AutomationProperties.SetName(args.ItemContainer, entry.AutomationName)").Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void HomePage_SourceAndMatchedRowsBindListSpecificAccessibleNames()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceAutomationName, Mode=OneWay}\"");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceSelectionAutomationName, Mode=OneWay}\"");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind MatchSelectionAutomationName, Mode=OneWay}\"");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind AutomationName, Mode=OneWay}\"");
+        xaml.Should().NotContain("{x:Bind SelectionAutomationName");
+
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        codeBehind.Should().Contain("HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight())");
+        codeBehind.Should().Contain("HomePageLayoutMetrics.PaneMinimumHeight(");
+        codeBehind.Should().Contain("RenamePreviewList.ContainerFromIndex(0)");
+    }
+
+    [Fact]
     public void ExpressionEditor_UsesDialogScrollingAndKeepsOnlyChildListsBounded()
     {
         var xaml = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml");

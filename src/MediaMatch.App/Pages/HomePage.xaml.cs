@@ -84,10 +84,25 @@ public sealed partial class HomePage : Page
             rowHeights[i] = rows[i].ActualHeight;
 
         var panesStacked = Grid.GetRow(PreviewPane) > Grid.GetRow(SourcePane);
+        var listViewportMinimum = HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight());
+        var sourcePaneMinimum = Math.Max(
+            SourcePane.MinHeight,
+            HomePageLayoutMetrics.PaneMinimumHeight(
+                SourceFilesHeader.ActualHeight,
+                SourcePane.RowSpacing,
+                SourceFilesBorder.BorderThickness.Top + SourceFilesBorder.BorderThickness.Bottom,
+                listViewportMinimum));
+        var previewPaneMinimum = Math.Max(
+            PreviewPane.MinHeight,
+            HomePageLayoutMetrics.PaneMinimumHeight(
+                MatchedNamesHeader.ActualHeight,
+                PreviewPane.RowSpacing,
+                PreviewFilesBorder.BorderThickness.Top + PreviewFilesBorder.BorderThickness.Bottom,
+                listViewportMinimum));
         var minimumListArea = HomePageLayoutMetrics.MinimumListAreaHeight(
             RenamePanel.Visibility == Visibility.Visible,
-            SourcePane.MinHeight,
-            PreviewPane.MinHeight,
+            sourcePaneMinimum,
+            previewPaneMinimum,
             RenamePanel.RowSpacing,
             panesStacked);
         var target = HomePageLayoutMetrics.ContentHeight(
@@ -103,6 +118,13 @@ public sealed partial class HomePage : Page
         if (double.IsNaN(HomeContentGrid.Height) || Math.Abs(HomeContentGrid.Height - target) > 0.5)
             HomeContentGrid.Height = target;
     }
+
+    // The first realized Matched Names row is the tallest review row (destination, folder, identity,
+    // warning, Match by ID); size the list minimum so one full row is always visible.
+    private double MeasureFirstReviewRowHeight() =>
+        RenamePreviewList.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 } row
+            ? row.ActualHeight
+            : 0;
 
     private void UpdateMatchModeVisualState()
     {
@@ -353,13 +375,22 @@ public sealed partial class HomePage : Page
         return false;
     }
 
+    // Invoked fire-and-forget from the F1 accelerator, so every failure is caught and logged here
+    // rather than surfacing later as an UnobservedTaskException.
     private async Task ShowKeyboardShortcutsAsync()
     {
-        var dialog = new KeyboardShortcutsDialog
+        try
         {
-            XamlRoot = this.XamlRoot
-        };
-        await dialog.ShowThemedAsync();
+            var dialog = new KeyboardShortcutsDialog
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowThemedAsync();
+        }
+        catch (Exception ex)
+        {
+            App.GetService<ILogger<HomePage>>().LogWarning(ex, "Unable to show the keyboard shortcuts dialog");
+        }
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)

@@ -204,4 +204,95 @@ public sealed class FileItemViewModelTests
         row.ProviderId.Should().Be("42");
         row.IsMatched.Should().BeTrue();
     }
+
+    [Fact]
+    public void SourceAutomationName_FollowsMatchedRowStateInsteadOfAlwaysNoMatch()
+    {
+        var source = SourceRow();
+        source.SourceAutomationName.Should().Be("show.s01e01.mkv, Video, pending match");
+
+        var matched = MatchedRow(isMatched: true, confidence: 0.95);
+        source.ApplySourceMatch(matched);
+        source.SourceAutomationName.Should().Be(
+            $"show.s01e01.mkv, Video, matched, {0.95:P0} confidence");
+
+        source.ApplySourceMatch(MatchedRow(isMatched: false, confidence: 0.2));
+        source.SourceAutomationName.Should().Be("show.s01e01.mkv, Video, no match");
+
+        source.ApplySourceMatch(null);
+        source.SourceAutomationName.Should().Be("show.s01e01.mkv, Video, pending match");
+    }
+
+    [Fact]
+    public void ApplySourceMatch_StatusChange_RaisesSourceAutomationName()
+    {
+        var source = SourceRow();
+        var changed = new List<string?>();
+        source.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        source.ApplySourceMatch(MatchedRow(isMatched: true, confidence: 0.9));
+
+        changed.Should().Contain(nameof(FileItemViewModel.SourceAutomationName));
+    }
+
+    [Fact]
+    public void SelectionNames_SourceAndMatchCheckboxesAreDistinct()
+    {
+        var source = SourceRow();
+        var matched = MatchedRow(isMatched: true, confidence: 0.95);
+
+        source.SourceSelectionAutomationName.Should().Be("Select source file show.s01e01.mkv");
+        matched.MatchSelectionAutomationName.Should().Be(
+            "Select match show.s01e01.mkv to Show - S01E01 - Pilot.mkv");
+        matched.MatchSelectionAutomationName.Should().NotBe(source.SourceSelectionAutomationName);
+    }
+
+    [Fact]
+    public void MatchSelectionAutomationName_DestinationChange_IsRaisedAndUpdated()
+    {
+        var matched = MatchedRow(isMatched: true, confidence: 0.95);
+        var changed = new List<string?>();
+        matched.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        matched.NewFileName = "Show - S01E01 - Renamed.mkv";
+
+        changed.Should().Contain(nameof(FileItemViewModel.MatchSelectionAutomationName));
+        matched.MatchSelectionAutomationName.Should().EndWith("to Show - S01E01 - Renamed.mkv");
+    }
+
+    [Fact]
+    public void AutomationName_PreviewWarningPresent_IsAnnouncedOnOneLine()
+    {
+        var matched = MatchedRow(isMatched: true, confidence: 0.95);
+        var changed = new List<string?>();
+        matched.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        matched.PreviewWarning = "Destination already exists." + Environment.NewLine + "Choose another name.";
+
+        changed.Should().Contain(nameof(FileItemViewModel.AutomationName));
+        matched.AutomationName.Should().EndWith(
+            ", warning: Destination already exists. Choose another name.");
+
+        matched.PreviewWarning = string.Empty;
+        matched.AutomationName.Should().NotContain("warning");
+    }
+
+    private static FileItemViewModel SourceRow() => new()
+    {
+        OriginalFileName = "show.s01e01.mkv",
+        NewFileName = "show.s01e01.mkv",
+        FilePath = @"C:\Media\show.s01e01.mkv",
+        MediaType = "Video"
+    };
+
+    private static FileItemViewModel MatchedRow(bool isMatched, double confidence) => new()
+    {
+        OriginalFileName = "show.s01e01.mkv",
+        NewFileName = "Show - S01E01 - Pilot.mkv",
+        NewFolder = @"D:\TV\Show\Season 01",
+        FilePath = @"C:\Media\show.s01e01.mkv",
+        MediaType = "Video",
+        MatchConfidence = confidence,
+        IsMatched = isMatched
+    };
 }

@@ -769,6 +769,57 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task SourceRows_MirrorMatchedNamesStateForScreenReaders()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_source_status_").FullName;
+        try
+        {
+            var first = Path.Combine(root, "first.mkv");
+            var second = Path.Combine(root, "second.mkv");
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(second, "second");
+            var undo = new Mock<IUndoService>();
+            undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+            var vm = new HomeViewModel(null, undo.Object, null, NullLogger<HomeViewModel>.Instance);
+            vm.AddFiles([first, second]);
+            vm.OriginalFiles.Should().OnlyContain(file => file.SourceStatus == SourceMatchStatus.Pending);
+
+            var matched = new FileItemViewModel
+            {
+                OriginalFileName = "first.mkv",
+                NewFileName = "First (2020).mkv",
+                FilePath = first.ToUpperInvariant(),
+                MediaType = "Video",
+                MatchConfidence = 0.95,
+                IsMatched = true
+            };
+            var unmatched = new FileItemViewModel
+            {
+                OriginalFileName = "second.mkv",
+                NewFileName = "second.mkv",
+                FilePath = second,
+                MediaType = "Video"
+            };
+            vm.MatchedFiles.Add(matched);
+            vm.MatchedFiles.Add(unmatched);
+
+            vm.OriginalFiles[0].SourceAutomationName.Should().Be(
+                $"first.mkv, Video, matched, {0.95:P0} confidence");
+            vm.OriginalFiles[1].SourceAutomationName.Should().Be("second.mkv, Video, no match");
+
+            matched.IsMatched = false;
+            vm.OriginalFiles[0].SourceStatus.Should().Be(SourceMatchStatus.NoMatch);
+
+            vm.MatchedFiles.Clear();
+            vm.OriginalFiles.Should().OnlyContain(file => file.SourceStatus == SourceMatchStatus.Pending);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_CandidateTwo_ReviewsAndAppliesExactCandidateWithoutResearching()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_selection_").FullName;

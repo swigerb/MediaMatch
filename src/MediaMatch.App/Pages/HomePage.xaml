@@ -563,7 +563,7 @@
                 Grid.Row="0"
                 Grid.Column="0"
                 Grid.RowSpan="2"
-                MinHeight="110"
+                MinHeight="154"
                 RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -572,6 +572,7 @@
 
                 <!-- Header -->
                 <TextBlock
+                    x:Name="SourceFilesHeader"
                     Grid.Row="0"
                     Text="Source Files"
                     Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -663,7 +664,7 @@
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:FileItemViewModel">
                                 <Grid Padding="8,4" ColumnSpacing="8"
-                                      AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
+                                      AutomationProperties.Name="{x:Bind SourceAutomationName, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -676,7 +677,7 @@
                                         MinHeight="32"
                                         VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
+                                        AutomationProperties.Name="{x:Bind SourceSelectionAutomationName, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
@@ -703,7 +704,7 @@
                 Grid.Row="0"
                 Grid.Column="1"
                 Grid.RowSpan="2"
-                MinHeight="110"
+                MinHeight="154"
                 RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -712,6 +713,7 @@
 
                 <!-- Header -->
                 <TextBlock
+                    x:Name="MatchedNamesHeader"
                     Grid.Row="0"
                     Text="Matched Names"
                     Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -767,7 +769,7 @@
                                         VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
                                         IsEnabled="{x:Bind IsMatched, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
+                                        AutomationProperties.Name="{x:Bind MatchSelectionAutomationName, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
