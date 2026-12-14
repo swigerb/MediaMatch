@@ -17,6 +17,7 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class FilterPanelViewModel : ViewModelBase
 {
+    private const string MissingValue = "\u2014";
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
@@ -356,7 +357,7 @@ public partial class FilterPanelViewModel : ViewModelBase
         DetailEntries.Add(new MediaInfoEntry("Part", partInfo.Number.ToString()));
         DetailEntries.Add(new MediaInfoEntry(
             "Total parts",
-            partInfo.Total?.ToString() ?? "-"));
+            partInfo.Total?.ToString() ?? MissingValue));
         DetailEntries.Add(new MediaInfoEntry("Part marker", partInfo.Marker));
         DetailMessage = "Part information is read from the filename and neighboring files.";
     }
@@ -408,7 +409,7 @@ public partial class FilterPanelViewModel : ViewModelBase
             FormatVideoQuality(_selectedAnalysis.VideoQuality)));
         MediaInfoEntries.Add(new MediaInfoEntry(
             "Year",
-            _selectedAnalysis.Year?.ToString() ?? "-"));
+            _selectedAnalysis.Year?.ToString() ?? MissingValue));
         MediaInfoEntries.Add(new MediaInfoEntry(
             "Release group",
             DisplayOrDash(_selectedAnalysis.ReleaseGroup)));
@@ -553,18 +554,19 @@ public partial class FilterPanelViewModel : ViewModelBase
         _ => "Unknown"
     };
 
-    private static string FormatVideoQuality(string? quality)
+    internal static string FormatVideoQuality(string? quality)
     {
         if (string.IsNullOrWhiteSpace(quality))
-            return "-";
+            return MissingValue;
 
         return quality.Trim().ToLowerInvariant() switch
         {
-            "1080p" => "1080p HD",
-            "720p" => "720p HD",
-            "2160p" or "4k" or "uhd" => "4K UHD",
-            "480p" => "480p SD",
-            "sd" => "Standard definition",
+            "unknown" => MissingValue,
+            "sd" or "480p" => "Standard definition",
+            "hd720p" or "720p" => "720p HD",
+            "hd1080p" or "1080p" => "1080p HD",
+            "uhd4k" or "2160p" or "4k" or "uhd" => "4K UHD",
+            "uhd8k" or "8k" => "8K UHD",
             _ => quality.Trim()
         };
     }
@@ -736,7 +738,7 @@ public partial class FilterPanelViewModel : ViewModelBase
     }
 
     private static string DisplayOrDash(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? "-" : value;
+        string.IsNullOrWhiteSpace(value) ? MissingValue : value;
 
 #if WINDOWS
     [RelayCommand]

@@ -313,9 +313,17 @@ public sealed partial class HomePage : Page
         var previousCount = ViewModel.OriginalFiles.Count;
         ViewModel.AddFiles(paths);
         var addedCount = ViewModel.OriginalFiles.Count - previousCount;
+        var selectedPaths = paths.ToHashSet(
+            OperatingSystem.IsWindows()
+                ? StringComparer.OrdinalIgnoreCase
+                : StringComparer.Ordinal);
+        ViewModel.SetOriginalFilesSelected(false);
+        foreach (var file in ViewModel.OriginalFiles)
+            file.IsSelected = selectedPaths.Contains(file.FilePath);
+
         ModeSelectorBar.SelectedItem = RenameMode;
         ViewModel.StatusMessage = addedCount == 0
-            ? $"Rename already contains all {paths.Count} filtered files."
+            ? $"Selected {paths.Count} filtered file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
             : $"Sent {addedCount} filtered file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
     }
 

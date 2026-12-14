@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
@@ -247,9 +248,58 @@ public sealed class FilterPanelViewModelTests
             vm.MediaInfoEntries.Should().Contain(entry =>
                 entry.Key == "Quality" && entry.Value == "1080p HD");
             vm.MediaInfoEntries.Should().Contain(entry =>
-                entry.Key == "Release group" && entry.Value == "-");
+                entry.Key == "Release group" && entry.Value == "\u2014");
             vm.MediaInfoEntries.Should().NotContain(entry =>
                 entry.Key == "MediaType" || entry.Key == "ReleaseGroup");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void FormatVideoQuality_CoversEveryProductionEnumName()
+    {
+        var expected = new Dictionary<string, string>
+        {
+            [nameof(VideoQuality.Unknown)] = "\u2014",
+            [nameof(VideoQuality.SD)] = "Standard definition",
+            [nameof(VideoQuality.HD720p)] = "720p HD",
+            [nameof(VideoQuality.HD1080p)] = "1080p HD",
+            [nameof(VideoQuality.UHD4K)] = "4K UHD",
+            [nameof(VideoQuality.UHD8K)] = "8K UHD"
+        };
+
+        expected.Keys.Should().BeEquivalentTo(Enum.GetNames<VideoQuality>());
+        foreach (var pair in expected)
+            FilterPanelViewModel.FormatVideoQuality(pair.Key).Should().Be(pair.Value);
+    }
+
+    [Fact]
+    public async Task RealAnalysis_UsesFriendlyQualityAndEmDashForMissingMetadata()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "Barry.S04E02.1080p.mp4");
+            File.WriteAllText(path, "episode");
+            var vm = new FilterPanelViewModel(new MediaAnalysisService(), null);
+            vm.AddFiles([path]);
+            vm.SelectedFile = vm.Files[0];
+
+            await WaitUntilAsync(() => vm.MediaInfoEntries.Any(
+                entry => entry.Key == "Quality" && entry.Value == "1080p HD"));
+
+            vm.MediaInfoEntries.Should().Contain(entry =>
+                entry.Key == "Quality" && entry.Value == "1080p HD");
+            vm.MediaInfoEntries.Should().Contain(entry =>
+                entry.Key == "Year" && entry.Value == "\u2014");
+            vm.MediaInfoEntries.Should().Contain(entry =>
+                entry.Key == "Release group" && entry.Value == "\u2014");
+            vm.MediaInfoEntries.Should().NotContain(entry =>
+                entry.Value.Contains("HD1080p", StringComparison.Ordinal) ||
+                entry.Value == "-");
         }
         finally
         {
