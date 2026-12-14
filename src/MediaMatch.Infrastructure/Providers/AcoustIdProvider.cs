@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -102,7 +103,9 @@ public sealed class AcoustIdProvider : IMusicProvider
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "AcoustID lookup failed");
+            _logger.LogWarning(
+                SensitiveDataRedactor.RedactException(ex),
+                "AcoustID lookup failed");
             return null;
         }
     }

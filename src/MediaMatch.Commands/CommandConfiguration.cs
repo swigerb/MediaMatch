@@ -149,8 +149,10 @@ public static class CommandConfigurationKeys
             "dry_run" => Boolean(settings.CommandDefaults.DryRun),
             "post_actions" => List(settings.CommandDefaults.PostActions),
             "output" => settings.CommandDefaults.OutputRoot ?? string.Empty,
-            "replace_before" => List(settings.CommandDefaults.ReplacementsBefore),
-            "replace_after" => List(settings.CommandDefaults.ReplacementsAfter),
+            "replace_before" => ReplacementRules(
+                settings.CommandDefaults.ReplacementsBefore),
+            "replace_after" => ReplacementRules(
+                settings.CommandDefaults.ReplacementsAfter),
             _ => throw Unsupported(key)
         };
 
@@ -380,30 +382,7 @@ public static class CommandConfigurationKeys
                 }
                 break;
             case "replace_before" or "replace_after":
-                List<string> rules;
-                if (value.ValueKind is JsonValueKind.Object)
-                {
-                    rules = [];
-                    foreach (var property in value.EnumerateObject())
-                    {
-                        if (property.Value.ValueKind is not JsonValueKind.String)
-                            throw ValueKindError(normalized, "string object values");
-                        ValidateReplacementObjectSearch(normalized, property.Name);
-                        rules.Add($"{property.Name}={property.Value.GetString()}");
-                    }
-                }
-                else if (value.ValueKind is JsonValueKind.Array)
-                {
-                    rules = ReadStringList(normalized, value);
-                }
-                else if (value.ValueKind is JsonValueKind.String)
-                {
-                    rules = [value.GetString()!];
-                }
-                else
-                {
-                    throw ValueKindError(normalized, "an object, array, or string");
-                }
+                var rules = ReadReplacementRules(normalized, value);
                 if (normalized == "replace_before")
                     defaults.ReplacementsBefore = ValidateReplacements(normalized, rules);
                 else
@@ -505,43 +484,66 @@ public static class CommandConfigurationKeys
             .ToList();
     }
 
-    private static List<string> ParseReplacementRules(string key, string value)
+    private static List<ReplacementRule> ParseReplacementRules(string key, string value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return [];
         var trimmed = value.TrimStart();
-        if (trimmed.StartsWith('{'))
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
             try
             {
                 using var document = JsonDocument.Parse(value);
-                var rules = new List<string>();
-                foreach (var property in document.RootElement.EnumerateObject())
-                {
-                    if (property.Value.ValueKind is not JsonValueKind.String)
-                        throw new ArgumentException("Replacement JSON values must be strings.");
-                    ValidateReplacementObjectSearch(Normalize(key), property.Name);
-                    rules.Add($"{property.Name}={property.Value.GetString()}");
-                }
-                return rules;
+                return ReadReplacementRules(Normalize(key), document.RootElement);
             }
             catch (JsonException ex)
             {
                 throw new ArgumentException("Replacement value must contain valid JSON.", ex);
             }
         }
-        return ParseList(value);
+        return ParseList(value).Select(ReplacementRule.Parse).ToList();
     }
 
-    private static void ValidateReplacementObjectSearch(string key, string search)
+    private static List<ReplacementRule> ReadReplacementRules(
+        string key,
+        JsonElement value)
     {
-        if (!search.Contains('=', StringComparison.Ordinal))
-            return;
+        if (value.ValueKind is JsonValueKind.Object)
+        {
+            var rules = new List<ReplacementRule>();
+            foreach (var property in value.EnumerateObject())
+            {
+                if (property.Value.ValueKind is not JsonValueKind.String)
+                    throw ValueKindError(key, "string object values");
+                rules.Add(new ReplacementRule(property.Name, property.Value.GetString()!));
+            }
+            return rules;
+        }
 
-        throw new ArgumentException(
-            $"Configuration key '{key}' cannot represent an object " +
-            $"SEARCH containing '=' ('{search}'); encode an equals " +
-            @"sign in the regular expression as \x3D instead of using '='.");
+        if (value.ValueKind is JsonValueKind.Array)
+        {
+            var rules = new List<ReplacementRule>();
+            foreach (var item in value.EnumerateArray())
+            {
+                try
+                {
+                    rules.Add(JsonSerializer.Deserialize<ReplacementRule>(
+                        item.GetRawText())!);
+                }
+                catch (JsonException ex)
+                {
+                    throw new ArgumentException(
+                        $"Configuration key '{key}' replacement items must be SEARCH=REPLACE strings or structured objects.",
+                        ex);
+                }
+            }
+            return rules;
+        }
+
+        if (value.ValueKind is JsonValueKind.String)
+            return [ReplacementRule.Parse(value.GetString()!)];
+
+        throw ValueKindError(key, "an object, array, or string");
     }
 
     private static List<string> ValidatePatterns(string key, List<string> patterns)
@@ -567,9 +569,11 @@ public static class CommandConfigurationKeys
         return patterns;
     }
 
-    private static List<string> ValidateReplacements(string key, List<string> rules)
+    private static List<ReplacementRule> ValidateReplacements(
+        string key,
+        List<ReplacementRule> rules)
     {
-        var errors = RenamePathTransformer.ValidateReplacementRules(rules);
+        var errors = RenamePathTransformer.ValidateReplacementRulePairs(rules);
         if (errors.Count > 0)
             throw new ArgumentException($"'{key}': {errors[0]}");
         return rules;
@@ -611,6 +615,9 @@ public static class CommandConfigurationKeys
 
     private static string List(IReadOnlyList<string> values) =>
         JsonSerializer.Serialize(values);
+
+    private static string ReplacementRules(IReadOnlyList<ReplacementRule> rules) =>
+        JsonSerializer.Serialize(rules);
 }
 
 /// <summary>Identifies the effective source for one command invocation.</summary>

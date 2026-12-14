@@ -88,8 +88,8 @@ public sealed class MediaMatchCommandLineTests
         var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
         request.DryRun.Should().BeFalse();
         request.ReplacementsBefore.Should().Equal(
-            "Matrixx=Matrix",
-            "Matrix=Final");
+            ReplacementRule.Parse("Matrixx=Matrix"),
+            ReplacementRule.Parse("Matrix=Final"));
         request.ExplicitOptions.Contains("dry_run").Should().BeTrue();
         request.ExplicitOptions.Contains("replace_before").Should().BeTrue();
     }
@@ -321,6 +321,33 @@ public sealed class MediaMatchCommandLineTests
             .Should().Be("Future Provider");
     }
 
+    [Theory]
+    [InlineData(@"A\x3D=C", @"A\x3D", "C")]
+    [InlineData("A=B=C", "A", "B=C")]
+    public async Task InvokeAsync_RenameReplaceBefore_SplitsEqualsAtCorrectBoundary(
+        string argvRule,
+        string expectedSearch,
+        string expectedReplace)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--path", directory.Path, "--dry-run",
+             "--replace-before", argvRule],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
+        request.ReplacementsBefore.Should().ContainSingle()
+            .Which.Should().Be(new ReplacementRule(expectedSearch, expectedReplace));
+    }
+
     [Fact]
     public async Task InvokeAsync_RenameReplaceBefore_PreservesOrderedRulesAndTemplate()
     {
@@ -349,7 +376,9 @@ public sealed class MediaMatchCommandLineTests
 
         exitCode.Should().Be(MediaMatchExitCodes.Success);
         var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
-        request.ReplacementsBefore.Should().Equal("Matrixx=MATRIX", "MATRIX=Matrix");
+        request.ReplacementsBefore.Should().Equal(
+            ReplacementRule.Parse("Matrixx=MATRIX"),
+            ReplacementRule.Parse("MATRIX=Matrix"));
         request.MovieFormat.Should().Be("{n} ({y})");
     }
 
@@ -593,7 +622,7 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
-    public async Task InvokeAsync_RenameHits_IsRejectedBeforeExecution()
+    public async Task InvokeAsync_RenameHits_IsPreservedForCandidateBound()
     {
         using var directory = TempDirectory.Create();
         var executor = new RecordingExecutor();
@@ -603,6 +632,73 @@ public sealed class MediaMatchCommandLineTests
 
         var exitCode = await runner.InvokeAsync(
             ["rename", "--path", directory.Path, "--hits", "2", "--dry-run"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
+        request.Hits.Should().Be(2);
+        request.HitsSpecified.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RenameNoGuessActionTest_IsAcceptedWithoutExactSelection()
+    {
+        using var directory = TempDirectory.Create();
+        var file = Path.Combine(directory.Path, "Season.01.2026.mkv");
+        await File.WriteAllTextAsync(file, "synthetic");
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--path", file, "--no-guess", "--action", "test"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
+        request.NoGuess.Should().BeTrue();
+        request.Action.Should().Be(RenameAction.Test);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_RenameNoGuessDirectApplyWithoutSelection_IsRejected()
+    {
+        using var directory = TempDirectory.Create();
+        var file = Path.Combine(directory.Path, "Season.01.2026.mkv");
+        await File.WriteAllTextAsync(file, "synthetic");
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--path", file, "--no-guess"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task InvokeAsync_RenameNegativeOrZeroHits_IsRejectedBeforeExecution(string hits)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--path", directory.Path, "--hits", hits, "--dry-run"],
             new RecordingOutput(),
             new RecordingInteraction(),
             directory.Path);
@@ -767,7 +863,7 @@ public sealed class MediaMatchCommandLineTests
         var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
         request.MediaType.Should().Be("movie");
         request.ReplacementsBefore.Should().ContainSingle()
-            .Which.Should().Be("Matrixx=Matrix");
+            .Which.Should().Be(ReplacementRule.Parse("Matrixx=Matrix"));
         if (providerSelection)
         {
             var selection = ProviderSelectionConverter.Convert(

@@ -1,4 +1,5 @@
 using System.Globalization;
+using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
@@ -32,6 +33,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
     private readonly ReviewedPlanService _reviewedPlans;
+    private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly MetadataCache _cache;
     private readonly IMetadataRequestContext _metadataRequestContext;
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
@@ -53,7 +55,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<IMovieProvider> movieProviders,
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<ISubtitleProvider> subtitleProviders,
-        IMetadataRequestContext metadataRequestContext)
+        IMetadataRequestContext metadataRequestContext,
+        IEnumerable<IPostProcessAction>? postActions = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -65,6 +68,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _previewService = previewService;
         _organizationService = organizationService;
         _reviewedPlans = reviewedPlans;
+        _postActions = postActions?.ToArray() ?? [];
         _cache = cache;
         _metadataRequestContext = metadataRequestContext;
         _movieProviders = movieProviders.ToArray();
@@ -375,7 +379,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 IsMatch = match?.IsMatch ?? false,
                 IsAmbiguous = match?.IsAmbiguous ?? false,
                 IsApplyReady = match?.IsApplyReady ?? false,
-                candidates = match?.Candidates?.Take(request.Hits).ToArray()
+                candidates = match?.Candidates?.Take(request.Hits).ToArray() ?? []
             });
         }
 
@@ -392,11 +396,25 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         AppSettings? invocationSettings,
         CancellationToken ct)
     {
+        var actionIsDryRun = request.DryRun || request.Action == RenameAction.Test;
         if (request.PostActions is not null)
         {
+            if (!RenamePostActionService.TrySelect(
+                    request.PostActions,
+                    actionIsDryRun,
+                    _postActions,
+                    out _,
+                    out var postActionError))
+            {
+                return CommandExecutionResult.Failure(
+                    request.Command,
+                    SensitiveDataRedactor.RedactText(postActionError!),
+                    MediaMatchExitCodes.UsageOrConfiguration);
+            }
+
             return CommandExecutionResult.Failure(
                 request.Command,
-                "This host does not support post-actions yet; no files were changed.",
+                "Native console post-actions are not supported. Post-actions require the terminal mediamatch CLI or a future reviewed-plan post-action design; no files were changed.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -419,7 +437,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         foreach (var plan in plans)
             await WritePlanAsync(writer, plan.Items, ct);
 
-        var actionIsDryRun = request.DryRun || request.Action == RenameAction.Test;
         var items = plans.SelectMany(plan => plan.Items).ToArray();
         if (request.SavePlanPath is not null)
         {
@@ -806,7 +823,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                             ct)
                         .ConfigureAwait(false);
                     if (selection.IsProviderOnly &&
-                        selected.Candidates is { Count: > 1 } &&
+                        !selected.Success &&
+                        selected.Identity is null &&
+                        selected.Candidates is { Count: >= 1 } &&
                         !request.Output.Batch)
                     {
                         var candidate = await SelectCandidateAsync(
@@ -937,7 +956,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
             selection,
             parsedMetadata: new ParsedMetadataTransformOptions(
-                request.ReplacementsBefore));
+                request.ReplacementsBefore),
+            maxCandidates: request.Hits);
     }
 
     private string GetOutputRoot(
@@ -1038,7 +1058,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IReadOnlyList<MatchIdentity> candidates,
         CancellationToken ct)
     {
-        if (candidates.Count < 2)
+        if (candidates.Count == 0)
             return null;
 
         var selected = await context.Interaction
@@ -1106,14 +1126,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
         if (request is RenameRequest rename)
         {
-            if (rename.HitsSpecified)
-            {
-                return CommandExecutionResult.Failure(
-                    request.Command,
-                    "--hits is not supported for native rename; use --candidate for an exact search candidate.",
-                    MediaMatchExitCodes.UsageOrConfiguration);
-            }
-
             if (rename.NoGuess &&
                 !rename.DryRun &&
                 rename.Action != RenameAction.Test &&

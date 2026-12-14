@@ -499,14 +499,22 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
             if (entry.Action == RenameAction.Move)
             {
-                if (_fileSystem.FileExists(entry.OriginalPath))
+                if (_fileSystem.FileExists(entry.OriginalPath) &&
+                    !CaseSafeFileMove.IsSameFile(
+                        _fileSystem,
+                        entry.NewPath,
+                        entry.OriginalPath))
                     return Result(entry, false, "Original path is no longer free.");
 
                 var dir = Path.GetDirectoryName(entry.OriginalPath);
                 if (!string.IsNullOrEmpty(dir))
                     _fileSystem.CreateDirectory(dir);
 
-                _fileSystem.MoveFile(entry.NewPath, entry.OriginalPath);
+                CaseSafeFileMove.Move(
+                    _fileSystem,
+                    entry.NewPath,
+                    entry.OriginalPath,
+                    entry.EntryId);
                 CleanupOwnedDirectories(entry);
                 return Result(entry, true, "Moved destination back to the original path.");
             }
@@ -531,7 +539,11 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to undo rename for {Path}", entry.NewPath);
-            return Result(entry, false, $"Undo failed: {ex.Message}");
+            var reason = ex is CaseOnlyMoveRecoveryException recoveryException
+                ? $"Undo failed. Temporary path retained: " +
+                    $"'{recoveryException.TemporaryPath}'. {ex.Message}"
+                : $"Undo failed: {ex.Message}";
+            return Result(entry, false, reason);
         }
     }
 
@@ -637,6 +649,56 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcilePending(UndoEntry entry)
     {
+        if (entry.Action == RenameAction.Move &&
+            CaseSafeFileMove.IsCaseOnlyRename(entry.OriginalPath, entry.NewPath))
+        {
+            if (DestinationPathSafety.FileExistsWithOrdinalPath(entry.NewPath))
+                return CommitRecoveredMove(entry);
+
+            if (DestinationPathSafety.FileExistsWithOrdinalPath(entry.OriginalPath))
+            {
+                return entry with
+                {
+                    State = UndoEntryState.Failed,
+                    StateReason = "Mutation was not observed after interruption.",
+                    MutationLeaseId = null
+                };
+            }
+
+            var temporaryPath = CaseSafeFileMove.GetTemporaryPath(
+                entry.NewPath,
+                entry.EntryId);
+            if (_fileSystem.FileExists(temporaryPath))
+            {
+                try
+                {
+                    _fileSystem.MoveFile(temporaryPath, entry.OriginalPath);
+                    return entry with
+                    {
+                        State = UndoEntryState.Failed,
+                        StateReason =
+                            "Interrupted case-only rename was restored to the original path.",
+                        MutationLeaseId = null
+                    };
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Could not recover interrupted case-only rename from {TemporaryPath}",
+                        temporaryPath);
+                }
+            }
+
+            return entry with
+            {
+                State = UndoEntryState.Failed,
+                StateReason =
+                    "Interrupted case-only rename could not be reconciled safely; files require recovery.",
+                MutationLeaseId = null
+            };
+        }
+
         var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
         var destinationExists = _fileSystem.FileExists(entry.NewPath);
 
@@ -666,16 +728,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 };
             }
 
-            var identity = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
-            return entry with
-            {
-                DestinationLength = identity?.Length,
-                DestinationCreationTimeUtc = identity?.CreationTimeUtc,
-                DestinationLastWriteTimeUtc = identity?.LastWriteTimeUtc,
-                State = UndoEntryState.Committed,
-                StateReason = "Recovered after an interrupted mutation.",
-                MutationLeaseId = null
-            };
+            return CommitRecoveredMove(entry);
         }
 
         return entry with
@@ -690,6 +743,59 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcileInterruptedUndo(UndoEntry entry)
     {
+        if (entry.Action == RenameAction.Move &&
+            CaseSafeFileMove.IsCaseOnlyRename(entry.OriginalPath, entry.NewPath))
+        {
+            if (DestinationPathSafety.FileExistsWithOrdinalPath(entry.OriginalPath))
+                return entry with
+                {
+                    State = UndoEntryState.Undone,
+                    StateReason = "Recovered completed undo after interruption.",
+                    MutationLeaseId = null
+                };
+
+            if (DestinationPathSafety.FileExistsWithOrdinalPath(entry.NewPath))
+                return entry with
+                {
+                    State = UndoEntryState.Committed,
+                    StateReason = "Undo was not observed; the entry remains recoverable.",
+                    MutationLeaseId = null
+                };
+
+            var temporaryPath = CaseSafeFileMove.GetTemporaryPath(
+                entry.OriginalPath,
+                entry.EntryId);
+            if (_fileSystem.FileExists(temporaryPath))
+            {
+                try
+                {
+                    _fileSystem.MoveFile(temporaryPath, entry.OriginalPath);
+                    return entry with
+                    {
+                        State = UndoEntryState.Undone,
+                        StateReason =
+                            "Recovered completed case-only undo after interruption.",
+                        MutationLeaseId = null
+                    };
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Could not finish interrupted case-only undo from {TemporaryPath}",
+                        temporaryPath);
+                }
+            }
+
+            return entry with
+            {
+                State = UndoEntryState.Failed,
+                StateReason =
+                    "Interrupted case-only undo left neither exact source nor destination path.",
+                MutationLeaseId = null
+            };
+        }
+
         var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
         var destinationExists = _fileSystem.FileExists(entry.NewPath);
 
@@ -739,6 +845,60 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcileInterruptedRollback(UndoEntry entry)
     {
+        if (entry.Action == RenameAction.Move &&
+            CaseSafeFileMove.IsCaseOnlyRename(entry.OriginalPath, entry.NewPath))
+        {
+            if (DestinationPathSafety.FileExistsWithOrdinalPath(entry.OriginalPath))
+                return entry with
+                {
+                    State = UndoEntryState.RolledBack,
+                    StateReason = "Recovered completed rollback after interruption.",
+                    MutationLeaseId = null
+                };
+
+            if (DestinationPathSafety.FileExistsWithOrdinalPath(entry.NewPath))
+                return entry with
+                {
+                    State = UndoEntryState.RollbackFailed,
+                    StateReason =
+                        "Rollback was not observed; the committed mutation remains recoverable.",
+                    MutationLeaseId = null
+                };
+
+            var temporaryPath = CaseSafeFileMove.GetTemporaryPath(
+                entry.OriginalPath,
+                entry.EntryId);
+            if (_fileSystem.FileExists(temporaryPath))
+            {
+                try
+                {
+                    _fileSystem.MoveFile(temporaryPath, entry.OriginalPath);
+                    return entry with
+                    {
+                        State = UndoEntryState.RolledBack,
+                        StateReason =
+                            "Recovered completed case-only rollback after interruption.",
+                        MutationLeaseId = null
+                    };
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Could not finish interrupted case-only rollback from {TemporaryPath}",
+                        temporaryPath);
+                }
+            }
+
+            return entry with
+            {
+                State = UndoEntryState.RollbackFailed,
+                StateReason =
+                    "Interrupted case-only rollback left neither exact source nor destination path.",
+                MutationLeaseId = null
+            };
+        }
+
         var sourceExists = _fileSystem.FileExists(entry.OriginalPath);
         var destinationExists = _fileSystem.FileExists(entry.NewPath);
 
@@ -782,6 +942,20 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         {
             State = UndoEntryState.RollbackFailed,
             StateReason = "Rollback was not observed; the committed mutation remains recoverable.",
+            MutationLeaseId = null
+        };
+    }
+
+    private UndoEntry CommitRecoveredMove(UndoEntry entry)
+    {
+        var identity = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
+        return entry with
+        {
+            DestinationLength = identity?.Length,
+            DestinationCreationTimeUtc = identity?.CreationTimeUtc,
+            DestinationLastWriteTimeUtc = identity?.LastWriteTimeUtc,
+            State = UndoEntryState.Committed,
+            StateReason = "Recovered after an interrupted mutation.",
             MutationLeaseId = null
         };
     }

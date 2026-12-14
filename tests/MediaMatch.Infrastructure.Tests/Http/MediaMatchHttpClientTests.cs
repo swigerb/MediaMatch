@@ -430,6 +430,8 @@ public sealed partial class MediaMatchHttpClientTests
     {
         var time = new FakeTimeProvider();
         var attempts = 0;
+        var firstAttempt = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
             .Setup<Task<HttpResponseMessage>>(
@@ -439,6 +441,7 @@ public sealed partial class MediaMatchHttpClientTests
             .ReturnsAsync(() =>
             {
                 attempts++;
+                firstAttempt.TrySetResult();
                 var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
                 response.Headers.RetryAfter =
                     new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromHours(1));
@@ -462,6 +465,7 @@ public sealed partial class MediaMatchHttpClientTests
 
         var operation = provider.GetRequiredService<IAniDbProvider>()
             .GetAnimeEpisodesAsync(987654321);
+        await firstAttempt.Task.WaitAsync(TimeSpan.FromSeconds(5));
         time.Advance(TimeSpan.FromSeconds(2));
 
         var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
@@ -615,6 +619,81 @@ public sealed partial class MediaMatchHttpClientTests
 
         redacted.Should().NotContain("SYNTHETIC_TOKEN");
         redacted.Should().Contain("****");
+    }
+
+    [Fact]
+    public async Task RealShapedHeadersAndUrls_DoNotLeakIntoHttpLogsOrExceptions()
+    {
+        const string marker = "MARKER-SECRET-1234";
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.NotFound)
+                {
+                    ReasonPhrase =
+                        $"Provider rejected https://test.local/resource?api_key={marker}"
+                };
+                return response;
+            });
+
+        var logger = new CollectingLogger<MediaMatchHttpClient>();
+        var sut = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            logger,
+            maxRetries: 0);
+        var headers = new Dictionary<string, string>
+        {
+            ["Authorization"] = $"Bearer {marker}",
+            ["apikey"] = marker,
+            ["Api-Key"] = marker
+        };
+
+        var act = () => sut.GetAsync<TestPayload>(
+            $"https://test.local/search?api_key={marker}&title=movie",
+            headers);
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        var captured = string.Join(
+            '\n',
+            logger.Messages,
+            exception.Which.Message,
+            exception.Which.ToString());
+
+        captured.Should().NotContain(marker);
+        captured.Should().Contain("test.local");
+    }
+
+    [Fact]
+    public async Task TimeoutExceptionContainingRealUrl_DoesNotLeakMarker()
+    {
+        const string marker = "MARKER-SECRET-1234";
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException(
+                $"Timed out at https://test.local/search?api_key={marker}&provider=tmdb"));
+
+        var logger = new CollectingLogger<MediaMatchHttpClient>();
+        var sut = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            logger,
+            maxRetries: 0);
+
+        var act = () => sut.GetAsync<TestPayload>(
+            $"https://test.local/search?api_key={marker}&provider=tmdb");
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        string.Join(
+                '\n',
+                logger.Messages,
+                exception.Which.Message,
+                exception.Which.ToString())
+            .Should()
+            .NotContain(marker);
     }
 
     [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]

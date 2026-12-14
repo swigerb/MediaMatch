@@ -879,8 +879,14 @@ public sealed class FileOrganizationServiceTests
             results.Should().OnlyContain(result => !result.Success);
             results[0].Warnings.Should().Contain(warning =>
                 warning.Contains("Rollback failed", StringComparison.Ordinal));
+            results[1].Warnings.Should().Contain(warning =>
+                warning.Contains("Rename failed", StringComparison.Ordinal));
+            results[1].Warnings.Should().Contain(warning =>
+                warning.Contains("Injected mutation failure", StringComparison.Ordinal));
             File.Exists(source1).Should().BeFalse();
             (await File.ReadAllTextAsync(destination1)).Should().Be("source-1");
+            (await File.ReadAllTextAsync(source2)).Should().Be("source-2");
+            File.Exists(destination2).Should().BeFalse();
             var recoverable = await undo.GetJournalAsync();
             recoverable.Should().ContainSingle(entry =>
                 entry.State == UndoEntryState.RollbackFailed);
@@ -893,6 +899,357 @@ public sealed class FileOrganizationServiceTests
             File.Exists(destination1).Should().BeFalse();
             (await undo.GetJournalAsync()).Should().NotContain(entry =>
                 entry.State == UndoEntryState.RollbackFailed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_NtfsCaseOnlyMove_RenamesWithoutCollisionOrDataLoss()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_case_only_move_").FullName;
+        var journalPath = root + ".undo.json";
+        try
+        {
+            if (!string.Equals(
+                    new DriveInfo(root).DriveFormat,
+                    "NTFS",
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(root, "movie.mkv");
+            var destination = Path.Combine(root, "Movie.mkv");
+            var payload = new byte[] { 0x4d, 0x45, 0x44, 0x49, 0x41, 0x00 };
+            await File.WriteAllBytesAsync(source, payload);
+
+            var planId = Guid.NewGuid();
+            var plan = new FileOrganizationPlan(
+                planId,
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                new PhysicalFileSystem(),
+                undoJournal: undo);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeTrue();
+            results[0].Warnings.Should().NotContain(warning =>
+                warning.Contains("identical", StringComparison.OrdinalIgnoreCase));
+            var renamedEntries = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .ToArray();
+            renamedEntries.Should().ContainSingle();
+            string.Equals(
+                renamedEntries[0].Name,
+                "Movie.mkv",
+                StringComparison.Ordinal).Should().BeTrue();
+            (await File.ReadAllBytesAsync(renamedEntries[0].FullName)).Should().Equal(payload);
+            Directory.EnumerateFileSystemEntries(
+                    root,
+                    "*mediamatch-case-rename*",
+                    SearchOption.TopDirectoryOnly)
+                .Should().BeEmpty();
+
+            var undone = await undo.UndoSessionAsync(planId);
+
+            undone.SucceededCount.Should().Be(1);
+            var restoredEntries = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .ToArray();
+            restoredEntries.Should().ContainSingle();
+            string.Equals(
+                restoredEntries[0].Name,
+                "movie.mkv",
+                StringComparison.Ordinal).Should().BeTrue();
+            (await File.ReadAllBytesAsync(restoredEntries[0].FullName)).Should().Equal(payload);
+            Directory.EnumerateFileSystemEntries(
+                    root,
+                    "*mediamatch-case-rename*",
+                    SearchOption.TopDirectoryOnly)
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            File.Delete(journalPath);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_NtfsCaseOnlySecondMoveStepFailure_RestoresOriginalAndReportsFailure()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_case_step2_failure_").FullName;
+        try
+        {
+            if (!string.Equals(
+                    new DriveInfo(root).DriveFormat,
+                    "NTFS",
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(root, "movie.mkv");
+            var destination = Path.Combine(root, "Movie.mkv");
+            var payload = new byte[] { 1, 2, 3, 4, 5 };
+            await File.WriteAllBytesAsync(source, payload);
+            var physical = new PhysicalFileSystem();
+            var fileSystem = CreatePhysicalFileSystemMock(physical);
+            var entryId = Guid.NewGuid();
+            var temporaryPath = Path.Combine(
+                root,
+                $".mediamatch-case-rename-{entryId:N}.tmp");
+            fileSystem
+                .Setup(service => service.MoveFile(
+                    temporaryPath,
+                    destination))
+                .Throws(new IOException("Injected case-only step 2 failure."));
+            var journal = new Mock<IUndoJournalService>();
+            var planId = Guid.NewGuid();
+            journal
+                .Setup(service => service.RecordPendingAsync(
+                    It.IsAny<UndoEntry>(),
+                    planId,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(entryId);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem.Object,
+                undoJournal: journal.Object);
+            var plan = new FileOrganizationPlan(
+                planId,
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeFalse();
+            results[0].Warnings.Should().Contain(warning =>
+                warning.Contains("restored", StringComparison.OrdinalIgnoreCase));
+            var entries = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .ToArray();
+            entries.Should().ContainSingle();
+            string.Equals(
+                entries[0].Name,
+                "movie.mkv",
+                StringComparison.Ordinal).Should().BeTrue();
+            (await File.ReadAllBytesAsync(entries[0].FullName)).Should().Equal(payload);
+            journal.Verify(
+                service => service.MarkFailedAsync(
+                    entryId,
+                    It.Is<string>(reason => reason.Contains("Case-only rename failed")),
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_NtfsCaseOnlyCopy_SkipsWithoutSecondFile()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_case_copy_").FullName;
+        try
+        {
+            if (!string.Equals(
+                    new DriveInfo(root).DriveFormat,
+                    "NTFS",
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(root, "movie.mkv");
+            var destination = Path.Combine(root, "Movie.mkv");
+            var payload = new byte[] { 9, 8, 7, 6 };
+            await File.WriteAllBytesAsync(source, payload);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Copy,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                new PhysicalFileSystem());
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle();
+            results[0].Warnings.Should().Contain(warning =>
+                warning.Contains("cannot create a second entry", StringComparison.OrdinalIgnoreCase));
+            var entries = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .ToArray();
+            entries.Should().ContainSingle();
+            string.Equals(
+                entries[0].Name,
+                "movie.mkv",
+                StringComparison.Ordinal).Should().BeTrue();
+            (await File.ReadAllBytesAsync(entries[0].FullName)).Should().Equal(payload);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_OccupiedCaseRenameTempPath_RejectsBeforeMutation()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_case_occupied_temp_").FullName;
+        try
+        {
+            if (!string.Equals(
+                    new DriveInfo(root).DriveFormat,
+                    "NTFS",
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(root, "movie.mkv");
+            var destination = Path.Combine(root, "Movie.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var physical = new PhysicalFileSystem();
+            var fileSystem = CreatePhysicalFileSystemMock(physical);
+            var entryId = Guid.NewGuid();
+            var temporaryPath = Path.Combine(
+                root,
+                $".mediamatch-case-rename-{entryId:N}.tmp");
+            await File.WriteAllTextAsync(temporaryPath, "occupied");
+            var journal = new Mock<IUndoJournalService>();
+            var planId = Guid.NewGuid();
+            journal
+                .Setup(service => service.RecordPendingAsync(
+                    It.IsAny<UndoEntry>(),
+                    planId,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(entryId);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                fileSystem.Object,
+                undoJournal: journal.Object);
+            var plan = new FileOrganizationPlan(
+                planId,
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeFalse();
+            results[0].Warnings.Should().Contain(warning =>
+                warning.Contains("temporary path", StringComparison.OrdinalIgnoreCase));
+            (await File.ReadAllTextAsync(source)).Should().Be("source");
+            (await File.ReadAllTextAsync(temporaryPath)).Should().Be("occupied");
+            Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path).Name)
+                .Should().BeEquivalentTo(["movie.mkv", ".mediamatch-case-rename-" + entryId.ToString("N") + ".tmp"]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_LinuxCaseSensitivePair_PreservesBothFilesAsCollision()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_case_sensitive_").FullName;
+        try
+        {
+            var lower = Path.Combine(root, "a.mkv");
+            var upper = Path.Combine(root, "A.mkv");
+            await File.WriteAllTextAsync(lower, "lower");
+            await File.WriteAllTextAsync(upper, "upper");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        lower,
+                        upper,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true),
+                    new FileOrganizationResult(
+                        upper,
+                        lower,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                new PhysicalFileSystem());
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().HaveCount(2).And.OnlyContain(result => !result.Success);
+            (await File.ReadAllTextAsync(lower)).Should().Be("lower");
+            (await File.ReadAllTextAsync(upper)).Should().Be("upper");
+            Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path).Name)
+                .Should().BeEquivalentTo(["a.mkv", "A.mkv"]);
         }
         finally
         {

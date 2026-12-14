@@ -118,6 +118,51 @@ public sealed class WindowsNativeInteropTests
         }
     }
 
+    [Fact]
+    public void FileCloneService_OnNtfs_DestinationRace_PreservesRaceWinner()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory("MediaMatch-clone-race-");
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(directory.FullName)!);
+            if (!string.Equals(drive.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var sourceBytes = new byte[16 * 1024 * 1024];
+            Array.Fill(sourceBytes, (byte)0x5A);
+            var source = Path.Combine(directory.FullName, "source.bin");
+            var destination = Path.Combine(directory.FullName, "destination.bin");
+            File.WriteAllBytes(source, sourceBytes);
+
+            byte[] racerBytes = [0xCC, 0xDD, 0xEE];
+            var act = () => FileCloneService.CopyWithoutClobber(
+                source,
+                destination,
+                (_, destinationPath) =>
+                {
+                    using var destinationStream = new FileStream(
+                        destinationPath,
+                        FileMode.CreateNew,
+                        FileAccess.Write,
+                        FileShare.None);
+                    destinationStream.Write(racerBytes, 0, racerBytes.Length);
+                    destinationStream.Flush(flushToDisk: true);
+                });
+
+            act.Should().Throw<IOException>();
+            File.ReadAllBytes(destination).Should().Equal(racerBytes);
+            File.ReadAllBytes(source).Should().Equal(sourceBytes);
+            Directory.EnumerateFiles(directory.FullName, "*.tmp").Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
+    }
+
     [ReFsFact]
     public void FileCloneService_OnConfiguredReFs_UsesBlockCloneWithIndependentWrites()
     {

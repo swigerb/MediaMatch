@@ -1,5 +1,7 @@
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using MediaMatch.Application.Services;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
@@ -35,7 +37,7 @@ public sealed class RenamePathTransformerTests
                 new RenamePathTransformOptions(
                     Lowercase: true,
                     SceneStyle: true,
-                    ReplacementsAfter: ["The=Release"]));
+                    ReplacementsAfter: [ReplacementRule.Parse("The=Release")]));
 
             transformed.Items.Should().ContainSingle();
             transformed.Items[0].NewPath.Should().Be(
@@ -70,6 +72,29 @@ public sealed class RenamePathTransformerTests
             [@"A\x3D=X"]);
 
         transformed.Should().Be("XB");
+    }
+
+    [Fact]
+    public void ApplyReplacementRules_LookbehindAndEquals_AreLiteralTypedRules()
+    {
+        var transformed = RenamePathTransformer.ApplyReplacementRulePairs(
+            "Season 01 A=B",
+            [
+                new ReplacementRule(@"(?<=Season )0", ""),
+                new ReplacementRule("A=B", "C")
+            ]);
+
+        transformed.Should().Be("Season 1 C");
+    }
+
+    [Fact]
+    public void ApplyReplacementRulePairs_CatastrophicRegexTimesOutAtOneSecond()
+    {
+        var action = () => RenamePathTransformer.ApplyReplacementRulePairs(
+            new string('a', 30) + "!",
+            [new ReplacementRule("(a+)+$", "x")]);
+
+        action.Should().Throw<RegexMatchTimeoutException>();
     }
 
     [Fact]

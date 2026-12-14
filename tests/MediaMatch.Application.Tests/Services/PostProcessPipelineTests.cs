@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Commands;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -138,6 +139,118 @@ public sealed class PostProcessPipelineTests
             .Should().ThrowAsync<OperationCanceledException>();
 
         a2.Verify(a => a.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAfterApplyAsync_CancellationPropagatesAndStopsLaterActions()
+    {
+        using var cts = new CancellationTokenSource();
+        var first = CreateAction("first");
+        first.Setup(value => value.ExecuteAsync(
+                It.IsAny<FileOrganizationResult>(),
+                It.IsAny<CancellationToken>()))
+            .Callback(() => cts.Cancel())
+            .Returns(Task.CompletedTask);
+        var later = CreateAction("later");
+        var pipeline = new PostProcessPipeline([first.Object, later.Object]);
+        var selected = new HashSet<string>(["first", "later"], StringComparer.OrdinalIgnoreCase);
+
+        var act = () => RenamePostActionService.ExecuteAfterApplyAsync(
+            [SuccessResult],
+            selected,
+            pipeline,
+            cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        first.Verify(
+            value => value.ExecuteAsync(SuccessResult, It.IsAny<CancellationToken>()),
+            Times.Once);
+        later.Verify(
+            value => value.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAfterApplyAsync_RunsOnceOnlyForSuccessfulCommittedItems()
+    {
+        var action = CreateAction("recording");
+        var pipeline = new PostProcessPipeline([action.Object]);
+        var successful = new FileOrganizationResult(
+            @"C:\media\source-success.mkv",
+            @"C:\media\success.mkv",
+            0.95f,
+            MediaType.Movie,
+            [],
+            true);
+        var failed = new FileOrganizationResult(
+            @"C:\media\source-failed.mkv",
+            null,
+            0.5f,
+            MediaType.Movie,
+            ["rename failed"],
+            false);
+        var skipped = new FileOrganizationResult(
+            @"C:\media\source-skipped.mkv",
+            null,
+            0.5f,
+            MediaType.Movie,
+            ["item skipped"],
+            false);
+
+        var executions = await RenamePostActionService.ExecuteAfterApplyAsync(
+            [successful, failed, skipped],
+            new HashSet<string>(["recording"], StringComparer.OrdinalIgnoreCase),
+            pipeline);
+
+        action.Verify(
+            value => value.ExecuteAsync(successful, It.IsAny<CancellationToken>()),
+            Times.Once);
+        action.Verify(
+            value => value.ExecuteAsync(failed, It.IsAny<CancellationToken>()),
+            Times.Never);
+        action.Verify(
+            value => value.ExecuteAsync(skipped, It.IsAny<CancellationToken>()),
+            Times.Never);
+        executions.Should().HaveCount(3);
+        executions[0].OverallSuccess.Should().BeTrue();
+        executions[1].Organization.Success.Should().BeFalse();
+        executions[2].Organization.Success.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAfterApplyAsync_FailingAction_KeepsCommittedDestinationAndReturnsFailure()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_post_action_failure_");
+        var destination = Path.Combine(root.FullName, "renamed.mkv");
+        await File.WriteAllBytesAsync(destination, [0x4e, 0x45, 0x57]);
+        var destinationBytes = await File.ReadAllBytesAsync(destination);
+        var action = CreateAction("recording", throws: true);
+        var pipeline = new PostProcessPipeline([action.Object]);
+        var successful = new FileOrganizationResult(
+            Path.Combine(root.FullName, "source.mkv"),
+            destination,
+            0.95f,
+            MediaType.Movie,
+            [],
+            true);
+
+        try
+        {
+            var executions = await RenamePostActionService.ExecuteAfterApplyAsync(
+                [successful],
+                new HashSet<string>(["recording"], StringComparer.OrdinalIgnoreCase),
+                pipeline);
+
+            executions.Should().ContainSingle();
+            executions[0].Organization.NewPath.Should().Be(destination);
+            executions[0].OverallSuccess.Should().BeFalse();
+            File.Exists(destination).Should().BeTrue();
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(destinationBytes);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Fact]

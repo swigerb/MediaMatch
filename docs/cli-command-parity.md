@@ -9,7 +9,7 @@ pane supplies its own structured output and interaction adapters.
 | Revision | Role | Evidence boundary |
 |---|---|---|
 | `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Published CI evidence checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
-| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
+| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and structured replacement rules. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
 
@@ -46,7 +46,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | Targets | Repeat `--path` or positional paths after a verb | Implemented | Implemented, invocation-local CWD | E1 path/quoted-input tests; E2 scan test |
 | `--batch` | `--batch` / `--non-interactive` | No unattended prompts; reviewed apply requires `--yes` | Same authorization rule | E2 batch-without-yes; E3 reviewed-plan authorization |
 | `--verbose` | `--verbose` | Redacted invocation summary on stderr | Structured informational summary | E1/E2 diagnostics cases; not per-item execution tracing or a global log-level change |
-| `--hits` | `match --hits <COUNT>` | Limits candidate output; rename always rejects it with exit 2 | Same match limit and rename rejection | E1 rename-hits rejection; E2 candidate limit |
+| `--hits` | `match --hits <COUNT>` / `rename --hits <COUNT>` | Defaults to 10 for rename (previously unlimited) and limits retained candidates returned or offered for each metadata search | Same shared rename/match candidate limit | The configured `hits` default now applies to rename when `--hits` is omitted; explicit options override it |
 | `--no-style` | `--no-style` | Disables Spectre ANSI styling | Structured XAML output has no terminal ANSI styling | Source behavior; no dedicated styling-equivalence case |
 | Interactive selection | `--provider` with `--candidate` or exact ID; native selection dialog | Implemented | Implemented | E2 ambiguous selection; E3 exact selection |
 | Help/version | `--help`, `--version` | Implemented | Same command tree | Native-RID CLI smoke; installed pane interaction still unverified |
@@ -58,15 +58,16 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
 | `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
 | Per-type directories | `--movie-directory`, `--episode-directory` | Implemented | Implemented, including explicit media override | E4 exact destination roots |
-| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Transforms parsed string metadata before lookup | Same shared parsed-metadata pipeline | E5 real provider queries and CLI/native preview paths; templates are not rewritten |
-| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Same shared transformation | E2/E3 contained-path cases |
+| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Transforms parsed string metadata before lookup | Same shared parsed-metadata pipeline | E5 real provider queries and CLI/native preview paths; JSON config supports every .NET regex search; templates are not rewritten |
+| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Same shared transformation | E2/E3 contained-path cases; JSON config supports every .NET regex search |
 | `movie_api` | `--movie-api` with `TMDb` or `OMDb` | Restricts normal search to that provider; provider-only rename is review-only | Same shared selection contract | E1/E5 provider-only search and selection tests; exact selection is still required to authorize ambiguous work |
 | `episode_api` | `--episode-api` with `TVMaze` or `TVDb` | Restricts normal search to that provider | Same shared selection contract | TVDb is a MediaMatch extension; 2.8.0 removed it |
 | `--id-imdb`, `--id-tmdb`, `--id-tvmaze` | Those options or `--imdb-id`, `--tmdb-id`, `--tvmaze-id` | Infer OMDb, TMDb or TVMaze respectively | Same shared converter | E1 canonical provider inference and namespace tests |
 | Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Infers TVDb | Same shared converter | MediaMatch extension, not an active mNamer 2.8.0 option |
 | Generic exact selection | `--provider NAME --provider-id ID` or `--candidate INDEX` | Explicit provider required | Same validation | E1 provider/namespace tests; E3 exact reviewed selection |
-| `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Preview only; Uno apply stays gated | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
-| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run/save may omit selection | Same validation | `--action test` alone is not the `--dry-run` exemption and still requires selection |
+| `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Same preview-only contract; `--apply` is rejected; Uno apply stays gated | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
+| `--apply ACTIONS` | `--apply ACTIONS` | Runs selected actions only after successful committed renames; failures are per-item results | Rejected before mutation; native post-actions remain gated | Terminal post-actions require the `mediamatch` CLI. A future reviewed-plan post-action design is pending; unknown/unavailable actions still fail with redaction before processing |
+| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run, test and save-plan may omit selection | Same validation | `--action test` is a non-mutating preview for the no-guess rule |
 | `--no-overwrite` | Same long option; no-clobber is mandatory | Cannot disable no-clobber | Cannot disable no-clobber | E2/E3 occupied-destination preservation |
 | `--no-cache` | Invocation-local cache bypass | Does not delete cache | Does not delete cache | E3 provider-cache bypass; native scope is source-reviewed |
 | `--clear-cache` | `cache clear` | Explicit clear, with failures reported | Same command/service | E3 real cache clear/failure; no equivalent root alias is claimed |
@@ -132,6 +133,17 @@ only the raw filename stem; `{file}`, `{ext}` and `{extension}` retain raw
 identity. `ReleaseInfo.OriginalFileName` is a transformed metadata label, not a
 physical path or the source of the `{fn}` binding.
 
+Configuration files accept `replace_before` and `replace_after` as JSON objects
+whose property names are regex SEARCH values and whose string values are
+REPLACEMENT values. Object SEARCH values are carried as structured
+`(search, replace)` pairs, so regex constructs and literal text containing `=`
+are represented without reinterpretation. Existing arrays and strings using
+`SEARCH=REPLACEMENT` remain accepted. On the command line, each argument is
+split at its first unescaped `=`; an encoded regex form such as `\x3D` remains
+accepted in SEARCH. The persisted settings reader accepts existing string
+rules and preserves them on unrelated updates; changed rules are serialized
+as structured objects whenever a string form would be ambiguous.
+
 Configuration precedence is explicit file, otherwise nearest ancestor
 `.mediamatch.json` (including the invocation directory), otherwise a home file.
 A selected file overlays fresh defaults, **not** the persisted profile. With no
@@ -172,11 +184,14 @@ unimplemented non-safety capabilities:
 - Overwrite remains prohibited. Use a new output path, remove the conflicting
   destination explicitly, or rely on the failed result.
 - Ambiguous candidates are not auto-applied. Batch mode fails or previews them
-  for review; `--hits` controls emitted match candidates only and does not
-  authorize a candidate.
+  for review; `--hits` bounds match and rename candidates returned or offered
+  for review and does not authorize a candidate.
 - Applying saved work uses exact reviewed-plan identities and destinations.
   `--plan` cannot be combined with pattern, provider, filter, language or
-  mutation overrides.
+  mutation overrides, including post-actions. The terminal CLI runs post-actions
+  only after direct committed work; preview, save-plan and reviewed-plan modes
+  never run them. Native post-actions are rejected pending a reviewed-plan
+  post-action design.
 - Cache bypass and explicit `cache clear` are separate operations. `--no-cache`
   never deletes shared persistent entries.
 
@@ -185,9 +200,14 @@ unimplemented non-safety capabilities:
 The reviewed source has the following retained restrictions; they are not
 waived parity differences:
 
-- Rename hits, native post-action execution, and Uno rename apply remain gated.
+- Rename hits may be limited for review with `--hits`; unresolved candidates must still be selected.
+- Native console rename mutation is restricted to reviewed plans. Windows
+  supports applying an exact reviewed plan with confirmation or `--yes`;
+  unreviewed direct apply is refused on every native host. Linux and macOS
+  native rename mutation remains unavailable.
+- Native post-actions are gated pending an approved reviewed-plan post-action
+  design. Use the terminal `mediamatch` CLI for current post-action execution.
 - Full native/CLI parity and the `match` migration decision remain incomplete.
-- Full regex representability remains an explicit restriction.
 - Configured `movie_api`/`episode_api` defaults are provider-only selection,
   not identity authority. Without `--media`, each file now routes to the
   configured provider for its detected domain (source `36e3df3`); files whose
@@ -204,7 +224,7 @@ Revision `a4af890c72b4cfa9b68b5397db4d88267190d5ef` includes reviewed GUI source
 `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI
 `6d8f6215b595643148ac855a66c924e39a5d0c5d`. It adds forced-media and parsed-query
 corrections, TMDb domain preservation, reusable command defaults with explicit
-presence, and shared object-replacement rejection. Source approval is not native
+presence, and structured replacement rules. Source approval is not native
 Windows 11 keyboard, Narrator, High Contrast, or external-provider acceptance.
 
 The explicit approval or deprecation of the `match` semantic migration remains

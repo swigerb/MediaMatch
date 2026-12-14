@@ -395,8 +395,8 @@ public sealed class ConfigurationFoundationRegressionTests
             RenameAction = RenameAction.Copy,
             DryRun = true,
             PostActions = ["script-a", "script-b"],
-            ReplacementsBefore = ["Default=Wrong"],
-            ReplacementsAfter = ["Default=Wrong"]
+            ReplacementsBefore = [ReplacementRule.Parse("Default=Wrong")],
+            ReplacementsAfter = [ReplacementRule.Parse("Default=Wrong")]
         };
         var request = new RenameRequest(
             Paths: [@"C:\synthetic"],
@@ -423,8 +423,8 @@ public sealed class ConfigurationFoundationRegressionTests
             Lowercase: false,
             Scene: false,
             Language: "de",
-            ReplacementsBefore: ["Matrixx=Matrix"],
-            ReplacementsAfter: ["Release=Final"],
+            ReplacementsBefore: [ReplacementRule.Parse("Matrixx=Matrix")],
+            ReplacementsAfter: [ReplacementRule.Parse("Release=Final")],
             ProviderSelection: null,
             Hits: 10,
             HitsSpecified: false,
@@ -462,8 +462,8 @@ public sealed class ConfigurationFoundationRegressionTests
         applied.Lowercase.Should().BeFalse();
         applied.Scene.Should().BeFalse();
         applied.Language.Should().Be("de");
-        applied.ReplacementsBefore.Should().Equal("Matrixx=Matrix");
-        applied.ReplacementsAfter.Should().Equal("Release=Final");
+        applied.ReplacementsBefore.Should().Equal(ReplacementRule.Parse("Matrixx=Matrix"));
+        applied.ReplacementsAfter.Should().Equal(ReplacementRule.Parse("Release=Final"));
     }
 
     [Fact]
@@ -555,8 +555,8 @@ public sealed class ConfigurationFoundationRegressionTests
                 Scene = true,
                 RenameAction = RenameAction.Test,
                 PostActions = ["synthetic-post-action"],
-                ReplacementsBefore = ["Matrixx=Wrong"],
-                ReplacementsAfter = ["Matrix=Wrong"]
+                ReplacementsBefore = [ReplacementRule.Parse("Matrixx=Wrong")],
+                ReplacementsAfter = [ReplacementRule.Parse("Matrix=Wrong")]
             }
         };
 
@@ -573,29 +573,78 @@ public sealed class ConfigurationFoundationRegressionTests
         applied.ReplacementsAfter.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("=x")]
+    [InlineData("foo")]
+    public void ReplacementRule_LegacyStringInputs_ParseOrLoadWithoutImplicitLoss(string value)
+    {
+        if (value.Length == 0)
+        {
+            var constructor = () => new ReplacementRule("", "x");
+            constructor.Should().Throw<ArgumentException>()
+                .WithMessage("*SEARCH cannot be empty*");
+        }
+        else
+        {
+            var action = () => ReplacementRule.Parse(value);
+            action.Should().Throw<ArgumentException>();
+        }
+
+        var json = System.Text.Json.JsonSerializer.Serialize(value);
+        var rule = System.Text.Json.JsonSerializer.Deserialize<ReplacementRule>(json);
+        rule.Should().NotBeNull();
+        rule!.ToDelimitedString().Should().Be(value);
+        System.Text.Json.JsonSerializer.Serialize(rule).Should().Be(json);
+    }
+
     [Fact]
-    public void SetJsonReplacementObject_SearchContainingEquals_RejectedAndSettingsUnchanged()
+    public void ReplacementRule_ObjectAndLookbehind_AreTypedAndRoundTrippable()
+    {
+        var rules = new[]
+        {
+            new ReplacementRule(@"(?<=Season )0", ""),
+            new ReplacementRule("A=B", "C")
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(rules);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var values = document.RootElement.EnumerateArray().ToArray();
+        values.Should().HaveCount(2);
+        values[0].EnumerateObject()
+            .Single(property => property.Name == "search").Value.GetString()
+            .Should().Be(@"(?<=Season )0");
+        values[0].EnumerateObject()
+            .Single(property => property.Name == "replace").Value.GetString()
+            .Should().Be("");
+        values[1].EnumerateObject()
+            .Single(property => property.Name == "search").Value.GetString()
+            .Should().Be("A=B");
+        values[1].EnumerateObject()
+            .Single(property => property.Name == "replace").Value.GetString()
+            .Should().Be("C");
+    }
+
+    [Fact]
+    public void SetJsonReplacementObject_SearchContainingEquals_IsAcceptedAndTyped()
     {
         var settings = new AppSettings
         {
             CommandDefaults = new CommandDefaultSettings
             {
-                ReplacementsBefore = ["Existing=Keep"]
+                ReplacementsBefore = [ReplacementRule.Parse("Existing=Keep")]
             }
         };
         using var document = System.Text.Json.JsonDocument.Parse(
             """{"A=B":"C"}""");
 
-        var action = () => CommandConfigurationKeys.SetJson(
-                settings,
-                "replace_before",
-                document.RootElement);
+        CommandConfigurationKeys.SetJson(
+            settings,
+            "replace_before",
+            document.RootElement);
 
-        var exception = action.Should().Throw<ArgumentException>().Which;
-        exception.Message.Should().Contain("SEARCH containing '='")
-            .And.Contain(@"\x3D");
         settings.CommandDefaults.ReplacementsBefore
-            .Should().Equal("Existing=Keep");
+            .Should().ContainSingle()
+            .Which.Should().Be(new ReplacementRule("A=B", "C"));
     }
 
     [Fact]
@@ -611,7 +660,7 @@ public sealed class ConfigurationFoundationRegressionTests
             document.RootElement);
 
         settings.CommandDefaults.ReplacementsBefore
-            .Should().Equal(@"A\x3D=C");
+            .Should().Equal(ReplacementRule.Parse(@"A\x3D=C"));
         RenamePathTransformer.ValidateReplacementRules(
                 settings.CommandDefaults.ReplacementsBefore)
             .Should().BeEmpty();
@@ -624,7 +673,7 @@ public sealed class ConfigurationFoundationRegressionTests
             arrayDocument.RootElement);
 
         settings.CommandDefaults.ReplacementsBefore
-            .Should().Equal(@"B\x3D=D");
+            .Should().Equal(ReplacementRule.Parse(@"B\x3D=D"));
         RenamePathTransformer.ValidateReplacementRules(
                 settings.CommandDefaults.ReplacementsBefore)
             .Should().BeEmpty();

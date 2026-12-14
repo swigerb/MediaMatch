@@ -91,13 +91,14 @@ public sealed class FileCloneService : IFileCloneService
 
             case CloneCapability.Copy:
             default:
-                CopyWithoutClobber(source, destination);
+                CopyWithoutClobber(source, destination, beforeCommit: null);
                 _logger.LogDebug("Used standard copy for {Source}", source);
                 return CloneCapability.Copy;
         }
     }
 
-    private static void CopyWithoutClobber(string source, string destination)
+    /// <summary>Invokes <paramref name="beforeCommit"/> after the temporary copy closes and before the no-overwrite commit.</summary>
+    internal static void CopyWithoutClobber(string source, string destination, Action<string, string>? beforeCommit)
     {
         var destinationDirectory =
             Path.GetDirectoryName(destination) ?? Directory.GetCurrentDirectory();
@@ -107,6 +108,7 @@ public sealed class FileCloneService : IFileCloneService
         try
         {
             File.Copy(source, temporaryPath, overwrite: false);
+            beforeCommit?.Invoke(temporaryPath, destination);
             File.Move(temporaryPath, destination, overwrite: false);
         }
         finally

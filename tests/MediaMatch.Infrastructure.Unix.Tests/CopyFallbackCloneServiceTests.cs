@@ -100,6 +100,35 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
     }
 
     [Fact]
+    public void CloneFile_DestinationRace_PreservesRaceWinner()
+    {
+        var sourceBytes = Enumerable.Repeat((byte)0x5A, 64 * 1024).ToArray();
+        var source = Path.Combine(_tempDir, "source-race.txt");
+        var dest = Path.Combine(_tempDir, "dest-race.txt");
+        File.WriteAllBytes(source, sourceBytes);
+
+        byte[] racerBytes = [0xCC, 0xDD, 0xEE];
+        var act = () => CopyFallbackCloneService.CopyWithoutClobber(
+            source,
+            dest,
+            (_, destinationPath) =>
+            {
+                using var destinationStream = new FileStream(
+                    destinationPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None);
+                destinationStream.Write(racerBytes, 0, racerBytes.Length);
+                destinationStream.Flush(flushToDisk: true);
+            });
+
+        act.Should().Throw<IOException>();
+        File.ReadAllBytes(dest).Should().Equal(racerBytes);
+        File.ReadAllBytes(source).Should().Equal(sourceBytes);
+        Directory.EnumerateFiles(_tempDir, "*.tmp").Should().BeEmpty();
+    }
+
+    [Fact]
     public void CloneFile_PathSpecificFailure_DoesNotPoisonCache()
     {
         // Arrange — first call fails for path-specific reason, second succeeds.

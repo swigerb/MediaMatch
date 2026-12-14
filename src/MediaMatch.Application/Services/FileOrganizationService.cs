@@ -107,13 +107,30 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
-                if (DestinationPathSafety.PathsReferToSameLocation(
+                if (DestinationPathSafety.PathsAreOrdinallyIdentical(
                     item.OriginalPath,
                     item.NewPath))
                 {
                     finalResults.Add(item with
                     {
                         Warnings = [.. item.Warnings, "Source and destination are identical - skipped"]
+                    });
+                    continue;
+                }
+
+                if (CaseSafeFileMove.IsCaseOnlyRename(
+                        item.OriginalPath,
+                        item.NewPath) &&
+                    plan.Action != RenameAction.Move)
+                {
+                    finalResults.Add(item with
+                    {
+                        Warnings =
+                        [
+                            .. item.Warnings,
+                            "Source and destination are identical - skipped",
+                            $"{plan.Action} cannot create a second entry at the same location."
+                        ]
                     });
                     continue;
                 }
@@ -152,7 +169,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         item.NewPath,
                         plan.Action,
                         plan.OutputRoot,
-                        createdDirectories).ConfigureAwait(false);
+                        createdDirectories,
+                        entryId).ConfigureAwait(false);
 
                     var identity = _fileSystem.GetFileArtifactIdentity(item.NewPath);
                     completed.Add(new CompletedOperation(
@@ -221,7 +239,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         {
                             await _undoJournal.MarkFailedAsync(
                                 entryId,
-                                $"Mutation failed before completion: {ex.Message}",
+                                DescribeMutationFailure(ex),
                                 CancellationToken.None).ConfigureAwait(false);
                         }
                         catch (Exception journalException)
@@ -326,7 +344,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
                         error: $"Destination conflicts with another source: {item.NewPath}");
 
                 if (_fileSystem.FileExists(item.NewPath) &&
-                    !DestinationPathSafety.PathsReferToSameLocation(
+                    !CaseSafeFileMove.IsSameFile(
+                        _fileSystem,
                         item.NewPath,
                         item.OriginalPath))
                     return (item, error: $"Destination already exists: {item.NewPath}");
@@ -406,7 +425,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
         string destination,
         RenameAction action,
         string outputRoot,
-        ICollection<string> createdDirectories)
+        ICollection<string> createdDirectories,
+        Guid entryId)
     {
         if (!DestinationPathSafety.TryValidateDestination(outputRoot, destination, out var error))
             throw new IOException(error);
@@ -421,13 +441,17 @@ public sealed class FileOrganizationService : IFileOrganizationService
             throw new IOException(error);
 
         if (_fileSystem.FileExists(destination) &&
-            !DestinationPathSafety.PathsReferToSameLocation(source, destination))
+            !CaseSafeFileMove.IsSameFile(_fileSystem, source, destination))
             throw new IOException($"Destination already exists: {destination}");
 
         switch (action)
         {
             case RenameAction.Move:
-                _fileSystem.MoveFile(source, destination);
+                CaseSafeFileMove.Move(
+                    _fileSystem,
+                    source,
+                    destination,
+                    entryId);
                 break;
             case RenameAction.Copy:
                 _fileSystem.CopyFile(source, destination);
@@ -532,11 +556,19 @@ public sealed class FileOrganizationService : IFileOrganizationService
                 switch (operation.Action)
                 {
                     case RenameAction.Move:
-                        if (_fileSystem.FileExists(operation.From))
+                        if (_fileSystem.FileExists(operation.From) &&
+                            !CaseSafeFileMove.IsSameFile(
+                                _fileSystem,
+                                operation.To,
+                                operation.From))
                             throw new IOException(
                                 $"Rollback source path is occupied: {operation.From}");
 
-                        _fileSystem.MoveFile(operation.To, operation.From);
+                        CaseSafeFileMove.Move(
+                            _fileSystem,
+                            operation.To,
+                            operation.From,
+                            operation.EntryId);
                         break;
                     case RenameAction.Copy:
                     case RenameAction.Hardlink:
@@ -708,6 +740,18 @@ public sealed class FileOrganizationService : IFileOrganizationService
         }
 
         return results;
+    }
+
+    private static string DescribeMutationFailure(Exception exception)
+    {
+        if (exception is CaseOnlyMoveRecoveryException recoveryException)
+        {
+            return
+                $"Mutation failed before completion. Temporary path retained: " +
+                $"'{recoveryException.TemporaryPath}'. {exception.Message}";
+        }
+
+        return $"Mutation failed before completion: {exception.Message}";
     }
 
     private sealed record CompletedOperation(

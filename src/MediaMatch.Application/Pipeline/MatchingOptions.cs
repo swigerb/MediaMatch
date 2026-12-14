@@ -12,12 +12,14 @@ public sealed record MatchingOptions
         MediaType? mediaType = null,
         MatchSelection? selection = null,
         string? datasource = null,
-        ParsedMetadataTransformOptions? parsedMetadata = null)
+        ParsedMetadataTransformOptions? parsedMetadata = null,
+        int? maxCandidates = null)
     {
         MediaType = mediaType;
         Selection = selection;
         Datasource = datasource;
         ParsedMetadata = parsedMetadata ?? ParsedMetadataTransformOptions.None;
+        MaxCandidates = maxCandidates;
     }
 
     /// <summary>Gets the requested movie or episode lookup domain.</summary>
@@ -31,6 +33,9 @@ public sealed record MatchingOptions
 
     /// <summary>Gets transformations applied to parsed public metadata.</summary>
     public ParsedMetadataTransformOptions ParsedMetadata { get; init; }
+
+    /// <summary>Gets the maximum number of candidates retained for review or output.</summary>
+    public int? MaxCandidates { get; init; }
 }
 
 /// <summary>Matches files through one coherent operation-options contract.</summary>

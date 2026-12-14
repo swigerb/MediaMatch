@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -73,7 +74,11 @@ public sealed class MusicBrainzProvider : IMusicProvider
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "MusicBrainz search failed for {Artist} - {Title}", artist, title);
+            _logger.LogWarning(
+                SensitiveDataRedactor.RedactException(ex),
+                "MusicBrainz search failed for {Artist} - {Title}",
+                artist,
+                title);
             return Array.Empty<MusicTrack>();
         }
     }

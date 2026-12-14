@@ -5,6 +5,7 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using MediaMatch.EndToEnd.Tests.Fixtures;
 using Moq;
+using System.Text.Json;
 
 namespace MediaMatch.EndToEnd.Tests.Batch;
 
@@ -656,6 +657,28 @@ public sealed class BatchOperationsE2ETests : IDisposable
         }
         interrupted.Dispose();
 
+        using (var journalDocument = JsonDocument.Parse(
+                   await File.ReadAllTextAsync(journalPath)))
+        {
+            var persisted = journalDocument.RootElement.EnumerateArray().ToArray();
+            persisted.Should().HaveCount(150);
+            persisted.Should().OnlyContain(entry =>
+                entry.GetProperty("sessionId").GetGuid() == sessionId &&
+                entry.GetProperty("action").GetInt32() == (int)RenameAction.Move &&
+                entry.GetProperty("state").GetInt32() == (int)UndoEntryState.Pending);
+            for (var index = 0; index < 150; index++)
+            {
+                var source = files[index].Source;
+                var destination = files[index].Destination;
+                persisted.Should().Contain(entry =>
+                    entry.GetProperty("originalPath").GetString() == source &&
+                    entry.GetProperty("newPath").GetString() == destination);
+                (await File.ReadAllTextAsync(destination))
+                    .Should().Be($"content-{index:D3}");
+                File.Exists(source).Should().BeFalse();
+            }
+        }
+
         using var recovered = new UndoService(fileSystem, journalPath: journalPath);
         var recoveredJournal = await recovered.GetJournalAsync();
         recoveredJournal.Should().HaveCount(150);
@@ -668,8 +691,20 @@ public sealed class BatchOperationsE2ETests : IDisposable
         var result = await recovered.UndoSessionAsync(sessionId);
 
         result.SucceededCount.Should().Be(150);
-        files.Should().OnlyContain(file =>
-            File.Exists(file.Source) && !File.Exists(file.Destination));
+        for (var index = 0; index < files.Count; index++)
+        {
+            File.Exists(files[index].Source).Should().BeTrue();
+            File.Exists(files[index].Destination).Should().BeFalse();
+            (await File.ReadAllTextAsync(files[index].Source))
+                .Should().Be($"content-{index:D3}");
+        }
+        using (var finalJournalDocument = JsonDocument.Parse(
+                   await File.ReadAllTextAsync(journalPath)))
+        {
+            var remaining = finalJournalDocument.RootElement.EnumerateArray().ToArray();
+            remaining.Should().OnlyContain(entry =>
+                entry.GetProperty("state").GetInt32() == (int)UndoEntryState.Undone);
+        }
         (await recovered.GetJournalAsync()).Should().BeEmpty();
     }
 
@@ -682,8 +717,11 @@ public sealed class BatchOperationsE2ETests : IDisposable
         var firstDestination = Path.Combine(tempDir.RootPath, "first-new.mkv");
         var secondOriginal = Path.Combine(tempDir.RootPath, "second-original.mkv");
         var secondDestination = Path.Combine(tempDir.RootPath, "second-new.mkv");
+        var thirdOriginal = Path.Combine(tempDir.RootPath, "third-original.mkv");
+        var thirdDestination = Path.Combine(tempDir.RootPath, "third-new.mkv");
         await File.WriteAllTextAsync(firstDestination, "first");
         await File.WriteAllTextAsync(secondDestination, "second");
+        await File.WriteAllTextAsync(thirdDestination, "third");
         using var cancellation = new CancellationTokenSource();
         var physical = new PhysicalFileSystem();
         var fileSystem = new Mock<IFileSystem>();
@@ -702,9 +740,13 @@ public sealed class BatchOperationsE2ETests : IDisposable
                 It.IsAny<string>()))
             .Callback<string, string>((source, destination) =>
             {
-                physical.MoveFile(source, destination);
                 if (source == secondDestination)
+                {
                     cancellation.Cancel();
+                    throw new OperationCanceledException(cancellation.Token);
+                }
+
+                physical.MoveFile(source, destination);
             });
         using var session = new UndoService(fileSystem.Object, journalPath: journalPath);
         var sessionId = Guid.NewGuid();
@@ -719,6 +761,11 @@ public sealed class BatchOperationsE2ETests : IDisposable
                 secondOriginal,
                 secondDestination,
                 DateTimeOffset.UtcNow,
+                MediaType.Movie),
+            new UndoEntry(
+                thirdOriginal,
+                thirdDestination,
+                DateTimeOffset.UtcNow,
                 MediaType.Movie)
         ], sessionId);
 
@@ -727,10 +774,40 @@ public sealed class BatchOperationsE2ETests : IDisposable
         await act.Should().ThrowAsync<OperationCanceledException>();
         File.Exists(firstOriginal).Should().BeFalse();
         (await File.ReadAllTextAsync(firstDestination)).Should().Be("first");
-        (await File.ReadAllTextAsync(secondOriginal)).Should().Be("second");
-        File.Exists(secondDestination).Should().BeFalse();
+        File.Exists(secondOriginal).Should().BeFalse();
+        (await File.ReadAllTextAsync(secondDestination)).Should().Be("second");
+        File.Exists(thirdOriginal).Should().BeTrue();
+        (await File.ReadAllTextAsync(thirdOriginal)).Should().Be("third");
+        File.Exists(thirdDestination).Should().BeFalse();
+
         using var restarted = new UndoService(fileSystem.Object, journalPath: journalPath);
         var journal = await restarted.GetJournalAsync();
-        journal.Should().ContainSingle().Which.OriginalPath.Should().Be(firstOriginal);
+        journal.Should().HaveCount(2);
+        journal.Should().ContainSingle(entry =>
+            entry.OriginalPath == firstOriginal &&
+            entry.NewPath == firstDestination &&
+            entry.State == UndoEntryState.Committed);
+        journal.Should().ContainSingle(entry =>
+            entry.OriginalPath == secondOriginal &&
+            entry.NewPath == secondDestination &&
+            entry.State == UndoEntryState.Committed);
+
+        using var persistedDocument = JsonDocument.Parse(
+            await File.ReadAllTextAsync(journalPath));
+        var persisted = persistedDocument.RootElement.EnumerateArray()
+            .Where(entry => entry.GetProperty("sessionId").GetGuid() == sessionId)
+            .ToArray();
+        persisted.Should().ContainSingle(entry =>
+            entry.GetProperty("originalPath").GetString() == firstOriginal &&
+            entry.GetProperty("newPath").GetString() == firstDestination &&
+            entry.GetProperty("state").GetInt32() == (int)UndoEntryState.Committed);
+        persisted.Should().Contain(entry =>
+            entry.GetProperty("originalPath").GetString() == secondOriginal &&
+            entry.GetProperty("newPath").GetString() == secondDestination &&
+            entry.GetProperty("state").GetInt32() == (int)UndoEntryState.Committed);
+        persisted.Should().Contain(entry =>
+            entry.GetProperty("originalPath").GetString() == thirdOriginal &&
+            entry.GetProperty("newPath").GetString() == thirdDestination &&
+            entry.GetProperty("state").GetInt32() == (int)UndoEntryState.Undone);
     }
 }

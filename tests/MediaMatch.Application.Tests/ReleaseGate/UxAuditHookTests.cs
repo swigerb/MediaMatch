@@ -30,10 +30,19 @@ public sealed class UxAuditHookTests
             $blocked = [Collections.Generic.List[string]]::new()
             $processIds = [Collections.Generic.List[int]]::new()
             $stopped = [Collections.Generic.List[int]]::new()
+            $dimensions = [Collections.Generic.List[object]]::new()
             $commands = [Collections.Generic.List[object]]::new()
             $inspectionAttempts = 0
             function Set-RunnerTheme { param([string]$Theme) }
             function Stop-UiProcess { param([int]$ProcessId); $stopped.Add($ProcessId) }
+            function Set-UiWindowDimension {
+                param([long]$WindowHandle, [string]$Dimension)
+                $dimensions.Add([pscustomobject]@{ hwnd = $WindowHandle; dimension = $Dimension })
+            }
+            function Get-UiWindowDimensionReadiness {
+                param($Inspection, [long]$WindowHandle, [string]$Dimension)
+                [pscustomobject]@{ ready = $true; detail = "$Dimension is ready" }
+            }
             function Get-Process {
                 [CmdletBinding()]
                 param([int]$Id)
@@ -47,16 +56,22 @@ public sealed class UxAuditHookTests
                 } elseif ($Arguments[1] -eq 'inspect') {
                     $script:inspectionAttempts++
                     if ($inspectionAttempts -eq 1) {
-                        '{'; '  "windows": [{ "elements": ['
+                        '{'; '  "windows": ['
+                        '    { "hwnd": 1111, "elements": [{ "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 }] },'
+                        '    { "hwnd": 4242, "elements": ['
                         '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
                         '  ] }]'; '}'
                     } elseif ($inspectionAttempts -eq 2) {
-                        '{'; '  "windows": [{ "elements": ['
+                        '{'; '  "windows": ['
+                        '    { "hwnd": 1111, "elements": [{ "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 }] },'
+                        '    { "hwnd": 4242, "elements": ['
                         '    { "automationId": "SplashOverlay", "isOffscreen": false, "width": 800, "height": 600 },'
                         '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
                         '  ] }]'; '}'
                     } else {
-                        '{'; '  "windows": [{ "elements": ['
+                        '{'; '  "windows": ['
+                        '    { "hwnd": 1111, "elements": [{ "automationId": "UnrelatedDialog", "isOffscreen": false, "width": 100, "height": 100 }] },'
+                        '    { "hwnd": 4242, "elements": ['
                         '    { "automationId": "MainNavigationHome", "isOffscreen": false, "isEnabled": true, "width": 40, "height": 36 }'
                         '  ] }]'; '}'
                     }
@@ -69,7 +84,11 @@ public sealed class UxAuditHookTests
                 }
             }
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
-            foreach ($name in @('Get-UiAutomationElements', 'Get-CaptureReadiness')) {
+            foreach ($name in @(
+                'Get-UiAutomationElements',
+                'Get-CaptureReadiness',
+                'Get-MediaMatchWindowHandle'
+            )) {
                 $definition = $ast.Find({
                     param($node)
                     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -82,7 +101,12 @@ public sealed class UxAuditHookTests
             }, $true)
             . ([scriptblock]::Create($capture.Extent.Text))
             Capture-Theme -Theme $Theme
-            @{ captures = @($captures); commands = @($commands); stopped = @($stopped) } |
+            @{
+                captures = @($captures)
+                commands = @($commands)
+                stopped = @($stopped)
+                dimensions = @($dimensions)
+            } |
                 ConvertTo-Json -Depth 8
             """);
         var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
@@ -93,7 +117,9 @@ public sealed class UxAuditHookTests
 
         process.ExitCode.Should().Be(0, process.Stderr);
         using var result = JsonDocument.Parse(process.Stdout);
-        var capture = result.RootElement.GetProperty("captures")[0];
+        var captures = result.RootElement.GetProperty("captures").EnumerateArray().ToArray();
+        captures.Should().HaveCount(processExited ? 1 : 3);
+        var capture = captures[0];
         capture.GetProperty("status").GetString().Should().Be(processExited ? "BLOCKED" : "CAPTURED", process.Stdout);
         capture.GetProperty("theme").GetString().Should().Be(theme);
         capture.GetProperty("processId").GetInt32().Should().Be(4242);
@@ -104,7 +130,15 @@ public sealed class UxAuditHookTests
             result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(1);
             return;
         }
-        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(5);
+        captures.Select(entry => entry.GetProperty("dimension").GetString()).Should()
+            .Equal("default", "minimum", "maximized");
+        var resizedWindows = result.RootElement.GetProperty("dimensions").EnumerateArray().ToArray();
+        resizedWindows.Select(entry => entry.GetProperty("dimension").GetString()).Should()
+            .Equal("minimum", "maximized");
+        resizedWindows.Should().OnlyContain(entry =>
+            entry.GetProperty("hwnd").GetInt64() == 4242,
+            "the HWND must belong to the ready window containing MainNavigationHome, not windows[0]");
+        result.RootElement.GetProperty("commands").GetArrayLength().Should().Be(9);
         result.RootElement.GetProperty("commands")[0].GetProperty("arguments")[1].GetString()
             .Should().Be(@"fixture folder\MediaMatch.App.csproj");
         var launchArguments = result.RootElement.GetProperty("commands")[0].GetProperty("arguments")
@@ -118,7 +152,7 @@ public sealed class UxAuditHookTests
             .Select(command => command.GetProperty("arguments").EnumerateArray()
                 .Select(argument => argument.GetString()).ToArray())
             .ToArray();
-        inspectCommands.Should().HaveCount(3);
+        inspectCommands.Should().HaveCount(5);
         var expectedInspectArguments = new[]
         {
             "ui", "inspect", "-a", "4242", "--depth", "8", "--json"
@@ -132,12 +166,111 @@ public sealed class UxAuditHookTests
         using var launch = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo.Root, theme, "launch.json")));
         launch.RootElement.GetProperty("ProcessId").GetInt32().Should().Be(4242);
         using var inspection = JsonDocument.Parse(File.ReadAllText(capture.GetProperty("inspect").GetString()!));
-        var inspectedElements = inspection.RootElement.GetProperty("windows")[0]
+        var inspectedElements = inspection.RootElement.GetProperty("windows")[1]
             .GetProperty("elements").EnumerateArray().ToArray();
         inspectedElements.Should().ContainSingle(element =>
             element.GetProperty("automationId").GetString() == "MainNavigationHome");
         inspectedElements.Should().NotContain(element =>
             element.GetProperty("automationId").GetString() == "SplashOverlay");
+    }
+
+    [Fact]
+    public void CaptureDimensionReadiness_MinimumUsesDpiAdjustedProductBounds()
+    {
+        var script = """
+            param([string]$CaptureScript)
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            $definition = $ast.Find({
+                param($node)
+                $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Name -eq 'Get-UiWindowDimensionReadiness'
+            }, $true)
+            . ([scriptblock]::Create($definition.Extent.Text))
+            $inspection = @'
+            {
+              "windows": [{
+                "hwnd": 4242,
+                "windowDpi": 192,
+                "elements": [{ "type": "Window", "width": 1040, "height": 1280 }]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            Get-UiWindowDimensionReadiness `
+                -Inspection $inspection -WindowHandle 4242 -Dimension minimum |
+                ConvertTo-Json -Depth 4
+            """;
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+        using var repo = GitFixture.Create();
+
+        var process = RunPowerShell(
+            repo.Write("minimum-dimension-contract.ps1", script),
+            ["-CaptureScript", captureScript],
+            null,
+            repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        result.RootElement.GetProperty("ready").GetBoolean().Should().BeTrue();
+        result.RootElement.GetProperty("detail").GetString().Should().Contain("1040x1280");
+    }
+
+    [Fact]
+    public void CaptureResult_AllDimensionsCapturedAndStaticSignedOff_RemainsBlockedFromSignOff()
+    {
+        var script = """
+            param([string]$CaptureScript)
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @(
+                'Get-CapturedDimensions',
+                'Get-UnverifiedDimensions',
+                'Get-UxCaptureVerdict',
+                'Exit-UxCaptureVerdict'
+            )) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            $captures = @(
+                foreach ($theme in @('Light', 'Dark')) {
+                    foreach ($dimension in @('default', 'minimum', 'maximized')) {
+                        [pscustomobject]@{
+                            theme = $theme
+                            dimension = $dimension
+                            status = 'CAPTURED'
+                        }
+                    }
+                }
+            )
+            $verdict = Get-UxCaptureVerdict `
+                -StaticVerdict 'SIGNED_OFF' `
+                -BlockedChecks @()
+            [ordered]@{
+                capturedDimensions = @(Get-CapturedDimensions -Captures $captures)
+                unverifiedDimensions = @(Get-UnverifiedDimensions -Captures $captures)
+                verdict = $verdict
+            } | ConvertTo-Json -Depth 4
+            Exit-UxCaptureVerdict -Verdict $verdict
+            """;
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+        using var repo = GitFixture.Create();
+
+        var process = RunPowerShell(
+            repo.Write("capture-verdict-contract.ps1", script),
+            ["-CaptureScript", captureScript],
+            null,
+            repo.Root);
+
+        process.ExitCode.Should().Be(1, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        result.RootElement.GetProperty("capturedDimensions").EnumerateArray()
+            .Select(dimension => dimension.GetString()).Should()
+            .Equal("default", "minimum", "maximized");
+        result.RootElement.GetProperty("unverifiedDimensions").GetArrayLength().Should().Be(0);
+        result.RootElement.GetProperty("verdict").GetString().Should().Be("NOT_SIGNED_OFF");
     }
 
     [Fact]

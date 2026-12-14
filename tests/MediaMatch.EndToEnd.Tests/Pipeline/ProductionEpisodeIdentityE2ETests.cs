@@ -151,7 +151,8 @@ public sealed class ProductionEpisodeIdentityE2ETests
             [filePath],
             new MatchingOptions(
                 MediaType.Movie,
-                parsedMetadata: new ParsedMetadataTransformOptions(["Matrixx=Matrix"])));
+                parsedMetadata: new ParsedMetadataTransformOptions(
+                    [ReplacementRule.Parse("Matrixx=Matrix")])));
 
         results.Should().ContainSingle();
         results[0].IsApplyReady.Should().BeTrue();
