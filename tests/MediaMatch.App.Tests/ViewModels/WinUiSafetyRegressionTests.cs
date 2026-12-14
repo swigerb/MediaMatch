@@ -83,6 +83,48 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void EditorValidationMessagesExposeAccessibleDescriptionsAndThemeAwareBrushes()
+    {
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var expression = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml"));
+        var expressionValidation = expression.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ExpressionValidationMessage");
+
+        ((string?)expressionValidation.Attribute("AutomationProperties.Name"))
+            .Should().Be("Expression validation");
+        ((string?)expressionValidation.Attribute("AutomationProperties.LiveSetting"))
+            .Should().Be("Polite");
+
+        var preset = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
+        var presetValidation = preset.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "PresetNameValidationInfoBar");
+
+        ((string?)presetValidation.Attribute("AutomationProperties.Name"))
+            .Should().Be("Preset name validation");
+        ((string?)presetValidation.Attribute("AutomationProperties.LiveSetting"))
+            .Should().Be("Polite");
+
+        var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
+        codeBehind.Should().Contain("SystemFillColorSuccessBrush");
+        codeBehind.Should().Contain("SystemFillColorCriticalBrush");
+        codeBehind.Should().Contain("ActualThemeChanged");
+        codeBehind.Should().Contain("Bindings.Update()");
+        codeBehind.Should().NotContain("Colors.Green").And.NotContain("Colors.Red");
+        codeBehind.Should().Contain(
+            "AutomationProperties.GetDescribedBy(ExpressionTextBox)");
+        codeBehind.Should().Contain(".Add(ExpressionValidationMessage)");
+        var presetCodeBehind = Read(
+            "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
+        presetCodeBehind.Should().Contain(
+            "AutomationProperties.GetDescribedBy(PresetNameTextBox)");
+        presetCodeBehind.Should().Contain(".Add(PresetNameValidationInfoBar)");
+    }
+
+    [Fact]
     public void PresetManager_PresetItemsExposePresetNamedAutomationContracts()
     {
         var document = XDocument.Parse(

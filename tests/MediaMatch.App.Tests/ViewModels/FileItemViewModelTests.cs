@@ -11,6 +11,26 @@ public sealed class FileItemViewModelTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
+    public void PreviewDestination_InvalidDestinationName_ReturnsSafeEmptyState(
+        string? newFileName)
+    {
+        var item = new FileItemViewModel
+        {
+            FilePath = @"C:\Media\Incoming\episode.mkv",
+            NewFolder = @"D:\Library",
+            NewFileName = newFileName!
+        };
+
+        item.PreviewDestination.Should().BeEmpty();
+        item.PreviewDestinationFileName.Should().BeEmpty();
+        item.PreviewDestinationFolder.Should().BeEmpty();
+        item.DestinationAutomationName.Should().Be("No proposed destination");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
     public void PreviewDestination_WithoutDestinationFolder_FallsBackToSourceFolder(string? newFolder)
     {
         var item = new FileItemViewModel

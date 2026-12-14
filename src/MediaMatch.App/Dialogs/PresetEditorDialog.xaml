@@ -28,14 +28,18 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Name" />
                 <TextBox
+                    x:Name="PresetNameTextBox"
                     Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="e.g., TV Shows → Plex"
                     AutomationProperties.Name="Preset name" />
                 <InfoBar
+                    x:Name="PresetNameValidationInfoBar"
                     IsClosable="False"
                     IsOpen="{x:Bind ViewModel.HasNameValidationError, Mode=OneWay}"
                     Message="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
-                    Severity="Warning" />
+                    Severity="Warning"
+                    AutomationProperties.Name="Preset name validation"
+                    AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
 
             <!-- Input Folder -->

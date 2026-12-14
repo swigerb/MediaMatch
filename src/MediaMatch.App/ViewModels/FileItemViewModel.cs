@@ -92,6 +92,9 @@ public partial class FileItemViewModel : ViewModelBase
     {
         get
         {
+            if (string.IsNullOrWhiteSpace(NewFileName))
+                return string.Empty;
+
             var folder = string.IsNullOrWhiteSpace(NewFolder)
                 ? Path.GetDirectoryName(FilePath) ?? string.Empty
                 : NewFolder;
@@ -109,7 +112,9 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Gets the full destination announced to assistive technology.</summary>
     public string DestinationAutomationName =>
-        $"Proposed destination: {PreviewDestination}";
+        string.IsNullOrEmpty(PreviewDestination)
+            ? "No proposed destination"
+            : $"Proposed destination: {PreviewDestination}";
 
     /// <summary>Gets or sets the name of the metadata provider that produced the match.</summary>
     [ObservableProperty]

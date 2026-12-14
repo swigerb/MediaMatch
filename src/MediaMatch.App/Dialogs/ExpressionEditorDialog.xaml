@@ -68,11 +68,14 @@
                     Glyph="{x:Bind ValidationGlyph(ViewModel.IsValid), Mode=OneWay}"
                     Foreground="{x:Bind ValidationBrush(ViewModel.IsValid), Mode=OneWay}" />
                 <TextBlock
+                    x:Name="ExpressionValidationMessage"
                     Grid.Column="1"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{x:Bind ValidationBrush(ViewModel.IsValid), Mode=OneWay}"
                     Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
-                    TextWrapping="Wrap" />
+                    TextWrapping="Wrap"
+                    AutomationProperties.Name="Expression validation"
+                    AutomationProperties.LiveSetting="Polite" />
             </Grid>
             <TextBlock
                 Margin="0,2,0,0"

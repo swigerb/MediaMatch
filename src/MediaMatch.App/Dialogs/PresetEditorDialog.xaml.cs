@@ -1,6 +1,7 @@
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 
@@ -26,6 +27,8 @@ public sealed partial class PresetEditorDialog : ContentDialog
     {
         ViewModel = new PresetEditorViewModel(existingPresetNames, existingPreset?.Name);
         InitializeComponent();
+        AutomationProperties.GetDescribedBy(PresetNameTextBox)
+            .Add(PresetNameValidationInfoBar);
 
         if (existingPreset is not null)
         {
