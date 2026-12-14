@@ -145,11 +145,13 @@ public sealed class WindowsNativeInteropTests
                 var destination = Path.Combine(directory.FullName, $"destination-{attempt}.bin");
                 await File.WriteAllBytesAsync(source, bytes);
 
+                using var raceCancellation = new CancellationTokenSource();
                 var raceTask = Task.Run(async () =>
                 {
                     var deadline = DateTime.UtcNow.AddSeconds(10);
                     while (DateTime.UtcNow < deadline)
                     {
+                        raceCancellation.Token.ThrowIfCancellationRequested();
                         var temporary = Directory.EnumerateFiles(
                                 directory.FullName,
                                 "." + Path.GetFileName(destination) + "*.tmp",
@@ -157,15 +159,32 @@ public sealed class WindowsNativeInteropTests
                             .FirstOrDefault();
                         if (temporary is not null)
                         {
-                            await File.WriteAllBytesAsync(destination, [0xCC, 0xDD, 0xEE]);
-                            return true;
+                            try
+                            {
+                                await using var destinationStream = new FileStream(
+                                    destination,
+                                    FileMode.CreateNew,
+                                    FileAccess.Write,
+                                    FileShare.None,
+                                    bufferSize: 4096,
+                                    FileOptions.Asynchronous);
+                                await destinationStream.WriteAsync(
+                                    new byte[] { 0xCC, 0xDD, 0xEE },
+                                    CancellationToken.None);
+                                await destinationStream.FlushAsync(CancellationToken.None);
+                                return true;
+                            }
+                            catch (IOException)
+                            {
+                                return false;
+                            }
                         }
 
-                        await Task.Delay(1);
+                        await Task.Delay(1, raceCancellation.Token);
                     }
 
                     return false;
-                });
+                }, raceCancellation.Token);
 
                 IOException? cloneException = null;
                 try
@@ -176,8 +195,20 @@ public sealed class WindowsNativeInteropTests
                 {
                     cloneException = ex;
                 }
+                finally
+                {
+                    raceCancellation.Cancel();
+                }
 
-                var raceWon = await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+                bool raceWon;
+                try
+                {
+                    raceWon = await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+                }
+                catch (OperationCanceledException)
+                {
+                    raceWon = false;
+                }
                 if (cloneException is not null)
                 {
                     raceWon.Should().BeTrue(

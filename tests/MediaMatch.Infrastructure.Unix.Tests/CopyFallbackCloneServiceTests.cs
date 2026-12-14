@@ -111,11 +111,13 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
             var dest = Path.Combine(_tempDir, $"dest-race-{attempt}.txt");
             await File.WriteAllBytesAsync(source, sourceBytes);
 
+            using var raceCancellation = new CancellationTokenSource();
             var raceTask = Task.Run(async () =>
             {
                 var deadline = DateTime.UtcNow.AddSeconds(10);
                 while (DateTime.UtcNow < deadline)
                 {
+                    raceCancellation.Token.ThrowIfCancellationRequested();
                     var temporary = Directory.EnumerateFiles(_tempDir)
                         .FirstOrDefault(path =>
                         {
@@ -125,15 +127,32 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
                         });
                     if (temporary is not null)
                     {
-                        await File.WriteAllBytesAsync(dest, [0xCC, 0xDD, 0xEE]);
-                        return true;
+                        try
+                        {
+                            await using var destinationStream = new FileStream(
+                                dest,
+                                FileMode.CreateNew,
+                                FileAccess.Write,
+                                FileShare.None,
+                                bufferSize: 4096,
+                                FileOptions.Asynchronous);
+                            await destinationStream.WriteAsync(
+                                new byte[] { 0xCC, 0xDD, 0xEE },
+                                CancellationToken.None);
+                            await destinationStream.FlushAsync(CancellationToken.None);
+                            return true;
+                        }
+                        catch (IOException)
+                        {
+                            return false;
+                        }
                     }
 
-                    await Task.Delay(1);
+                    await Task.Delay(1, raceCancellation.Token);
                 }
 
                 return false;
-            });
+            }, raceCancellation.Token);
 
             IOException? cloneException = null;
             try
@@ -144,8 +163,20 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
             {
                 cloneException = ex;
             }
+            finally
+            {
+                raceCancellation.Cancel();
+            }
 
-            var raceWon = await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+            bool raceWon;
+            try
+            {
+                raceWon = await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+            catch (OperationCanceledException)
+            {
+                raceWon = false;
+            }
             if (cloneException is not null)
             {
                 raceWon.Should().BeTrue(
