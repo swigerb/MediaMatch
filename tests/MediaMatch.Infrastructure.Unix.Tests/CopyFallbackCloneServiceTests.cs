@@ -100,102 +100,31 @@ public sealed class CopyFallbackCloneServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CloneFile_DestinationRace_PreservesRaceWinner()
+    public void CloneFile_DestinationRace_PreservesRaceWinner()
     {
-        var sourceBytes = Enumerable.Repeat((byte)0x5A, 64 * 1024 * 1024).ToArray();
-        var raceWinnerObserved = false;
+        var sourceBytes = Enumerable.Repeat((byte)0x5A, 64 * 1024).ToArray();
+        var source = Path.Combine(_tempDir, "source-race.txt");
+        var dest = Path.Combine(_tempDir, "dest-race.txt");
+        File.WriteAllBytes(source, sourceBytes);
 
-        for (var attempt = 0; attempt < 20; attempt++)
-        {
-            var source = Path.Combine(_tempDir, $"source-race-{attempt}.txt");
-            var dest = Path.Combine(_tempDir, $"dest-race-{attempt}.txt");
-            await File.WriteAllBytesAsync(source, sourceBytes);
+        byte[] racerBytes = [0xCC, 0xDD, 0xEE];
+        var act = () => CopyFallbackCloneService.CopyWithoutClobber(
+            source,
+            dest,
+            (_, destinationPath) =>
+            {
+                using var destinationStream = new FileStream(
+                    destinationPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None);
+                destinationStream.Write(racerBytes, 0, racerBytes.Length);
+                destinationStream.Flush(flushToDisk: true);
+            });
 
-            using var raceCancellation = new CancellationTokenSource();
-            var raceTask = Task.Run(async () =>
-            {
-                var deadline = DateTime.UtcNow.AddSeconds(10);
-                while (DateTime.UtcNow < deadline)
-                {
-                    raceCancellation.Token.ThrowIfCancellationRequested();
-                    var temporary = Directory.EnumerateFiles(_tempDir)
-                        .FirstOrDefault(path =>
-                        {
-                            var name = Path.GetFileName(path);
-                            return name.StartsWith("." + Path.GetFileName(dest), StringComparison.Ordinal) &&
-                                   name.EndsWith(".tmp", StringComparison.Ordinal);
-                        });
-                    if (temporary is not null)
-                    {
-                        try
-                        {
-                            await using var destinationStream = new FileStream(
-                                dest,
-                                FileMode.CreateNew,
-                                FileAccess.Write,
-                                FileShare.None,
-                                bufferSize: 4096,
-                                FileOptions.Asynchronous);
-                            await destinationStream.WriteAsync(
-                                new byte[] { 0xCC, 0xDD, 0xEE },
-                                CancellationToken.None);
-                            await destinationStream.FlushAsync(CancellationToken.None);
-                            return true;
-                        }
-                        catch (IOException)
-                        {
-                            return false;
-                        }
-                    }
-
-                    await Task.Delay(1, raceCancellation.Token);
-                }
-
-                return false;
-            }, raceCancellation.Token);
-
-            IOException? cloneException = null;
-            try
-            {
-                _service.CloneFile(source, dest);
-            }
-            catch (IOException ex)
-            {
-                cloneException = ex;
-            }
-            finally
-            {
-                raceCancellation.Cancel();
-            }
-
-            bool raceWon;
-            try
-            {
-                raceWon = await raceTask.WaitAsync(TimeSpan.FromSeconds(15));
-            }
-            catch (OperationCanceledException)
-            {
-                raceWon = false;
-            }
-            if (cloneException is not null)
-            {
-                raceWon.Should().BeTrue(
-                    "if the no-clobber clone loses the destination race, the racer must own the destination");
-                raceWinnerObserved = true;
-                (await File.ReadAllBytesAsync(dest)).Should().Equal(0xCC, 0xDD, 0xEE);
-            }
-            else
-            {
-                raceWon.Should().BeFalse(
-                    "a successful clone must be the only writer to the destination");
-                (await File.ReadAllBytesAsync(dest)).Should().Equal(sourceBytes);
-            }
-
-            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
-        }
-
-        raceWinnerObserved.Should().BeTrue(
-            "the test should exercise at least one destination race winner");
+        act.Should().Throw<IOException>();
+        File.ReadAllBytes(dest).Should().Equal(racerBytes);
+        File.ReadAllBytes(source).Should().Equal(sourceBytes);
         Directory.EnumerateFiles(_tempDir, "*.tmp").Should().BeEmpty();
     }
 
