@@ -233,6 +233,67 @@ public sealed class ConfigurationFoundationProcessTests
     }
 
     [Fact]
+    public async Task RenameExplicitMovieFormatAndDirectoryOverrideConfiguredAndProfile()
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var input = Directory.CreateDirectory(Path.Combine(fixture.Root, "input")).FullName;
+        var movie = Path.Combine(input, "The.Matrix.1999.1080p.mkv");
+        var nfo = Path.ChangeExtension(movie, ".nfo");
+        await File.WriteAllBytesAsync(movie, [0x43, 0x4c, 0x49, 0x2d, 0x4d, 0x45, 0x44, 0x49, 0x41]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+
+        var explicitOutput = Path.Combine(fixture.Root, "CLI-MOVIE-ROOT");
+        var configuredFile = Path.Combine(fixture.Root, "precedence.json");
+        await File.WriteAllTextAsync(
+            configuredFile,
+            """{"movie_pattern":"FILE-{n}-{y}","movies_root":"FILE-MOVIE-ROOT"}""");
+        var profile = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(
+            profile,
+            """{"renamePatterns":{"moviePattern":"PROFILE-{n}-{y}"},"outputFolders":{"moviesRoot":"PROFILE-MOVIE-ROOT"}}""");
+
+        var movieBefore = await File.ReadAllBytesAsync(movie);
+        var nfoBefore = await File.ReadAllBytesAsync(nfo);
+        var configBefore = await Sha256Async(configuredFile);
+        var profileBefore = await Sha256Async(profile);
+        var journal = Path.Combine(fixture.SettingsDirectory, "undo.json");
+        var journalBefore = File.Exists(journal) ? await Sha256Async(journal) : null;
+
+        var result = await fixture.RunAsync(
+            fixture.Root,
+            "rename",
+            "--path", movie,
+            "--config-path", configuredFile,
+            "--movie-format", "CLI-{n}-{y}",
+            "--movie-directory", explicitOutput,
+            "--dry-run",
+            "--format", "json");
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success,
+            result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        var movieItem = items.Should().ContainSingle(item =>
+            item.GetProperty("original").GetString() == movie &&
+            item.GetProperty("success").GetBoolean()).Which;
+        movieItem.GetProperty("dryRun").GetBoolean().Should().BeTrue();
+        movieItem.GetProperty("newPath").GetString()
+            .Should().Be(Path.Combine(explicitOutput, "CLI-The Matrix-1999.mkv"));
+
+        (await File.ReadAllBytesAsync(movie)).Should().Equal(movieBefore);
+        (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBefore);
+        (await Sha256Async(configuredFile)).Should().Be(configBefore);
+        (await Sha256Async(profile)).Should().Be(profileBefore);
+        Directory.Exists(explicitOutput).Should().BeFalse();
+        if (journalBefore is null)
+            File.Exists(journal).Should().BeFalse();
+        else
+            (await Sha256Async(journal)).Should().Be(journalBefore);
+    }
+
+    [Fact]
     public async Task NestedResponseAndInvocationCwd_SelectFileNotProcessCwdDecoy()
     {
         using var fixture = new ConfigurationProcessFixture();
