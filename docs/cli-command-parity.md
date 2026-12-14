@@ -8,8 +8,8 @@ pane supplies its own structured output and interaction adapters.
 
 | Revision | Role | Evidence boundary |
 |---|---|---|
-| `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Latest published documentation/source checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
-| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf` warning in this run. Native/CLI argv-domain QA remains pending. |
+| `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Published CI evidence checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
+| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf` warning in this run. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
 
@@ -53,7 +53,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--recurse` | `--recursive` / `--recurse` | Implemented | Implemented | E1 request equivalence; E3 README process example |
 | `--ignore` | Repeat `--ignore <REGEX>` | Bounded regex filtering | Bounded regex filtering | E1 malformed regex; E3 before-mutation rejection; complete filter parity not yet demonstrated |
 | `--mask` | `--mask <GLOB[,GLOB...]>` | Implemented | Implemented | Shared discovery source; dedicated cross-host filter case still needed |
-| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Forced-media and provider-domain preservation are source-corrected at `a4af890` | Shared forced-media/provider-domain behavior is source-corrected at `a4af890` | Native/CLI argv-domain QA remains pending; mixed automatic `movie_api`/`episode_api` routing remains separate source `bc0` follow-up |
+| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Forced-media and provider-domain preservation are source-corrected at `a4af890` | Shared forced-media/provider-domain behavior is source-corrected at `a4af890` | Caller-native domain QA is approved and integrated at `5591e63`; mixed automatic `movie_api`/`episode_api` routing remains a separate implementation follow-up |
 | `--lower`, `--scene` | Same long options on rename | Transform generated path segments | Same shared transformation | E2/E3 contained-path cases |
 | `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
 | `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
@@ -141,8 +141,8 @@ reusable command defaults such as language, recursion, filters, media, action
 and replacement lists are implemented at the reviewed `a4af890` source.
 Explicit presence is retained so explicit command options win over defaults.
 
-Files are strict flat JSON with the same 20 stable keys supported by `config
-get/list/set`; unknown or duplicate normalized keys, unsupported value types,
+Files are strict flat JSON with supported settings keys and command-default keys
+for `config get/list/set`; unknown or duplicate normalized keys, unsupported value types,
 invalid cache duration and malformed JSON are errors. File-supplied credentials
 are plaintext input, although display and errors redact values; do not commit
 credential-bearing configuration files. API keys written with `config set`
@@ -187,10 +187,9 @@ waived parity differences:
 
 - Rename hits, native post-action execution, and Uno rename apply remain gated.
 - Full native/CLI parity and the `match` migration decision remain incomplete.
-- Full regex representability and the final native/CLI argv-domain matrix remain
-  pending QA.
+- Full regex representability remains an explicit restriction.
 - Mixed automatic `movie_api`/`episode_api` provider routing remains in separate
-  source `bc0` follow-up.
+  implementation follow-up.
 - Native Windows 11 keyboard, Narrator, High Contrast, external-provider, and
   native installation gates are not waived.
 
@@ -253,8 +252,15 @@ The reviewed composed source is
 `a4af890c72b4cfa9b68b5397db4d88267190d5ef`. Pinned acceptance evidence from nine
 TRX files passed 1,788 tests with 3 skipped and 0 failures. The parent App
 Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf`
-warning in this run. This evidence does not establish native/CLI argv-domain
-QA, installed native acceptance, or mixed-provider routing parity.
+warning in this run.
+
+Caller-native argv-domain QA is approved and integrated at
+`5591e63bf4bebf76874a5bd41d60dcc435f887ee`: actual `InvokeAsync` TMDb episode
+calls are accepted and IMDb episode conflicts are rejected through the shared
+parser/native path. The composed focused evidence passed Commands 67/67 and
+App 318/318 in `files/native-id-domain-composed`; it is not a full-suite
+recount. Native UI, mixed-provider routing, and full regex representability
+remain unapproved or restricted.
 
 ## Packaged preview.5 source
 
