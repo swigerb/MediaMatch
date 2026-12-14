@@ -152,7 +152,11 @@ public sealed class KeylessLiveJsonAcceptanceTests
         ProcessResult result,
         string root)
     {
-        var redacted = result.StandardOutput.Replace(root, "<TEMP>", StringComparison.Ordinal);
+        var redacted = JsonSerializer.Serialize(
+            JsonSerializer.Deserialize<JsonElement>(result.StandardOutput),
+            new JsonSerializerOptions { WriteIndented = true });
+        redacted = redacted.Replace(root, "<TEMP>", StringComparison.Ordinal);
+
         var fixtureDirectory = Path.Combine(
             AppContext.BaseDirectory,
             "Fixtures",
@@ -160,6 +164,29 @@ public sealed class KeylessLiveJsonAcceptanceTests
         await File.WriteAllTextAsync(
             Path.Combine(fixtureDirectory, name),
             redacted);
+
+        var sourceFixtureDirectory = FindSourceFixtureDirectory();
+        if (sourceFixtureDirectory is not null)
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(sourceFixtureDirectory, name),
+                redacted);
+        }
+    }
+
+    private static string? FindSourceFixtureDirectory()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            var project = Path.Combine(
+                directory.FullName,
+                "MediaMatch.CLI.Tests.csproj");
+            if (File.Exists(project))
+                return Path.Combine(directory.FullName, "Fixtures", "CliJson");
+            directory = directory.Parent;
+        }
+        return null;
     }
 
     private sealed class LiveCliFixture : IDisposable
