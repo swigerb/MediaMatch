@@ -1,4 +1,5 @@
 using System.Globalization;
+using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
@@ -32,6 +33,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IRenamePreviewService _previewService;
     private readonly IFileOrganizationService _organizationService;
     private readonly ReviewedPlanService _reviewedPlans;
+    private readonly PostProcessPipeline _postProcessPipeline;
+    private readonly IReadOnlyList<IPostProcessAction> _postActions;
     private readonly MetadataCache _cache;
     private readonly IMetadataRequestContext _metadataRequestContext;
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
@@ -53,7 +56,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<IMovieProvider> movieProviders,
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<ISubtitleProvider> subtitleProviders,
-        IMetadataRequestContext metadataRequestContext)
+        IMetadataRequestContext metadataRequestContext,
+        PostProcessPipeline? postProcessPipeline = null,
+        IEnumerable<IPostProcessAction>? postActions = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -65,6 +70,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _previewService = previewService;
         _organizationService = organizationService;
         _reviewedPlans = reviewedPlans;
+        _postActions = postActions?.ToArray() ?? [];
+        _postProcessPipeline = postProcessPipeline ??
+            new PostProcessPipeline(_postActions);
         _cache = cache;
         _metadataRequestContext = metadataRequestContext;
         _movieProviders = movieProviders.ToArray();
@@ -392,11 +400,17 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         AppSettings? invocationSettings,
         CancellationToken ct)
     {
-        if (request.PostActions is not null)
+        var actionIsDryRun = request.DryRun || request.Action == RenameAction.Test;
+        if (!RenamePostActionService.TrySelect(
+                request.PostActions,
+                actionIsDryRun,
+                _postActions,
+                out var postActions,
+                out var postActionError))
         {
             return CommandExecutionResult.Failure(
                 request.Command,
-                "This host does not support post-actions yet; no files were changed.",
+                SensitiveDataRedactor.RedactText(postActionError!),
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
@@ -416,13 +430,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             ct,
             settings);
         var plans = await BuildPreviewPlansAsync(request, context, settings, files, ct);
-        foreach (var plan in plans)
-            await WritePlanAsync(writer, plan.Items, ct);
-
-        var actionIsDryRun = request.DryRun || request.Action == RenameAction.Test;
         var items = plans.SelectMany(plan => plan.Items).ToArray();
         if (request.SavePlanPath is not null)
         {
+            foreach (var plan in plans)
+                await WritePlanAsync(writer, plan.Items, ct);
+
             if (plans.Count != 1)
                 return CommandExecutionResult.Failure(
                     request.Command,
@@ -438,15 +451,66 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         }
 
         if (actionIsDryRun)
+        {
+            foreach (var plan in plans)
+                await WritePlanAsync(writer, plan.Items, ct);
+
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
                 items,
                 $"Dry run completed for {items.Length} item(s); no files changed.");
+        }
 
-        return CommandExecutionResult.Failure(
+        if (!IsNativeApplyEnabled)
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "File mutation is explicitly unavailable on this native host. No files were changed.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+
+        if (plans.Count == 0)
+            return CommandExecutionResult.SuccessWithItems(
+                request.Command,
+                Array.Empty<RenameExecutionItem>(),
+                "No media files found.");
+
+        var executionResults = new List<RenameExecutionResult>();
+        foreach (var plan in plans)
+        {
+            var applied = await _organizationService
+                .ApplyAsync(plan, ct)
+                .ConfigureAwait(false);
+            var completed = await RenamePostActionService
+                .ExecuteAfterApplyAsync(
+                    applied,
+                    postActions,
+                    _postProcessPipeline,
+                    ct)
+                .ConfigureAwait(false);
+            executionResults.AddRange(completed);
+        }
+
+        await WriteExecutionAsync(writer, executionResults, ct)
+            .ConfigureAwait(false);
+        var failed = executionResults.Count(result => !result.OverallSuccess);
+        var status = failed == 0
+            ? "success"
+            : failed == executionResults.Count
+                ? "error"
+                : "partial";
+        var exitCode = failed == 0
+            ? MediaMatchExitCodes.Success
+            : MediaMatchExitCodes.OperationalFailure;
+        return CommandExecutionResult.WithItems(
             request.Command,
-            "Unreviewed in-app mutations are disabled. Save with --save-plan, inspect the plan, then apply it with --plan and --yes.",
-            MediaMatchExitCodes.UsageOrConfiguration);
+            status,
+            exitCode,
+            executionResults
+                .Select(result =>
+                    RenamePostActionService.CreateItem(result, dryRun: false))
+                .ToArray(),
+            failed == 0
+                ? $"Applied {executionResults.Count} item(s)."
+                : $"{failed} item(s) failed after rename or post-actions.");
     }
 
     private async Task<CommandExecutionResult> ExecuteReviewedPlanAsync(
@@ -978,6 +1042,28 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     : CommandItemState.Failed,
                 item.MatchConfidence,
                 item.Warnings,
+                ct);
+        }
+    }
+
+    private async Task WriteExecutionAsync(
+        CommandEventWriter writer,
+        IReadOnlyList<RenameExecutionResult> results,
+        CancellationToken ct)
+    {
+        foreach (var result in results)
+        {
+            ct.ThrowIfCancellationRequested();
+            await writer.WriteDiffAsync(
+                result.Organization.OriginalPath,
+                result.Organization.NewPath,
+                result.OverallSuccess
+                    ? CommandItemState.Succeeded
+                    : CommandItemState.Failed,
+                result.Organization.MatchConfidence,
+                result.Organization.Warnings
+                    .Concat(result.EffectivePostActionWarnings)
+                    .ToArray(),
                 ct);
         }
     }

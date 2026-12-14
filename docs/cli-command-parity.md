@@ -65,7 +65,8 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--id-imdb`, `--id-tmdb`, `--id-tvmaze` | Those options or `--imdb-id`, `--tmdb-id`, `--tvmaze-id` | Infer OMDb, TMDb or TVMaze respectively | Same shared converter | E1 canonical provider inference and namespace tests |
 | Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Infers TVDb | Same shared converter | MediaMatch extension, not an active mNamer 2.8.0 option |
 | Generic exact selection | `--provider NAME --provider-id ID` or `--candidate INDEX` | Explicit provider required | Same validation | E1 provider/namespace tests; E3 exact reviewed selection |
-| `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Preview only; Uno apply stays gated | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
+| `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Same preview-only contract; `--apply` is rejected | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
+| `--apply ACTIONS` | `--apply ACTIONS` | Runs selected actions only after successful committed renames; failures are per-item results | Same shared selection, pipeline, result and redaction contract | Unknown/unavailable actions fail before processing; `--save-plan`, `--dry-run`, `--action test` and `--plan` cannot combine with post-actions |
 | `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run/save may omit selection | Same validation | `--action test` alone is not the `--dry-run` exemption and still requires selection |
 | `--no-overwrite` | Same long option; no-clobber is mandatory | Cannot disable no-clobber | Cannot disable no-clobber | E2/E3 occupied-destination preservation |
 | `--no-cache` | Invocation-local cache bypass | Does not delete cache | Does not delete cache | E3 provider-cache bypass; native scope is source-reviewed |
@@ -176,7 +177,8 @@ unimplemented non-safety capabilities:
   authorize a candidate.
 - Applying saved work uses exact reviewed-plan identities and destinations.
   `--plan` cannot be combined with pattern, provider, filter, language or
-  mutation overrides.
+  mutation overrides, including post-actions. Post-actions apply only to direct
+  committed work; preview, save-plan and reviewed-plan modes never run them.
 - Cache bypass and explicit `cache clear` are separate operations. `--no-cache`
   never deletes shared persistent entries.
 
@@ -185,7 +187,9 @@ unimplemented non-safety capabilities:
 The reviewed source has the following retained restrictions; they are not
 waived parity differences:
 
-- Rename hits, native post-action execution, and Uno rename apply remain gated.
+- Rename hits remain gated.
+- Linux and macOS native rename mutation remains unavailable; Windows native
+  direct apply and post-action execution are in parity with the terminal host.
 - Full native/CLI parity and the `match` migration decision remain incomplete.
 - Full regex representability remains an explicit restriction.
 - Configured `movie_api`/`episode_api` defaults are provider-only selection,
