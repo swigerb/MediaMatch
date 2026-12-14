@@ -156,9 +156,17 @@ public partial class FileItemViewModel : ViewModelBase
     {
         get
         {
-            var name = string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
-                ? $"{OriginalFileName}, {MediaType}, no match"
-                : $"{OriginalFileName} → {NewFileName}, {MediaType}, {MatchConfidence:P0} confidence";
+            string name;
+            if (IsMatched)
+            {
+                name = string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
+                    ? $"{OriginalFileName}, {MediaType}, matched, {MatchConfidence:P0} confidence"
+                    : $"{OriginalFileName} → {NewFileName}, {MediaType}, {MatchConfidence:P0} confidence";
+            }
+            else
+            {
+                name = $"{OriginalFileName}, {MediaType}, no match";
+            }
             var warning = SingleLine(PreviewWarning);
             return warning.Length == 0 ? name : $"{name}, warning: {warning}";
         }
@@ -282,6 +290,9 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(AutomationName));
 
     partial void OnPreviewWarningChanged(string value) =>
+        OnPropertyChanged(nameof(AutomationName));
+
+    partial void OnIsMatchedChanged(bool value) =>
         OnPropertyChanged(nameof(AutomationName));
 
     partial void OnSourceStatusChanged(SourceMatchStatus value) =>
