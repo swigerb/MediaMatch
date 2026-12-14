@@ -26,6 +26,8 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 > **Preview status:** Source `df30d37769e1952b03a1a58adb2d22803885e960` prepares Windows 11 `0.3.0-preview.5`, an unsigned private Velopack test candidate. The candidate is produced but not installed, published or 1.0-certified. Preview.3 installation and preview.4 evidence remain historical and do not certify preview.5. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.5.md).
 
+Later development source adds scoped configuration-file discovery, parsed-metadata replacements, native formatting/language scopes and redacted command diagnostics. These changes are **not in the preview.5 installer**; the [command compatibility matrix](docs/cli-command-parity.md) separates current source evidence from the packaged behavior below.
+
 ### Preview feature status
 
 | Area | Status |

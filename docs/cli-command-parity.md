@@ -99,10 +99,13 @@ Evidence keys name executable cases, not blanket coverage:
   exercise the actual CLI process and native parser/preview respectively.
 - **E6:** [configuration parser/resolver tests](../tests/MediaMatch.Commands.Tests/ConfigurationFoundationRegressionTests.cs)
   and [production configuration tests](../tests/MediaMatch.CLI.Tests/Commands/ConfigurationFoundationProcessTests.cs)
-  cover colon/response syntax, strict JSON, redaction and profile protection.
-  Home fallback, exact persisted-value assertions and additional native-parser
-  coverage are undergoing independent strengthening; passing totals do not
-  close those evidence gaps.
+  cover colon/response syntax, strict JSON error categories, home fallback,
+  exact persisted values, redaction and profile protection. A real CLI/NFO
+  dry-run proves explicit movie format and directory flags win over file and
+  profile values without changing media, configuration or the journal.
+  The native nested-response test distinguishes invocation CWD from process
+  CWD and has retained mutation-red/restored-green evidence. The CLI nested
+  response test is a positive smoke only, not a CWD discriminator.
 
 ## Parsed replacements and configuration files
 
@@ -222,6 +225,12 @@ the retained full log and nine distinct TRX files identify the projects.
 The skipped live-provider and ReFS cases are not passes. Source approval and
 these tests do not resolve the limitations above or authorize a release.
 This code is not contained in the existing preview.5 installer.
+
+The later test-only revisions strengthen the configuration foundation without
+changing that product source. The composed targeted run passed 26 parser/resolver,
+15 production configuration, 20 native executor and one overlapping-scope test.
+These results do not establish reusable command-default configuration or
+installed native acceptance.
 
 ## Packaged preview.5 source
 
