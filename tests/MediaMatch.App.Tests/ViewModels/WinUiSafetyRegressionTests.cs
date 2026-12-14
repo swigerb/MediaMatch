@@ -108,12 +108,24 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)presetValidation.Attribute("AutomationProperties.LiveSetting"))
             .Should().Be("Polite");
 
+        // Validation colors must come from ThemeResource style setters so they follow the
+        // dialog's ActualTheme (root RequestedTheme override, High Contrast), not the app theme.
+        var expressionXaml = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml");
+        var styleSetters = expression.Descendants().Where(element => element.Name.LocalName == "Setter")
+            .Where(setter => (string?)setter.Attribute("Property") == "Foreground")
+            .Select(setter => (string?)setter.Attribute("Value"))
+            .ToList();
+        styleSetters.Should().Contain("{ThemeResource SystemFillColorSuccessBrush}");
+        styleSetters.Should().Contain("{ThemeResource SystemFillColorCriticalBrush}");
+        expressionValidation.Attribute("Foreground").Should().BeNull();
+        ((string?)expressionValidation.Attribute("Style"))
+            .Should().Be("{x:Bind ValidationMessageStyle(ViewModel.IsValid), Mode=OneWay}");
+        expressionXaml.Should().Contain("{x:Bind ValidationIconStyle(ViewModel.IsValid), Mode=OneWay}");
+        expressionXaml.Should().NotContain("ValidationBrush(");
+
         var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
-        codeBehind.Should().Contain("SystemFillColorSuccessBrush");
-        codeBehind.Should().Contain("SystemFillColorCriticalBrush");
-        codeBehind.Should().Contain("ActualThemeChanged");
-        codeBehind.Should().Contain("Bindings.Update()");
         codeBehind.Should().NotContain("Colors.Green").And.NotContain("Colors.Red");
+        codeBehind.Should().NotContain("Application.Current.Resources");
         codeBehind.Should().Contain(
             "AutomationProperties.GetDescribedBy(ExpressionTextBox)");
         codeBehind.Should().Contain(".Add(ExpressionValidationMessage)");
@@ -794,7 +806,9 @@ public sealed class WinUiSafetyRegressionTests
     private static XElement AssertDialogBodyScrolls(XDocument document, string scrollViewerName)
     {
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var scroller = document.Root!.Elements().Should().ContainSingle().Subject;
+        var scroller = document.Root!.Elements()
+            .Where(element => !element.Name.LocalName.Contains('.'))
+            .Should().ContainSingle("the dialog content must be a single ScrollViewer").Subject;
 
         scroller.Name.LocalName.Should().Be("ScrollViewer");
         ((string?)scroller.Attribute(xamlNamespace + "Name")).Should().Be(scrollViewerName);

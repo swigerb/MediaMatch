@@ -3,7 +3,6 @@ using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -24,7 +23,6 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         InitializeComponent();
         AutomationProperties.GetDescribedBy(ExpressionTextBox)
             .Add(ExpressionValidationMessage);
-        ActualThemeChanged += (_, _) => Bindings.Update();
 
         if (!string.IsNullOrEmpty(initialExpression))
             ViewModel.Expression = initialExpression;
@@ -70,14 +68,13 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
             ViewModel.SelectedTokenFilter = filter;
     }
 
-    // x:Bind helpers — return validation indicator glyph and brush
+    // x:Bind helpers — return validation indicator glyph and theme-aware style
     public string ValidationGlyph(bool isValid) =>
         isValid ? "\uE73E" : "\uE711";
 
-    public Brush ValidationBrush(bool isValid) =>
-        Microsoft.UI.Xaml.Application.Current.Resources[
-            isValid
-                ? "SystemFillColorSuccessBrush"
-                : "SystemFillColorCriticalBrush"] as Brush
-        ?? throw new InvalidOperationException("The expression validation theme brush was not found.");
+    public Style ValidationIconStyle(bool isValid) =>
+        (Style)Resources[isValid ? "ValidIconStyle" : "InvalidIconStyle"];
+
+    public Style ValidationMessageStyle(bool isValid) =>
+        (Style)Resources[isValid ? "ValidMessageStyle" : "InvalidMessageStyle"];
 }

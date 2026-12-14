@@ -13,6 +13,22 @@
     PrimaryButtonText="Use Format"
     mc:Ignorable="d">
 
+    <ContentDialog.Resources>
+        <!-- ThemeResource setters resolve against each element's ActualTheme (incl. High Contrast). -->
+        <Style x:Key="ValidIconStyle" TargetType="FontIcon">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style x:Key="InvalidIconStyle" TargetType="FontIcon">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        </Style>
+        <Style x:Key="ValidMessageStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+        </Style>
+        <Style x:Key="InvalidMessageStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+        </Style>
+    </ContentDialog.Resources>
+
     <ScrollViewer
         x:Name="ExpressionEditorScrollViewer"
         HorizontalScrollBarVisibility="Disabled"
@@ -66,12 +82,11 @@
                     Grid.Column="0"
                     FontSize="14"
                     Glyph="{x:Bind ValidationGlyph(ViewModel.IsValid), Mode=OneWay}"
-                    Foreground="{x:Bind ValidationBrush(ViewModel.IsValid), Mode=OneWay}" />
+                    Style="{x:Bind ValidationIconStyle(ViewModel.IsValid), Mode=OneWay}" />
                 <TextBlock
                     x:Name="ExpressionValidationMessage"
                     Grid.Column="1"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Foreground="{x:Bind ValidationBrush(ViewModel.IsValid), Mode=OneWay}"
+                    Style="{x:Bind ValidationMessageStyle(ViewModel.IsValid), Mode=OneWay}"
                     Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
                     TextWrapping="Wrap"
                     AutomationProperties.Name="Expression validation"
