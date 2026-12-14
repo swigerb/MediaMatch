@@ -109,6 +109,10 @@ public sealed class EpisodesPanelProductionTests
         await vm.FindCommand.ExecuteAsync(null);
 
         vm.DatasourceOptions.Should().Equal("TVmaze");
+        vm.SelectedDatasourceIndex.Should().Be(0);
+        vm.SelectedSeasonIndex.Should().Be(0);
+        vm.SelectedOrderIndex.Should().Be(0);
+        vm.SelectedLanguageIndex.Should().Be(0);
         vm.Episodes.Should().ContainSingle();
         tvMaze.Verify(
             provider => provider.SearchAsync(
@@ -121,6 +125,33 @@ public sealed class EpisodesPanelProductionTests
                 SortOrder.Airdate,
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public void ProductionFactory_SelectorChoices_SurviveBindingRefresh()
+    {
+        var tvMaze = CreateProvider("TVMaze");
+        tvMaze.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(true);
+        using var services = CreateServices([tvMaze.Object]);
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+        vm.SelectedDatasourceIndex = 0;
+        vm.SelectedSeasonIndex = 2;
+        vm.SelectedOrderIndex = 1;
+        vm.SelectedLanguageIndex = 3;
+        var selections = vm.CaptureSelections();
+
+        vm.SelectedDatasourceIndex = -1;
+        vm.SelectedSeasonIndex = -1;
+        vm.SelectedOrderIndex = -1;
+        vm.SelectedLanguageIndex = -1;
+        vm.RestoreSelections(selections);
+
+        vm.SelectedDatasourceIndex.Should().Be(0);
+        vm.SelectedSeasonIndex.Should().Be(2);
+        vm.SelectedOrderIndex.Should().Be(1);
+        vm.SelectedLanguageIndex.Should().Be(3);
     }
 
     [Fact]

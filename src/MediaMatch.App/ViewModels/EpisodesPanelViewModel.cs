@@ -125,6 +125,21 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             services.GetRequiredService<ILogger<EpisodesPanelViewModel>>());
     }
 
+    internal EpisodesPanelSelections CaptureSelections() =>
+        new(
+            SelectedDatasourceIndex,
+            SelectedSeasonIndex,
+            SelectedOrderIndex,
+            SelectedLanguageIndex);
+
+    internal void RestoreSelections(EpisodesPanelSelections selections)
+    {
+        SelectedDatasourceIndex = selections.Datasource;
+        SelectedSeasonIndex = selections.Season;
+        SelectedOrderIndex = selections.Order;
+        SelectedLanguageIndex = selections.Language;
+    }
+
     [RelayCommand]
     private async Task FindAsync()
     {
@@ -278,3 +293,9 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         IEpisodeProvider Provider,
         string Label);
 }
+
+internal readonly record struct EpisodesPanelSelections(
+    int Datasource,
+    int Season,
+    int Order,
+    int Language);
