@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
@@ -10,6 +11,98 @@ namespace MediaMatch.EndToEnd.Tests.Batch;
 
 public sealed class UndoRecoveryOwnershipTests
 {
+    [Theory]
+    [InlineData(UndoEntryState.Pending)]
+    [InlineData(UndoEntryState.Undoing)]
+    [InlineData(UndoEntryState.RollbackPending)]
+    public async Task CaseOnlyInterruptedStateWithTempFile_RestoresOriginalCasing(
+        UndoEntryState activeState)
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        using var tempDirectory = new TempDirectoryFixture();
+        if (!string.Equals(
+                new DriveInfo(tempDirectory.RootPath).DriveFormat,
+                "NTFS",
+                StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var original = Path.Combine(tempDirectory.RootPath, "movie.mkv");
+        var destination = Path.Combine(tempDirectory.RootPath, "Movie.mkv");
+        var journalPath = Path.Combine(tempDirectory.RootPath, "undo.json");
+        var payload = new byte[] { 11, 12, 13, 14 };
+        await File.WriteAllBytesAsync(original, payload);
+        var sessionId = Guid.NewGuid();
+        using var owner = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: journalPath);
+        var entryId = await ((IUndoJournalService)owner).RecordPendingAsync(
+            new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Move),
+            sessionId);
+
+        if (activeState == UndoEntryState.Undoing)
+        {
+            await ((IUndoJournalService)owner).MarkUndoingAsync(entryId);
+        }
+        else if (activeState == UndoEntryState.RollbackPending)
+        {
+            await ((IUndoJournalService)owner).MarkRollbackPendingAsync(entryId);
+        }
+
+        File.Delete(original);
+        var temporaryPath = Path.Combine(
+            tempDirectory.RootPath,
+            $".mediamatch-case-rename-{entryId:N}.tmp");
+        await File.WriteAllBytesAsync(temporaryPath, payload);
+        owner.Dispose();
+
+        using var recovered = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: journalPath);
+        await recovered.GetJournalAsync();
+        using var journalDocument = JsonDocument.Parse(
+            await File.ReadAllTextAsync(journalPath));
+        var journalEntries = journalDocument.RootElement.EnumerateArray().ToArray();
+        journalEntries.Should().ContainSingle();
+        var recoveredState = (UndoEntryState)journalEntries[0]
+            .GetProperty("state")
+            .GetInt32();
+        recoveredState.Should().Be(activeState switch
+        {
+            UndoEntryState.Pending => UndoEntryState.Failed,
+            UndoEntryState.Undoing => UndoEntryState.Undone,
+            UndoEntryState.RollbackPending => UndoEntryState.RolledBack,
+            _ => throw new InvalidOperationException("Unexpected active state.")
+        });
+        var entries = Directory.EnumerateFiles(
+                tempDirectory.RootPath,
+                "*",
+                SearchOption.TopDirectoryOnly)
+            .Where(path => !string.Equals(
+                new FileInfo(path).Name,
+                "undo.json",
+                StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(
+                new FileInfo(path).Name,
+                "undo.json.lock",
+                StringComparison.OrdinalIgnoreCase))
+            .Select(path => new FileInfo(path))
+            .ToArray();
+        entries.Should().ContainSingle();
+        string.Equals(
+            entries[0].Name,
+            "movie.mkv",
+            StringComparison.Ordinal).Should().BeTrue();
+        (await File.ReadAllBytesAsync(entries[0].FullName)).Should().Equal(payload);
+        File.Exists(temporaryPath).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(RenameAction.Copy)]
     [InlineData(RenameAction.Clone)]
