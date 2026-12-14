@@ -9,16 +9,15 @@ pane supplies its own structured output and interaction adapters.
 | Revision | Role | Evidence boundary |
 |---|---|---|
 | `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Latest published documentation/source checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
-| `0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8` | Current source-approved GUI revision, descended cleanly from 8fd | Adds canonical Wikidata QID recovery, reactive provider-ID input/help, and instruction contrast. At this revision, 25 focused tests passed; the App Release x64 build had 0 errors (5 Pivot warnings plus mspdbcmf symbols warning). Native Windows acceptance is still not verified. |
+| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and shared object-replacement rejection. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf` warning in this run. Native/CLI argv-domain QA remains pending. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
 
 Revision `8bbc8a0135b41659f547cf95b97a198fd04c73c8` was UX-rejected for tertiary
-help text at 3.30:1 Light and is superseded by the approved
-`0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8` GUI revision. At 0a, 25 focused tests
-passed; the App Release x64 build had 0 errors (5 Pivot warnings plus mspdbcmf
-symbols warning), so native package/signing/runtime acceptance is not claimable
-from that build.
+help text at 3.30:1 Light and is superseded by the later reviewed
+`a4af890c72b4cfa9b68b5397db4d88267190d5ef` source. The 66-focused-check and
+1-live-check-skip result belongs to the rejected intermediate source and is not
+release evidence.
 
 ## Scan and match migration
 
@@ -54,7 +53,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--recurse` | `--recursive` / `--recurse` | Implemented | Implemented | E1 request equivalence; E3 README process example |
 | `--ignore` | Repeat `--ignore <REGEX>` | Bounded regex filtering | Bounded regex filtering | E1 malformed regex; E3 before-mutation rejection; complete filter parity not yet demonstrated |
 | `--mask` | `--mask <GLOB[,GLOB...]>` | Implemented | Implemented | Shared discovery source; dedicated cross-host filter case still needed |
-| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Rename pattern/root honor the override; provider-domain override remains incomplete | Rename pattern/root honor the override; provider-domain equivalence still needs correction | E4 proves formatting/root only; a real forced-movie CLI probe still selected TVMaze episode metadata |
+| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Forced-media and provider-domain preservation are source-corrected at `a4af890` | Shared forced-media/provider-domain behavior is source-corrected at `a4af890` | Native/CLI argv-domain QA remains pending; mixed automatic `movie_api`/`episode_api` routing remains separate source `bc0` follow-up |
 | `--lower`, `--scene` | Same long options on rename | Transform generated path segments | Same shared transformation | E2/E3 contained-path cases |
 | `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
 | `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
@@ -73,7 +72,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--clear-cache` | `cache clear` | Explicit clear, with failures reported | Same command/service | E3 real cache clear/failure; no equivalent root alias is claimed |
 | `--config-dump` | Root `--config-dump` or `config dump` | Redacted effective defaults/file/profile configuration | Same command and redaction | E3/E6 configuration cases |
 | `--config-ignore` | Same long option | Defaults for this invocation; explicit flags still apply | Invocation-local defaults without changing GUI settings | E4 real scope disposal and overlapping-snapshot checks; cache bypass remains separate |
-| `--config-path`, ancestor config discovery | `--config-path FILE`; nearest `.mediamatch.json`, then home | Implemented for the existing 20 stable settings keys | Same resolution and invocation-local settings | E6 foundation tests; reusable command-default fields remain incomplete |
+| `--config-path`, ancestor config discovery | `--config-path FILE`; nearest `.mediamatch.json`, then home | Implemented for reusable command defaults and the existing stable settings keys | Same resolution and invocation-local settings | E6 foundation tests; explicit presence prevents defaults from overriding explicit flags |
 | API-key settings | `config set omdb_api_key`, `tmdb_api_key`; shared encrypted store | Implemented | Supported settings keys, with redaction | E3 production configuration/encryption cases; no embedded upstream key is copied |
 | `api_key_tvmaze` | No key needed or transmitted to the public TVMaze API | Keyless TVMaze | Keyless TVMaze | Live TVMaze acceptance; obsolete key setting is not reproduced |
 
@@ -138,8 +137,9 @@ Configuration precedence is explicit file, otherwise nearest ancestor
 A selected file overlays fresh defaults, **not** the persisted profile. With no
 file, the shared persisted profile is used. `--config-ignore` bypasses both
 sources. Explicit command options win. This is a settings-file foundation:
-command defaults such as language, recursion, filters, media, action and
-replacement lists are not yet configurable at this checkpoint.
+reusable command defaults such as language, recursion, filters, media, action
+and replacement lists are implemented at the reviewed `a4af890` source.
+Explicit presence is retained so explicit command options win over defaults.
 
 Files are strict flat JSON with the same 20 stable keys supported by `config
 get/list/set`; unknown or duplicate normalized keys, unsupported value types,
@@ -182,26 +182,24 @@ unimplemented non-safety capabilities:
 
 ## Unapproved preview restrictions
 
-The 34807d6 implementation has the following omissions or restrictions; they are
-not approved parity differences:
+The reviewed source has the following retained restrictions; they are not
+waived parity differences:
 
-- Explicit rename media selection is not yet applied consistently to provider
-  lookup, even though pattern/root selection is corrected.
-- Configuration files do not yet supply reusable command defaults.
-- Native post-action execution and Uno rename apply remain gated.
-- Full native/CLI parity is not complete.
+- Rename hits, native post-action execution, and Uno rename apply remain gated.
+- Full native/CLI parity and the `match` migration decision remain incomplete.
+- Full regex representability and the final native/CLI argv-domain matrix remain
+  pending QA.
+- Mixed automatic `movie_api`/`episode_api` provider routing remains in separate
+  source `bc0` follow-up.
+- Native Windows 11 keyboard, Narrator, High Contrast, external-provider, and
+  native installation gates are not waived.
 
-Revision 0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8 adds source coverage for
-canonical Wikidata QID recovery and responsive provider-ID input/help in the
-WinUI match dialog. It also preserves the selected recovery unit and media type.
-This source approval is not native Windows 11 keyboard, Narrator, or High
-Contrast acceptance.
-
-The ee1 default-source qualification and e868 media behavior remain separate
-from this current source: they are not established as integrated current
-features. Mixed media-provider defaults, rename hits, `replace_before`/`replace_after`
-equals handling, native post-actions, and the `match` migration decision remain
-candidate limitations rather than waived differences.
+Revision `a4af890c72b4cfa9b68b5397db4d88267190d5ef` includes reviewed GUI source
+`d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI
+`6d8f6215b595643148ac855a66c924e39a5d0c5d`. It adds forced-media and parsed-query
+corrections, TMDb domain preservation, reusable command defaults with explicit
+presence, and shared object-replacement rejection. Source approval is not native
+Windows 11 keyboard, Narrator, High Contrast, or external-provider acceptance.
 
 The explicit approval or deprecation of the `match` semantic migration remains
 separately tracked. Documenting `scan`/`--detect-only` here does not claim that
@@ -246,19 +244,17 @@ gates; the exact-source results below identify what actually ran.
 
 ## Current candidate source
 
-Source `34807d6dfbdc236258721cd15500c9199e0c75cd` incorporates source-approved
-command scoping, parsed-metadata replacements and configuration-file discovery.
-Its full local solution run passed 1,707 tests with 3 skipped and 0 failures;
-the retained full log and nine distinct TRX files identify the projects.
-The skipped live-provider and ReFS cases are not passes. Source approval and
-these tests do not resolve the limitations above or authorize a release.
-This code is not contained in the existing preview.5 installer.
+Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical
+source-approved command checkpoint. Its full local solution run passed 1,707
+tests with 3 skipped and 0 failures. Source approval and that historical count
+do not establish the later reviewed source or authorize a release.
 
-The later test-only revisions strengthen the configuration foundation without
-changing that product source. The composed targeted run passed 26 parser/resolver,
-15 production configuration, 20 native executor and one overlapping-scope test.
-These results do not establish reusable command-default configuration or
-installed native acceptance.
+The reviewed composed source is
+`a4af890c72b4cfa9b68b5397db4d88267190d5ef`. Pinned acceptance evidence from nine
+TRX files passed 1,788 tests with 3 skipped and 0 failures. The parent App
+Release x64 build had 0 errors and 5 Pivot warnings, with no `mspdbcmf`
+warning in this run. This evidence does not establish native/CLI argv-domain
+QA, installed native acceptance, or mixed-provider routing parity.
 
 ## Packaged preview.5 source
 
