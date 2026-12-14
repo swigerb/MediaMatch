@@ -937,7 +937,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
             selection,
             parsedMetadata: new ParsedMetadataTransformOptions(
-                request.ReplacementsBefore));
+                request.ReplacementsBefore),
+            maxCandidates: request.Hits);
     }
 
     private string GetOutputRoot(
@@ -1106,14 +1107,6 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
         if (request is RenameRequest rename)
         {
-            if (rename.HitsSpecified)
-            {
-                return CommandExecutionResult.Failure(
-                    request.Command,
-                    "--hits is not supported for native rename; use --candidate for an exact search candidate.",
-                    MediaMatchExitCodes.UsageOrConfiguration);
-            }
-
             if (rename.NoGuess &&
                 !rename.DryRun &&
                 rename.Action != RenameAction.Test &&

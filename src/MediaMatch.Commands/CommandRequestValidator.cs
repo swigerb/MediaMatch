@@ -118,6 +118,7 @@ public static class CommandRequestValidator
             errors.Add("--yes is valid only with --plan.");
         if (request.NoGuess &&
             !request.DryRun &&
+            request.Action != MediaMatch.Core.Enums.RenameAction.Test &&
             request.ProviderSelection is null &&
             request.SavePlanPath is null)
         {
@@ -136,8 +137,6 @@ public static class CommandRequestValidator
             errors.Add("--save-plan cannot be combined with --apply.");
         if (request.SavePlanPath is not null && request.Confirmed)
             errors.Add("--yes is not valid with --save-plan.");
-        if (request.HitsSpecified)
-            errors.Add("--hits is not supported for rename; use --candidate for an exact search candidate.");
         if (request.PostActions is not null && string.IsNullOrWhiteSpace(request.PostActions))
             errors.Add("--apply requires at least one action name.");
         if (request.Pattern is not null && string.IsNullOrWhiteSpace(request.Pattern))

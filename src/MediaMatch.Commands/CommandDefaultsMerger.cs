@@ -101,6 +101,7 @@ public static class CommandDefaultsMerger
                     rename.ProviderSelection,
                     Select(rename, "media", rename.MediaType, defaults.MediaType),
                     defaults),
+                Hits = Select(rename, "hits", rename.Hits, defaults.Hits),
                 ReplacementsBefore = Select(
                     rename,
                     "replace_before",
