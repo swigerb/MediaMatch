@@ -418,11 +418,8 @@ public sealed partial class HomePage : Page
     {
         try
         {
-            var dialog = new KeyboardShortcutsDialog
-            {
-                XamlRoot = this.XamlRoot
-            };
-            await dialog.ShowThemedAsync();
+            await App.GetService<IDialogService>()
+                .ShowAsync(new KeyboardShortcutsDialog());
         }
         catch (Exception ex)
         {
@@ -439,10 +436,7 @@ public sealed partial class HomePage : Page
     private async Task ShowMediaInfoInspectorAsync(string? filePath)
     {
         var vm = App.GetService<MediaInfoInspectorViewModel>();
-        var dialog = new MediaInfoInspectorDialog(vm, filePath)
-        {
-            XamlRoot = this.XamlRoot
-        };
-        await dialog.ShowThemedAsync();
+        await App.GetService<IDialogService>()
+            .ShowAsync(new MediaInfoInspectorDialog(vm, filePath));
     }
 }

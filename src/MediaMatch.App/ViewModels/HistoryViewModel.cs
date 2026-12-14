@@ -29,6 +29,9 @@ public partial class HistoryViewModel : ViewModelBase
     private readonly IUndoService _undoService;
     private readonly Func<Task<bool>> _confirmClearHistory;
     private readonly Func<HistorySessionViewModel, Task<bool>> _confirmRevertSession;
+#if !MEDIAMATH_TESTS
+    private readonly IDialogService? _dialogService;
+#endif
 
     /// <summary>Gets the collection of history sessions.</summary>
     public ObservableCollection<HistorySessionViewModel> Sessions { get; } = [];
@@ -75,10 +78,17 @@ public partial class HistoryViewModel : ViewModelBase
     public HistoryViewModel(
         IUndoService undoService,
         Func<Task<bool>>? confirmClearHistory = null,
-        Func<HistorySessionViewModel, Task<bool>>? confirmRevertSession = null)
+        Func<HistorySessionViewModel, Task<bool>>? confirmRevertSession = null
+#if !MEDIAMATH_TESTS
+        , IDialogService? dialogService = null
+#endif
+    )
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
+#if !MEDIAMATH_TESTS
+        _dialogService = dialogService;
+#endif
         _confirmClearHistory = confirmClearHistory ?? ConfirmClearHistoryAsync;
         _confirmRevertSession = confirmRevertSession ?? ConfirmRevertSessionAsync;
         LastUndoResults.CollectionChanged += (_, _) =>
@@ -218,7 +228,7 @@ public partial class HistoryViewModel : ViewModelBase
     }
 
 #if !MEDIAMATH_TESTS
-    private static async Task<bool> ConfirmClearHistoryAsync()
+    private async Task<bool> ConfirmClearHistoryAsync()
     {
         var dialog = new ContentDialog
         {
@@ -226,14 +236,13 @@ public partial class HistoryViewModel : ViewModelBase
             Content = "This removes history records only. It will not undo, move, copy, delete, or otherwise change any files. This action cannot be undone.",
             PrimaryButtonText = "Clear",
             CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = App.MainWindow.Content.XamlRoot
+            DefaultButton = ContentDialogButton.Close
         };
 
-        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+        return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
-    private static async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
+    private async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
     {
         var dialog = new ContentDialog
         {
@@ -241,11 +250,10 @@ public partial class HistoryViewModel : ViewModelBase
             Content = $"Revert {session.FileCount} operation(s) from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
             PrimaryButtonText = "Revert",
             CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = App.MainWindow.Content.XamlRoot
+            DefaultButton = ContentDialogButton.Close
         };
 
-        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+        return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 #else
     private static Task<bool> ConfirmClearHistoryAsync() =>
@@ -253,6 +261,11 @@ public partial class HistoryViewModel : ViewModelBase
 
     private static Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session) =>
         Task.FromResult(false);
+#endif
+
+#if !MEDIAMATH_TESTS
+    private IDialogService GetDialogService() =>
+        _dialogService ?? App.GetService<IDialogService>();
 #endif
 
     /// <summary>

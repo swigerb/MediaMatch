@@ -18,14 +18,24 @@ namespace MediaMatch.App.Dialogs;
 public sealed partial class PresetManagerDialog : ContentDialog
 {
     private readonly List<PresetDefinitionSettings> _presets;
+    private readonly IDialogService _dialogService;
     private PresetManagerPendingAction? _pendingAction;
 
     /// <summary>The current preset list — updated in-place by add/edit/delete actions.</summary>
     public List<PresetDefinitionSettings> Presets => _presets;
 
     public PresetManagerDialog(List<PresetDefinitionSettings> presets)
+        : this(presets, App.GetService<IDialogService>())
     {
+    }
+
+    public PresetManagerDialog(
+        List<PresetDefinitionSettings> presets,
+        IDialogService dialogService)
+    {
+        ArgumentNullException.ThrowIfNull(dialogService);
         _presets = [.. presets];
+        _dialogService = dialogService;
         InitializeComponent();
         RefreshList();
     }
@@ -37,7 +47,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
     public Task<ContentDialogResult> ShowManagedAsync() =>
         PresetManagerSession.RunAsync(
             _presets,
-            () => this.ShowThemedAsync(),
+            () => _dialogService.ShowAsync(this),
             TakePendingAction,
             RunPendingEditorAsync,
             preset => preset.Name,
@@ -80,12 +90,9 @@ public sealed partial class PresetManagerDialog : ContentDialog
         var existingPreset = action.EditIndex is int index ? _presets[index] : null;
         var editor = new PresetEditorDialog(
             existingPreset,
-            _presets.Select(candidate => candidate.Name))
-        {
-            XamlRoot = this.XamlRoot
-        };
+            _presets.Select(candidate => candidate.Name));
 
-        var result = await editor.ShowThemedAsync();
+        var result = await _dialogService.ShowAsync(editor);
         return new PresetEditorSessionResult<PresetDefinitionSettings>(
             result == ContentDialogResult.Primary,
             editor.Preset);

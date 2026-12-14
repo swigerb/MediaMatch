@@ -181,7 +181,7 @@ public sealed partial class MainWindow : Window
 
         var interaction = new NativeConsoleInteraction(
             DispatcherQueue,
-            () => ConsolePane.XamlRoot);
+            App.GetService<IDialogService>());
         ConsolePane.SetExecutor(new ConsoleCommandExecutorAdapter(
             App.GetService<MediaMatchCommandLine>(),
             interaction,
@@ -269,8 +269,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var dialog = new LogViewerDialog { XamlRoot = Content.XamlRoot };
-            await dialog.ShowThemedAsync();
+            await App.GetService<IDialogService>()
+                .ShowAsync(new LogViewerDialog());
         }
         catch (Exception ex)
         {

@@ -45,9 +45,19 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISettingsRepository>(),
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<MediaFileDiscovery>(),
-            sp.GetRequiredService<ProductionWorkflowSettings>()));
+            sp.GetRequiredService<ProductionWorkflowSettings>()
+#if !MEDIAMATH_TESTS
+            , dialogService: sp.GetRequiredService<IDialogService>()
+#endif
+            ));
         services.AddTransient<SettingsViewModel>();
+#if !MEDIAMATH_TESTS
+        services.AddTransient<HistoryViewModel>(sp => new HistoryViewModel(
+            sp.GetRequiredService<IUndoService>(),
+            dialogService: sp.GetRequiredService<IDialogService>()));
+#else
         services.AddTransient<HistoryViewModel>();
+#endif
         services.AddTransient<ExpressionEditorViewModel>();
         services.AddTransient<PresetEditorViewModel>();
         services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);

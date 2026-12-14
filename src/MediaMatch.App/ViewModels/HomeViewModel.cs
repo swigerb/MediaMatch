@@ -94,6 +94,9 @@ public partial class HomeViewModel : ViewModelBase
     private readonly ProductionWorkflowSettings _workflowSettings;
     private readonly ILogger<HomeViewModel> _logger;
     private readonly Func<HistorySessionViewModel, Task<bool>> _confirmUndoSession;
+#if !MEDIAMATH_TESTS
+    private readonly IDialogService? _dialogService;
+#endif
     private readonly SemaphoreSlim _dropBatchGate = new(1, 1);
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
@@ -356,7 +359,11 @@ public partial class HomeViewModel : ViewModelBase
         IRenamePreviewService? previewService = null,
         MediaFileDiscovery? mediaFileDiscovery = null,
         ProductionWorkflowSettings? workflowSettings = null,
-        Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null)
+        Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null
+#if !MEDIAMATH_TESTS
+        , IDialogService? dialogService = null
+#endif
+    )
     {
         _batchService = batchService;
         _undoService = undoService;
@@ -368,6 +375,9 @@ public partial class HomeViewModel : ViewModelBase
         _workflowSettings = workflowSettings ??
             new ProductionWorkflowSettings(new MediaDetector());
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
+#if !MEDIAMATH_TESTS
+        _dialogService = dialogService;
+#endif
         _confirmUndoSession = confirmUndoSession ?? ConfirmUndoSessionAsync;
 
         OriginalFiles.CollectionChanged += (_, args) =>
@@ -1251,11 +1261,8 @@ public partial class HomeViewModel : ViewModelBase
         try
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
-            var dialog = new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern)
-            {
-                XamlRoot = App.MainWindow.Content.XamlRoot
-            };
-            await dialog.ShowThemedAsync();
+            await GetDialogService().ShowAsync(
+                new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern));
         }
         catch (Exception ex)
         {
@@ -1961,7 +1968,7 @@ public partial class HomeViewModel : ViewModelBase
     /// Shows the conflict resolution dialog when a target file already exists.
     /// </summary>
 #if !MEDIAMATH_TESTS
-    private static async Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session)
+    private async Task<bool> ConfirmUndoSessionAsync(HistorySessionViewModel session)
     {
         var dialog = new ContentDialog
         {
@@ -1969,11 +1976,10 @@ public partial class HomeViewModel : ViewModelBase
             Content = $"Revert {session.FileCount} operation(s) from {session.FormattedTimestamp}? Files from other history sessions will not be changed.",
             PrimaryButtonText = "Revert",
             CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = App.MainWindow.Content.XamlRoot
+            DefaultButton = ContentDialogButton.Close
         };
 
-        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+        return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     public async Task<ConflictResolution> ShowConflictDialogAsync(string sourcePath, string targetPath)
@@ -1981,12 +1987,9 @@ public partial class HomeViewModel : ViewModelBase
         var vm = new ConflictDialogViewModel();
         vm.LoadFromFiles(sourcePath, targetPath);
 
-        var dialog = new ConflictDialog(vm)
-        {
-            XamlRoot = App.MainWindow.Content.XamlRoot
-        };
+        var dialog = new ConflictDialog(vm);
 
-        await dialog.ShowThemedAsync();
+        await GetDialogService().ShowAsync(dialog);
         return vm.Resolution;
     }
 
@@ -2007,12 +2010,9 @@ public partial class HomeViewModel : ViewModelBase
             GetExactIdProviderNames(),
             providerIdOnly);
 
-        var dialog = new MatchSelectionDialog(vm)
-        {
-            XamlRoot = App.MainWindow.Content.XamlRoot
-        };
+        var dialog = new MatchSelectionDialog(vm);
 
-        var result = await dialog.ShowThemedAsync();
+        var result = await GetDialogService().ShowAsync(dialog);
         return result == ContentDialogResult.Primary ? vm.SelectedSelection : null;
     }
 #endif
@@ -2173,10 +2173,7 @@ public partial class HomeViewModel : ViewModelBase
             var settings = await _settingsRepository.LoadAsync();
             var presets = settings.Presets.ToList();
 
-            var dialog = new PresetManagerDialog(presets)
-            {
-                XamlRoot = App.MainWindow.Content.XamlRoot
-            };
+            var dialog = new PresetManagerDialog(presets, GetDialogService());
 
             var result = await dialog.ShowManagedAsync();
             if (result == ContentDialogResult.Primary)
@@ -2193,6 +2190,11 @@ public partial class HomeViewModel : ViewModelBase
             _notificationService?.ShowError($"Failed to manage presets: {ex.Message}");
         }
     }
+#endif
+
+#if !MEDIAMATH_TESTS
+    private IDialogService GetDialogService() =>
+        _dialogService ?? App.GetService<IDialogService>();
 #endif
 
     /// <summary>

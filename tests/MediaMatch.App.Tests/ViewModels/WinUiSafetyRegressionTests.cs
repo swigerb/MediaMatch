@@ -772,18 +772,32 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ContentDialogsUseSharedAppThemeBeforeShowing()
+    public void ContentDialogsUseCentralServiceForCurrentRootAndTheme()
     {
+        var service = Read("src/MediaMatch.App/Services/DialogService.cs");
+        service.Should().Contain("Func<FrameworkElement?> _getRootElement");
+        service.Should().Contain("var rootElement = _getRootElement()");
+        service.Should().Contain("rootElement.XamlRoot");
+        service.Should().Contain("!new AccessibilitySettings().HighContrast");
+        service.Should().Contain("dialog.XamlRoot = xamlRoot");
+        service.Should().Contain("dialog.RequestedTheme = rootElement.ActualTheme");
+        service.Should().Contain("dialog.ShowAsync()");
+
+        service.IndexOf("dialog.XamlRoot = xamlRoot", StringComparison.Ordinal).Should()
+            .BeLessThan(service.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
+        service.IndexOf(
+                "dialog.RequestedTheme = rootElement.ActualTheme",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(service.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
+
         var helper = Read("src/MediaMatch.App/Services/ContentDialogExtensions.cs");
-        helper.Should().Contain("new AccessibilitySettings().HighContrast");
-        helper.Should().Contain("dialog.XamlRoot?.Content is FrameworkElement");
-        helper.Should().Contain("dialog.RequestedTheme = content.ActualTheme");
-        helper.Should().Contain("dialog.ShowAsync()");
+        helper.Should().Contain("App.GetService<IDialogService>().ShowAsync(dialog)");
 
         var console = Read("src/Shared/Uno/NativeConsoleInteraction.cs");
         console.Should().Contain("await ShowDialogAsync(dialog)", Exactly.Twice(),
             "both confirmation and candidate selection must use the platform dialog helper");
-        console.Should().Contain("return await dialog.ShowThemedAsync();");
+        console.Should().Contain("return await _dialogService.ShowAsync(dialog);");
+        console.Should().Contain("Title = \"Media Match command\"");
 
         var callSites = new[]
         {
@@ -796,9 +810,25 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var callSite in callSites)
         {
             var source = Read(callSite);
-            source.Should().Contain("ShowThemedAsync", callSite);
-            source.Should().NotContain(".ShowAsync()", callSite);
+            source.Should().Contain("IDialogService", callSite);
+            if (!callSite.EndsWith("MainWindow.xaml.cs", StringComparison.Ordinal))
+                source.Should().NotContain("XamlRoot =", callSite);
+            source.Should().NotContain("dialog.ShowAsync()", callSite);
         }
+    }
+
+    [Fact]
+    public void DialogServiceFailsClosedAndSetsAccessibleIdentity()
+    {
+        var service = Read("src/MediaMatch.App/Services/DialogService.cs");
+        service.Should().Contain(
+            "main window content is unavailable",
+            "a missing root must be explicit instead of falling back to another window");
+        service.Should().Contain("main window XamlRoot is unavailable");
+        service.Should().Contain("AutomationProperties.SetName(dialog, title)");
+        service.Should().Contain("AutomationProperties.SetAutomationId(dialog, id)");
+        service.IndexOf("SetAutomationProperties(dialog)", StringComparison.Ordinal).Should()
+            .BeLessThan(service.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -845,12 +875,13 @@ public sealed class WinUiSafetyRegressionTests
     [Fact]
     public void ContentDialogs_SecondDialogOnSameRootIsDeclinedAndF1IsObserved()
     {
-        var helper = Read("src/MediaMatch.App/Services/ContentDialogExtensions.cs");
-        helper.Should().Contain("VisualTreeHelper.GetOpenPopupsForXamlRoot(root)");
-        helper.Should().Contain("popup.Child is ContentDialog other && !ReferenceEquals(other, dialog)");
-        helper.IndexOf("IsAnotherDialogOpen(dialog)", StringComparison.Ordinal).Should()
-            .BeLessThan(helper.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
-        helper.Should().Contain("return ContentDialogResult.None;");
+        var service = Read("src/MediaMatch.App/Services/DialogService.cs");
+        service.Should().Contain("IsAnotherDialogOpen(dialog, xamlRoot)");
+        service.Should().Contain("VisualTreeHelper.GetOpenPopupsForXamlRoot(root)");
+        service.Should().Contain("popup.Child is ContentDialog other && !ReferenceEquals(other, dialog)");
+        service.IndexOf("IsAnotherDialogOpen(dialog, xamlRoot)", StringComparison.Ordinal).Should()
+            .BeLessThan(service.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
+        service.Should().Contain("return ContentDialogResult.None;");
 
         var homePage = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         var shortcuts = homePage[homePage.IndexOf("private async Task ShowKeyboardShortcutsAsync()", StringComparison.Ordinal)..];
