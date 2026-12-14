@@ -373,6 +373,104 @@ public sealed class ConsoleOutputFollowStateTests
         state.IsFollowing.Should().BeTrue();
     }
 
+    [Fact]
+    public void OnCommandSubmitted_WithUnknownTopViewChange_ResumesBeforeEarlierKnownLayout()
+    {
+        var state = SettledAtBottom(topEntryIndex: 1, topEntryInset: 3900);
+
+        state.OnViewChanged(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                isIntermediate: false,
+                topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
+                topEntryInset: 0);
+
+        state.OnCommandSubmitted().Should().BeTrue();
+        state.OnLayoutUpdated(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                topEntryIndex: 0,
+                topEntryInset: 0)
+            .Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+        state.IsFollowing.Should().BeTrue();
+    }
+
+    [Fact]
+    public void OnLayoutUpdated_DeferredUnknownManualJumpToEarlierIndex_CancelsAppends()
+    {
+        var state = SettledAtBottom(topEntryIndex: 1, topEntryInset: 3900);
+        state.OnEntriesChanged(verticalOffset: 0, scrollableHeight: 4000).Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
+
+        state.OnViewChanged(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                isIntermediate: false,
+                topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
+                topEntryInset: 0);
+
+        state.OnLayoutUpdated(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                topEntryIndex: 0,
+                topEntryInset: 0)
+            .Should().Be(ConsoleOutputSettleAction.Cancelled);
+        state.IsFollowing.Should().BeFalse();
+        state.OnEntriesChanged(0, 4000).Should().BeFalse();
+    }
+
+    [Fact]
+    public void OnViewChanged_UnknownJumpWhenSettled_DefersLayoutThenStopsAtEarlierPosition()
+    {
+        var state = SettledAtBottom(topEntryIndex: 1, topEntryInset: 3900);
+
+        state.OnViewChanged(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                isIntermediate: false,
+                topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
+                topEntryInset: 0)
+            .Should().BeTrue("an unknown top position must request layout while the known position is pending");
+
+        state.IsFollowing.Should().BeTrue();
+        state.OnLayoutUpdated(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                topEntryIndex: 0,
+                topEntryInset: 0)
+            .Should().Be(ConsoleOutputSettleAction.Cancelled);
+        state.IsFollowing.Should().BeFalse();
+        state.OnEntriesChanged(0, 4000).Should().BeFalse();
+    }
+
+    [Fact]
+    public void OnViewChanged_FollowOwnedUnknownThenKnownPosition_KeepsFollowing()
+    {
+        var state = SettledAtBottom(topEntryIndex: 1);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.MarkFollowOwnedScroll();
+
+        state.OnViewChanged(
+                verticalOffset: 0,
+                scrollableHeight: 4000,
+                isIntermediate: false,
+                topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex,
+                topEntryInset: 0)
+            .Should().BeFalse();
+
+        state.OnViewChanged(
+                verticalOffset: 3900,
+                scrollableHeight: 4000,
+                isIntermediate: false,
+                topEntryIndex: 1,
+                topEntryInset: 0)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
+        state.OnEntriesChanged(3900, 4000).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -443,12 +541,13 @@ public sealed class ConsoleOutputFollowStateTests
     }
 
     private static ConsoleOutputFollowState SettledAtBottom(
-        int topEntryIndex = ConsoleOutputFollowState.UnknownTopEntryIndex)
+        int topEntryIndex = ConsoleOutputFollowState.UnknownTopEntryIndex,
+        double topEntryInset = 0)
     {
         var state = new ConsoleOutputFollowState();
         state.OnEntriesChanged(0, 0);
-        state.OnLayoutUpdated(400, 400, topEntryIndex);
-        state.OnLayoutUpdated(400, 400, topEntryIndex).Should().Be(ConsoleOutputSettleAction.Settled);
+        state.OnLayoutUpdated(400, 400, topEntryIndex, topEntryInset);
+        state.OnLayoutUpdated(400, 400, topEntryIndex, topEntryInset).Should().Be(ConsoleOutputSettleAction.Settled);
         return state;
     }
 
