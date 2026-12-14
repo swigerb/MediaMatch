@@ -225,7 +225,11 @@ public sealed partial class CommandConsolePane : UserControl
     private void OutputScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
     {
         if (sender is ScrollViewer scroller &&
-            _outputFollow.OnViewChanged(scroller.VerticalOffset, scroller.ScrollableHeight, args.IsIntermediate))
+            _outputFollow.OnViewChanged(
+                scroller.VerticalOffset,
+                scroller.ScrollableHeight,
+                args.IsIntermediate,
+                GetAbsoluteTopEntryIndex()))
         {
             ObserveOutputLayout();
         }
@@ -263,7 +267,10 @@ public sealed partial class CommandConsolePane : UserControl
             return;
         }
 
-        switch (_outputFollow.OnLayoutUpdated(scroller.VerticalOffset, scroller.ScrollableHeight))
+        switch (_outputFollow.OnLayoutUpdated(
+            scroller.VerticalOffset,
+            scroller.ScrollableHeight,
+            GetAbsoluteTopEntryIndex()))
         {
             case ConsoleOutputSettleAction.RevealLastEntry when ViewModel.Entries.Count > 0:
                 // Realizes the last virtualized entry so the next pass measures the real extent.
@@ -282,6 +289,9 @@ public sealed partial class CommandConsolePane : UserControl
                 break;
         }
     }
+
+    // Uno does not implement the ItemsStackPanel first-visible index (Uno0001), so provenance falls back to offsets and markers.
+    private static int GetAbsoluteTopEntryIndex() => ConsoleOutputFollowState.UnknownTopEntryIndex;
 
     private bool IsWithinScrollBar(DependencyObject? element)
     {
