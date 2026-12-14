@@ -424,6 +424,7 @@ public sealed class RenamePreviewService :
         var identity = MatchIdentity.From(matchResult);
         var bindings = new SanitizedMediaBindings(
             CreateBindings(matchResult, musicTrack, filePath, options),
+            renamePattern,
             warnings);
         if (!_expressionEngine.Validate(renamePattern, bindings, out var bindingError))
         {
@@ -509,6 +510,7 @@ public sealed class RenamePreviewService :
 
     private sealed class SanitizedMediaBindings(
         IMediaBindings inner,
+        string renamePattern,
         List<string> warnings) : IMediaBindings
     {
         public object? GetValue(string name) => Sanitize(
@@ -536,7 +538,7 @@ public sealed class RenamePreviewService :
             var sanitized = DestinationPathSafety.SanitizeMetadataSegment(
                 text,
                 out var changedPathSemantics);
-            if (changedPathSemantics)
+            if (changedPathSemantics && IsReferenced(token))
             {
                 var warning =
                     $"Metadata for {{{token}}} was sanitized: '{text}' -> '{sanitized}'";
@@ -546,5 +548,10 @@ public sealed class RenamePreviewService :
 
             return sanitized;
         }
+
+        private bool IsReferenced(string token) =>
+            renamePattern.Contains($"{{{token}}}", StringComparison.Ordinal) ||
+            renamePattern.Contains($"{{{{{token}}}}}", StringComparison.Ordinal) ||
+            renamePattern.Contains($" {token}}}", StringComparison.Ordinal);
     }
 }
