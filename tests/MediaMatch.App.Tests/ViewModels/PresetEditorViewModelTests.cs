@@ -59,6 +59,43 @@ public sealed class PresetEditorViewModelTests
         vm.CanSave.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("Movies", "Movies")]
+    [InlineData("Movies", " movies ")]
+    [InlineData(" movies ", "Movies")]
+    [InlineData(" movies ", " movies ")]
+    public void CanSave_OriginalNameWithWhitespace_IsAllowed(
+        string existingName,
+        string originalName)
+    {
+        var vm = new PresetEditorViewModel([existingName], originalName)
+        {
+            Name = originalName
+        };
+
+        vm.CanSave.Should().BeTrue();
+    }
+
+    [Fact]
+    public void NameChanges_RaiseValidationPropertyNotifications()
+    {
+        var vm = new PresetEditorViewModel(["Movies"]);
+        var changedProperties = new HashSet<string>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+                changedProperties.Add(args.PropertyName);
+        };
+
+        vm.Name = " movies ";
+
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.CanSave));
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.HasNameValidationError));
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.NameValidationMessage));
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Contain("already exists");
+    }
+
     [Fact]
     public void DatasourceOptions_ContainOnlyAutomaticMatchingProviders()
     {
