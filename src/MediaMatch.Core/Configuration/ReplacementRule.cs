@@ -78,13 +78,6 @@ public sealed class ReplacementRule : IEquatable<ReplacementRule>
     internal static ReplacementRule FromLegacyText(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        if (value.Length == 0)
-            throw new ArgumentException("A replacement rule SEARCH cannot be empty.", nameof(value));
-        if (FindSeparator(value) >= 0)
-            throw new ArgumentException(
-                $"Replacement '{value}' has a separator and must be parsed.",
-                nameof(value));
-
         return new ReplacementRule(value);
     }
 
@@ -120,26 +113,13 @@ public sealed class ReplacementRuleJsonConverter : JsonConverter<ReplacementRule
         if (reader.TokenType == JsonTokenType.String)
         {
             var value = reader.GetString()!;
-            var separator = ReplacementRule.FindSeparator(value);
-            if (separator < 0)
-            {
-                try
-                {
-                    return ReplacementRule.FromLegacyText(value);
-                }
-                catch (ArgumentException ex)
-                {
-                    throw new JsonException(ex.Message, ex);
-                }
-            }
-
             try
             {
                 return ReplacementRule.Parse(value);
             }
-            catch (ArgumentException ex)
+            catch (ArgumentException)
             {
-                throw new JsonException(ex.Message, ex);
+                return ReplacementRule.FromLegacyText(value);
             }
         }
 
