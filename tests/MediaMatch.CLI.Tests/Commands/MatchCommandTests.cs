@@ -1,12 +1,16 @@
+using System.Net;
+using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.CLI.Commands;
 using MediaMatch.CLI.Infrastructure;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Providers;
 using Moq;
 
 namespace MediaMatch.CLI.Tests.Commands;
@@ -185,7 +189,67 @@ public sealed class MatchCommandTests
         }
     }
 
-    private static MatchCommand CreateCommand(MatchingPipeline pipeline)
+    [Fact]
+    public async Task ExecuteAsync_ProviderAuthenticationFailure_EmitsJsonErrorAndExitTwo()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_cli_auth_");
+        var file = Path.Combine(directory.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "source");
+        var originalOut = Console.Out;
+        try
+        {
+            var diagnostics = new ProviderFailureDiagnostics();
+            var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider
+                .Setup(candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<int?>(),
+                    It.IsAny<CancellationToken>()))
+                .Callback(() => diagnostics.RecordAuthenticationFailure(
+                    "TMDb",
+                    HttpStatusCode.Unauthorized,
+                    "tmdb_api_key"))
+                .ReturnsAsync([]);
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var command = CreateCommand(
+                pipeline,
+                diagnostics);
+            using var stdout = new StringWriter();
+            Console.SetOut(stdout);
+
+            var exitCode = await command.ExecuteAsync(
+                null!,
+                new MatchSettings
+                {
+                    Paths = [file],
+                    Format = "json"
+                },
+                CancellationToken.None);
+
+            exitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+            var outputText = stdout.ToString();
+            var jsonEnd = outputText.LastIndexOf('}') + 1;
+            using var document = JsonDocument.Parse(outputText[..jsonEnd]);
+            document.RootElement.GetProperty("status").GetString().Should().Be("error");
+            document.RootElement.GetProperty("exitCode").GetInt32()
+                .Should().Be(CliExitCodes.UsageOrConfiguration);
+            document.RootElement.GetProperty("errors")
+                .EnumerateArray()
+                .Select(element => element.GetString())
+                .Should()
+                .Contain("TMDb rejected the configured API key (HTTP 401). Update tmdb_api_key.");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static MatchCommand CreateCommand(
+        MatchingPipeline pipeline,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         var analysis = new Mock<IMediaAnalysisService>();
         analysis
@@ -203,7 +267,12 @@ public sealed class MatchCommandTests
                 null,
                 null,
                 null));
-        return new MatchCommand(analysis.Object, pipeline);
+        return new MatchCommand(
+            analysis.Object,
+            pipeline,
+            new AppSettings(),
+            cache: null,
+            failureDiagnostics);
     }
 
     private static MovieInfo MovieInfo(Movie movie) =>

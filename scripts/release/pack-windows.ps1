@@ -11,9 +11,9 @@ $ErrorActionPreference = 'Stop'
 
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.csproj'
+$BuildPropertiesPath = Join-Path $RepositoryRoot 'Directory.Build.props'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
 $SplashImagePath = Join-Path $RepositoryRoot 'site\assets\media-match-logo.jpg'
-$ReleaseNotesPath = Join-Path $RepositoryRoot 'docs\releases\windows-0.3.0-preview.7.md'
 $NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 
 function Invoke-Checked {
@@ -72,8 +72,7 @@ if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
 }
 
 foreach ($brandingPath in @(
-    $SplashImagePath,
-    $ReleaseNotesPath
+    $SplashImagePath
 )) {
     if (-not (Test-Path -LiteralPath $brandingPath -PathType Leaf)) {
         throw "Required installer branding file not found: $brandingPath"
@@ -93,15 +92,20 @@ if ($vpkVersionText -ne $expectedVpkVersion.ToString(3)) {
     throw "vpk $vpkVersionText does not match Velopack $($expectedVpkVersion.ToString(3)). Pass a matching -VpkPath."
 }
 
-$versionNodes = @(Select-Xml -LiteralPath $ProjectPath -XPath '/Project/PropertyGroup/Version')
+$versionNodes = @(Select-Xml -LiteralPath $BuildPropertiesPath -XPath '/Project/PropertyGroup/Version')
 if ($versionNodes.Count -ne 1 -or [string]::IsNullOrWhiteSpace($versionNodes[0].Node.InnerText)) {
-    throw "Expected exactly one non-empty Version property in $ProjectPath."
+    throw "Expected exactly one non-empty Version property in $BuildPropertiesPath."
 }
 
 $projectVersion = $versionNodes[0].Node.InnerText.Trim()
 if (-not [string]::IsNullOrWhiteSpace($Version) -and
     -not [string]::Equals($Version, $projectVersion, [StringComparison]::Ordinal)) {
     throw "Requested version '$Version' does not match project Version '$projectVersion'."
+}
+
+$ReleaseNotesPath = Join-Path $RepositoryRoot "docs\releases\windows-$projectVersion.md"
+if (-not (Test-Path -LiteralPath $ReleaseNotesPath -PathType Leaf)) {
+    throw "Required release notes not found for version '$projectVersion': $ReleaseNotesPath"
 }
 
 $releaseLabel = $projectVersion

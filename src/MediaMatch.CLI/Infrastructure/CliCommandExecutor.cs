@@ -38,7 +38,8 @@ internal sealed class CliCommandExecutor(
             new RegisteredDataSourceCatalog(
                 services.GetServices<IMovieProvider>(),
                 services.GetServices<IEpisodeProvider>()),
-            context.WorkingDirectory);
+            context.WorkingDirectory,
+            settings: configuration.Settings);
         if (validationErrors.Count > 0)
         {
             return new CommandExecutionResult(

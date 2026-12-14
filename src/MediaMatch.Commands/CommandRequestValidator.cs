@@ -10,7 +10,8 @@ public static class CommandRequestValidator
         CommandRequest request,
         IDataSourceCatalog dataSources,
         string workingDirectory,
-        bool deferProviderDefaults = false)
+        bool deferProviderDefaults = false,
+        AppSettings? settings = null)
     {
         var errors = new List<string>();
         var configurationError = CommandConfigurationResolver.Validate(
@@ -60,7 +61,8 @@ public static class CommandRequestValidator
                     dataSources,
                     workingDirectory,
                     errors,
-                    deferProviderDefaults);
+                    deferProviderDefaults,
+                    settings);
                 break;
             case SubtitleRequest subtitle:
                 ValidateSinglePath(subtitle.Path, workingDirectory, mustBeFile: true, errors);
@@ -77,7 +79,8 @@ public static class CommandRequestValidator
         IDataSourceCatalog dataSources,
         string workingDirectory,
         ICollection<string> errors,
-        bool deferProviderDefaults)
+        bool deferProviderDefaults,
+        AppSettings? settings)
     {
         if (request.PlanPath is not null)
         {
@@ -112,6 +115,15 @@ public static class CommandRequestValidator
             if (!request.DryRun && !request.Confirmed && request.Output.Batch)
                 errors.Add("--batch requires --yes when applying a reviewed plan.");
             return;
+        }
+
+        foreach (var patternError in CommandRenamePatternValidator.Validate(
+                     settings,
+                     request.Pattern,
+                     request.MovieFormat,
+                     request.EpisodeFormat))
+        {
+            errors.Add(patternError);
         }
 
         ValidatePaths(request.Paths, workingDirectory, errors);

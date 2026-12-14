@@ -52,6 +52,30 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task SaveSettings_UnbalancedRenamePattern_DoesNotPersist()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.MovieRenamePattern = "{n";
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should()
+            .Contain("Settings were not changed")
+            .And.Contain("Unbalanced");
+        viewModel.RenamePreview.Should().Contain("Unbalanced");
+        repository.Verify(
+            repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task SaveSettings_ScribanExpression_UsesRealEnginePreview()
     {
         var repository = new Mock<ISettingsRepository>();

@@ -74,6 +74,7 @@ public static class ServiceCollectionExtensions
         services.AddLogging();
 
         // HTTP infrastructure
+        services.AddSingleton<IProviderFailureDiagnostics, ProviderFailureDiagnostics>();
         services.AddSingleton<MediaMatchHttpClient>(sp => new MediaMatchHttpClient(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(),
             sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),

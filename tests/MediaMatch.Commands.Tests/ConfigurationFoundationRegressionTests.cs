@@ -8,6 +8,23 @@ namespace MediaMatch.Commands.Tests;
 public sealed class ConfigurationFoundationRegressionTests
 {
     [Theory]
+    [InlineData("movie_pattern")]
+    [InlineData("series_pattern")]
+    [InlineData("anime_pattern")]
+    [InlineData("music_pattern")]
+    public void Set_UnbalancedRenamePattern_RejectsWithoutChangingSettings(string key)
+    {
+        var settings = new AppSettings();
+        var original = CommandConfigurationKeys.Get(settings, key);
+
+        var act = () => CommandConfigurationKeys.Set(settings, key, "{n");
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("*Invalid pattern*Unbalanced*");
+        CommandConfigurationKeys.Get(settings, key).Should().Be(original);
+    }
+
+    [Theory]
     [InlineData("--config-path")]
     [InlineData("--config-path:synth.json")]
     [InlineData("@response.rsp")]
