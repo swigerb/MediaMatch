@@ -22,6 +22,7 @@ public sealed class RenamePreviewService :
 {
     private readonly IMatchingPipeline _pipeline;
     private readonly IExpressionEngine _expressionEngine;
+    private readonly MusicDetector _musicDetector = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RenamePreviewService"/> class.
@@ -397,7 +398,11 @@ public sealed class RenamePreviewService :
         string outputRoot,
         ParsedMetadataTransformOptions options)
     {
-        if (!matchResult.IsApplyReady)
+        var musicTrack = matchResult.MediaType is MediaType.Music &&
+            matchResult.Confidence > 0f
+            ? NormalizeMusicTrack(_musicDetector.DetectFromFile(filePath), filePath)
+            : null;
+        if (!matchResult.IsApplyReady && musicTrack is null)
         {
             var reason = matchResult.IsAmbiguous
                 ? "Ambiguous match requires explicit manual selection"
@@ -412,15 +417,27 @@ public sealed class RenamePreviewService :
                 Candidates: matchResult.Candidates);
         }
 
-        var identity = MatchIdentity.From(matchResult);
+        var identity = musicTrack is null
+            ? MatchIdentity.From(matchResult)
+            : new MatchIdentity(
+                MediaType.Music,
+                musicTrack.Title,
+                musicTrack.Year,
+                null,
+                null,
+                null,
+                "Local music metadata",
+                musicTrack.MusicBrainzId,
+                Confidence: 1f);
+        var confidence = musicTrack is null ? matchResult.Confidence : 1f;
         var bindings = new SanitizedMediaBindings(
-            CreateBindings(matchResult, filePath, options));
+            CreateBindings(matchResult, musicTrack, filePath, options));
         if (!_expressionEngine.Validate(renamePattern, bindings, out var bindingError))
         {
             return new FileOrganizationResult(
                 filePath,
                 null,
-                matchResult.Confidence,
+                confidence,
                 matchResult.MediaType,
                 [$"Invalid pattern: {bindingError}"],
                 Success: false,
@@ -434,7 +451,7 @@ public sealed class RenamePreviewService :
         if (string.IsNullOrWhiteSpace(newName))
         {
             return new FileOrganizationResult(
-                filePath, null, matchResult.Confidence, matchResult.MediaType,
+                filePath, null, confidence, matchResult.MediaType,
                 ["Pattern produced empty result"], Success: false, identity);
         }
 
@@ -444,7 +461,7 @@ public sealed class RenamePreviewService :
             newName += ext;
 
         var warnings = new List<string>();
-        if (matchResult.Confidence < 0.5f)
+        if (confidence < 0.5f)
             warnings.Add("Low confidence match");
 
         if (!DestinationPathSafety.TryCreateDestination(
@@ -457,7 +474,7 @@ public sealed class RenamePreviewService :
             return new FileOrganizationResult(
                 filePath,
                 string.IsNullOrEmpty(newPath) ? Path.Combine(outputRoot, newName) : newPath,
-                matchResult.Confidence,
+                confidence,
                 matchResult.MediaType,
                 warnings,
                 Success: false,
@@ -465,15 +482,19 @@ public sealed class RenamePreviewService :
         }
 
         return new FileOrganizationResult(
-            filePath, newPath, matchResult.Confidence, matchResult.MediaType,
+            filePath, newPath, confidence, matchResult.MediaType,
             warnings, Success: true, identity, matchResult.Candidates);
     }
 
     private static IMediaBindings CreateBindings(
         MatchResult matchResult,
+        MusicTrack? musicTrack,
         string filePath,
         ParsedMetadataTransformOptions options)
     {
+        if (musicTrack is not null)
+            return MediaBindings.ForMusic(musicTrack, filePath);
+
         var parsedFileNameStem = ParsedMetadataTransformer.ApplyFileNameStem(filePath, options);
         if (matchResult.Episode is not null)
             return MediaBindings.ForEpisode(
@@ -495,6 +516,29 @@ public sealed class RenamePreviewService :
             new Movie("Unknown", 0),
             filePath: filePath,
             parsedOriginalFileNameStem: parsedFileNameStem);
+    }
+
+    private static MusicTrack? NormalizeMusicTrack(MusicTrack? track, string filePath)
+    {
+        if (track is null)
+            return null;
+
+        var title = string.IsNullOrWhiteSpace(track.Title)
+            ? Path.GetFileNameWithoutExtension(filePath)
+            : track.Title;
+        var artist = string.IsNullOrWhiteSpace(track.Artist)
+            ? "Unknown Artist"
+            : track.Artist;
+        return track with
+        {
+            Title = title,
+            Artist = artist,
+            Album = string.IsNullOrWhiteSpace(track.Album) ? "Unknown Album" : track.Album,
+            AlbumArtist = string.IsNullOrWhiteSpace(track.AlbumArtist)
+                ? artist
+                : track.AlbumArtist,
+            TrackNumber = track.TrackNumber ?? 0
+        };
     }
 
     private sealed class SanitizedMediaBindings(IMediaBindings inner) : IMediaBindings

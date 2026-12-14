@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MediaMatch.Core.Expressions;
 using Scriban;
 using Scriban.Runtime;
+using Scriban.Syntax;
 
 namespace MediaMatch.Application.Expressions;
 
@@ -13,6 +14,51 @@ namespace MediaMatch.Application.Expressions;
 public partial class ScribanExpressionEngine : IExpressionEngine
 {
     internal const string OptionalTokenSentinel = "\uE000";
+
+    private static readonly IReadOnlyDictionary<string, object> SupportedBindingValues =
+        new Dictionary<string, object>
+        {
+            ["n"] = "Name",
+            ["s"] = 1,
+            ["e"] = 1,
+            ["s00"] = "01",
+            ["e00"] = "01",
+            ["s00e00"] = "S01E01",
+            ["sxe"] = "1x01",
+            ["t"] = "Title",
+            ["airdate"] = "2026-01-01",
+            ["absolute"] = 1,
+            ["startEpisode"] = 1,
+            ["endEpisode"] = 1,
+            ["isMultiEpisode"] = false,
+            ["series"] = new ScriptObject { ["name"] = "Series" },
+            ["y"] = 2026,
+            ["genre"] = "Genre",
+            ["genres"] = new[] { "Genre" },
+            ["rating"] = 1f,
+            ["director"] = "Director",
+            ["actors"] = new[] { "Actor" },
+            ["certification"] = "Rating",
+            ["imdb"] = "tt0000001",
+            ["tmdb"] = 1,
+            ["fn"] = "Original File",
+            ["ext"] = ".mkv",
+            ["extension"] = ".mkv",
+            ["file"] = "Original File.mkv",
+            ["acf"] = "2.0",
+            ["dovi"] = false,
+            ["hdr"] = "HDR10",
+            ["resolution"] = "1920x1080",
+            ["bitdepth"] = 8,
+            ["jellyfin"] = "Jellyfin Name",
+            ["artist"] = "Artist",
+            ["album"] = "Album",
+            ["albumartist"] = "Album Artist",
+            ["title"] = "Title",
+            ["track"] = 1,
+            ["disc"] = 1,
+            ["featuring"] = "Featured Artist"
+        };
 
     // Matches single-brace variable references like {n}, {s00e00}, {mm.clean_filename t}
     // but NOT double-brace (already Scriban) or content that looks like literal JSON/code.
@@ -65,8 +111,17 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             return false;
         }
 
-        error = null;
-        return true;
+        try
+        {
+            template.Render(BuildValidationContext());
+            error = null;
+            return true;
+        }
+        catch (ScriptRuntimeException ex)
+        {
+            error = $"Unknown or unavailable token: {ex.Message}";
+            return false;
+        }
     }
 
     /// <inheritdoc />
@@ -103,8 +158,21 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             return false;
         }
 
-        error = null;
-        return true;
+        try
+        {
+            var template = Template.Parse(ConvertFromFileBotSyntax(expression));
+            template.Render(BuildContext(
+                bindings,
+                strictVariables: true,
+                omitMissingValues: true));
+            error = null;
+            return true;
+        }
+        catch (ScriptRuntimeException ex)
+        {
+            error = $"Unknown or unavailable token: {ex.Message}";
+            return false;
+        }
     }
 
     /// <summary>
@@ -120,12 +188,24 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         value is string text && string.IsNullOrWhiteSpace(text) ||
         token.Equals("y", StringComparison.Ordinal) && value is int year && year <= 0;
 
-    private static TemplateContext BuildContext(IMediaBindings bindings)
+    private static TemplateContext BuildContext(
+        IMediaBindings bindings,
+        bool strictVariables = false,
+        bool omitMissingValues = false)
     {
-        var context = new TemplateContext { MemberRenamer = member => member.Name };
+        var context = new TemplateContext
+        {
+            MemberRenamer = member => member.Name,
+            StrictVariables = strictVariables
+        };
         var global = new ScriptObject();
         foreach (var pair in bindings.GetAllBindings())
         {
+            if (omitMissingValues &&
+                IsRequiredToken(pair.Key) &&
+                IsMissingValue(pair.Key, pair.Value))
+                continue;
+
             var value = IsMissingValue(pair.Key, pair.Value)
                 ? OptionalTokenSentinel
                 : pair.Value;
@@ -137,6 +217,22 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         var helpers = new ExpressionFormatHelper();
         context.CurrentGlobal!.SetValue("mm", helpers, readOnly: false);
 
+        return context;
+    }
+
+    private static TemplateContext BuildValidationContext()
+    {
+        var context = new TemplateContext
+        {
+            MemberRenamer = member => member.Name,
+            StrictVariables = true
+        };
+        var global = new ScriptObject();
+        foreach (var pair in SupportedBindingValues)
+            global.SetValue(pair.Key, pair.Value, readOnly: false);
+
+        global.SetValue("mm", new ExpressionFormatHelper(), readOnly: false);
+        context.PushGlobal(global);
         return context;
     }
 

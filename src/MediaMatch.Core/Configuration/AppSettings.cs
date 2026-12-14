@@ -47,7 +47,7 @@ public sealed class AppSettings
     public bool PreferLocalMetadata { get; set; } = true;
 
     /// <summary>Default rename pattern for music files.</summary>
-    public string MusicRenamePattern { get; set; } = "{albumartist}/{album}/{disc}-{track} {title}{extension}";
+    public string MusicRenamePattern { get; set; } = RenameSettings.DefaultMusicPattern;
 
     /// <summary>Post-processing actions to run after successful renames.</summary>
     public List<PostProcessActionSettings> PostProcessActions { get; set; } = [];
@@ -194,6 +194,10 @@ public sealed class RenameSettings
 
     /// <summary>The supported default anime rename pattern.</summary>
     public const string DefaultAnimePattern = DefaultSeriesPattern;
+
+    /// <summary>The supported default music rename pattern.</summary>
+    public const string DefaultMusicPattern =
+        "{albumartist}/{album}/{track} {title}{extension}";
 
     /// <summary>Gets or sets the rename pattern for movie files.</summary>
     public string MoviePattern { get; set; } = DefaultMoviePattern;
