@@ -161,6 +161,61 @@ public sealed class MediaMatchCommandLineTests
             .Which.Should().Contain("not registered");
     }
 
+    [Theory]
+    [InlineData("Dune.2021.mkv", "movie", "MovieConfigured", "--movie-api")]
+    [InlineData("Breaking.Bad.S01E01.1080p.mkv", "episode", "EpisodeConfigured", "--episode-api")]
+    public async Task InvokeAsync_MixedDomainArgv_RoutesPerDetectedMedia(
+        string fileName,
+        string mediaType,
+        string expectedProvider,
+        string providerArgument)
+    {
+        using var directory = TempDirectory.Create();
+        var file = Path.Combine(directory.Path, fileName);
+        await File.WriteAllTextAsync(file, "synthetic");
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("MovieConfigured", ["EpisodeConfigured"]));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "match",
+                "--path",
+                file,
+                providerArgument,
+                expectedProvider
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var selection = executor.Request.Should().BeOfType<MatchRequest>()
+            .Which.ProviderSelection!;
+        if (mediaType == "movie")
+        {
+            selection.MovieProvider.Should().Be("MovieConfigured");
+            selection.EpisodeProvider.Should().BeNull();
+        }
+        else
+        {
+            selection.MovieProvider.Should().BeNull();
+            selection.EpisodeProvider.Should().Be("EpisodeConfigured");
+        }
+
+        var converted = ProviderSelectionConverter.Convert(
+            selection,
+            requestedMediaType: null,
+            mediaType == "movie"
+                ? MediaType.Movie
+                : MediaType.TvSeries);
+        converted.Should().NotBeNull();
+        converted!.ProviderName.Should().Be(expectedProvider);
+        converted.MediaType.Should().Be(
+            mediaType == "movie" ? MediaType.Movie : MediaType.TvSeries);
+    }
+
     [Fact]
     public async Task InvokeAsync_ProviderWithoutExactSelection_RestrictsNormalSearch()
     {
@@ -757,6 +812,72 @@ public sealed class MediaMatchCommandLineTests
         request.MediaType.Should().Be("episode");
         request.ProviderSelection.Should().NotBeNull();
         request.ProviderSelection!.TmdbId.Should().Be(1399);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_MixedProviderDefaultsDirectRename_IsRejectedBeforeExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var source = Path.Combine(directory.Path, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(source, "synthetic");
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("MovieConfigured", ["EpisodeConfigured"]));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "rename",
+                "--path",
+                source,
+                "--movie-api",
+                "MovieConfigured",
+                "--json"
+            ],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.EffectiveErrors.Should().ContainSingle()
+            .Which.Should().Contain("Provider-only rename is restricted")
+            .And.Contain("--dry-run");
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_MixedProviderAndIdCombination_IsRejectedBeforeExecution()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("MovieConfigured", ["EpisodeConfigured"]));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "match",
+                "--path",
+                directory.Path,
+                "--movie-api",
+                "MovieConfigured",
+                "--episode-api",
+                "EpisodeConfigured",
+                "--id-tmdb",
+                "438631",
+                "--json"
+            ],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.EffectiveErrors.Should().NotBeEmpty();
     }
 
     [Fact]

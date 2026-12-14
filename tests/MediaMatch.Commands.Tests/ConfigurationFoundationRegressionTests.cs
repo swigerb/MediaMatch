@@ -467,6 +467,42 @@ public sealed class ConfigurationFoundationRegressionTests
     }
 
     [Fact]
+    public void Apply_MixedAutoMedia_ComposesBothConfiguredDomainProviders()
+    {
+        var request = new MatchRequest(
+            Paths: ["synthetic"],
+            Recursive: false,
+            NoCache: false,
+            Preset: null,
+            Mask: null,
+            IgnorePatterns: [],
+            MediaType: null,
+            ProviderSelection: null,
+            Hits: 10,
+            DetectOnly: false,
+            Language: null,
+            Output: new CommandOutputOptions())
+        {
+            ExplicitOptions = CommandOptionPresence.Exact([])
+        };
+        var defaults = new AppSettings
+        {
+            CommandDefaults = new CommandDefaultSettings
+            {
+                MovieApi = "MovieConfigured",
+                EpisodeApi = "EpisodeConfigured"
+            }
+        };
+
+        var applied = CommandDefaultsMerger.Apply(request, defaults)
+            .Should().BeOfType<MatchRequest>().Which;
+
+        applied.ProviderSelection.Should().NotBeNull();
+        applied.ProviderSelection!.MovieProvider.Should().Be("MovieConfigured");
+        applied.ProviderSelection.EpisodeProvider.Should().Be("EpisodeConfigured");
+    }
+
+    [Fact]
     public void ApplyReviewedPlan_PreviewIsGlobalAndMutationDefaults_AreNotInherited()
     {
         using var directory = new TestDirectory();
@@ -510,6 +546,8 @@ public sealed class ConfigurationFoundationRegressionTests
         {
             CommandDefaults = new CommandDefaultSettings
             {
+                MovieApi = "MovieConfigured",
+                EpisodeApi = "EpisodeConfigured",
                 DryRun = true,
                 NoGuess = true,
                 NoOverwrite = false,
@@ -528,6 +566,7 @@ public sealed class ConfigurationFoundationRegressionTests
         applied.DryRun.Should().BeTrue();
         applied.NoGuess.Should().BeFalse();
         applied.NoOverwrite.Should().BeTrue();
+        applied.ProviderSelection.Should().BeNull();
         applied.Action.Should().Be(RenameAction.Move);
         applied.PostActions.Should().BeNull();
         applied.ReplacementsBefore.Should().BeEmpty();
