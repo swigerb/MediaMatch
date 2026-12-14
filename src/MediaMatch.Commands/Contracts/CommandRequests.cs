@@ -1,3 +1,4 @@
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Commands;
@@ -62,8 +63,8 @@ public sealed record RenameRequest(
     bool Lowercase,
     bool Scene,
     string? Language,
-    IReadOnlyList<string> ReplacementsBefore,
-    IReadOnlyList<string> ReplacementsAfter,
+    IReadOnlyList<ReplacementRule> ReplacementsBefore,
+    IReadOnlyList<ReplacementRule> ReplacementsAfter,
     ProviderSelectionOptions? ProviderSelection,
     int Hits,
     bool HitsSpecified,
