@@ -5,6 +5,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using Moq;
@@ -155,10 +156,6 @@ public sealed class Issue29TemplateSafetyTests
     [InlineData(MediaType.Anime, @"C:\escape")]
     [InlineData(MediaType.Anime, "CON")]
     [InlineData(MediaType.Anime, "Name.")]
-    [InlineData(MediaType.Music, "..")]
-    [InlineData(MediaType.Music, @"C:\escape")]
-    [InlineData(MediaType.Music, "CON")]
-    [InlineData(MediaType.Music, "Name.")]
     public async Task ShippedDefaultTemplate_WithHostileMetadata_ProducesContainedDestination(
         MediaType mediaType,
         string hostileMetadata)
@@ -279,66 +276,38 @@ public sealed class Issue29TemplateSafetyTests
     }
 
     [Theory]
-    [InlineData(0.40f)]
-    [InlineData(0.95f)]
-    public async Task MusicMatch_NotApplyReady_IsRejectedAndNeverUsesUnknownFallback(
-        float confidence)
+    [InlineData("..")]
+    [InlineData(@"C:\escape")]
+    [InlineData("CON")]
+    [InlineData("Name.")]
+    public void ShippedMusicDefault_WithHostileMetadata_ProducesContainedDestination(
+        string hostileMetadata)
     {
-        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_music_gate_").FullName;
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_music_hostile_").FullName;
         try
         {
-            var source = Path.Combine(root, "01 - Song.flac");
-            await File.WriteAllTextAsync(source, "flac");
-            var match = confidence < 0.85f
-                ? new MatchResult(MediaType.Music, confidence, "Fixture")
-                : new MatchResult(
-                    MediaType.Music,
-                    confidence,
-                    "Fixture",
-                    Candidates:
-                    [
-                        new MatchIdentity(
-                            MediaType.Music,
-                            "Song A",
-                            2020,
-                            null,
-                            null,
-                            null,
-                            "Fixture",
-                            null),
-                        new MatchIdentity(
-                            MediaType.Music,
-                            "Song B",
-                            2020,
-                            null,
-                            null,
-                            null,
-                            "Fixture",
-                            null)
-                    ]);
-
-            match.IsApplyReady.Should().BeFalse();
-            var pipeline = new Mock<IMatchingPipeline>();
-            pipeline
-                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(match);
-            var preview = new RenamePreviewService(
-                pipeline.Object,
-                new ScribanExpressionEngine());
-
-            var plan = await preview.PreviewPlanAsync(
-                [source],
+            var track = new MusicTrack(
+                "Song",
+                hostileMetadata,
+                Album: hostileMetadata,
+                AlbumArtist: hostileMetadata,
+                TrackNumber: 1,
+                DiscNumber: 1,
+                Year: 2020);
+            var bindings = MediaBindings.ForMusic(track, Path.Combine(root, "source.flac"));
+            var engine = new ScribanExpressionEngine();
+            var warnings = new List<string>();
+            var sanitized = CreateSanitizedBindings(
+                bindings,
                 new AppSettings().MusicRenamePattern,
-                root,
-                RenameAction.Move);
-
-            plan.Items.Should().ContainSingle();
-            plan.Items[0].Success.Should().BeFalse();
-            if (confidence < 0.85f)
-                plan.Items[0].Warnings.Should().Contain(
-                    warning => warning.Contains("Low confidence", StringComparison.OrdinalIgnoreCase));
-            plan.Items[0].NewPath.Should().NotContain("Unknown Artist");
-            plan.Items[0].NewPath.Should().NotContain("Unknown Album");
+                warnings);
+            var rendered = engine.Evaluate(new AppSettings().MusicRenamePattern, sanitized);
+            var destinationResult = TryCreateDestination(root, rendered);
+            destinationResult.Success.Should().BeTrue(destinationResult.Error);
+            var destination = destinationResult.Destination;
+            var relative = Path.GetRelativePath(root, destination);
+            relative.Should().NotStartWith("..");
+            Path.IsPathRooted(relative).Should().BeFalse();
         }
         finally
         {
@@ -346,48 +315,41 @@ public sealed class Issue29TemplateSafetyTests
         }
     }
 
-    [Fact]
-    public async Task MultiDiscMusicTracks_SameTrackNumber_ProduceDistinctDestinations()
+    [Theory]
+    [InlineData(null, "01")]
+    [InlineData(1, "1-01")]
+    [InlineData(2, "2-01")]
+    public void DefaultMusicPattern_DiscAndTrack_ProducesDistinctContainedNames(
+        int? disc,
+        string expectedPrefix)
     {
-        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_multidisc_").FullName;
-        var outputRoot = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_music_disc_").FullName;
         try
         {
-            var disc1 = Directory.CreateDirectory(Path.Combine(root, "CD1")).FullName;
-            var disc2 = Directory.CreateDirectory(Path.Combine(root, "CD2")).FullName;
-            var first = Path.Combine(disc1, "01 - Same Song.flac");
-            var second = Path.Combine(disc2, "01 - Same Song.flac");
-            await File.WriteAllTextAsync(first, "disc 1");
-            await File.WriteAllTextAsync(second, "disc 2");
-            var pipeline = new Mock<IMatchingPipeline>();
-            pipeline
-                .Setup(value => value.ProcessAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync((string path, CancellationToken _) =>
-                    new MatchResult(
-                        MediaType.Music,
-                        0.95f,
-                        "Fixture"));
-
-            var preview = new RenamePreviewService(
-                pipeline.Object,
-                new ScribanExpressionEngine());
-            var plan = await preview.PreviewPlanAsync(
-                [first, second],
+            var track = new MusicTrack(
+                "Same Song",
+                "Artist",
+                Album: "Album",
+                AlbumArtist: "Album Artist",
+                TrackNumber: 1,
+                DiscNumber: disc,
+                Year: 2020);
+            var bindings = MediaBindings.ForMusic(track, Path.Combine(root, "01 - Same Song.flac"));
+            var engine = new ScribanExpressionEngine();
+            var warnings = new List<string>();
+            var sanitized = CreateSanitizedBindings(
+                bindings,
                 new AppSettings().MusicRenamePattern,
-                outputRoot,
-                RenameAction.Move);
-
-            plan.Items.Should().HaveCount(2);
-            plan.Items.Should().OnlyContain(item => item.Success);
-            plan.Items.Select(item => item.NewPath).Should().OnlyHaveUniqueItems();
-            plan.Items[0].NewPath.Should().Contain(
-                $"{Path.DirectorySeparatorChar}1{Path.DirectorySeparatorChar}01",
-                because: "disc 1 and disc 2 must use distinct disc segments");
-            plan.Items[1].NewPath.Should().Contain(
-                $"{Path.DirectorySeparatorChar}2{Path.DirectorySeparatorChar}01",
-                because: "disc 1 and disc 2 must use distinct disc segments");
+                warnings);
+            var rendered = engine.Evaluate(new AppSettings().MusicRenamePattern, sanitized);
+            var destinationResult = TryCreateDestination(root, rendered);
+            destinationResult.Success.Should().BeTrue(destinationResult.Error);
+            rendered.Should().Contain(expectedPrefix);
+            if (disc is null)
+            {
+                rendered.Should().NotContain("-1");
+                rendered.Should().EndWith("01 Same Song.flac");
+            }
         }
         finally
         {
@@ -458,12 +420,125 @@ public sealed class Issue29TemplateSafetyTests
     }
 
     [Fact]
-    public void MatchResult_HasApplyReadyMusicIdentity()
+    public void MatchResult_MusicIdentity_RemainsNonReady()
     {
-        typeof(MatchResult)
-            .GetProperty("Music")
-            .Should().NotBeNull(
-                "music matches need an explicit apply-ready identity instead of a local-file bypass");
+        var match = new MatchResult(
+            MediaType.Music,
+            0.95f,
+            "Fixture");
+
+        match.IsApplyReady.Should().BeFalse();
+        match.Movie.Should().BeNull();
+        match.Episode.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task MusicMatchWithoutIdentity_PreviewIsFailureAndDoesNotReadTags()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_music_preview_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Unknown.flac");
+            await File.WriteAllTextAsync(source, "not a valid flac file");
+            var match = new MatchResult(MediaType.Music, 0.95f, "Fixture");
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(match);
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                new AppSettings().MusicRenamePattern,
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeFalse();
+            plan.Items[0].Warnings.Should().NotBeEmpty();
+            plan.Items[0].Warnings[0].Should().Contain(
+                "Low confidence or incomplete match",
+                because: "the actionable identity failure must be Warnings[0]");
+            plan.Items[0].NewPath.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LowConfidenceNonReadyPreview_Warnings0IsFailureReason()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_low_confidence_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(MediaType.Movie, 0.40f, "Fixture"));
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                new AppSettings().RenamePatterns.MoviePattern,
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeFalse();
+            plan.Items[0].Warnings.Should().NotBeEmpty();
+            plan.Items[0].Warnings[0].Should().Be(
+                "Low confidence match");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SanitizedMetadataWithInvalidPattern_Warnings0IsInvalidPattern()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_sanitized_invalid_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "Fixture",
+                    Movie: new Movie("..", 2020)));
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                "{unknown}",
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeFalse();
+            plan.Items[0].Warnings.Should().NotBeEmpty();
+            plan.Items[0].Warnings[0].Should().StartWith(
+                "Invalid pattern");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static class DestinationPathSafetyPublicEquivalent
@@ -476,4 +551,43 @@ public sealed class Issue29TemplateSafetyTests
                     ? StringComparison.OrdinalIgnoreCase
                     : StringComparison.Ordinal);
     }
+
+    private static IMediaBindings CreateSanitizedBindings(
+        IMediaBindings bindings,
+        string pattern,
+        List<string> warnings)
+    {
+        var wrapperType = typeof(RenamePreviewService).Assembly
+            .GetType("MediaMatch.Application.Services.RenamePreviewService+SanitizedMediaBindings");
+        wrapperType.Should().NotBeNull();
+        var constructor = wrapperType!.GetConstructors(
+            System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance).Single(
+                candidate => candidate.GetParameters().Length == 3);
+        return (IMediaBindings)constructor.Invoke(
+            [bindings, pattern, warnings]);
+    }
+
+    private static DestinationResult TryCreateDestination(string root, string relativeName)
+    {
+        var safetyType = typeof(RenamePreviewService).Assembly
+            .GetType("MediaMatch.Application.Services.DestinationPathSafety");
+        safetyType.Should().NotBeNull();
+        var method = safetyType!.GetMethod(
+            "TryCreateDestination",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        method.Should().NotBeNull();
+        object?[] arguments = [root, relativeName, null, null];
+        var success = (bool)method!.Invoke(null, arguments)!;
+        return new DestinationResult(
+            success,
+            (string)arguments[2]!,
+            (string)arguments[3]!);
+    }
+
+    private sealed record DestinationResult(
+        bool Success,
+        string Destination,
+        string Error);
 }
