@@ -27,101 +27,90 @@ lookup and returns resolved provider, provider ID, year, confidence and
 `applyReady`. Existing scripts that only need detection can replace `match` with
 `scan`, or keep the command name and pass `--detect-only`.
 
+## Accepted native behavior changes
+
+The accepted native behavior in revision
+`69f756e1675a9fbf268e3bd741c73bc0e63ba141` differs from the earlier host
+contract in these documented ways:
+
+- Native `match` reports analysis confidence in `confidence`; this is not
+  provider match confidence.
+- Native result item keys are camelCase (`isMatch`, for example), and items
+  expose both `file`/`path` and `type`/`mediaType` aliases.
+- Native `config dump` emits a `[{key, value, secret}]` array instead of a
+  key-to-value object.
+- Native subtitle processing continues after a provider failure, returns any
+  successful partial results, and exits with code 1 when an error occurred.
+- Native `scan` performs file analysis rather than only name detection.
+- Native provider names are lowercased.
+- Native rename dry-run always returns exit code 0 through the
+  `actionIsDryRun` success path, even when preview items are unresolved. This is
+  a native host difference and is not copied into the terminal CLI.
+
 ## mNamer settings mapping
 
-This is a capability inventory for **MediaMatch source `34807d6`**, not a
-declaration of completed parity. The pinned mNamer 2.8.0 sources are
+This is a capability inventory for the command source based on
+`25c014be1846d970cc83ae08223be22abf0c573c` plus the T1 completion work. The
+pinned mNamer 2.8.0 sources are
 [settings and directives](https://github.com/jkwill87/mnamer/blob/f352733508631e793ec5355121fd2c98b3faff35/mnamer/setting_store.py),
 [argument handling](https://github.com/jkwill87/mnamer/blob/f352733508631e793ec5355121fd2c98b3faff35/mnamer/argument.py)
 and [target processing](https://github.com/jkwill87/mnamer/blob/f352733508631e793ec5355121fd2c98b3faff35/mnamer/target.py).
 The older wiki is not authoritative where these disagree.
 
 Use an explicit MediaMatch verb (`scan`, `match` or `rename`) and the canonical
-spelling below. mNamer's short/compact aliases, such as `-b`, `--movieapi` and
-`--nocache`, are not promised as literal aliases. Format strings must use
-MediaMatch's template syntax rather than copying Python format strings.
+spelling below. mNamer short/compact aliases such as `-b`, `--movieapi` and
+`--nocache` are not literal compatibility promises. Format strings use
+MediaMatch template syntax, not Python format strings.
 
-| mNamer capability | MediaMatch mapping | Terminal at 34807d6 | Native at 34807d6 | Evidence or remaining acceptance |
-|---|---|---|---|---|
-| Targets | Repeat `--path` or positional paths after a verb | Implemented | Implemented, invocation-local CWD | E1 path/quoted-input tests; E2 scan test |
-| `--batch` | `--batch` / `--non-interactive` | No unattended prompts; reviewed apply requires `--yes` | Same authorization rule | E2 batch-without-yes; E3 reviewed-plan authorization |
-| `--verbose` | `--verbose` | Redacted invocation summary on stderr | Structured informational summary | E1/E2 diagnostics cases; not per-item execution tracing or a global log-level change |
-| `--hits` | `match --hits <COUNT>` / `rename --hits <COUNT>` | Defaults to 10 for rename (previously unlimited) and limits retained candidates returned or offered for each metadata search | Same shared rename/match candidate limit | The configured `hits` default now applies to rename when `--hits` is omitted; explicit options override it |
-| `--no-style` | `--no-style` | Disables Spectre ANSI styling | Structured XAML output has no terminal ANSI styling | Source behavior; no dedicated styling-equivalence case |
-| Interactive selection | `--provider` with `--candidate` or exact ID; native selection dialog | Implemented | Implemented | E2 ambiguous selection; E3 exact selection |
-| Help/version | `--help`, `--version` | Implemented | Same command tree | Native-RID CLI smoke; installed pane interaction still unverified |
-| `--recurse` | `--recursive` / `--recurse` | Implemented | Implemented | E1 request equivalence; E3 README process example |
-| `--ignore` | Repeat `--ignore <REGEX>` | Bounded regex filtering | Bounded regex filtering | E1 malformed regex; E3 before-mutation rejection; complete filter parity not yet demonstrated |
-| `--mask` | `--mask <GLOB[,GLOB...]>` | Implemented | Implemented | Shared discovery source; dedicated cross-host filter case still needed |
-| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Forced-media and provider-domain preservation are source-corrected at `a4af890` | Shared forced-media/provider-domain behavior is source-corrected at `a4af890` | Caller-native domain QA is approved and integrated at `5591e63`; mixed automatic `movie_api`/`episode_api` routing per detected file is in source `36e3df3` |
-| `--lower`, `--scene` | Same long options on rename | Transform generated path segments | Same shared transformation | E2/E3 contained-path cases |
-| `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
-| `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
-| Per-type directories | `--movie-directory`, `--episode-directory` | Implemented | Implemented, including explicit media override | E4 exact destination roots |
-| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Transforms parsed string metadata before lookup | Same shared parsed-metadata pipeline | E5 real provider queries and CLI/native preview paths; JSON config supports every .NET regex search; templates are not rewritten |
-| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Same shared transformation | E2/E3 contained-path cases; JSON config supports every .NET regex search |
-| `movie_api` | `--movie-api` with `TMDb` or `OMDb` | Restricts normal search to that provider; provider-only rename is review-only | Same shared selection contract | E1/E5 provider-only search and selection tests; exact selection is still required to authorize ambiguous work |
-| `episode_api` | `--episode-api` with `TVMaze` or `TVDb` | Restricts normal search to that provider | Same shared selection contract | TVDb is a MediaMatch extension; 2.8.0 removed it |
-| `--id-imdb`, `--id-tmdb`, `--id-tvmaze` | Those options or `--imdb-id`, `--tmdb-id`, `--tvmaze-id` | Infer OMDb, TMDb or TVMaze respectively | Same shared converter | E1 canonical provider inference and namespace tests |
-| Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Infers TVDb | Same shared converter | MediaMatch extension, not an active mNamer 2.8.0 option |
-| Generic exact selection | `--provider NAME --provider-id ID` or `--candidate INDEX` | Explicit provider required | Same validation | E1 provider/namespace tests; E3 exact reviewed selection |
-| `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Same preview-only contract; `--apply` is rejected; Uno apply stays gated | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
-| `--apply ACTIONS` | `--apply ACTIONS` | Runs selected actions only after successful committed renames; failures are per-item results | Rejected before mutation; native post-actions remain gated | Terminal post-actions require the `mediamatch` CLI. A future reviewed-plan post-action design is pending; unknown/unavailable actions still fail with redaction before processing |
-| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run, test and save-plan may omit selection | Same validation | `--action test` is a non-mutating preview for the no-guess rule |
-| `--no-overwrite` | Same long option; no-clobber is mandatory | Cannot disable no-clobber | Cannot disable no-clobber | E2/E3 occupied-destination preservation |
-| `--no-cache` | Invocation-local cache bypass | Does not delete cache | Does not delete cache | E3 provider-cache bypass; native scope is source-reviewed |
-| `--clear-cache` | `cache clear` | Explicit clear, with failures reported | Same command/service | E3 real cache clear/failure; no equivalent root alias is claimed |
-| `--config-dump` | Root `--config-dump` or `config dump` | Redacted effective defaults/file/profile configuration | Same command and redaction | E3/E6 configuration cases |
-| `--config-ignore` | Same long option | Defaults for this invocation; explicit flags still apply | Invocation-local defaults without changing GUI settings | E4 real scope disposal and overlapping-snapshot checks; cache bypass remains separate |
-| `--config-path`, ancestor config discovery | `--config-path FILE`; nearest `.mediamatch.json`, then home | Implemented for reusable command defaults and the existing stable settings keys | Same resolution and invocation-local settings | E6 foundation tests; explicit presence prevents defaults from overriding explicit flags |
-| API-key settings | `config set omdb_api_key`, `tmdb_api_key`; shared encrypted store | Implemented | Supported settings keys, with redaction | E3 production configuration/encryption cases; no embedded upstream key is copied |
-| `api_key_tvmaze` | No key needed or transmitted to the public TVMaze API | Keyless TVMaze | Keyless TVMaze | Live TVMaze acceptance; obsolete key setting is not reproduced |
+`P` below is the fully qualified, data-driven acceptance added by the Flash
+track: `MediaMatch.App.Tests.Services.ParityVectorsTests.ParityVectors_CliAndNativeProduceSameRequestExitAndEnvelope`.
+Each status has `P` or an explicit difference/rationale; supported behavior is
+not inferred from help text.
 
-The settings inventory covers all fields declared in `setting_store.py:36-355`.
-Two important 2.8.0 reconciliations: `argument.py:80-85` rejects TVDb IDs, and
-`setting_store.py:443-450` rejects removed TVDb configuration. MediaMatch's TVDb
-support is additional functionality. mNamer `replace_before` acts on parsed
-metadata. MediaMatch now follows that ordering while keeping physical source
-identity and canonical provider-returned metadata separate.
+| mNamer capability | MediaMatch mapping | Status | Acceptance or documented difference |
+|---|---|---|---|
+| Targets | Repeat `--path` or positional paths after a verb | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ArgvAndQuotedConsoleInput_ProduceEquivalentRequest` |
+| `--batch` / `-b` | `--batch` / `--non-interactive` | Supported-with-difference | Both hosts suppress candidate prompts. Reviewed native or terminal plan apply still requires `--yes`; this is the retained safety contract, not an mNamer authorization waiver. `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.ExecuteAsync_ReviewedPlanBatchWithoutYes_DoesNotMutate` |
+| `--lower` / `-l` | `rename --lower` | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths` |
+| `--recurse` / `-r` | `--recursive` / `--recurse` | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.ReadmeCliExample_ProductionEntrypoint_ParsesAndBehavesOffline` |
+| `--scene` / `-s` | `rename --scene` | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths` |
+| `--verbose` / `-v` | `--verbose` | Supported-with-difference | Both hosts emit a redacted invocation and effective-configuration summary; MediaMatch does not reinterpret it as a provider/global log-level switch. `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_Verbose_EmitsTypedDiagnosticWithoutChangingResult` |
+| `--hits` | `match --hits` / `rename --hits` | Supported-with-difference | mNamer defaults to 5; MediaMatch defaults to 10 because existing review workflows rely on that bound. Explicit values and configured defaults use the same candidate cap on both hosts. `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_RenameHits_IsPreservedForCandidateBound` |
+| `--ignore` | Repeat `--ignore REGEX` | Supported-with-difference | MediaMatch accepts repeatable bounded .NET regexes rather than mNamer's space/nargs form. `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_MalformedIgnoreRegex_ReturnsUsageWithoutExecution` |
+| `--language` | `--language CODE` / `--lang` | Supported | `P`; `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.ExecuteAsync_DetectOnlyWithLanguageAndQuiet_UsesDetectionScopeWithoutLookup` |
+| `--mask` | `--mask GLOB[,;GLOB...]` | Supported-with-difference | MediaMatch accepts glob include patterns and comma, semicolon or line separators; mNamer normalizes media extensions. `P` covers this canonical form |
+| `--no-guess` | Same long option | Supported-with-difference | Batch/direct application requires an exact ID/candidate or reviewed plan; dry-run, test and save-plan remain non-mutating review paths. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameJson_NoGuessActionTest_IsNonMutatingPreviewWithoutExactSelection` |
+| `--no-overwrite` | Same long option | Supported-with-difference | No-clobber is mandatory on both hosts and cannot be disabled; the option is accepted as an explicit assertion. `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.ExecuteAsync_ReviewedPlanDestinationExists_PreservesBothFiles` |
+| `--no-style` | Same long option | Supported-with-difference | The terminal host disables Spectre ANSI styling. The native console already emits unstyled structured `ConsoleEntry` values, so there is no terminal style surface to toggle. `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ArgvAndQuotedConsoleInput_ProduceEquivalentRequest` |
+| `--movie-api` | Same option, `TMDb` or `OMDb` | Supported-with-difference | Provider-only rename is review-only until an exact candidate/ID is selected, preserving MediaMatch's no-guess mutation gate. `P` |
+| `--movie-directory` | Same option | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint` |
+| `--movie-format` | Same option | Supported-with-difference | Uses MediaMatch Scriban/template bindings instead of Python braces. `P`; `MediaMatch.CLI.Tests.Commands.ConfigurationFoundationProcessTests.RenameExplicitMovieFormatAndDirectoryOverrideConfiguredAndProfile` |
+| `--episode-api` | Same option, `TVMaze` or MediaMatch `TVDb` extension | Supported-with-difference | `TVMaze` is the upstream 2.8.0 route; `TVDb` remains an explicitly supported MediaMatch extension. `P` |
+| `--episode-directory` | Same option | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint` |
+| `--episode-format` | Same option | Supported-with-difference | Uses MediaMatch Scriban/template bindings instead of Python braces. `P` |
+| `--version` / `-V` | Root `--version` | Supported-with-difference | The shared System.CommandLine root reports the MediaMatch assembly/package version, not the mNamer Python package version. |
+| `--clear-cache` | `cache clear` | Supported-with-difference | The operation is a named command rather than a root directive, avoids deleting cache for ordinary `--no-cache`, and reports partial-clear failures. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.CacheClear_ProductionEntryPoint_RemovesPersistentMetadataButPreservesMedia` |
+| `--config-dump` | Root `--config-dump` or `config dump` | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.ConfigIgnoreAndDump_UseDefaultsAndRedactPersistedSecrets` |
+| `--config-ignore` | Same option | Supported | `P`; `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.ExecuteAsync_ConfigIgnorePreviewExceptionOrCancellation_DisposesInstrumentedScope` |
+| `--config-path` | Same option plus ancestor/home discovery | Supported | `P`; `MediaMatch.Commands.Tests.ConfigurationFoundationRegressionTests.ResolveAsync_ExplicitNearestAndHomePrecedence_UsesSyntheticPaths` |
+| `--id-imdb` | `--id-imdb` / `--imdb-id` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider` |
+| `--id-tmdb` | `--id-tmdb` / `--tmdb-id` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExplicitEpisodeTmdbIdArgv_IsAccepted` |
+| `--id-tvmaze` | `--id-tvmaze` / `--tvmaze-id` | Supported | `P`; `MediaMatch.Commands.Tests.MediaMatchCommandLineTests.InvokeAsync_ExternalIdOnly_InfersCanonicalProvider` |
+| Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Supported-with-difference | mNamer 2.8.0 deliberately rejects TVDb IDs; MediaMatch retains TVDb as an additional provider. `P` documents the extension rather than claiming 2.8.0 compatibility |
+| `--no-cache` | Same option | Supported-with-difference | Bypasses cache reads/writes for one invocation; it never clears persistent entries. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.NoCache_ParsedCommand_ReachesProviderCacheWithoutReplacingIt` |
+| `--media` | `auto`, `movie`, `episode`, `series`, `tv`, or `music` | Supported-with-difference | `movie`/episode aliases control detection, provider domain, pattern and output root on both hosts. `music` is scan-only and is rejected for metadata lookup. `MediaMatch.App.Tests.Services.ApplicationCommandExecutorTests.InvokeAsync_MediaOverride_UsesResolvedMediaPatternAndRootThroughNativeParser`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint` |
+| `--test` | `rename --test` / `--dry-run` / `--action test` | Supported-with-difference | It performs a non-mutating preview and rejects post-actions; terminal/GUI reviewed-plan safety rules still apply. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameJson_DryRunRejectsPostActions` |
+| `replace_before` config | `--replace-before SEARCH=REPLACEMENT` or typed JSON object | Supported-with-difference | Transform runs on parsed release metadata before provider selection, never on raw physical identity or canonical provider metadata. `P`; `MediaMatch.Application.Tests.Pipeline.MatchingPipelineTests` replacement-query cases |
+| `replace_after` config | `--replace-after SEARCH=REPLACEMENT` or typed JSON object | Supported | `P`; `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths` |
+| `api_key_omdb` / `api_key_tmdb` | `config set omdb_api_key` / `tmdb_api_key` | Supported-with-difference | Keys use the shared encrypted settings store and are never bundled or revealed by default. `MediaMatch.CLI.Tests.Commands.ProductionEntrypointTests.ConfigCommands_TvdbPinIsEncryptedAndRedactedByDefault` |
+| `api_key_tvmaze` | No configuration key | Not supported | TVMaze is keyless and no key is transmitted. Reproducing the obsolete setting would create a misleading credential with no provider behavior. |
+| Legacy generic `--api` / `api` setting | `--movie-api`, `--episode-api`, or `--provider` | Not supported | The 2.8.0 CLI uses domain-specific APIs, and a single generic route is ambiguous for mixed movie/episode invocations. `P` asserts the supported domain-specific request instead. |
 
-Evidence keys name executable cases, not blanket coverage:
-
-- **E1:** [shared command tests](../tests/MediaMatch.Commands.Tests/MediaMatchCommandLineTests.cs):
-  `InvokeAsync_ArgvAndQuotedConsoleInput_ProduceEquivalentRequest`,
-  `InvokeAsync_ExternalIdOnly_InfersCanonicalProvider`,
-  `InvokeAsync_RenameHits_IsRejectedBeforeExecution`,
-  provider-only selection, diagnostics, and namespace/regex/Unicode/UNC cases.
-- **E2:** [native executor tests](../tests/MediaMatch.App.Tests/Services/ApplicationCommandExecutorTests.cs):
-  detection/language scope, candidate limits, config-ignore defaults, batch
-  authorization, exact reviewed apply, occupied destinations and ambiguity.
-- **E3:** [production CLI tests](../tests/MediaMatch.CLI.Tests/Commands/ProductionEntrypointTests.cs):
-  `RenameMNamersOptions_ProduceDryRunOnlyContainedScenePaths`,
-  `ConfigIgnoreAndDump_UseDefaultsAndRedactPersistedSecrets`,
-  `ReadmeExamples_NonemptyOfflineFixtures_DetectPreviewAndListConfiguration`,
-  cache, per-media output, exact selection and reviewed-plan cases.
-- **E4:** Native `InvokeAsync_MediaOverride_UsesResolvedMediaPatternAndRootThroughNativeParser`
-  and CLI `RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint`
-  assert exact destinations through the real preview engine, but deliberately
-  supply matching metadata. They do not prove provider-domain lookup.
-  `ExecuteAsync_ConfigIgnorePreviewExceptionOrCancellation_DisposesInstrumentedScope`
-  and `ConcurrentInvocationSnapshots_DisposeNestedScopesBeforeEachFlowReturns`
-  check disposal and values inside overlapping invocation flows.
-- **E5:** [matching tests](../tests/MediaMatch.Application.Tests/Pipeline/MatchingPipelineTests.cs)
-  cover transformed provider queries for automatic, provider-only and explicit
-  candidate selection. [preview tests](../tests/MediaMatch.Application.Tests/Services/RenamePreviewServiceTests.cs)
-  cover raw identity and isolated dot/extension replacement boundaries.
-  `RenameReplaceBefore_ProductionProcessUsesTransformedFnAndPreservesNfoSource`
-  and `ExecuteAsync_ReplaceBefore_PassesRulesToRealPreviewAndLeavesRawSource`
-  exercise the actual CLI process and native parser/preview respectively.
-- **E6:** [configuration parser/resolver tests](../tests/MediaMatch.Commands.Tests/ConfigurationFoundationRegressionTests.cs)
-  and [production configuration tests](../tests/MediaMatch.CLI.Tests/Commands/ConfigurationFoundationProcessTests.cs)
-  cover colon/response syntax, strict JSON error categories, home fallback,
-  exact persisted values, redaction and profile protection. A real CLI/NFO
-  dry-run proves explicit movie format and directory flags win over file and
-  profile values without changing media, configuration or the journal.
-  The native nested-response test distinguishes invocation CWD from process
-  CWD and has retained mutation-red/restored-green evidence. The CLI nested
-  response test is a positive smoke only, not a CWD discriminator.
+The inventory covers every field declared in mNamer `setting_store.py:36-355`.
+It also records the older wiki-only `--api` and TVDb rows so a stale row cannot
+be mistaken for an untracked requirement. Upstream `argument.py:80-85` and
+`setting_store.py:443-450` intentionally reject TVDb; MediaMatch's TVDb route is
+an extension, not a claim that mNamer 2.8.0 still supports it.
 
 ## Parsed replacements and configuration files
 

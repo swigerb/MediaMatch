@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using MediaMatch.Application.Commands;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
@@ -254,25 +255,38 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             context.WorkingDirectory,
             ct,
             invocationSettings);
-        var items = new List<object>(files.Count);
+        var items = new List<CommandMatchItem>(files.Count);
 
         for (var index = 0; index < files.Count; index++)
         {
             ct.ThrowIfCancellationRequested();
             if (!request.Output.Quiet)
                 await writer.WriteProgressAsync("Scan", index, files.Count, files[index], ct);
-            var mediaType = ResolveMediaType(request.MediaType, files[index]);
+            var analysis = await _analysisService
+                .AnalyzeAsync(files[index], ct)
+                .ConfigureAwait(false);
+            var detectedType = ResolveMediaType(request.MediaType, files[index]);
+            analysis ??= new MediaAnalysisResult(
+                files[index],
+                detectedType,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+            if (TryParseMediaType(request.MediaType, out var overrideType))
+                analysis = analysis with { MediaType = overrideType };
+            var mediaType = analysis.MediaType;
             await writer.WriteDiffAsync(
                 files[index],
                 null,
                 CommandItemState.Succeeded,
                 messages: new[] { mediaType.ToString() },
                 cancellationToken: ct);
-            items.Add(new
-            {
-                path = files[index],
-                mediaType = mediaType.ToString()
-            });
+            items.Add(CommandMatchItem.Create(analysis, match: null, hits: 10));
         }
 
         return CommandExecutionResult.SuccessWithItems(
@@ -301,7 +315,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var exactPipeline = request.ProviderSelection is null
             ? null
             : _matchingPipeline as MatchingPipeline;
-        var items = new List<object>(files.Count);
+        var items = new List<CommandMatchItem>(files.Count);
 
         for (var index = 0; index < files.Count; index++)
         {
@@ -368,19 +382,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     ? new[] { "Multiple candidates require an explicit selection." }
                     : Array.Empty<string>(),
                 ct);
-            items.Add(new
-            {
-                path = files[index],
-                type = analysis.MediaType.ToString(),
-                title = analysis.CleanTitle,
-                mediaType = (match?.MediaType ?? analysis.MediaType).ToString(),
-                match?.Confidence,
-                provider = match?.ProviderSource,
-                IsMatch = match?.IsMatch ?? false,
-                IsAmbiguous = match?.IsAmbiguous ?? false,
-                IsApplyReady = match?.IsApplyReady ?? false,
-                candidates = match?.Candidates?.Take(request.Hits).ToArray() ?? []
-            });
+            items.Add(CommandMatchItem.Create(analysis, match, request.Hits));
         }
 
         return CommandExecutionResult.SuccessWithItems(
@@ -450,14 +452,19 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             await _reviewedPlans.SaveAsync(plans[0], savePath, ct).ConfigureAwait(false);
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
-                new { plan = savePath, items },
+                CreatePlanResult(
+                    plans[0],
+                    items,
+                    dryRun: true,
+                    applied: false,
+                    savePath),
                 $"Reviewed plan saved: {savePath}");
         }
 
         if (actionIsDryRun)
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
-                items,
+                CreateRenameItems(items, dryRun: true),
                 $"Dry run completed for {items.Length} item(s); no files changed.");
 
         return CommandExecutionResult.Failure(
@@ -481,7 +488,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         if (request.DryRun || plan.Action == RenameAction.Test)
             return CommandExecutionResult.SuccessWithItems(
                 request.Command,
-                plan.Items,
+                CreatePlanResult(plan, plan.Items, dryRun: true, applied: false),
                 $"Reviewed plan {plan.Id:N} is valid; no files changed.");
 
         if (!IsNativeApplyEnabled)
@@ -518,10 +525,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         return failed == 0
             ? CommandExecutionResult.SuccessWithItems(
                 request.Command,
-                results,
+                CreatePlanResult(plan, results, dryRun: false, applied: true),
                 $"Applied {results.Count} reviewed item(s).")
-            : CommandExecutionResult.Failure(
+            : CommandExecutionResult.WithItems(
                 request.Command,
+                failed == results.Count ? "error" : "partial",
+                MediaMatchExitCodes.OperationalFailure,
+                CreatePlanResult(plan, results, dryRun: false, applied: true),
                 $"{failed} reviewed item(s) failed.");
     }
 
@@ -536,11 +546,14 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         if (providers.Length == 0)
             return CommandExecutionResult.Failure(
                 request.Command,
-                "No subtitle provider is configured.",
+                _subtitleProviders.Count == 0
+                    ? "No subtitle providers are registered."
+                    : "No subtitle provider is configured. Set opensubtitles_api_key with 'mediamatch config set'.",
                 MediaMatchExitCodes.UsageOrConfiguration);
 
         var query = Path.GetFileNameWithoutExtension(path);
         var results = new List<SubtitleDescriptor>();
+        var errors = new List<string>();
         foreach (var provider in providers)
         {
             ct.ThrowIfCancellationRequested();
@@ -555,16 +568,30 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return CommandExecutionResult.Failure(
-                    request.Command,
+                errors.Add(
                     $"{provider.Name}: {SensitiveDataRedactor.RedactText(ex.Message)}");
             }
         }
 
-        return CommandExecutionResult.SuccessWithItems(
+        var items = results
+            .OrderByDescending(subtitle => subtitle.Downloads ?? 0)
+            .Select(CommandSubtitleItem.Create)
+            .ToArray();
+        var status = errors.Count == 0
+            ? "success"
+            : items.Length == 0 ? "error" : "partial";
+        var exitCode = errors.Count == 0
+            ? MediaMatchExitCodes.Success
+            : MediaMatchExitCodes.OperationalFailure;
+        return new CommandExecutionResult(
             request.Command,
-            results,
-            $"Found {results.Count} subtitle(s).");
+            status,
+            exitCode,
+            JsonSerializer.SerializeToElement(items, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            errors,
+            exitCode == MediaMatchExitCodes.Success
+                ? $"Found {results.Count} subtitle(s)."
+                : null);
     }
 
     private async Task<CommandExecutionResult> ExecuteCacheClearAsync(
@@ -575,7 +602,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var cleared = await _cache.ClearAsync(ct).ConfigureAwait(false);
         var message = cleared
             ? "Metadata cache cleared."
-            : "Metadata cache could not be completely cleared.";
+            : "Metadata cache could not be completely cleared. See diagnostics and retry when it is accessible.";
         if (!request.Output.Quiet || !cleared)
         {
             await writer.WriteMessageAsync(
@@ -583,9 +610,17 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 cleared ? CommandMessageSeverity.Success : CommandMessageSeverity.Error,
                 ct);
         }
-        return cleared
-            ? CommandExecutionResult.SuccessWithItems("cache clear", new { cleared }, message)
-            : CommandExecutionResult.Failure("cache clear", message);
+        return new CommandExecutionResult(
+            "cache clear",
+            cleared ? "success" : "error",
+            cleared
+                ? MediaMatchExitCodes.Success
+                : MediaMatchExitCodes.OperationalFailure,
+            JsonSerializer.SerializeToElement(
+                new { cleared },
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+            cleared ? Array.Empty<string>() : [message],
+            message);
     }
 
     private async Task<CommandExecutionResult> ExecuteConfigSetAsync(
@@ -694,7 +729,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     ProviderName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
                 return new
                 {
-                    name,
+                    name = name.ToLowerInvariant(),
                     configured = instance is not IConfiguredMetadataProvider configured ||
                         configured.IsConfigured
                 };
@@ -728,24 +763,28 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         AppSettings settings,
         CancellationToken ct)
     {
-        var items = ConsoleConfigurationKeys.All.ToDictionary(
-            key => key,
-            key => ConsoleConfigurationKeys.Display(
+        var items = ConsoleConfigurationKeys.All
+            .Select(key => new
+            {
                 key,
-                ConsoleConfigurationKeys.Get(settings, key),
-                request.Reveal),
-            StringComparer.OrdinalIgnoreCase);
+                value = ConsoleConfigurationKeys.Display(
+                    key,
+                    ConsoleConfigurationKeys.Get(settings, key),
+                    request.Reveal),
+                secret = ConsoleConfigurationKeys.IsSecret(key)
+            })
+            .ToArray();
         if (!request.Output.Quiet)
         {
             foreach (var item in items)
                 await writer.WriteMessageAsync(
-                    $"{item.Key} = {item.Value}",
+                    $"{item.key} = {item.value}",
                     cancellationToken: ct);
         }
         return CommandExecutionResult.SuccessWithItems(
             request.Command,
             items,
-            $"Configuration dump includes {items.Count} key(s).");
+            $"Configuration dump includes {items.Length} key(s).");
     }
 
     private async Task<IReadOnlyList<string>> DiscoverAsync(
@@ -767,7 +806,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
         var includePatterns = string.IsNullOrWhiteSpace(mask)
             ? null
-            : mask.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            : mask.Split(
+                [',', ';', '\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return _discovery.ScanMany(
             paths.Select(path => Resolve(workingDirectory, path)),
             recursive,
@@ -932,9 +973,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         AppSettings settings,
         string file)
     {
-        var mediaType = TryParseMediaType(request.MediaType, out var overrideType)
-            ? overrideType
-            : _mediaDetector.DetectMediaType(file);
+        var mediaType = ResolveMediaType(request.MediaType, file);
         var pattern = request.Pattern ??
             (mediaType == MediaType.Movie
                 ? request.MovieFormat
@@ -966,9 +1005,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         string file,
         string workingDirectory)
     {
-        var mediaType = TryParseMediaType(request.MediaType, out var overrideType)
-            ? overrideType
-            : _mediaDetector.DetectMediaType(file);
+        var mediaType = ResolveMediaType(request.MediaType, file);
         var configured = mediaType == MediaType.Movie
             ? request.MovieOutputRoot
             : request.EpisodeOutputRoot;
@@ -1001,6 +1038,48 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 ct);
         }
     }
+
+    private static object CreatePlanResult(
+        FileOrganizationPlan plan,
+        IReadOnlyList<FileOrganizationResult> items,
+        bool dryRun,
+        bool applied,
+        string? savedPlanPath = null) =>
+        new
+        {
+            planId = plan.Id,
+            outputRoot = plan.OutputRoot,
+            action = plan.Action.ToString(),
+            savedPlanPath,
+            applied,
+            dryRun,
+            items = CreateRenameItems(items, dryRun)
+        };
+
+    private static object CreatePlanResult(
+        ReviewedPlanHandle plan,
+        IReadOnlyList<FileOrganizationResult> items,
+        bool dryRun,
+        bool applied) =>
+        new
+        {
+            planId = plan.Id,
+            outputRoot = plan.OutputRoot,
+            action = plan.Action.ToString(),
+            savedPlanPath = (string?)null,
+            applied,
+            dryRun,
+            items = CreateRenameItems(items, dryRun)
+        };
+
+    private static RenameExecutionItem[] CreateRenameItems(
+        IReadOnlyList<FileOrganizationResult> items,
+        bool dryRun) =>
+        items
+            .Select(item => RenamePostActionService.CreateItem(
+                new RenameExecutionResult(item),
+                dryRun))
+            .ToArray();
 
     private MediaType ResolveMediaType(string? requested, string filePath) =>
         ProviderSelectionConverter.TryParseMediaType(requested, out var mediaType)

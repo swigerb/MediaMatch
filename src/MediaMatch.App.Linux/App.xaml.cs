@@ -50,7 +50,6 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         MainWindow = new MainWindow();
         MainWindow.Activate();
-
 #if DEBUG
         if (MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled)
         {
@@ -67,7 +66,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             }
             finally
             {
-                Microsoft.UI.Xaml.Application.Current.Exit();
+                await ExitSmokeAsync();
             }
 
             return;
@@ -84,11 +83,11 @@ public partial class App : Microsoft.UI.Xaml.Application
             catch (Exception ex)
             {
                 Environment.ExitCode = 1;
-                Log.Fatal(ex, "MediaMatch runtime composition/preview smoke failed");
+                Log.Fatal(ex, "MediaMatch runtime composition/preview and command smoke failed");
             }
             finally
             {
-                Microsoft.UI.Xaml.Application.Current.Exit();
+                await ExitSmokeAsync();
             }
 
             return;
@@ -100,6 +99,21 @@ public partial class App : Microsoft.UI.Xaml.Application
         {
             MainWindow.NavigateToSettings();
         }
+    }
+
+    private static async Task ExitSmokeAsync()
+    {
+        MainWindow.Close();
+        if (_serviceProvider is IAsyncDisposable asyncDisposable)
+        {
+            await asyncDisposable.DisposeAsync();
+        }
+        else if (_serviceProvider is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+
+        Microsoft.UI.Xaml.Application.Current.Exit();
     }
 
     private static IServiceProvider ConfigureServices()

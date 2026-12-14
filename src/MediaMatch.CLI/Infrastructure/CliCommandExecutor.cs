@@ -27,6 +27,12 @@ internal sealed class CliCommandExecutor(
         }
 
         request = CommandDefaultsMerger.Apply(request, configuration.Settings);
+        context = context with
+        {
+            Interaction = CliCommandInteraction.ForRequest(
+                request.Output,
+                context.Interaction)
+        };
         var validationErrors = CommandRequestValidator.Validate(
             request,
             new RegisteredDataSourceCatalog(
@@ -155,7 +161,8 @@ internal sealed class CliCommandExecutor(
                     {
                         Reveal = dump.Reveal,
                         IgnoreConfiguration = request.Output.IgnoreConfiguration,
-                        Format = Format(request.Output)
+                        Format = Format(request.Output),
+                        IsDump = true
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -214,6 +221,8 @@ internal sealed class CliCommandExecutor(
             LookupMetadata = false,
             Hits = 10,
             Quiet = request.Output.Quiet,
+            Batch = request.Output.Batch,
+            Interaction = context.Interaction,
             MediaTypeOverride = request.MediaType
         };
         return await Create<MatchCommand>()
@@ -241,6 +250,8 @@ internal sealed class CliCommandExecutor(
             LookupMetadata = !request.DetectOnly,
             Hits = request.Hits,
             Quiet = request.Output.Quiet,
+            Batch = request.Output.Batch,
+            Interaction = context.Interaction,
             MediaTypeOverride = request.MediaType
         };
         return await Create<MatchCommand>()
@@ -270,6 +281,7 @@ internal sealed class CliCommandExecutor(
             Lowercase = request.Lowercase,
             Scene = request.Scene,
             Quiet = request.Output.Quiet,
+            Batch = request.Output.Batch,
             NoGuess = request.NoGuess,
             MediaTypeOverride = request.MediaType,
             ReplacementsBefore = request.ReplacementsBefore,

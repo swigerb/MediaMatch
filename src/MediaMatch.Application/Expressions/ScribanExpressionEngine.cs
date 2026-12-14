@@ -1,7 +1,9 @@
 using System.Text.RegularExpressions;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Models;
 using Scriban;
 using Scriban.Runtime;
+using Scriban.Syntax;
 
 namespace MediaMatch.Application.Expressions;
 
@@ -13,6 +15,9 @@ namespace MediaMatch.Application.Expressions;
 public partial class ScribanExpressionEngine : IExpressionEngine
 {
     internal const string OptionalTokenSentinel = "\uE000";
+
+    private static readonly IReadOnlyDictionary<string, object> SupportedBindingValues =
+        BuildSupportedBindingValues();
 
     // Matches single-brace variable references like {n}, {s00e00}, {mm.clean_filename t}
     // but NOT double-brace (already Scriban) or content that looks like literal JSON/code.
@@ -31,10 +36,10 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     [GeneratedRegex(@"\{\s*\uE000\s*\}", RegexOptions.Compiled)]
     private static partial Regex OptionalBracesPattern();
 
-    [GeneratedRegex(@"\s+-\s*\uE000", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\s*-\s*\uE000", RegexOptions.Compiled)]
     private static partial Regex OptionalAfterHyphenPattern();
 
-    [GeneratedRegex(@"\uE000\s+-\s*", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\uE000\s*-\s*", RegexOptions.Compiled)]
     private static partial Regex OptionalBeforeHyphenPattern();
 
     [GeneratedRegex(@"\s{2,}", RegexOptions.Compiled)]
@@ -65,8 +70,17 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             return false;
         }
 
-        error = null;
-        return true;
+        try
+        {
+            template.Render(BuildValidationContext());
+            error = null;
+            return true;
+        }
+        catch (ScriptRuntimeException ex)
+        {
+            error = $"Unknown or unavailable token: {ex.Message}";
+            return false;
+        }
     }
 
     /// <inheritdoc />
@@ -103,8 +117,21 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             return false;
         }
 
-        error = null;
-        return true;
+        try
+        {
+            var template = Template.Parse(ConvertFromFileBotSyntax(expression));
+            template.Render(BuildContext(
+                bindings,
+                strictVariables: true,
+                omitMissingValues: true));
+            error = null;
+            return true;
+        }
+        catch (ScriptRuntimeException ex)
+        {
+            error = $"Unknown or unavailable token: {ex.Message}";
+            return false;
+        }
     }
 
     /// <summary>
@@ -120,12 +147,24 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         value is string text && string.IsNullOrWhiteSpace(text) ||
         token.Equals("y", StringComparison.Ordinal) && value is int year && year <= 0;
 
-    private static TemplateContext BuildContext(IMediaBindings bindings)
+    private static TemplateContext BuildContext(
+        IMediaBindings bindings,
+        bool strictVariables = false,
+        bool omitMissingValues = false)
     {
-        var context = new TemplateContext { MemberRenamer = member => member.Name };
+        var context = new TemplateContext
+        {
+            MemberRenamer = member => member.Name,
+            StrictVariables = strictVariables
+        };
         var global = new ScriptObject();
         foreach (var pair in bindings.GetAllBindings())
         {
+            if (omitMissingValues &&
+                IsRequiredToken(pair.Key) &&
+                IsMissingValue(pair.Key, pair.Value))
+                continue;
+
             var value = IsMissingValue(pair.Key, pair.Value)
                 ? OptionalTokenSentinel
                 : pair.Value;
@@ -138,6 +177,97 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         context.CurrentGlobal!.SetValue("mm", helpers, readOnly: false);
 
         return context;
+    }
+
+    private static TemplateContext BuildValidationContext()
+    {
+        var context = new TemplateContext
+        {
+            MemberRenamer = member => member.Name,
+            StrictVariables = true
+        };
+        var global = new ScriptObject();
+        foreach (var pair in SupportedBindingValues)
+            global.SetValue(pair.Key, pair.Value, readOnly: false);
+
+        global.SetValue("mm", new ExpressionFormatHelper(), readOnly: false);
+        context.PushGlobal(global);
+        return context;
+    }
+
+    private static IReadOnlyDictionary<string, object> BuildSupportedBindingValues()
+    {
+        var technicalInfo = new MediaTechnicalInfo(
+            "5.1",
+            "Profile 8",
+            "HDR10",
+            "1920x1080",
+            "10bit",
+            "HEVC",
+            "AAC");
+        var episodeBindings = MediaBindings.ForEpisode(
+            new Episode(
+                "Series",
+                1,
+                1,
+                "Episode",
+                AbsoluteNumber: 1,
+                AirDate: new SimpleDate(2026, 1, 1),
+                EndEpisode: 2),
+            new SeriesInfo(
+                "Series",
+                "series-id",
+                null,
+                null,
+                "Continuing",
+                8.0,
+                45,
+                ["Genre"],
+                StartDate: new SimpleDate(2026, 1, 1)),
+            "episode.mkv",
+            technicalInfo);
+        var movieBindings = MediaBindings.ForMovie(
+            new Movie("Movie", 2026, TmdbId: 1, ImdbId: "tt0000001"),
+            new MovieInfo(
+                "Movie",
+                2026,
+                1,
+                "tt0000001",
+                null,
+                null,
+                null,
+                8.0,
+                120,
+                "PG",
+                ["Genre"],
+                [new Person("Actor")],
+                [new Person("Director", Job: "Director")]),
+            "movie.mkv",
+            technicalInfo);
+        var musicBindings = MediaBindings.ForMusic(
+            new MusicTrack(
+                "Title",
+                "Artist",
+                "Album",
+                "Album Artist",
+                1,
+                1,
+                1,
+                "Genre",
+                2026,
+                ["Featured Artist"]),
+            "track.flac");
+
+        return episodeBindings
+            .GetAllBindings()
+            .Concat(movieBindings.GetAllBindings())
+            .Concat(musicBindings.GetAllBindings())
+            .Where(pair => pair.Value is not null)
+            .GroupBy(pair => pair.Key, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => group.First().Value!,
+                StringComparer.Ordinal);
     }
 
     private static string CleanOptionalTokenArtifacts(string rendered)

@@ -13,11 +13,45 @@ internal static partial class DestinationPathSafety
     private static partial Regex ReservedDeviceName();
 
     public static string SanitizeMetadataSegment(string value)
+        => SanitizeMetadataSegment(value, out _);
+
+    public static string SanitizeMetadataSegment(
+        string value,
+        out bool changedPathSemantics)
     {
+        changedPathSemantics = false;
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        var trimmedTrailingPathSyntax =
+            value.EndsWith('.') ||
+            value.EndsWith(' ');
+        var containsPathSeparator =
+            value.Contains('/') ||
+            value.Contains('\\');
         var chars = value.Select(ch =>
             ch < 32 || InvalidSegmentCharacters.Contains(ch) ? '-' : ch).ToArray();
+        var sanitized = new string(chars).TrimEnd(' ', '.');
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            sanitized = "_";
+            changedPathSemantics = true;
+        }
 
-        return new string(chars).TrimEnd(' ', '.');
+        if (ReservedDeviceName().IsMatch(sanitized))
+        {
+            var extension = Path.GetExtension(sanitized);
+            var stem = extension.Length == 0
+                ? sanitized
+                : sanitized[..^extension.Length];
+            sanitized = stem + "-" + extension;
+            changedPathSemantics = true;
+        }
+
+        changedPathSemantics |=
+            trimmedTrailingPathSyntax ||
+            containsPathSeparator;
+        return sanitized;
     }
 
     public static bool TryCreateDestination(
