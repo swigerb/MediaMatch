@@ -85,12 +85,16 @@ exception text and proof the marker is absent from every sink. Report in
 ### 4. [Issue #29: Human template acceptance](https://github.com/swigerb/MediaMatch/issues/29)
 
 1. Configure explicit per-media templates and disposable library/output roots.
-2. Preview and apply one movie, episode and multi-disc music naming case.
+2. Preview and apply one movie and episode naming case. Preview a multi-disc
+   music naming case only; it must fail closed with the actionable not-apply-ready
+   reason shown as the first warning, `Warnings[0]`.
 3. Run the same organization against the resulting paths again.
 4. Test titles containing `..` and `CON`; confirm contained destinations and
    warnings name the unsafe token and sanitize deterministically.
 5. Test unknown/missing required tokens and an invalid custom template.
-6. Confirm music multi-disc names are valid but remain non-apply-ready.
+6. Confirm music multi-disc names are valid for preview but remain
+   not-apply-ready: the first warning, `Warnings[0]`, is the actionable reason
+   and no apply is offered.
 
 Evidence: configured-template capture, preview text, first/second-run
 inventories, sanitization warning text, invalid-template text and unchanged
@@ -229,6 +233,21 @@ console output and unchanged inventory. Report in **#46**.
 
 ## Maintainer decisions and external gates
 
+### [Issue #34: Roadmap decision](https://github.com/swigerb/MediaMatch/issues/34)
+
+1. Review the roadmap choice between continuing mNamer support and adopting the
+   atomic rollback approach.
+2. Record the approved, rejected and deferred roadmap items, including R1-R6
+   and independent clone versus hardlink fallback.
+3. Record the maintainer's explicit position on provider-ID handling and
+   review-versus-apply safety.
+4. Do not authorize a fourth GUI provider-ID attempt without re-authorization
+   in the maintainer decision.
+
+Evidence: maintainer comment listing approved, rejected and deferred items,
+the chosen mNamer or atomic rollback direction, and the explicit provider-ID
+decision. Report in **#34**.
+
 ### [Issue #38: Partner Center identity and WACK](https://github.com/swigerb/MediaMatch/issues/38)
 
 1. Inspect existing Store packaging and publisher configuration.
@@ -254,6 +273,19 @@ Redact account data. Report in **#38**.
 
 Evidence: signed-off evidence index with exact revision, issue links,
 remaining blocker and redacted artifacts. Report in **#47**.
+
+### [Issue #42: Final epic gate](https://github.com/swigerb/MediaMatch/issues/42)
+
+1. Verify that each child issue (#43, #44, #45, #46 and #47) is approved or
+   explicitly closed.
+2. Link the independent code and UX approval evidence for the integrated
+   behavior.
+3. Confirm the remaining credential and platform-access blockers are reported
+   rather than passed.
+4. Close #42 only after steps 1-3 are complete.
+
+Evidence: all five child closure or approval links and the final
+redacted native/external evidence index. Report in **#42**.
 
 ## Reporting template
 

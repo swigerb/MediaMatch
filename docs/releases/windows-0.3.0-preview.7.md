@@ -55,22 +55,26 @@ and PR #50 (pending). Final build commit = `<BUILD_COMMIT>`.
   test and saved-plan previews remain available.
 - Clone operations do not clobber existing targets. Deterministic concurrent
   clone race tests cover the no-clobber boundary (#12).
-- Wrong-season and unrelated-title candidates are calibrated separately.
-  They remain unapproved and must not authorize a rename (#18).
+- Regression tests confirm wrong-season and unrelated-title candidates are not
+  approved (no source change was needed). They remain unapproved and must not
+  authorize a rename (#18).
 - CLI and native JSON responses expose `candidates` as an array in every
-  candidate-bearing envelope. HTTP errors redact credentials in logs and
-  native/CLI diagnostics (#22, #25; native log viewer acceptance remains
-  pending).
-- Replacement rules support regex containing `=`, name the failing rule and
-  exit 2 when a legacy rule fails at use. Settings keys are case-insensitive
-  while writes use canonical keys.
-- The dependency matrix for standalone CLI packaging and support is complete
+  candidate-bearing envelope. HTTP exception messages and AcoustID/MusicBrainz
+  exception logs are credential-redacted (#22, #25; native log viewer
+  acceptance remains pending).
+- Replacement rules support `=` in patterns via regex escapes (e.g. `\x3D`),
+  name the failing rule and exit 2 when a legacy rule fails at use. A raw `=`
+  is still the key/value separator. Settings keys are case-insensitive while
+  writes use canonical keys.
+- CI dependency/packaging matrix verifies all 9 test projects and CLI publishes
   (#6).
 - Template safety requires strict supported tokens, contained destinations,
   sanitization warnings and a discardable optional disc segment (#29). This
-  remains under human acceptance: music is not apply-ready in 1.0.
+  remains under human acceptance: music is not apply-ready in 1.0
+  (PR #50, pending merge).
 - Uno desktop command smoke is implemented for source build coverage (#46);
-  native Windows 11 and Uno walkthroughs remain separate acceptance.
+  native Windows 11 and Uno T5 runtime walkthroughs remain separate acceptance
+  (PR #50, pending merge).
 - File-name safety, journal and rollback coverage now includes real temporary
   files, output-root rechecking, interrupted 150-file batch recovery, cancelled
   undo, corrupt-journal preservation and identity fail-close behavior (#10,
