@@ -1,6 +1,5 @@
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml.Controls;
-using Serilog;
 
 namespace MediaMatch.App.Controls;
 
@@ -10,21 +9,19 @@ public sealed partial class EpisodesPanel : UserControl
 
     public EpisodesPanel()
     {
-        InitializeComponent();
         ViewModel = new EpisodesPanelViewModel();
-        try
-        {
-            Bindings.Update();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "EpisodesPanel binding initialization failed");
-        }
+        InitializeComponent();
     }
 
     public void SetViewModel(EpisodesPanelViewModel vm)
     {
+        ArgumentNullException.ThrowIfNull(vm);
+        var selections = vm.CaptureSelections();
+
         ViewModel = vm;
+        Bindings.Update();
+
+        vm.RestoreSelections(selections);
         Bindings.Update();
     }
 }

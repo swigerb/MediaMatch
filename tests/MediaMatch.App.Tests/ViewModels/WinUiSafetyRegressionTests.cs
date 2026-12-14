@@ -180,6 +180,34 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void EpisodesPanel_ProductionInjectionPreservesSelectorChoices()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml.cs");
+
+        codeBehind.IndexOf(
+                "ViewModel = new EpisodesPanelViewModel();",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(
+                codeBehind.IndexOf("InitializeComponent();", StringComparison.Ordinal));
+        var bindingSteps = new[]
+        {
+            codeBehind.IndexOf(
+                "var selections = vm.CaptureSelections();", StringComparison.Ordinal),
+            codeBehind.IndexOf("ViewModel = vm;", StringComparison.Ordinal),
+            codeBehind.IndexOf("Bindings.Update();", StringComparison.Ordinal),
+            codeBehind.IndexOf(
+                "vm.RestoreSelections(selections);", StringComparison.Ordinal),
+            codeBehind.IndexOf(
+                "Bindings.Update();",
+                codeBehind.IndexOf(
+                    "vm.RestoreSelections(selections);", StringComparison.Ordinal),
+                StringComparison.Ordinal)
+        };
+        bindingSteps.Should().OnlyContain(index => index >= 0)
+            .And.BeInAscendingOrder();
+    }
+
+    [Fact]
     public void ConflictDialog_RenameActionHasMeaningfulAutomationName()
     {
         var document = XDocument.Parse(
