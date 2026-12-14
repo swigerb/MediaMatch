@@ -22,7 +22,7 @@ public sealed record CommandMatchItem(
     bool IsAmbiguous,
     bool ApplyReady,
     bool IsApplyReady,
-    IReadOnlyList<MatchIdentity>? Candidates)
+    IReadOnlyList<MatchIdentity> Candidates)
 {
     public static CommandMatchItem Create(
         MediaAnalysisResult analysis,
@@ -48,7 +48,7 @@ public sealed record CommandMatchItem(
             match?.IsAmbiguous ?? false,
             match?.IsApplyReady ?? false,
             match?.IsApplyReady ?? false,
-            match?.Candidates?.Take(hits).ToArray());
+            match?.Candidates?.Take(hits).ToArray() ?? []);
     }
 }
 
