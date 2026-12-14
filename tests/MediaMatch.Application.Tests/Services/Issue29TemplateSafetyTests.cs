@@ -142,6 +142,88 @@ public sealed class Issue29TemplateSafetyTests
         }
     }
 
+    [Theory]
+    [InlineData(MediaType.Movie, "..")]
+    [InlineData(MediaType.Movie, @"C:\escape")]
+    [InlineData(MediaType.Movie, "CON")]
+    [InlineData(MediaType.Movie, "Name.")]
+    [InlineData(MediaType.TvSeries, "..")]
+    [InlineData(MediaType.TvSeries, @"C:\escape")]
+    [InlineData(MediaType.TvSeries, "CON")]
+    [InlineData(MediaType.TvSeries, "Name.")]
+    [InlineData(MediaType.Anime, "..")]
+    [InlineData(MediaType.Anime, @"C:\escape")]
+    [InlineData(MediaType.Anime, "CON")]
+    [InlineData(MediaType.Anime, "Name.")]
+    [InlineData(MediaType.Music, "..")]
+    [InlineData(MediaType.Music, @"C:\escape")]
+    [InlineData(MediaType.Music, "CON")]
+    [InlineData(MediaType.Music, "Name.")]
+    public async Task ShippedDefaultTemplate_WithHostileMetadata_ProducesContainedDestination(
+        MediaType mediaType,
+        string hostileMetadata)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_hostile_").FullName;
+        var outputRoot = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+        try
+        {
+            var source = Path.Combine(root, "source" +
+                (mediaType == MediaType.Music ? ".flac" : ".mkv"));
+            await File.WriteAllTextAsync(source, "source");
+
+            var settings = new AppSettings();
+            var pattern = RenamePatternSelector.Select(settings, mediaType);
+            var pipeline = new Mock<IMatchingPipeline>();
+            MatchResult match = mediaType switch
+            {
+                MediaType.Movie => new MatchResult(
+                    MediaType.Movie,
+                    0.95f,
+                    "TMDb",
+                    Movie: new Movie(hostileMetadata, 2020)),
+                MediaType.TvSeries => new MatchResult(
+                    MediaType.TvSeries,
+                    0.95f,
+                    "TVDb",
+                    Episode: new Episode(hostileMetadata, 2, 5, "Pilot")),
+                MediaType.Anime => new MatchResult(
+                    MediaType.Anime,
+                    0.95f,
+                    "AniDB",
+                    Episode: new Episode(hostileMetadata, 2, 5, "Pilot")),
+                MediaType.Music => new MatchResult(
+                    MediaType.Music,
+                    0.95f,
+                    "MusicBrainz"),
+                _ => throw new ArgumentOutOfRangeException(nameof(mediaType))
+            };
+            pipeline
+                .Setup(value => value.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(match);
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                pattern,
+                outputRoot,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue(
+                $"the {mediaType} default must produce a valid contained destination");
+            plan.Items[0].NewPath.Should().NotBeNull();
+            var relative = Path.GetRelativePath(outputRoot, plan.Items[0].NewPath!);
+            relative.Should().NotStartWith("..");
+            Path.IsPathRooted(relative).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static class DestinationPathSafetyPublicEquivalent
     {
         public static bool PathEquals(string left, string right) =>
