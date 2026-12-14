@@ -879,8 +879,14 @@ public sealed class FileOrganizationServiceTests
             results.Should().OnlyContain(result => !result.Success);
             results[0].Warnings.Should().Contain(warning =>
                 warning.Contains("Rollback failed", StringComparison.Ordinal));
+            results[1].Warnings.Should().Contain(warning =>
+                warning.Contains("Rename failed", StringComparison.Ordinal));
+            results[1].Warnings.Should().Contain(warning =>
+                warning.Contains("Injected mutation failure", StringComparison.Ordinal));
             File.Exists(source1).Should().BeFalse();
             (await File.ReadAllTextAsync(destination1)).Should().Be("source-1");
+            (await File.ReadAllTextAsync(source2)).Should().Be("source-2");
+            File.Exists(destination2).Should().BeFalse();
             var recoverable = await undo.GetJournalAsync();
             recoverable.Should().ContainSingle(entry =>
                 entry.State == UndoEntryState.RollbackFailed);
@@ -893,6 +899,62 @@ public sealed class FileOrganizationServiceTests
             File.Exists(destination1).Should().BeFalse();
             (await undo.GetJournalAsync()).Should().NotContain(entry =>
                 entry.State == UndoEntryState.RollbackFailed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_NtfsCaseOnlyMove_RenamesWithoutCollisionOrDataLoss()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var root = Directory.CreateTempSubdirectory("mediamatch_case_only_move_").FullName;
+        try
+        {
+            if (!string.Equals(
+                    new DriveInfo(root).DriveFormat,
+                    "NTFS",
+                    StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var source = Path.Combine(root, "movie.mkv");
+            var destination = Path.Combine(root, "Movie.mkv");
+            await File.WriteAllBytesAsync(source, [0x4d, 0x45, 0x44, 0x49, 0x41, 0x00]);
+
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Move,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var sut = new FileOrganizationService(
+                _previewService.Object,
+                new PhysicalFileSystem());
+
+            var results = await sut.ApplyAsync(plan);
+
+            results.Should().ContainSingle();
+            results[0].Success.Should().BeTrue();
+            results[0].Warnings.Should().NotContain(warning =>
+                warning.Contains("identical", StringComparison.OrdinalIgnoreCase));
+            File.Exists(source).Should().BeFalse();
+            File.Exists(destination).Should().BeTrue();
+            (await File.ReadAllBytesAsync(destination))
+                .Should().Equal([0x4d, 0x45, 0x44, 0x49, 0x41, 0x00]);
+            Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Should().ContainSingle()
+                .Which.Should().Be(destination);
         }
         finally
         {
