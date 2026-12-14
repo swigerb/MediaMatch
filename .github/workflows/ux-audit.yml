@@ -46,7 +46,7 @@ jobs:
       - name: Restore MediaMatch
         shell: pwsh
         run: |
-          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json
+          dotnet restore MediaMatch.slnx --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json
 
       - name: Build Windows GUI (Release x64)
         shell: pwsh

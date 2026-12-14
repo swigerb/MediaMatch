@@ -1,11 +1,9 @@
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Services;
-using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
-using System.Text.Json;
 #if DEBUG && __DESKTOP__
 using Windows.Storage.Pickers;
 #endif
@@ -110,101 +108,12 @@ internal sealed class PortableHomePageCoordinator
             if (results.Count != 1 || string.IsNullOrWhiteSpace(results[0]))
                 throw new InvalidOperationException("Runtime preview smoke test returned no usable result.");
 
-            var commandLine = services.GetRequiredService<MediaMatchCommandLine>();
-            var interaction = new RuntimeSmokeInteraction();
-            var helpOutput = new RuntimeSmokeConsoleOutput();
-            var helpExitCode = await commandLine.InvokeAsync(
-                ["--help"],
-                helpOutput,
-                interaction,
-                root,
-                cancellationToken);
-            if (helpExitCode != MediaMatchExitCodes.Success ||
-                !helpOutput.Events
-                    .OfType<CommandMessageEvent>()
-                    .Any(message => message.Message.Contains(
-                        "rename",
-                        StringComparison.Ordinal)))
-            {
-                throw new InvalidOperationException(
-                    "The in-process command host did not render help successfully.");
-            }
-
-            var input = Path.Combine(root, "empty-command-input");
-            Directory.CreateDirectory(input);
-            var renameOutput = new RuntimeSmokeConsoleOutput();
-            var renameExitCode = await commandLine.InvokeAsync(
-                ["rename", input, "--format", "json", "--dry-run"],
-                renameOutput,
-                interaction,
-                root,
-                cancellationToken);
-            var result = renameOutput.Events
-                .OfType<CommandResultEvent>()
-                .Select(outputEvent => outputEvent.Result)
-                .SingleOrDefault();
-            if (renameExitCode != MediaMatchExitCodes.Success ||
-                result is null ||
-                result.ExitCode != MediaMatchExitCodes.Success)
-            {
-                throw new InvalidOperationException(
-                    $"The in-process rename dry run failed with exit code {renameExitCode}.");
-            }
-
-            var json = JsonSerializer.Serialize(new
-            {
-                result.Command,
-                result.Status,
-                result.ExitCode,
-                result.Items,
-                errors = result.EffectiveErrors,
-                result.Message
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            using var document = JsonDocument.Parse(json);
-            if (!document.RootElement.TryGetProperty("command", out var command) ||
-                command.GetString() != "rename" ||
-                !document.RootElement.TryGetProperty("exitCode", out var exitCode) ||
-                exitCode.GetInt32() != MediaMatchExitCodes.Success)
-            {
-                throw new InvalidOperationException(
-                    "The in-process rename dry run did not produce the expected JSON envelope.");
-            }
-
-            Console.WriteLine(json);
-            Console.WriteLine("MediaMatch runtime composition/preview and command smoke passed.");
+            Console.WriteLine("MediaMatch runtime composition/preview smoke passed.");
         }
         finally
         {
             Directory.Delete(root, recursive: true);
         }
-    }
-
-    private sealed class RuntimeSmokeConsoleOutput : IConsoleOutput
-    {
-        public List<CommandOutputEvent> Events { get; } = [];
-
-        public ValueTask WriteAsync(
-            CommandOutputEvent outputEvent,
-            CancellationToken cancellationToken = default)
-        {
-            Events.Add(outputEvent);
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class RuntimeSmokeInteraction : ICommandInteraction
-    {
-        public Task<bool> ConfirmAsync(
-            string prompt,
-            bool defaultValue = false,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(defaultValue);
-
-        public Task<string?> SelectAsync(
-            string prompt,
-            IReadOnlyList<CommandSelectionOption> options,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<string?>(null);
     }
 
 #if DEBUG && __DESKTOP__

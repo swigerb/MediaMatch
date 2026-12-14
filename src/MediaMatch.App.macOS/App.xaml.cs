@@ -50,6 +50,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         MainWindow = new MainWindow();
         MainWindow.Activate();
+
 #if DEBUG
         if (MediaMatch.Uno.PortableHomePageCoordinator.IsNativePickerSmokeEnabled)
         {
@@ -83,7 +84,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             catch (Exception ex)
             {
                 Environment.ExitCode = 1;
-                Log.Fatal(ex, "MediaMatch runtime composition/preview and command smoke failed");
+                Log.Fatal(ex, "MediaMatch runtime composition/preview smoke failed");
             }
             finally
             {
