@@ -343,6 +343,28 @@ public sealed class ConsoleViewModelTests
     }
 
     [Fact]
+    public void Sanitize_JsonEnvelopeWithNonStringCredentialValues_RemainsParseable()
+    {
+        var json = """
+            {
+              "tmdb_api_key": null,
+              "plexTokenConfigured": true,
+              "secretCount": 2,
+              "items": [{ "apiKey": "MEDIAMATCH_SYNTHETIC_SECRET_MARKER" }],
+              "exitCode": 0
+            }
+            """;
+
+        var sanitized = ConsoleTextSanitizer.Sanitize(json);
+
+        sanitized.Should().NotContain("MEDIAMATCH_SYNTHETIC_SECRET_MARKER");
+        using var document = System.Text.Json.JsonDocument.Parse(sanitized);
+        document.RootElement.GetProperty("exitCode").GetInt32().Should().Be(0);
+        document.RootElement.GetProperty("items")[0].GetProperty("apiKey").GetString()
+            .Should().Be("<redacted>");
+    }
+
+    [Fact]
     public void ConsolePaneXaml_UsesVirtualizedOutputAndAccessibleActionsOnEveryDesktop()
     {
         var root = FindRepositoryRoot();

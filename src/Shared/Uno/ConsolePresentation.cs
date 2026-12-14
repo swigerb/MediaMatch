@@ -662,7 +662,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 public static partial class ConsoleTextSanitizer
 {
     [GeneratedRegex(
-        @"(?im)(""?(?:[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*)""?\s*:\s*)(""[^""]*""|'[^']*'|\S+)",
+        @"(?im)(""?(?:[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*)""?\s*:\s*)(""[^""]*""|'[^']*'|[^\s,}\]]+)",
         RegexOptions.CultureInvariant)]
     private static partial Regex JsonCredentialPattern();
 
