@@ -285,19 +285,92 @@ public sealed class ConsoleOutputFollowStateTests
         state.OnEntriesChanged(200, 480).Should().BeFalse();
     }
 
-    [Fact]
-    public void TopEntryUnknownDuringTrimLayoutWindow_KeepsRecordedTopAndFollowing()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnViewChanged_ScrollUpWithinTopEntryWhileMarkerPending_StopsFollowing(bool followScrollPending)
     {
         var state = SettledAtBottom(topEntryIndex: 50);
         state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.OnLayoutUpdated(400, 440, topEntryIndex: 50, topEntryInset: 30)
+            .Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+        if (followScrollPending)
+            state.MarkFollowOwnedScroll();
+        else
+            state.OnEntriesChanged(400, 440).Should().BeTrue();
 
-        // The pane reports Unknown between a trim and the layout pass that re-measures FirstVisibleIndex.
-        state.OnViewChanged(verticalOffset: 380, scrollableHeight: 440, isIntermediate: false)
+        // A UIA ScrollPattern line-up inside one wrapped entry leaves the same entry at the top.
+        state.OnViewChanged(verticalOffset: 380, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 50, topEntryInset: 10)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeFalse();
+        state.IsSettlePending.Should().BeFalse();
+        state.OnEntriesChanged(380, 480).Should().BeFalse("streamed output must not pull the reader back");
+    }
+
+    [Fact]
+    public void OnViewChanged_OffsetDropsWithVisibleContentUnchanged_KeepsFollowing()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.OnLayoutUpdated(400, 440, topEntryIndex: 50, topEntryInset: 30)
+            .Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+
+        // A virtualized extent re-estimate moves the offset but leaves the same content at the top.
+        state.OnViewChanged(verticalOffset: 250, scrollableHeight: 300, isIntermediate: false, topEntryIndex: 50, topEntryInset: 30)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeTrue();
+        state.OnLayoutUpdated(250, 300, topEntryIndex: 50, topEntryInset: 30)
+            .Should().Be(ConsoleOutputSettleAction.ScrollToBottom);
+    }
+
+    [Fact]
+    public void OnEntriesTrimmed_StalePositionBeforeLayout_IsIgnoredUntilLayout()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.OnEntriesTrimmed();
+
+        // Before the trim's layout pass the host still reports the pre-trim index plus the raised trim counter.
+        state.OnViewChanged(verticalOffset: 380, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 51)
             .Should().BeFalse();
         state.OnLayoutUpdated(380, 440, topEntryIndex: 50).Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
 
         state.IsFollowing.Should().BeTrue();
         state.IsSettlePending.Should().BeTrue();
+    }
+
+    [Fact]
+    public void OnEntriesTrimmed_ScrollUpBeforeTrimLayout_IsDetectedAtLayout()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.OnEntriesTrimmed();
+
+        state.OnViewChanged(verticalOffset: 200, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 46)
+            .Should().BeFalse();
+        state.OnLayoutUpdated(200, 440, topEntryIndex: 45).Should().Be(ConsoleOutputSettleAction.Cancelled);
+
+        state.IsFollowing.Should().BeFalse();
+    }
+
+    [Fact]
+    public void OnCommandSubmitted_AfterScrollingUp_ForgetsStalePosition()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnViewChanged(verticalOffset: 200, scrollableHeight: 400, isIntermediate: false, topEntryIndex: 40)
+            .Should().BeFalse();
+        state.IsFollowing.Should().BeFalse();
+
+        // While not following, a trim leaves the recorded position stale; the reader then scrolls further up.
+        state.OnEntriesChanged(200, 440).Should().BeFalse();
+        state.OnEntriesTrimmed();
+        state.OnViewChanged(verticalOffset: 100, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 30);
+
+        state.OnCommandSubmitted().Should().BeTrue();
+        state.OnLayoutUpdated(100, 440, topEntryIndex: 30).Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+        state.IsFollowing.Should().BeTrue();
     }
 
     [Theory]

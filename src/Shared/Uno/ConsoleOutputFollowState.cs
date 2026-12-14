@@ -37,11 +37,13 @@ public enum ConsoleOutputSettleAction
 /// bounded number of passes.
 /// </summary>
 /// <remarks>
-/// When the pane can report which entry is at the top of the viewport as a trim-independent (absolute)
-/// index, that index decides scroll provenance: only an earlier entry reaching the top is an upward move.
-/// Trimming keeps the same absolute top, extent growth leaves it unchanged and follow scrolls move it later,
-/// so a decrease is a manual or UIA ScrollPattern move even while a follow scroll or entry change is pending.
-/// Without the index, offset direction and the pending markers are used instead.
+/// When the pane can report the visible content position (the trim-independent index of the top entry and how
+/// far that entry is scrolled above the viewport), that position decides scroll provenance. Trimming, appends and
+/// virtualized extent re-estimates leave the visible content where it is, and follow scrolls move it later, so
+/// content moving earlier is a manual or UIA ScrollPattern move even while a follow scroll or entry change is
+/// pending, including a move within one wrapped entry. A trim leaves the reported position stale until the next
+/// layout pass, so positions are ignored until then and the comparison resumes against the pre-trim position.
+/// Only a host that never reports a position falls back to offset direction and the pending markers.
 /// </remarks>
 public sealed class ConsoleOutputFollowState
 {
@@ -61,6 +63,9 @@ public sealed class ConsoleOutputFollowState
     private double _lastObservedVerticalOffset;
     private double _lastStableVerticalOffset;
     private int _lastTopEntryIndex = UnknownTopEntryIndex;
+    private double _lastTopEntryInset;
+    private bool _positionReported;
+    private bool _trimLayoutPending;
 
     public bool IsFollowing { get; private set; } = true;
 
@@ -81,6 +86,9 @@ public sealed class ConsoleOutputFollowState
     /// <summary>A new command was submitted; always resume following.</summary>
     public bool OnCommandSubmitted()
     {
+        // The recorded position may be stale (for example from before a trim) while not following.
+        if (!IsFollowing)
+            ForgetPosition();
         IsFollowing = true;
         _userScrollPending = false;
         return BeginSettle();
@@ -92,7 +100,8 @@ public sealed class ConsoleOutputFollowState
         _userScrollPending = false;
         _lastObservedVerticalOffset = 0;
         _lastStableVerticalOffset = 0;
-        _lastTopEntryIndex = UnknownTopEntryIndex;
+        _trimLayoutPending = false;
+        ForgetPosition();
         EndSettle();
     }
 
@@ -111,6 +120,11 @@ public sealed class ConsoleOutputFollowState
         return RequestFollow();
     }
 
+    /// <summary>
+    /// The oldest entries were removed. The host's top-entry position stays stale until the next layout pass.
+    /// </summary>
+    public void OnEntriesTrimmed() => _trimLayoutPending = true;
+
     /// <summary>Marks a scroll initiated by the console's own follow-settle path.</summary>
     public void MarkFollowOwnedScroll()
     {
@@ -124,17 +138,20 @@ public sealed class ConsoleOutputFollowState
     /// Absolute (trim-independent) index of the entry at the top of the viewport, or
     /// <see cref="UnknownTopEntryIndex"/> when the host cannot report it.
     /// </param>
+    /// <param name="topEntryInset">How far (DIP) the top entry is scrolled above the top of the viewport.</param>
     public bool OnViewChanged(
         double verticalOffset,
         double scrollableHeight,
         bool isIntermediate,
-        int topEntryIndex = UnknownTopEntryIndex)
+        int topEntryIndex = UnknownTopEntryIndex,
+        double topEntryInset = 0)
     {
         var atBottom = IsAtBottom(verticalOffset, scrollableHeight);
         var wasFollowing = IsFollowing;
-        var topKnown = topEntryIndex >= 0 && _lastTopEntryIndex >= 0;
-        var topMovedUp = !isIntermediate && topKnown && topEntryIndex < _lastTopEntryIndex;
-        var movedUp = topKnown
+        _positionReported |= topEntryIndex >= 0;
+        var positionKnown = topEntryIndex >= 0 && !_trimLayoutPending;
+        var topMovedUp = !isIntermediate && positionKnown && MovedEarlier(topEntryIndex, topEntryInset);
+        var movedUp = positionKnown || _positionReported
             ? topMovedUp
             : !isIntermediate &&
               (verticalOffset < _lastStableVerticalOffset - BottomTolerance ||
@@ -142,11 +159,12 @@ public sealed class ConsoleOutputFollowState
         _lastObservedVerticalOffset = verticalOffset;
         if (!isIntermediate)
             _lastStableVerticalOffset = verticalOffset;
-        RecordTopEntryIndex(topEntryIndex, canMoveEarlier: !isIntermediate);
+        if (positionKnown)
+            RecordPosition(topEntryIndex, topEntryInset, canMoveEarlier: !isIntermediate);
 
         if (topMovedUp && !atBottom)
         {
-            // An earlier entry reached the top: this is a manual/UIA move, whatever programmatic change is pending.
+            // Earlier content reached the top: this is a manual/UIA move, whatever programmatic change is pending.
             _userScrollPending = false;
             IsFollowing = false;
             EndSettle();
@@ -194,24 +212,36 @@ public sealed class ConsoleOutputFollowState
                 EndSettle();
         }
 
-        return IsFollowing && !wasFollowing && BeginSettle();
+        if (!IsFollowing || wasFollowing)
+            return false;
+
+        if (!positionKnown)
+            ForgetPosition();
+        return BeginSettle();
     }
 
     /// <param name="topEntryIndex">
     /// Absolute (trim-independent) index of the entry at the top of the viewport, or
     /// <see cref="UnknownTopEntryIndex"/> when the host cannot report it.
     /// </param>
+    /// <param name="topEntryInset">How far (DIP) the top entry is scrolled above the top of the viewport.</param>
     public ConsoleOutputSettleAction OnLayoutUpdated(
         double verticalOffset,
         double scrollableHeight,
-        int topEntryIndex = UnknownTopEntryIndex)
+        int topEntryIndex = UnknownTopEntryIndex,
+        double topEntryInset = 0)
     {
         _lastObservedVerticalOffset = verticalOffset;
         _lastStableVerticalOffset = verticalOffset;
 
+        // This pass has applied any trim, so the host's position is current again.
+        _trimLayoutPending = false;
+        _positionReported |= topEntryIndex >= 0;
+
         // Layout can run between an upward UIA scroll and its ViewChanged; it must not scroll the reader back.
-        var topMovedUp = topEntryIndex >= 0 && _lastTopEntryIndex >= 0 && topEntryIndex < _lastTopEntryIndex;
-        RecordTopEntryIndex(topEntryIndex, canMoveEarlier: true);
+        var topMovedUp = topEntryIndex >= 0 && MovedEarlier(topEntryIndex, topEntryInset);
+        if (topEntryIndex >= 0)
+            RecordPosition(topEntryIndex, topEntryInset, canMoveEarlier: true);
         if (topMovedUp && !IsAtBottom(verticalOffset, scrollableHeight))
         {
             _userScrollPending = false;
@@ -263,14 +293,28 @@ public sealed class ConsoleOutputFollowState
         return ConsoleOutputSettleAction.RevealLastEntry;
     }
 
-    private void RecordTopEntryIndex(int topEntryIndex, bool canMoveEarlier)
-    {
-        if (topEntryIndex < 0)
-            return;
+    private bool MovedEarlier(int topEntryIndex, double topEntryInset) =>
+        _lastTopEntryIndex >= 0 &&
+        (topEntryIndex < _lastTopEntryIndex ||
+         (topEntryIndex == _lastTopEntryIndex && topEntryInset < _lastTopEntryInset - BottomTolerance));
 
-        _lastTopEntryIndex = canMoveEarlier || _lastTopEntryIndex < 0
-            ? topEntryIndex
-            : Math.Max(_lastTopEntryIndex, topEntryIndex);
+    private void RecordPosition(int topEntryIndex, double topEntryInset, bool canMoveEarlier)
+    {
+        // Intermediate events only move the record later, so a gesture's final position is compared with its start.
+        if (canMoveEarlier ||
+            _lastTopEntryIndex < 0 ||
+            topEntryIndex > _lastTopEntryIndex ||
+            (topEntryIndex == _lastTopEntryIndex && topEntryInset > _lastTopEntryInset))
+        {
+            _lastTopEntryIndex = topEntryIndex;
+            _lastTopEntryInset = topEntryInset;
+        }
+    }
+
+    private void ForgetPosition()
+    {
+        _lastTopEntryIndex = UnknownTopEntryIndex;
+        _lastTopEntryInset = 0;
     }
 
     private bool BeginSettle()

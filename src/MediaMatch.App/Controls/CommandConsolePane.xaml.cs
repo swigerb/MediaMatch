@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Foundation;
 using Windows.System;
 using UiDispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
 
@@ -20,7 +21,6 @@ public sealed partial class CommandConsolePane : UserControl
     private ScrollViewer? _outputScroller;
     private bool _isObservingOutputLayout;
     private int _trimmedOutputEntries;
-    private bool _trimAwaitingLayout;
     private bool _isDisposed;
 
     public event EventHandler? ToggleRequested;
@@ -202,18 +202,16 @@ public sealed partial class CommandConsolePane : UserControl
         if (args.Action == NotifyCollectionChangedAction.Reset)
         {
             _trimmedOutputEntries = 0;
-            _trimAwaitingLayout = false;
             _outputFollow.OnOutputCleared();
             StopObservingOutputLayout();
             return;
         }
 
         // Trimming removes the oldest entries; counting them keeps the viewport's top-entry index absolute.
-        // FirstVisibleIndex stays stale until the next layout pass, so the top index is unknown until then.
         if (args.Action == NotifyCollectionChangedAction.Remove && args.OldStartingIndex == 0)
         {
             _trimmedOutputEntries += args.OldItems?.Count ?? 1;
-            _trimAwaitingLayout = true;
+            _outputFollow.OnEntriesTrimmed();
         }
 
         // These offsets are pre-layout; the scroll itself waits for LayoutUpdated so ScrollableHeight is current.
@@ -249,12 +247,16 @@ public sealed partial class CommandConsolePane : UserControl
 
     private void OutputScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
     {
-        if (sender is ScrollViewer scroller &&
-            _outputFollow.OnViewChanged(
+        if (sender is not ScrollViewer scroller)
+            return;
+
+        var topEntry = GetTopEntryPosition();
+        if (_outputFollow.OnViewChanged(
                 scroller.VerticalOffset,
                 scroller.ScrollableHeight,
                 args.IsIntermediate,
-                GetAbsoluteTopEntryIndex()))
+                topEntry.Index,
+                topEntry.Inset))
         {
             ObserveOutputLayout();
         }
@@ -292,11 +294,12 @@ public sealed partial class CommandConsolePane : UserControl
             return;
         }
 
-        _trimAwaitingLayout = false;
+        var topEntry = GetTopEntryPosition();
         switch (_outputFollow.OnLayoutUpdated(
             scroller.VerticalOffset,
             scroller.ScrollableHeight,
-            GetAbsoluteTopEntryIndex()))
+            topEntry.Index,
+            topEntry.Inset))
         {
             case ConsoleOutputSettleAction.RevealLastEntry when ViewModel.Entries.Count > 0:
                 // Realizes the last virtualized entry so the next pass measures the real extent.
@@ -316,15 +319,42 @@ public sealed partial class CommandConsolePane : UserControl
         }
     }
 
-    private int GetAbsoluteTopEntryIndex()
+    private (int Index, double Inset) GetTopEntryPosition()
     {
-        if (_trimAwaitingLayout)
-            return ConsoleOutputFollowState.UnknownTopEntryIndex;
+        var scroller = _outputScroller;
+        var list = OutputList;
+        var panel = list?.ItemsPanelRoot;
+        if (scroller is null || list is null || panel is null)
+            return (ConsoleOutputFollowState.UnknownTopEntryIndex, 0);
 
-        var firstVisibleIndex = (OutputList?.ItemsPanelRoot as ItemsStackPanel)?.FirstVisibleIndex ?? -1;
-        return firstVisibleIndex < 0
-            ? ConsoleOutputFollowState.UnknownTopEntryIndex
-            : _trimmedOutputEntries + firstVisibleIndex;
+        // The earliest realized entry intersecting the viewport, and how far it is scrolled above the viewport top.
+        // Visible content stays put through trims, appends and virtualized extent re-estimates.
+        var topIndex = -1;
+        var topInset = 0d;
+        foreach (var child in panel.Children)
+        {
+            if (child is not FrameworkElement container ||
+                container.Visibility != Visibility.Visible ||
+                container.ActualHeight <= 0)
+            {
+                continue;
+            }
+
+            var index = list.IndexFromContainer(container);
+            if (index < 0 || (topIndex >= 0 && index >= topIndex))
+                continue;
+
+            var top = container.TransformToVisual(scroller).TransformPoint(new Point(0, 0)).Y;
+            if (top + container.ActualHeight <= 0 || top >= scroller.ViewportHeight)
+                continue;
+
+            topIndex = index;
+            topInset = -top;
+        }
+
+        return topIndex < 0
+            ? (ConsoleOutputFollowState.UnknownTopEntryIndex, 0)
+            : (_trimmedOutputEntries + topIndex, topInset);
     }
 
     private bool IsWithinScrollBar(DependencyObject? element)

@@ -295,44 +295,28 @@ public sealed class WinUiSafetyRegressionTests
             .NotContain("_followOutput", "follow mode must not be decided from raw ViewChanged offsets")
             .And.NotContain("ScrollOutputToBottom", "the pre-layout dispatcher scroll used a stale ScrollableHeight");
 
-        // Scroll provenance comes from the absolute top-entry index on every view change and layout pass.
+        // Scroll provenance comes from the visible content position on every view change and layout pass, on every head.
         Regex.IsMatch(
                 pane,
-                @"_outputFollow\.OnViewChanged\(\s*scroller\.VerticalOffset,\s*scroller\.ScrollableHeight,\s*args\.IsIntermediate,\s*GetAbsoluteTopEntryIndex\(\)\)")
+                @"var topEntry = GetTopEntryPosition\(\);\s*if \(_outputFollow\.OnViewChanged\(\s*scroller\.VerticalOffset,\s*scroller\.ScrollableHeight,\s*args\.IsIntermediate,\s*topEntry\.Index,\s*topEntry\.Inset\)\)")
             .Should().BeTrue();
         Regex.IsMatch(
                 pane,
-                @"_outputFollow\.OnLayoutUpdated\(\s*scroller\.VerticalOffset,\s*scroller\.ScrollableHeight,\s*GetAbsoluteTopEntryIndex\(\)\)")
+                @"var topEntry = GetTopEntryPosition\(\);\s*switch \(_outputFollow\.OnLayoutUpdated\(\s*scroller\.VerticalOffset,\s*scroller\.ScrollableHeight,\s*topEntry\.Index,\s*topEntry\.Inset\)\)")
             .Should().BeTrue();
-        if (project == "MediaMatch.App")
-        {
-            // WinUI reports the first realized entry; trimmed entries keep that index absolute.
-            pane.Should()
-                .Contain("(OutputList?.ItemsPanelRoot as ItemsStackPanel)?.FirstVisibleIndex")
-                .And.Contain("_trimmedOutputEntries += args.OldItems?.Count ?? 1;")
-                .And.Contain("_trimmedOutputEntries = 0;");
+        pane.Should()
+            .Contain("list.IndexFromContainer(container)")
+            .And.Contain("container.TransformToVisual(scroller).TransformPoint(new Point(0, 0)).Y")
+            .And.Contain(": (_trimmedOutputEntries + topIndex, topInset);")
+            .And.Contain("_trimmedOutputEntries = 0;")
+            .And.NotContain(".FirstVisibleIndex", "Uno0001 fails the warnings-as-errors build on the Uno heads")
+            .And.NotContain("GetAbsoluteTopEntryIndex", "every head must report a content position");
 
-            // A trim raises the counter before FirstVisibleIndex re-measures; the index stays unknown until layout.
-            Regex.IsMatch(
-                    pane,
-                    @"_trimmedOutputEntries \+= args\.OldItems\?\.Count \?\? 1;\s*_trimAwaitingLayout = true;")
-                .Should().BeTrue();
-            Regex.IsMatch(
-                    pane,
-                    @"_trimAwaitingLayout = false;\s*switch \(_outputFollow\.OnLayoutUpdated\(")
-                .Should().BeTrue();
-            Regex.IsMatch(
-                    pane,
-                    @"if \(_trimAwaitingLayout\)\s*return ConsoleOutputFollowState\.UnknownTopEntryIndex;")
-                .Should().BeTrue();
-        }
-        else
-        {
-            // Uno does not implement FirstVisibleIndex; these heads fall back to offsets and pending markers.
-            pane.Should()
-                .Contain("private static int GetAbsoluteTopEntryIndex() => ConsoleOutputFollowState.UnknownTopEntryIndex;")
-                .And.NotContain(".FirstVisibleIndex", "Uno0001 fails the warnings-as-errors build");
-        }
+        // A trim leaves the position stale until layout; the state ignores it until OnLayoutUpdated.
+        Regex.IsMatch(
+                pane,
+                @"_trimmedOutputEntries \+= args\.OldItems\?\.Count \?\? 1;\s*_outputFollow\.OnEntriesTrimmed\(\);")
+            .Should().BeTrue();
 
         // ChangeView may only run from the post-layout handler.
         var layoutHandler = pane.IndexOf("private void OutputScroller_LayoutUpdated", StringComparison.Ordinal);
