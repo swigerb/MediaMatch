@@ -24,9 +24,11 @@ MediaMatch includes media scanning and renaming components for TV shows, movies,
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
 
-> **Preview status:** Source `df30d37769e1952b03a1a58adb2d22803885e960` prepares Windows 11 `0.3.0-preview.5`, an unsigned private Velopack test candidate. The candidate is produced but not installed, published or 1.0-certified. Preview.3 installation and preview.4 evidence remain historical and do not certify preview.5. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.5.md).
+> **Revision status:** Source `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` is the latest published documentation/source checkpoint. The current approved GUI source is `0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8`; it adds canonical QID recovery, accessible provider-ID input/help, instruction contrast and reactive binding fixes. Native Windows accessibility/High Contrast acceptance is **not verified**.
+>
+> Source `df30d37769e1952b03a1a58adb2d22803885e960` is the immutable source of Windows 11 `0.3.0-preview.5`, an unsigned private Velopack test candidate. The candidate is produced but not installed, published or 1.0-certified. Preview.3 installation and preview.4 evidence remain historical and do not certify preview.5. Later source is **not in preview.5**. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.5.md).
 
-Later development source adds scoped configuration-file discovery, parsed-metadata replacements, native formatting/language scopes and redacted command diagnostics. These changes are **not in the preview.5 installer**; the [command compatibility matrix](docs/cli-command-parity.md) separates current source evidence from the packaged behavior below.
+The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
 
 ### Preview feature status
 
@@ -39,14 +41,14 @@ Later development source adds scoped configuration-file discovery, parsed-metada
 | Checksums | **Preview/gated** — calculation, verification and cancellation have source coverage; native panel acceptance remains open ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Preview** — plans use the configured per-media template and an explicit output root; contained paths and second-run no-ops are covered by tests |
 | Provider selection/retries | **Preview** — selected datasources query only supported providers; AniDB title search stays disabled without a verified title index, and unconfigured AniDB makes no requests |
-| Live settings | **Preview** — shared encrypted configuration; GUI changes apply to the next match and CLI changes to the next process ([#17](https://github.com/swigerb/MediaMatch/issues/17)) |
+| Live settings | **Preview/source evidence** — production key composition passed the exact-key check 1/1 at source `1bab73972df5a5750d015c3022144ae22d312162`. Walkthrough and native acceptance remain open ([#17](https://github.com/swigerb/MediaMatch/issues/17), [#41](https://github.com/swigerb/MediaMatch/issues/41)) |
 | Undo journal | **Preview** — durable forward/undo transitions, recovery, mutation leases and artifact-ownership checks; no 100-entry truncation ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
-| CLI contract | **df30d37 preview source** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans; `--verbose`, native rewriting/config scope and other [parity gaps](docs/cli-command-parity.md) remain incomplete |
-| Hosted cross-platform proof | **Verified** — CI and all 13 CrossPlatform jobs passed at df30d37; native reviewed-NFO move/dry-run, Linux/macOS pickers and browser picker passed. Windows/Linux ARM64 and macOS x64 remain cross-publish-only |
-| Native UX human gate | **BLOCKED** — UX run failed at the fail-closed gate; Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified |
+| CLI contract | **Published 8fd source / current 0a GUI source** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans. Preview.5 remains at immutable df30d37; later rewriting/config scope and parity gaps remain candidate work |
+| Hosted cross-platform proof | **Latest published 8fd succeeded** — CI 49187568308 and all 13 CrossPlatform jobs in 49187568245 passed. Preview.5 df30d37 evidence remains separate; Windows/Linux ARM64 and macOS x64 remain cross-publish-only |
+| Native UX human gate | **BLOCKED** — latest UX run 49187568249 failed at the fail-closed gate; Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified |
 | Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
 

@@ -4,6 +4,22 @@ The terminal executable and native command pane use the same `MediaMatch.Command
 System.CommandLine tree. The CLI remains a standalone Spectre.Console host; the
 pane supplies its own structured output and interaction adapters.
 
+## Revision provenance
+
+| Revision | Role | Evidence boundary |
+|---|---|---|
+| `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Latest published documentation/source checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
+| `0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8` | Current source-approved GUI revision, descended cleanly from 8fd | Adds canonical Wikidata QID recovery, reactive provider-ID input/help, and instruction contrast. At this revision, 25 focused tests passed; the App Release x64 build had 0 errors (5 Pivot warnings plus mspdbcmf symbols warning). Native Windows acceptance is still not verified. |
+| `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
+| `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
+
+Revision `8bbc8a0135b41659f547cf95b97a198fd04c73c8` was UX-rejected for tertiary
+help text at 3.30:1 Light and is superseded by the approved
+`0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8` GUI revision. At 0a, 25 focused tests
+passed; the App Release x64 build had 0 errors (5 Pivot warnings plus mspdbcmf
+symbols warning), so native package/signing/runtime acceptance is not claimable
+from that build.
+
 ## Scan and match migration
 
 `scan` is the compatibility command for the pre-migration `match` behavior: it
@@ -173,7 +189,19 @@ not approved parity differences:
   lookup, even though pattern/root selection is corrected.
 - Configuration files do not yet supply reusable command defaults.
 - Native post-action execution and Uno rename apply remain gated.
-- Full native/CLI parity and GUI Wikidata QID entry are not complete.
+- Full native/CLI parity is not complete.
+
+Revision 0a6811b7d93ce85ac5d2be5f0f72fdc604ccc3c8 adds source coverage for
+canonical Wikidata QID recovery and responsive provider-ID input/help in the
+WinUI match dialog. It also preserves the selected recovery unit and media type.
+This source approval is not native Windows 11 keyboard, Narrator, or High
+Contrast acceptance.
+
+The ee1 default-source qualification and e868 media behavior remain separate
+from this current source: they are not established as integrated current
+features. Mixed media-provider defaults, rename hits, `replace_before`/`replace_after`
+equals handling, native post-actions, and the `match` migration decision remain
+candidate limitations rather than waived differences.
 
 The explicit approval or deprecation of the `match` semantic migration remains
 separately tracked. Documenting `scan`/`--detect-only` here does not claim that
