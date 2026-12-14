@@ -19,10 +19,9 @@ hashes must be confirmed against the exact coordinator handoff. Do not reuse
 preview.6 hashes or source evidence.
 
 Preview.7 retains the private, unsigned Velopack test-candidate boundary.
-Windows Sandbox installs are blocked by this machine's Application Control
-policy: `"An Application Control policy has blocked this file"`. Native testing
-requires explicit maintainer consent to install the unsigned installer on a
-Windows 11 host.
+Windows Sandbox deployment is blocked by Application Control; normal installs
+on a Windows 11 host need maintainer consent for the unsigned installer.
+Normal installs of earlier previews worked.
 
 Native acceptance is separate from source and build evidence. Follow
 [Windows 0.3.0-preview.7 acceptance](windows-0.3.0-preview.7-acceptance.md).
@@ -30,8 +29,8 @@ It does not record a pass and does not claim that any issue is closed.
 
 ## Changes in preview.7
 
-These changes are in the reviewed source at `cf1fcd5674d6a9ecafeb58725183760715245c5c`
-and PR #49.
+Changes merged via PR #49 (merge `180e4161d22771536ea2983bd863d91aa2b1b20e`)
+and PR #50 (pending). Final build commit = `<BUILD_COMMIT>`.
 
 - NTFS case-only renames now apply instead of being skipped. A rename from
   `movie.mkv` to `Movie.mkv`, or another casing-only change, uses a temporary
@@ -51,9 +50,27 @@ and PR #49.
   reviewed-plan-only.
 - Configured `movie_api`/`episode_api` routing is available for automatic mixed
   batches, with provider routing selected per detected file. The follow-up
-  commit `36e3df3` is already in master and remains provider-only: applying a
+  routing commit `36e3df3`, merged via PR #40, remains provider-only: applying a
   provider-only rename requires an exact ID or reviewed candidate. Dry-run,
   test and saved-plan previews remain available.
+- Clone operations do not clobber existing targets. Deterministic concurrent
+  clone race tests cover the no-clobber boundary (#12).
+- Wrong-season and unrelated-title candidates are calibrated separately.
+  They remain unapproved and must not authorize a rename (#18).
+- CLI and native JSON responses expose `candidates` as an array in every
+  candidate-bearing envelope. HTTP errors redact credentials in logs and
+  native/CLI diagnostics (#22, #25; native log viewer acceptance remains
+  pending).
+- Replacement rules support regex containing `=`, name the failing rule and
+  exit 2 when a legacy rule fails at use. Settings keys are case-insensitive
+  while writes use canonical keys.
+- The dependency matrix for standalone CLI packaging and support is complete
+  (#6).
+- Template safety requires strict supported tokens, contained destinations,
+  sanitization warnings and a discardable optional disc segment (#29). This
+  remains under human acceptance: music is not apply-ready in 1.0.
+- Uno desktop command smoke is implemented for source build coverage (#46);
+  native Windows 11 and Uno walkthroughs remain separate acceptance.
 - File-name safety, journal and rollback coverage now includes real temporary
   files, output-root rechecking, interrupted 150-file batch recovery, cancelled
   undo, corrupt-journal preservation and identity fail-close behavior (#10,
@@ -86,7 +103,14 @@ Use disposable copies, not your library or only a backup.
    remain separate from dry-run, test and saved-plan previews.
 8. Check file-safety, journal and README command regressions against disposable
    files and isolated settings.
-9. Treat built and hosted evidence as source evidence, not Windows 11 native-UI
+9. Test template sanitization warnings with titles containing `..` or `CON`.
+10. Verify multi-disc music naming stays contained and is not presented as
+    apply-ready.
+11. Run `match --format json` and confirm one clean JSON envelope with
+    `candidates` represented as arrays for success and failure paths.
+12. Run a legacy replacement rule that fails at use and confirm the error names
+    the rule and exits 2.
+13. Treat built and hosted evidence as source evidence, not Windows 11 native-UI
    acceptance.
 
 ## Deliberate boundaries
@@ -112,8 +136,9 @@ The following decisions are autonomous and can be overridden:
 - Native `--apply`, unreviewed in-app apply and native UX acceptance remain
   separate from the CLI post-action implementation.
 - Live settings, subtitles and checksum native acceptance remain open.
-- Windows Sandbox install is blocked by Application Control policy for the
-  unsigned installer. No signing or publication status is claimed.
+- Windows Sandbox deployment is blocked by Application Control; normal installs
+  on a Windows 11 host need maintainer consent for the unsigned installer.
+  Normal installs of earlier previews worked.
 - Native acceptance requires evidence under
   `docs/releases/windows-0.3.0-preview.7-acceptance.md`; no native pass is
   claimed in this document.
