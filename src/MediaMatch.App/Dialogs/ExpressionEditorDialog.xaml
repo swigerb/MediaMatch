@@ -13,7 +13,13 @@
     PrimaryButtonText="Use Format"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="0" MaxWidth="760" Spacing="12">
+    <ScrollViewer
+        x:Name="ExpressionEditorScrollViewer"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Auto"
+        AutomationProperties.Name="Expression editor content">
+    <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="12">
 
         <!-- Live preview banner -->
         <Border
@@ -200,4 +206,5 @@
         </StackPanel>
 
     </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

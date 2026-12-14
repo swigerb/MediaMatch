@@ -122,6 +122,11 @@
                         <Setter Target="PreviewPane.(Grid.Column)" Value="1" />
                         <Setter Target="PreviewPane.(Grid.RowSpan)" Value="2" />
                         <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
                         <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />

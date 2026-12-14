@@ -13,7 +13,13 @@
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="0" MaxWidth="760" Spacing="16">
+    <ScrollViewer
+        x:Name="PresetEditorScrollViewer"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Auto"
+        AutomationProperties.Name="Preset settings">
+    <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="16">
 
             <!-- Name -->
             <StackPanel Spacing="4">
@@ -230,4 +236,5 @@
             </StackPanel>
 
     </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

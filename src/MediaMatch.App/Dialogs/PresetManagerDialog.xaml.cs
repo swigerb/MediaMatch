@@ -117,7 +117,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
         RefreshList();
     }
 
-    private static void PresetList_ContainerContentChanging(
+    private void PresetList_ContainerContentChanging(
         ListViewBase sender,
         ContainerContentChangingEventArgs args)
     {

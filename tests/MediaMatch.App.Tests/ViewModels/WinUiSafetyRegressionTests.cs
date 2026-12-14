@@ -470,9 +470,7 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "TokenFilterSelector");
 
-        document.Root!.Elements().Should().ContainSingle()
-            .Which.Name.LocalName.Should().Be("StackPanel",
-                "the ContentDialog's built-in ContentScrollViewer must own outer scrolling");
+        AssertDialogBodyScrolls(document, "ExpressionEditorScrollViewer");
         ((int?)examples.Attribute("MaxHeight")).Should().BeLessThanOrEqualTo(160);
         tokenScroller.Descendants().Should()
             .Contain(element => element.Name.LocalName == "ItemsRepeater");
@@ -519,9 +517,8 @@ public sealed class WinUiSafetyRegressionTests
     {
         var editor = XDocument.Parse(
             Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"));
-        var editorRoot = editor.Root!.Elements().Single();
+        var editorRoot = AssertDialogBodyScrolls(editor, "PresetEditorScrollViewer");
 
-        editorRoot.Name.LocalName.Should().Be("StackPanel");
         ((string?)editorRoot.Attribute("MinWidth")).Should().Be("0");
         ((int?)editorRoot.Attribute("MaxWidth")).Should().BeLessThanOrEqualTo(760);
         var browseButtons = editor.Descendants()
@@ -598,6 +595,26 @@ public sealed class WinUiSafetyRegressionTests
         normalizedCodeBehind.Should().Contain(
             "SetSelectedItem(HomeNavigationItem);\n        ContentFrame.Navigate(typeof(HomePage));");
         codeBehind.Should().Contain("NavView.SelectedItem = item;");
+    }
+
+    // The ContentDialog's built-in ContentScrollViewer did not scroll in preview.7 (Kobayashi r2 B3/B4),
+    // so each dialog body must own an unbounded vertical ScrollViewer.
+    private static XElement AssertDialogBodyScrolls(XDocument document, string scrollViewerName)
+    {
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var scroller = document.Root!.Elements().Should().ContainSingle().Subject;
+
+        scroller.Name.LocalName.Should().Be("ScrollViewer");
+        ((string?)scroller.Attribute(xamlNamespace + "Name")).Should().Be(scrollViewerName);
+        ((string?)scroller.Attribute("VerticalScrollBarVisibility")).Should().Be("Auto");
+        ((string?)scroller.Attribute("HorizontalScrollBarVisibility")).Should().Be("Disabled");
+        scroller.Attribute("MaxHeight").Should().BeNull(
+            "a fixed height cap taller than the dialog reintroduces clipping");
+        ((string?)scroller.Attribute("AutomationProperties.Name")).Should().NotBeNullOrWhiteSpace();
+
+        var body = scroller.Elements().Should().ContainSingle().Subject;
+        body.Name.LocalName.Should().Be("StackPanel");
+        return body;
     }
 
     private static string Read(string relativePath) =>
