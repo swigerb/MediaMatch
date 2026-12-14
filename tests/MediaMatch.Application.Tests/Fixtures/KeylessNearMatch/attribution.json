@@ -1,0 +1,17 @@
+{
+  "capturedAt": "2026-12-14",
+  "fixtures": [
+    {
+      "provider": "TVMaze",
+      "license": "CC BY-SA 4.0",
+      "source": "https://api.tvmaze.com/",
+      "cases": ["Sherlock wrong-season", "The Office unrelated same-name title"]
+    },
+    {
+      "provider": "Wikidata",
+      "license": "CC0",
+      "source": "https://www.wikidata.org/",
+      "cases": ["The Fly remake-year mismatch"]
+    }
+  ]
+}
