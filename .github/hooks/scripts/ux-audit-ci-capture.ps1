@@ -60,10 +60,45 @@ function Get-UiAutomationElements {
     }
 }
 
+function Test-UiElementUsable {
+    param([Parameter(Mandatory)]$Element)
+    $Element.isOffscreen -eq $false -and
+        $Element.isEnabled -eq $true -and
+        $null -ne $Element.width -and [int]$Element.width -gt 0 -and
+        $null -ne $Element.height -and [int]$Element.height -gt 0
+}
+
+function Test-HomePageContentReady {
+    param([AllowEmptyCollection()][object[]]$Elements = @())
+    # Home is genuinely loaded only when the navigation frame hosts the File Matching page and its command bar is
+    # usable. First-run starts on Settings, and below CompactModeThresholdWidth the Minimal pane hides the Home item,
+    # so neither the navigation item nor the pane toggle proves the Home screen is on display.
+    foreach ($frame in @($Elements | Where-Object {
+        [string]$_.automationId -eq 'NavFrame' -and (Test-UiElementUsable -Element $_)
+    })) {
+        foreach ($page in @($frame.children | Where-Object {
+            [string]$_.name -eq 'File Matching' -and (Test-UiElementUsable -Element $_)
+        })) {
+            $commandBars = @(
+                foreach ($element in @(Get-UiAutomationElements -Element $page)) {
+                    if ([string]$element.automationId -eq 'FileMatchingCommandBar' -and
+                        (Test-UiElementUsable -Element $element)) {
+                        $element
+                    }
+                }
+            )
+            if ($commandBars.Count -gt 0) { return $true }
+        }
+    }
+    return $false
+}
+
 function Get-CaptureReadiness {
     param(
         [Parameter(Mandatory)]$Inspection,
-        [bool]$SplashWasObserved = $false
+        [bool]$SplashWasObserved = $false,
+        [bool]$RequireHomeNavigation = $true,
+        [bool]$RequireHomeContent = $false
     )
     $windows = @($Inspection.windows)
     if ($windows.Count -eq 0) {
@@ -71,6 +106,8 @@ function Get-CaptureReadiness {
             ready = $false
             detail = 'No UIA window is available yet.'
             splashObserved = $SplashWasObserved
+            homeNavigationReady = $false
+            homeContentReady = $false
         }
     }
 
@@ -106,6 +143,8 @@ function Get-CaptureReadiness {
             ready = $false
             detail = 'SplashOverlay still occludes the Home UI.'
             splashObserved = $splashObserved
+            homeNavigationReady = $false
+            homeContentReady = $false
         }
     }
 
@@ -114,30 +153,52 @@ function Get-CaptureReadiness {
             ready = $false
             detail = 'SplashOverlay has not been observed; its dismissal cannot be established.'
             splashObserved = $false
+            homeNavigationReady = $false
+            homeContentReady = $false
         }
     }
 
     $visibleHomeLandmarks = @(
         $elements | Where-Object {
             [string]$_.automationId -eq 'MainNavigationHome' -and
-            $_.isOffscreen -eq $false -and
-            $_.isEnabled -eq $true -and
-            $null -ne $_.width -and [int]$_.width -gt 0 -and
-            $null -ne $_.height -and [int]$_.height -gt 0
+            (Test-UiElementUsable -Element $_)
         }
     )
-    if ($visibleHomeLandmarks.Count -eq 0) {
+    $homeNavigationReady = $visibleHomeLandmarks.Count -gt 0
+    $homeContentReady = Test-HomePageContentReady -Elements $elements
+    if ($RequireHomeNavigation -and -not $homeNavigationReady) {
         return [pscustomobject]@{
             ready = $false
             detail = 'The Home landmark is not enabled and visible after the splash cleared.'
             splashObserved = $true
+            homeNavigationReady = $false
+            homeContentReady = $homeContentReady
+        }
+    }
+    if ($RequireHomeContent -and -not $homeContentReady) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'The Home page (File Matching with its command bar) is not loaded, enabled and visible in the navigation frame.'
+            splashObserved = $true
+            homeNavigationReady = $homeNavigationReady
+            homeContentReady = $false
         }
     }
 
+    $detail = if ($RequireHomeContent) {
+        'Splash dismissal was observed and the Home page content is enabled and visible.'
+    } else {
+        'Splash dismissal was observed and the Home landmark is enabled and visible.'
+    }
+    if ($RequireHomeContent -and $homeNavigationReady) {
+        $detail = 'Splash dismissal was observed; the Home landmark and Home page content are enabled and visible.'
+    }
     return [pscustomobject]@{
         ready = $true
-        detail = 'Splash dismissal was observed and the Home landmark is enabled and visible.'
+        detail = $detail
         splashObserved = $true
+        homeNavigationReady = $homeNavigationReady
+        homeContentReady = $homeContentReady
     }
 }
 
@@ -353,6 +414,7 @@ function Capture-Theme {
 
         $splashWasObserved = $false
         $windowHandle = 0L
+        $homeNavigationRequested = $false
         foreach ($dimension in @('default', 'minimum', 'maximized')) {
             $entry = [ordered]@{
                 theme = $Theme
@@ -387,12 +449,25 @@ function Capture-Theme {
                     Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
                     $entry.inspect = $inspectPath
                     $inspection = $inspectOutput | ConvertFrom-Json
+                    # The Minimal navigation pane hides the Home item below 720 DIP; Home content alone proves readiness there.
                     $captureReadiness = Get-CaptureReadiness `
                         -Inspection $inspection `
-                        -SplashWasObserved $splashWasObserved
+                        -SplashWasObserved $splashWasObserved `
+                        -RequireHomeNavigation ($dimension -ne 'minimum') `
+                        -RequireHomeContent $true
                     $splashWasObserved = $captureReadiness.splashObserved
-                    if ($captureReadiness.ready -and $windowHandle -eq 0) {
+                    if ($captureReadiness.homeNavigationReady -and $windowHandle -eq 0) {
                         $windowHandle = Get-MediaMatchWindowHandle -Inspection $inspection
+                    }
+                    if ($captureReadiness.homeNavigationReady -and
+                        -not $captureReadiness.homeContentReady -and
+                        -not $homeNavigationRequested -and
+                        $windowHandle -ne 0) {
+                        # A clean profile opens first-run Settings; select Home while its navigation item is visible.
+                        Invoke-WinApp @(
+                            'ui', 'invoke', 'MainNavigationHome', '-w', "$windowHandle", '--action', 'select', '--json'
+                        ) | Out-File -LiteralPath (Join-Path $themeDirectory 'home-navigation.json') -Encoding utf8
+                        $homeNavigationRequested = $true
                     }
                     $dimensionReadiness = Get-UiWindowDimensionReadiness `
                         -Inspection $inspection `
@@ -406,8 +481,12 @@ function Capture-Theme {
                     Start-Sleep -Milliseconds 250
                 } while ($true)
 
+                if ($windowHandle -eq 0) {
+                    throw "No validated MediaMatch window handle is available for the $dimension screenshot."
+                }
+                # --capture-screen needs exactly one window; the process can own several top-level windows.
                 Invoke-WinApp @(
-                    'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath,
+                    'ui', 'screenshot', '-w', "$windowHandle", '--output', $screenshotPath,
                     '--capture-screen', '--json'
                 ) | Out-File -LiteralPath (Join-Path $themeDirectory "$dimension-screenshot.json") -Encoding utf8
                 if (-not (Test-Path -LiteralPath $screenshotPath -PathType Leaf) -or

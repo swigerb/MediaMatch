@@ -36,10 +36,7 @@
         <KeyboardAccelerator Key="F1" Invoked="PageKeyboardAccelerator_Invoked" />
     </Page.KeyboardAccelerators>
 
-    <Grid
-        x:Name="HomeLayoutRoot"
-        Padding="16,12,16,12"
-        RowSpacing="8">
+    <Grid x:Name="HomeLayoutRoot">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="MatchModeVisualStates">
                 <VisualState x:Name="InactiveMatchMode">
@@ -99,6 +96,8 @@
                         <Setter Target="PreviewPane.(Grid.RowSpan)" Value="1" />
                         <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
+                        <Setter Target="SfvMode.Text" Value="SFV" />
                         <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
                         <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
@@ -113,6 +112,32 @@
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                 </VisualState>
+                <VisualState x:Name="MinimumPageLayout">
+                    <VisualState.Setters>
+                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Collapsed" />
+                        <Setter Target="SourcePane.(Grid.RowSpan)" Value="2" />
+                        <Setter Target="SourcePane.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="PreviewPane.(Grid.Row)" Value="0" />
+                        <Setter Target="PreviewPane.(Grid.Column)" Value="1" />
+                        <Setter Target="PreviewPane.(Grid.RowSpan)" Value="2" />
+                        <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
+                        <Setter Target="SfvMode.Text" Value="SFV" />
+                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
+                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
+                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="520" />
+                    </VisualState.StateTriggers>
+                </VisualState>
                 <VisualState x:Name="WidePageLayout">
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="1000" />
@@ -122,7 +147,7 @@
             <VisualStateGroup x:Name="PageHeightStates">
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
-                        <Setter Target="HomeLayoutRoot.RowSpacing" Value="4" />
+                        <Setter Target="HomeContentGrid.RowSpacing" Value="4" />
                         <Setter Target="RenamePanel.RowSpacing" Value="4" />
                         <Setter Target="WorkflowGuidanceBar.Visibility" Value="Collapsed" />
                         <Setter Target="CompactWorkflowGuidanceBorder.Visibility" Value="Visible" />
@@ -142,6 +167,25 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
+
+        <!-- HomePage.xaml.cs sizes HomeContentGrid to the viewport, or to the fixed rows plus the
+             list-pane minimums when the viewport is shorter (for example, console open at 520x640).
+             The explicit Height keeps the star row finite so the review lists stay virtualized;
+             it starts at 0 so the first measure never realizes every list item. -->
+        <ScrollViewer
+            x:Name="HomePageScrollViewer"
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            VerticalScrollMode="Auto"
+            ZoomMode="Disabled"
+            AutomationProperties.AutomationId="HomePageScrollViewer">
+        <Grid
+            x:Name="HomeContentGrid"
+            Height="0"
+            Padding="16,12,16,12"
+            RowSpacing="8"
+            VerticalAlignment="Top">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -176,22 +220,30 @@
             <ScrollViewer
                 x:Name="SelectorBarScrollViewer"
                 Grid.Column="0"
+                MinWidth="0"
                 HorizontalScrollBarVisibility="Auto"
-                HorizontalScrollMode="Auto"
+                HorizontalScrollMode="Enabled"
+                IsHorizontalRailEnabled="True"
                 VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled">
+                VerticalScrollMode="Disabled"
+                ZoomMode="Disabled">
                 <SelectorBar
                     x:Name="ModeSelectorBar"
+                    MinWidth="0"
                     SelectionChanged="ModeSelectorBar_SelectionChanged"
-                    AutomationProperties.Name="Mode selector">
+                    AutomationProperties.Name="Modes">
                     <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
                                      AutomationProperties.Name="Rename mode" />
                     <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
                                      AutomationProperties.Name="Episodes mode" />
                     <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
-                                     AutomationProperties.Name="Subtitles mode" />
+                                     ToolTipService.ToolTip="Subtitles (Preview)"
+                                     AutomationProperties.Name="Subtitles mode"
+                                     AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
-                                     AutomationProperties.Name="SFV verification mode" />
+                                     ToolTipService.ToolTip="SFV verification (Preview)"
+                                     AutomationProperties.Name="SFV verification mode"
+                                     AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="FilterMode" Text="Filter"
                                      AutomationProperties.Name="Filter mode" />
                     <SelectorBarItem x:Name="ListMode" Text="List"
@@ -377,9 +429,9 @@
                     AutomationProperties.AutomationId="RefreshFilesButton" />
                 <AppBarButton
                     Icon="Edit"
-                    Label="Edit format"
+                    Label="Test format"
                     Command="{x:Bind ViewModel.EditFormatCommand}"
-                    AutomationProperties.Name="Edit naming format"
+                    AutomationProperties.Name="Open expression editor to test a naming format"
                     AutomationProperties.AutomationId="EditFormatButton" />
                 <AppBarButton
                     Label="MediaInfo inspector"
@@ -511,6 +563,7 @@
                 Grid.Row="0"
                 Grid.Column="0"
                 Grid.RowSpan="2"
+                MinHeight="154"
                 RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -519,6 +572,7 @@
 
                 <!-- Header -->
                 <TextBlock
+                    x:Name="SourceFilesHeader"
                     Grid.Row="0"
                     Text="Source Files"
                     Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -610,18 +664,20 @@
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:FileItemViewModel">
                                 <Grid Padding="8,4" ColumnSpacing="8"
-                                      AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
+                                      AutomationProperties.Name="{x:Bind SourceAutomationName, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
+                                    <!-- Content-less CheckBox: drop the 120 DIP default MinWidth so the name column keeps the width. -->
                                     <CheckBox
                                         Grid.Column="0"
+                                        MinWidth="32"
                                         MinHeight="32"
                                         VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
+                                        AutomationProperties.Name="{x:Bind SourceSelectionAutomationName, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
@@ -648,6 +704,7 @@
                 Grid.Row="0"
                 Grid.Column="1"
                 Grid.RowSpan="2"
+                MinHeight="154"
                 RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -656,6 +713,7 @@
 
                 <!-- Header -->
                 <TextBlock
+                    x:Name="MatchedNamesHeader"
                     Grid.Row="0"
                     Text="Matched Names"
                     Style="{StaticResource BodyStrongTextBlockStyle}"
@@ -693,41 +751,59 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
+                                    <!-- Content-less CheckBox: drop the 120 DIP default MinWidth; Match by ID sits on its own
+                                         row so the destination text keeps the remaining width at narrow pane sizes. -->
                                     <CheckBox
                                         Grid.Column="0"
-                                        Grid.RowSpan="3"
+                                        Grid.RowSpan="5"
+                                        MinWidth="32"
                                         MinHeight="32"
                                         VerticalAlignment="Center"
                                         IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
                                         IsEnabled="{x:Bind IsMatched, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
+                                        AutomationProperties.Name="{x:Bind MatchSelectionAutomationName, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        Text="{x:Bind PreviewDestination, Mode=OneWay}"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        TextTrimming="CharacterEllipsis" />
+                                        Text="{x:Bind PreviewDestinationFileName, Mode=OneWay}"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        TextWrapping="NoWrap"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
+                                        AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         Grid.Row="1"
-                                        Text="{x:Bind MatchIdentityDisplay, Mode=OneWay}"
+                                        Text="{x:Bind PreviewDestinationFolder, Mode=OneWay}"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        TextTrimming="CharacterEllipsis" />
+                                        TextWrapping="NoWrap"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTipService.ToolTip="{x:Bind PreviewDestinationFolder, Mode=OneWay}" />
                                     <TextBlock
                                         Grid.Column="1"
                                         Grid.Row="2"
+                                        Text="{x:Bind MatchIdentityDisplay, Mode=OneWay}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        TextWrapping="NoWrap"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Grid.Row="3"
                                         Text="{x:Bind PreviewWarning, Mode=OneWay}"
                                         Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        TextWrapping="Wrap"
+                                        TextWrapping="WrapWholeWords"
+                                        MaxLines="3"
                                         TextTrimming="CharacterEllipsis" />
                                     <Border Grid.Column="2" Style="{StaticResource ExtensionBadgeStyle}">
                                         <TextBlock
@@ -736,10 +812,11 @@
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Border>
                                     <Button
-                                        Grid.Column="3"
-                                        Grid.RowSpan="3"
+                                        Grid.Column="1"
+                                        Grid.Row="4"
+                                        Margin="0,4,0,0"
                                         MinHeight="32"
-                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Left"
                                         Click="MatchByProviderId_Click"
                                         Content="Match by ID"
                                         IsEnabled="{x:Bind CanMatchByProviderId, Mode=OneWay}"
@@ -804,5 +881,7 @@
                 IsActive="{x:Bind ViewModel.IsProcessing, Mode=OneWay}"
                 AutomationProperties.Name="Processing" />
         </Grid>
+        </Grid>
+        </ScrollViewer>
     </Grid>
 </Page>

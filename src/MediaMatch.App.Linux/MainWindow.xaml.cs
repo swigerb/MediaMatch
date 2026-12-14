@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Input;
 using MediaMatch.App.Linux.Pages;
 using MediaMatch.App.Linux.Services;
 using MediaMatch.Commands;
+using MediaMatch.Uno;
 using Windows.System;
 
 namespace MediaMatch.App.Linux;
@@ -16,10 +17,12 @@ public sealed partial class MainWindow : Window
 {
     private bool _isProgrammaticSelection;
     private DependencyObject? _consoleReturnFocus;
+    private readonly ConsoleNavigationActivationGate _consoleNavigationGate;
 
     public MainWindow()
     {
         InitializeComponent();
+        _consoleNavigationGate = new(release => DispatcherQueue.TryEnqueue(() => release()));
         Title = "MediaMatch";
         if (Content is UIElement contentElement)
         {
@@ -62,7 +65,7 @@ public sealed partial class MainWindow : Window
 
         if (args.IsSettingsSelected)
         {
-            ContentFrame.Navigate(typeof(SettingsPage));
+            NavigateToPage(typeof(SettingsPage));
             return;
         }
 
@@ -72,13 +75,21 @@ public sealed partial class MainWindow : Window
             switch (tag)
             {
                 case "home":
-                    ContentFrame.Navigate(typeof(HomePage));
+                    NavigateToPage(typeof(HomePage));
                     break;
                 case "history":
-                    ContentFrame.Navigate(typeof(HistoryPage));
+                    NavigateToPage(typeof(HistoryPage));
                     break;
             }
         }
+    }
+
+    // NavigationView re-selects the current page while undoing a suppressed console selection;
+    // re-navigating would rebuild the visible page.
+    private void NavigateToPage(Type pageType)
+    {
+        if (ContentFrame.CurrentSourcePageType != pageType)
+            ContentFrame.Navigate(pageType);
     }
 
     private void SetSelectedItem(object item)
@@ -96,7 +107,8 @@ public sealed partial class MainWindow : Window
 
     private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))
+        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem)
+            && _consoleNavigationGate.TryBeginActivation())
             ToggleConsoleVisibility();
     }
 

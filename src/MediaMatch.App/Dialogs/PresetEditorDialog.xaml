@@ -8,10 +8,18 @@
     Title="Edit Preset"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
+    FullSizeDesired="True"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="0" MaxWidth="760" Spacing="16">
+    <ScrollViewer
+        x:Name="PresetEditorScrollViewer"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Auto"
+        AutomationProperties.Name="Preset settings">
+    <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="16">
 
             <!-- Name -->
             <StackPanel Spacing="4">
@@ -20,9 +28,18 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Name" />
                 <TextBox
+                    x:Name="PresetNameTextBox"
                     Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="e.g., TV Shows → Plex"
                     AutomationProperties.Name="Preset name" />
+                <InfoBar
+                    x:Name="PresetNameValidationInfoBar"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasNameValidationError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
+                    Severity="Warning"
+                    AutomationProperties.Name="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
+                    AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
 
             <!-- Input Folder -->
@@ -223,4 +240,5 @@
             </StackPanel>
 
     </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

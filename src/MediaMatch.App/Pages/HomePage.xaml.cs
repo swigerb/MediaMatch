@@ -60,13 +60,71 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
         UpdateMatchModeVisualState();
         RebuildPresetsFlyout();
+        HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
     }
+
+    private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
+
+    // The page content sits in a vertical ScrollViewer so the review lists keep their minimum height when
+    // the console shrinks the page (520x640 DIP). An explicit Height keeps the star row finite so the lists
+    // still virtualize and scroll internally instead of measuring every item.
+    private void UpdateHomeContentHeight()
+    {
+        var rows = HomeContentGrid.RowDefinitions;
+        var rowHeights = new double[rows.Count];
+        for (var i = 0; i < rows.Count; i++)
+            rowHeights[i] = rows[i].ActualHeight;
+
+        var panesStacked = Grid.GetRow(PreviewPane) > Grid.GetRow(SourcePane);
+        var listViewportMinimum = HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight());
+        var sourcePaneMinimum = Math.Max(
+            SourcePane.MinHeight,
+            HomePageLayoutMetrics.PaneMinimumHeight(
+                SourceFilesHeader.ActualHeight,
+                SourcePane.RowSpacing,
+                SourceFilesBorder.BorderThickness.Top + SourceFilesBorder.BorderThickness.Bottom,
+                listViewportMinimum));
+        var previewPaneMinimum = Math.Max(
+            PreviewPane.MinHeight,
+            HomePageLayoutMetrics.PaneMinimumHeight(
+                MatchedNamesHeader.ActualHeight,
+                PreviewPane.RowSpacing,
+                PreviewFilesBorder.BorderThickness.Top + PreviewFilesBorder.BorderThickness.Bottom,
+                listViewportMinimum));
+        var minimumListArea = HomePageLayoutMetrics.MinimumListAreaHeight(
+            RenamePanel.Visibility == Visibility.Visible,
+            sourcePaneMinimum,
+            previewPaneMinimum,
+            RenamePanel.RowSpacing,
+            panesStacked);
+        var target = HomePageLayoutMetrics.ContentHeight(
+            HomePageScrollViewer.ViewportHeight,
+            HomeContentGrid.Padding.Top + HomeContentGrid.Padding.Bottom,
+            HomeContentGrid.RowSpacing,
+            rowHeights,
+            Grid.GetRow(RenamePanel),
+            minimumListArea);
+
+        if (double.IsNaN(target))
+            return;
+        if (double.IsNaN(HomeContentGrid.Height) || Math.Abs(HomeContentGrid.Height - target) > 0.5)
+            HomeContentGrid.Height = target;
+    }
+
+    // The first realized Matched Names row is the tallest review row (destination, folder, identity,
+    // warning, Match by ID); size the list minimum so one full row is always visible.
+    private double MeasureFirstReviewRowHeight() =>
+        RenamePreviewList.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 } row
+            ? row.ActualHeight
+            : 0;
 
     private void UpdateMatchModeVisualState()
     {
@@ -133,14 +191,10 @@ public sealed partial class HomePage : Page
         var editItem = new MenuFlyoutItem
         {
             Text = "Edit Presets\u2026",
-            Icon = new FontIcon { Glyph = "\uE70F" }
+            Icon = new FontIcon { Glyph = "\uE70F" },
+            Command = ViewModel.EditPresetsCommand
         };
         AutomationProperties.SetName(editItem, editItem.Text);
-        editItem.Click += async (_, _) =>
-        {
-            if (ViewModel.EditPresetsCommand.CanExecute(null))
-                await ViewModel.EditPresetsCommand.ExecuteAsync(null);
-        };
         PresetsFlyout.Items.Add(editItem);
     }
 
@@ -321,13 +375,22 @@ public sealed partial class HomePage : Page
         return false;
     }
 
+    // Invoked fire-and-forget from the F1 accelerator, so every failure is caught and logged here
+    // rather than surfacing later as an UnobservedTaskException.
     private async Task ShowKeyboardShortcutsAsync()
     {
-        var dialog = new KeyboardShortcutsDialog
+        try
         {
-            XamlRoot = this.XamlRoot
-        };
-        await dialog.ShowThemedAsync();
+            var dialog = new KeyboardShortcutsDialog
+            {
+                XamlRoot = this.XamlRoot
+            };
+            await dialog.ShowThemedAsync();
+        }
+        catch (Exception ex)
+        {
+            App.GetService<ILogger<HomePage>>().LogWarning(ex, "Unable to show the keyboard shortcuts dialog");
+        }
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
@@ -19,19 +20,22 @@ public sealed partial class OmdbMovieProvider :
     private readonly ApiConfiguration _config;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<OmdbMovieProvider> _logger;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     public OmdbMovieProvider(
         MediaMatchHttpClient http,
         MetadataCache cache,
         ApiConfiguration config,
         ILogger<OmdbMovieProvider> logger,
-        ILiveProviderConfiguration? liveConfiguration = null)
+        ILiveProviderConfiguration? liveConfiguration = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _http = http;
         _cache = cache;
         _config = config;
         _logger = logger;
         _liveConfiguration = liveConfiguration;
+        _failureDiagnostics = failureDiagnostics;
     }
 
     public string Name => "OMDb";
@@ -54,31 +58,46 @@ public sealed partial class OmdbMovieProvider :
             MetadataCacheKey.SerializeIdentity(query, year),
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(
-            cacheKey,
-            async token =>
-            {
-                var yearQuery = year.HasValue ? $"&y={year.Value}" : string.Empty;
-                var url =
-                    $"{config.OmdbBaseUrl}/?apikey={Uri.EscapeDataString(config.OmdbApiKey)}" +
-                    $"&type=movie&s={Uri.EscapeDataString(query)}{yearQuery}";
-                var response = await _http
-                    .GetAsync(url, OmdbJsonContext.Default.OmdbSearchResponse, token)
-                    .ConfigureAwait(false);
-                if (!IsSuccess(response?.Response))
-                    return [];
-                return response!.Search
-                    .Select(result => new Movie(
-                        result.Title ?? string.Empty,
-                        ParseYear(result.Year),
-                        ImdbId: result.ImdbId))
-                    .ToList()
-                    .AsReadOnly();
-            },
-            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
-            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-            ct: ct,
-            isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+        try
+        {
+            return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(
+                cacheKey,
+                async token =>
+                {
+                    var yearQuery = year.HasValue ? $"&y={year.Value}" : string.Empty;
+                    var url =
+                        $"{config.OmdbBaseUrl}/?apikey={Uri.EscapeDataString(config.OmdbApiKey)}" +
+                        $"&type=movie&s={Uri.EscapeDataString(query)}{yearQuery}";
+                    var response = await _http
+                        .GetAsync(url, OmdbJsonContext.Default.OmdbSearchResponse, token)
+                        .ConfigureAwait(false);
+                    if (!IsSuccess(response?.Response))
+                        return [];
+                    return response!.Search
+                        .Select(result => new Movie(
+                            result.Title ?? string.Empty,
+                            ParseYear(result.Year),
+                            ImdbId: result.ImdbId))
+                        .ToList()
+                        .AsReadOnly();
+                },
+                MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
+                ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                ct: ct,
+                isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (
+            ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            _failureDiagnostics?.RecordAuthenticationFailure(
+                Name,
+                ex.StatusCode!.Value,
+                "omdb_api_key");
+            _logger.LogWarning(
+                "OMDb authentication failed with HTTP {StatusCode}",
+                (int)ex.StatusCode.Value);
+            return [];
+        }
     }
 
     public async Task<MovieInfo> GetMovieInfoAsync(
@@ -112,45 +131,73 @@ public sealed partial class OmdbMovieProvider :
             movie.ImdbId,
             config.Language,
             "1");
-        return await _cache.GetOrCreateAsync(
-            cacheKey,
-            async token =>
-            {
-                var url =
-                    $"{config.OmdbBaseUrl}/?apikey={Uri.EscapeDataString(config.OmdbApiKey)}" +
-                    $"&type=movie&i={Uri.EscapeDataString(movie.ImdbId)}&plot=full";
-                var response = await _http
-                    .GetAsync(url, OmdbJsonContext.Default.OmdbMovieDetail, token)
-                    .ConfigureAwait(false);
-                if (response is null || !IsSuccess(response.Response))
-                    throw new InvalidOperationException(
-                        $"OMDb returned no data for {movie.ImdbId}.");
+        try
+        {
+            return await _cache.GetOrCreateAsync(
+                cacheKey,
+                async token =>
+                {
+                    var url =
+                        $"{config.OmdbBaseUrl}/?apikey={Uri.EscapeDataString(config.OmdbApiKey)}" +
+                        $"&type=movie&i={Uri.EscapeDataString(movie.ImdbId)}&plot=full";
+                    var response = await _http
+                        .GetAsync(url, OmdbJsonContext.Default.OmdbMovieDetail, token)
+                        .ConfigureAwait(false);
+                    if (response is null || !IsSuccess(response.Response))
+                        throw new InvalidOperationException(
+                            $"OMDb returned no data for {movie.ImdbId}.");
 
-                var year = ParseYear(response.Year);
-                return new MovieInfo(
-                    response.Title ?? movie.Name,
-                    year > 0 ? year : movie.Year,
-                    TmdbId: null,
-                    ImdbId: response.ImdbId ?? movie.ImdbId,
-                    Overview: response.Plot,
-                    Tagline: null,
-                    PosterUrl: response.Poster is "N/A" ? null : response.Poster,
-                    Rating: ParseDouble(response.ImdbRating),
-                    Runtime: ParseRuntime(response.Runtime),
-                    Certification: response.Rated is "N/A" ? null : response.Rated,
-                    Genres: ParseList(response.Genre),
-                    Cast: ParseList(response.Actors)
-                        .Select(name => new Person(name))
-                        .ToList(),
-                    Crew: ParseList(response.Director)
-                        .Select(name => new Person(name, Department: "Directing", Job: "Director"))
-                        .ToList(),
-                    OriginalLanguage: response.Language);
-            },
-            MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
-            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-            ct: ct,
-            isCacheable: static info => !string.IsNullOrWhiteSpace(info.ImdbId)).ConfigureAwait(false);
+                    var year = ParseYear(response.Year);
+                    return new MovieInfo(
+                        response.Title ?? movie.Name,
+                        year > 0 ? year : movie.Year,
+                        TmdbId: null,
+                        ImdbId: response.ImdbId ?? movie.ImdbId,
+                        Overview: response.Plot,
+                        Tagline: null,
+                        PosterUrl: response.Poster is "N/A" ? null : response.Poster,
+                        Rating: ParseDouble(response.ImdbRating),
+                        Runtime: ParseRuntime(response.Runtime),
+                        Certification: response.Rated is "N/A" ? null : response.Rated,
+                        Genres: ParseList(response.Genre),
+                        Cast: ParseList(response.Actors)
+                            .Select(name => new Person(name))
+                            .ToList(),
+                        Crew: ParseList(response.Director)
+                            .Select(name => new Person(name, Department: "Directing", Job: "Director"))
+                            .ToList(),
+                        OriginalLanguage: response.Language);
+                },
+                MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
+                ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                ct: ct,
+                isCacheable: static info => !string.IsNullOrWhiteSpace(info.ImdbId)).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (
+            ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            _failureDiagnostics?.RecordAuthenticationFailure(
+                Name,
+                ex.StatusCode!.Value,
+                "omdb_api_key");
+            _logger.LogWarning(
+                "OMDb authentication failed with HTTP {StatusCode}",
+                (int)ex.StatusCode.Value);
+            return new MovieInfo(
+                movie.Name,
+                movie.Year,
+                null,
+                movie.ImdbId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []);
+        }
     }
 
     public bool TryCreateMovieFromId(

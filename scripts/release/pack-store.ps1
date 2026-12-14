@@ -25,9 +25,26 @@ $ErrorActionPreference = 'Stop'
 
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.csproj'
+$BuildPropertiesPath = Join-Path $RepositoryRoot 'Directory.Build.props'
+$ManifestPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Package.appxmanifest'
 $ValidatorPath = Join-Path $PSScriptRoot 'Test-StorePayload.ps1'
 $NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 $architecture = if ($RuntimeIdentifier -eq 'win-x64') { 'x64' } else { 'arm64' }
+
+$versionNodes = @(Select-Xml -LiteralPath $BuildPropertiesPath -XPath '/Project/PropertyGroup/Version')
+if ($versionNodes.Count -ne 1 -or [string]::IsNullOrWhiteSpace($versionNodes[0].Node.InnerText)) {
+    throw "Expected exactly one non-empty Version property in $BuildPropertiesPath."
+}
+$projectVersion = $versionNodes[0].Node.InnerText.Trim()
+if ($projectVersion -notmatch '^(?<major>[0-9]+)\.(?<minor>[0-9]+)\.(?<patch>[0-9]+)(?:-|$)') {
+    throw "Project Version '$projectVersion' is not a numeric three-part version with an optional preview label."
+}
+$projectNumericPrefix = "$($Matches.major).$($Matches.minor).$($Matches.patch)"
+[xml]$manifest = Get-Content -LiteralPath $ManifestPath -Raw
+$manifestVersion = $manifest.Package.Identity.Version
+if (-not $manifestVersion.StartsWith("$projectNumericPrefix.", [StringComparison]::Ordinal)) {
+    throw "Store manifest version '$manifestVersion' does not match project Version '$projectVersion'."
+}
 
 if (-not $LocalValidation) {
     if ([string]::IsNullOrWhiteSpace($ExpectedPackageName) -or
@@ -38,7 +55,6 @@ if (-not $LocalValidation) {
     if ($ExpectedPublisher -cnotmatch '\ACN=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z') {
         throw 'Reserved Store packaging requires a Partner Center Publisher of the form CN=<GUID>.'
     }
-    [xml]$manifest = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'src\MediaMatch.App\Package.appxmanifest') -Raw
     if ($manifest.Package.Identity.Name -cne $ExpectedPackageName -or
         $manifest.Package.Identity.Publisher -cne $ExpectedPublisher) {
         throw 'The source manifest does not match the supplied Partner Center reservation.'
@@ -112,6 +128,9 @@ else {
     $validatorArguments.ExpectedPublisher = $ExpectedPublisher
     if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion)) {
         $validatorArguments.ExpectedVersion = $ExpectedVersion
+    }
+    else {
+        $validatorArguments.ExpectedVersion = $manifestVersion
     }
 }
 

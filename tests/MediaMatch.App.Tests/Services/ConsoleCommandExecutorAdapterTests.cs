@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
@@ -36,9 +37,10 @@ public sealed class ConsoleCommandExecutorAdapterTests
             entries.Select(entry => entry.Kind).Should().Equal(
                 ConsoleEntryKind.Info,
                 ConsoleEntryKind.Progress,
-                ConsoleEntryKind.Diff,
+                ConsoleEntryKind.Success,
                 ConsoleEntryKind.Success);
-            entries[^1].Text.Should().Be("Dispatch complete.");
+            entries[^2].Text.Should().Be("Dispatch complete.");
+            entries[^1].Text.Should().Be("Exit code: 0.");
         }
         finally
         {
@@ -100,7 +102,9 @@ public sealed class ConsoleCommandExecutorAdapterTests
         var entries = await ReadAsync(
             sut.ExecuteAsync(invocation));
 
-        entries.Should().OnlyContain(entry => entry.IsSensitive);
+        entries
+            .Where(entry => entry.ExitCode is null)
+            .Should().OnlyContain(entry => entry.IsSensitive);
     }
 
     [Fact]
@@ -134,6 +138,175 @@ public sealed class ConsoleCommandExecutorAdapterTests
             root.Delete(recursive: true);
         }
     }
+
+    [Theory]
+    [InlineData("scan")]
+    [InlineData("match --detect-only")]
+    public async Task ExecuteAsync_DetectionCommand_RendersIdentityWithoutRenameDiff(
+        string command)
+    {
+        var file = Path.GetTempFileName();
+        var commandLine = CreateCommandLine(new MatchIdentityCommandExecutor());
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync($"{command} \"{file}\""));
+
+            entries.Select(entry => entry.Text).Should().ContainInOrder(
+                "Detection only (no metadata lookup)",
+                "[DETECTED] sample.mkv -> Episode: Breaking Bad S01E04");
+            entries.Should().NotContain(entry =>
+                entry.Kind == ConsoleEntryKind.Diff &&
+                entry.NewName == string.Empty);
+            entries.Last().Text.Should().Be("Exit code: 0.");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MetadataMiss_RendersReasonWithoutEmptyDestination()
+    {
+        var file = Path.GetTempFileName();
+        var commandLine = CreateCommandLine(
+            new MatchIdentityCommandExecutor(hasMatch: false));
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync($"match \"{file}\""));
+
+            entries.Select(entry => entry.Text).Should().Contain(
+                "[NO MATCH] sample.mkv: No metadata match was found.");
+            entries.Should().NotContain(entry =>
+                entry.Text.EndsWith(" -> ", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MetadataMatch_RendersProviderAndMatchIdentity()
+    {
+        var file = Path.GetTempFileName();
+        var commandLine = CreateCommandLine(new MatchIdentityCommandExecutor());
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync($"match \"{file}\""));
+
+            entries.Select(entry => entry.Text).Should().ContainInOrder(
+                "Metadata lookup",
+                "[MATCHED] sample.mkv -> TVMaze #82: Breaking Bad S01E04 - Cancer Man");
+            entries.Last().Text.Should().Be("Exit code: 0.");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData("--json")]
+    [InlineData("--format json")]
+    public async Task ExecuteAsync_JsonRequested_WritesOnlyEnvelopeAndExitResult(
+        string format)
+    {
+        var file = Path.GetTempFileName();
+        var commandLine = CreateCommandLine(new RecordingCommandExecutor());
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync($"scan \"{file}\" {format}"));
+
+            entries.Should().HaveCount(2);
+            entries[0].CopyAsRaw.Should().BeTrue();
+            entries[0].SeverityLabel.Should().Be("JSON");
+            entries[0].Text.Should().Be(CommandJsonEnvelope.Serialize(
+                "scan",
+                "success",
+                MediaMatchExitCodes.Success,
+                message: "Dispatch complete."));
+            entries[1].Text.Should().Be("Exit code: 0.");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_JsonSensitiveResult_RedactsSecretWithoutBreakingEnvelope()
+    {
+        var commandLine = CreateCommandLine(new SensitiveCommandExecutor());
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        var entries = await ReadAsync(
+            sut.ExecuteAsync("config get tmdb_api_key --reveal --json"));
+
+        entries.Should().HaveCount(2);
+        entries[0].Text.Should().Contain("\"message\": \"[redacted sensitive output]\"");
+        entries[0].Text.Should().Contain("\"items\": null");
+        entries[0].Text.Should().NotContain("raw-value");
+        using var document = JsonDocument.Parse(entries[0].Text);
+        document.RootElement.GetProperty("exitCode").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_HelpWithoutResultEvent_StillReportsExitAndJson()
+    {
+        var commandLine = CreateCommandLine(new RecordingCommandExecutor());
+        var sut = new ConsoleCommandExecutorAdapter(
+            commandLine,
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        var entries = await ReadAsync(
+            sut.ExecuteAsync("--help --json"));
+
+        entries.Should().HaveCount(2);
+        entries[0].CopyAsRaw.Should().BeTrue();
+        using var document = JsonDocument.Parse(entries[0].Text);
+        document.RootElement.GetProperty("status").GetString().Should().Be("success");
+        document.RootElement.GetProperty("exitCode").GetInt32().Should().Be(0);
+        document.RootElement.GetProperty("message").GetString()
+            .Should().Contain("Usage:");
+        entries[1].Text.Should().Be("Exit code: 0.");
+    }
+
+    private static MediaMatchCommandLine CreateCommandLine(
+        ICommandExecutor executor) =>
+        new(
+            executor,
+            new RegisteredDataSourceCatalog(
+                Array.Empty<IMovieProvider>(),
+                Array.Empty<IEpisodeProvider>()));
 
     private static async Task<IReadOnlyList<ConsoleEntry>> ReadAsync(
         IAsyncEnumerable<ConsoleEntry> entries)
@@ -223,6 +396,47 @@ public sealed class ConsoleCommandExecutorAdapterTests
                 "token=super-secret",
                 cancellationToken);
             return CommandExecutionResult.Success(request.Command);
+        }
+    }
+
+    private sealed class MatchIdentityCommandExecutor(bool hasMatch = true) : ICommandExecutor
+    {
+        public Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var matched = request is MatchRequest { DetectOnly: false } && hasMatch;
+            var item = new CommandMatchItem(
+                "sample.mkv",
+                "sample.mkv",
+                "Episode",
+                request is ScanRequest or MatchRequest { DetectOnly: true }
+                    ? "Episode"
+                    : "TvSeries",
+                1,
+                "Breaking Bad",
+                1,
+                4,
+                2008,
+                matched ? "TVMaze" : null,
+                matched ? "82" : null,
+                matched
+                    ? "Breaking Bad S01E04 - Cancer Man"
+                    : null,
+                matched,
+                matched,
+                false,
+                matched,
+                matched,
+                []);
+            return Task.FromResult(
+                CommandExecutionResult.SuccessWithItems(
+                    request.Command,
+                    new[] { item },
+                    request is ScanRequest
+                        ? "Scanned 1 file(s)."
+                        : "Matched 1 file(s)."));
         }
     }
 

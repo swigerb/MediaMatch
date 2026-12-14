@@ -24,6 +24,76 @@ public sealed class PresetEditorViewModelTests
         vm.SelectedEpisodeOrderIndex.Should().Be(0);
         vm.SelectedMatchModeIndex.Should().Be(0);
         vm.SelectedRenameActionIndex.Should().Be(0);
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Be("Enter a preset name.");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void CanSave_BlankName_IsFalse(string name)
+    {
+        var vm = new PresetEditorViewModel { Name = name };
+
+        vm.CanSave.Should().BeFalse();
+        vm.HasNameValidationError.Should().BeTrue();
+    }
+
+    [Fact]
+    public void CanSave_DuplicateName_IsFalseIgnoringCase()
+    {
+        var vm = new PresetEditorViewModel(["TV Shows"]) { Name = " tv shows " };
+
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Contain("already exists");
+    }
+
+    [Fact]
+    public void CanSave_EditingOriginalName_IsTrue()
+    {
+        var vm = new PresetEditorViewModel(["TV Shows"], "TV Shows")
+        {
+            Name = "TV Shows"
+        };
+
+        vm.CanSave.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("Movies", "Movies")]
+    [InlineData("Movies", " movies ")]
+    [InlineData(" movies ", "Movies")]
+    [InlineData(" movies ", " movies ")]
+    public void CanSave_OriginalNameWithWhitespace_IsAllowed(
+        string existingName,
+        string originalName)
+    {
+        var vm = new PresetEditorViewModel([existingName], originalName)
+        {
+            Name = originalName
+        };
+
+        vm.CanSave.Should().BeTrue();
+    }
+
+    [Fact]
+    public void NameChanges_RaiseValidationPropertyNotifications()
+    {
+        var vm = new PresetEditorViewModel(["Movies"]);
+        var changedProperties = new HashSet<string>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+                changedProperties.Add(args.PropertyName);
+        };
+
+        vm.Name = " movies ";
+
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.CanSave));
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.HasNameValidationError));
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.NameValidationMessage));
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Contain("already exists");
     }
 
     [Fact]
@@ -109,6 +179,14 @@ public sealed class PresetEditorViewModelTests
         preset.EpisodeOrder.Should().Be("absolute");
         preset.MatchMode.Should().Be("opportunistic");
         preset.RenameActionType.Should().Be(RenameAction.Copy);
+    }
+
+    [Fact]
+    public void ToPreset_TrimsPresetName()
+    {
+        var vm = new PresetEditorViewModel { Name = "  TV Shows  " };
+
+        vm.ToPreset().Name.Should().Be("TV Shows");
     }
 
     [Fact]

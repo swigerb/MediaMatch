@@ -8,6 +8,54 @@ namespace MediaMatch.Commands.Tests;
 public sealed class ConfigurationFoundationRegressionTests
 {
     [Theory]
+    [InlineData("movie_pattern")]
+    [InlineData("series_pattern")]
+    [InlineData("anime_pattern")]
+    [InlineData("music_pattern")]
+    public void Set_UnbalancedRenamePattern_RejectsWithoutChangingSettings(string key)
+    {
+        var settings = new AppSettings();
+        var original = CommandConfigurationKeys.Get(settings, key);
+
+        var act = () => CommandConfigurationKeys.Set(settings, key, "{n");
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("*Invalid pattern*Unbalanced*");
+        CommandConfigurationKeys.Get(settings, key).Should().Be(original);
+    }
+
+    [Theory]
+    [InlineData("movie")]
+    [InlineData("series")]
+    [InlineData("anime")]
+    [InlineData("music")]
+    public void StoredMalformedRenamePattern_FailsClosedWithoutFallback(string mediaKind)
+    {
+        var settings = new AppSettings();
+        switch (mediaKind)
+        {
+            case "movie":
+                settings.RenamePatterns.MoviePattern = "{n";
+                break;
+            case "series":
+                settings.RenamePatterns.SeriesPattern = "{n";
+                break;
+            case "anime":
+                settings.RenamePatterns.AnimePattern = "{n";
+                break;
+            case "music":
+                settings.MusicRenamePattern = "{n";
+                break;
+        }
+
+        var errors = CommandRenamePatternValidator.Validate(settings);
+
+        errors.Should().ContainSingle()
+            .Which.Should().Contain("Invalid pattern")
+            .And.Contain("Unbalanced");
+    }
+
+    [Theory]
     [InlineData("--config-path")]
     [InlineData("--config-path:synth.json")]
     [InlineData("@response.rsp")]

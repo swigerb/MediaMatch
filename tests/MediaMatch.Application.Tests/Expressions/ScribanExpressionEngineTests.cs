@@ -149,6 +149,31 @@ public sealed class ScribanExpressionEngineTests
         error.Should().NotBeNullOrEmpty();
     }
 
+    [Theory]
+    [InlineData("{n", "position 1")]
+    [InlineData("n}", "position 2")]
+    [InlineData("{n}{", "position 4")]
+    [InlineData("{{n}", "position 1")]
+    [InlineData("{n}{y", "position 4")]
+    public void Validate_UnbalancedBraces_ReturnsActionableError(
+        string expression,
+        string expected)
+    {
+        var isValid = _engine.Validate(expression, out var error);
+
+        isValid.Should().BeFalse();
+        error.Should().Contain(expected).And.Contain("Unbalanced");
+    }
+
+    [Fact]
+    public void Evaluate_UnbalancedBrace_ReturnsEmpty()
+    {
+        _engine
+            .Evaluate("{n", MediaBindings.ForMovie(new Movie("Movie", 2026)))
+            .Should()
+            .BeEmpty();
+    }
+
     // ── Complex real-world expressions ──────────────────────────────────
 
     [Fact]

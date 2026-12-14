@@ -8,9 +8,14 @@ Run the Windows 11 x64 Velopack packaging route from PowerShell at the repositor
 
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
 an unpackaged self-contained WinUI payload and creates the `win-x64-preview` Velopack release.
-The version comes from the single `<Version>` property in `MediaMatch.App.csproj`. Preview.3
+The version comes from the shared `<Version>` property in `Directory.Build.props`. Preview.3
 artifacts therefore go under `artifacts\preview.3\publish\win-x64` and
 `artifacts\preview.3\velopack`.
+
+Release notes are selected as `docs\releases\windows-<Version>.md`; the packaging route fails
+before restore when that file is absent. Store packaging keeps the numeric four-part
+`Package.appxmanifest` identity and verifies that its major/minor/patch prefix matches the shared
+MSBuild version.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
 stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default

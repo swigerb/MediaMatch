@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
@@ -348,13 +349,15 @@ public partial class HomeViewModel : ViewModelBase
         _logger = logger ?? NullLogger<HomeViewModel>.Instance;
         _confirmUndoSession = confirmUndoSession ?? ConfirmUndoSessionAsync;
 
-        OriginalFiles.CollectionChanged += (_, _) =>
+        OriginalFiles.CollectionChanged += (_, args) =>
         {
             OnPropertyChanged(nameof(FileCount));
             OnPropertyChanged(nameof(HasFiles));
             OnPropertyChanged(nameof(HasNoFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(FileCountDisplay));
+            if (args.NewItems is not null)
+                SyncSourceMatchStatuses(args.NewItems.OfType<FileItemViewModel>());
             NotifyReviewStateChanged();
             UpdateStatusMessage();
 
@@ -377,19 +380,59 @@ public partial class HomeViewModel : ViewModelBase
             {
                 foreach (FileItemViewModel file in args.NewItems)
                 {
-                    file.PropertyChanged += (_, e) =>
-                    {
-                        if (e.PropertyName == nameof(FileItemViewModel.IsSelected))
-                            NotifyReviewStateChanged();
-                    };
+                    file.PropertyChanged -= OnMatchedRowPropertyChanged;
+                    file.PropertyChanged += OnMatchedRowPropertyChanged;
                 }
             }
 
+            SyncSourceMatchStatuses();
             NotifyReviewStateChanged();
         };
 
         _ = RefreshCanUndoAsync();
         _ = LoadPresetsAsync();
+    }
+
+    private void OnMatchedRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(FileItemViewModel.IsSelected):
+                NotifyReviewStateChanged();
+                break;
+            case nameof(FileItemViewModel.IsMatched):
+            case nameof(FileItemViewModel.MatchConfidence):
+                if (sender is FileItemViewModel row && MatchedFiles.Contains(row))
+                {
+                    foreach (var source in OriginalFiles)
+                    {
+                        if (string.Equals(source.FilePath, row.FilePath, StringComparison.OrdinalIgnoreCase))
+                            source.ApplySourceMatch(row);
+                    }
+                }
+                break;
+            case nameof(FileItemViewModel.FilePath):
+                if (sender is FileItemViewModel moved && MatchedFiles.Contains(moved))
+                    SyncSourceMatchStatuses();
+                break;
+        }
+    }
+
+    /// <summary>Mirrors each Matched Names row's state onto its Source Files row for accessible status.</summary>
+    private void SyncSourceMatchStatuses(IEnumerable<FileItemViewModel>? sources = null)
+    {
+        var rowsByPath = new Dictionary<string, FileItemViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in MatchedFiles)
+        {
+            if (!string.IsNullOrEmpty(row.FilePath))
+                rowsByPath.TryAdd(row.FilePath, row);
+        }
+
+        foreach (var source in sources ?? OriginalFiles)
+        {
+            source.ApplySourceMatch(
+                rowsByPath.TryGetValue(source.FilePath, out var row) ? row : null);
+        }
     }
 
     partial void OnIsScanningChanged(bool value)
@@ -1074,13 +1117,20 @@ public partial class HomeViewModel : ViewModelBase
     }
 
 #if !MEDIAMATH_TESTS
+    /// <summary>
+    /// Opens the expression editor as a test/preview tool. It never applies the edited
+    /// expression; saved formats are changed in a preset or in Settings.
+    /// </summary>
     [RelayCommand]
     private async Task EditFormatAsync()
     {
         try
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
-            var dialog = new ExpressionEditorDialog(expressionEngine) { XamlRoot = App.MainWindow.Content.XamlRoot };
+            var dialog = new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern)
+            {
+                XamlRoot = App.MainWindow.Content.XamlRoot
+            };
             await dialog.ShowThemedAsync();
         }
         catch (Exception ex)
@@ -1914,21 +1964,29 @@ public partial class HomeViewModel : ViewModelBase
     {
         if (_settingsRepository is null) return;
 
-        var settings = await _settingsRepository.LoadAsync();
-        var presets = settings.Presets.ToList();
-
-        var dialog = new PresetManagerDialog(presets)
+        try
         {
-            XamlRoot = App.MainWindow.Content.XamlRoot
-        };
+            var settings = await _settingsRepository.LoadAsync();
+            var presets = settings.Presets.ToList();
 
-        var result = await dialog.ShowManagedAsync();
-        if (result == ContentDialogResult.Primary)
+            var dialog = new PresetManagerDialog(presets)
+            {
+                XamlRoot = App.MainWindow.Content.XamlRoot
+            };
+
+            var result = await dialog.ShowManagedAsync();
+            if (result == ContentDialogResult.Primary)
+            {
+                var updatedPresets = dialog.Presets.ToList();
+                await _settingsRepository.UpdateAsync(current => current.Presets = updatedPresets);
+                await LoadPresetsAsync();
+                _notificationService?.ShowSuccess("Presets saved");
+            }
+        }
+        catch (Exception ex)
         {
-            var updatedPresets = dialog.Presets.ToList();
-            await _settingsRepository.UpdateAsync(current => current.Presets = updatedPresets);
-            await LoadPresetsAsync();
-            _notificationService?.ShowSuccess("Presets saved");
+            _logger.LogError(ex, "Failed to manage presets");
+            _notificationService?.ShowError($"Failed to manage presets: {ex.Message}");
         }
     }
 #endif

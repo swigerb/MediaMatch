@@ -6,6 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:config="using:MediaMatch.Core.Configuration"
+    xmlns:dialogs="using:MediaMatch.App.Dialogs"
     Title="Manage Presets"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
@@ -17,10 +18,14 @@
             x:Name="PresetList"
             MaxHeight="320"
             SelectionMode="Single"
+            ContainerContentChanging="PresetList_ContainerContentChanging"
             AutomationProperties.Name="Preset list">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="config:PresetDefinitionSettings">
-                    <Grid Padding="4,8" ColumnSpacing="8">
+                    <Grid
+                        Padding="4,8"
+                        ColumnSpacing="8"
+                        AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.PresetDisplayName(Name), Mode=OneTime}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -36,14 +41,14 @@
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             ToolTipService.ToolTip="Edit"
                             Click="EditPreset_Click"
-                            AutomationProperties.Name="Edit preset" />
+                            AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.EditPresetAutomationName(Name), Mode=OneTime}" />
                         <Button
                             Grid.Column="2"
                             Content="&#xE74D;"
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             ToolTipService.ToolTip="Delete"
                             Click="DeletePreset_Click"
-                            AutomationProperties.Name="Delete preset" />
+                            AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.DeletePresetAutomationName(Name), Mode=OneTime}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

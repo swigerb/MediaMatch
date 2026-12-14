@@ -2,10 +2,9 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Serilog.Events;
-using Windows.UI;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -103,12 +102,20 @@ public sealed partial class LogViewerDialog : ContentDialog
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
     private void LevelFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter();
 
-    private void LevelBadge_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    private void LogListView_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
     {
-        if (sender is FrameworkElement { Tag: int index })
-        {
-            LevelFilter.SelectedIndex = index;
-        }
+        if (args.ItemContainer is not null && args.Item is LogEntryViewModel entry)
+            AutomationProperties.SetName(args.ItemContainer, entry.AutomationName);
+    }
+
+    private void TraceListView_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is not null && args.Item is TraceEntryViewModel entry)
+            AutomationProperties.SetName(args.ItemContainer, entry.AutomationName);
     }
 
     private void ClearLogs_Click(object sender, RoutedEventArgs e)
@@ -150,71 +157,4 @@ public sealed partial class LogViewerDialog : ContentDialog
             TracesPanel.Visibility = Visibility.Collapsed;
         }
     }
-}
-
-/// <summary>View model for a single log entry row.</summary>
-public sealed class LogEntryViewModel
-{
-    public string Timestamp { get; init; } = string.Empty;
-    public string Level { get; init; } = string.Empty;
-    public string Message { get; init; } = string.Empty;
-    public LogEventLevel RawLevel { get; init; }
-    public int LevelFilterIndex { get; init; }
-    public SolidColorBrush LevelBrush { get; init; } = new(Color.FromArgb(255, 128, 128, 128));
-
-    public static LogEntryViewModel FromLogEvent(LogEvent evt) => new()
-    {
-        Timestamp = evt.Timestamp.ToString("HH:mm:ss"),
-        Level = evt.Level switch
-        {
-            LogEventLevel.Verbose     => "VRB",
-            LogEventLevel.Debug       => "DBG",
-            LogEventLevel.Information => "INF",
-            LogEventLevel.Warning     => "WRN",
-            LogEventLevel.Error       => "ERR",
-            LogEventLevel.Fatal       => "FTL",
-            _                         => "???"
-        },
-        Message = evt.RenderMessage(),
-        RawLevel = evt.Level,
-        LevelFilterIndex = evt.Level switch
-        {
-            LogEventLevel.Verbose     => 1,
-            LogEventLevel.Debug       => 2,
-            LogEventLevel.Information => 3,
-            LogEventLevel.Warning     => 4,
-            LogEventLevel.Error       => 5,
-            LogEventLevel.Fatal       => 6,
-            _                         => 0
-        },
-        LevelBrush = evt.Level switch
-        {
-            LogEventLevel.Verbose     => new SolidColorBrush(Color.FromArgb(255, 128, 128, 128)),
-            LogEventLevel.Debug       => new SolidColorBrush(Color.FromArgb(255, 100, 149, 237)),
-            LogEventLevel.Information => new SolidColorBrush(Color.FromArgb(255, 0, 120, 212)),
-            LogEventLevel.Warning     => new SolidColorBrush(Color.FromArgb(255, 255, 185, 0)),
-            LogEventLevel.Error       => new SolidColorBrush(Color.FromArgb(255, 231, 72, 86)),
-            LogEventLevel.Fatal       => new SolidColorBrush(Color.FromArgb(255, 196, 43, 28)),
-            _                         => new SolidColorBrush(Color.FromArgb(255, 128, 128, 128))
-        }
-    };
-}
-
-/// <summary>View model for a single trace/activity row.</summary>
-public sealed class TraceEntryViewModel
-{
-    public string Timestamp { get; init; } = string.Empty;
-    public string OperationName { get; init; } = string.Empty;
-    public string Duration { get; init; } = string.Empty;
-    public string Tags { get; init; } = string.Empty;
-
-    public static TraceEntryViewModel FromActivity(Activity activity) => new()
-    {
-        Timestamp = activity.StartTimeUtc.ToLocalTime().ToString("HH:mm:ss"),
-        OperationName = activity.OperationName,
-        Duration = activity.Duration.TotalMilliseconds < 1000
-            ? $"{activity.Duration.TotalMilliseconds:F0}ms"
-            : $"{activity.Duration.TotalSeconds:F1}s",
-        Tags = string.Join(", ", activity.Tags.Select(t => $"{t.Key}={t.Value}"))
-    };
 }

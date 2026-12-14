@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Commands;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -33,7 +34,10 @@ public sealed record ConsoleEntry
         string? oldName = null,
         string? newName = null,
         DateTimeOffset? timestamp = null,
-        bool isSensitive = false)
+        bool isSensitive = false,
+        string? severityLabel = null,
+        bool copyAsRaw = false,
+        int? exitCode = null)
     {
         Kind = kind;
         Text = ConsoleTextSanitizer.Sanitize(text, isSensitive);
@@ -45,7 +49,12 @@ public sealed record ConsoleEntry
             : ConsoleTextSanitizer.Sanitize(newName, isSensitive);
         Timestamp = timestamp ?? DateTimeOffset.Now;
         IsSensitive = isSensitive;
+        _severityLabel = severityLabel;
+        CopyAsRaw = copyAsRaw;
+        ExitCode = exitCode;
     }
+
+    private readonly string? _severityLabel;
 
     public ConsoleEntryKind Kind { get; }
 
@@ -82,16 +91,21 @@ public sealed record ConsoleEntry
         _ => "\uE946"
     };
 
-    public string SeverityLabel => Kind switch
-    {
-        ConsoleEntryKind.Info => "INFO",
-        ConsoleEntryKind.Success => "OK",
-        ConsoleEntryKind.Progress => "PROGRESS",
-        ConsoleEntryKind.Warning => "WARNING",
-        ConsoleEntryKind.Error => "ERROR",
-        ConsoleEntryKind.Diff => "RENAME",
-        _ => "INFO"
-    };
+    public bool CopyAsRaw { get; }
+
+    public int? ExitCode { get; }
+
+    public string SeverityLabel => _severityLabel ??
+        Kind switch
+        {
+            ConsoleEntryKind.Info => "INFO",
+            ConsoleEntryKind.Success => "OK",
+            ConsoleEntryKind.Progress => "PROGRESS",
+            ConsoleEntryKind.Warning => "WARNING",
+            ConsoleEntryKind.Error => "ERROR",
+            ConsoleEntryKind.Diff => "RENAME",
+            _ => "INFO"
+        };
 
     public string TimestampText => Timestamp.ToLocalTime().ToString("HH:mm:ss");
 
@@ -102,8 +116,13 @@ public sealed record ConsoleEntry
     public string AccessibilityText =>
         $"{SeverityLabel}: {DisplayText}";
 
-    public string ToCopyText() =>
-        $"{TimestampText} [{SeverityLabel}] {ConsoleTextSanitizer.Sanitize(DisplayText, IsSensitive)}";
+    public string ToCopyText()
+    {
+        var text = ConsoleTextSanitizer.Sanitize(DisplayText, IsSensitive);
+        return CopyAsRaw
+            ? text
+            : $"{TimestampText} [{SeverityLabel}] {text}";
+    }
 
     public static ConsoleEntry Diff(string oldName, string newName, DateTimeOffset? timestamp = null) =>
         new(ConsoleEntryKind.Diff, string.Empty, oldName, newName, timestamp);
@@ -298,6 +317,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         IsBusy = true;
         StatusText = "Running";
         var batch = new List<ConsoleEntry>(32);
+        var completion = new ConsoleCompletion();
         using var cancellation = new CancellationTokenSource();
         _executionCancellation = cancellation;
         _acceptsCancellation = true;
@@ -307,22 +327,25 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             batch.Add(new ConsoleEntry(ConsoleEntryKind.Info, $"> {commandLine}"));
 
             await Task.Run(() =>
-                StreamEntriesAsync(batch, commandLine, cancellation.Token));
+                StreamEntriesAsync(batch, commandLine, completion, cancellation.Token));
 
             _acceptsCancellation = false;
-            StatusText = "Completed";
-            LiveRegionText = $"Command completed. {RetentionStatus}";
+            ApplyCompletionStatus(completion.ExitCode ?? MediaMatchExitCodes.Success);
         }
         catch (OperationCanceledException)
         {
             var canceledEntries = new List<ConsoleEntry>(batch)
             {
-                new(ConsoleEntryKind.Warning, "Command canceled.")
+                new(ConsoleEntryKind.Warning, "Command canceled."),
+                new(
+                    ConsoleEntryKind.Warning,
+                    $"Exit code: {MediaMatchExitCodes.Cancelled}.",
+                    exitCode: MediaMatchExitCodes.Cancelled)
             };
             await AppendBatchAsync(
                 canceledEntries,
                 CancellationToken.None);
-            StatusText = "Canceled";
+            StatusText = "Cancelled (exit 130)";
             LiveRegionText = "Command canceled.";
         }
         catch (Exception ex)
@@ -332,12 +355,16 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             {
                 new(
                     ConsoleEntryKind.Error,
-                    "Command failed. See MediaMatch diagnostics for details.")
+                    "Command failed. See MediaMatch diagnostics for details."),
+                new(
+                    ConsoleEntryKind.Error,
+                    $"Exit code: {MediaMatchExitCodes.OperationalFailure}.",
+                    exitCode: MediaMatchExitCodes.OperationalFailure)
             };
             await AppendBatchAsync(
                 failedEntries,
                 CancellationToken.None);
-            StatusText = "Failed";
+            StatusText = "Failed (exit 1)";
             LiveRegionText = "Command failed. See MediaMatch diagnostics for details.";
         }
         finally
@@ -401,6 +428,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     private async Task StreamEntriesAsync(
         List<ConsoleEntry> batch,
         string commandLine,
+        ConsoleCompletion completion,
         CancellationToken cancellationToken)
     {
         await AppendAndClearBatchAsync(batch, cancellationToken);
@@ -429,6 +457,8 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
                     var entry = enumerator.Current;
                     batch.Add(entry);
+                    if (entry.ExitCode.HasValue)
+                        completion.ExitCode = entry.ExitCode;
                     moveNextTask = enumerator.MoveNextAsync().AsTask();
 
                     if (batch.Count >= 32 || IsAttentionEntry(entry))
@@ -544,6 +574,20 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             ConsoleEntryKind.Warning or
             ConsoleEntryKind.Error;
 
+    private void ApplyCompletionStatus(int exitCode)
+    {
+        StatusText = exitCode switch
+        {
+            MediaMatchExitCodes.Success => "Completed (exit 0)",
+            MediaMatchExitCodes.UsageOrConfiguration => "Usage error (exit 2)",
+            MediaMatchExitCodes.Cancelled => "Cancelled (exit 130)",
+            _ => $"Failed (exit {exitCode})"
+        };
+        LiveRegionText = exitCode == MediaMatchExitCodes.Success
+            ? $"Command completed with exit code 0. {RetentionStatus}"
+            : $"Command completed with exit code {exitCode}. {RetentionStatus}";
+    }
+
     private void RecordHistory(string commandLine)
     {
         var historyValue = ConsoleTextSanitizer.Sanitize(commandLine);
@@ -583,8 +627,15 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             cancellationToken.ThrowIfCancellationRequested();
             yield return new ConsoleEntry(
                 ConsoleEntryKind.Error,
-                "Command execution is not connected. Open a supported MediaMatch command host to continue.");
+                "Command execution is not connected. Open a supported MediaMatch command host to continue.",
+                exitCode: MediaMatchExitCodes.OperationalFailure);
         }
+
+    }
+
+    private sealed class ConsoleCompletion
+    {
+        public int? ExitCode { get; set; }
     }
 
     private sealed class ImmediateConsoleUiDispatcher : IConsoleUiDispatcher
@@ -610,10 +661,21 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
 public static partial class ConsoleTextSanitizer
 {
+    // JSON credentials require a quoted key so prose such as "unavailable token: ..." is not treated as JSON.
     [GeneratedRegex(
-        @"(?im)(--?(?:api-?key|token|password|secret)|\b(?:api-?key|token|password|secret)\b)(\s*(?:=|:)\s*|\s+)(?:""[^""]*""|'[^']*'|\S+)",
+        @"(?im)(""(?:[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*)""\s*:\s*)(""[^""]*""|'[^']*'|[^\s,}\]]+)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex JsonCredentialPattern();
+
+    [GeneratedRegex(
+        @"(?im)(?<![\w-])(--?(?:api-?key|token|password|secret))(\s*(?:=|:)\s*|\s+)(?:""[^""]*""|'[^']*'|\S+)",
         RegexOptions.CultureInvariant)]
     private static partial Regex CredentialOptionPattern();
+
+    [GeneratedRegex(
+        @"(?im)(\b[\w.-]*(?:api[_-]?key|token|password|secret)[\w.-]*\b)(\s*(?:=|:)\s*)(?!(?:<|\\u003C)input(?:>|\\u003E)\(\d+,\d+\)(?:\s*:\s*error\b|\s*$))(?:""[^""]*""|'[^']*'|\S+)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex CredentialAssignmentPattern();
 
     [GeneratedRegex(
         @"(?im)(\bconfig(?:uration)?\s+set\s+\S*(?:api-?key|token|password|secret)\S*)\s+(?:""[^""]*""|'[^']*'|\S+)",
@@ -632,6 +694,8 @@ public static partial class ConsoleTextSanitizer
 
         var sanitized = AnsiPattern().Replace(text, string.Empty);
         sanitized = CredentialSetPattern().Replace(sanitized, "$1 <redacted>");
-        return CredentialOptionPattern().Replace(sanitized, "$1 <redacted>");
+        sanitized = JsonCredentialPattern().Replace(sanitized, "$1\"<redacted>\"");
+        sanitized = CredentialOptionPattern().Replace(sanitized, "$1 <redacted>");
+        return CredentialAssignmentPattern().Replace(sanitized, "$1$2<redacted>");
     }
 }
