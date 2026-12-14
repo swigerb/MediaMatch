@@ -99,6 +99,23 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_MediaTypeAccessibleNameContainsVisibleHeader()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var comboBox = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ComboBox" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "ProviderIdMediaType");
+
+        var header = (string?)comboBox.Attribute("Header");
+        var accessibleName = (string?)comboBox.Attribute("AutomationProperties.Name");
+
+        header.Should().Be("Match type");
+        accessibleName.Should().StartWith(header);
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");

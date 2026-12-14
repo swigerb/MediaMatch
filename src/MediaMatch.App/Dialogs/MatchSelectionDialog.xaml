@@ -112,7 +112,7 @@
                     ItemsSource="{x:Bind ViewModel.MediaTypeNames, Mode=OneTime}"
                     PlaceholderText="Choose Movie or TV"
                     SelectedItem="{x:Bind ViewModel.SelectedMediaTypeName, Mode=TwoWay}"
-                    AutomationProperties.Name="Provider ID media type"
+                    AutomationProperties.Name="Match type for provider ID"
                     AutomationProperties.AutomationId="ProviderIdMediaType" />
                 <ComboBox
                     x:Name="ProviderIdDatasource"

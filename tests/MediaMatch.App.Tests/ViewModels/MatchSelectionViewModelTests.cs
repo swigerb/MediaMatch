@@ -199,6 +199,7 @@ public sealed class MatchSelectionViewModelTests
         var sut = CreateProviderIdViewModel(MediaType.Unknown);
         sut.SelectedMediaTypeName = "Movie";
         sut.SelectedProviderName = "Wikidata";
+        sut.ProviderId = "42";
 
         sut.SelectedMediaTypeName = "TV";
 
@@ -206,6 +207,83 @@ public sealed class MatchSelectionViewModelTests
         sut.ProviderNames.Should().NotContain("Wikidata");
         sut.TryCreateSelection(out var selection).Should().BeFalse();
         selection.Should().BeNull();
+        sut.ValidationMessage.Should().Contain("datasource");
+    }
+
+    [Fact]
+    public void SelectedMediaType_SharedProvider_PreservesSelectionAcrossCollectionReset()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Unknown);
+        sut.SelectedMediaTypeName = "Movie";
+        sut.SelectedProviderName = "TMDb";
+        sut.ProviderId = "42";
+        sut.ProviderNames.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                sut.SelectedProviderName = null;
+        };
+
+        sut.SelectedMediaTypeName = "TV";
+
+        sut.SelectedProviderName.Should().Be("TMDb");
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("TMDb");
+        selection.MediaType.Should().Be(MediaType.TvSeries);
+    }
+
+    [Fact]
+    public void LoadSuggestions_UnchangedProviders_PreserveSelectionWithoutReset()
+    {
+        var providers = new Dictionary<MediaType, IReadOnlyList<string>>
+        {
+            [MediaType.Movie] = ["TMDb", "Wikidata"],
+            [MediaType.TvSeries] = ["TMDb", "TVDb"]
+        };
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("first.mkv", [], MediaType.Movie, providers, true);
+        sut.SelectedProviderName = "TMDb";
+        var resetCount = 0;
+        sut.ProviderNames.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                resetCount++;
+        };
+
+        sut.LoadSuggestions("second.mkv", [], MediaType.Movie, providers, true);
+
+        resetCount.Should().Be(0);
+        sut.SelectedProviderName.Should().Be("TMDb");
+        sut.ProviderNames.Should().Equal("TMDb", "Wikidata");
+    }
+
+    [Fact]
+    public void LoadSuggestions_EmptyProviders_NotifyReusedAvailabilityState()
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions(
+            "first.mkv",
+            [],
+            MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>>(),
+            providerIdOnly: false);
+        sut.CanUsePrimaryButton.Should().BeTrue();
+        var changedProperties = new List<string>();
+        sut.PropertyChanged += (_, args) =>
+        {
+            if (!string.IsNullOrEmpty(args.PropertyName))
+                changedProperties.Add(args.PropertyName);
+        };
+
+        sut.LoadSuggestions(
+            "second.mkv",
+            [],
+            MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>>(),
+            providerIdOnly: true);
+
+        sut.CanUsePrimaryButton.Should().BeFalse();
+        changedProperties.Should().Contain(nameof(sut.CanUsePrimaryButton));
     }
 
     private static MatchSelectionViewModel CreateProviderIdViewModel(

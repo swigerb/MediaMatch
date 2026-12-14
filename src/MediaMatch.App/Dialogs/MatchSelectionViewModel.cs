@@ -100,6 +100,7 @@ public partial class MatchSelectionViewModel : ObservableObject
     private MediaType DetectedMediaType { get; set; }
 
     private readonly Dictionary<MediaType, string[]> _exactProviderNames = [];
+    private bool _isLoadingSuggestions;
 
     /// <summary>
     /// Loads match suggestions into the observable collection.
@@ -111,33 +112,40 @@ public partial class MatchSelectionViewModel : ObservableObject
         IReadOnlyDictionary<MediaType, IReadOnlyList<string>>? exactProviderNames = null,
         bool providerIdOnly = false)
     {
-        FileName = fileName;
-        DetectedMediaType = mediaType;
-        IsProviderIdOnly = providerIdOnly;
-        Suggestions.Clear();
-        ProviderNames.Clear();
-        _exactProviderNames.Clear();
-        SelectedMatch = null;
-        SelectedProviderName = null;
-        SelectedMediaTypeName = null;
-        ProviderId = string.Empty;
-        ValidationMessage = string.Empty;
-        SelectedSelection = null;
-
-        foreach (var suggestion in suggestions)
+        var previousProviderName = SelectedProviderName;
+        _isLoadingSuggestions = true;
+        try
         {
-            Suggestions.Add(new MatchSuggestionItem(suggestion));
-        }
+            FileName = fileName;
+            DetectedMediaType = mediaType;
+            IsProviderIdOnly = providerIdOnly;
+            Suggestions.Clear();
+            _exactProviderNames.Clear();
+            SelectedMatch = null;
+            SelectedMediaTypeName = null;
+            ProviderId = string.Empty;
+            ValidationMessage = string.Empty;
+            SelectedSelection = null;
 
-        if (exactProviderNames is not null)
-        {
-            foreach (var entry in exactProviderNames)
+            foreach (var suggestion in suggestions)
             {
-                _exactProviderNames[entry.Key] = entry.Value
-                    .Where(name => !string.IsNullOrWhiteSpace(name))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToArray();
+                Suggestions.Add(new MatchSuggestionItem(suggestion));
             }
+
+            if (exactProviderNames is not null)
+            {
+                foreach (var entry in exactProviderNames)
+                {
+                    _exactProviderNames[entry.Key] = entry.Value
+                        .Where(name => !string.IsNullOrWhiteSpace(name))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+                }
+            }
+        }
+        finally
+        {
+            _isLoadingSuggestions = false;
         }
 
         RebuildProviderNames(GetEffectiveMediaType());
@@ -150,7 +158,11 @@ public partial class MatchSelectionViewModel : ObservableObject
             ? candidateProviders[0]
             : ProviderNames.Count == 1
                 ? ProviderNames[0]
-                : null;
+                : ProviderNames.Contains(
+                    previousProviderName ?? string.Empty,
+                    StringComparer.OrdinalIgnoreCase)
+                    ? previousProviderName
+                    : null;
 
         if (IsProviderIdOnly && ProviderNames.Count == 0)
         {
@@ -307,9 +319,10 @@ public partial class MatchSelectionViewModel : ObservableObject
     {
         ValidationMessage = string.Empty;
         SelectedSelection = null;
-        if (!RequiresMediaTypeSelection)
+        if (_isLoadingSuggestions || !RequiresMediaTypeSelection)
             return;
 
+        var previousProviderName = SelectedProviderName;
         SelectedMatch = null;
         RebuildProviderNames(GetEffectiveMediaType());
         if (ProviderNames.Count == 1)
@@ -317,10 +330,17 @@ public partial class MatchSelectionViewModel : ObservableObject
             SelectedProviderName = ProviderNames[0];
         }
         else if (!ProviderNames.Contains(
-                     SelectedProviderName ?? string.Empty,
+                     previousProviderName ?? string.Empty,
                      StringComparer.OrdinalIgnoreCase))
         {
             SelectedProviderName = null;
+        }
+        else if (!string.Equals(
+                     SelectedProviderName,
+                     previousProviderName,
+                     StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedProviderName = previousProviderName;
         }
 
         if (ProviderNames.Count == 0 && !string.IsNullOrWhiteSpace(value))
@@ -350,7 +370,11 @@ public partial class MatchSelectionViewModel : ObservableObject
             .ToArray();
 
         if (ProviderNames.SequenceEqual(uniqueNames, StringComparer.OrdinalIgnoreCase))
+        {
+            OnPropertyChanged(nameof(HasProviderNames));
+            OnPropertyChanged(nameof(CanUsePrimaryButton));
             return;
+        }
 
         ProviderNames.Clear();
         foreach (var providerName in uniqueNames)
