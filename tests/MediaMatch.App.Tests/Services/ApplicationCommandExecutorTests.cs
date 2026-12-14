@@ -1502,6 +1502,15 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        // A second, unconfigured episode provider distinguishes the unrouted automatic
+        // chain (queries every registered provider) from the configured episode route
+        // (queries only EpisodeConfigured).
+        var automaticEpisodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        automaticEpisodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeAutomatic");
+        automaticEpisodeProvider.Setup(provider => provider.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
         episodeProvider.Setup(provider => provider.SearchAsync(
@@ -1509,7 +1518,7 @@ public sealed class ApplicationCommandExecutorTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         var pipeline = new MatchingPipeline(
-            [episodeProvider.Object],
+            [automaticEpisodeProvider.Object, episodeProvider.Object],
             [movieProvider.Object]);
         var settings = new AppSettings
         {
@@ -1533,12 +1542,12 @@ public sealed class ApplicationCommandExecutorTests
             matchingPipeline: pipeline,
             metadataRequestContext: new MetadataRequestContext(),
             movieProviders: [movieProvider.Object],
-            episodeProviders: [episodeProvider.Object]);
+            episodeProviders: [automaticEpisodeProvider.Object, episodeProvider.Object]);
         var commandLine = new MediaMatchCommandLine(
             executor,
             new RegisteredDataSourceCatalog(
                 [movieProvider.Object],
-                [episodeProvider.Object]));
+                [automaticEpisodeProvider.Object, episodeProvider.Object]));
         var output = new RecordingConsoleOutput();
 
         try
@@ -1558,9 +1567,18 @@ public sealed class ApplicationCommandExecutorTests
                 root.FullName);
 
             exitCode.Should().Be(MediaMatchExitCodes.Success);
-            episodeProvider.Verify(
+            // The explicit movie route replaces the whole configured selection, so the
+            // episode file is unrouted: the automatic chain queries the unconfigured
+            // provider, which a configured EpisodeConfigured-only route never would.
+            automaticEpisodeProvider.Verify(
+                provider => provider.SearchAsync(
+                    "Breaking Bad",
+                    It.IsAny<CancellationToken>()),
+                Times.AtLeastOnce);
+            movieProvider.Verify(
                 provider => provider.SearchAsync(
                     It.IsAny<string>(),
+                    It.IsAny<int?>(),
                     It.IsAny<CancellationToken>()),
                 Times.Never);
         }
