@@ -37,8 +37,8 @@
 
         <Grid Grid.Row="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MinHeight="320" />
+                <RowDefinition Height="Auto" MaxHeight="240" />
             </Grid.RowDefinitions>
 
             <NavigationView
@@ -50,7 +50,7 @@
                 PaneDisplayMode="Auto"
                 CompactModeThresholdWidth="720"
                 ExpandedModeThresholdWidth="1800"
-                OpenPaneLength="180"
+                OpenPaneLength="260"
                 ItemInvoked="NavView_ItemInvoked"
                 SelectionChanged="NavView_SelectionChanged"
                 AutomationProperties.Name="Main navigation">
@@ -130,6 +130,8 @@
                 Background="Transparent"
                 BorderThickness="0"
                 Padding="6,2"
+                MinWidth="32"
+                MinHeight="32"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Open log viewer"
                 AutomationProperties.AutomationId="LogViewerButton">

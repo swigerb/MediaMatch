@@ -8,6 +8,8 @@
     Title="Edit Preset"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
+    FullSizeDesired="True"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
@@ -23,6 +25,11 @@
                     Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="e.g., TV Shows → Plex"
                     AutomationProperties.Name="Preset name" />
+                <InfoBar
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasNameValidationError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
+                    Severity="Warning" />
             </StackPanel>
 
             <!-- Input Folder -->

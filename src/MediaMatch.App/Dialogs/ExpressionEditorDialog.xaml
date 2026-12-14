@@ -9,6 +9,7 @@
     Title="Expression Editor"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
+    FullSizeDesired="True"
     PrimaryButtonText="Use Format"
     mc:Ignorable="d">
 
@@ -50,16 +51,23 @@
                 TextWrapping="Wrap"
                 SelectionChanged="ExpressionTextBox_SelectionChanged"
                 AutomationProperties.Name="Expression input" />
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
+            <Grid ColumnSpacing="8" Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <FontIcon
+                    Grid.Column="0"
                     FontSize="14"
                     Glyph="{x:Bind ValidationGlyph(ViewModel.IsValid), Mode=OneWay}"
                     Foreground="{x:Bind ValidationBrush(ViewModel.IsValid), Mode=OneWay}" />
                 <TextBlock
+                    Grid.Column="1"
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{x:Bind ValidationBrush(ViewModel.IsValid), Mode=OneWay}"
-                    Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}" />
-            </StackPanel>
+                    Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </Grid>
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -90,7 +98,7 @@
                 CornerRadius="4">
                 <ListView
                     x:Name="ExamplesListView"
-                    MaxHeight="160"
+                    MaxHeight="120"
                     SelectionMode="Single"
                     ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
                     SelectionChanged="ExamplesListView_SelectionChanged"

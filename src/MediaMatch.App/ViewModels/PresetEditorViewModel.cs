@@ -10,6 +10,28 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class PresetEditorViewModel : ViewModelBase
 {
+    private readonly HashSet<string> _reservedNames;
+
+    /// <summary>Creates a preset editor with optional names reserved by other presets.</summary>
+    public PresetEditorViewModel() : this(null, null)
+    {
+    }
+
+    /// <summary>Creates a preset editor with optional names reserved by other presets.</summary>
+    public PresetEditorViewModel(
+        IEnumerable<string>? existingPresetNames = null,
+        string? originalName = null)
+    {
+        _reservedNames = new HashSet<string>(
+            existingPresetNames?
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                ?? [],
+            StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(originalName))
+            _reservedNames.Remove(originalName.Trim());
+    }
+
     /// <summary>Gets or sets the preset display name.</summary>
     [ObservableProperty]
     public partial string Name { get; set; } = string.Empty;
@@ -64,6 +86,27 @@ public partial class PresetEditorViewModel : ViewModelBase
 
     /// <summary>Gets whether the loaded preset needs datasource recovery.</summary>
     public bool HasDatasourceRecovery => !string.IsNullOrEmpty(DatasourceRecoveryMessage);
+
+    /// <summary>Gets whether the preset can be saved.</summary>
+    public bool CanSave => string.IsNullOrEmpty(NameValidationMessage);
+
+    /// <summary>Gets whether the name field currently has a validation error.</summary>
+    public bool HasNameValidationError => !CanSave;
+
+    /// <summary>Gets the validation error for the preset name.</summary>
+    public string NameValidationMessage
+    {
+        get
+        {
+            var name = Name.Trim();
+            if (name.Length == 0)
+                return "Enter a preset name.";
+
+            return _reservedNames.Contains(name)
+                ? $"A preset named '{name}' already exists."
+                : string.Empty;
+        }
+    }
 
     /// <summary>Gets the available data source labels.</summary>
     public string[] DatasourceOptions { get; } =
@@ -207,7 +250,7 @@ public partial class PresetEditorViewModel : ViewModelBase
     /// </summary>
     public PresetDefinitionSettings ToPreset() => new()
     {
-        Name = Name,
+        Name = Name.Trim(),
         InputFolder = InputFolder,
         IncludeFilter = IncludeFilter,
         ExcludeDirectories = ParseDelimitedList(ExcludeDirectories),
@@ -228,4 +271,11 @@ public partial class PresetEditorViewModel : ViewModelBase
                 [',', ';', '\r', '\n'],
                 StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
+
+    partial void OnNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(HasNameValidationError));
+        OnPropertyChanged(nameof(NameValidationMessage));
+    }
 }

@@ -17,10 +17,14 @@
             x:Name="PresetList"
             MaxHeight="320"
             SelectionMode="Single"
+            ContainerContentChanging="PresetList_ContainerContentChanging"
             AutomationProperties.Name="Preset list">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="config:PresetDefinitionSettings">
-                    <Grid Padding="4,8" ColumnSpacing="8">
+                    <Grid
+                        Padding="4,8"
+                        ColumnSpacing="8"
+                        AutomationProperties.Name="{x:Bind PresetDisplayName(Name), Mode=OneTime}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -36,14 +40,14 @@
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             ToolTipService.ToolTip="Edit"
                             Click="EditPreset_Click"
-                            AutomationProperties.Name="Edit preset" />
+                            AutomationProperties.Name="{x:Bind EditPresetAutomationName(Name), Mode=OneTime}" />
                         <Button
                             Grid.Column="2"
                             Content="&#xE74D;"
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             ToolTipService.ToolTip="Delete"
                             Click="DeletePreset_Click"
-                            AutomationProperties.Name="Delete preset" />
+                            AutomationProperties.Name="{x:Bind DeletePresetAutomationName(Name), Mode=OneTime}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

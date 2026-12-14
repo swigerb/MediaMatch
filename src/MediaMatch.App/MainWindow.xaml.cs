@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
     private DependencyObject? _consoleReturnFocus;
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
+    private object? _lastPageNavigationSelection;
 
     public MainWindow()
     {
@@ -50,6 +51,7 @@ public sealed partial class MainWindow : Window
             consoleAccelerator.Invoked += ConsoleAccelerator_Invoked;
             contentElement.KeyboardAccelerators.Add(consoleAccelerator);
         }
+        ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility();
         NavView.Loaded += (_, _) =>
         {
             if (NavView.SettingsItem is DependencyObject settingsItem)
@@ -195,14 +197,23 @@ public sealed partial class MainWindow : Window
         if (_isProgrammaticSelection)
             return;
 
+        if (ReferenceEquals(args.SelectedItem, ConsoleNavigationItem))
+        {
+            ToggleConsoleVisibility();
+            SetSelectedItem(_lastPageNavigationSelection ?? HomeNavigationItem);
+            return;
+        }
+
         try
         {
             if (args.IsSettingsSelected)
             {
+                _lastPageNavigationSelection = sender.SettingsItem;
                 NavFrame.Navigate(typeof(SettingsPage));
             }
             else if (args.SelectedItem is NavigationViewItem item)
             {
+                _lastPageNavigationSelection = item;
                 switch (item.Tag)
                 {
                     case "home":
