@@ -16,9 +16,9 @@ public sealed partial class CommandConsolePane : UserControl
 {
     private readonly NotifyCollectionChangedEventHandler _entriesChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
+    private readonly ConsoleOutputFollowState _outputFollow = new();
     private ScrollViewer? _outputScroller;
-    private bool _followOutput = true;
-    private bool _scrollToBottomPending;
+    private bool _isObservingOutputLayout;
     private bool _isDisposed;
 
     public event EventHandler? ToggleRequested;
@@ -38,16 +38,24 @@ public sealed partial class CommandConsolePane : UserControl
             new KeyEventHandler(CommandInput_KeyDown),
             handledEventsToo: true);
 
-        _entriesChangedHandler = (_, args) =>
-        {
-            if (args.Action != NotifyCollectionChangedAction.Reset)
-                ScrollOutputToBottom();
-        };
+        _entriesChangedHandler = OutputEntries_CollectionChanged;
         _viewModelPropertyChangedHandler = ViewModel_PropertyChanged;
 
         Loaded += CommandConsolePane_Loaded;
         Unloaded += CommandConsolePane_Unloaded;
         OutputList.Loaded += OutputList_Loaded;
+        OutputList.AddHandler(
+            UIElement.PointerWheelChangedEvent,
+            new PointerEventHandler(OutputList_PointerWheelChanged),
+            handledEventsToo: true);
+        OutputList.AddHandler(
+            UIElement.PointerPressedEvent,
+            new PointerEventHandler(OutputList_PointerPressed),
+            handledEventsToo: true);
+        OutputList.AddHandler(
+            UIElement.KeyDownEvent,
+            new KeyEventHandler(OutputList_KeyDown),
+            handledEventsToo: true);
     }
 
     public ConsoleViewModel ViewModel { get; }
@@ -85,6 +93,14 @@ public sealed partial class CommandConsolePane : UserControl
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(ConsoleViewModel.IsBusy))
+        {
+            // IsBusy turns true on the UI thread when a new command is submitted; always resume following.
+            if (ViewModel.IsBusy && _outputFollow.OnCommandSubmitted())
+                ObserveOutputLayout();
+            return;
+        }
+
         if (e.PropertyName != nameof(ConsoleViewModel.IsExpanded))
             return;
 
@@ -96,6 +112,8 @@ public sealed partial class CommandConsolePane : UserControl
             if (ViewModel.IsExpanded)
             {
                 FocusInput();
+                if (_outputFollow.RequestFollow())
+                    ObserveOutputLayout();
             }
             else
             {
@@ -161,48 +179,132 @@ public sealed partial class CommandConsolePane : UserControl
 
         DetachOutputScroller();
         _outputScroller = scroller;
-        if (_outputScroller is not null)
-            _outputScroller.ViewChanged += OutputScroller_ViewChanged;
+        if (_outputScroller is null)
+            return;
+
+        _outputScroller.ViewChanged += OutputScroller_ViewChanged;
+        if (_outputFollow.IsSettlePending)
+            ObserveOutputLayout();
     }
 
     private void DetachOutputScroller()
     {
+        StopObservingOutputLayout();
         if (_outputScroller is not null)
             _outputScroller.ViewChanged -= OutputScroller_ViewChanged;
         _outputScroller = null;
     }
 
-    private void OutputScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+    private void OutputEntries_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
-        if (sender is not ScrollViewer scroller || args.IsIntermediate)
+        if (args.Action == NotifyCollectionChangedAction.Reset)
+        {
+            _outputFollow.OnOutputCleared();
+            StopObservingOutputLayout();
             return;
+        }
 
-        _followOutput =
-            scroller.ScrollableHeight <= 0 ||
-            scroller.VerticalOffset >= scroller.ScrollableHeight - 12;
+        // These offsets are pre-layout; the scroll itself waits for LayoutUpdated so ScrollableHeight is current.
+        if (_outputFollow.OnEntriesChanged(
+                _outputScroller?.VerticalOffset ?? 0,
+                _outputScroller?.ScrollableHeight ?? 0))
+        {
+            ObserveOutputLayout();
+        }
     }
 
-    private void ScrollOutputToBottom()
+    private void OutputList_PointerWheelChanged(object sender, PointerRoutedEventArgs e) =>
+        _outputFollow.OnUserScrollInput();
+
+    private void OutputList_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (!_followOutput || _scrollToBottomPending)
+        // Mouse clicks on entries are not scrolls; scrollbar presses and touch/pen pans are.
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse ||
+            IsWithinScrollBar(e.OriginalSource as DependencyObject))
+        {
+            _outputFollow.OnUserScrollInput();
+        }
+    }
+
+    private void OutputList_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.PageUp or VirtualKey.PageDown
+            or VirtualKey.Home or VirtualKey.End)
+        {
+            _outputFollow.OnUserScrollInput();
+        }
+    }
+
+    private void OutputScroller_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+    {
+        if (sender is ScrollViewer scroller &&
+            _outputFollow.OnViewChanged(scroller.VerticalOffset, scroller.ScrollableHeight, args.IsIntermediate))
+        {
+            ObserveOutputLayout();
+        }
+    }
+
+    private void ObserveOutputLayout()
+    {
+        if (_isDisposed || _isObservingOutputLayout)
             return;
 
-        _scrollToBottomPending = true;
-        if (!DispatcherQueue.TryEnqueue(() =>
-        {
-            _scrollToBottomPending = false;
-            if (_isDisposed)
-                return;
+        AttachOutputScroller();
+        if (_outputScroller is null || _isObservingOutputLayout)
+            return;
 
-            AttachOutputScroller();
-            _outputScroller?.ChangeView(
-                horizontalOffset: null,
-                verticalOffset: _outputScroller.ScrollableHeight,
-                zoomFactor: null);
-        }))
+        _isObservingOutputLayout = true;
+        _outputScroller.LayoutUpdated += OutputScroller_LayoutUpdated;
+    }
+
+    private void StopObservingOutputLayout()
+    {
+        if (!_isObservingOutputLayout)
+            return;
+
+        _isObservingOutputLayout = false;
+        if (_outputScroller is not null)
+            _outputScroller.LayoutUpdated -= OutputScroller_LayoutUpdated;
+    }
+
+    private void OutputScroller_LayoutUpdated(object? sender, object e)
+    {
+        var scroller = _outputScroller;
+        if (_isDisposed || scroller is null)
         {
-            _scrollToBottomPending = false;
+            StopObservingOutputLayout();
+            return;
         }
+
+        switch (_outputFollow.OnLayoutUpdated(scroller.VerticalOffset, scroller.ScrollableHeight))
+        {
+            case ConsoleOutputSettleAction.RevealLastEntry when ViewModel.Entries.Count > 0:
+                // Realizes the last virtualized entry so the next pass measures the real extent.
+                OutputList.ScrollIntoView(ViewModel.Entries[^1]);
+                break;
+            case ConsoleOutputSettleAction.RevealLastEntry:
+            case ConsoleOutputSettleAction.ScrollToBottom:
+                scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
+                break;
+            case ConsoleOutputSettleAction.Wait:
+                break;
+            default:
+                StopObservingOutputLayout();
+                break;
+        }
+    }
+
+    private bool IsWithinScrollBar(DependencyObject? element)
+    {
+        for (var current = element;
+             current is not null && !ReferenceEquals(current, OutputList);
+             current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is Microsoft.UI.Xaml.Controls.Primitives.ScrollBar)
+                return true;
+        }
+
+        return false;
     }
 
     private static T? FindDescendant<T>(DependencyObject parent)

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using FluentAssertions;
 
@@ -270,6 +271,40 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler")
             .And.Contain("ViewModel.Entries.CollectionChanged += _entriesChangedHandler")
             .And.Contain("ViewModel.PropertyChanged += _viewModelPropertyChangedHandler");
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    public void CommandConsolePane_ScrollsOutputToBottomOnlyAfterLayout(string project)
+    {
+        var pane = Read($"src/{project}/Controls/CommandConsolePane.xaml.cs");
+
+        pane.Should()
+            .Contain("private readonly ConsoleOutputFollowState _outputFollow = new();")
+            .And.Contain("_outputScroller.LayoutUpdated += OutputScroller_LayoutUpdated;")
+            .And.Contain("_outputScroller.LayoutUpdated -= OutputScroller_LayoutUpdated;")
+            .And.Contain("_outputFollow.OnLayoutUpdated(scroller.VerticalOffset, scroller.ScrollableHeight)")
+            .And.Contain("_outputFollow.OnViewChanged(scroller.VerticalOffset, scroller.ScrollableHeight, args.IsIntermediate)")
+            .And.Contain("ViewModel.IsBusy && _outputFollow.OnCommandSubmitted()")
+            .And.Contain("_outputFollow.OnUserScrollInput();")
+            .And.Contain("UIElement.PointerWheelChangedEvent");
+        pane.Should()
+            .NotContain("_followOutput", "follow mode must not be decided from raw ViewChanged offsets")
+            .And.NotContain("ScrollOutputToBottom", "the pre-layout dispatcher scroll used a stale ScrollableHeight");
+
+        // ChangeView may only run from the post-layout handler.
+        var layoutHandler = pane.IndexOf("private void OutputScroller_LayoutUpdated", StringComparison.Ordinal);
+        var nextMember = pane.IndexOf("private bool IsWithinScrollBar", StringComparison.Ordinal);
+        layoutHandler.Should().BePositive();
+        nextMember.Should().BeGreaterThan(layoutHandler);
+        var changeViews = Regex.Matches(pane, @"\.ChangeView\(").Select(match => match.Index).ToList();
+        changeViews.Should().NotBeEmpty()
+            .And.OnlyContain(index => index > layoutHandler && index < nextMember);
+
+        Read($"src/{project}/{project}.csproj").Should()
+            .Contain(@"..\Shared\Uno\ConsoleOutputFollowState.cs");
     }
 
     [Fact]

@@ -1,0 +1,184 @@
+#if MEDIAMATCH_UNO_LINUX
+namespace MediaMatch.App.Linux.ViewModels;
+#elif MEDIAMATCH_UNO_MACOS
+namespace MediaMatch.App.macOS.ViewModels;
+#else
+namespace MediaMatch.App.ViewModels;
+#endif
+
+public enum ConsoleOutputSettleAction
+{
+    /// <summary>No settle is pending; stop observing layout.</summary>
+    None,
+
+    /// <summary>First post-layout pass: realize the last entry so a virtualized extent is measured.</summary>
+    RevealLastEntry,
+
+    /// <summary>Scroll to the post-layout <c>ScrollableHeight</c>.</summary>
+    ScrollToBottom,
+
+    /// <summary>User scroll input is in flight; do not fight it this pass.</summary>
+    Wait,
+
+    /// <summary>The view stayed at the bottom; stop observing layout.</summary>
+    Settled,
+
+    /// <summary>The bounded retry was exhausted; stop observing layout.</summary>
+    GaveUp,
+
+    /// <summary>Following was turned off by the user; stop observing layout.</summary>
+    Cancelled
+}
+
+/// <summary>
+/// Decides when the command console output follows new entries. Only scroll input the pane attributes to the
+/// user can leave follow mode; programmatic scrolls and extent growth (which land short of a freshly grown
+/// extent) never do. Scrolling to the bottom runs after layout with a bounded number of passes.
+/// </summary>
+public sealed class ConsoleOutputFollowState
+{
+    public const double BottomTolerance = 12;
+    public const int MaxSettlePasses = 12;
+    public const int RequiredBottomPasses = 2;
+    public const int MaxUserInputWaitPasses = 3;
+
+    private bool _userScrollPending;
+    private bool _lastEntryRevealed;
+    private int _passes;
+    private int _bottomPasses;
+    private int _userWaitPasses;
+
+    public bool IsFollowing { get; private set; } = true;
+
+    public bool IsSettlePending { get; private set; }
+
+    public static bool IsAtBottom(double verticalOffset, double scrollableHeight) =>
+        double.IsNaN(scrollableHeight) ||
+        scrollableHeight <= 0 ||
+        verticalOffset >= scrollableHeight - BottomTolerance;
+
+    /// <summary>Wheel, scrollbar, touch or keyboard scrolling observed on the output list.</summary>
+    public void OnUserScrollInput()
+    {
+        _userScrollPending = true;
+        _userWaitPasses = 0;
+    }
+
+    /// <summary>A new command was submitted; always resume following.</summary>
+    public bool OnCommandSubmitted()
+    {
+        IsFollowing = true;
+        _userScrollPending = false;
+        return BeginSettle();
+    }
+
+    public void OnOutputCleared()
+    {
+        IsFollowing = true;
+        _userScrollPending = false;
+        EndSettle();
+    }
+
+    /// <summary>
+    /// Entries were added or trimmed. The offsets are the pre-layout values. Returns whether the pane should
+    /// begin observing layout to settle at the bottom.
+    /// </summary>
+    public bool OnEntriesChanged(double verticalOffset, double scrollableHeight)
+    {
+        if (_userScrollPending && IsAtBottom(verticalOffset, scrollableHeight))
+            _userScrollPending = false;
+
+        return RequestFollow();
+    }
+
+    /// <summary>The console was shown or its viewport changed; re-settle when following.</summary>
+    public bool RequestFollow() => IsFollowing && BeginSettle();
+
+    public bool OnViewChanged(double verticalOffset, double scrollableHeight, bool isIntermediate)
+    {
+        var atBottom = IsAtBottom(verticalOffset, scrollableHeight);
+        var wasFollowing = IsFollowing;
+
+        if (_userScrollPending)
+        {
+            if (isIntermediate)
+            {
+                if (!atBottom)
+                    IsFollowing = false;
+                return false;
+            }
+
+            _userScrollPending = false;
+            IsFollowing = atBottom;
+        }
+        else if (!isIntermediate && atBottom)
+        {
+            IsFollowing = true;
+        }
+
+        return IsFollowing && !wasFollowing && BeginSettle();
+    }
+
+    public ConsoleOutputSettleAction OnLayoutUpdated(double verticalOffset, double scrollableHeight)
+    {
+        if (!IsSettlePending)
+            return ConsoleOutputSettleAction.None;
+
+        if (!IsFollowing)
+        {
+            EndSettle();
+            return ConsoleOutputSettleAction.Cancelled;
+        }
+
+        if (_passes >= MaxSettlePasses)
+        {
+            EndSettle();
+            return ConsoleOutputSettleAction.GaveUp;
+        }
+
+        _passes++;
+
+        if (_userScrollPending)
+        {
+            if (++_userWaitPasses <= MaxUserInputWaitPasses)
+                return ConsoleOutputSettleAction.Wait;
+
+            // No view change followed the input (for example a tap or a wheel at the end), so it was not a scroll.
+            _userScrollPending = false;
+        }
+
+        if (IsAtBottom(verticalOffset, scrollableHeight))
+        {
+            if (++_bottomPasses >= RequiredBottomPasses)
+            {
+                EndSettle();
+                return ConsoleOutputSettleAction.Settled;
+            }
+
+            return ConsoleOutputSettleAction.Wait;
+        }
+
+        _bottomPasses = 0;
+        if (_lastEntryRevealed)
+            return ConsoleOutputSettleAction.ScrollToBottom;
+
+        _lastEntryRevealed = true;
+        return ConsoleOutputSettleAction.RevealLastEntry;
+    }
+
+    private bool BeginSettle()
+    {
+        IsSettlePending = true;
+        _lastEntryRevealed = false;
+        _passes = 0;
+        _bottomPasses = 0;
+        return true;
+    }
+
+    private void EndSettle()
+    {
+        IsSettlePending = false;
+        _passes = 0;
+        _bottomPasses = 0;
+    }
+}
