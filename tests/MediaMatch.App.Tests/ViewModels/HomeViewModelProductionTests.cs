@@ -34,6 +34,7 @@ public sealed class HomeViewModelProductionTests
 
             vm.SelectedRenameActionIndex = 1;
             vm.AddFiles(sources);
+            vm.SelectAllCommand.Execute(null);
 
             await vm.MatchCommand.ExecuteAsync(null);
 
@@ -206,16 +207,17 @@ public sealed class HomeViewModelProductionTests
                 new ScribanExpressionEngine());
             var settings = new Mock<ISettingsRepository>();
             settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings());
+            var organization = new FileOrganizationService(preview, new PhysicalFileSystem());
             var vm = new HomeViewModel(
-                null,
+                new BatchOperationService(organization),
                 null,
                 pipeline,
                 NullLogger<HomeViewModel>.Instance,
                 settings.Object,
                 preview);
 
-            vm.SelectedRenameActionIndex = 0;
             vm.AddFiles([first, sidecar, second]);
+            vm.SelectAllCommand.Execute(null);
             await vm.MatchCommand.ExecuteAsync(null);
 
             vm.MatchedFiles.Should().ContainSingle(file => file.FilePath == first);
@@ -229,6 +231,17 @@ public sealed class HomeViewModelProductionTests
             firstReviewed.NewFolder.Should().Be(season04);
             secondReviewed.NewFolder.Should().Be(season03);
             sidecarReviewed.NewFolder.Should().Be(season04);
+
+            firstReviewed.IsSelected = true;
+            secondReviewed.IsSelected = true;
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            Directory.GetFiles(root, "*", SearchOption.AllDirectories).Should().BeEquivalentTo(
+                Path.Combine(season04, "Barry - S04E01 - Good.mkv"),
+                Path.Combine(season04, "Barry - S04E01 - Good.en.srt"),
+                Path.Combine(season03, "Barry - S03E01 - Pilot.mkv"));
+            Directory.GetDirectories(season04).Should().BeEmpty();
+            Directory.GetDirectories(season03).Should().BeEmpty();
         }
         finally
         {
