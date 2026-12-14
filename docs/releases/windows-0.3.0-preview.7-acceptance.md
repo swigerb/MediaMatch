@@ -12,8 +12,9 @@ screenshots. Replace real values with `<REDACTED>`.
 
 - Record the exact package commit and SHA-256 values; do not substitute the
   branch base commit.
-- Candidate: `<SETUP_PATH>`
-- Setup SHA-256: `<SHA256>`
+- Candidate: `MediaMatch.Desktop-win-x64-preview-Setup.exe` (0.3.0-preview.7,
+  build commit `3e412475cc3a4e80928d4401ab50de70ff85a8df`); record its local path
+- Setup SHA-256: `ED71E2934D508131E8B379387707B755B4736A38FA353512BC2930246B9E3AEB`
 - Test host: `<WINDOWS_VERSION_AND_BUILD>` or `<OS_RUNTIME>`
 - Evidence directory: `<EVIDENCE_DIRECTORY>`
 - Backup `%LOCALAPPDATA%\MediaMatch\settings.json` before native testing.
