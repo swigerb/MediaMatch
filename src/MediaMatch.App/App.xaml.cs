@@ -147,6 +147,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Navigation
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
+        services.AddSingleton<IDialogService>(new DialogService(
+            () => MainWindow?.Content as FrameworkElement));
 
         // Infrastructure (HTTP clients, caching, metadata providers)
         services.AddMediaMatchInfrastructure(config: apiConfig, appSettings: savedSettings);
