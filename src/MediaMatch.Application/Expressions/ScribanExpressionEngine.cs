@@ -36,10 +36,10 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     [GeneratedRegex(@"\{\s*\uE000\s*\}", RegexOptions.Compiled)]
     private static partial Regex OptionalBracesPattern();
 
-    [GeneratedRegex(@"\s+-\s*\uE000", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\s*-\s*\uE000", RegexOptions.Compiled)]
     private static partial Regex OptionalAfterHyphenPattern();
 
-    [GeneratedRegex(@"\uE000\s+-\s*", RegexOptions.Compiled)]
+    [GeneratedRegex(@"\uE000\s*-\s*", RegexOptions.Compiled)]
     private static partial Regex OptionalBeforeHyphenPattern();
 
     [GeneratedRegex(@"\s{2,}", RegexOptions.Compiled)]
