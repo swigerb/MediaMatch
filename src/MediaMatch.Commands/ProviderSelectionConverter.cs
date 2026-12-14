@@ -8,15 +8,56 @@ public static class ProviderSelectionConverter
 {
     public static MatchSelection? Convert(
         ProviderSelectionOptions? options,
-        string? requestedMediaType = null)
+        string? requestedMediaType = null,
+        MediaType? detectedMediaType = null)
     {
         if (options is null)
             return null;
 
-        var provider = options.Provider ??
-            options.MovieProvider ??
-            options.EpisodeProvider ??
-            InferProvider(options);
+        var requestedDomain = TryParseMediaType(requestedMediaType, out var requestedType)
+            ? NormalizeDomain(requestedType)
+            : (MediaType?)null;
+        var detectedDomain = detectedMediaType.HasValue
+            ? NormalizeDomain(detectedMediaType.Value)
+            : (MediaType?)null;
+        var selectedMediaType = requestedDomain ?? detectedDomain;
+        var selectionMediaType = ResolveMediaType(options, requestedMediaType);
+        var provider = options.Provider;
+        MediaType? routedMediaType = null;
+        if (string.IsNullOrWhiteSpace(provider) &&
+            (options.MovieProvider is not null ||
+             options.EpisodeProvider is not null))
+        {
+            if (selectedMediaType is null)
+            {
+                if (options.MovieProvider is not null &&
+                    options.EpisodeProvider is not null)
+                {
+                    throw new ArgumentException(
+                        "The provider route is ambiguous without a media type.",
+                        nameof(options));
+                }
+
+                routedMediaType = options.MovieProvider is not null
+                    ? MediaType.Movie
+                    : MediaType.TvSeries;
+            }
+            else
+            {
+                routedMediaType = selectedMediaType;
+            }
+
+            provider = routedMediaType switch
+            {
+                MediaType.Movie => options.MovieProvider,
+                MediaType.TvSeries => options.EpisodeProvider,
+                _ => null
+            };
+            if (string.IsNullOrWhiteSpace(provider))
+                return null;
+        }
+
+        provider ??= InferProvider(options);
         if (string.IsNullOrWhiteSpace(provider))
         {
             throw new ArgumentException(
@@ -29,7 +70,7 @@ public static class ProviderSelectionConverter
             options.TvdbId?.ToString(CultureInfo.InvariantCulture) ??
             options.TvmazeId?.ToString(CultureInfo.InvariantCulture) ??
             options.ImdbId;
-        var mediaType = ResolveMediaType(options, requestedMediaType);
+        var mediaType = selectionMediaType ?? routedMediaType;
         if (string.IsNullOrWhiteSpace(providerId) &&
             !options.CandidateIndex.HasValue)
         {
@@ -55,6 +96,15 @@ public static class ProviderSelectionConverter
         !options.TvmazeId.HasValue &&
         !options.CandidateIndex.HasValue;
 
+    public static bool HasExactIdentity(ProviderSelectionOptions? options) =>
+        options is not null &&
+        (!string.IsNullOrWhiteSpace(options.ProviderId) ||
+         !string.IsNullOrWhiteSpace(options.ImdbId) ||
+         options.TmdbId.HasValue ||
+         options.TvdbId.HasValue ||
+         options.TvmazeId.HasValue ||
+         options.CandidateIndex.HasValue);
+
     public static string? InferProvider(ProviderSelectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -73,9 +123,11 @@ public static class ProviderSelectionConverter
     public static MediaType? GetMediaType(ProviderSelectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.MovieProvider is not null)
+        if (options.MovieProvider is not null &&
+            options.EpisodeProvider is null)
             return MediaType.Movie;
-        if (options.EpisodeProvider is not null)
+        if (options.EpisodeProvider is not null &&
+            options.MovieProvider is null)
             return MediaType.TvSeries;
         if (!string.IsNullOrWhiteSpace(options.ImdbId))
             return MediaType.Movie;

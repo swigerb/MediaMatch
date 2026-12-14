@@ -47,10 +47,12 @@ public static class CommandDefaultsMerger
                     "media",
                     match.MediaType,
                     defaults.MediaType),
-                ProviderSelection = SelectProvider(
-                    match.ProviderSelection,
-                    Select(match, "media", match.MediaType, defaults.MediaType),
-                    defaults),
+                ProviderSelection = match.DetectOnly
+                    ? match.ProviderSelection
+                    : SelectProvider(
+                        match.ProviderSelection,
+                        Select(match, "media", match.MediaType, defaults.MediaType),
+                        defaults),
                 Hits = Select(match, "hits", match.Hits, defaults.Hits),
                 Language = Select(match, "language", match.Language, defaults.Language),
                 Output = output
@@ -206,14 +208,15 @@ public static class CommandDefaultsMerger
             return explicitSelection;
         }
 
-        var movie = mediaType?.ToLowerInvariant() switch
+        var normalizedMediaType = mediaType?.ToLowerInvariant();
+        var movie = normalizedMediaType switch
         {
-            "movie" => defaults.MovieApi,
+            null or "auto" or "movie" => defaults.MovieApi,
             _ => null
         };
-        var episode = mediaType?.ToLowerInvariant() switch
+        var episode = normalizedMediaType switch
         {
-            "episode" or "series" or "tv" => defaults.EpisodeApi,
+            null or "auto" or "episode" or "series" or "tv" => defaults.EpisodeApi,
             _ => null
         };
         if (string.IsNullOrWhiteSpace(movie) &&

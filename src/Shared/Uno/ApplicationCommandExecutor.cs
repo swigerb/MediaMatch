@@ -294,14 +294,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             context.WorkingDirectory,
             ct,
             invocationSettings);
-        var selection = ProviderSelectionConverter.Convert(
-            request.ProviderSelection,
-            request.MediaType);
-        var exactPipeline = selection is null
+        var exactPipeline = request.ProviderSelection is null
             ? null
-            : _matchingPipeline as MatchingPipeline
-                ?? throw new InvalidOperationException(
-                    "Exact provider selection is unavailable.");
+            : _matchingPipeline as MatchingPipeline;
         var items = new List<object>(files.Count);
 
         for (var index = 0; index < files.Count; index++)
@@ -314,14 +309,23 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 .ConfigureAwait(false);
             if (TryParseMediaType(request.MediaType, out var overrideType))
                 analysis = analysis with { MediaType = overrideType };
+            var selection = ProviderSelectionConverter.Convert(
+                request.ProviderSelection,
+                request.MediaType,
+                analysis.MediaType);
             MatchResult? match = request.DetectOnly
                 ? null
-                : await MatchAsync(
-                    files[index],
-                    request.MediaType,
-                    selection,
-                    exactPipeline,
-                    ct).ConfigureAwait(false);
+                : selection is null &&
+                    ProviderSelectionConverter.HasExactIdentity(
+                        request.ProviderSelection)
+                    ? MatchResult.NoMatch(analysis.MediaType)
+                    : await MatchAsync(
+                            files[index],
+                            request.MediaType,
+                            selection,
+                            exactPipeline,
+                            ct)
+                        .ConfigureAwait(false);
             if (match is not null &&
                 (selection is null || selection.IsProviderOnly) &&
                 match.IsAmbiguous &&
@@ -780,11 +784,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         {
             ct.ThrowIfCancellationRequested();
             var results = new List<FileOrganizationResult>();
-            var selection = ProviderSelectionConverter.Convert(
-                request.ProviderSelection,
-                request.MediaType);
             foreach (var file in group)
             {
+                var selection = ProviderSelectionConverter.Convert(
+                    request.ProviderSelection,
+                    request.MediaType,
+                    ResolveMediaType(request.MediaType, file));
                 if (selection is not null)
                 {
                     if (_previewService is not IMatchSelectionPreviewService &&
@@ -825,6 +830,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                         }
                     }
                     results.Add(selected);
+                }
+                else if (ProviderSelectionConverter.HasExactIdentity(
+                             request.ProviderSelection))
+                {
+                    results.Add(FileOrganizationResult.Failed(
+                        file,
+                        "The exact provider selection does not have a route for this media type."));
                 }
                 else
                 {
@@ -1000,12 +1012,17 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 .ConfigureAwait(false);
         }
 
-        return exactPipeline is not null && selection is not null
-            ? await exactPipeline
-                .ProcessAsync(filePath, selection, ct)
-                .ConfigureAwait(false)
-            : await _matchingPipeline
+        if (selection is null)
+            return await _matchingPipeline
                 .ProcessAsync(filePath, ct)
+                .ConfigureAwait(false);
+
+        if (exactPipeline is null)
+            throw new InvalidOperationException(
+                "Exact provider selection is unavailable.");
+
+        return await exactPipeline
+                .ProcessAsync(filePath, selection, ct)
                 .ConfigureAwait(false);
     }
 

@@ -44,6 +44,8 @@ internal sealed class MatchSettings
 
     internal MediaType? ProviderMediaType { get; set; }
 
+    internal ProviderSelectionOptions? ProviderSelection { get; set; }
+
     /// <summary>Gets or sets the output format.</summary>
     [Description("Output format: table or json")]
     [DefaultValue("table")]
@@ -61,8 +63,20 @@ internal sealed class MatchSettings
     [Description("One-based provider search candidate; requires --provider")]
     public int? CandidateIndex { get; set; }
 
-    internal MatchSelection? CreateSelection()
+    internal bool HasProviderSelection =>
+        ProviderSelection is not null ||
+        !string.IsNullOrWhiteSpace(Provider);
+
+    internal MatchSelection? CreateSelection(MediaType? detectedMediaType = null)
     {
+        if (ProviderSelection is not null)
+        {
+            return ProviderSelectionConverter.Convert(
+                ProviderSelection,
+                MediaTypeOverride,
+                detectedMediaType);
+        }
+
         if (string.IsNullOrWhiteSpace(Provider))
             return null;
 
@@ -186,11 +200,10 @@ internal sealed class MatchCommand
             return CliExitCodes.Success;
         }
 
-        var selection = settings.CreateSelection();
-        var exactPipeline = selection is null
+        var exactPipeline = !settings.HasProviderSelection
             ? null
             : _matchingPipeline as IExactMatchingPipeline;
-        if (selection is not null &&
+        if (settings.HasProviderSelection &&
             exactPipeline is null &&
             _matchingPipeline is not IOptionsMatchingPipeline)
         {
@@ -205,9 +218,8 @@ internal sealed class MatchCommand
                 results.Add(await AnalyzeAsync(
                         file,
                         exactPipeline,
-                        selection,
+                        settings,
                         settings.LookupMetadata,
-                        settings.MediaTypeOverride,
                         cancellationToken)
                     .ConfigureAwait(false));
             }
@@ -223,9 +235,8 @@ internal sealed class MatchCommand
                         results.Add(await AnalyzeAsync(
                                 file,
                                 exactPipeline,
-                                selection,
+                                settings,
                                 settings.LookupMetadata,
-                                settings.MediaTypeOverride,
                                 cancellationToken)
                             .ConfigureAwait(false));
                     }
@@ -243,20 +254,31 @@ internal sealed class MatchCommand
     private async Task<CommandMatchResult> AnalyzeAsync(
         string file,
         IExactMatchingPipeline? exactPipeline,
-        MatchSelection? selection,
+        MatchSettings settings,
         bool lookupMetadata,
-        string? mediaTypeOverride,
         CancellationToken cancellationToken)
     {
         var analysis = await _analysisService
             .AnalyzeAsync(file, cancellationToken)
             .ConfigureAwait(false);
-        if (TryParseMediaTypeOverride(mediaTypeOverride, out var overrideType))
+        if (TryParseMediaTypeOverride(settings.MediaTypeOverride, out var overrideType))
             analysis = analysis with { MediaType = overrideType };
+        var selection = settings.CreateSelection(analysis.MediaType);
         MatchResult? match = null;
         if (lookupMetadata)
         {
-            TryParseMediaTypeOverride(mediaTypeOverride, out var requestedMediaType);
+            if (selection is null &&
+                ProviderSelectionConverter.HasExactIdentity(
+                    settings.ProviderSelection))
+            {
+                return new CommandMatchResult(
+                    analysis,
+                    MatchResult.NoMatch(analysis.MediaType));
+            }
+
+            TryParseMediaTypeOverride(
+                settings.MediaTypeOverride,
+                out var requestedMediaType);
             var matchingOptions = new MatchingOptions(
                 requestedMediaType == MediaType.Unknown ? null : requestedMediaType,
                 selection);
