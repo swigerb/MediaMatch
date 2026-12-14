@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading.Channels;
 using MediaMatch.Commands;
 using MediaMatch.Infrastructure.Http;
@@ -38,6 +39,10 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         string commandLine,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        var arguments = MediaMatchCommandLine.Split(commandLine);
+        var jsonRequested = CommandJsonEnvelope.IsRequested(arguments);
+        var consoleInvocation = ResolveInvocation(arguments);
+        var sensitive = IsSensitiveInvocation(commandLine);
         var channel = Channel.CreateUnbounded<CommandOutputEvent>(
             new UnboundedChannelOptions
             {
@@ -46,21 +51,63 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                 AllowSynchronousContinuations = false
             });
         var output = new ChannelConsoleOutput(channel.Writer);
-        var invocation = InvokeAsync(commandLine, output, channel.Writer, cancellationToken);
+        var invocationTask = InvokeAsync(commandLine, output, channel.Writer, cancellationToken);
+        var sawResult = false;
+        var parserMessages = new List<string>();
+        var parserErrors = new List<string>();
 
         await foreach (var outputEvent in channel.Reader
             .ReadAllAsync(cancellationToken)
             .ConfigureAwait(false))
         {
-            yield return Map(
+            sawResult |= outputEvent is CommandResultEvent;
+            if (outputEvent is CommandMessageEvent message)
+            {
+                parserMessages.Add(message.Message);
+                if (message.Severity == CommandMessageSeverity.Error)
+                    parserErrors.Add(message.Message);
+            }
+            foreach (var entry in Map(
                 outputEvent,
-                IsSensitiveInvocation(commandLine));
+                consoleInvocation,
+                jsonRequested,
+                sensitive))
+            {
+                yield return entry;
+            }
         }
 
-        await invocation.ConfigureAwait(false);
+        var exitCode = await invocationTask.ConfigureAwait(false);
+        if (!sawResult)
+        {
+            var result = new CommandExecutionResult(
+                "mediamatch",
+                exitCode switch
+                {
+                    MediaMatchExitCodes.Success => "success",
+                    MediaMatchExitCodes.Cancelled => "cancelled",
+                    _ => "error"
+                },
+                exitCode,
+                Errors: parserErrors,
+                Message: parserMessages.LastOrDefault(),
+                HostRendered: true);
+            foreach (var entry in Map(
+                new CommandResultEvent(
+                    Guid.NewGuid(),
+                    1,
+                    DateTimeOffset.UtcNow,
+                    result),
+                consoleInvocation,
+                jsonRequested,
+                isSensitive: false))
+            {
+                yield return entry;
+            }
+        }
     }
 
-    private async Task InvokeAsync(
+    private async Task<int> InvokeAsync(
         string commandLine,
         IConsoleOutput output,
         ChannelWriter<CommandOutputEvent> writer,
@@ -69,7 +116,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         Exception? completionError = null;
         try
         {
-            await _commandLine
+            return await _commandLine
                 .InvokeAsync(
                     commandLine,
                     output,
@@ -86,55 +133,229 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         {
             writer.TryComplete(completionError);
         }
+
+        return MediaMatchExitCodes.OperationalFailure;
     }
 
-    private static ConsoleEntry Map(
+    private static IEnumerable<ConsoleEntry> Map(
         CommandOutputEvent outputEvent,
-        bool isSensitive) =>
-        outputEvent switch
+        ConsoleInvocation invocation,
+        bool jsonRequested,
+        bool isSensitive)
+    {
+        if (jsonRequested)
         {
-            CommandMessageEvent message => new ConsoleEntry(
+            if (outputEvent is not CommandResultEvent result)
+                yield break;
+
+            var envelope = isSensitive
+                ? CommandJsonEnvelope.Serialize(new CommandExecutionResult(
+                    result.Result.Command,
+                    result.Result.Status,
+                    result.Result.ExitCode,
+                    Items: null,
+                    Errors: result.Result.EffectiveErrors
+                        .Select(SensitiveDataRedactor.RedactText)
+                        .ToArray(),
+                    Message: "[redacted sensitive output]"))
+                : CommandJsonEnvelope.Serialize(result.Result);
+            yield return new ConsoleEntry(
+                result.Result.ExitCode == MediaMatchExitCodes.Success
+                    ? ConsoleEntryKind.Success
+                    : ConsoleEntryKind.Error,
+                envelope,
+                timestamp: result.TimestampUtc,
+                severityLabel: "JSON",
+                copyAsRaw: true,
+                exitCode: result.Result.ExitCode);
+            yield return ExitEntry(result.Result.ExitCode, result.TimestampUtc);
+            yield break;
+        }
+
+        switch (outputEvent)
+        {
+            case CommandMessageEvent message:
+                yield return new ConsoleEntry(
                 Map(message.Severity),
                 message.Severity == CommandMessageSeverity.Diagnostic
                     ? SensitiveDataRedactor.RedactText(message.Message)
                     : message.Message,
                 timestamp: message.TimestampUtc,
-                isSensitive: isSensitive),
-            CommandProgressEvent progress => new ConsoleEntry(
+                isSensitive: isSensitive);
+                break;
+            case CommandProgressEvent progress:
+                yield return new ConsoleEntry(
                 ConsoleEntryKind.Progress,
                 FormatProgress(progress),
-                timestamp: progress.TimestampUtc),
-            CommandDiffEvent diff => diff.State switch
-            {
-                CommandItemState.Succeeded => new ConsoleEntry(
-                    ConsoleEntryKind.Diff,
-                    FormatDiffMessage(diff),
-                    diff.OriginalPath,
-                    diff.NewPath ?? string.Empty,
-                    diff.TimestampUtc),
-                CommandItemState.Failed => new ConsoleEntry(
-                    ConsoleEntryKind.Error,
-                    FormatDiffMessage(diff),
-                    timestamp: diff.TimestampUtc),
-                _ => new ConsoleEntry(
-                    ConsoleEntryKind.Warning,
-                    FormatDiffMessage(diff),
-                    timestamp: diff.TimestampUtc)
-            },
-            CommandResultEvent result => new ConsoleEntry(
-                result.Result.ExitCode == MediaMatchExitCodes.Success
-                    ? ConsoleEntryKind.Success
-                    : result.Result.ExitCode == MediaMatchExitCodes.Cancelled
-                        ? ConsoleEntryKind.Warning
-                        : ConsoleEntryKind.Error,
-                FormatResult(result.Result),
-                timestamp: result.TimestampUtc,
-                isSensitive: isSensitive),
-            _ => new ConsoleEntry(
+                timestamp: progress.TimestampUtc);
+                break;
+            case CommandDiffEvent diff when invocation.Mode is ConsoleInvocationMode.Detection or ConsoleInvocationMode.Lookup:
+                break;
+            case CommandDiffEvent diff:
+                yield return diff.State switch
+                {
+                    CommandItemState.Succeeded => new ConsoleEntry(
+                        ConsoleEntryKind.Diff,
+                        FormatDiffMessage(diff),
+                        diff.OriginalPath,
+                        diff.NewPath ?? string.Empty,
+                        diff.TimestampUtc),
+                    CommandItemState.Failed => new ConsoleEntry(
+                        ConsoleEntryKind.Error,
+                        FormatDiffMessage(diff),
+                        timestamp: diff.TimestampUtc),
+                    _ => new ConsoleEntry(
+                        ConsoleEntryKind.Warning,
+                        FormatDiffMessage(diff),
+                        timestamp: diff.TimestampUtc)
+                };
+                break;
+            case CommandResultEvent result:
+                if (result.Result.HostRendered && !jsonRequested)
+                {
+                    yield return ExitEntry(result.Result.ExitCode, result.TimestampUtc);
+                    break;
+                }
+                if (result.Result.Items is not null &&
+                    invocation.Mode is ConsoleInvocationMode.Detection or ConsoleInvocationMode.Lookup)
+                {
+                    yield return new ConsoleEntry(
+                        ConsoleEntryKind.Info,
+                        invocation.Mode == ConsoleInvocationMode.Detection
+                            ? "Detection only (no metadata lookup)"
+                            : "Metadata lookup",
+                        timestamp: result.TimestampUtc);
+                    foreach (var item in ReadMatchItems(result.Result))
+                    {
+                        yield return invocation.Mode == ConsoleInvocationMode.Detection
+                            ? FormatDetectedItem(item, result.TimestampUtc)
+                            : FormatMatchedItem(item, result.TimestampUtc);
+                    }
+                }
+
+                yield return new ConsoleEntry(
+                    result.Result.ExitCode == MediaMatchExitCodes.Success
+                        ? ConsoleEntryKind.Success
+                        : result.Result.ExitCode == MediaMatchExitCodes.Cancelled
+                            ? ConsoleEntryKind.Warning
+                            : ConsoleEntryKind.Error,
+                    FormatResult(result.Result),
+                    timestamp: result.TimestampUtc,
+                    isSensitive: isSensitive,
+                    exitCode: result.Result.ExitCode);
+                yield return ExitEntry(result.Result.ExitCode, result.TimestampUtc);
+                break;
+            default:
+                yield return new ConsoleEntry(
                 ConsoleEntryKind.Warning,
                 $"Unsupported command output '{outputEvent.GetType().Name}'.",
-                timestamp: outputEvent.TimestampUtc)
-        };
+                timestamp: outputEvent.TimestampUtc);
+                break;
+        }
+    }
+
+    private static ConsoleEntry ExitEntry(int exitCode, DateTimeOffset timestamp) =>
+        new(
+            exitCode == MediaMatchExitCodes.Success
+                ? ConsoleEntryKind.Success
+                : exitCode == MediaMatchExitCodes.Cancelled
+                    ? ConsoleEntryKind.Warning
+                    : ConsoleEntryKind.Error,
+            $"Exit code: {exitCode}.",
+            timestamp: timestamp,
+            exitCode: exitCode);
+
+    private static IReadOnlyList<CommandMatchItem> ReadMatchItems(
+        CommandExecutionResult result)
+    {
+        if (result.Items is not { } items)
+            return [];
+        return items.Deserialize<CommandMatchItem[]>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+    }
+
+    private static ConsoleEntry FormatDetectedItem(
+        CommandMatchItem item,
+        DateTimeOffset timestamp)
+    {
+        var description = item.MediaType.Equals("Movie", StringComparison.OrdinalIgnoreCase)
+            ? $"Movie: {item.Title ?? Path.GetFileNameWithoutExtension(item.File)}" +
+                (item.Year.HasValue ? $" ({item.Year})" : string.Empty)
+            : item.Season.HasValue && item.Episode.HasValue
+                ? $"Episode: {item.Title ?? Path.GetFileNameWithoutExtension(item.File)} " +
+                    $"S{item.Season.Value:D2}E{item.Episode.Value:D2}"
+                : $"{item.Type}: {item.Title ?? Path.GetFileNameWithoutExtension(item.File)}";
+        return new ConsoleEntry(
+            ConsoleEntryKind.Info,
+            $"[DETECTED] {DisplayFile(item.File)} -> {description}",
+            timestamp: timestamp,
+            severityLabel: "DETECTED");
+    }
+
+    private static ConsoleEntry FormatMatchedItem(
+        CommandMatchItem item,
+        DateTimeOffset timestamp)
+    {
+        if (!item.IsMatch)
+        {
+            var reason = item.IsAmbiguous
+                ? "Multiple metadata candidates require an explicit selection."
+                : "No metadata match was found.";
+            return new ConsoleEntry(
+                ConsoleEntryKind.Warning,
+                $"[NO MATCH] {DisplayFile(item.File)}: {reason}",
+                timestamp: timestamp,
+                severityLabel: "NO MATCH");
+        }
+
+        var identity = string.IsNullOrWhiteSpace(item.MatchIdentity)
+            ? item.Title ?? Path.GetFileNameWithoutExtension(item.File)
+            : item.MatchIdentity;
+        var provider = string.IsNullOrWhiteSpace(item.Provider)
+            ? "Unknown provider"
+            : item.Provider;
+        var providerId = string.IsNullOrWhiteSpace(item.ProviderId)
+            ? string.Empty
+            : $" #{item.ProviderId}";
+        return new ConsoleEntry(
+            ConsoleEntryKind.Success,
+            $"[MATCHED] {DisplayFile(item.File)} -> {provider}{providerId}: {identity}",
+            timestamp: timestamp,
+            severityLabel: "MATCHED");
+    }
+
+    private static string DisplayFile(string path) =>
+        Path.GetFileName(path) is { Length: > 0 } fileName
+            ? fileName
+            : path;
+
+    private static ConsoleInvocation ResolveInvocation(
+        IReadOnlyList<string> arguments)
+    {
+        if (arguments.Count == 0)
+            return new ConsoleInvocation(ConsoleInvocationMode.Other);
+        if (arguments[0].Equals("scan", StringComparison.OrdinalIgnoreCase))
+            return new ConsoleInvocation(ConsoleInvocationMode.Detection);
+        if (arguments[0].Equals("match", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ConsoleInvocation(
+                arguments.Any(argument =>
+                    argument.Equals("--detect-only", StringComparison.OrdinalIgnoreCase))
+                    ? ConsoleInvocationMode.Detection
+                    : ConsoleInvocationMode.Lookup);
+        }
+
+        return new ConsoleInvocation(ConsoleInvocationMode.Other);
+    }
+
+    private enum ConsoleInvocationMode
+    {
+        Other,
+        Detection,
+        Lookup
+    }
+
+    private sealed record ConsoleInvocation(ConsoleInvocationMode Mode);
 
     private static bool IsSensitiveInvocation(string commandLine)
     {
