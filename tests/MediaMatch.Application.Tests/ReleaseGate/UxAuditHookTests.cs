@@ -103,6 +103,10 @@ public sealed class UxAuditHookTests
                     }
                 } elseif ($Arguments[1] -eq 'screenshot') {
                     if (-not $homeSelected) { throw 'Screenshot attempted before the Home page was loaded.' }
+                    $expectedScreenshot = "ui screenshot -w 4242 --output $($Arguments[5]) --capture-screen --json"
+                    if (($Arguments -join ' ') -ne $expectedScreenshot) {
+                        throw "Screenshot must target the validated MediaMatch HWND: $Arguments"
+                    }
                     [IO.File]::WriteAllBytes($Arguments[5], [byte[]]@(1, 2, 3))
                     '{}'
                 } else {
