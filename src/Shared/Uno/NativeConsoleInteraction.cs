@@ -40,7 +40,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                     : ContentDialogButton.Close;
                 using var cancellation = cancellationToken.Register(
                     () => _dispatcher.TryEnqueue(dialog.Hide));
-                var result = await dialog.ShowAsync();
+                var result = await ShowDialogAsync(dialog);
                 cancellationToken.ThrowIfCancellationRequested();
                 return result == ContentDialogResult.Primary;
             },
@@ -85,13 +85,22 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                 dialog.DefaultButton = ContentDialogButton.Primary;
                 using var cancellation = cancellationToken.Register(
                     () => _dispatcher.TryEnqueue(dialog.Hide));
-                var result = await dialog.ShowAsync();
+                var result = await ShowDialogAsync(dialog);
                 cancellationToken.ThrowIfCancellationRequested();
                 return result == ContentDialogResult.Primary && list.SelectedIndex >= 0
                     ? options[list.SelectedIndex].Value
                     : null;
             },
             cancellationToken);
+    }
+
+    private static async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
+        return await dialog.ShowAsync();
+#else
+        return await dialog.ShowThemedAsync();
+#endif
     }
 
     private ContentDialog CreateDialog(

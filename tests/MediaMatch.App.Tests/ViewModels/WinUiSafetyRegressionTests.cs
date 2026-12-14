@@ -752,6 +752,11 @@ public sealed class WinUiSafetyRegressionTests
         helper.Should().Contain("dialog.RequestedTheme = content.ActualTheme");
         helper.Should().Contain("dialog.ShowAsync()");
 
+        var console = Read("src/Shared/Uno/NativeConsoleInteraction.cs");
+        console.Should().Contain("await ShowDialogAsync(dialog)", Exactly.Twice(),
+            "both confirmation and candidate selection must use the platform dialog helper");
+        console.Should().Contain("return await dialog.ShowThemedAsync();");
+
         var callSites = new[]
         {
             "src/MediaMatch.App/MainWindow.xaml.cs",
