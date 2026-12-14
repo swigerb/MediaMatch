@@ -64,10 +64,8 @@ keyless movie identity. Wikidata's structured data is dedicated to the public
 domain under [CC0 1.0](https://www.wikidata.org/wiki/Wikidata:Licensing).
 This data-source attribution does not change the MediaMatch code license.
 
-Older Windows App SDK 1.8 and OpenTelemetry 1.15.3 notice files remain for earlier
-dependency snapshots; the JSON inventory identifies the current upgrade
-snapshot. This Windows-specific inventory does not certify experimental Uno,
-NAS, development-tool, or test-runner distributions. Refresh the inventory when
+This Windows-specific inventory does not certify experimental Uno, NAS,
+development-tool, or test-runner distributions. Refresh the inventory when
 their actual release payloads or these dependency versions change.
 
 ## Distribution status
@@ -83,9 +81,8 @@ their actual release payloads or these dependency versions change.
   graph; native/runtime/native-dependency presence is determined from the actual
   payload, not from build references alone.
 - Candidate notices and license text are copied at exact payload bytes into
-  the repository notice directory where historical 1.8/OpenTelemetry/community
-  snapshot files differed. Payload and `lib/app` nupkg copies were verified to
-  match byte-for-byte for the same notice filenames.
+  the repository notice directory. Payload and `lib/app` nupkg copies were
+  verified to match byte-for-byte for the same notice filenames.
 - Preview.2 contains the authoritative first-party `LICENSE.txt`. That existing
   draft package has not been modified by this inventory.
 - The next publish output must include the notices required by its actual
