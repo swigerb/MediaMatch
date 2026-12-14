@@ -141,19 +141,122 @@ function Get-CaptureReadiness {
     }
 }
 
+function Set-UiWindowDimension {
+    param(
+        [Parameter(Mandatory)][long]$WindowHandle,
+        [Parameter(Mandatory)][ValidateSet('minimum', 'maximized')][string]$Dimension
+    )
+
+    if (-not ('MediaMatchUxAudit.NativeWindow' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace MediaMatchUxAudit
+{
+    public static class NativeWindow
+    {
+        private const uint SWP_NOMOVE = 0x0002;
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        public static bool ResizeToMinimum(IntPtr hWnd)
+        {
+            return SetWindowPos(
+                hWnd, IntPtr.Zero, 0, 0, 1, 1,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
+        public static bool Maximize(IntPtr hWnd) => ShowWindow(hWnd, 3);
+
+        public static bool IsMaximized(IntPtr hWnd) => IsZoomed(hWnd);
+    }
+}
+'@
+    }
+
+    $handle = [IntPtr]$WindowHandle
+    $changed = if ($Dimension -eq 'minimum') {
+        [MediaMatchUxAudit.NativeWindow]::ResizeToMinimum($handle)
+    } else {
+        [MediaMatchUxAudit.NativeWindow]::Maximize($handle)
+    }
+    if (-not $changed) {
+        throw "Failed to apply '$Dimension' window dimension to HWND $WindowHandle."
+    }
+}
+
+function Get-UiWindowDimensionReadiness {
+    param(
+        [Parameter(Mandatory)]$Inspection,
+        [Parameter(Mandatory)][long]$WindowHandle,
+        [Parameter(Mandatory)][ValidateSet('default', 'minimum', 'maximized')][string]$Dimension
+    )
+
+    if ($Dimension -eq 'default') {
+        return [pscustomobject]@{
+            ready = $true
+            detail = 'Default window dimension is available.'
+        }
+    }
+
+    if ($Dimension -eq 'maximized') {
+        $ready = [MediaMatchUxAudit.NativeWindow]::IsMaximized([IntPtr]$WindowHandle)
+        return [pscustomobject]@{
+            ready = $ready
+            detail = if ($ready) {
+                'The MediaMatch window is maximized.'
+            } else {
+                'The MediaMatch window has not reached the maximized state.'
+            }
+        }
+    }
+
+    $window = @($Inspection.windows | Where-Object { [long]$_.hwnd -eq $WindowHandle }) |
+        Select-Object -First 1
+    $root = if ($null -ne $window) {
+        @($window.elements | Where-Object { [string]$_.type -eq 'Window' }) |
+            Select-Object -First 1
+    } else {
+        $null
+    }
+    if ($null -eq $root -or $null -eq $window.windowDpi) {
+        return [pscustomobject]@{
+            ready = $false
+            detail = 'Window bounds and DPI are unavailable after the minimum-size resize.'
+        }
+    }
+
+    $scale = [double]$window.windowDpi / 96.0
+    $expectedWidth = 520 * $scale
+    $expectedHeight = 640 * $scale
+    $tolerance = 16 * $scale
+    $atMinimumWidth = [Math]::Abs([int]$root.width - $expectedWidth) -le $tolerance
+    $atMinimumHeight = [Math]::Abs([int]$root.height - $expectedHeight) -le $tolerance
+    return [pscustomobject]@{
+        ready = $atMinimumWidth -and $atMinimumHeight
+        detail = if ($atMinimumWidth -and $atMinimumHeight) {
+            "Window reached its $([Math]::Round($expectedWidth))x$([Math]::Round($expectedHeight)) physical-pixel minimum."
+        } else {
+            "Window is $($root.width)x$($root.height), not the expected $([Math]::Round($expectedWidth))x$([Math]::Round($expectedHeight)) physical-pixel minimum."
+        }
+    }
+}
+
 function Capture-Theme {
     param([ValidateSet('Light', 'Dark')][string]$Theme)
     $themeDirectory = Join-Path $ArtifactDirectory $Theme
     New-Item -ItemType Directory -Force -Path $themeDirectory | Out-Null
-    $entry = [ordered]@{
-        theme = $Theme
-        dimension = 'default'
-        status = 'BLOCKED'
-        inspect = $null
-        screenshot = $null
-        processId = $null
-        detail = $null
-    }
     $pidValue = 0
     try {
         Set-RunnerTheme -Theme $Theme
@@ -166,50 +269,93 @@ function Capture-Theme {
         $pidValue = [int]$launch.ProcessId
         if ($pidValue -le 0) { throw "WinApp CLI did not return a ProcessId: $launchJson" }
         $processIds.Add($pidValue)
-        $entry.processId = $pidValue
 
-        $inspectPath = Join-Path $themeDirectory 'inspect.json'
-        $screenshotPath = Join-Path $themeDirectory 'default.png'
-        $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
-        $lastReadiness = $null
         $splashWasObserved = $false
-        do {
-            if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
-                throw "MediaMatch PID $pidValue exited before its UIA window appeared."
+        $windowHandle = 0L
+        foreach ($dimension in @('default', 'minimum', 'maximized')) {
+            $entry = [ordered]@{
+                theme = $Theme
+                dimension = $dimension
+                status = 'BLOCKED'
+                inspect = $null
+                screenshot = $null
+                processId = $pidValue
+                detail = $null
             }
-            $inspectOutput = @(Invoke-WinApp @(
-                'ui', 'inspect', '-a', "$pidValue", '--depth', '8', '--json'
-            )) -join "`n"
-            Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
-            $entry.inspect = $inspectPath
-            $inspection = $inspectOutput | ConvertFrom-Json
-            $lastReadiness = Get-CaptureReadiness `
-                -Inspection $inspection `
-                -SplashWasObserved $splashWasObserved
-            $splashWasObserved = $lastReadiness.splashObserved
-            if ($lastReadiness.ready) { break }
-            if ([DateTimeOffset]::UtcNow -ge $deadline) {
-                throw "Timed out waiting for MediaMatch capture readiness for PID $pidValue. $($lastReadiness.detail)"
+            $inspectName = if ($dimension -eq 'default') {
+                'inspect.json'
+            } else {
+                "$dimension-inspect.json"
             }
-            Start-Sleep -Milliseconds 250
-        } while ($true)
-        Invoke-WinApp @(
-            'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath, '--capture-screen', '--json'
-        ) | Out-File -LiteralPath (Join-Path $themeDirectory 'screenshot.json') -Encoding utf8
-        if (-not (Test-Path -LiteralPath $screenshotPath -PathType Leaf) -or
-            (Get-Item -LiteralPath $screenshotPath).Length -eq 0) {
-            throw 'WinApp CLI reported success without delivering a non-empty screenshot.'
+            $inspectPath = Join-Path $themeDirectory $inspectName
+            $screenshotPath = Join-Path $themeDirectory "$dimension.png"
+            try {
+                if ($dimension -ne 'default') {
+                    Set-UiWindowDimension -WindowHandle $windowHandle -Dimension $dimension
+                }
+
+                $deadline = [DateTimeOffset]::UtcNow.AddSeconds(30)
+                $lastDetail = 'MediaMatch capture readiness has not been evaluated.'
+                do {
+                    if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) {
+                        throw "MediaMatch PID $pidValue exited before the $dimension capture."
+                    }
+                    $inspectOutput = @(Invoke-WinApp @(
+                        'ui', 'inspect', '-a', "$pidValue", '--depth', '8', '--json'
+                    )) -join "`n"
+                    Set-Content -LiteralPath $inspectPath -Value $inspectOutput -Encoding utf8
+                    $entry.inspect = $inspectPath
+                    $inspection = $inspectOutput | ConvertFrom-Json
+                    if ($windowHandle -eq 0 -and @($inspection.windows).Count -gt 0) {
+                        $windowHandle = [long]$inspection.windows[0].hwnd
+                    }
+                    $captureReadiness = Get-CaptureReadiness `
+                        -Inspection $inspection `
+                        -SplashWasObserved $splashWasObserved
+                    $splashWasObserved = $captureReadiness.splashObserved
+                    $dimensionReadiness = Get-UiWindowDimensionReadiness `
+                        -Inspection $inspection `
+                        -WindowHandle $windowHandle `
+                        -Dimension $dimension
+                    $lastDetail = "$($captureReadiness.detail) $($dimensionReadiness.detail)"
+                    if ($captureReadiness.ready -and $dimensionReadiness.ready) { break }
+                    if ([DateTimeOffset]::UtcNow -ge $deadline) {
+                        throw "Timed out waiting for MediaMatch $dimension capture readiness for PID $pidValue. $lastDetail"
+                    }
+                    Start-Sleep -Milliseconds 250
+                } while ($true)
+
+                Invoke-WinApp @(
+                    'ui', 'screenshot', '-a', "$pidValue", '--output', $screenshotPath,
+                    '--capture-screen', '--json'
+                ) | Out-File -LiteralPath (Join-Path $themeDirectory "$dimension-screenshot.json") -Encoding utf8
+                if (-not (Test-Path -LiteralPath $screenshotPath -PathType Leaf) -or
+                    (Get-Item -LiteralPath $screenshotPath).Length -eq 0) {
+                    throw 'WinApp CLI reported success without delivering a non-empty screenshot.'
+                }
+                $entry.status = 'CAPTURED'
+                $entry.screenshot = $screenshotPath
+            } catch {
+                $entry.detail = $_.Exception.Message
+                $blocked.Add("$Theme/${dimension}: $($_.Exception.Message)")
+            }
+            $captures.Add([pscustomobject]$entry)
+            if (-not (Get-Process -Id $pidValue -ErrorAction SilentlyContinue)) { break }
         }
-        $entry.status = 'CAPTURED'
-        $entry.inspect = $inspectPath
-        $entry.screenshot = $screenshotPath
     } catch {
-        $entry.detail = $_.Exception.Message
-        $blocked.Add("$Theme/default: $($_.Exception.Message)")
+        $blocked.Add("${Theme}: $($_.Exception.Message)")
+        $captures.Add([pscustomobject][ordered]@{
+            theme = $Theme
+            dimension = 'default'
+            status = 'BLOCKED'
+            inspect = $null
+            screenshot = $null
+            processId = $pidValue
+            detail = $_.Exception.Message
+        })
     } finally {
         Stop-UiProcess -ProcessId $pidValue
     }
-    $captures.Add([pscustomobject]$entry)
 }
 
 try {
@@ -235,8 +381,6 @@ try {
 
     Capture-Theme -Theme Light
     Capture-Theme -Theme Dark
-    $blocked.Add('Minimum window size is BLOCKED: WinApp CLI 0.8.0 has no supported resize/maximize verb.')
-    $blocked.Add('Maximized window size is BLOCKED: WinApp CLI 0.8.0 has no supported resize/maximize verb.')
 
     $static = Get-Content -LiteralPath $StaticResult -Raw | ConvertFrom-Json
     $verdict = if ($blocked.Count -gt 0) {
@@ -266,8 +410,27 @@ try {
         }
         captures = @($captures)
         blockedChecks = @($blocked)
-        reviewedDimensions = @('default')
-        unverifiedDimensions = @('minimum', 'maximized')
+        reviewedDimensions = @(
+            @('default', 'minimum', 'maximized') | Where-Object {
+                $dimension = $_
+                @(
+                    $captures | Where-Object {
+                        $_.dimension -eq $dimension -and $_.status -eq 'CAPTURED'
+                    }
+                ).Count -eq 2
+            }
+        )
+        unverifiedDimensions = @(
+            @('default', 'minimum', 'maximized') |
+                Where-Object {
+                    $dimension = $_
+                    @(
+                        $captures | Where-Object {
+                            $_.dimension -eq $dimension -and $_.status -eq 'CAPTURED'
+                        }
+                    ).Count -lt 2
+                }
+        )
     }
     $markdown = @(
         '# UX audit evidence'
