@@ -95,11 +95,10 @@ public partial class HomeViewModel : ViewModelBase
     private CancellationTokenSource? _batchCts;
     private NotificationService? _notificationService;
     private FileOrganizationPlan? _approvedPlan;
-    private IReadOnlyDictionary<string, string>? _previewPatterns;
-    private IReadOnlyDictionary<string, string>? _previewOutputRoots;
-    private bool _previewUsesInPlaceDestinations;
+    private PreviewConfiguration? _previewConfiguration;
     private bool _hasCompletedApplication;
     private bool _hasExplicitSourceSelection;
+    private bool _updatingSelection;
     private int _pendingDropBatches;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
@@ -247,45 +246,26 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether matching can start.</summary>
     public bool CanMatchFiles =>
         HomeWorkflowState.CanMatch(OriginalFiles.Count, IsProcessing) &&
-        (!_hasExplicitSourceSelection || SelectedOriginalFileCount > 0);
-
-    /// <summary>Gets the number of Source Files rows currently checked for matching.</summary>
-    public int SelectedOriginalFileCount => OriginalFiles.Count(file => file.IsSelected);
-
-    /// <summary>Gets whether the user has explicitly defined a source-file subset.</summary>
-    public bool HasExplicitSourceSelection => _hasExplicitSourceSelection;
+        (!_hasExplicitSourceSelection || OriginalFiles.Any(file => file.IsSelected));
 
     /// <summary>Gets the checked state of the Source Files select-all control.</summary>
-    public bool? AreAllOriginalFilesSelected
-    {
-        get
-        {
-            if (OriginalFiles.Count == 0 || SelectedOriginalFileCount == 0)
-                return false;
-
-            return SelectedOriginalFileCount == OriginalFiles.Count ? true : null;
-        }
-    }
+    public bool? AreAllOriginalFilesSelected =>
+        SelectionState(OriginalFiles.Count(file => file.IsSelected), OriginalFiles.Count);
 
     /// <summary>Gets the number of matched rows currently approved by the user.</summary>
     public int SelectedReviewedFileCount =>
         MatchedFiles.Count(file => file.IsSelected && file.IsMatched);
 
     /// <summary>Gets whether any Matched Names row can be checked for Apply.</summary>
-    public bool HasSelectableReviewedFiles => MatchedFiles.Any(file => file.IsMatched);
+    public bool HasSelectableReviewedFiles =>
+        _approvedPlan is not null && !IsProcessing && MatchedFiles.Any(file => file.IsMatched);
 
     /// <summary>Gets the checked state of the Matched Names select-all control.</summary>
-    public bool? AreAllReviewedFilesSelected
-    {
-        get
-        {
-            var selectableCount = MatchedFiles.Count(file => file.IsMatched);
-            if (selectableCount == 0 || SelectedReviewedFileCount == 0)
-                return false;
+    public bool? AreAllReviewedFilesSelected =>
+        SelectionState(SelectedReviewedFileCount, MatchedFiles.Count(file => file.IsMatched));
 
-            return SelectedReviewedFileCount == selectableCount ? true : null;
-        }
-    }
+    private static bool? SelectionState(int selected, int total) =>
+        selected == 0 ? false : selected == total ? true : null;
 
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
     public string FileCountDisplay => $"{OriginalFiles.Count} file(s) | {MatchedFiles.Count} matched";
@@ -414,7 +394,7 @@ public partial class HomeViewModel : ViewModelBase
                 SyncSourceMatchStatuses(args.NewItems.OfType<FileItemViewModel>());
             }
             NotifyReviewStateChanged();
-            NotifySourceSelectionChanged();
+            OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
             UpdateStatusMessage();
 
             // Clear match mode indicator when all files are removed
@@ -458,11 +438,11 @@ public partial class HomeViewModel : ViewModelBase
 
     private void OnOriginalRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(FileItemViewModel.IsSelected))
+        if (_updatingSelection || e.PropertyName != nameof(FileItemViewModel.IsSelected))
             return;
 
         _hasExplicitSourceSelection = true;
-        NotifySourceSelectionChanged();
+        OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
         NotifyReviewStateChanged();
     }
 
@@ -471,6 +451,7 @@ public partial class HomeViewModel : ViewModelBase
         switch (e.PropertyName)
         {
             case nameof(FileItemViewModel.IsSelected):
+                if (_updatingSelection) return;
                 NotifyReviewSelectionChanged();
                 NotifyReviewStateChanged();
                 break;
@@ -639,25 +620,38 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Sets every Source Files row to one selection state.</summary>
     public void SetOriginalFilesSelected(bool isSelected)
     {
+        if (OriginalFiles.Count == 0) return;
         _hasExplicitSourceSelection = true;
-        foreach (var file in OriginalFiles)
-            file.IsSelected = isSelected;
-
-        NotifySourceSelectionChanged();
+        SetSelection(OriginalFiles, isSelected);
+        OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
         NotifyReviewStateChanged();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelectableReviewedFiles))]
     private void SelectAllReviewed() => SetReviewedFilesSelected(true);
 
     /// <summary>Sets every selectable Matched Names row to one checked-for-Apply state.</summary>
     public void SetReviewedFilesSelected(bool isSelected)
     {
-        foreach (var file in MatchedFiles.Where(file => file.IsMatched))
-            file.IsSelected = isSelected;
-
+        if (isSelected && !HasSelectableReviewedFiles) return;
+        SetSelection(MatchedFiles.Where(file => file.IsMatched), isSelected);
         NotifyReviewSelectionChanged();
         NotifyReviewStateChanged();
+    }
+
+    private void SetSelection(IEnumerable<FileItemViewModel> files, bool selected)
+    {
+        // Update the aggregate checkbox and command states once, not for every file.
+        _updatingSelection = true;
+        try
+        {
+            foreach (var file in files)
+                file.IsSelected = selected;
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
@@ -692,18 +686,11 @@ public partial class HomeViewModel : ViewModelBase
 
         try
         {
-            var (patterns, outputRoots, outputRoot, useInPlaceDestinations) =
-                await GetPreviewConfigurationAsync(filePaths);
-            _previewPatterns = patterns;
-            _previewOutputRoots = outputRoots;
-            _previewUsesInPlaceDestinations = useInPlaceDestinations;
+            var configuration = await GetPreviewConfigurationAsync(filePaths);
+            _previewConfiguration = configuration;
             var planItems = new List<FileOrganizationResult>();
             foreach (var group in filePaths.GroupBy(
-                         path => new
-                         {
-                             Pattern = patterns[path],
-                             OutputRoot = outputRoots[path]
-                         }))
+                         path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))
             {
                 FileOrganizationPlan groupPlan;
                 var options = new MatchingOptions(
@@ -749,29 +736,17 @@ public partial class HomeViewModel : ViewModelBase
                         $"Datasource '{datasource}' is not supported by the configured preview service.");
                 }
 
-                if (useInPlaceDestinations)
-                {
-                    groupPlan = groupPlan with
-                    {
-                        Items = groupPlan.Items
-                            .Select(UseInPlaceDestination)
-                            .ToList()
-                    };
-                }
-
-                planItems.AddRange(groupPlan.Items);
+                planItems.AddRange(groupPlan.Items.Select(configuration.ResolveDestination));
             }
 
             var plan = new FileOrganizationPlan(
                 Guid.NewGuid(),
-                outputRoot,
+                configuration.OutputRoot,
                 GetSelectedRenameAction(),
                 planItems);
             plan = await ReviewAmbiguousMatchesAsync(
                 plan,
-                patterns,
-                outputRoots,
-                useInPlaceDestinations,
+                configuration,
                 CancellationToken.None);
             plan = CompanionPlanBuilder.Expand(
                 plan,
@@ -796,7 +771,7 @@ public partial class HomeViewModel : ViewModelBase
             }
 
             var previewCount = plan.Items.Count(item => item.Success);
-            StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Select each reviewed match to enable Apply.";
+            StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid. Check reviewed rows or select all for Apply.";
             _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
             NotifyReviewStateChanged();
         }
@@ -814,9 +789,7 @@ public partial class HomeViewModel : ViewModelBase
 
     private async Task<FileOrganizationPlan> ReviewAmbiguousMatchesAsync(
         FileOrganizationPlan plan,
-        IReadOnlyDictionary<string, string> patterns,
-        IReadOnlyDictionary<string, string> outputRoots,
-        bool useInPlaceDestinations,
+        PreviewConfiguration configuration,
         CancellationToken ct)
     {
         if (_previewService is not IMatchSelectionPreviewService selectionPreview)
@@ -838,16 +811,15 @@ public partial class HomeViewModel : ViewModelBase
             if (selection is null)
                 continue;
 
-            reviewedItems[index] = await selectionPreview
+            var selected = await selectionPreview
                 .PreviewSelectedAsync(
                     preview.OriginalPath,
                     selection,
-                    patterns[preview.OriginalPath],
-                    outputRoots[preview.OriginalPath],
+                    configuration.Patterns[preview.OriginalPath],
+                    configuration.RootFor(preview.OriginalPath),
                     ct)
                 .ConfigureAwait(true);
-            if (useInPlaceDestinations)
-                reviewedItems[index] = UseInPlaceDestination(reviewedItems[index]);
+            reviewedItems[index] = configuration.ResolveDestination(selected);
         }
 
         return plan with { Items = reviewedItems };
@@ -902,11 +874,8 @@ public partial class HomeViewModel : ViewModelBase
             !TryResolveRecoveryTarget(row, out var primary) ||
             _approvedPlan is null ||
             _previewService is not IMatchSelectionPreviewService selectionPreview ||
-            _previewPatterns is null ||
-            _previewOutputRoots is null ||
-            !_previewPatterns.TryGetValue(primary.OriginalPath, out var pattern) ||
-            !_previewOutputRoots.TryGetValue(primary.OriginalPath, out var previewOutputRoot) ||
-            string.IsNullOrWhiteSpace(previewOutputRoot))
+            _previewConfiguration is not { } configuration ||
+            !configuration.Patterns.TryGetValue(primary.OriginalPath, out var pattern))
         {
             StatusMessage = "This reviewed row is not available for provider-ID recovery.";
             return;
@@ -941,11 +910,10 @@ public partial class HomeViewModel : ViewModelBase
                     primary.OriginalPath,
                     selection,
                     pattern,
-                    previewOutputRoot,
+                    configuration.RootFor(primary.OriginalPath),
                     CancellationToken.None)
                 .ConfigureAwait(true);
-            if (_previewUsesInPlaceDestinations)
-                exactPreview = UseInPlaceDestination(exactPreview);
+            exactPreview = configuration.ResolveDestination(exactPreview);
             if (!exactPreview.Success ||
                 exactPreview.Identity is null ||
                 string.IsNullOrWhiteSpace(exactPreview.NewPath))
@@ -1148,13 +1116,6 @@ public partial class HomeViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
     private async Task MatchWithDatasourceAsync(string datasource)
     {
-        var filePaths = GetFilesToMatch();
-        if (filePaths.Count == 0)
-        {
-            StatusMessage = "Select at least one source file to match.";
-            return;
-        }
-
         if (string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
         {
             var (autoCategory, autoLabel) = CategorizeDatasource("auto");
@@ -1186,6 +1147,13 @@ public partial class HomeViewModel : ViewModelBase
         if (_matchingPipeline is null)
         {
             StatusMessage = "Matching pipeline not available.";
+            return;
+        }
+
+        var filePaths = GetFilesToMatch();
+        if (filePaths.Count == 0)
+        {
+            StatusMessage = "Select at least one source file to match.";
             return;
         }
 
@@ -1787,11 +1755,29 @@ public partial class HomeViewModel : ViewModelBase
         return originalFileName;
     }
 
-    private async Task<(
-        IReadOnlyDictionary<string, string> Patterns,
-        IReadOnlyDictionary<string, string> OutputRoots,
-        string PlanOutputRoot,
-        bool UseInPlaceDestinations)> GetPreviewConfigurationAsync(
+    private sealed record PreviewConfiguration(
+        IReadOnlyDictionary<string, string> Patterns, string OutputRoot, bool InPlace)
+    {
+        public string RootFor(string path) => InPlace ? SourceFolder(path) : OutputRoot;
+
+        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview)
+        {
+            if (!InPlace || !preview.Success || string.IsNullOrWhiteSpace(preview.NewPath))
+                return preview;
+
+            // Keep the evaluated and validated filename, not the template's organizing folders.
+            return preview with
+            {
+                NewPath = Path.Combine(SourceFolder(preview.OriginalPath), Path.GetFileName(preview.NewPath))
+            };
+        }
+    }
+
+    private static string SourceFolder(string path) =>
+        Path.GetDirectoryName(Path.GetFullPath(path))
+            ?? throw new InvalidOperationException($"Cannot determine the source folder for {path}.");
+
+    private async Task<PreviewConfiguration> GetPreviewConfigurationAsync(
         IReadOnlyList<string> filePaths)
     {
         var settings = _settingsRepository is null
@@ -1824,89 +1810,26 @@ public partial class HomeViewModel : ViewModelBase
                 : StringComparer.Ordinal)
             .ToList();
 
-        if (SelectedPreset is not null)
-        {
-            if (!string.IsNullOrWhiteSpace(SelectedPreset.OutputFolder))
-                outputRoots = [SelectedPreset.OutputFolder];
-        }
+        if (!string.IsNullOrWhiteSpace(SelectedPreset?.OutputFolder))
+            outputRoots = [SelectedPreset.OutputFolder];
 
         if (outputRoots.All(string.IsNullOrWhiteSpace))
         {
-            var inPlaceRoots = filePaths.ToDictionary(
-                path => path,
-                path =>
-                {
-                    var directory = Path.GetDirectoryName(Path.GetFullPath(path));
-                    if (string.IsNullOrWhiteSpace(directory))
-                    {
-                        throw new InvalidOperationException(
-                            $"Cannot determine the source folder for {path}.");
-                    }
-
-                    return directory;
-                },
-                OperatingSystem.IsWindows()
-                    ? StringComparer.OrdinalIgnoreCase
-                    : StringComparer.Ordinal);
-            var planOutputRoot = GetCommonOutputRoot(inPlaceRoots.Values);
-            return (patterns, inPlaceRoots, planOutputRoot, true);
+            var planRoot = GetCommonOutputRoot(filePaths.Select(SourceFolder));
+            return new PreviewConfiguration(patterns, planRoot, InPlace: true);
         }
-        else if (outputRoots.Any(string.IsNullOrWhiteSpace) ||
-            outputRoots.Count > 1)
+        if (outputRoots.Count > 1)
         {
             throw new InvalidOperationException(
                 "Movies and TV files require different output roots. Select a preset output folder or process each media type separately.");
         }
 
-        var outputRoot = outputRoots[0];
-        if (string.IsNullOrWhiteSpace(outputRoot))
-            throw new InvalidOperationException(
-                "Select an output folder before previewing.");
-
-        var fullOutputRoot = Path.GetFullPath(outputRoot);
-        return (
-            patterns,
-            filePaths.ToDictionary(
-                path => path,
-                _ => fullOutputRoot,
-                OperatingSystem.IsWindows()
-                    ? StringComparer.OrdinalIgnoreCase
-                    : StringComparer.Ordinal),
-            fullOutputRoot,
-            false);
-    }
-
-    private static FileOrganizationResult UseInPlaceDestination(
-        FileOrganizationResult preview)
-    {
-        if (!preview.Success || string.IsNullOrWhiteSpace(preview.NewPath))
-            return preview;
-
-        var sourceDirectory = Path.GetDirectoryName(Path.GetFullPath(preview.OriginalPath));
-        if (string.IsNullOrWhiteSpace(sourceDirectory))
-            return preview with
-            {
-                NewPath = null,
-                Success = false,
-                Warnings = (string[])
-                [
-                    .. preview.Warnings,
-                    "Cannot determine the source folder for an in-place rename."
-                ]
-            };
-
-        return preview with
-        {
-            NewPath = Path.Combine(
-                sourceDirectory,
-                Path.GetFileName(preview.NewPath))
-        };
+        return new PreviewConfiguration(patterns, Path.GetFullPath(outputRoots[0]), InPlace: false);
     }
 
     private static string GetCommonOutputRoot(IEnumerable<string> directories)
     {
         var roots = directories
-            .Select(Path.GetFullPath)
             .Distinct(OperatingSystem.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal)
@@ -2103,21 +2026,12 @@ public partial class HomeViewModel : ViewModelBase
     private void ResetSourceSelectionIntent()
     {
         _hasExplicitSourceSelection = false;
-        NotifySourceSelectionChanged();
         NotifyReviewStateChanged();
-    }
-
-    private void NotifySourceSelectionChanged()
-    {
-        OnPropertyChanged(nameof(SelectedOriginalFileCount));
-        OnPropertyChanged(nameof(HasExplicitSourceSelection));
-        OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
     }
 
     private void NotifyReviewSelectionChanged()
     {
         OnPropertyChanged(nameof(SelectedReviewedFileCount));
-        OnPropertyChanged(nameof(HasSelectableReviewedFiles));
         OnPropertyChanged(nameof(AreAllReviewedFilesSelected));
     }
 
@@ -2128,9 +2042,7 @@ public partial class HomeViewModel : ViewModelBase
             _approvedPlan is not null ||
             _hasCompletedApplication != preserveCompletedApplication;
         _approvedPlan = null;
-        _previewPatterns = null;
-        _previewOutputRoots = null;
-        _previewUsesInPlaceDestinations = false;
+        _previewConfiguration = null;
         _hasCompletedApplication = preserveCompletedApplication;
         if (!stateChanged) return;
         NotifyReviewStateChanged();
@@ -2138,6 +2050,8 @@ public partial class HomeViewModel : ViewModelBase
 
     private void NotifyReviewStateChanged()
     {
+        OnPropertyChanged(nameof(HasSelectableReviewedFiles));
+        SelectAllReviewedCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
         OnPropertyChanged(nameof(WorkflowStepTitle));

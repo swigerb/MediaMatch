@@ -37,7 +37,7 @@
 
         <Grid Grid.Row="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" MinHeight="320" />
+                <RowDefinition Height="*" MinHeight="300" />
                 <RowDefinition Height="Auto" MaxHeight="240" />
             </Grid.RowDefinitions>
 

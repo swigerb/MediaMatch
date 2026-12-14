@@ -329,7 +329,7 @@ public sealed partial class HomePage : Page
         switch (sender.Key)
         {
             case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
-                if (IsDescendantOfFocusedElement(PreviewPane))
+                if (IsFocusWithin(PreviewPane))
                 {
                     if (ViewModel.SelectAllReviewedCommand.CanExecute(null))
                         ViewModel.SelectAllReviewedCommand.Execute(null);
@@ -382,7 +382,7 @@ public sealed partial class HomePage : Page
         return false;
     }
 
-    private bool IsDescendantOfFocusedElement(DependencyObject ancestor)
+    private bool IsFocusWithin(DependencyObject ancestor)
     {
         if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused)
             return false;

@@ -23,7 +23,13 @@ public sealed class WinUiSafetyRegressionTests
         contentRows.Should().NotBeNull();
         var rows = contentRows!.Elements().ToList();
         rows[0].Attribute("Height").Should().NotBeNull();
-        rows[0].Attribute("MinHeight")!.Value.Should().Be("320");
+        var shellRows = navigation.Parent.Parent!
+            .Element(document.Root.Name.Namespace + "Grid.RowDefinitions")!.Elements().ToArray();
+        var fixedHeight = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("Height")!;
+        var pageMinimum = (int)rows[0].Attribute("MinHeight")!;
+        pageMinimum.Should().BeGreaterThanOrEqualTo(300);
+        (fixedHeight + pageMinimum + (int)rows[1].Attribute("MaxHeight")!).Should()
+            .BeLessThanOrEqualTo(640 - 10, "the minimum window must also fit the non-client frame");
         rows[1].Attribute("Height")!.Value.Should().Be("Auto");
         rows[1].Attribute("MaxHeight")!.Value.Should().Be("240");
 

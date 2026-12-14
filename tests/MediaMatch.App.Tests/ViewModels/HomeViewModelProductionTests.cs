@@ -19,6 +19,41 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
+    public async Task MatchCommand_ExplicitSubset_OnlyPreviewsCheckedSourcesAndNeverApprovesThem()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subset_").FullName;
+        try
+        {
+            var files = await CreateSourcesAsync(root, 3);
+            var plan = CreatePlan(root, RenameAction.Move, [files[1]], [Path.Combine(root, "Second.mkv")]);
+            var (vm, preview) = CreateViewModel(root, plan);
+            vm.AddFiles(files);
+            vm.SelectAllCommand.Execute(null);
+            vm.AreAllOriginalFilesSelected.Should().BeTrue();
+            vm.SetOriginalFilesSelected(false);
+            vm.MatchCommand.CanExecute(null).Should().BeFalse();
+            vm.OriginalFiles[1].IsSelected = true;
+            vm.AreAllOriginalFilesSelected.Should().BeNull();
+            vm.MatchCommand.CanExecute(null).Should().BeTrue();
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            preview.Verify(service => service.PreviewPlanAsync(
+                It.Is<IReadOnlyList<string>>(paths => paths.Count == 1 && paths[0] == files[1]),
+                It.IsAny<string>(), root, RenameAction.Move, It.IsAny<CancellationToken>()), Times.Once);
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.SelectAllReviewedCommand.Execute(null);
+            vm.CanApplyRenames.Should().BeTrue();
+            vm.SetReviewedFilesSelected(false);
+            vm.CanApplyRenames.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_AllSourcesDirectMatch_DoesNotExpandCheckedSubset()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_direct_match_").FullName;
@@ -52,8 +87,10 @@ public sealed class HomeViewModelProductionTests
 
             vm.MatchedFiles[0].IsSelected = true;
             vm.MatchedFiles[2].IsSelected = true;
+            vm.AreAllReviewedFilesSelected.Should().BeNull();
             await vm.RenameCommand.ExecuteAsync(null);
 
+            vm.SelectAllReviewedCommand.CanExecute(null).Should().BeFalse();
             File.Exists(destinations[0]).Should().BeTrue();
             File.Exists(destinations[1]).Should().BeFalse();
             File.Exists(destinations[2]).Should().BeTrue();

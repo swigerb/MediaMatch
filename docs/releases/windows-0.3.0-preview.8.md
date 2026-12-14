@@ -36,8 +36,8 @@ review (#29, #35, #43, #44, #61):
   mode tabs stay legible at minimum width (#35, #44, #61).
 - Accessibility: preset rows expose the preset name instead of a CLR type
   name, the ConflictDialog rename button has an accessible name, and the
-  command console footer button supports pointer, keyboard and UI Automation
-  activation (#44, #61).
+  console navigation item opens through UI Automation selection or invoke
+  (#44, #61).
 - A second Ctrl+Shift+C closes the command console even when the console
   input has focus. Blank preset names are rejected. The rename preview shows
   the proposed file name first, with the folder as secondary text (#61).
