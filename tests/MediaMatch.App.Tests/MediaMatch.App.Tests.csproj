@@ -68,6 +68,7 @@
     <Compile Include="..\..\src\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="LinkedSources\ConsoleNavigationActivationGate.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\HomePageLayoutMetrics.cs" Link="LinkedSources\HomePageLayoutMetrics.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\PresetManagerSession.cs" Link="LinkedSources\PresetManagerSession.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\LogViewerEntries.cs" Link="LinkedSources\LogViewerEntries.cs" />
   </ItemGroup>
 
 </Project>

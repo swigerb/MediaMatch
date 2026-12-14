@@ -7,6 +7,63 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public static class HomePageLayoutMetrics
 {
+    /// <summary>Smallest review-list viewport: one complete Matched Names row (about 112 DIP) plus slack.</summary>
+    public const double ListViewportFloor = 120;
+
+    /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
+    public const double ListViewportCeiling = 240;
+
+    /// <summary>
+    /// Minimum list viewport so at least one realized review row is fully visible.
+    /// </summary>
+    public static double ListViewportMinimum(double measuredRowHeight) =>
+        Math.Min(ListViewportCeiling, Math.Max(ListViewportFloor, Math.Ceiling(Positive(measuredRowHeight))));
+
+    /// <summary>
+    /// Pane minimum = header + header/list spacing + list border + list viewport, so the header
+    /// and border no longer eat into the viewport the pane minimum was meant to guarantee.
+    /// </summary>
+    public static double PaneMinimumHeight(
+        double headerHeight,
+        double paneRowSpacing,
+        double verticalBorderThickness,
+        double listViewportMinimum) =>
+        Positive(headerHeight) + Positive(paneRowSpacing) + Positive(verticalBorderThickness) +
+        Positive(listViewportMinimum);
+
+    /// <summary>The list viewport left inside a pane of the given height.</summary>
+    public static double ListViewportHeight(
+        double paneHeight,
+        double headerHeight,
+        double paneRowSpacing,
+        double verticalBorderThickness) =>
+        Positive(Positive(paneHeight) - Positive(headerHeight) - Positive(paneRowSpacing) -
+                 Positive(verticalBorderThickness));
+
+    /// <summary>The height the flexible row receives once the content grid has the given height.</summary>
+    public static double FlexibleRowHeight(
+        double contentHeight,
+        double verticalPadding,
+        double rowSpacing,
+        IReadOnlyList<double> rowHeights,
+        int flexibleRowIndex)
+    {
+        var fixedHeight = Positive(verticalPadding) + Positive(rowSpacing) * Math.Max(0, rowHeights.Count - 1);
+        for (var i = 0; i < rowHeights.Count; i++)
+        {
+            if (i != flexibleRowIndex)
+                fixedHeight += Positive(rowHeights[i]);
+        }
+
+        return Positive(contentHeight - fixedHeight);
+    }
+
+    /// <summary>The height each pane receives from a list area of the given height.</summary>
+    public static double PaneHeight(double listAreaHeight, double paneRowSpacing, bool panesStacked) =>
+        panesStacked
+            ? Positive(Positive(listAreaHeight) - Positive(paneRowSpacing)) / 2
+            : Positive(listAreaHeight);
+
     public static double MinimumListAreaHeight(
         bool isListAreaVisible,
         double sourcePaneMinHeight,
