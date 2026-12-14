@@ -46,7 +46,7 @@ MediaMatch's template syntax rather than copying Python format strings.
 | Targets | Repeat `--path` or positional paths after a verb | Implemented | Implemented, invocation-local CWD | E1 path/quoted-input tests; E2 scan test |
 | `--batch` | `--batch` / `--non-interactive` | No unattended prompts; reviewed apply requires `--yes` | Same authorization rule | E2 batch-without-yes; E3 reviewed-plan authorization |
 | `--verbose` | `--verbose` | Redacted invocation summary on stderr | Structured informational summary | E1/E2 diagnostics cases; not per-item execution tracing or a global log-level change |
-| `--hits` | `match --hits <COUNT>` / `rename --hits <COUNT>` | Limits retained candidates returned or offered for each metadata search | Same shared rename/match candidate limit | Shared parsed preview candidate cap; E2 match candidate limit |
+| `--hits` | `match --hits <COUNT>` / `rename --hits <COUNT>` | Defaults to 10 for rename (previously unlimited) and limits retained candidates returned or offered for each metadata search | Same shared rename/match candidate limit | The configured `hits` default now applies to rename when `--hits` is omitted; explicit options override it |
 | `--no-style` | `--no-style` | Disables Spectre ANSI styling | Structured XAML output has no terminal ANSI styling | Source behavior; no dedicated styling-equivalence case |
 | Interactive selection | `--provider` with `--candidate` or exact ID; native selection dialog | Implemented | Implemented | E2 ambiguous selection; E3 exact selection |
 | Help/version | `--help`, `--version` | Implemented | Same command tree | Native-RID CLI smoke; installed pane interaction still unverified |

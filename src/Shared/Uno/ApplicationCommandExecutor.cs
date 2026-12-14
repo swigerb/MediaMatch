@@ -806,7 +806,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                             ct)
                         .ConfigureAwait(false);
                     if (selection.IsProviderOnly &&
-                        selected.Candidates is { Count: > 1 } &&
+                        !selected.Success &&
+                        selected.Identity is null &&
+                        selected.Candidates is { Count: >= 1 } &&
                         !request.Output.Batch)
                     {
                         var candidate = await SelectCandidateAsync(
