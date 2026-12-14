@@ -849,6 +849,8 @@ public sealed class ConfigurationFoundationProcessTests
             return snapshot;
         foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
         {
+            if (string.Equals(Path.GetExtension(file), ".lock", StringComparison.OrdinalIgnoreCase))
+                continue;
             snapshot[Path.GetRelativePath(directory, file)] = await Sha256Async(file);
         }
         return snapshot;
