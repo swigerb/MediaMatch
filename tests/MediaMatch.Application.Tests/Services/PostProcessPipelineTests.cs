@@ -142,6 +142,35 @@ public sealed class PostProcessPipelineTests
     }
 
     [Fact]
+    public async Task ExecuteAfterApplyAsync_CancellationPropagatesAndStopsLaterActions()
+    {
+        using var cts = new CancellationTokenSource();
+        var first = CreateAction("first");
+        first.Setup(value => value.ExecuteAsync(
+                It.IsAny<FileOrganizationResult>(),
+                It.IsAny<CancellationToken>()))
+            .Callback(() => cts.Cancel())
+            .Returns(Task.CompletedTask);
+        var later = CreateAction("later");
+        var pipeline = new PostProcessPipeline([first.Object, later.Object]);
+        var selected = new HashSet<string>(["first", "later"], StringComparer.OrdinalIgnoreCase);
+
+        var act = () => RenamePostActionService.ExecuteAfterApplyAsync(
+            [SuccessResult],
+            selected,
+            pipeline,
+            cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        first.Verify(
+            value => value.ExecuteAsync(SuccessResult, It.IsAny<CancellationToken>()),
+            Times.Once);
+        later.Verify(
+            value => value.ExecuteAsync(It.IsAny<FileOrganizationResult>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task ExecuteAfterApplyAsync_RunsOnceOnlyForSuccessfulCommittedItems()
     {
         var action = CreateAction("recording");
