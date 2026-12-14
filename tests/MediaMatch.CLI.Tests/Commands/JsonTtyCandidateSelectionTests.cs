@@ -71,15 +71,20 @@ public sealed class JsonTtyCandidateSelectionTests
     {
         using var fixture = new JsonSelectionFixture();
         var interaction = new RecordingCommandInteraction();
-
         var exitCode = await fixture.InvokeAsync(
             fixture.Arguments(command, "table"),
             interaction);
 
         if (command == "rename")
-            exitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
-        else
+        {
             exitCode.Should().Be(MediaMatchExitCodes.Success);
+            fixture.SelectedRenameIdentity.Should().NotBeNull();
+            fixture.SelectedRenameIdentity!.Year.Should().Be(1984);
+        }
+        else
+        {
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
+        }
         interaction.SelectCount.Should().Be(1);
     }
 
@@ -223,6 +228,8 @@ public sealed class JsonTtyCandidateSelectionTests
 
         public string Root => _root;
 
+        public MatchIdentity? SelectedRenameIdentity { get; private set; }
+
         public List<string> Arguments(string command, string format)
         {
             var arguments = new List<string>
@@ -308,11 +315,13 @@ public sealed class JsonTtyCandidateSelectionTests
             var json = arguments.Any(argument =>
                 argument.Equals("--format", StringComparison.OrdinalIgnoreCase)
                 || argument.Equals("--json", StringComparison.OrdinalIgnoreCase));
-            return await commandLine.InvokeAsync(
+            var exitCode = await commandLine.InvokeAsync(
                 arguments,
                 new CliConsoleOutput(json),
                 interaction,
                 _root);
+            SelectedRenameIdentity = preview.SelectedIdentity;
+            return exitCode;
         }
 
         public void Dispose()
@@ -433,6 +442,8 @@ public sealed class JsonTtyCandidateSelectionTests
         IOptionsRenamePreviewService,
         IMatchSelectionPreviewService
     {
+        public MatchIdentity? SelectedIdentity { get; private set; }
+
         private static readonly IReadOnlyList<MatchIdentity> Candidates =
         [
             new MatchIdentity(
@@ -482,22 +493,31 @@ public sealed class JsonTtyCandidateSelectionTests
             Task.FromResult(
                 options.Selection is null
                     ? CreatePlan(filePaths, outputRoot, action)
-                    : CreateResolvedPlan(filePaths, outputRoot, action));
+                    : CreateResolvedPlan(filePaths, outputRoot, action, options.Selection));
 
         public Task<FileOrganizationResult> PreviewSelectedAsync(
             string filePath,
             MatchSelection selection,
             string renamePattern,
             string outputRoot,
-            CancellationToken ct = default) =>
-            Task.FromResult(new FileOrganizationResult(
+            CancellationToken ct = default)
+        {
+            var identity = selection.ProviderId == "841"
+                ? Candidates[0]
+                : Candidates[1];
+            SelectedIdentity = identity;
+            var destinationName = identity.Year == 1984
+                ? "Dune (1984).mkv"
+                : "Dune (2021).mkv";
+            return Task.FromResult(new FileOrganizationResult(
                 filePath,
-                Path.Combine(outputRoot, "Dune (2021).mkv"),
+                Path.Combine(outputRoot, destinationName),
                 0.95f,
                 MediaType.Movie,
                 [],
                 Success: true,
-                Identity: Candidates[1]));
+                Identity: identity));
+        }
 
         private static FileOrganizationPlan CreatePlan(
             IReadOnlyList<string> filePaths,
@@ -521,20 +541,28 @@ public sealed class JsonTtyCandidateSelectionTests
                 items);
         }
 
-        private static FileOrganizationPlan CreateResolvedPlan(
+        private FileOrganizationPlan CreateResolvedPlan(
             IReadOnlyList<string> filePaths,
             string outputRoot,
-            RenameAction action)
+            RenameAction action,
+            MatchSelection selection)
         {
+            var identity = selection.ProviderId == "841"
+                ? Candidates[0]
+                : Candidates[1];
+            SelectedIdentity = identity;
+            var destinationName = identity.Year == 1984
+                ? "Dune (1984).mkv"
+                : "Dune (2021).mkv";
             var items = filePaths
                 .Select(file => new FileOrganizationResult(
                     file,
-                    Path.Combine(outputRoot, "Dune (2021).mkv"),
+                    Path.Combine(outputRoot, destinationName),
                     0.95f,
                     MediaType.Movie,
                     [],
                     Success: true,
-                    Identity: Candidates[1]))
+                    Identity: identity))
                 .ToArray();
             return new FileOrganizationPlan(
                 Guid.NewGuid(),
