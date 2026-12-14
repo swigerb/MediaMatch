@@ -14,7 +14,7 @@ lookup and returns resolved provider, provider ID, year, confidence and
 
 ## mNamer settings mapping
 
-This is a capability inventory for **MediaMatch source `df30d37`**, not a
+This is a capability inventory for **MediaMatch source `34807d6`**, not a
 declaration of completed parity. The pinned mNamer 2.8.0 sources are
 [settings and directives](https://github.com/jkwill87/mnamer/blob/f352733508631e793ec5355121fd2c98b3faff35/mnamer/setting_store.py),
 [argument handling](https://github.com/jkwill87/mnamer/blob/f352733508631e793ec5355121fd2c98b3faff35/mnamer/argument.py)
@@ -26,11 +26,11 @@ spelling below. mNamer's short/compact aliases, such as `-b`, `--movieapi` and
 `--nocache`, are not promised as literal aliases. Format strings must use
 MediaMatch's template syntax rather than copying Python format strings.
 
-| mNamer capability | MediaMatch mapping | Terminal at df30d37 | Native at df30d37 | Evidence or remaining acceptance |
+| mNamer capability | MediaMatch mapping | Terminal at 34807d6 | Native at 34807d6 | Evidence or remaining acceptance |
 |---|---|---|---|---|
 | Targets | Repeat `--path` or positional paths after a verb | Implemented | Implemented, invocation-local CWD | E1 path/quoted-input tests; E2 scan test |
 | `--batch` | `--batch` / `--non-interactive` | No unattended prompts; reviewed apply requires `--yes` | Same authorization rule | E2 batch-without-yes; E3 reviewed-plan authorization |
-| `--verbose` | `--verbose` | Accepted, no extra detail | Accepted, no extra detail | Unimplemented; no passing behavior case |
+| `--verbose` | `--verbose` | Redacted invocation summary on stderr | Structured informational summary | E1/E2 diagnostics cases; not per-item execution tracing or a global log-level change |
 | `--hits` | `match --hits <COUNT>` | Limits candidate output; rename always rejects it with exit 2 | Same match limit and rename rejection | E1 rename-hits rejection; E2 candidate limit |
 | `--no-style` | `--no-style` | Disables Spectre ANSI styling | Structured XAML output has no terminal ANSI styling | Source behavior; no dedicated styling-equivalence case |
 | Interactive selection | `--provider` with `--candidate` or exact ID; native selection dialog | Implemented | Implemented | E2 ambiguous selection; E3 exact selection |
@@ -38,26 +38,26 @@ MediaMatch's template syntax rather than copying Python format strings.
 | `--recurse` | `--recursive` / `--recurse` | Implemented | Implemented | E1 request equivalence; E3 README process example |
 | `--ignore` | Repeat `--ignore <REGEX>` | Bounded regex filtering | Bounded regex filtering | E1 malformed regex; E3 before-mutation rejection; complete filter parity not yet demonstrated |
 | `--mask` | `--mask <GLOB[,GLOB...]>` | Implemented | Implemented | Shared discovery source; dedicated cross-host filter case still needed |
-| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Passed to matching and rename pattern/root selection | Scan/match honor it; rename pattern/root selection still uses detected type | Native rename override is a source gap, not an approved difference |
-| `--lower`, `--scene` | Same long options on rename | Transform generated path segments | Exit 2 | E3 scene/contained dry run; native behavior incomplete |
-| `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match honors it; rename returns exit 2 | E2 language scope; native rename incomplete |
-| `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented for detected type | Pattern-selection source; exact cross-host equivalence coverage still needed |
-| Per-type directories | `--movie-directory`, `--episode-directory` | Implemented | Implemented for detected type | E3 per-media configuration; native override/equivalence gaps remain |
-| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Rewrites template text, not parsed metadata | Exit 2 | **Semantic gap:** mNamer transforms parsed string metadata before provider selection (`target.py:240-249`) |
-| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Exit 2 | E3 contained scene-path case; native behavior incomplete |
-| `movie_api` | `--movie-api` with `TMDb` or `OMDb` | Requires an exact ID/candidate; provider-only search returns exit 2 | Same shared restriction | E1 provider-without-selection rejection is evidence of the gap, not parity |
-| `episode_api` | `--episode-api` with `TVMaze` or `TVDb` | Same selection requirement | Same selection requirement | TVDb is a MediaMatch extension; 2.8.0 removed it |
+| `--media` | Values: `auto`, `movie`, `episode`, `series`, `tv`, `music` | Rename pattern/root honor the override; provider-domain override remains incomplete | Rename pattern/root honor the override; provider-domain equivalence still needs correction | E4 proves formatting/root only; a real forced-movie CLI probe still selected TVMaze episode metadata |
+| `--lower`, `--scene` | Same long options on rename | Transform generated path segments | Same shared transformation | E2/E3 contained-path cases |
+| `--language` | `--language <CODE>` / `--lang` | Invocation-local provider language | Match and rename use invocation-local language | E2 language scope and native rename options |
+| `movie_format`, `episode_format` | `--movie-format`, `--episode-format` | Implemented | Implemented, including explicit media override | E4 exact pattern/root destinations; lookup-domain limitation is separate |
+| Per-type directories | `--movie-directory`, `--episode-directory` | Implemented | Implemented, including explicit media override | E4 exact destination roots |
+| `replace_before` | `--replace-before SEARCH=REPLACEMENT` | Transforms parsed string metadata before lookup | Same shared parsed-metadata pipeline | E5 real provider queries and CLI/native preview paths; templates are not rewritten |
+| `replace_after` | `--replace-after SEARCH=REPLACEMENT` | Rewrites generated path segments | Same shared transformation | E2/E3 contained-path cases |
+| `movie_api` | `--movie-api` with `TMDb` or `OMDb` | Restricts normal search to that provider; provider-only rename is review-only | Same shared selection contract | E1/E5 provider-only search and selection tests; exact selection is still required to authorize ambiguous work |
+| `episode_api` | `--episode-api` with `TVMaze` or `TVDb` | Restricts normal search to that provider | Same shared selection contract | TVDb is a MediaMatch extension; 2.8.0 removed it |
 | `--id-imdb`, `--id-tmdb`, `--id-tvmaze` | Those options or `--imdb-id`, `--tmdb-id`, `--tvmaze-id` | Infer OMDb, TMDb or TVMaze respectively | Same shared converter | E1 canonical provider inference and namespace tests |
 | Historical `--id-tvdb` | `--id-tvdb` / `--tvdb-id` | Infers TVDb | Same shared converter | MediaMatch extension, not an active mNamer 2.8.0 option |
 | Generic exact selection | `--provider NAME --provider-id ID` or `--candidate INDEX` | Explicit provider required | Same validation | E1 provider/namespace tests; E3 exact reviewed selection |
 | `--test` | `--test` / `--dry-run` | No file mutation or post-actions | Preview only; Uno apply stays gated | E3 reviewed dry-run and post-action rejection; native-RID NFO smoke |
-| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; preview/save may omit selection | Rejects a missing selection even for preview/save | No-guess preview validation differs between hosts; not full parity |
+| `--no-guess` | Same long option | Direct apply requires selection or reviewed plan; dry-run/save may omit selection | Same validation | `--action test` alone is not the `--dry-run` exemption and still requires selection |
 | `--no-overwrite` | Same long option; no-clobber is mandatory | Cannot disable no-clobber | Cannot disable no-clobber | E2/E3 occupied-destination preservation |
 | `--no-cache` | Invocation-local cache bypass | Does not delete cache | Does not delete cache | E3 provider-cache bypass; native scope is source-reviewed |
 | `--clear-cache` | `cache clear` | Explicit clear, with failures reported | Same command/service | E3 real cache clear/failure; no equivalent root alias is claimed |
-| `--config-dump` | Root `--config-dump` or `config dump` | Redacted defaults/persisted configuration | Same command; native secret redaction applies | E3 config dump; E2 default-config handling |
-| `--config-ignore` | Same long option | Defaults for this invocation | Only config get/list/dump honor it; other commands return exit 2 | E2/E3 config-ignore cases; native execution scope incomplete |
-| `--config-path`, ancestor config discovery | No equivalent file-selection/discovery feature | Missing; profile environment variables are not hierarchical config parity | Missing | Source work or explicit approval still required |
+| `--config-dump` | Root `--config-dump` or `config dump` | Redacted effective defaults/file/profile configuration | Same command and redaction | E3/E6 configuration cases |
+| `--config-ignore` | Same long option | Defaults for this invocation; explicit flags still apply | Invocation-local defaults without changing GUI settings | E4 real scope disposal and overlapping-snapshot checks; cache bypass remains separate |
+| `--config-path`, ancestor config discovery | `--config-path FILE`; nearest `.mediamatch.json`, then home | Implemented for the existing 20 stable settings keys | Same resolution and invocation-local settings | E6 foundation tests; reusable command-default fields remain incomplete |
 | API-key settings | `config set omdb_api_key`, `tmdb_api_key`; shared encrypted store | Implemented | Supported settings keys, with redaction | E3 production configuration/encryption cases; no embedded upstream key is copied |
 | `api_key_tvmaze` | No key needed or transmitted to the public TVMaze API | Keyless TVMaze | Keyless TVMaze | Live TVMaze acceptance; obsolete key setting is not reproduced |
 
@@ -65,8 +65,8 @@ The settings inventory covers all fields declared in `setting_store.py:36-355`.
 Two important 2.8.0 reconciliations: `argument.py:80-85` rejects TVDb IDs, and
 `setting_store.py:443-450` rejects removed TVDb configuration. MediaMatch's TVDb
 support is additional functionality. mNamer `replace_before` acts on parsed
-metadata, whereas the current MediaMatch template rewrite does not reproduce
-that capability.
+metadata. MediaMatch now follows that ordering while keeping physical source
+identity and canonical provider-returned metadata separate.
 
 Evidence keys name executable cases, not blanket coverage:
 
@@ -74,8 +74,7 @@ Evidence keys name executable cases, not blanket coverage:
   `InvokeAsync_ArgvAndQuotedConsoleInput_ProduceEquivalentRequest`,
   `InvokeAsync_ExternalIdOnly_InfersCanonicalProvider`,
   `InvokeAsync_RenameHits_IsRejectedBeforeExecution`,
-  `InvokeAsync_ProviderWithoutExactSelection_IsRejectedUnattended`, and the
-  namespace/regex/Unicode/UNC cases.
+  provider-only selection, diagnostics, and namespace/regex/Unicode/UNC cases.
 - **E2:** [native executor tests](../tests/MediaMatch.App.Tests/Services/ApplicationCommandExecutorTests.cs):
   detection/language scope, candidate limits, config-ignore defaults, batch
   authorization, exact reviewed apply, occupied destinations and ambiguity.
@@ -84,6 +83,64 @@ Evidence keys name executable cases, not blanket coverage:
   `ConfigIgnoreAndDump_UseDefaultsAndRedactPersistedSecrets`,
   `ReadmeExamples_NonemptyOfflineFixtures_DetectPreviewAndListConfiguration`,
   cache, per-media output, exact selection and reviewed-plan cases.
+- **E4:** Native `InvokeAsync_MediaOverride_UsesResolvedMediaPatternAndRootThroughNativeParser`
+  and CLI `RenameMediaOverride_UsesDistinctConfiguredPatternAndRootThroughProductionEntryPoint`
+  assert exact destinations through the real preview engine, but deliberately
+  supply matching metadata. They do not prove provider-domain lookup.
+  `ExecuteAsync_ConfigIgnorePreviewExceptionOrCancellation_DisposesInstrumentedScope`
+  and `ConcurrentInvocationSnapshots_DisposeNestedScopesBeforeEachFlowReturns`
+  check disposal and values inside overlapping invocation flows.
+- **E5:** [matching tests](../tests/MediaMatch.Application.Tests/Pipeline/MatchingPipelineTests.cs)
+  cover transformed provider queries for automatic, provider-only and explicit
+  candidate selection. [preview tests](../tests/MediaMatch.Application.Tests/Services/RenamePreviewServiceTests.cs)
+  cover raw identity and isolated dot/extension replacement boundaries.
+  `RenameReplaceBefore_ProductionProcessUsesTransformedFnAndPreservesNfoSource`
+  and `ExecuteAsync_ReplaceBefore_PassesRulesToRealPreviewAndLeavesRawSource`
+  exercise the actual CLI process and native parser/preview respectively.
+- **E6:** [configuration parser/resolver tests](../tests/MediaMatch.Commands.Tests/ConfigurationFoundationRegressionTests.cs)
+  and [production configuration tests](../tests/MediaMatch.CLI.Tests/Commands/ConfigurationFoundationProcessTests.cs)
+  cover colon/response syntax, strict JSON, redaction and profile protection.
+  Home fallback, exact persisted-value assertions and additional native-parser
+  coverage are undergoing independent strengthening; passing totals do not
+  close those evidence gaps.
+
+## Parsed replacements and configuration files
+
+Before-replacements run in order on parsed release strings and the inferred
+series title before provider lookup. They do not rewrite template text, numeric
+season/episode identity, the physical source path or local sidecar lookup.
+Provider-returned canonical metadata remains authoritative. `{fn}` transforms
+only the raw filename stem; `{file}`, `{ext}` and `{extension}` retain raw
+identity. `ReleaseInfo.OriginalFileName` is a transformed metadata label, not a
+physical path or the source of the `{fn}` binding.
+
+Configuration precedence is explicit file, otherwise nearest ancestor
+`.mediamatch.json` (including the invocation directory), otherwise a home file.
+A selected file overlays fresh defaults, **not** the persisted profile. With no
+file, the shared persisted profile is used. `--config-ignore` bypasses both
+sources. Explicit command options win. This is a settings-file foundation:
+command defaults such as language, recursion, filters, media, action and
+replacement lists are not yet configurable at this checkpoint.
+
+Files are strict flat JSON with the same 20 stable keys supported by `config
+get/list/set`; unknown or duplicate normalized keys, unsupported value types,
+invalid cache duration and malformed JSON are errors. File-supplied credentials
+are plaintext input, although display and errors redact values; do not commit
+credential-bearing configuration files. API keys written with `config set`
+still use the shared encrypted store.
+
+Relative configuration paths and output roots resolve against the command's
+invocation directory, not the selected configuration file's directory.
+Response files, including nested `@file` includes, also resolve against the
+invocation directory, not the containing response file's directory. Blank and
+`#` comment lines are skipped and quoted arguments are supported. Recursive
+includes and nesting beyond 32 files fail with exit 2.
+
+`config set` writes the persisted store only. When a discovered file shadows
+it, the command warns that effective reads still use the file. A malformed
+discovered file blocks the command; explicit-file and ignore modes cannot be
+combined with `config set`. Configuration isolation does not clear the shared
+metadata cache; use `--no-cache` when an uncached lookup is required.
 
 ## Retained safety contract
 
@@ -106,17 +163,12 @@ unimplemented non-safety capabilities:
 
 ## Unapproved preview restrictions
 
-The df30d37 implementation has the following omissions or restrictions; they are
+The 34807d6 implementation has the following omissions or restrictions; they are
 not approved parity differences:
 
-- `--verbose` is accepted but emits no additional behavior.
-- Native lower/scene/replacement rewriting and rename language return exit 2;
-  per-type templates and directories already exist, but rename media override
-  and full cross-host equivalence remain incomplete.
-- `--config-ignore` works natively only for config get/list/dump.
-- `--no-guess` preview/save validation is stricter in the native host.
-- Parsed-metadata `replace_before` semantics and explicit/hierarchical config
-  file selection are missing.
+- Explicit rename media selection is not yet applied consistently to provider
+  lookup, even though pattern/root selection is corrected.
+- Configuration files do not yet supply reusable command defaults.
 - Native post-action execution and Uno rename apply remain gated.
 - Full native/CLI parity and GUI Wikidata QID entry are not complete.
 
@@ -161,7 +213,17 @@ cross-publishing an RID is not runtime proof for Windows/Linux ARM64 or macOS
 x64. Native x64 smoke evidence and macOS arm64 smoke enablement are separate
 gates; the exact-source results below identify what actually ran.
 
-## Integrated source status
+## Current candidate source
+
+Source `34807d6dfbdc236258721cd15500c9199e0c75cd` incorporates source-approved
+command scoping, parsed-metadata replacements and configuration-file discovery.
+Its full local solution run passed 1,707 tests with 3 skipped and 0 failures;
+the retained full log and nine distinct TRX files identify the projects.
+The skipped live-provider and ReFS cases are not passes. Source approval and
+these tests do not resolve the limitations above or authorize a release.
+This code is not contained in the existing preview.5 installer.
+
+## Packaged preview.5 source
 
 Source `df30d37769e1952b03a1a58adb2d22803885e960` is the integrated review
 source for preview.5. The approved toolchain uses .NET SDK `11.0.101`, runtime
@@ -184,8 +246,8 @@ changes, but that approval is not completion of [#43](https://github.com/swigerb
 or [#45](https://github.com/swigerb/MediaMatch/issues/45). Native Windows 11
 console keyboard, Narrator and High Contrast acceptance remains blocked/
 unverified, and macOS shortcut acceptance remains unverified. Uno apply remains
-gated. The table distinguishes explicit exit-2 rejections from the remaining
-rename media-override omission; neither is complete native/CLI parity.
+gated. The current-candidate table above includes later changes that are not
+present in this package; neither checkpoint establishes complete native/CLI parity.
 The numeric GUI recovery dialog does not accept Wikidata QIDs.
 
 The [Windows CI run](https://github.com/swigerb/MediaMatch/actions/runs/49173415186)
