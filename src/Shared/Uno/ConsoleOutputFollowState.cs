@@ -43,8 +43,9 @@ public enum ConsoleOutputSettleAction
 /// content moving earlier is a manual or UIA ScrollPattern move even while a follow scroll or entry change is
 /// pending, including a move within one wrapped entry. A trim leaves the reported position stale until the next
 /// layout pass, so positions are ignored until then and the comparison resumes against the pre-trim position.
-/// If a host temporarily stops reporting a previously known position, an upward offset change is treated as
-/// reader-owned. Hosts that never report a position continue to use the existing pending-marker fallback.
+/// If a host temporarily stops reporting a previously known position, an upward offset change requests a
+/// bounded confirmation pass rather than assuming it was reader-owned: virtualization estimates can move
+/// offsets without moving content. Hosts that never report a position continue to use the pending-marker fallback.
 /// </remarks>
 public sealed class ConsoleOutputFollowState
 {
@@ -66,6 +67,8 @@ public sealed class ConsoleOutputFollowState
     private int _lastTopEntryIndex = UnknownTopEntryIndex;
     private double _lastTopEntryInset;
     private bool _trimLayoutPending;
+    private bool _unknownPositionCheckPending;
+    private bool _unknownPositionCheckExhausted;
 
     public bool IsFollowing { get; private set; } = true;
 
@@ -94,6 +97,8 @@ public sealed class ConsoleOutputFollowState
         _userScrollPending = false;
         _followScrollPending = false;
         _entriesChangePending = false;
+        _unknownPositionCheckPending = false;
+        _unknownPositionCheckExhausted = false;
         return BeginSettle();
     }
 
@@ -105,6 +110,8 @@ public sealed class ConsoleOutputFollowState
         _lastStableVerticalOffset = 0;
         _trimLayoutPending = false;
         ForgetPosition();
+        _unknownPositionCheckPending = false;
+        _unknownPositionCheckExhausted = false;
         EndSettle();
     }
 
@@ -135,7 +142,16 @@ public sealed class ConsoleOutputFollowState
     }
 
     /// <summary>The console was shown or its viewport changed; re-settle when following.</summary>
-    public bool RequestFollow() => IsFollowing && BeginSettle();
+    public bool RequestFollow()
+    {
+        if (!IsFollowing || _unknownPositionCheckExhausted)
+            return false;
+
+        if (_unknownPositionCheckPending && IsSettlePending)
+            return true;
+
+        return BeginSettle();
+    }
 
     /// <param name="topEntryIndex">
     /// Absolute (trim-independent) index of the entry at the top of the viewport, or
@@ -170,15 +186,36 @@ public sealed class ConsoleOutputFollowState
         if (positionKnown)
             RecordPosition(topEntryIndex, topEntryInset, canMoveEarlier: !isIntermediate);
 
-        if (!atBottom &&
-            (topMovedUp ||
-             (unknownReportedPositionMovedUp && !_followScrollPending)))
+        if (positionKnown)
+        {
+            _unknownPositionCheckPending = false;
+            _unknownPositionCheckExhausted = false;
+        }
+
+        if (topMovedUp && !atBottom)
         {
             // Earlier content reached the top: this is a manual/UIA move, whatever programmatic change is pending.
             _userScrollPending = false;
             IsFollowing = false;
             EndSettle();
             return false;
+        }
+
+        if (IsFollowing &&
+            unknownReportedPositionMovedUp &&
+            !_followScrollPending &&
+            !_userScrollPending)
+        {
+            // A virtualized extent re-estimate can lower the offset without moving visible content. Request
+            // layout once and confirm against the known content position when it becomes available again.
+            if (_unknownPositionCheckExhausted)
+                return false;
+
+            _unknownPositionCheckPending = true;
+            if (IsSettlePending)
+                return true;
+
+            return BeginSettle();
         }
 
         if (_followScrollPending)
@@ -259,9 +296,17 @@ public sealed class ConsoleOutputFollowState
             !trimWasPending &&
             offsetMovedUp;
         if (topEntryIndex >= 0)
+        {
             RecordPosition(topEntryIndex, topEntryInset, canMoveEarlier: true);
-        if (!IsAtBottom(verticalOffset, scrollableHeight) &&
-            (topMovedUp || unknownReportedPositionMovedUp))
+            _unknownPositionCheckPending = false;
+            _unknownPositionCheckExhausted = false;
+        }
+        else if (unknownReportedPositionMovedUp)
+        {
+            _unknownPositionCheckPending = true;
+        }
+
+        if (topMovedUp && !IsAtBottom(verticalOffset, scrollableHeight))
         {
             _userScrollPending = false;
             IsFollowing = false;
@@ -278,11 +323,21 @@ public sealed class ConsoleOutputFollowState
 
         if (_passes >= MaxSettlePasses)
         {
+            var unknownPositionCheckExhausted = _unknownPositionCheckPending;
             EndSettle();
+            _unknownPositionCheckExhausted = unknownPositionCheckExhausted;
             return ConsoleOutputSettleAction.GaveUp;
         }
 
         _passes++;
+
+        if (_unknownPositionCheckPending)
+        {
+            if (topEntryIndex < 0 && !IsAtBottom(verticalOffset, scrollableHeight))
+                return ConsoleOutputSettleAction.Wait;
+
+            _unknownPositionCheckPending = false;
+        }
 
         if (_userScrollPending)
         {
@@ -350,6 +405,7 @@ public sealed class ConsoleOutputFollowState
         IsSettlePending = false;
         _entriesChangePending = false;
         _followScrollPending = false;
+        _unknownPositionCheckPending = false;
         _passes = 0;
         _bottomPasses = 0;
     }
