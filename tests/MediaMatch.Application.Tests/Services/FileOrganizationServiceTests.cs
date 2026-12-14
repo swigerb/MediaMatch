@@ -913,6 +913,7 @@ public sealed class FileOrganizationServiceTests
             return;
 
         var root = Directory.CreateTempSubdirectory("mediamatch_case_only_move_").FullName;
+        var journalPath = root + ".undo.json";
         try
         {
             if (!string.Equals(
@@ -923,10 +924,12 @@ public sealed class FileOrganizationServiceTests
 
             var source = Path.Combine(root, "movie.mkv");
             var destination = Path.Combine(root, "Movie.mkv");
-            await File.WriteAllBytesAsync(source, [0x4d, 0x45, 0x44, 0x49, 0x41, 0x00]);
+            var payload = new byte[] { 0x4d, 0x45, 0x44, 0x49, 0x41, 0x00 };
+            await File.WriteAllBytesAsync(source, payload);
 
+            var planId = Guid.NewGuid();
             var plan = new FileOrganizationPlan(
-                Guid.NewGuid(),
+                planId,
                 root,
                 RenameAction.Move,
                 [
@@ -938,9 +941,13 @@ public sealed class FileOrganizationServiceTests
                         [],
                         true)
                 ]);
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
             var sut = new FileOrganizationService(
                 _previewService.Object,
-                new PhysicalFileSystem());
+                new PhysicalFileSystem(),
+                undoJournal: undo);
 
             var results = await sut.ApplyAsync(plan);
 
@@ -948,17 +955,43 @@ public sealed class FileOrganizationServiceTests
             results[0].Success.Should().BeTrue();
             results[0].Warnings.Should().NotContain(warning =>
                 warning.Contains("identical", StringComparison.OrdinalIgnoreCase));
-            File.Exists(source).Should().BeFalse();
-            File.Exists(destination).Should().BeTrue();
-            (await File.ReadAllBytesAsync(destination))
-                .Should().Equal([0x4d, 0x45, 0x44, 0x49, 0x41, 0x00]);
-            Directory.GetFiles(root, "*", SearchOption.TopDirectoryOnly)
-                .Should().ContainSingle()
-                .Which.Should().Be(destination);
+            var renamedEntries = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .ToArray();
+            renamedEntries.Should().ContainSingle();
+            string.Equals(
+                renamedEntries[0].Name,
+                "Movie.mkv",
+                StringComparison.Ordinal).Should().BeTrue();
+            (await File.ReadAllBytesAsync(renamedEntries[0].FullName)).Should().Equal(payload);
+            Directory.EnumerateFileSystemEntries(
+                    root,
+                    "*mediamatch-case-rename*",
+                    SearchOption.TopDirectoryOnly)
+                .Should().BeEmpty();
+
+            var undone = await undo.UndoSessionAsync(planId);
+
+            undone.SucceededCount.Should().Be(1);
+            var restoredEntries = Directory.EnumerateFiles(root, "*", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .ToArray();
+            restoredEntries.Should().ContainSingle();
+            string.Equals(
+                restoredEntries[0].Name,
+                "movie.mkv",
+                StringComparison.Ordinal).Should().BeTrue();
+            (await File.ReadAllBytesAsync(restoredEntries[0].FullName)).Should().Equal(payload);
+            Directory.EnumerateFileSystemEntries(
+                    root,
+                    "*mediamatch-case-rename*",
+                    SearchOption.TopDirectoryOnly)
+                .Should().BeEmpty();
         }
         finally
         {
             Directory.Delete(root, recursive: true);
+            File.Delete(journalPath);
         }
     }
 
