@@ -31,9 +31,10 @@ public enum ConsoleOutputSettleAction
 }
 
 /// <summary>
-/// Decides when the command console output follows new entries. Only scroll input the pane attributes to the
-/// user can leave follow mode; programmatic scrolls and extent growth (which land short of a freshly grown
-/// extent) never do. Scrolling to the bottom runs after layout with a bounded number of passes.
+/// Decides when the command console output follows new entries. Upward scrolling can leave follow mode,
+/// including assistive-technology scrolling with no input event. Programmatic scrolls and extent growth
+/// (which land short of a freshly grown extent) never do. Scrolling to the bottom runs after layout with a
+/// bounded number of passes.
 /// </summary>
 public sealed class ConsoleOutputFollowState
 {
@@ -43,10 +44,14 @@ public sealed class ConsoleOutputFollowState
     public const int MaxUserInputWaitPasses = 3;
 
     private bool _userScrollPending;
+    private bool _followScrollPending;
+    private bool _entriesChangePending;
     private bool _lastEntryRevealed;
     private int _passes;
     private int _bottomPasses;
     private int _userWaitPasses;
+    private double _lastObservedVerticalOffset;
+    private double _lastStableVerticalOffset;
 
     public bool IsFollowing { get; private set; } = true;
 
@@ -76,6 +81,8 @@ public sealed class ConsoleOutputFollowState
     {
         IsFollowing = true;
         _userScrollPending = false;
+        _lastObservedVerticalOffset = 0;
+        _lastStableVerticalOffset = 0;
         EndSettle();
     }
 
@@ -88,7 +95,16 @@ public sealed class ConsoleOutputFollowState
         if (_userScrollPending && IsAtBottom(verticalOffset, scrollableHeight))
             _userScrollPending = false;
 
+        _lastObservedVerticalOffset = verticalOffset;
+        _lastStableVerticalOffset = verticalOffset;
+        _entriesChangePending = IsFollowing;
         return RequestFollow();
+    }
+
+    /// <summary>Marks a scroll initiated by the console's own follow-settle path.</summary>
+    public void MarkFollowOwnedScroll()
+    {
+        _followScrollPending = true;
     }
 
     /// <summary>The console was shown or its viewport changed; re-settle when following.</summary>
@@ -98,6 +114,23 @@ public sealed class ConsoleOutputFollowState
     {
         var atBottom = IsAtBottom(verticalOffset, scrollableHeight);
         var wasFollowing = IsFollowing;
+        var movedUp = !isIntermediate &&
+            (verticalOffset < _lastStableVerticalOffset - BottomTolerance ||
+             verticalOffset < _lastObservedVerticalOffset - BottomTolerance);
+        _lastObservedVerticalOffset = verticalOffset;
+        if (!isIntermediate)
+            _lastStableVerticalOffset = verticalOffset;
+
+        if (_followScrollPending)
+        {
+            if (!isIntermediate)
+                _followScrollPending = false;
+
+            // A follow-owned scroll may land short when an extent is still growing.
+            // It must not be interpreted as manual/AT scrolling.
+            _entriesChangePending = false;
+            return false;
+        }
 
         if (_userScrollPending)
         {
@@ -111,9 +144,22 @@ public sealed class ConsoleOutputFollowState
             _userScrollPending = false;
             IsFollowing = atBottom;
         }
+        else if (_entriesChangePending)
+        {
+            // Entry append/trim can generate ViewChanged offsets while layout clamps or grows the extent.
+            if (!isIntermediate)
+                _entriesChangePending = false;
+            return false;
+        }
         else if (!isIntermediate && atBottom)
         {
             IsFollowing = true;
+        }
+        else if (!isIntermediate && !atBottom && movedUp)
+        {
+            IsFollowing = false;
+            if (IsSettlePending)
+                EndSettle();
         }
 
         return IsFollowing && !wasFollowing && BeginSettle();
@@ -121,6 +167,8 @@ public sealed class ConsoleOutputFollowState
 
     public ConsoleOutputSettleAction OnLayoutUpdated(double verticalOffset, double scrollableHeight)
     {
+        _lastObservedVerticalOffset = verticalOffset;
+        _lastStableVerticalOffset = verticalOffset;
         if (!IsSettlePending)
             return ConsoleOutputSettleAction.None;
 
@@ -178,6 +226,8 @@ public sealed class ConsoleOutputFollowState
     private void EndSettle()
     {
         IsSettlePending = false;
+        _entriesChangePending = false;
+        _followScrollPending = false;
         _passes = 0;
         _bottomPasses = 0;
     }

@@ -280,10 +280,12 @@ public sealed partial class CommandConsolePane : UserControl
         {
             case ConsoleOutputSettleAction.RevealLastEntry when ViewModel.Entries.Count > 0:
                 // Realizes the last virtualized entry so the next pass measures the real extent.
+                _outputFollow.MarkFollowOwnedScroll();
                 OutputList.ScrollIntoView(ViewModel.Entries[^1]);
                 break;
             case ConsoleOutputSettleAction.RevealLastEntry:
             case ConsoleOutputSettleAction.ScrollToBottom:
+                _outputFollow.MarkFollowOwnedScroll();
                 scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
                 break;
             case ConsoleOutputSettleAction.Wait:
