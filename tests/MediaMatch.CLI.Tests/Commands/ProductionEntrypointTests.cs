@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
@@ -16,11 +18,15 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Moq.Protected;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
@@ -539,6 +545,103 @@ public sealed class ProductionEntrypointTests
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("items").GetProperty("value").GetString()
             .Should().Be(marker);
+    }
+
+    [Fact]
+    public async Task ProductionContainer_Issue17TmdbConfiguredKeyIsSentByRealProvider()
+    {
+        const string marker = "SYNTHETIC-ISSUE17-TMDB-MARKER";
+        using var fixture = new CliProcessFixture();
+
+        var set = await fixture.RunAsync(
+            "config",
+            "set",
+            "tmdb_api_key",
+            marker,
+            "--format",
+            "json");
+        var check = await fixture.RunAsync("config", "check", "--format", "json");
+
+        set.ExitCode.Should().Be(CliExitCodes.Success);
+        check.ExitCode.Should().Be(CliExitCodes.Success);
+        using var checkDocument = JsonDocument.Parse(check.StandardOutput);
+        checkDocument.RootElement.GetProperty("items")
+            .EnumerateArray()
+            .Single(item => item.GetProperty("name").GetString() == "tmdb")
+            .GetProperty("configured").GetBoolean().Should().BeTrue();
+
+        var settingsJson = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        settingsJson.Should().NotContain(marker);
+        using var profileDocument = JsonDocument.Parse(settingsJson);
+        profileDocument.RootElement.GetProperty("apiKeys").GetProperty("tmdbApiKey").GetString()
+            .Should().StartWith("ENC:");
+        string.Join(
+                Environment.NewLine,
+                set.StandardOutput,
+                set.StandardError,
+                check.StandardOutput,
+                check.StandardError,
+                settingsJson,
+                fixture.ReadAllLogs())
+            .Should()
+            .NotContain(marker);
+
+        string? outboundUrl = null;
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) =>
+                outboundUrl = request.RequestUri?.AbsoluteUri)
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"results":[{"id":17017,"title":"Issue17 Synthetic Movie","original_title":"Issue17 Synthetic Movie","release_date":"2026-01-01","original_language":"en"}]}""",
+                    Encoding.UTF8,
+                    "application/json")
+            });
+
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory),
+            workingDirectory: fixture.Root,
+            homeDirectory: fixture.Root);
+        var http = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0);
+        services.AddSingleton(http);
+
+        using var provider = services.BuildServiceProvider();
+        var tmdb = provider.GetServices<IMovieProvider>()
+            .OfType<TmdbMovieProvider>()
+            .Single();
+
+        tmdb.IsConfigured.Should().BeTrue();
+        var movies = await tmdb.SearchAsync("Issue17 Synthetic Movie");
+        movies.Should().ContainSingle(movie =>
+            movie.Name == "Issue17 Synthetic Movie" &&
+            movie.TmdbId == 17017);
+
+        outboundUrl.Should().NotBeNullOrWhiteSpace();
+        var queryStart = outboundUrl!.IndexOf('?');
+        queryStart.Should().BeGreaterThanOrEqualTo(0);
+        var parameters = outboundUrl[(queryStart + 1)..]
+            .Split('&', StringSplitOptions.RemoveEmptyEntries);
+        parameters.Count(parameter => parameter.StartsWith("api_key=", StringComparison.Ordinal))
+            .Should().Be(1);
+        var apiKeyParameter = parameters.Single(parameter =>
+            parameter.StartsWith("api_key=", StringComparison.Ordinal));
+        Uri.UnescapeDataString(apiKeyParameter["api_key=".Length..])
+            .Should().Be(marker);
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
     }
 
     [Fact]
