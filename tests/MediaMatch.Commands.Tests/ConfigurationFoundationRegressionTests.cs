@@ -25,6 +25,37 @@ public sealed class ConfigurationFoundationRegressionTests
     }
 
     [Theory]
+    [InlineData("movie")]
+    [InlineData("series")]
+    [InlineData("anime")]
+    [InlineData("music")]
+    public void StoredMalformedRenamePattern_FailsClosedWithoutFallback(string mediaKind)
+    {
+        var settings = new AppSettings();
+        switch (mediaKind)
+        {
+            case "movie":
+                settings.RenamePatterns.MoviePattern = "{n";
+                break;
+            case "series":
+                settings.RenamePatterns.SeriesPattern = "{n";
+                break;
+            case "anime":
+                settings.RenamePatterns.AnimePattern = "{n";
+                break;
+            case "music":
+                settings.MusicRenamePattern = "{n";
+                break;
+        }
+
+        var errors = CommandRenamePatternValidator.Validate(settings);
+
+        errors.Should().ContainSingle()
+            .Which.Should().Contain("Invalid pattern")
+            .And.Contain("Unbalanced");
+    }
+
+    [Theory]
     [InlineData("--config-path")]
     [InlineData("--config-path:synth.json")]
     [InlineData("@response.rsp")]

@@ -1136,8 +1136,12 @@ public sealed class MediaMatchCommandLineTests
         executor.Request.Should().NotBeNull();
     }
 
-    [Fact]
-    public async Task InvokeAsync_MalformedPattern_IsUsageErrorBeforeExecution()
+    [Theory]
+    [InlineData("--pattern")]
+    [InlineData("--movie-format")]
+    [InlineData("--episode-format")]
+    public async Task InvokeAsync_MalformedRenameOption_IsUsageErrorBeforeExecution(
+        string option)
     {
         using var directory = TempDirectory.Create();
         var executor = new RecordingExecutor();
@@ -1147,7 +1151,7 @@ public sealed class MediaMatchCommandLineTests
             Catalog("tmdb", episodeProviders: []));
 
         var exitCode = await runner.InvokeAsync(
-            ["rename", directory.Path, "--pattern", "{n", "--dry-run"],
+            ["rename", directory.Path, option, "{n", "--dry-run"],
             output,
             new RecordingInteraction(),
             directory.Path);
@@ -1156,6 +1160,31 @@ public sealed class MediaMatchCommandLineTests
         output.Result!.Errors.Should().ContainSingle()
             .Which.Should().Contain("Invalid pattern").And.Contain("Unbalanced");
         executor.Request.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("--pattern", "-{n}")]
+    [InlineData("--movie-format", "-{n}")]
+    [InlineData("--episode-format", "-{n}")]
+    [InlineData("--replace-after", "-=Release")]
+    public async Task InvokeAsync_DashPrefixedOptionValue_IsAccepted(
+        string option,
+        string value)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: ["tvdb"]));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", directory.Path, option, value, "--dry-run"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        executor.Request.Should().NotBeNull();
     }
 
     private static RegisteredDataSourceCatalog Catalog(

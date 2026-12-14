@@ -247,6 +247,60 @@ public sealed class MatchCommandTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_OpenSubtitlesForbidden_EmitsJsonErrorAndExitTwo()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_cli_opensubtitles_auth_");
+        var file = Path.Combine(directory.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "source");
+        var originalOut = Console.Out;
+        try
+        {
+            var diagnostics = new ProviderFailureDiagnostics();
+            var provider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
+            provider.SetupGet(candidate => candidate.Name).Returns("OpenSubtitles");
+            provider.SetupGet(candidate => candidate.IsAvailable).Returns(true);
+            provider
+                .Setup(candidate => candidate.SearchAsync(
+                    It.IsAny<string>(),
+                    "en",
+                    It.IsAny<CancellationToken>()))
+                .Callback(() => diagnostics.RecordAuthenticationFailure(
+                    "OpenSubtitles",
+                    HttpStatusCode.Forbidden,
+                    "opensubtitles_api_key"))
+                .ReturnsAsync([]);
+            var command = new SubtitleCommand([provider.Object], diagnostics);
+            using var stdout = new StringWriter();
+            Console.SetOut(stdout);
+
+            var exitCode = await command.ExecuteAsync(
+                null!,
+                new SubtitleSettings
+                {
+                    Path = file,
+                    Language = "en",
+                    Format = "json"
+                },
+                CancellationToken.None);
+
+            exitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            document.RootElement.GetProperty("status").GetString().Should().Be("error");
+            document.RootElement.GetProperty("exitCode").GetInt32()
+                .Should().Be(CliExitCodes.UsageOrConfiguration);
+            document.RootElement.GetProperty("errors").EnumerateArray()
+                .Select(element => element.GetString())
+                .Should().Contain(
+                    "OpenSubtitles rejected the configured API key (HTTP 403). Update opensubtitles_api_key.");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static MatchCommand CreateCommand(
         MatchingPipeline pipeline,
         IProviderFailureDiagnostics? failureDiagnostics = null)

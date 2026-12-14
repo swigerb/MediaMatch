@@ -1,3 +1,4 @@
+using System.Net;
 using FluentAssertions;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
@@ -397,6 +398,137 @@ public sealed class ApplicationCommandExecutorTests
             output.Events.Should().NotContain(@event => @event is CommandProgressEvent);
             result.Items!.Value.GetArrayLength().Should().Be(1);
             result.Items.Value[0].GetProperty("isMatch").GetBoolean().Should().BeFalse();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("TMDb", HttpStatusCode.Unauthorized, "tmdb_api_key",
+        "TMDb rejected the configured API key (HTTP 401). Update tmdb_api_key.")]
+    [InlineData("OMDb", HttpStatusCode.Unauthorized, "omdb_api_key",
+        "OMDb rejected the configured API key (HTTP 401). Update omdb_api_key.")]
+    [InlineData("TVDb", HttpStatusCode.Unauthorized, "tvdb_api_key",
+        "TVDb rejected the configured API key (HTTP 401). Update tvdb_api_key.")]
+    public async Task ExecuteAsync_MatchProviderAuthenticationFailure_EmitsJsonError(
+        string providerName,
+        HttpStatusCode statusCode,
+        string settingName,
+        string expectedError)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_auth_");
+        var file = Path.Combine(root.FullName, "Sample.2026.mkv");
+        await File.WriteAllTextAsync(file, "media");
+        var diagnostics = new ProviderFailureDiagnostics();
+        var pipeline = new Mock<IMatchingPipeline>(MockBehavior.Strict);
+        pipeline.Setup(candidate => candidate.ProcessAsync(
+                file,
+                It.IsAny<CancellationToken>()))
+            .Callback(() => diagnostics.RecordAuthenticationFailure(
+                providerName,
+                statusCode,
+                settingName))
+            .ReturnsAsync(MatchResult.NoMatch(MediaType.Movie));
+        var analysis = new Mock<IMediaAnalysisService>(MockBehavior.Strict);
+        analysis.Setup(candidate => candidate.AnalyzeAsync(
+                file,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MediaAnalysisResult(
+                file,
+                MediaType.Movie,
+                1,
+                "Sample",
+                null,
+                null,
+                2026,
+                null,
+                null,
+                null));
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            analysisService: analysis.Object,
+            matchingPipeline: pipeline.Object,
+            providerFailureDiagnostics: diagnostics);
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                new MatchRequest(
+                    [file],
+                    Recursive: false,
+                    NoCache: false,
+                    Preset: null,
+                    Mask: null,
+                    IgnorePatterns: [],
+                    MediaType: null,
+                    ProviderSelection: null,
+                    Hits: 10,
+                    DetectOnly: false,
+                    Language: null,
+                    Output: new CommandOutputOptions(Format: CommandOutputFormat.Json)),
+                CreateContext(root.FullName, output));
+
+            result.Status.Should().Be("error");
+            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            result.Errors.Should().ContainSingle()
+                .Which.Should().Be(expectedError);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SubtitleProviderForbidden_EmitsJsonError()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_opensubtitles_auth_");
+        var file = Path.Combine(root.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "media");
+        var diagnostics = new ProviderFailureDiagnostics();
+        var provider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("OpenSubtitles");
+        provider.SetupGet(candidate => candidate.IsAvailable).Returns(true);
+        provider.Setup(candidate => candidate.SearchAsync(
+                "Dune.2021",
+                "en",
+                It.IsAny<CancellationToken>()))
+            .Callback(() => diagnostics.RecordAuthenticationFailure(
+                "OpenSubtitles",
+                HttpStatusCode.Forbidden,
+                "opensubtitles_api_key"))
+            .ReturnsAsync([]);
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            subtitleProviders: [provider.Object],
+            providerFailureDiagnostics: diagnostics);
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                new SubtitleRequest(
+                    file,
+                    "en",
+                    new CommandOutputOptions(Format: CommandOutputFormat.Json)),
+                CreateContext(root.FullName, output));
+
+            result.Status.Should().Be("error");
+            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            result.Errors.Should().ContainSingle()
+                .Which.Should().Be(
+                    "OpenSubtitles rejected the configured API key (HTTP 403). Update opensubtitles_api_key.");
         }
         finally
         {
@@ -2531,7 +2663,9 @@ public sealed class ApplicationCommandExecutorTests
         IMetadataRequestContext? metadataRequestContext = null,
         IReadOnlyList<IMovieProvider>? movieProviders = null,
         IReadOnlyList<IEpisodeProvider>? episodeProviders = null,
-        IReadOnlyList<IPostProcessAction>? postActions = null)
+        IReadOnlyList<ISubtitleProvider>? subtitleProviders = null,
+        IReadOnlyList<IPostProcessAction>? postActions = null,
+        IProviderFailureDiagnostics? providerFailureDiagnostics = null)
     {
         var detector = new MediaDetector();
         var discovery = new MediaFileDiscovery(new MediaPathFilter());
@@ -2556,9 +2690,10 @@ public sealed class ApplicationCommandExecutorTests
             metadataCache,
             movieProviders ?? [],
             episodeProviders ?? [],
-            Array.Empty<ISubtitleProvider>(),
+            subtitleProviders ?? [],
             metadataRequestContext ?? Mock.Of<IMetadataRequestContext>(),
-            postActions);
+            postActions,
+            providerFailureDiagnostics);
     }
 
     private static CommandExecutionContext CreateContext(
