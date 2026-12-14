@@ -354,7 +354,82 @@ Evidence:
 
 Report in a comment on **#44**.
 
-### 9. Authorized UX audit gate
+### 9. [Issue #46: Console and GUI shared mutation boundary](https://github.com/swigerb/MediaMatch/issues/46)
+
+Steps:
+
+1. Use an owned disposable media file in an isolated test profile.
+2. Open the native console by navigation and by the documented keyboard
+   shortcut.
+3. Run `scan`, then a live metadata `match`, then a `dry-run`.
+4. Review the exact old and new names, progress and operation result.
+5. Use explicit reviewed approval to apply the result.
+6. Compare the filesystem inventory and undo result with the terminal
+   `mediamatch` host using the same inputs.
+7. Try repeated Enter, simultaneous console/GUI mutation requests and host
+   teardown; hiding the pane must not cancel work.
+8. Toggle the pane closed and reopened with the keyboard. Confirm input
+   receives focus on open and the prior control receives focus on close.
+9. Verify the shortcut does not collide with existing Home accelerators,
+   especially `Ctrl+Z`, and remains collision-free on macOS conventions.
+
+Pass criteria copied from the issue:
+
+- Enter executes a parsed input string through #43's shared
+  System.CommandLine contract and existing DI services. Do not spawn the
+  companion CLI, cmd/PowerShell/bash, a PTY or any web terminal; do not
+  duplicate parsing or call a separate file-renaming implementation.
+- Stream ordered structured output/progress/results asynchronously into #44's
+  ViewModel through dispatcher-safe batching. Parsing, HTTP, scanning,
+  hashing and file operations never run synchronously on the UI thread;
+  errors and cancellation are visible, not swallowed in `async void`
+  handlers.
+- Define an invocation-local working directory, effective configuration and
+  provider selection. Quoted Windows/POSIX paths, Unicode and `--` handling
+  match companion argv behavior. Relative paths must not depend on hidden
+  process-global CWD changes; no arbitrary shell evaluation or executable
+  escape hatch.
+- Wire interactive candidate selection and mutation confirmation via the shared
+  interaction interface. Console and ordinary GUI operations reuse the same
+  exact reviewed plan, identity checks, companion units, containment/no-clobber,
+  journal and undo services. A command is not allowed to bypass the GUI's
+  unresolved platform/provider safety gates.
+- Serialize conflicting mutations across console and GUI, not just inside the
+  pane. Repeated Enter cannot start duplicate operations; busy/queued/rejected
+  state is explicit. Cancellation and host shutdown propagate cooperatively
+  and preserve truthful partial/rollback/journal results. Hiding the pane alone
+  does not cancel work.
+- Add a discoverable menu/navigation toggle and a documented platform-
+  appropriate keyboard shortcut, checked for collisions with existing Home
+  accelerators (including Ctrl+Z) and macOS conventions. Opening focuses
+  input; closing restores prior focus; no keyboard trap or command-history
+  navigation conflict.
+- Console Clear/Copy/history actions have the presentation-only behavior in
+  #44. Credential-setting input is not echoed into history/logs/copy output;
+  existing sanitized diagnostics are retained without exposing raw provider
+  tokens.
+- Register the shared command dispatcher and host adapters in Windows, Linux
+  and macOS composition roots. Dispose/cancel subscriptions on teardown;
+  reopening the pane does not duplicate handlers or output. Preserve existing
+  app launch, navigation, datasource and settings behavior.
+- A native walkthrough executes scan -> live metadata match -> dry-run ->
+  explicit reviewed apply on disposable files, shows exact old/new names and
+  progress, and verifies filesystem/undo outcomes. Compare the same inputs
+  with the terminal host. Windows native evidence and Uno platform evidence are
+  separate; startup or mocked VM tests are insufficient.
+
+Evidence:
+
+- Installed-Windows 11 screen recording from scan through apply and undo.
+- Screenshot or text capture of exact old/new names and progress.
+- Before/after directory inventory and file hash comparison.
+- Terminal `mediamatch` output for the same inputs.
+- Repeated-Enter, concurrent-mutation, cancellation and teardown log excerpts.
+- Keyboard focus and accelerator-collision recording.
+
+Report in a comment on **#46**.
+
+### 10. Authorized UX audit gate
 
 Run the gate only as an authorized UX / Designer Reviewer on native Windows 11.
 Use the scope and output contract in
@@ -393,6 +468,39 @@ close issues on its own.
 These runs require credentials, live services, special hardware or maintainer
 authorization. Record a skip as `BLOCKED / not run`; do not convert unit,
 fixture or hosted-server evidence into a pass.
+
+### [Issue #46: Uno Linux/macOS console mutation gate](https://github.com/swigerb/MediaMatch/issues/46)
+
+Run this separate Uno native walkthrough on Linux and macOS.
+
+Exact steps:
+
+1. Launch the Uno desktop head.
+2. Open and close the console with pointer and keyboard controls.
+3. Enter a parseable scan or dry-run command.
+4. Attempt a mutation or apply command.
+5. Confirm the platform gate rejects or disables mutation truthfully.
+6. Verify no host-side mutation occurs, no shell process is spawned and no
+   terminal emulation is used.
+
+This evidence establishes Uno gate behavior only. It is not evidence that
+cross-platform mutation is enabled.
+
+Pass criteria copied from the issue:
+
+- Enter executes a parsed input string through #43's shared
+  System.CommandLine contract and existing DI services.
+- Console and ordinary GUI operations reuse the exact reviewed-plan and safety
+  contracts and cannot bypass unresolved platform/provider gates.
+- Add an accessible pane toggle and restore focus without a keyboard trap.
+- Register and dispose the shared dispatcher and host adapters in Linux and
+  macOS composition roots.
+- Native Uno platform evidence is separate from Windows native evidence;
+  startup or mocked VM tests are insufficient.
+
+Evidence: Linux/macOS OS and runtime version, screenshots or recordings of the
+gate/disabled state, console output, directory inventory unchanged and
+keyboard/focus capture. Report in a comment on **#46**.
 
 ### [Issue #18: Live independent real-world calibration](https://github.com/swigerb/MediaMatch/issues/18)
 
@@ -754,8 +862,10 @@ closing #47. Minimum evidence groups:
 3. Live TVMaze evidence and explicitly identified live/movie or NFO/XML evidence.
 4. Native console Light/Dark, narrow/minimum, scaling and High Contrast evidence.
 5. Narrator/VoiceOver/Linux accessibility evidence.
-6. Clean terminal-only package evidence on each supported RID.
-7. Independent code and UX signoff.
+6. Installed Windows scan/match/dry-run/apply parity and keyboard/focus evidence.
+7. Uno Linux/macOS truthful mutation-gate evidence.
+8. Clean terminal-only package evidence on each supported RID.
+9. Independent code and UX signoff.
 
 The issue pass criteria copied above include:
 
