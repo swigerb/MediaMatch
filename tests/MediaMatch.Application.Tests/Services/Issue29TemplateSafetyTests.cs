@@ -495,7 +495,7 @@ public sealed class Issue29TemplateSafetyTests
             plan.Items[0].Success.Should().BeFalse();
             plan.Items[0].Warnings.Should().NotBeEmpty();
             plan.Items[0].Warnings[0].Should().Be(
-                "Low confidence match");
+                "Low confidence or incomplete match requires explicit manual approval");
         }
         finally
         {
