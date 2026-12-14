@@ -529,7 +529,8 @@ public sealed class MediaMatchCommandLine
                             scene,
                             language,
                             replaceBefore,
-                            replaceAfter)
+                            replaceAfter,
+                            hits)
                     },
                     operationId,
                     workingDirectory,
