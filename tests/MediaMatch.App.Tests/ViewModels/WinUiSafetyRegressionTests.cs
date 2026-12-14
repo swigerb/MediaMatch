@@ -208,6 +208,18 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void EpisodesPanel_ExposesCandidateEpisodeAndHandoffAutomation()
+    {
+        var xaml = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml");
+
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"SeriesCandidatesList\"")
+            .And.Contain("AutomationProperties.AutomationId=\"EpisodeGroupsList\"")
+            .And.Contain("AutomationProperties.AutomationId=\"CopyEpisodeListButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"SendEpisodesToRenameButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"{Binding AutomationId}\"");
+    }
+
+    [Fact]
     public void ConflictDialog_RenameActionHasMeaningfulAutomationName()
     {
         var document = XDocument.Parse(

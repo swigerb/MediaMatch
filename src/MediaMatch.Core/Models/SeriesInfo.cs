@@ -18,6 +18,8 @@ namespace MediaMatch.Core.Models;
 /// <param name="TmdbId">The TMDb identifier.</param>
 /// <param name="Language">The original language code.</param>
 /// <param name="AliasNames">Alternative titles or aliases for the series.</param>
+/// <param name="Country">The primary origin country, when supplied by the provider.</param>
+/// <param name="EpisodeCount">The provider-supplied episode count, when available.</param>
 public sealed record SeriesInfo(
     string Name,
     string? Id,
@@ -33,4 +35,6 @@ public sealed record SeriesInfo(
     string? ImdbId = null,
     int? TmdbId = null,
     string? Language = null,
-    IReadOnlyList<string>? AliasNames = null);
+    IReadOnlyList<string>? AliasNames = null,
+    string? Country = null,
+    int? EpisodeCount = null);
