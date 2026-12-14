@@ -3,12 +3,13 @@ using MediaMatch.Application.Services;
 
 namespace MediaMatch.Commands;
 
-internal static class CommandRequestValidator
+public static class CommandRequestValidator
 {
     public static IReadOnlyList<string> Validate(
         CommandRequest request,
         IDataSourceCatalog dataSources,
-        string workingDirectory)
+        string workingDirectory,
+        bool deferProviderDefaults = false)
     {
         var errors = new List<string>();
         var configurationError = CommandConfigurationResolver.Validate(
@@ -22,12 +23,22 @@ internal static class CommandRequestValidator
             case ScanRequest scan:
                 ValidatePaths(scan.Paths, workingDirectory, errors);
                 ValidateFilter(scan.Mask, scan.IgnorePatterns, scan.MediaType, errors);
-                ValidateProvider(scan.ProviderSelection, scan.MediaType, dataSources, errors);
+                ValidateProvider(
+                    scan.ProviderSelection,
+                    scan.MediaType,
+                    dataSources,
+                    errors,
+                    deferProviderDefaults);
                 break;
             case MatchRequest match:
                 ValidatePaths(match.Paths, workingDirectory, errors);
                 ValidateFilter(match.Mask, match.IgnorePatterns, match.MediaType, errors);
-                ValidateProvider(match.ProviderSelection, match.MediaType, dataSources, errors);
+                ValidateProvider(
+                    match.ProviderSelection,
+                    match.MediaType,
+                    dataSources,
+                    errors,
+                    deferProviderDefaults);
                 if (!match.DetectOnly &&
                     ProviderSelectionConverter.TryParseMediaType(
                         match.MediaType,
@@ -43,7 +54,12 @@ internal static class CommandRequestValidator
                     errors.Add("--language cannot be empty.");
                 break;
             case RenameRequest rename:
-                ValidateRename(rename, dataSources, workingDirectory, errors);
+                ValidateRename(
+                    rename,
+                    dataSources,
+                    workingDirectory,
+                    errors,
+                    deferProviderDefaults);
                 break;
             case SubtitleRequest subtitle:
                 ValidateSinglePath(subtitle.Path, workingDirectory, mustBeFile: true, errors);
@@ -59,7 +75,8 @@ internal static class CommandRequestValidator
         RenameRequest request,
         IDataSourceCatalog dataSources,
         string workingDirectory,
-        ICollection<string> errors)
+        ICollection<string> errors,
+        bool deferProviderDefaults)
     {
         if (request.PlanPath is not null)
         {
@@ -144,7 +161,12 @@ internal static class CommandRequestValidator
         }
 
         ValidateFilter(request.Mask, request.IgnorePatterns, request.MediaType, errors);
-        ValidateProvider(request.ProviderSelection, request.MediaType, dataSources, errors);
+        ValidateProvider(
+            request.ProviderSelection,
+            request.MediaType,
+            dataSources,
+            errors,
+            deferProviderDefaults);
         if (ProviderSelectionConverter.TryParseMediaType(
                 request.MediaType,
                 out var renameMediaType) &&
@@ -231,7 +253,8 @@ internal static class CommandRequestValidator
         ProviderSelectionOptions? selection,
         string? requestedMediaType,
         IDataSourceCatalog dataSources,
-        ICollection<string> errors)
+        ICollection<string> errors,
+        bool deferProviderDefaults)
     {
         if (selection is null)
             return;
@@ -313,8 +336,13 @@ internal static class CommandRequestValidator
         {
             errors.Add("--provider-id requires an explicit provider option.");
         }
-        if (selection.CandidateIndex.HasValue && explicitProviderCount == 0)
+        var missingCandidateProvider =
+            selection.CandidateIndex.HasValue &&
+            provider is null;
+        if (missingCandidateProvider && !deferProviderDefaults)
+        {
             errors.Add("--candidate requires an explicit provider option.");
+        }
         if (selection.CandidateIndex.HasValue && explicitIdCount > 0)
             errors.Add("--candidate cannot be combined with a provider ID.");
         if (selection.ProviderId is not null &&
@@ -356,6 +384,11 @@ internal static class CommandRequestValidator
             if (!registered)
                 errors.Add($"Inferred provider '{provider}' is not registered.");
         }
+        if (missingCandidateProvider)
+        {
+            return;
+        }
+
         try
         {
             if (!providerDomainConflict)

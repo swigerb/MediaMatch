@@ -4,7 +4,11 @@ namespace MediaMatch.Commands;
 
 public abstract record CommandRequest(
     string Command,
-    CommandOutputOptions Output);
+    CommandOutputOptions Output)
+{
+    public CommandOptionPresence ExplicitOptions { get; init; } =
+        CommandOptionPresence.AllOptions;
+}
 
 public sealed record ScanRequest(
     IReadOnlyList<string> Paths,

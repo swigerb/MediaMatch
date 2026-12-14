@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Commands;
 
@@ -28,7 +31,30 @@ public static class CommandConfigurationKeys
         "jellyfin_url",
         "jellyfin_api_key",
         "openai_api_key",
-        "azure_openai_api_key"
+        "azure_openai_api_key",
+        "batch",
+        "verbose",
+        "no_style",
+        "quiet",
+        "format",
+        "recursive",
+        "mask",
+        "ignore",
+        "media",
+        "hits",
+        "language",
+        "movie_api",
+        "episode_api",
+        "lower",
+        "scene",
+        "no_guess",
+        "no_overwrite",
+        "rename_action",
+        "dry_run",
+        "post_actions",
+        "output",
+        "replace_before",
+        "replace_after"
     ];
 
     /// <summary>Gets the supported stable configuration keys.</summary>
@@ -60,7 +86,18 @@ public static class CommandConfigurationKeys
         key.Trim().Replace('-', '_').ToLowerInvariant() switch
         {
             "rename_pattern" => "series_pattern",
+            "movie_format" => "movie_pattern",
+            "episode_format" => "series_pattern",
+            "movie_directory" => "movies_root",
+            "episode_directory" => "series_root",
             "open_subtitles_api_key" => "opensubtitles_api_key",
+            "api_key_omdb" => "omdb_api_key",
+            "api_key_tmdb" => "tmdb_api_key",
+            "recurse" => "recursive",
+            "lowercase" => "lower",
+            "action" => "rename_action",
+            "apply" => "post_actions",
+            "output_root" => "output",
             var normalized => normalized
         };
 
@@ -89,6 +126,31 @@ public static class CommandConfigurationKeys
             "jellyfin_api_key" => settings.Jellyfin.ApiKey,
             "openai_api_key" => settings.LlmSettings.OpenAiApiKey,
             "azure_openai_api_key" => settings.LlmSettings.AzureOpenAiApiKey,
+            "batch" => Boolean(settings.CommandDefaults.Batch),
+            "verbose" => Boolean(settings.CommandDefaults.Verbose),
+            "no_style" => Boolean(settings.CommandDefaults.NoStyle),
+            "quiet" => Boolean(settings.CommandDefaults.Quiet),
+            "format" => settings.CommandDefaults.Format,
+            "recursive" => Boolean(settings.CommandDefaults.Recursive),
+            "mask" => List(settings.CommandDefaults.Mask),
+            "ignore" => List(settings.CommandDefaults.Ignore),
+            "media" => settings.CommandDefaults.MediaType ?? string.Empty,
+            "hits" => settings.CommandDefaults.Hits.ToString(CultureInfo.InvariantCulture),
+            "language" => settings.CommandDefaults.Language ?? string.Empty,
+            "movie_api" => settings.CommandDefaults.MovieApi ?? string.Empty,
+            "episode_api" => settings.CommandDefaults.EpisodeApi ?? string.Empty,
+            "lower" => Boolean(settings.CommandDefaults.Lowercase),
+            "scene" => Boolean(settings.CommandDefaults.Scene),
+            "no_guess" => Boolean(settings.CommandDefaults.NoGuess),
+            "no_overwrite" => Boolean(settings.CommandDefaults.NoOverwrite),
+            "rename_action" => settings.CommandDefaults.RenameAction
+                .ToString()
+                .ToLowerInvariant(),
+            "dry_run" => Boolean(settings.CommandDefaults.DryRun),
+            "post_actions" => List(settings.CommandDefaults.PostActions),
+            "output" => settings.CommandDefaults.OutputRoot ?? string.Empty,
+            "replace_before" => List(settings.CommandDefaults.ReplacementsBefore),
+            "replace_after" => List(settings.CommandDefaults.ReplacementsAfter),
             _ => throw Unsupported(key)
         };
 
@@ -175,15 +237,380 @@ public static class CommandConfigurationKeys
             case "azure_openai_api_key":
                 settings.LlmSettings.AzureOpenAiApiKey = value;
                 break;
+            case "batch":
+                settings.CommandDefaults.Batch = ParseBoolean(key, value);
+                break;
+            case "verbose":
+                settings.CommandDefaults.Verbose = ParseBoolean(key, value);
+                break;
+            case "no_style":
+                settings.CommandDefaults.NoStyle = ParseBoolean(key, value);
+                break;
+            case "quiet":
+                settings.CommandDefaults.Quiet = ParseBoolean(key, value);
+                break;
+            case "format":
+                settings.CommandDefaults.Format = value.Trim().ToLowerInvariant() switch
+                {
+                    "table" => "table",
+                    "json" => "json",
+                    _ => throw new ArgumentException($"'{key}' must be either table or json.")
+                };
+                break;
+            case "recursive":
+                settings.CommandDefaults.Recursive = ParseBoolean(key, value);
+                break;
+            case "mask":
+                settings.CommandDefaults.Mask = ParseList(value);
+                break;
+            case "ignore":
+                settings.CommandDefaults.Ignore = ValidatePatterns(
+                    key,
+                    ParseList(value));
+                break;
+            case "media":
+                settings.CommandDefaults.MediaType = ParseNullableMediaType(key, value);
+                break;
+            case "hits":
+                if (!int.TryParse(
+                        value,
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out var hits) ||
+                    hits < 1)
+                {
+                    throw new ArgumentException($"'{key}' must be a positive integer.");
+                }
+                settings.CommandDefaults.Hits = hits;
+                break;
+            case "language":
+                settings.CommandDefaults.Language = ParseOptionalText(key, value);
+                break;
+            case "movie_api":
+                settings.CommandDefaults.MovieApi = ParseOptionalText(key, value);
+                break;
+            case "episode_api":
+                settings.CommandDefaults.EpisodeApi = ParseOptionalText(key, value);
+                break;
+            case "lower":
+                settings.CommandDefaults.Lowercase = ParseBoolean(key, value);
+                break;
+            case "scene":
+                settings.CommandDefaults.Scene = ParseBoolean(key, value);
+                break;
+            case "no_guess":
+                settings.CommandDefaults.NoGuess = ParseBoolean(key, value);
+                break;
+            case "no_overwrite":
+                settings.CommandDefaults.NoOverwrite = ParseBoolean(key, value);
+                break;
+            case "rename_action":
+                if (!Enum.TryParse<RenameAction>(
+                        value,
+                        ignoreCase: true,
+                        out var action) ||
+                    action is RenameAction.Symlink or RenameAction.Reflink ||
+                    !Enum.IsDefined(action))
+                {
+                    throw new ArgumentException(
+                        $"'{key}' must be one of move, copy, hardlink, clone, or test.");
+                }
+                settings.CommandDefaults.RenameAction = action;
+                break;
+            case "dry_run":
+                settings.CommandDefaults.DryRun = ParseBoolean(key, value);
+                break;
+            case "post_actions":
+                settings.CommandDefaults.PostActions = ParseList(value);
+                break;
+            case "output":
+                settings.CommandDefaults.OutputRoot = ParseOptionalText(key, value);
+                break;
+            case "replace_before":
+                settings.CommandDefaults.ReplacementsBefore = ValidateReplacements(
+                    key,
+                    ParseReplacementRules(key, value));
+                break;
+            case "replace_after":
+                settings.CommandDefaults.ReplacementsAfter = ValidateReplacements(
+                    key,
+                    ParseReplacementRules(key, value));
+                break;
             default:
                 throw Unsupported(key);
         }
     }
 
-    private static ArgumentException Unsupported(string key) =>
-        new(
-            $"Unsupported configuration key '{key}'. Supported keys: " +
-            $"{string.Join(", ", Keys)}.");
+    /// <summary>Validates and writes a typed JSON file value into settings.</summary>
+    public static void SetJson(AppSettings settings, string key, JsonElement value)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(key);
+        var normalized = Normalize(key);
+        var defaults = settings.CommandDefaults;
+
+        switch (normalized)
+        {
+            case "batch" or "verbose" or "no_style" or "quiet" or "recursive" or
+                "lower" or "scene" or "no_guess" or "no_overwrite" or "dry_run":
+                RequireKind(normalized, value, JsonValueKind.True, JsonValueKind.False);
+                Set(settings, normalized, Boolean(value.GetBoolean()));
+                break;
+            case "hits":
+                RequireKind(normalized, value, JsonValueKind.Number);
+                Set(settings, normalized, value.GetRawText());
+                break;
+            case "mask" or "ignore" or "post_actions":
+                RequireKind(normalized, value, JsonValueKind.Array, JsonValueKind.String);
+                if (value.ValueKind is JsonValueKind.Array)
+                {
+                    var values = ReadStringList(normalized, value);
+                    switch (normalized)
+                    {
+                        case "mask": defaults.Mask = ValidateListItems(normalized, values); break;
+                        case "ignore": defaults.Ignore = ValidatePatterns(normalized, values); break;
+                        case "post_actions":
+                            defaults.PostActions = ValidateListItems(normalized, values);
+                            break;
+                    }
+                }
+                else
+                {
+                    Set(settings, normalized, value.GetString()!);
+                }
+                break;
+            case "replace_before" or "replace_after":
+                List<string> rules;
+                if (value.ValueKind is JsonValueKind.Object)
+                {
+                    rules = [];
+                    foreach (var property in value.EnumerateObject())
+                    {
+                        if (property.Value.ValueKind is not JsonValueKind.String)
+                            throw ValueKindError(normalized, "string object values");
+                        ValidateReplacementObjectSearch(normalized, property.Name);
+                        rules.Add($"{property.Name}={property.Value.GetString()}");
+                    }
+                }
+                else if (value.ValueKind is JsonValueKind.Array)
+                {
+                    rules = ReadStringList(normalized, value);
+                }
+                else if (value.ValueKind is JsonValueKind.String)
+                {
+                    rules = [value.GetString()!];
+                }
+                else
+                {
+                    throw ValueKindError(normalized, "an object, array, or string");
+                }
+                if (normalized == "replace_before")
+                    defaults.ReplacementsBefore = ValidateReplacements(normalized, rules);
+                else
+                    defaults.ReplacementsAfter = ValidateReplacements(normalized, rules);
+                break;
+            case "media" or "language" or "movie_api" or "episode_api" or "output":
+                RequireKind(normalized, value, JsonValueKind.String, JsonValueKind.Null);
+                Set(settings, normalized, value.ValueKind is JsonValueKind.Null
+                    ? string.Empty
+                    : value.GetString()!);
+                break;
+            case "format" or "rename_action":
+                RequireKind(normalized, value, JsonValueKind.String);
+                Set(settings, normalized, value.GetString()!);
+                break;
+            default:
+                if (value.ValueKind is not JsonValueKind.String and not JsonValueKind.Number)
+                    throw ValueKindError(normalized, "a string or number");
+                Set(settings, normalized, value.ValueKind is JsonValueKind.String
+                    ? value.GetString()!
+                    : value.GetRawText());
+                break;
+        }
+    }
+
+    /// <summary>Creates the stable unsupported-key diagnostic.</summary>
+    public static ArgumentException Unsupported(string key)
+    {
+        var normalized = key.Trim().Replace('-', '_').ToLowerInvariant();
+        var directiveMessage = normalized switch
+        {
+            "config_path" or "config_ignore" or "config_dump" =>
+                $"Configuration key '{key}' is invocation-only; use --{normalized.Replace('_', '-')} for this invocation.",
+            "yes" or "confirmed" or "plan" or "save_plan" or "candidate" or
+                "provider" or "provider_id" or "id_imdb" or "id_tmdb" or
+                "id_tvdb" or "id_tvmaze" =>
+                $"Configuration key '{key}' carries one-shot approval or identity authority and cannot be a default.",
+            "no_cache" or "clear_cache" or "detect_only" or "version" =>
+                $"Configuration key '{key}' is an invocation-only directive and cannot be a default.",
+            "api_key_tvmaze" =>
+                "TVMaze is keyless; 'api_key_tvmaze' is not supported.",
+            "test" =>
+                "Configuration key 'test' is an mNamer invocation-only directive; use 'dry_run' for a MediaMatch preview default.",
+            _ => null
+        };
+        return new ArgumentException(
+            directiveMessage ??
+            $"Unsupported configuration key '{key}'. Supported keys: {string.Join(", ", Keys)}.");
+    }
+
+    private static bool ParseBoolean(string key, string value)
+    {
+        if (bool.TryParse(value, out var result))
+            return result;
+        throw new ArgumentException($"'{key}' must be either true or false.");
+    }
+
+    private static string? ParseNullableMediaType(string key, string value)
+    {
+        var normalized = value.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            "" or "auto" => null,
+            "movie" or "episode" or "series" or "tv" or "music" => normalized,
+            _ => throw new ArgumentException(
+                $"'{key}' must be auto, movie, episode, series, tv, or music.")
+        };
+    }
+
+    private static string? ParseOptionalText(string key, string value)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0)
+            return null;
+        if (trimmed.IndexOfAny(['\r', '\n']) >= 0)
+            throw new ArgumentException($"'{key}' cannot contain a line break.");
+        return value;
+    }
+
+    private static List<string> ParseList(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return [];
+        var trimmed = value.TrimStart();
+        if (trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(value);
+                return ReadStringList("list", document.RootElement);
+            }
+            catch (JsonException ex)
+            {
+                throw new ArgumentException("List value must contain valid JSON string items.", ex);
+            }
+        }
+        return value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+    }
+
+    private static List<string> ParseReplacementRules(string key, string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return [];
+        var trimmed = value.TrimStart();
+        if (trimmed.StartsWith('{'))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(value);
+                var rules = new List<string>();
+                foreach (var property in document.RootElement.EnumerateObject())
+                {
+                    if (property.Value.ValueKind is not JsonValueKind.String)
+                        throw new ArgumentException("Replacement JSON values must be strings.");
+                    ValidateReplacementObjectSearch(Normalize(key), property.Name);
+                    rules.Add($"{property.Name}={property.Value.GetString()}");
+                }
+                return rules;
+            }
+            catch (JsonException ex)
+            {
+                throw new ArgumentException("Replacement value must contain valid JSON.", ex);
+            }
+        }
+        return ParseList(value);
+    }
+
+    private static void ValidateReplacementObjectSearch(string key, string search)
+    {
+        if (!search.Contains('=', StringComparison.Ordinal))
+            return;
+
+        throw new ArgumentException(
+            $"Configuration key '{key}' cannot represent an object " +
+            $"SEARCH containing '=' ('{search}'); encode an equals " +
+            @"sign in the regular expression as \x3D instead of using '='.");
+    }
+
+    private static List<string> ValidatePatterns(string key, List<string> patterns)
+    {
+        foreach (var pattern in patterns)
+        {
+            if (string.IsNullOrWhiteSpace(pattern))
+                throw new ArgumentException($"'{key}' cannot contain an empty pattern.");
+            try
+            {
+                _ = new Regex(
+                    pattern,
+                    RegexOptions.CultureInvariant,
+                    TimeSpan.FromSeconds(1));
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException(
+                    $"'{key}' contains invalid regular expression '{pattern}': {ex.Message}",
+                    ex);
+            }
+        }
+        return patterns;
+    }
+
+    private static List<string> ValidateReplacements(string key, List<string> rules)
+    {
+        var errors = RenamePathTransformer.ValidateReplacementRules(rules);
+        if (errors.Count > 0)
+            throw new ArgumentException($"'{key}': {errors[0]}");
+        return rules;
+    }
+
+    private static List<string> ValidateListItems(string key, List<string> values)
+    {
+        if (values.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException($"'{key}' cannot contain an empty item.");
+        return values;
+    }
+
+    private static List<string> ReadStringList(string key, JsonElement value)
+    {
+        var values = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind is not JsonValueKind.String)
+                throw ValueKindError(key, "string array items");
+            values.Add(item.GetString()!);
+        }
+        return values;
+    }
+
+    private static void RequireKind(
+        string key,
+        JsonElement value,
+        params JsonValueKind[] accepted)
+    {
+        if (!accepted.Contains(value.ValueKind))
+            throw ValueKindError(key, string.Join(" or ", accepted.Select(kind => kind.ToString())));
+    }
+
+    private static ArgumentException ValueKindError(string key, string expected) =>
+        new($"Configuration key '{key}' must contain {expected}.");
+
+    private static string Boolean(bool value) =>
+        value ? "true" : "false";
+
+    private static string List(IReadOnlyList<string> values) =>
+        JsonSerializer.Serialize(values);
 }
 
 /// <summary>Identifies the effective source for one command invocation.</summary>
@@ -267,7 +694,7 @@ public static class CommandConfigurationResolver
         if (configurationPath is not null && string.IsNullOrWhiteSpace(configurationPath))
             return "--config-path cannot be empty.";
         if (ignoreConfiguration &&
-            commandName is "config set" or "config check" or "config recovery show")
+            commandName is "config set" or "config recovery show")
         {
             return "--config-ignore cannot be combined with this configuration command.";
         }
@@ -380,16 +807,9 @@ public static class CommandConfigurationResolver
                         $"Configuration file '{path}' defines '{normalized}' more than once.");
                 }
 
-                var value = property.Value.ValueKind switch
-                {
-                    JsonValueKind.String => property.Value.GetString()!,
-                    JsonValueKind.Number => property.Value.GetRawText(),
-                    _ => throw new SettingsPersistenceException(
-                        $"Configuration key '{property.Name}' in '{path}' must be a string or number.")
-                };
                 try
                 {
-                    CommandConfigurationKeys.Set(settings, normalized, value);
+                    CommandConfigurationKeys.SetJson(settings, normalized, property.Value);
                 }
                 catch (ArgumentException ex)
                 {
@@ -501,9 +921,14 @@ public static class CommandConfigurationResolver
         settings.OutputFolders.SeriesRoot = ResolveOptionalPath(
             workingDirectory,
             settings.OutputFolders.SeriesRoot);
+        if (settings.CommandDefaults.OutputRoot is not null)
+        {
+            settings.CommandDefaults.OutputRoot = ResolvePath(
+                workingDirectory,
+                settings.CommandDefaults.OutputRoot);
+        }
     }
 
     private static string CommandConfigurationKeysUnsupportedMessage(string key) =>
-        $"Unsupported configuration key '{key}'. Supported keys: " +
-        $"{string.Join(", ", CommandConfigurationKeys.All)}.";
+        CommandConfigurationKeys.Unsupported(key).Message;
 }

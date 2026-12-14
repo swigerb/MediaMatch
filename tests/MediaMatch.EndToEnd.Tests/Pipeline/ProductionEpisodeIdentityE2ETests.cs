@@ -118,14 +118,34 @@ public sealed class ProductionEpisodeIdentityE2ETests
     public async Task BatchWithMovieOverrideAndReplacement_PreservesBothOptions()
     {
         using var temp = new TempDirectoryFixture();
-        var filePath = temp.CreateFile("The.Matrixx.1999.mkv");
-        await File.WriteAllTextAsync(
-            Path.ChangeExtension(filePath, ".nfo"),
-            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var filePath = temp.CreateFile("The.Matrixx.S01E02.1999.mkv");
         var tvMaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvMaze.SetupGet(provider => provider.Name).Returns("TVMaze");
-        var nfo = new NfoMetadataProvider();
-        var pipeline = new MatchingPipeline([tvMaze.Object], [nfo]);
+        var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
+        tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        tmdb.Setup(provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Matrix", 1999, TmdbId: 603)]);
+        tmdb.Setup(provider => provider.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.TmdbId == 603),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Matrix",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([tvMaze.Object], [tmdb.Object]);
 
         var results = await pipeline.ProcessBatchAsync(
             [filePath],
@@ -137,6 +157,12 @@ public sealed class ProductionEpisodeIdentityE2ETests
         results[0].IsApplyReady.Should().BeTrue();
         results[0].Movie!.Name.Should().Be("The Matrix");
         results[0].Movie!.Year.Should().Be(1999);
+        tmdb.Verify(
+            provider => provider.SearchAsync(
+                "The Matrix",
+                1999,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
         tvMaze.Verify(
             provider => provider.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);

@@ -1682,6 +1682,107 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task ConfiguredDryRunAndReviewedPlan_ResponseExplicitFalseAuthorizesOnlyApply()
+    {
+        using var fixture = new CliProcessFixture();
+        var input = Directory.CreateDirectory(Path.Combine(fixture.Root, "incoming")).FullName;
+        var output = Directory.CreateDirectory(Path.Combine(fixture.Root, "library")).FullName;
+        var plan = Path.Combine(fixture.Root, "plans", "configured-review.json");
+        var source = Path.Combine(input, "The.Matrixx.1999.mkv");
+        var nfo = Path.ChangeExtension(source, ".nfo");
+        await File.WriteAllBytesAsync(source, [0x31, 0x32, 0x33]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var sourceHash = await Sha256Async(source);
+        var nfoHash = await Sha256Async(nfo);
+        var config = Path.Combine(fixture.Root, "command-defaults.json");
+        await File.WriteAllTextAsync(config,
+            $$"""
+            {
+              "dry_run": true,
+              "replace_before": ["Matrixx=Matrix"],
+              "replace_after": ["Matrix=Matrix"],
+              "output": "{{output.Replace("\\", "\\\\")}}",
+              "format": "json"
+            }
+            """);
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            input,
+            "--pattern",
+            "{fn}",
+            "--save-plan",
+            plan,
+            "--config-path",
+            config,
+            "--format",
+            "json");
+        saved.ExitCode.Should().Be(0, saved.StandardOutput + saved.StandardError);
+        var planHash = await Sha256Async(plan);
+        var journalPath = Path.Combine(fixture.SettingsDirectory, "undo.json");
+        var journalHash = File.Exists(journalPath) ? await Sha256Async(journalPath) : null;
+
+        var previewResponse = Path.Combine(fixture.Root, "preview.rsp");
+        await File.WriteAllTextAsync(previewResponse,
+            $"--yes\n--config-path\n{config}\n--format\njson");
+        var preview = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            plan,
+            "@"+previewResponse);
+
+        preview.ExitCode.Should().Be(0, preview.StandardOutput + preview.StandardError);
+        using var previewDocument = JsonDocument.Parse(preview.StandardOutput);
+        previewDocument.RootElement.GetProperty("items").GetProperty("applied")
+            .GetBoolean().Should().BeFalse();
+        (await Sha256Async(source)).Should().Be(sourceHash);
+        (await Sha256Async(nfo)).Should().Be(nfoHash);
+        (await Sha256Async(plan)).Should().Be(planHash);
+        (File.Exists(journalPath) ? await Sha256Async(journalPath) : null).Should().Be(journalHash);
+
+        var destination = Path.Combine(output, "The.Matrix.1999.mkv");
+        var destinationNfo = Path.ChangeExtension(destination, ".nfo");
+        var applyResponse = Path.Combine(fixture.Root, "apply.rsp");
+        await File.WriteAllTextAsync(applyResponse,
+            $"--dry-run=false\n--yes\n--config-path\n{config}\n--format\njson");
+        var applied = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            plan,
+            "@"+applyResponse);
+
+        applied.ExitCode.Should().Be(0, applied.StandardOutput + applied.StandardError);
+        using var appliedDocument = JsonDocument.Parse(applied.StandardOutput);
+        var appliedItems = appliedDocument.RootElement.GetProperty("items");
+        appliedItems.GetProperty("applied").GetBoolean().Should().BeTrue();
+        var item = appliedItems.GetProperty("items").EnumerateArray()
+            .Single(value => value.GetProperty("original").GetString() == source);
+        item.GetProperty("newPath").GetString().Should().Be(destination);
+        item.GetProperty("renameSucceeded").GetBoolean().Should().BeTrue();
+        File.Exists(source).Should().BeFalse();
+        File.Exists(nfo).Should().BeFalse();
+        (await Sha256Async(destination)).Should().Be(sourceHash);
+        (await Sha256Async(destinationNfo)).Should().Be(nfoHash);
+        File.Exists(journalPath).Should().BeTrue();
+        using var journalDocument = JsonDocument.Parse(await File.ReadAllTextAsync(journalPath));
+        var journal = journalDocument.RootElement.EnumerateArray().ToArray();
+        journal.Should().HaveCount(2);
+        var movieJournal = journal.Single(entry =>
+            entry.GetProperty("originalPath").GetString() == source);
+        movieJournal.GetProperty("newPath").GetString().Should().Be(destination);
+        movieJournal.GetProperty("action").GetInt32().Should().Be((int)RenameAction.Move);
+        movieJournal.GetProperty("state").GetInt32().Should().Be((int)UndoEntryState.Committed);
+        var nfoJournal = journal.Single(entry =>
+            entry.GetProperty("originalPath").GetString() == nfo);
+        nfoJournal.GetProperty("newPath").GetString().Should().Be(destinationNfo);
+        nfoJournal.GetProperty("action").GetInt32().Should().Be((int)RenameAction.Move);
+        nfoJournal.GetProperty("state").GetInt32().Should().Be((int)UndoEntryState.Committed);
+    }
+
+    [Fact]
     public async Task ReviewedPlan_ExistingDestination_DoesNotClobberSourceOrDestination()
     {
         using var fixture = new CliProcessFixture();
@@ -2145,6 +2246,12 @@ public sealed class ProductionEntrypointTests
             planItems.GetProperty("planId").GetGuid(),
             outputRoot,
             entries);
+    }
+
+    private static async Task<string> Sha256Async(string path)
+    {
+        await using var stream = File.OpenRead(path);
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream));
     }
 
     private sealed record SavedReviewedPlan(

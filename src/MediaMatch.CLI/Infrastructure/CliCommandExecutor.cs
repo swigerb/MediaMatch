@@ -1,5 +1,6 @@
 using MediaMatch.CLI.Commands;
 using MediaMatch.Commands;
+using MediaMatch.Core.Providers;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MediaMatch.CLI.Infrastructure;
@@ -23,6 +24,23 @@ internal sealed class CliCommandExecutor(
                 request.Command,
                 "Parsed configuration options do not match the services composed for this invocation.",
                 MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
+        request = CommandDefaultsMerger.Apply(request, configuration.Settings);
+        var validationErrors = CommandRequestValidator.Validate(
+            request,
+            new RegisteredDataSourceCatalog(
+                services.GetServices<IMovieProvider>(),
+                services.GetServices<IEpisodeProvider>()),
+            context.WorkingDirectory);
+        if (validationErrors.Count > 0)
+        {
+            return new CommandExecutionResult(
+                request.Command,
+                "error",
+                MediaMatchExitCodes.UsageOrConfiguration,
+                Errors: validationErrors,
+                Message: validationErrors[0]);
         }
 
         var requestedLanguage = request switch
@@ -50,7 +68,7 @@ internal sealed class CliCommandExecutor(
                 "Invocation-local configuration isolation is unavailable on this host.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
-        if (context.OutputOptions.Verbose)
+        if (request.Output.Verbose)
         {
             await new CommandEventWriter(context)
                 .WriteDiagnosticAsync(configuration.Diagnostic, cancellationToken)
@@ -92,7 +110,7 @@ internal sealed class CliCommandExecutor(
                     null!,
                     new CacheClearSettings
                     {
-                        Format = Format(context.OutputOptions)
+                        Format = Format(request.Output)
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -103,7 +121,7 @@ internal sealed class CliCommandExecutor(
                     {
                         Key = set.Key,
                         Value = set.Value,
-                        Format = Format(context.OutputOptions)
+                        Format = Format(request.Output)
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -114,8 +132,8 @@ internal sealed class CliCommandExecutor(
                     {
                         Key = get.Key,
                         Reveal = get.Reveal,
-                        IgnoreConfiguration = context.OutputOptions.IgnoreConfiguration,
-                        Format = Format(context.OutputOptions)
+                        IgnoreConfiguration = request.Output.IgnoreConfiguration,
+                        Format = Format(request.Output)
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -125,8 +143,8 @@ internal sealed class CliCommandExecutor(
                     new ConfigListSettings
                     {
                         Reveal = list.Reveal,
-                        IgnoreConfiguration = context.OutputOptions.IgnoreConfiguration,
-                        Format = Format(context.OutputOptions)
+                        IgnoreConfiguration = request.Output.IgnoreConfiguration,
+                        Format = Format(request.Output)
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -136,8 +154,8 @@ internal sealed class CliCommandExecutor(
                     new ConfigListSettings
                     {
                         Reveal = dump.Reveal,
-                        IgnoreConfiguration = context.OutputOptions.IgnoreConfiguration,
-                        Format = Format(context.OutputOptions)
+                        IgnoreConfiguration = request.Output.IgnoreConfiguration,
+                        Format = Format(request.Output)
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -146,7 +164,7 @@ internal sealed class CliCommandExecutor(
                     null!,
                     new ConfigCheckSettings
                     {
-                        Format = Format(context.OutputOptions)
+                        Format = Format(request.Output)
                     },
                     cancellationToken),
             ConfigRecoveryShowRequest recovery => await Create<ConfigRecoveryShowCommand>()
@@ -155,7 +173,7 @@ internal sealed class CliCommandExecutor(
                     new ConfigRecoveryShowSettings
                     {
                         Reveal = recovery.Reveal,
-                        Format = Format(context.OutputOptions)
+                        Format = Format(request.Output)
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
@@ -197,11 +215,11 @@ internal sealed class CliCommandExecutor(
             ProviderMediaType = selection?.MediaType,
             ProviderId = selection?.ProviderId,
             CandidateIndex = selection?.CandidateIndex,
-            Format = Format(context.OutputOptions),
+            Format = Format(request.Output),
             CommandName = command,
             LookupMetadata = false,
             Hits = 10,
-            Quiet = context.OutputOptions.Quiet,
+            Quiet = request.Output.Quiet,
             MediaTypeOverride = request.MediaType
         };
         return await Create<MatchCommand>()
@@ -230,11 +248,11 @@ internal sealed class CliCommandExecutor(
             ProviderMediaType = selection?.MediaType,
             ProviderId = selection?.ProviderId,
             CandidateIndex = selection?.CandidateIndex,
-            Format = Format(context.OutputOptions),
+            Format = Format(request.Output),
             CommandName = command,
             LookupMetadata = !request.DetectOnly,
             Hits = request.Hits,
-            Quiet = context.OutputOptions.Quiet,
+            Quiet = request.Output.Quiet,
             MediaTypeOverride = request.MediaType
         };
         return await Create<MatchCommand>()
@@ -266,7 +284,7 @@ internal sealed class CliCommandExecutor(
             IgnorePatterns = request.IgnorePatterns,
             Lowercase = request.Lowercase,
             Scene = request.Scene,
-            Quiet = context.OutputOptions.Quiet,
+            Quiet = request.Output.Quiet,
             NoGuess = request.NoGuess,
             MediaTypeOverride = request.MediaType,
             ReplacementsBefore = request.ReplacementsBefore,
@@ -276,7 +294,7 @@ internal sealed class CliCommandExecutor(
             ProviderMediaType = selection?.MediaType,
             ProviderId = selection?.ProviderId,
             CandidateIndex = selection?.CandidateIndex,
-            Format = Format(context.OutputOptions),
+            Format = Format(request.Output),
             Action = request.Action == Core.Enums.RenameAction.Move
                 ? null
                 : request.Action.ToString(),
@@ -300,8 +318,8 @@ internal sealed class CliCommandExecutor(
         {
             Path = Resolve(request.Path, context.WorkingDirectory),
             Language = request.Language,
-            Format = Format(context.OutputOptions),
-            Quiet = context.OutputOptions.Quiet
+            Format = Format(request.Output),
+            Quiet = request.Output.Quiet
         };
         return await Create<SubtitleCommand>()
             .ExecuteAsync(null!, settings, cancellationToken)

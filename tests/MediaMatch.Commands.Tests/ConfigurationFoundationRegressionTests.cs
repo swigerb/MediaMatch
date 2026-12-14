@@ -1,5 +1,7 @@
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Commands.Tests;
 
@@ -281,9 +283,9 @@ public sealed class ConfigurationFoundationRegressionTests
     [Theory]
     [InlineData("""{"unknown_SENTINEL_key":"VALUE_SENTINEL"}""", "Unsupported configuration key 'unknown_SENTINEL_key'.")]
     [InlineData("""{"tmdb_api_key":"SECRET_SENTINEL","tmdb-api-key":"duplicate"}""", "defines 'tmdb_api_key' more than once")]
-    [InlineData("""{"movies_root":{"bad":"OBJECT_SENTINEL"}}""", "must be a string or number")]
-    [InlineData("""{"plex_sections":["bad","array"]}""", "must be a string or number")]
-    [InlineData("""{"plex_url":true}""", "must be a string or number")]
+    [InlineData("""{"movies_root":{"bad":"OBJECT_SENTINEL"}}""", "Configuration key 'movies_root' must contain a string or number")]
+    [InlineData("""{"plex_sections":["bad","array"]}""", "Configuration key 'plex_sections' must contain a string or number")]
+    [InlineData("""{"plex_url":true}""", "Configuration key 'plex_url' must contain a string or number")]
     [InlineData("""{"cache_duration_minutes":0}""", "invalid key 'cache_duration_minutes'")]
     [InlineData("""{"cache_duration_minutes":"many"}""", "invalid key 'cache_duration_minutes'")]
     [InlineData("{\"tmdb_api_key\":\"SECRET_SENTINEL\",", "contains malformed JSON")]
@@ -374,6 +376,219 @@ public sealed class ConfigurationFoundationRegressionTests
         var final = Path.Combine(root, $"response-{count - 1:D2}.rsp");
         File.WriteAllText(final, "--config-path synthetic.json");
         return Path.Combine(root, "response-00.rsp");
+    }
+
+    [Fact]
+    public void ApplyExplicitOptions_FalseAndReplacementArrays_OverrideDefaults()
+    {
+        var defaults = new CommandDefaultSettings
+        {
+            Recursive = true,
+            Ignore = ["Default1", "Default2"],
+            MediaType = "episode",
+            Hits = 25,
+            Language = "fr",
+            Lowercase = true,
+            Scene = true,
+            NoGuess = true,
+            NoOverwrite = true,
+            RenameAction = RenameAction.Copy,
+            DryRun = true,
+            PostActions = ["script-a", "script-b"],
+            ReplacementsBefore = ["Default=Wrong"],
+            ReplacementsAfter = ["Default=Wrong"]
+        };
+        var request = new RenameRequest(
+            Paths: [@"C:\synthetic"],
+            Pattern: null,
+            MovieFormat: null,
+            EpisodeFormat: null,
+            OutputRoot: null,
+            MovieOutputRoot: null,
+            EpisodeOutputRoot: null,
+            DryRun: false,
+            Recursive: false,
+            NoCache: false,
+            Preset: null,
+            Mask: null,
+            IgnorePatterns: [],
+            MediaType: null,
+            Action: RenameAction.Move,
+            PostActions: null,
+            SavePlanPath: null,
+            PlanPath: null,
+            Confirmed: false,
+            NoGuess: false,
+            NoOverwrite: false,
+            Lowercase: false,
+            Scene: false,
+            Language: "de",
+            ReplacementsBefore: ["Matrixx=Matrix"],
+            ReplacementsAfter: ["Release=Final"],
+            ProviderSelection: null,
+            Hits: 10,
+            HitsSpecified: false,
+            Output: new CommandOutputOptions())
+        {
+            ExplicitOptions = CommandOptionPresence.Exact(
+                [
+                    "recursive",
+                    "ignore",
+                    "dry_run",
+                    "rename_action",
+                    "post_actions",
+                    "no_guess",
+                    "no_overwrite",
+                    "lower",
+                    "scene",
+                    "language",
+                    "replace_before",
+                    "replace_after"
+                ])
+        };
+
+        var applied = CommandDefaultsMerger.Apply(
+            request,
+            new AppSettings { CommandDefaults = defaults })
+            .Should().BeOfType<RenameRequest>().Which;
+
+        applied.Recursive.Should().BeFalse();
+        applied.IgnorePatterns.Should().BeEmpty();
+        applied.DryRun.Should().BeFalse();
+        applied.Action.Should().Be(RenameAction.Move);
+        applied.PostActions.Should().BeNull();
+        applied.NoGuess.Should().BeFalse();
+        applied.NoOverwrite.Should().BeFalse();
+        applied.Lowercase.Should().BeFalse();
+        applied.Scene.Should().BeFalse();
+        applied.Language.Should().Be("de");
+        applied.ReplacementsBefore.Should().Equal("Matrixx=Matrix");
+        applied.ReplacementsAfter.Should().Equal("Release=Final");
+    }
+
+    [Fact]
+    public void ApplyReviewedPlan_PreviewIsGlobalAndMutationDefaults_AreNotInherited()
+    {
+        using var directory = new TestDirectory();
+        var plan = Path.Combine(directory.Path, "reviewed.json");
+        File.WriteAllText(plan, "{}");
+        var request = new RenameRequest(
+            Paths: [],
+            Pattern: null,
+            MovieFormat: null,
+            EpisodeFormat: null,
+            OutputRoot: null,
+            MovieOutputRoot: null,
+            EpisodeOutputRoot: null,
+            DryRun: false,
+            Recursive: false,
+            NoCache: false,
+            Preset: null,
+            Mask: null,
+            IgnorePatterns: [],
+            MediaType: null,
+            Action: RenameAction.Move,
+            PostActions: null,
+            SavePlanPath: null,
+            PlanPath: plan,
+            Confirmed: false,
+            NoGuess: false,
+            NoOverwrite: true,
+            Lowercase: false,
+            Scene: false,
+            Language: null,
+            ReplacementsBefore: [],
+            ReplacementsAfter: [],
+            ProviderSelection: null,
+            Hits: 10,
+            HitsSpecified: false,
+            Output: new CommandOutputOptions())
+        {
+            ExplicitOptions = CommandOptionPresence.Exact([])
+        };
+        var defaults = new AppSettings
+        {
+            CommandDefaults = new CommandDefaultSettings
+            {
+                DryRun = true,
+                NoGuess = true,
+                NoOverwrite = false,
+                Lowercase = true,
+                Scene = true,
+                RenameAction = RenameAction.Test,
+                PostActions = ["synthetic-post-action"],
+                ReplacementsBefore = ["Matrixx=Wrong"],
+                ReplacementsAfter = ["Matrix=Wrong"]
+            }
+        };
+
+        var applied = CommandDefaultsMerger.Apply(request, defaults)
+            .Should().BeOfType<RenameRequest>().Which;
+
+        applied.DryRun.Should().BeTrue();
+        applied.NoGuess.Should().BeFalse();
+        applied.NoOverwrite.Should().BeTrue();
+        applied.Action.Should().Be(RenameAction.Move);
+        applied.PostActions.Should().BeNull();
+        applied.ReplacementsBefore.Should().BeEmpty();
+        applied.ReplacementsAfter.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SetJsonReplacementObject_SearchContainingEquals_RejectedAndSettingsUnchanged()
+    {
+        var settings = new AppSettings
+        {
+            CommandDefaults = new CommandDefaultSettings
+            {
+                ReplacementsBefore = ["Existing=Keep"]
+            }
+        };
+        using var document = System.Text.Json.JsonDocument.Parse(
+            """{"A=B":"C"}""");
+
+        var action = () => CommandConfigurationKeys.SetJson(
+                settings,
+                "replace_before",
+                document.RootElement);
+
+        var exception = action.Should().Throw<ArgumentException>().Which;
+        exception.Message.Should().Contain("SEARCH containing '='")
+            .And.Contain(@"\x3D");
+        settings.CommandDefaults.ReplacementsBefore
+            .Should().Equal("Existing=Keep");
+    }
+
+    [Fact]
+    public void SetJsonReplacementObject_EncodedEqualsSearch_IsAccepted()
+    {
+        var settings = new AppSettings();
+        using var document = System.Text.Json.JsonDocument.Parse(
+            """{"A\\x3D":"C"}""");
+
+        CommandConfigurationKeys.SetJson(
+            settings,
+            "replace_before",
+            document.RootElement);
+
+        settings.CommandDefaults.ReplacementsBefore
+            .Should().Equal(@"A\x3D=C");
+        RenamePathTransformer.ValidateReplacementRules(
+                settings.CommandDefaults.ReplacementsBefore)
+            .Should().BeEmpty();
+
+        using var arrayDocument = System.Text.Json.JsonDocument.Parse(
+            """["B\\x3D=D"]""");
+        CommandConfigurationKeys.SetJson(
+            settings,
+            "replace_before",
+            arrayDocument.RootElement);
+
+        settings.CommandDefaults.ReplacementsBefore
+            .Should().Equal(@"B\x3D=D");
+        RenamePathTransformer.ValidateReplacementRules(
+                settings.CommandDefaults.ReplacementsBefore)
+            .Should().BeEmpty();
     }
 
     private static Task<CommandConfigurationSnapshot> ResolveAsync(

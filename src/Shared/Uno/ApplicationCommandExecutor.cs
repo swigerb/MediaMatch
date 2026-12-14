@@ -100,6 +100,27 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                         cancellationToken)
                     .ConfigureAwait(false);
             var invocationSettings = configuration?.Settings;
+            request = CommandDefaultsMerger.Apply(
+                request,
+                invocationSettings ?? new AppSettings());
+            var validationErrors = CommandRequestValidator.Validate(
+                request,
+                new RegisteredDataSourceCatalog(
+                    _movieProviders,
+                    _episodeProviders),
+                context.WorkingDirectory);
+            if (validationErrors.Count > 0)
+            {
+                return new CommandExecutionResult(
+                    request.Command,
+                    "error",
+                    MediaMatchExitCodes.UsageOrConfiguration,
+                    Errors: validationErrors,
+                    Message: validationErrors[0]);
+            }
+            var mergedPreflightFailure = ValidateNativeOptions(request);
+            if (mergedPreflightFailure is not null)
+                return mergedPreflightFailure;
             var invocationContext =
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
@@ -234,7 +255,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         for (var index = 0; index < files.Count; index++)
         {
             ct.ThrowIfCancellationRequested();
-            if (!context.OutputOptions.Quiet)
+            if (!request.Output.Quiet)
                 await writer.WriteProgressAsync("Scan", index, files.Count, files[index], ct);
             var mediaType = ResolveMediaType(request.MediaType, files[index]);
             await writer.WriteDiffAsync(
@@ -286,7 +307,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         for (var index = 0; index < files.Count; index++)
         {
             ct.ThrowIfCancellationRequested();
-            if (!context.OutputOptions.Quiet)
+            if (!request.Output.Quiet)
                 await writer.WriteProgressAsync("Match", index, files.Count, files[index], ct);
             var analysis = await _analysisService
                 .AnalyzeAsync(files[index], ct)

@@ -63,6 +63,16 @@ public sealed class RenamePathTransformerTests
     }
 
     [Fact]
+    public void ApplyBeforeTemplate_EncodedEqualsSearch_MatchesLiteralEquals()
+    {
+        var transformed = RenamePathTransformer.ApplyBeforeTemplate(
+            "A=B",
+            [@"A\x3D=X"]);
+
+        transformed.Should().Be("XB");
+    }
+
+    [Fact]
     public void ValidateReplacementRules_RejectsMalformedRegexAndSeparator()
     {
         var errors = RenamePathTransformer.ValidateReplacementRules(

@@ -12,7 +12,8 @@ public sealed record CommandLineConfigurationParseResult(
     CommandConfigurationArguments Configuration,
     CommandOutputOptions Output,
     string Command,
-    IReadOnlyList<string> Errors);
+    IReadOnlyList<string> Errors,
+    CommandOptionPresence ExplicitOptions);
 
 public sealed class MediaMatchCommandLine
 {
@@ -156,7 +157,8 @@ public sealed class MediaMatchCommandLine
                 parsedOutput.IgnoreConfiguration),
             parsedOutput,
             command,
-            errors.Distinct(StringComparer.Ordinal).ToArray());
+            errors.Distinct(StringComparer.Ordinal).ToArray(),
+            ExplicitOptions(parseResult, common));
     }
 
     /// <summary>Writes parser errors produced before command host construction.</summary>
@@ -266,7 +268,17 @@ public sealed class MediaMatchCommandLine
                         parseResult.GetValue(ignore) ?? [],
                         parseResult.GetValue(media),
                         selection.Create(parseResult),
-                        CreateOutputOptions(parseResult, common)),
+                        CreateOutputOptions(parseResult, common))
+                    {
+                        ExplicitOptions = ExplicitOptions(
+                            parseResult,
+                            common,
+                            recursive,
+                            preset,
+                            mask,
+                            ignore,
+                            media)
+                    },
                     operationId,
                     workingDirectory,
                     output,
@@ -340,7 +352,19 @@ public sealed class MediaMatchCommandLine
                         parseResult.GetValue(hits) ?? 10,
                         parseResult.GetValue(detectOnly),
                         parseResult.GetValue(language),
-                        CreateOutputOptions(parseResult, common)),
+                        CreateOutputOptions(parseResult, common))
+                    {
+                        ExplicitOptions = ExplicitOptions(
+                            parseResult,
+                            common,
+                            recursive,
+                            preset,
+                            mask,
+                            ignore,
+                            media,
+                            hits,
+                            language)
+                    },
                     operationId,
                     workingDirectory,
                     output,
@@ -483,7 +507,30 @@ public sealed class MediaMatchCommandLine
                         selection.Create(parseResult),
                         parseResult.GetValue(hits) ?? 10,
                         parseResult.GetValue(hits).HasValue,
-                        CreateOutputOptions(parseResult, common)),
+                        CreateOutputOptions(parseResult, common))
+                    {
+                        ExplicitOptions = ExplicitOptions(
+                            parseResult,
+                            common,
+                            outputRoot,
+                            movieRoot,
+                            episodeRoot,
+                            dryRun,
+                            recursive,
+                            preset,
+                            mask,
+                            ignore,
+                            media,
+                            action,
+                            apply,
+                            noGuess,
+                            noOverwrite,
+                            lower,
+                            scene,
+                            language,
+                            replaceBefore,
+                            replaceAfter)
+                    },
                     operationId,
                     workingDirectory,
                     output,
@@ -630,7 +677,10 @@ public sealed class MediaMatchCommandLine
                     new SubtitleRequest(
                         parseResult.GetValue(path)!,
                         parseResult.GetValue(language) ?? "en",
-                        CreateOutputOptions(parseResult, common)),
+                        CreateOutputOptions(parseResult, common))
+                    {
+                        ExplicitOptions = ExplicitOptions(parseResult, common, language)
+                    },
                     operationId,
                     workingDirectory,
                     output,
@@ -679,7 +729,8 @@ public sealed class MediaMatchCommandLine
         var errors = CommandRequestValidator.Validate(
             request,
             _dataSources,
-            workingDirectory);
+            workingDirectory,
+            deferProviderDefaults: true);
         if (errors.Count > 0)
         {
             var result = new CommandExecutionResult(
@@ -875,6 +926,29 @@ public sealed class MediaMatchCommandLine
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = true
         };
+
+    private static CommandOptionPresence ExplicitOptions(
+        ParseResult parseResult,
+        CommonOptions common,
+        params Option[] options) =>
+        CommandOptionPresence.Exact(
+            new Option[]
+                {
+                    common.Format,
+                    common.Json,
+                    common.Quiet,
+                    common.Verbose,
+                    common.NoStyle,
+                    common.Batch,
+                    common.ConfigIgnore,
+                    common.ConfigPath
+                }
+                .Concat(options)
+                .Where(option =>
+                    parseResult.GetResult(option) is { Implicit: false })
+                .Select(option =>
+                    CommandConfigurationKeys.Normalize(
+                        option.Name.TrimStart('-'))));
 
     private ProviderSelectionOptionSet CreateProviderSelectionOptions()
     {
@@ -1077,7 +1151,9 @@ public sealed class MediaMatchCommandLine
                 ? "configurationPath=not-specified"
                 : $"configurationPath={request.Output.ConfigurationPath}",
             $"batch={request.Output.Batch}",
-            provider is null ? "provider=auto" : $"provider={provider}");
+            provider is null
+                ? "explicitProvider=not-specified"
+                : $"explicitProvider={provider}");
     }
 
     internal sealed record CommonOptions(
@@ -1222,8 +1298,6 @@ public sealed class MediaMatchCommandLine
             {
                 result.AddError("An explicit ID requires --provider, --movie-api, or --episode-api.");
             }
-            if (candidate.HasValue && providerCount == 0)
-                result.AddError("--candidate requires an explicit provider option.");
             if (candidate < 1)
                 result.AddError("--candidate must be at least 1.");
             if (candidate.HasValue && idCount > 0)

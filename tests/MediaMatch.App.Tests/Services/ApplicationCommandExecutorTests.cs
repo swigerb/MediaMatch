@@ -629,6 +629,104 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ConfigSetReplacementObjectLiteralEquals_IsRejectedWithoutProfileMutation()
+    {
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        var existing = new AppSettings
+        {
+            CommandDefaults = new CommandDefaultSettings
+            {
+                ReplacementsBefore = ["Existing=Keep"]
+            }
+        };
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+        settings.Setup(repository => repository.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((update, _) => update(existing))
+            .Returns(Task.CompletedTask);
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>());
+        var request = new ConfigSetRequest(
+            "replace_before",
+            """{"A=B":"C"}""",
+            new CommandOutputOptions());
+
+        var result = await executor.ExecuteAsync(
+            request,
+            CreateContext(Path.GetTempPath(), new RecordingConsoleOutput()));
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        existing.CommandDefaults.ReplacementsBefore.Should().Equal("Existing=Keep");
+        settings.Verify(
+            repository => repository.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        settings.Verify(
+            repository => repository.SaveAsync(
+                It.IsAny<AppSettings>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_InvalidMergedIgnore_FailsAfterDefaultsBeforePreview()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_merged_validation_");
+        var source = Path.Combine(root.FullName, "The.Matrix.1999.mkv");
+        await File.WriteAllBytesAsync(source, [0x31, 0x32, 0x33]);
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings
+            {
+                CommandDefaults = new CommandDefaultSettings
+                {
+                    Ignore = ["["],
+                    DryRun = true
+                }
+            });
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            previewService: preview.Object);
+        var request = RenameRequestWith(dryRun: false) with
+        {
+            Paths = [source],
+            ExplicitOptions = CommandOptionPresence.Exact([])
+        };
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                request,
+                CreateContext(
+                    root.FullName,
+                    new RecordingConsoleOutput(),
+                    outputOptions: new CommandOutputOptions()));
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            result.Errors.Should().ContainSingle()
+                .Which.Should().Contain("Invalid --ignore regular expression");
+            preview.VerifyNoOtherCalls();
+            settings.Verify(
+                repository => repository.LoadAsync(It.IsAny<CancellationToken>()),
+                Times.Once);
+            (await File.ReadAllBytesAsync(source)).Should().Equal([0x31, 0x32, 0x33]);
+            Directory.EnumerateFileSystemEntries(root.FullName)
+                .Should().ContainSingle()
+                .Which.Should().Be(source);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ConfigIgnoreGet_UsesDefaultsWithoutLoadingPersistence()
     {
         var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
@@ -827,6 +925,111 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_FileDefaultsAndExplicitReplacement_UseNativeParserAndRealPreview()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_file_defaults_");
+        var fileOutput = Directory.CreateDirectory(Path.Combine(root.FullName, "file-output")).FullName;
+        var explicitOutput = Directory.CreateDirectory(Path.Combine(root.FullName, "explicit-output")).FullName;
+        var source = Path.Combine(root.FullName, "The.Matrixx.1999.mkv");
+        var nfo = Path.ChangeExtension(source, ".nfo");
+        await File.WriteAllBytesAsync(source, [0x31, 0x32, 0x33]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>The Matrix</title><year>1999</year></movie>");
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var nfoBytes = await File.ReadAllBytesAsync(nfo);
+        var file = Path.Combine(root.FullName, "command-defaults.json");
+        await File.WriteAllTextAsync(file,
+            $$"""
+            {
+              "dry_run": true,
+              "replace_before": ["Matrixx=Matrix"],
+              "replace_after": ["Matrix=Matrix"],
+              "output": "{{fileOutput.Replace("\\", "\\\\")}}",
+              "format": "json"
+            }
+            """);
+        var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.Setup(candidate => candidate.SearchAsync(
+                "The Native",
+                1999,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Movie("The Native", 1999, TmdbId: 603)]);
+        provider.Setup(candidate => candidate.GetMovieInfoAsync(
+                It.Is<Movie>(movie => movie.Name == "The Native"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MovieInfo(
+                "The Native",
+                1999,
+                603,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []));
+        var pipeline = new MatchingPipeline([], [provider.Object]);
+        var preview = new RenamePreviewService(
+            pipeline,
+            new ScribanExpressionEngine());
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            previewService: preview,
+            matchingPipeline: pipeline,
+            metadataRequestContext: new MetadataRequestContext());
+        var commandLine = new MediaMatchCommandLine(
+            executor,
+            new RegisteredDataSourceCatalog([provider.Object], []));
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            var exitCode = await commandLine.InvokeAsync(
+                [
+                    "rename", "--path", source, "--pattern", "{fn}",
+                    "--config-path", file,
+                    "--replace-before", "Matrixx=Native",
+                    "--replace-after", "Matrix=Native",
+                    "--movie-directory", explicitOutput,
+                    "--json"
+                ],
+                output,
+                new RejectingInteraction(),
+                root.FullName);
+
+            exitCode.Should().Be(MediaMatchExitCodes.Success);
+            var diffs = output.Events.OfType<CommandDiffEvent>().ToArray();
+            diffs.Should().ContainSingle(diff =>
+                diff.NewPath == Path.Combine(explicitOutput, "The.Native.1999.mkv"));
+            diffs.Should().ContainSingle(diff =>
+                diff.NewPath == Path.Combine(explicitOutput, "The.Native.1999.nfo"));
+            (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+            (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBytes);
+            Directory.EnumerateFileSystemEntries(explicitOutput).Should().BeEmpty();
+            Directory.EnumerateFileSystemEntries(fileOutput).Should().BeEmpty();
+            provider.Verify(candidate => candidate.SearchAsync(
+                "The Native",
+                1999,
+                It.IsAny<CancellationToken>()),
+                Times.Once);
+            settings.Verify(
+                repository => repository.LoadAsync(It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_MediaAndReplaceBefore_PassesRulesToRealPreviewAndSelectedProvider()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_native_replace_before_");
@@ -871,7 +1074,9 @@ public sealed class ApplicationCommandExecutorTests
             Mock.Of<IFileOrganizationService>(),
             previewService: preview,
             matchingPipeline: pipeline,
-            metadataRequestContext: requestContext);
+            metadataRequestContext: requestContext,
+            movieProviders: [provider.Object, excluded.Object],
+            episodeProviders: []);
         var commandLine = new MediaMatchCommandLine(
             executor,
             new RegisteredDataSourceCatalog([provider.Object, excluded.Object], []));
@@ -1116,7 +1321,9 @@ public sealed class ApplicationCommandExecutorTests
         IRenamePreviewService? previewService = null,
         IMediaAnalysisService? analysisService = null,
         IMatchingPipeline? matchingPipeline = null,
-        IMetadataRequestContext? metadataRequestContext = null)
+        IMetadataRequestContext? metadataRequestContext = null,
+        IReadOnlyList<IMovieProvider>? movieProviders = null,
+        IReadOnlyList<IEpisodeProvider>? episodeProviders = null)
     {
         var detector = new MediaDetector();
         var discovery = new MediaFileDiscovery(new MediaPathFilter());
@@ -1139,8 +1346,8 @@ public sealed class ApplicationCommandExecutorTests
             organization,
             reviewedPlans ?? new ReviewedPlanService(new ChecksumService()),
             metadataCache,
-            Array.Empty<IMovieProvider>(),
-            Array.Empty<IEpisodeProvider>(),
+            movieProviders ?? [],
+            episodeProviders ?? [],
             Array.Empty<ISubtitleProvider>(),
             metadataRequestContext ?? Mock.Of<IMetadataRequestContext>());
     }

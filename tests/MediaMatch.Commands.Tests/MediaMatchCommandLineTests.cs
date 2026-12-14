@@ -58,6 +58,43 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_ResponseFileExplicitFalseAndArrays_AreTracked()
+    {
+        using var directory = TempDirectory.Create();
+        var movie = Path.Combine(directory.Path, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(movie, "synthetic");
+        var response = Path.Combine(directory.Path, "response.rsp");
+        await File.WriteAllTextAsync(
+            response,
+            """
+            --dry-run=false
+            --replace-before
+            Matrixx=Matrix
+            --replace-before
+            Matrix=Final
+            """);
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["rename", "--path", movie, "@response.rsp", "--json"],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<RenameRequest>().Which;
+        request.DryRun.Should().BeFalse();
+        request.ReplacementsBefore.Should().Equal(
+            "Matrixx=Matrix",
+            "Matrix=Final");
+        request.ExplicitOptions.Contains("dry_run").Should().BeTrue();
+        request.ExplicitOptions.Contains("replace_before").Should().BeTrue();
+    }
+
+    [Fact]
     public async Task InvokeAsync_JsonAliasAndQuiet_PreserveLegacyFormatRequest()
     {
         using var directory = TempDirectory.Create();
@@ -383,6 +420,68 @@ public sealed class MediaMatchCommandLineTests
         invalidNamespace.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
         invalidImdb.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
         valid.Should().Be(MediaMatchExitCodes.Success);
+    }
+
+    [Fact]
+    public void Convert_ExplicitEpisodeTmdbId_AcceptsEpisodeDomain()
+    {
+        var options = new ProviderSelectionOptions(
+            Provider: "tmdb",
+            MovieProvider: null,
+            EpisodeProvider: null,
+            ProviderId: null,
+            ImdbId: null,
+            TmdbId: 1399,
+            TvdbId: null,
+            TvmazeId: null,
+            CandidateIndex: null);
+
+        var selection = ProviderSelectionConverter.Convert(options, "episode");
+
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("tmdb");
+        selection.ProviderId.Should().Be("1399");
+        selection.MediaType.Should().Be(MediaType.TvSeries);
+    }
+
+    [Fact]
+    public void Convert_DetectedEpisodeTmdbId_HasNoForcedMovieDomain()
+    {
+        var options = new ProviderSelectionOptions(
+            Provider: null,
+            MovieProvider: null,
+            EpisodeProvider: null,
+            ProviderId: null,
+            ImdbId: null,
+            TmdbId: 1399,
+            TvdbId: null,
+            TvmazeId: null,
+            CandidateIndex: null);
+
+        ProviderSelectionConverter.GetMediaType(options).Should().BeNull();
+        ProviderSelectionConverter.Convert(options)!.MediaType.Should().BeNull();
+    }
+
+    [Fact]
+    public void Convert_ExplicitMovieTmdbId_AcceptsMovieDomain()
+    {
+        var options = new ProviderSelectionOptions(
+            Provider: "tmdb",
+            MovieProvider: null,
+            EpisodeProvider: null,
+            ProviderId: null,
+            ImdbId: null,
+            TmdbId: 438631,
+            TvdbId: null,
+            TvmazeId: null,
+            CandidateIndex: null);
+
+        var selection = ProviderSelectionConverter.Convert(options, "movie");
+
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("tmdb");
+        selection.ProviderId.Should().Be("438631");
+        selection.MediaType.Should().Be(MediaType.Movie);
     }
 
     [Theory]

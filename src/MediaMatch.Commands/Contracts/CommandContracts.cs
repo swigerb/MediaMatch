@@ -34,6 +34,29 @@ public enum CommandItemState
     Skipped
 }
 
+/// <summary>Tracks whether command options were explicitly supplied by the caller.</summary>
+public sealed class CommandOptionPresence
+{
+    private readonly HashSet<string> _names;
+
+    private CommandOptionPresence(bool all, IEnumerable<string> names)
+    {
+        All = all;
+        _names = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static CommandOptionPresence AllOptions { get; } =
+        new(all: true, []);
+
+    public static CommandOptionPresence Exact(IEnumerable<string> names) =>
+        new(all: false, names);
+
+    public bool All { get; }
+
+    public bool Contains(string name) =>
+        All || _names.Contains(name);
+}
+
 public sealed record CommandOutputOptions(
     CommandOutputFormat Format = CommandOutputFormat.Table,
     bool Quiet = false,

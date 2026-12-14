@@ -60,6 +60,37 @@ public sealed class AppSettings
 
     /// <summary>Performance tuning for file scanning and metadata resolution.</summary>
     public PerformanceSettings Performance { get; set; } = new();
+
+    /// <summary>Reusable defaults for terminal and native command invocations.</summary>
+    public CommandDefaultSettings CommandDefaults { get; set; } = new();
+}
+
+/// <summary>Invocation-local defaults shared by terminal and native command hosts.</summary>
+public sealed class CommandDefaultSettings
+{
+    public bool Batch { get; set; }
+    public bool Verbose { get; set; }
+    public bool NoStyle { get; set; }
+    public bool Quiet { get; set; }
+    public string Format { get; set; } = "table";
+    public bool Recursive { get; set; }
+    public List<string> Mask { get; set; } = [];
+    public List<string> Ignore { get; set; } = [];
+    public string? MediaType { get; set; }
+    public int Hits { get; set; } = 10;
+    public string? Language { get; set; }
+    public string? MovieApi { get; set; }
+    public string? EpisodeApi { get; set; }
+    public bool Lowercase { get; set; }
+    public bool Scene { get; set; }
+    public bool NoGuess { get; set; }
+    public bool NoOverwrite { get; set; }
+    public RenameAction RenameAction { get; set; } = RenameAction.Move;
+    public bool DryRun { get; set; }
+    public List<string> PostActions { get; set; } = [];
+    public string? OutputRoot { get; set; }
+    public List<string> ReplacementsBefore { get; set; } = [];
+    public List<string> ReplacementsAfter { get; set; } = [];
 }
 
 /// <summary>

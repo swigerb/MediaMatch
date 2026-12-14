@@ -49,6 +49,15 @@ try
         .ConfigureAwait(false);
     services.AddSingleton(paths);
     await using var provider = services.BuildServiceProvider();
+    var effectiveOutput = CommandDefaultsMerger.ApplyOutput(
+        parsedCommand.Output,
+        provider.GetRequiredService<CommandConfigurationSnapshot>()
+            .Settings
+            .CommandDefaults,
+        parsedCommand.ExplicitOptions);
+    jsonRequested = effectiveOutput.Format == CommandOutputFormat.Json;
+    if (effectiveOutput.NoStyle)
+        AnsiConsole.Profile.Capabilities.Ansi = false;
     var dataSources = new RegisteredDataSourceCatalog(
         provider.GetServices<IMovieProvider>(),
         provider.GetServices<IEpisodeProvider>());

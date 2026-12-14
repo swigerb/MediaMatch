@@ -77,7 +77,7 @@ public static class ProviderSelectionConverter
             return MediaType.Movie;
         if (options.EpisodeProvider is not null)
             return MediaType.TvSeries;
-        if (options.TmdbId.HasValue || !string.IsNullOrWhiteSpace(options.ImdbId))
+        if (!string.IsNullOrWhiteSpace(options.ImdbId))
             return MediaType.Movie;
         if (options.TvdbId.HasValue || options.TvmazeId.HasValue)
             return MediaType.TvSeries;
