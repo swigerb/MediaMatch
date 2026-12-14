@@ -188,6 +188,7 @@ public partial class FilterPanelViewModel : ViewModelBase
             }
 
             _selectedAnalysis = result;
+            MediaInfoEntries.Clear();
             if (result is not null)
             {
                 MediaInfoEntries.Add(new MediaInfoEntry("File", Path.GetFileName(filePath)));

@@ -61,10 +61,10 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 - **Drag-and-drop import** — Files and folders share a serialized import path; the reported Explorer folder-drop failure still needs confirmation on the new installed candidate ([#39](https://github.com/swigerb/MediaMatch/issues/39))
 - **6 Operating Modes** — Switch instantly via SelectorBar:
   - **Rename** — Match and rename movies, TV, anime
-  - **Episodes** — Episode-focused matching with season/episode detection
+  - **Episodes** — Search for a series using a configured provider. The first search defaults to All Seasons, Airdate and English.
   - **Subtitles (Preview/gated)** — Search/download contracts are covered; native panel acceptance remains open
   - **SFV (Preview/gated)** — Checksum verification behavior is gated
-  - **Filter** — MediaInfo-powered filtering and inspection
+  - **Filter** — Select a file to inspect its type, filesystem attributes and MediaInfo. Archive contents and multipart inspection are not available.
   - **List** — Pattern-based export for file lists
 
 ### Smart Matching

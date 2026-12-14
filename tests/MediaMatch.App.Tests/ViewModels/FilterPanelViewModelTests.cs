@@ -102,6 +102,10 @@ public sealed class FilterPanelViewModelTests
                 .Which.Value.Should().Be("Show.S01E02.mkv");
             vm.DetailEntries.Should().ContainSingle(entry => entry.Key == "Media type")
                 .Which.Value.Should().Be("TvSeries");
+
+            await vm.LoadMediaInfoCommand.ExecuteAsync(secondPath);
+            vm.MediaInfoEntries.Should().ContainSingle(entry => entry.Key == "File")
+                .Which.Value.Should().Be("Show.S01E02.mkv");
         }
         finally
         {
