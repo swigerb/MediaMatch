@@ -285,8 +285,8 @@ public sealed class WinUiSafetyRegressionTests
             .Contain("private readonly ConsoleOutputFollowState _outputFollow = new();")
             .And.Contain("_outputScroller.LayoutUpdated += OutputScroller_LayoutUpdated;")
             .And.Contain("_outputScroller.LayoutUpdated -= OutputScroller_LayoutUpdated;")
-            .And.Contain("_outputFollow.OnLayoutUpdated(scroller.VerticalOffset, scroller.ScrollableHeight)")
-            .And.Contain("_outputFollow.OnViewChanged(scroller.VerticalOffset, scroller.ScrollableHeight, args.IsIntermediate)")
+            .And.Contain("switch (_outputFollow.OnLayoutUpdated(")
+            .And.Contain("_outputFollow.OnViewChanged(")
             .And.Contain("_outputFollow.MarkFollowOwnedScroll();")
             .And.Contain("ViewModel.IsBusy && _outputFollow.OnCommandSubmitted()")
             .And.Contain("_outputFollow.OnUserScrollInput();")
@@ -294,6 +294,31 @@ public sealed class WinUiSafetyRegressionTests
         pane.Should()
             .NotContain("_followOutput", "follow mode must not be decided from raw ViewChanged offsets")
             .And.NotContain("ScrollOutputToBottom", "the pre-layout dispatcher scroll used a stale ScrollableHeight");
+
+        // Scroll provenance comes from the absolute top-entry index on every view change and layout pass.
+        Regex.IsMatch(
+                pane,
+                @"_outputFollow\.OnViewChanged\(\s*scroller\.VerticalOffset,\s*scroller\.ScrollableHeight,\s*args\.IsIntermediate,\s*GetAbsoluteTopEntryIndex\(\)\)")
+            .Should().BeTrue();
+        Regex.IsMatch(
+                pane,
+                @"_outputFollow\.OnLayoutUpdated\(\s*scroller\.VerticalOffset,\s*scroller\.ScrollableHeight,\s*GetAbsoluteTopEntryIndex\(\)\)")
+            .Should().BeTrue();
+        if (project == "MediaMatch.App")
+        {
+            // WinUI reports the first realized entry; trimmed entries keep that index absolute.
+            pane.Should()
+                .Contain("(OutputList?.ItemsPanelRoot as ItemsStackPanel)?.FirstVisibleIndex")
+                .And.Contain("_trimmedOutputEntries += args.OldItems?.Count ?? 1;")
+                .And.Contain("_trimmedOutputEntries = 0;");
+        }
+        else
+        {
+            // Uno does not implement FirstVisibleIndex; these heads fall back to offsets and pending markers.
+            pane.Should()
+                .Contain("private static int GetAbsoluteTopEntryIndex() => ConsoleOutputFollowState.UnknownTopEntryIndex;")
+                .And.NotContain(".FirstVisibleIndex", "Uno0001 fails the warnings-as-errors build");
+        }
 
         // ChangeView may only run from the post-layout handler.
         var layoutHandler = pane.IndexOf("private void OutputScroller_LayoutUpdated", StringComparison.Ordinal);

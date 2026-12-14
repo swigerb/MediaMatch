@@ -238,12 +238,129 @@ public sealed class ConsoleOutputFollowStateTests
     public void IsAtBottom_UsesTolerance(double offset, double scrollable, bool expected) =>
         ConsoleOutputFollowState.IsAtBottom(offset, scrollable).Should().Be(expected);
 
-    private static ConsoleOutputFollowState SettledAtBottom()
+    [Fact]
+    public void OnViewChanged_TopEntryMovesEarlierWhileFollowScrollPending_StopsFollowing()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.OnLayoutUpdated(400, 440, topEntryIndex: 50).Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+        state.MarkFollowOwnedScroll();
+
+        // A UIA ScrollPattern scroll-up has no input event and arrives while the follow scroll is in flight.
+        state.OnViewChanged(verticalOffset: 200, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 45)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeFalse();
+        state.IsSettlePending.Should().BeFalse();
+        state.OnEntriesChanged(200, 480).Should().BeFalse("streamed output must not pull the reader back");
+        state.IsSettlePending.Should().BeFalse();
+    }
+
+    [Fact]
+    public void OnViewChanged_TopEntryMovesEarlierWhileEntriesChangePending_StopsFollowing()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+
+        state.OnViewChanged(verticalOffset: 200, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 45)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeFalse();
+        state.IsSettlePending.Should().BeFalse();
+        state.OnEntriesChanged(200, 480).Should().BeFalse();
+        state.IsSettlePending.Should().BeFalse();
+    }
+
+    [Fact]
+    public void OnLayoutUpdated_TopEntryMovesEarlierBeforeViewChanged_CancelsSettleWithoutScrolling()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+
+        state.OnLayoutUpdated(200, 440, topEntryIndex: 45).Should().Be(ConsoleOutputSettleAction.Cancelled);
+        state.OnViewChanged(verticalOffset: 200, scrollableHeight: 440, isIntermediate: false, topEntryIndex: 45)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeFalse();
+        state.OnEntriesChanged(200, 480).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnViewChanged_TrimShiftsOffsetUpWithSameAbsoluteTop_KeepsFollowing(bool entriesChangePending)
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 360, scrollableHeight: 400).Should().BeTrue();
+        if (!entriesChangePending)
+            state.OnViewChanged(360, 400, isIntermediate: false, topEntryIndex: 50);
+
+        // RemoveAt(0) with KeepItemsInView moves the offset up by one item height; the same entry stays on top.
+        state.OnViewChanged(verticalOffset: 320, scrollableHeight: 400, isIntermediate: false, topEntryIndex: 50)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
+        state.OnLayoutUpdated(320, 400, topEntryIndex: 50).Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+    }
+
+    [Fact]
+    public void OnViewChanged_ExtentGrowthAndShortFollowScroll_WithTopIndex_KeepFollowing()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+        state.OnViewChanged(400, 700, isIntermediate: false, topEntryIndex: 50).Should().BeFalse();
+        state.OnLayoutUpdated(400, 700, topEntryIndex: 50).Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+
+        // The follow scroll lands short of an extent that grew again.
+        state.MarkFollowOwnedScroll();
+        state.OnViewChanged(650, 900, isIntermediate: false, topEntryIndex: 58).Should().BeFalse();
+
+        state.IsFollowing.Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
+        state.OnLayoutUpdated(650, 900, topEntryIndex: 58).Should().Be(ConsoleOutputSettleAction.ScrollToBottom);
+    }
+
+    [Fact]
+    public void OnViewChanged_TopIndexUnavailable_FallsBackToPendingMarkers()
+    {
+        var state = SettledAtBottom();
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+
+        state.OnViewChanged(
+                verticalOffset: 200,
+                scrollableHeight: 440,
+                isIntermediate: false,
+                topEntryIndex: ConsoleOutputFollowState.UnknownTopEntryIndex)
+            .Should().BeFalse();
+
+        state.IsFollowing.Should().BeTrue("without a top index the entries-change marker still owns this view change");
+        state.IsSettlePending.Should().BeTrue();
+    }
+
+    [Fact]
+    public void OnViewChanged_TopEntryMovesEarlierAfterReturningToBottom_ResumesThenStops()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnViewChanged(200, 400, isIntermediate: false, topEntryIndex: 45);
+        state.IsFollowing.Should().BeFalse();
+
+        state.OnViewChanged(400, 400, isIntermediate: false, topEntryIndex: 50).Should().BeTrue();
+        state.IsFollowing.Should().BeTrue();
+
+        state.OnOutputCleared();
+        state.OnEntriesChanged(0, 0).Should().BeTrue();
+        state.OnViewChanged(0, 400, isIntermediate: false, topEntryIndex: 0).Should().BeFalse();
+        state.IsFollowing.Should().BeTrue("Clear forgets the previous top entry");
+    }
+
+    private static ConsoleOutputFollowState SettledAtBottom(
+        int topEntryIndex = ConsoleOutputFollowState.UnknownTopEntryIndex)
     {
         var state = new ConsoleOutputFollowState();
         state.OnEntriesChanged(0, 0);
-        state.OnLayoutUpdated(400, 400);
-        state.OnLayoutUpdated(400, 400).Should().Be(ConsoleOutputSettleAction.Settled);
+        state.OnLayoutUpdated(400, 400, topEntryIndex);
+        state.OnLayoutUpdated(400, 400, topEntryIndex).Should().Be(ConsoleOutputSettleAction.Settled);
         return state;
     }
 

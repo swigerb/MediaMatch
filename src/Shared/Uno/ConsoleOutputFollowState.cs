@@ -36,12 +36,20 @@ public enum ConsoleOutputSettleAction
 /// (which land short of a freshly grown extent) never do. Scrolling to the bottom runs after layout with a
 /// bounded number of passes.
 /// </summary>
+/// <remarks>
+/// When the pane can report which entry is at the top of the viewport as a trim-independent (absolute)
+/// index, that index decides scroll provenance: only an earlier entry reaching the top is an upward move.
+/// Trimming keeps the same absolute top, extent growth leaves it unchanged and follow scrolls move it later,
+/// so a decrease is a manual or UIA ScrollPattern move even while a follow scroll or entry change is pending.
+/// Without the index, offset direction and the pending markers are used instead.
+/// </remarks>
 public sealed class ConsoleOutputFollowState
 {
     public const double BottomTolerance = 12;
     public const int MaxSettlePasses = 12;
     public const int RequiredBottomPasses = 2;
     public const int MaxUserInputWaitPasses = 3;
+    public const int UnknownTopEntryIndex = -1;
 
     private bool _userScrollPending;
     private bool _followScrollPending;
@@ -52,6 +60,7 @@ public sealed class ConsoleOutputFollowState
     private int _userWaitPasses;
     private double _lastObservedVerticalOffset;
     private double _lastStableVerticalOffset;
+    private int _lastTopEntryIndex = UnknownTopEntryIndex;
 
     public bool IsFollowing { get; private set; } = true;
 
@@ -83,6 +92,7 @@ public sealed class ConsoleOutputFollowState
         _userScrollPending = false;
         _lastObservedVerticalOffset = 0;
         _lastStableVerticalOffset = 0;
+        _lastTopEntryIndex = UnknownTopEntryIndex;
         EndSettle();
     }
 
@@ -110,16 +120,38 @@ public sealed class ConsoleOutputFollowState
     /// <summary>The console was shown or its viewport changed; re-settle when following.</summary>
     public bool RequestFollow() => IsFollowing && BeginSettle();
 
-    public bool OnViewChanged(double verticalOffset, double scrollableHeight, bool isIntermediate)
+    /// <param name="topEntryIndex">
+    /// Absolute (trim-independent) index of the entry at the top of the viewport, or
+    /// <see cref="UnknownTopEntryIndex"/> when the host cannot report it.
+    /// </param>
+    public bool OnViewChanged(
+        double verticalOffset,
+        double scrollableHeight,
+        bool isIntermediate,
+        int topEntryIndex = UnknownTopEntryIndex)
     {
         var atBottom = IsAtBottom(verticalOffset, scrollableHeight);
         var wasFollowing = IsFollowing;
-        var movedUp = !isIntermediate &&
-            (verticalOffset < _lastStableVerticalOffset - BottomTolerance ||
-             verticalOffset < _lastObservedVerticalOffset - BottomTolerance);
+        var topKnown = topEntryIndex >= 0 && _lastTopEntryIndex >= 0;
+        var topMovedUp = !isIntermediate && topKnown && topEntryIndex < _lastTopEntryIndex;
+        var movedUp = topKnown
+            ? topMovedUp
+            : !isIntermediate &&
+              (verticalOffset < _lastStableVerticalOffset - BottomTolerance ||
+               verticalOffset < _lastObservedVerticalOffset - BottomTolerance);
         _lastObservedVerticalOffset = verticalOffset;
         if (!isIntermediate)
             _lastStableVerticalOffset = verticalOffset;
+        RecordTopEntryIndex(topEntryIndex, canMoveEarlier: !isIntermediate);
+
+        if (topMovedUp && !atBottom)
+        {
+            // An earlier entry reached the top: this is a manual/UIA move, whatever programmatic change is pending.
+            _userScrollPending = false;
+            IsFollowing = false;
+            EndSettle();
+            return false;
+        }
 
         if (_followScrollPending)
         {
@@ -165,10 +197,27 @@ public sealed class ConsoleOutputFollowState
         return IsFollowing && !wasFollowing && BeginSettle();
     }
 
-    public ConsoleOutputSettleAction OnLayoutUpdated(double verticalOffset, double scrollableHeight)
+    /// <param name="topEntryIndex">
+    /// Absolute (trim-independent) index of the entry at the top of the viewport, or
+    /// <see cref="UnknownTopEntryIndex"/> when the host cannot report it.
+    /// </param>
+    public ConsoleOutputSettleAction OnLayoutUpdated(
+        double verticalOffset,
+        double scrollableHeight,
+        int topEntryIndex = UnknownTopEntryIndex)
     {
         _lastObservedVerticalOffset = verticalOffset;
         _lastStableVerticalOffset = verticalOffset;
+
+        // Layout can run between an upward UIA scroll and its ViewChanged; it must not scroll the reader back.
+        var topMovedUp = topEntryIndex >= 0 && _lastTopEntryIndex >= 0 && topEntryIndex < _lastTopEntryIndex;
+        RecordTopEntryIndex(topEntryIndex, canMoveEarlier: true);
+        if (topMovedUp && !IsAtBottom(verticalOffset, scrollableHeight))
+        {
+            _userScrollPending = false;
+            IsFollowing = false;
+        }
+
         if (!IsSettlePending)
             return ConsoleOutputSettleAction.None;
 
@@ -212,6 +261,16 @@ public sealed class ConsoleOutputFollowState
 
         _lastEntryRevealed = true;
         return ConsoleOutputSettleAction.RevealLastEntry;
+    }
+
+    private void RecordTopEntryIndex(int topEntryIndex, bool canMoveEarlier)
+    {
+        if (topEntryIndex < 0)
+            return;
+
+        _lastTopEntryIndex = canMoveEarlier || _lastTopEntryIndex < 0
+            ? topEntryIndex
+            : Math.Max(_lastTopEntryIndex, topEntryIndex);
     }
 
     private bool BeginSettle()
