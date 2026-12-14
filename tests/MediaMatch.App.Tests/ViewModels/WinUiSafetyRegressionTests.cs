@@ -311,6 +311,20 @@ public sealed class WinUiSafetyRegressionTests
                 .Contain("(OutputList?.ItemsPanelRoot as ItemsStackPanel)?.FirstVisibleIndex")
                 .And.Contain("_trimmedOutputEntries += args.OldItems?.Count ?? 1;")
                 .And.Contain("_trimmedOutputEntries = 0;");
+
+            // A trim raises the counter before FirstVisibleIndex re-measures; the index stays unknown until layout.
+            Regex.IsMatch(
+                    pane,
+                    @"_trimmedOutputEntries \+= args\.OldItems\?\.Count \?\? 1;\s*_trimAwaitingLayout = true;")
+                .Should().BeTrue();
+            Regex.IsMatch(
+                    pane,
+                    @"_trimAwaitingLayout = false;\s*switch \(_outputFollow\.OnLayoutUpdated\(")
+                .Should().BeTrue();
+            Regex.IsMatch(
+                    pane,
+                    @"if \(_trimAwaitingLayout\)\s*return ConsoleOutputFollowState\.UnknownTopEntryIndex;")
+                .Should().BeTrue();
         }
         else
         {

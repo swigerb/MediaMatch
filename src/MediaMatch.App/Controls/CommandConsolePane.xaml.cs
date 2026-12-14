@@ -20,6 +20,7 @@ public sealed partial class CommandConsolePane : UserControl
     private ScrollViewer? _outputScroller;
     private bool _isObservingOutputLayout;
     private int _trimmedOutputEntries;
+    private bool _trimAwaitingLayout;
     private bool _isDisposed;
 
     public event EventHandler? ToggleRequested;
@@ -201,14 +202,19 @@ public sealed partial class CommandConsolePane : UserControl
         if (args.Action == NotifyCollectionChangedAction.Reset)
         {
             _trimmedOutputEntries = 0;
+            _trimAwaitingLayout = false;
             _outputFollow.OnOutputCleared();
             StopObservingOutputLayout();
             return;
         }
 
         // Trimming removes the oldest entries; counting them keeps the viewport's top-entry index absolute.
+        // FirstVisibleIndex stays stale until the next layout pass, so the top index is unknown until then.
         if (args.Action == NotifyCollectionChangedAction.Remove && args.OldStartingIndex == 0)
+        {
             _trimmedOutputEntries += args.OldItems?.Count ?? 1;
+            _trimAwaitingLayout = true;
+        }
 
         // These offsets are pre-layout; the scroll itself waits for LayoutUpdated so ScrollableHeight is current.
         if (_outputFollow.OnEntriesChanged(
@@ -286,6 +292,7 @@ public sealed partial class CommandConsolePane : UserControl
             return;
         }
 
+        _trimAwaitingLayout = false;
         switch (_outputFollow.OnLayoutUpdated(
             scroller.VerticalOffset,
             scroller.ScrollableHeight,
@@ -311,6 +318,9 @@ public sealed partial class CommandConsolePane : UserControl
 
     private int GetAbsoluteTopEntryIndex()
     {
+        if (_trimAwaitingLayout)
+            return ConsoleOutputFollowState.UnknownTopEntryIndex;
+
         var firstVisibleIndex = (OutputList?.ItemsPanelRoot as ItemsStackPanel)?.FirstVisibleIndex ?? -1;
         return firstVisibleIndex < 0
             ? ConsoleOutputFollowState.UnknownTopEntryIndex

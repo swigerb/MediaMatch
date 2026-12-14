@@ -285,6 +285,21 @@ public sealed class ConsoleOutputFollowStateTests
         state.OnEntriesChanged(200, 480).Should().BeFalse();
     }
 
+    [Fact]
+    public void TopEntryUnknownDuringTrimLayoutWindow_KeepsRecordedTopAndFollowing()
+    {
+        var state = SettledAtBottom(topEntryIndex: 50);
+        state.OnEntriesChanged(verticalOffset: 400, scrollableHeight: 400).Should().BeTrue();
+
+        // The pane reports Unknown between a trim and the layout pass that re-measures FirstVisibleIndex.
+        state.OnViewChanged(verticalOffset: 380, scrollableHeight: 440, isIntermediate: false)
+            .Should().BeFalse();
+        state.OnLayoutUpdated(380, 440, topEntryIndex: 50).Should().Be(ConsoleOutputSettleAction.RevealLastEntry);
+
+        state.IsFollowing.Should().BeTrue();
+        state.IsSettlePending.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
