@@ -67,6 +67,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" FontFamily="Consolas" Text="F1" />
@@ -74,6 +75,9 @@
 
                 <TextBlock Grid.Row="1" Grid.Column="0" FontFamily="Consolas" Text="Tab" />
                 <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Move focus to next control" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + Shift + C" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Show or hide command console" />
             </Grid>
         </StackPanel>
     </StackPanel>

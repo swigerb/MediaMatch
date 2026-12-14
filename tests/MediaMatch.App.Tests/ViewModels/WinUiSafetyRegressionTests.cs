@@ -187,7 +187,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ConsoleToggle_WiresAcceleratorAndFooterSelectionContracts()
+    public void ConsoleToggle_WiresAcceleratorAndFooterButtonContracts()
     {
         var pane = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml"));
@@ -204,24 +204,48 @@ public sealed class WinUiSafetyRegressionTests
 
         var mainDocument = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var consoleItem = mainDocument.Descendants()
+        var consoleButton = mainDocument.Descendants()
             .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") == "ConsoleNavigationItem");
-        ((string?)consoleItem.Attribute("SelectsOnInvoked")).Should().Be("False");
-        ((string?)consoleItem.Attribute("AutomationProperties.Name"))
+                (string?)element.Attribute("AutomationProperties.AutomationId")
+                    == "MainNavigationConsole");
+        consoleButton.Name.LocalName.Should().Be("Button");
+        ((string?)consoleButton.Attribute(xamlNamespace + "Name")).Should().Be("ConsoleFooterButton");
+        ((string?)consoleButton.Attribute("Click")).Should().Be("CommandConsoleButton_Click");
+        ((string?)consoleButton.Attribute("ToolTipService.ToolTip")).Should()
+            .Be("Show or hide command console (Ctrl+Shift+C)");
+        ((string?)consoleButton.Attribute("MinWidth")).Should().Be("32");
+        ((string?)consoleButton.Attribute("MinHeight")).Should().Be("32");
+        ((string?)consoleButton.Attribute("AutomationProperties.Name"))
             .Should().Be("Toggle command console");
+        var footer = consoleButton.Ancestors()
+            .Single(element => (string?)element.Attribute("Grid.Row") == "2");
+        footer.Ancestors()
+            .Single(element => element.Name.LocalName == "Grid")
+            .Element(footer.GetDefaultNamespace() + "Grid.RowDefinitions")!
+            .Elements()
+            .ElementAt(2)
+            .Attribute("Height")!
+            .Value.Should().Be("40");
 
         var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
-        mainCode.Should().Contain("ConsolePane.ToggleRequested");
-        mainCode.Should().Contain("NavView_SelectionChanged");
-        mainCode.Should().Contain("ReferenceEquals(args.SelectedItem, ConsoleNavigationItem)");
-        mainCode.Should().Contain(
-            "if (_consoleNavigationGate.TryBeginActivation())",
-            "a selection-routed console activation must share the gate with ItemInvoked");
+        mainCode.Should()
+            .Contain("ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility()")
+            .And.Contain("private void CommandConsoleButton_Click")
+            .And.Contain("DispatcherQueue.TryEnqueue(ConsolePane.FocusInput)")
+            .And.NotContain("ConsoleNavigationItem")
+            .And.NotContain("_consoleNavigationGate")
+            .And.NotContain("_lastPageNavigationSelection");
+        Read("src/MediaMatch.App/MediaMatch.App.csproj").Should()
+            .NotContain(@"..\Shared\Uno\ConsoleNavigationActivationGate.cs");
+
+        var shortcuts = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml"));
+        shortcuts.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock"
+            && (string?)element.Attribute("Text") == "Ctrl + Shift + C");
     }
 
     [Theory]
-    [InlineData("MediaMatch.App")]
     [InlineData("MediaMatch.App.Linux")]
     [InlineData("MediaMatch.App.macOS")]
     public void MainWindow_ConsoleFooterUsesSemanticInvocationWithoutChangingPageSelection(string project)
