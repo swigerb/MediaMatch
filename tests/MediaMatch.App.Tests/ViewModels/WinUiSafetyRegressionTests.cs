@@ -287,6 +287,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("_outputScroller.LayoutUpdated -= OutputScroller_LayoutUpdated;")
             .And.Contain("_outputFollow.OnLayoutUpdated(scroller.VerticalOffset, scroller.ScrollableHeight)")
             .And.Contain("_outputFollow.OnViewChanged(scroller.VerticalOffset, scroller.ScrollableHeight, args.IsIntermediate)")
+            .And.Contain("_outputFollow.MarkFollowOwnedScroll();")
             .And.Contain("ViewModel.IsBusy && _outputFollow.OnCommandSubmitted()")
             .And.Contain("_outputFollow.OnUserScrollInput();")
             .And.Contain("UIElement.PointerWheelChangedEvent");

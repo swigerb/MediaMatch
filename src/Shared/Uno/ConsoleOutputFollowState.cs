@@ -43,6 +43,8 @@ public sealed class ConsoleOutputFollowState
     public const int MaxUserInputWaitPasses = 3;
 
     private bool _userScrollPending;
+    private bool _followScrollPending;
+    private bool _entriesChangePending;
     private bool _lastEntryRevealed;
     private int _passes;
     private int _bottomPasses;
@@ -88,7 +90,14 @@ public sealed class ConsoleOutputFollowState
         if (_userScrollPending && IsAtBottom(verticalOffset, scrollableHeight))
             _userScrollPending = false;
 
+        _entriesChangePending = true;
         return RequestFollow();
+    }
+
+    /// <summary>Marks a scroll initiated by the console's own follow-settle path.</summary>
+    public void MarkFollowOwnedScroll()
+    {
+        _followScrollPending = true;
     }
 
     /// <summary>The console was shown or its viewport changed; re-settle when following.</summary>
@@ -98,6 +107,17 @@ public sealed class ConsoleOutputFollowState
     {
         var atBottom = IsAtBottom(verticalOffset, scrollableHeight);
         var wasFollowing = IsFollowing;
+
+        if (_followScrollPending)
+        {
+            if (!isIntermediate)
+                _followScrollPending = false;
+
+            // A follow-owned scroll may land short when an extent is still growing.
+            // It must not be interpreted as manual/AT scrolling.
+            _entriesChangePending = false;
+            return false;
+        }
 
         if (_userScrollPending)
         {
@@ -111,9 +131,22 @@ public sealed class ConsoleOutputFollowState
             _userScrollPending = false;
             IsFollowing = atBottom;
         }
+        else if (_entriesChangePending)
+        {
+            // Entry append/trim can generate ViewChanged offsets while layout clamps or grows the extent.
+            if (!isIntermediate)
+                _entriesChangePending = false;
+            return false;
+        }
         else if (!isIntermediate && atBottom)
         {
             IsFollowing = true;
+        }
+        else if (!isIntermediate && !atBottom)
+        {
+            IsFollowing = false;
+            if (IsSettlePending)
+                EndSettle();
         }
 
         return IsFollowing && !wasFollowing && BeginSettle();
@@ -178,6 +211,8 @@ public sealed class ConsoleOutputFollowState
     private void EndSettle()
     {
         IsSettlePending = false;
+        _entriesChangePending = false;
+        _followScrollPending = false;
         _passes = 0;
         _bottomPasses = 0;
     }
