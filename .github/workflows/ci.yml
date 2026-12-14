@@ -9,13 +9,19 @@ on:
 permissions:
   contents: read
 
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
   build:
     runs-on: windows-latest
-    
+
     steps:
       - uses: actions/checkout@v4
-      
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
       - name: Setup .NET 11
         uses: actions/setup-dotnet@v4
         with:
@@ -30,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          dotnet restore MediaMatch.slnx --source https://api.nuget.org/v3/index.json -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
+          dotnet restore MediaMatch.slnx --source https://packagefeedproxy.microsoft.io/nuget/v3/index.json -p:NuGetAudit=true -p:NuGetAuditMode=all --force-evaluate -warnaserror
           dotnet list MediaMatch.slnx package --vulnerable --include-transitive --no-restore
       
       - name: Build cross-platform core and test projects
@@ -40,11 +46,13 @@ jobs:
           dotnet build src/MediaMatch.Application --no-restore -c Release
           dotnet build src/MediaMatch.Infrastructure --no-restore -c Release
           dotnet build src/MediaMatch.Infrastructure.Unix --no-restore -c Release
+          dotnet build src/MediaMatch.Commands --no-restore -c Release
           dotnet build src/MediaMatch.CLI --no-restore -c Release
           dotnet build tests/MediaMatch.Core.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.Application.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.Infrastructure.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.Infrastructure.Unix.Tests --no-restore -c Release
+          dotnet build tests/MediaMatch.Commands.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.CLI.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.App.Tests --no-restore -c Release
           dotnet build tests/MediaMatch.EndToEnd.Tests --no-restore -c Release
@@ -58,45 +66,44 @@ jobs:
 
       - name: Build Windows shell extension (Release)
         run: dotnet build src/MediaMatch.ShellExtension/MediaMatch.ShellExtension.csproj --no-restore -c Release
-      
-      - name: Test
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          dotnet test tests/MediaMatch.Core.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Core.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.Application.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Application.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.Infrastructure.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Infrastructure.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.Infrastructure.Unix.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.Infrastructure.Unix.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.CLI.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.CLI.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.App.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.App.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.EndToEnd.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.EndToEnd.Tests --logger "trx;LogFileName=results.trx"
-          dotnet test tests/MediaMatch.ShellExtension.Tests --no-build -c Release --verbosity normal --collect:"XPlat Code Coverage" --results-directory TestResults/MediaMatch.ShellExtension.Tests --logger "trx;LogFileName=results.trx"
 
-      - name: Verify test and coverage artifacts
+      - name: Install matching Velopack CLI
         shell: pwsh
         run: |
-          $projects = @(
-            'MediaMatch.Core.Tests',
-            'MediaMatch.Application.Tests',
-            'MediaMatch.Infrastructure.Tests',
-            'MediaMatch.Infrastructure.Unix.Tests',
-            'MediaMatch.CLI.Tests',
-            'MediaMatch.App.Tests',
-            'MediaMatch.EndToEnd.Tests',
-            'MediaMatch.ShellExtension.Tests'
-          )
-          foreach ($project in $projects) {
-            $projectResults = Join-Path 'TestResults' $project
-            $trx = @(Get-ChildItem $projectResults -Recurse -Filter *.trx)
-            $coverage = @(Get-ChildItem $projectResults -Recurse -Filter coverage.cobertura.xml)
-            if ($trx.Count -lt 1 -or $coverage.Count -lt 1) {
-              throw "Expected TRX and coverage artifacts for $project; found $($trx.Count) TRX and $($coverage.Count) coverage reports."
-            }
+          $version = ([xml](Get-Content src/MediaMatch.App/MediaMatch.App.csproj -Raw)).
+            SelectSingleNode("/Project/ItemGroup/PackageReference[@Include='Velopack']").GetAttribute('Version')
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw 'The Velopack PackageReference version is missing.'
           }
-      
-      - name: Upload test results
+          dotnet tool install --global vpk --version $version
+          if ($LASTEXITCODE -ne 0) { throw "vpk $version installation failed." }
+
+      - name: Run dependency validation matrix
+        shell: pwsh
+        run: |
+          $dotnet = (Get-Command dotnet).Source
+          .\scripts\validation\Validate-DependencyMatrix.ps1 `
+            -DotNetPath $dotnet `
+            -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
+            -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix') `
+            -SummaryPath (Join-Path $env:GITHUB_WORKSPACE 'dependency-validation-matrix.json') `
+            -MarkdownSummaryPath (Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix.md') `
+            -FullPublishMatrix:${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+
+      - name: Add dependency validation summary
+        if: always()
+        shell: pwsh
+        run: |
+          $summary = Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix.md'
+          if (Test-Path -LiteralPath $summary -PathType Leaf) {
+            Get-Content -LiteralPath $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Upload machine-readable dependency matrix
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: test-results-and-coverage
-          path: TestResults
-          retention-days: 7
+          name: dependency-validation-matrix
+          path: dependency-validation-matrix.json
+          if-no-files-found: warn
+          retention-days: 1

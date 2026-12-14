@@ -430,6 +430,8 @@ public sealed partial class MediaMatchHttpClientTests
     {
         var time = new FakeTimeProvider();
         var attempts = 0;
+        var firstAttempt = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var handler = new Mock<HttpMessageHandler>();
         handler.Protected()
             .Setup<Task<HttpResponseMessage>>(
@@ -439,6 +441,7 @@ public sealed partial class MediaMatchHttpClientTests
             .ReturnsAsync(() =>
             {
                 attempts++;
+                firstAttempt.TrySetResult();
                 var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
                 response.Headers.RetryAfter =
                     new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromHours(1));
@@ -462,6 +465,7 @@ public sealed partial class MediaMatchHttpClientTests
 
         var operation = provider.GetRequiredService<IAniDbProvider>()
             .GetAnimeEpisodesAsync(987654321);
+        await firstAttempt.Task.WaitAsync(TimeSpan.FromSeconds(5));
         time.Advance(TimeSpan.FromSeconds(2));
 
         var result = await operation.WaitAsync(TimeSpan.FromSeconds(5));
