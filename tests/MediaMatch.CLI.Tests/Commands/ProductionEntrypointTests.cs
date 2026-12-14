@@ -373,6 +373,8 @@ public sealed class ProductionEntrypointTests
             Path.ChangeExtension(movie, ".nfo"),
             "<movie><title>The Matrix</title><year>1999</year></movie>");
         var planPath = Path.Combine(fixture.Root, "plan.json");
+        var sourceBytes = await File.ReadAllBytesAsync(movie);
+        var nfoBytes = await File.ReadAllBytesAsync(Path.ChangeExtension(movie, ".nfo"));
 
         ProcessResult result;
         if (readmeExample.Contains(" config list ", StringComparison.Ordinal))
@@ -423,6 +425,55 @@ public sealed class ProductionEntrypointTests
         result.StandardOutput.Should().NotBeNullOrWhiteSpace();
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("status").GetString().Should().Be("success");
+        var destination = Path.Combine(output, "The Matrix (1999).mkv");
+
+        if (readmeExample.Contains(" --save-plan ", StringComparison.Ordinal))
+        {
+            File.Exists(planPath).Should().BeTrue();
+            (await File.ReadAllBytesAsync(movie)).Should().Equal(sourceBytes);
+            (await File.ReadAllBytesAsync(Path.ChangeExtension(movie, ".nfo"))).Should().Equal(nfoBytes);
+        }
+        else if (readmeExample.Contains(" --detect-only ", StringComparison.Ordinal))
+        {
+            var item = document.RootElement.GetProperty("items").EnumerateArray().Should()
+                .ContainSingle().Which;
+            item.TryGetProperty("provider", out var provider).Should().BeTrue();
+            provider.ValueKind.Should().Be(JsonValueKind.Null);
+            item.TryGetProperty("providerId", out var providerId).Should().BeTrue();
+            providerId.ValueKind.Should().Be(JsonValueKind.Null);
+            item.TryGetProperty("identity", out _).Should().BeFalse();
+        }
+        else if (readmeExample.Contains(" --plan ", StringComparison.Ordinal) &&
+                 readmeExample.Contains(" --dry-run ", StringComparison.Ordinal))
+        {
+            File.Exists(movie).Should().BeTrue();
+            File.Exists(destination).Should().BeFalse();
+        }
+        else if (readmeExample.Contains(" --plan ", StringComparison.Ordinal) &&
+                 readmeExample.Contains(" --yes ", StringComparison.Ordinal))
+        {
+            File.Exists(movie).Should().BeFalse();
+            File.Exists(destination).Should().BeTrue();
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(sourceBytes);
+            File.Exists(Path.Combine(fixture.SettingsDirectory, "undo.json")).Should().BeTrue();
+        }
+        else if (readmeExample.Contains(" rename ", StringComparison.Ordinal))
+        {
+            var item = document.RootElement.GetProperty("items").EnumerateArray()
+                .Single(value => value.GetProperty("original").GetString() == movie);
+            item.GetProperty("newPath").GetString().Should()
+                .Be(Path.Combine(input, "The Matrix (1999).mkv"));
+            (await File.ReadAllBytesAsync(movie)).Should().Equal(sourceBytes);
+        }
+        else if (readmeExample.Contains(" match ", StringComparison.Ordinal))
+        {
+            var item = document.RootElement.GetProperty("items").EnumerateArray().Should()
+                .ContainSingle().Which;
+            item.GetProperty("matched").GetBoolean().Should().BeTrue();
+            item.GetProperty("provider").GetString().Should().Be("NFO");
+            item.GetProperty("title").GetString().Should().Be("The Matrix");
+            item.GetProperty("year").GetInt32().Should().Be(1999);
+        }
     }
 
     [Fact]
@@ -1678,6 +1729,61 @@ public sealed class ProductionEntrypointTests
         using var document = JsonDocument.Parse(result.StandardOutput);
         document.RootElement.GetProperty("errors")[0].GetString()
             .Should().Contain("cannot be used");
+    }
+
+    [Fact]
+    public async Task RenameJson_NoGuessActionTest_IsNonMutatingPreviewWithoutExactSelection()
+    {
+        using var fixture = new CliProcessFixture();
+        var source = Path.Combine(fixture.Root, "Synthetic.2026.mkv");
+        var nfo = Path.ChangeExtension(source, ".nfo");
+        await File.WriteAllBytesAsync(source, [0x53, 0x59, 0x4e, 0x54, 0x48]);
+        await File.WriteAllTextAsync(
+            nfo,
+            "<movie><title>Synthetic</title><year>2026</year></movie>");
+        var sourceBytes = await File.ReadAllBytesAsync(source);
+        var nfoBytes = await File.ReadAllBytesAsync(nfo);
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            source,
+            "--media",
+            "movie",
+            "--provider",
+            "NFO",
+            "--no-guess",
+            "--action",
+            "test",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success, result.StandardError);
+        (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
+        (await File.ReadAllBytesAsync(nfo)).Should().Equal(nfoBytes);
+        Directory.Exists(Path.Combine(fixture.Root, "library")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RenameJson_ReviewedPlanRejectsApplyPostActions()
+    {
+        using var fixture = new CliProcessFixture();
+        var plan = Path.Combine(fixture.Root, "reviewed.json");
+        await File.WriteAllTextAsync(plan, "{}");
+        var result = await fixture.RunAsync(
+            "rename",
+            "--plan",
+            plan,
+            "--apply",
+            "thumbnail",
+            "--yes",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors")[0].GetString()
+            .Should().Contain("--plan cannot be combined");
     }
 
     [Fact]

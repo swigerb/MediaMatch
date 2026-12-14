@@ -189,6 +189,7 @@ unimplemented non-safety capabilities:
 The reviewed source has the following retained restrictions; they are not
 waived parity differences:
 
+- Rename hits may be limited for review with `--hits`; unresolved candidates must still be selected.
 - Native console rename mutation is restricted to reviewed plans. Windows
   supports applying an exact reviewed plan with confirmation or `--yes`;
   unreviewed direct apply is refused on every native host. Linux and macOS
