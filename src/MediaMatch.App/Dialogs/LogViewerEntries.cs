@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MediaMatch.Core.Observability;
 using Serilog.Events;
 
 namespace MediaMatch.App.Dialogs;
@@ -93,7 +94,7 @@ public sealed class TraceEntryViewModel
         Timestamp = activity.StartTimeUtc.ToLocalTime().ToString("HH:mm:ss"),
         OperationName = activity.OperationName,
         Duration = FormatDuration(activity.Duration),
-        Tags = string.Join(", ", activity.Tags.Select(t => $"{t.Key}={t.Value}"))
+        Tags = MediaMatchTelemetry.FormatTags(activity)
     };
 
     public static string FormatDuration(TimeSpan duration) =>

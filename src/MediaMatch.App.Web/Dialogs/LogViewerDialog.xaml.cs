@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using MediaMatch.Core.Observability;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -211,6 +212,6 @@ public sealed class TraceEntryViewModel
         Duration = activity.Duration.TotalMilliseconds < 1000
             ? $"{activity.Duration.TotalMilliseconds:F0}ms"
             : $"{activity.Duration.TotalSeconds:F1}s",
-        Tags = string.Join(", ", activity.Tags.Select(t => $"{t.Key}={t.Value}"))
+        Tags = MediaMatchTelemetry.FormatTags(activity)
     };
 }

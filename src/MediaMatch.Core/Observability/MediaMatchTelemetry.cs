@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 
 namespace MediaMatch.Core.Observability;
@@ -34,6 +35,24 @@ public static class MediaMatchTelemetry
 
         return activity.SetTag(name, value);
     }
+
+    /// <summary>Formats all activity tags for diagnostics using invariant value formatting.</summary>
+    public static string FormatTags(Activity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        return string.Join(
+            ", ",
+            activity.TagObjects.Select(tag => $"{tag.Key}={FormatTagValue(tag.Value)}"));
+    }
+
+    private static string FormatTagValue(object? value) =>
+        value switch
+        {
+            null => string.Empty,
+            IFormattable formattable =>
+                formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty,
+            _ => value.ToString() ?? string.Empty
+        };
 
     private static string GetProductVersion()
     {
