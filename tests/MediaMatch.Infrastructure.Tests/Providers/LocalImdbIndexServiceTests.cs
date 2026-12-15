@@ -213,7 +213,8 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
         finally
         {
             cancellation.Cancel();
-            await update.Invoking(async task => await task)
+            await update.Invoking(async task =>
+                    await task.WaitAsync(TimeSpan.FromSeconds(2)))
                 .Should().ThrowAsync<OperationCanceledException>();
         }
     }
