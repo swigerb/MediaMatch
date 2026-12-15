@@ -53,10 +53,6 @@ public sealed partial class MainWindow : Window
             contentElement.PreviewKeyDown += Shell_PreviewKeyDown;
             AddShellAccelerator(
                 contentElement,
-                VirtualKey.C,
-                VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
-            AddShellAccelerator(
-                contentElement,
                 (VirtualKey)188,
                 VirtualKeyModifiers.Control);
             AddShellAccelerator(
@@ -236,15 +232,6 @@ public sealed partial class MainWindow : Window
     {
         var hasOpenDialog = HasOpenModalDialog();
         var hasTextEntryFocus = IsTextEntryFocused();
-
-        if (sender.Key == VirtualKey.C &&
-            sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift) &&
-            KeyboardShortcutPolicy.CanToggleConsole(hasOpenDialog))
-        {
-            ToggleConsoleVisibility();
-            args.Handled = true;
-            return;
-        }
 
         if (!KeyboardShortcutPolicy.CanRunShellCommand(
                 hasTextEntryFocus,
