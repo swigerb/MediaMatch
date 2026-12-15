@@ -131,7 +131,8 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<MetadataCache>(),
                 apiConfig,
                 sp.GetRequiredService<ILogger<WikidataMovieProvider>>(),
-                sp.GetRequiredService<ILiveProviderConfiguration>());
+                sp.GetRequiredService<ILiveProviderConfiguration>(),
+                sp.GetRequiredService<IMetadataRequestContext>());
         });
 
         // Episode providers — local first, then online
@@ -236,15 +237,9 @@ public static class ServiceCollectionExtensions
                 "https://www.omdbapi.com/",
                 ExternalIdType.Imdb));
         services.AddSingleton<IMediaMetadataProvider>(sp =>
-            new LegacyMediaMetadataProviderAdapter(
-                "wikidata",
-                "Wikidata",
-                sp.GetServices<IMovieProvider>().OfType<WikidataMovieProvider>().First(),
-                null,
-                ProviderAuthMode.Keyless,
-                "Wikidata data is available under CC0.",
-                "https://www.wikidata.org/",
-                ExternalIdType.Wikidata));
+            sp.GetServices<IMovieProvider>()
+                .OfType<WikidataMovieProvider>()
+                .First());
         services.AddSingleton<IMediaMetadataProvider>(sp =>
             new LegacyMediaMetadataProviderAdapter(
                 "anidb",

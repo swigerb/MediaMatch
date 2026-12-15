@@ -90,7 +90,7 @@ public sealed class KeylessNearMatchCalibrationTests
         var handler = CreateTvMazeHandler();
         using var httpClient = new HttpClient(handler.Object);
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "MediaMatch/1.0 (https://github.com/swigerb/MediaMatch)");
+            ProviderHttpClients.GetUserAgent());
         var http = new MediaMatchHttpClient(
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
@@ -127,7 +127,7 @@ public sealed class KeylessNearMatchCalibrationTests
         var handler = CreateWikidataHandler();
         using var httpClient = new HttpClient(handler.Object);
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "MediaMatch/1.0 (https://github.com/swigerb/MediaMatch)");
+            ProviderHttpClients.GetUserAgent());
         var http = new MediaMatchHttpClient(
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
@@ -163,7 +163,7 @@ public sealed class KeylessNearMatchCalibrationTests
             Timeout = TimeSpan.FromSeconds(30)
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "MediaMatch/1.0 (https://github.com/swigerb/MediaMatch)");
+            ProviderHttpClients.GetUserAgent());
         return client;
     }
 

@@ -147,7 +147,8 @@ public static class ProviderHttpClients
             useInternalTransportPolicies: false);
     }
 
-    internal static string GetUserAgent()
+    /// <summary>Returns the versioned User-Agent used for provider requests.</summary>
+    public static string GetUserAgent()
     {
         var version = typeof(MediaMatchHttpClient).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
@@ -155,7 +156,7 @@ public static class ProviderHttpClients
         var plus = version.IndexOf('+', StringComparison.Ordinal);
         if (plus >= 0)
             version = version[..plus];
-        return $"MediaMatch/{version} (https://github.com/swigerb/MediaMatch)";
+        return $"MediaMatch/{version} (https://github.com/swigerb/MediaMatch; .NET 11)";
     }
 
     internal static bool IsRetryable(

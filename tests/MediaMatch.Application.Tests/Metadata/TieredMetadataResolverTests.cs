@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using FluentAssertions;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Metadata;
@@ -8,8 +10,12 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Moq.Protected;
 
 namespace MediaMatch.Application.Tests.Metadata;
 
@@ -205,6 +211,100 @@ public sealed class TieredMetadataResolverTests
         result.Movie!.ExternalIds.Should().Be(ids);
         result.Candidates.Should().ContainSingle()
             .Which.ExternalIds.Should().Be(ids);
+    }
+
+    [Fact]
+    public async Task MatchingPipeline_WikidataOriginalTitle_UsesMatchedTitleForApplyReadyIdentity()
+    {
+        const string searchResponse = """
+            {
+              "search": [
+                { "id": "Q484048", "label": "Amelie", "aliases": [] }
+              ]
+            }
+            """;
+        const string entityResponse = """
+            {
+              "entities": {
+                "Q484048": {
+                  "labels": {
+                    "en": { "language": "en", "value": "Amelie" }
+                  },
+                  "claims": {
+                    "P31": [
+                      { "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }
+                    ],
+                    "P577": [
+                      { "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": { "time": "+2001-04-25T00:00:00Z", "precision": 11 } } } }
+                    ],
+                    "P1476": [
+                      { "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": { "text": "Le Fabuleux Destin d'Amelie Poulain", "language": "fr" } } } }
+                    ]
+                  }
+                }
+              }
+            }
+            """;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+                CreateJsonResponse(
+                    request.RequestUri!.Query.Contains(
+                        "action=wbsearchentities",
+                        StringComparison.Ordinal)
+                        ? searchResponse
+                        : entityResponse));
+        using var httpClient = new HttpClient(handler.Object);
+        var http = new MediaMatchHttpClient(
+            httpClient,
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0);
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cacheDirectory = Directory.CreateTempSubdirectory(
+            "mediamatch_wikidata_pipeline_");
+        try
+        {
+            var provider = new WikidataMovieProvider(
+                http,
+                new MetadataCache(
+                    memory,
+                    persistentCacheDirectory: cacheDirectory.FullName),
+                new ApiConfiguration
+                {
+                    WikidataBaseUrl = "https://wikidata.test/w/api.php",
+                    CacheTtlMinutes = 60
+                },
+                NullLogger<WikidataMovieProvider>.Instance);
+            var registry = new MediaProviderRegistry([provider]);
+            var pipeline = new MatchingPipeline(
+                [],
+                [provider],
+                appSettings: new AppSettings { EnableOpportunisticMode = false },
+                providerRegistry: registry,
+                tieredResolver: new TieredMetadataResolver(
+                    registry,
+                    new RecordingCache(),
+                    []));
+
+            var result = await pipeline.ProcessAsync(
+                @"C:\media\Le Fabuleux Destin d'Amelie Poulain (2001).mkv");
+
+            result.IsMatch.Should().BeTrue();
+            result.IsApplyReady.Should().BeTrue();
+            result.Confidence.Should().BeApproximately(0.97f, 0.0001f);
+            result.Movie.Should().NotBeNull()
+                .And.Match<Movie>(movie =>
+                    movie.Name == "Le Fabuleux Destin d'Amelie Poulain" &&
+                    movie.Year == 2001);
+        }
+        finally
+        {
+            Directory.Delete(cacheDirectory.FullName, recursive: true);
+        }
     }
 
     [Fact]
@@ -536,6 +636,12 @@ public sealed class TieredMetadataResolverTests
             new MediaProviderRegistry(providers),
             cache,
             localProviders ?? []);
+
+    private static HttpResponseMessage CreateJsonResponse(string json) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
 
     private sealed class RecordingCache : IResolvedIdentityCache
     {

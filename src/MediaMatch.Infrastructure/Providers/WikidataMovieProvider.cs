@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Matching;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
@@ -16,22 +17,54 @@ public sealed partial class WikidataMovieProvider :
     IMovieProvider,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider,
-    IProviderStringIdMovieProvider
+    IProviderStringIdMovieProvider,
+    IMediaMetadataProvider
 {
-    private const string FilmTypeId = "Q11424";
+    private static readonly string[] FilmTypeIds =
+    [
+        "Q11424",
+        "Q24869",
+        "Q202866",
+        "Q29168811",
+        "Q506240"
+    ];
     private const string PreferredRank = "preferred";
     private const string NormalRank = "normal";
+    private const float MinimumTitleSimilarity = 0.75f;
+    private static readonly Dictionary<string, string> WikidataHeaders = new()
+    {
+        ["User-Agent"] = ProviderHttpClients.GetUserAgent()
+    };
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
+    private readonly IMetadataRequestContext? _requestContext;
     private readonly ILogger<WikidataMovieProvider> _logger;
 
     /// <inheritdoc />
     public string Name => "Wikidata";
 
+    /// <inheritdoc />
+    public string Id => "wikidata";
+
+    /// <inheritdoc />
+    public string DisplayName => "Wikidata";
+
+    /// <inheritdoc />
+    public MediaKinds SupportedKinds => MediaKinds.Movie;
+
+    /// <inheritdoc />
+    public ProviderAuthMode AuthMode => ProviderAuthMode.Keyless;
+
     /// <summary>Wikidata public API requests do not require credentials.</summary>
     public bool IsConfigured => true;
+
+    /// <inheritdoc />
+    public string AttributionText => "Wikidata data is available under CC0.";
+
+    /// <inheritdoc />
+    public string AttributionUrl => "https://www.wikidata.org/";
 
     /// <inheritdoc />
     public bool TryCreateMovieFromId(
@@ -56,7 +89,8 @@ public sealed partial class WikidataMovieProvider :
         MetadataCache cache,
         ApiConfiguration config,
         ILogger<WikidataMovieProvider>? logger = null,
-        ILiveProviderConfiguration? liveConfiguration = null)
+        ILiveProviderConfiguration? liveConfiguration = null,
+        IMetadataRequestContext? requestContext = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(cache);
@@ -66,6 +100,7 @@ public sealed partial class WikidataMovieProvider :
         _config = config;
         _logger = logger ?? NullLogger<WikidataMovieProvider>.Instance;
         _liveConfiguration = liveConfiguration;
+        _requestContext = requestContext;
     }
 
     /// <inheritdoc />
@@ -76,23 +111,182 @@ public sealed partial class WikidataMovieProvider :
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         var normalizedQuery = query.Trim();
+        var matches = await SearchMatchesAsync(
+                normalizedQuery,
+                year,
+                ct)
+            .ConfigureAwait(false);
+        return matches
+            .Select(movie => new Movie(
+                movie.Title,
+                movie.Year,
+                TmdbId: ParseTmdbId(movie.TmdbId),
+                ImdbId: movie.ImdbId,
+                Language: movie.Language,
+                ProviderId: movie.Qid,
+                ExternalIds: new ExternalIds(
+                    ImdbId: movie.ImdbId,
+                    TmdbId: movie.TmdbId,
+                    WikidataId: movie.Qid)))
+            .ToList()
+            .AsReadOnly();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<MediaCandidate>> SearchAsync(
+        MediaSearchQuery query,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.Kind != MediaKinds.Movie)
+            return [];
+
+        var matches = await SearchMatchesAsync(
+                query.Title,
+                query.Year,
+                ct)
+            .ConfigureAwait(false);
+        return matches
+            .Select(CreateCandidate)
+            .ToList()
+            .AsReadOnly();
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<Episode>> GetEpisodesAsync(
+        string providerSeriesId,
+        SortOrder order = SortOrder.Airdate,
+        CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Episode>>([]);
+
+    /// <inheritdoc />
+    public async Task<MediaCandidate?> LookupByExternalIdAsync(
+        ExternalIdType idType,
+        string externalId,
+        CancellationToken ct = default)
+    {
+        if (!ExternalIds.TryNormalize(idType, externalId, out var normalized))
+            return null;
+        if (idType is not ExternalIdType.Wikidata and
+            not ExternalIdType.Imdb and
+            not ExternalIdType.Tmdb)
+        {
+            return null;
+        }
+
         var config = GetConfiguration();
+        var language = GetRequestLanguage();
         var cacheKey = new MetadataCacheKey(
             "wikidata",
-            "movie-search",
-            MetadataCacheKey.SerializeIdentity(normalizedQuery, year),
-            "en",
-            "1");
-
+            "movie-external-id",
+            MetadataCacheKey.SerializeIdentity(idType.ToString(), normalized),
+            language,
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync(
                 cacheKey,
                 async token =>
                 {
-                    var searchUrl = BuildSearchUrl(config.WikidataBaseUrl, normalizedQuery);
+                    IReadOnlyList<string> ids;
+                    if (idType == ExternalIdType.Wikidata)
+                    {
+                        ids = [normalized];
+                    }
+                    else
+                    {
+                        var search = await _http.GetAsync(
+                                BuildExternalIdSearchUrl(
+                                    config.WikidataBaseUrl,
+                                    idType,
+                                    normalized,
+                                    language),
+                                WikidataHeaders,
+                                WikidataJsonContext.Default.WikidataQueryResponse,
+                                token)
+                            .ConfigureAwait(false);
+                        ids = search?.Query?.Search?
+                            .Select(result => result.Title)
+                            .Where(WikidataProviderId.IsWellFormed)
+                            .Select(value => NormalizeQid(value!))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Take(20)
+                            .ToList() ?? [];
+                    }
+
+                    if (ids.Count == 0)
+                        return null;
+
+                    var response = await GetEntitiesAsync(ids, config, token)
+                        .ConfigureAwait(false);
+                    if (response.Entities is null)
+                        return null;
+
+                    foreach (var qid in ids)
+                    {
+                        if (!TryGetEntity(response.Entities, qid, out var entity) ||
+                            !IsFilm(entity) ||
+                            !HasExternalId(entity, idType, normalized))
+                        {
+                            continue;
+                        }
+
+                        return CreateCandidate(MapEntity(
+                            qid,
+                            entity,
+                            searchResult: null,
+                            normalizedQuery: string.Empty,
+                            requestedYear: null,
+                            searchIndex: 0));
+                    }
+
+                    return null;
+                },
+                MetadataCacheJsonSerializerContext.GetTypeInfo<MediaCandidate?>(),
+                ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                ct: ct,
+                isCacheable: static candidate => candidate is not null)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                ex,
+                "Wikidata external ID lookup failed for {IdType}={ExternalId}",
+                idType,
+                normalized);
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlyList<WikidataMovieMatch>> SearchMatchesAsync(
+        string query,
+        int? year,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        var normalizedQuery = query.Trim();
+        var config = GetConfiguration();
+        var language = GetRequestLanguage();
+        var cacheKey = new MetadataCacheKey(
+            "wikidata",
+            "movie-search",
+            MetadataCacheKey.SerializeIdentity(normalizedQuery, year),
+            language,
+            "3");
+        try
+        {
+            return await _cache.GetOrCreateAsync(
+                cacheKey,
+                async token =>
+                {
+                    var searchUrl = BuildSearchUrl(
+                        config.WikidataBaseUrl,
+                        normalizedQuery,
+                        language);
                     var search = await _http.GetAsync(
                             searchUrl,
+                            WikidataHeaders,
                             WikidataJsonContext.Default.WikidataSearchResponse,
                             token)
                         .ConfigureAwait(false);
@@ -104,7 +298,7 @@ public sealed partial class WikidataMovieProvider :
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToArray() ?? [];
                     if (candidateIds.Length == 0)
-                        return Array.Empty<Movie>();
+                        return Array.Empty<WikidataMovieMatch>();
 
                     var entities = await GetEntitiesAsync(
                             candidateIds,
@@ -112,7 +306,7 @@ public sealed partial class WikidataMovieProvider :
                             token)
                         .ConfigureAwait(false);
                     if (entities.Entities is null)
-                        return Array.Empty<Movie>();
+                        return Array.Empty<WikidataMovieMatch>();
 
                     var searchById = search!.Search!
                         .Where(candidate => WikidataProviderId.IsWellFormed(candidate.Id))
@@ -121,48 +315,39 @@ public sealed partial class WikidataMovieProvider :
                             group => group.Key,
                             group => group.First(),
                             StringComparer.OrdinalIgnoreCase);
-                    var results = new List<Movie>();
-                    foreach (var candidateId in candidateIds)
+                    var results = new List<WikidataMovieMatch>();
+                    for (var index = 0; index < candidateIds.Length; index++)
                     {
+                        var candidateId = candidateIds[index];
                         if (!entities.Entities.TryGetValue(candidateId, out var entity) ||
                             !IsFilm(entity))
                         {
                             continue;
                         }
 
-                        var years = GetYears(entity);
-                        if (year.HasValue && !years.Contains(year.Value))
-                            continue;
-
                         searchById.TryGetValue(candidateId, out var searchResult);
-                        var titles = GetTitles(entity, searchResult);
-                        if (!titles.Any(title => TitlesEqual(title, normalizedQuery)))
-                            continue;
-
-                        var matchingTitle = titles.FirstOrDefault(
-                            title => TitlesEqual(title, normalizedQuery))
-                            ?? GetCanonicalTitle(entity)
-                            ?? normalizedQuery;
-                        results.Add(new Movie(
-                            matchingTitle,
-                            year.HasValue ? year.Value : years.DefaultIfEmpty(0).Min(),
-                            TmdbId: GetTmdbId(entity),
-                            ImdbId: GetStringClaim(entity, "P345"),
-                            Language: GetLanguage(entity),
-                            ProviderId: candidateId,
-                            ExternalIds: new ExternalIds(
-                                ImdbId: GetStringClaim(entity, "P345"),
-                                TmdbId: GetTmdbId(entity)?.ToString(CultureInfo.InvariantCulture),
-                                WikidataId: candidateId)));
+                        var mapped = MapEntity(
+                            candidateId,
+                            entity,
+                            searchResult,
+                            normalizedQuery,
+                            year,
+                            index);
+                        if (mapped.TitleSimilarity >= MinimumTitleSimilarity)
+                            results.Add(mapped);
                     }
 
-                    return (IReadOnlyList<Movie>)results
-                        .GroupBy(movie => movie.ProviderId, StringComparer.OrdinalIgnoreCase)
+                    return results
+                        .GroupBy(movie => movie.Qid, StringComparer.OrdinalIgnoreCase)
                         .Select(group => group.First())
+                        .OrderByDescending(movie => movie.TitleSimilarity)
+                        .ThenBy(movie => movie.YearRank)
+                        .ThenBy(movie => movie.YearDistance)
+                        .ThenBy(movie => movie.SearchIndex)
                         .ToList()
                         .AsReadOnly();
                 },
-                MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
+                WikidataJsonContext.Default.IReadOnlyListWikidataMovieMatch,
                 ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
                 ct: ct,
                 isCacheable: static results => results.Count > 0).ConfigureAwait(false);
@@ -254,6 +439,7 @@ public sealed partial class WikidataMovieProvider :
         var url = BuildEntitiesUrl(config.WikidataBaseUrl, ids);
         return await _http.GetAsync(
                 url,
+                WikidataHeaders,
                 WikidataJsonContext.Default.WikidataEntitiesResponse,
                 ct)
             .ConfigureAwait(false) ??
@@ -263,12 +449,45 @@ public sealed partial class WikidataMovieProvider :
     private ApiConfiguration GetConfiguration() =>
         _liveConfiguration?.Current.Api ?? _config;
 
-    private static string BuildSearchUrl(string baseUrl, string query)
+    private string GetRequestLanguage()
+    {
+        var language = _requestContext?.Language;
+        return string.IsNullOrWhiteSpace(language) ? "en" : language.Trim();
+    }
+
+    private static string BuildSearchUrl(
+        string baseUrl,
+        string query,
+        string language)
     {
         var separator = baseUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+        var escapedLanguage = Uri.EscapeDataString(language);
         return $"{baseUrl}{separator}action=wbsearchentities" +
-            "&format=json&type=item&language=en&uselang=en&limit=20" +
+            $"&format=json&type=item&language={escapedLanguage}" +
+            $"&uselang={escapedLanguage}&limit=20" +
             $"&search={Uri.EscapeDataString(query)}";
+    }
+
+    private static string BuildExternalIdSearchUrl(
+        string baseUrl,
+        ExternalIdType idType,
+        string externalId,
+        string language)
+    {
+        var property = idType switch
+        {
+            ExternalIdType.Imdb => "P345",
+            ExternalIdType.Tmdb => "P4947",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(idType),
+                idType,
+                "External-ID search requires IMDb or TMDb.")
+        };
+        var separator = baseUrl.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+        var escapedLanguage = Uri.EscapeDataString(language);
+        return $"{baseUrl}{separator}action=query&list=search&format=json" +
+            $"&uselang={escapedLanguage}&srnamespace=0&srlimit=20" +
+            $"&srsearch={Uri.EscapeDataString($"haswbstatement:{property}={externalId}")}";
     }
 
     private static string BuildEntitiesUrl(
@@ -287,7 +506,116 @@ public sealed partial class WikidataMovieProvider :
             .Select(GetClaimValue)
             .Where(value => value.ValueKind == JsonValueKind.Object)
             .Select(value => GetStringProperty(value, "id"))
-            .Any(value => value.Equals(FilmTypeId, StringComparison.OrdinalIgnoreCase));
+            .Any(value => FilmTypeIds.Contains(
+                value,
+                StringComparer.OrdinalIgnoreCase));
+
+    private static WikidataMovieMatch MapEntity(
+        string qid,
+        WikidataEntity entity,
+        WikidataSearchResult? searchResult,
+        string normalizedQuery,
+        int? requestedYear,
+        int searchIndex)
+    {
+        var years = GetYears(entity);
+        var titles = GetTitles(entity, searchResult);
+        var canonicalTitle = GetCanonicalTitle(entity);
+        var allTitles = canonicalTitle is null
+            ? titles
+            : titles.Prepend(canonicalTitle).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var titleSimilarity = allTitles.Count == 0 || normalizedQuery.Length == 0
+            ? 1f
+            : allTitles.Max(title => TitleSimilarity.Compare(normalizedQuery, title));
+        var selectedTitle = normalizedQuery.Length == 0
+            ? canonicalTitle ?? allTitles.FirstOrDefault()
+            : allTitles
+                .OrderByDescending(title => TitleSimilarity.Compare(normalizedQuery, title))
+                .ThenBy(title => title, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        var selectedYear = requestedYear.HasValue && years.Contains(requestedYear.Value)
+            ? requestedYear.Value
+            : requestedYear.HasValue
+                ? years
+                    .OrderBy(year => Math.Abs(year - requestedYear.Value))
+                    .ThenBy(year => year)
+                    .FirstOrDefault()
+                : years.DefaultIfEmpty(0).Min();
+        var yearDistance = requestedYear.HasValue && years.Count > 0
+            ? years.Min(year => Math.Abs(year - requestedYear.Value))
+            : int.MaxValue;
+        var yearRank = requestedYear.HasValue
+            ? yearDistance switch
+            {
+                0 => 0,
+                <= 1 => 1,
+                int.MaxValue => 3,
+                _ => 2
+            }
+            : 0;
+        var title = selectedTitle ?? canonicalTitle ?? qid;
+        var aliases = allTitles
+            .Where(candidate => !candidate.Equals(
+                title,
+                StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        return new WikidataMovieMatch(
+            qid,
+            title,
+            canonicalTitle ?? title,
+            selectedYear,
+            GetStringClaim(entity, "P345"),
+            GetTmdbId(entity)?.ToString(CultureInfo.InvariantCulture),
+            GetLanguage(entity),
+            null,
+            aliases,
+            searchIndex,
+            titleSimilarity,
+            yearRank,
+            yearDistance);
+    }
+
+    private static MediaCandidate CreateCandidate(WikidataMovieMatch match) =>
+        new(
+            match.Qid,
+            match.Title,
+            MediaKinds.Movie,
+            PremiereYear: match.Year > 0 ? match.Year : null,
+            Country: match.Country,
+            Ids: new ExternalIds(
+                ImdbId: match.ImdbId,
+                TmdbId: match.TmdbId,
+                WikidataId: match.Qid),
+            Aliases: match.Aliases,
+            ProviderSource: "wikidata");
+
+    private static int? ParseTmdbId(string? tmdbId) =>
+        int.TryParse(
+            tmdbId,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var id) &&
+        id > 0
+            ? id
+            : null;
+
+    private static bool HasExternalId(
+        WikidataEntity entity,
+        ExternalIdType idType,
+        string externalId) =>
+        idType switch
+        {
+            ExternalIdType.Wikidata => true,
+            ExternalIdType.Imdb => string.Equals(
+                GetStringClaim(entity, "P345"),
+                externalId,
+                StringComparison.OrdinalIgnoreCase),
+            ExternalIdType.Tmdb => GetTmdbId(entity)?
+                .ToString(CultureInfo.InvariantCulture)
+                .Equals(externalId, StringComparison.Ordinal) == true,
+            _ => false
+        };
 
     private static IReadOnlyList<int> GetYears(WikidataEntity entity) =>
         GetEntityClaims(entity, "P577")
@@ -457,17 +785,6 @@ public sealed partial class WikidataMovieProvider :
             : 0;
     }
 
-    private static bool TitlesEqual(string left, string right) =>
-        string.Equals(
-            NormalizeTitle(left),
-            NormalizeTitle(right),
-            StringComparison.Ordinal);
-
-    private static string NormalizeTitle(string value) =>
-        string.Concat(value
-            .Where(char.IsLetterOrDigit)
-            .Select(char.ToUpperInvariant));
-
     private static string NormalizeQid(string value) =>
         WikidataProviderId.Normalize(value);
 
@@ -499,6 +816,21 @@ public sealed partial class WikidataMovieProvider :
         public string? Id { get; set; }
         public string? Label { get; set; }
         public List<string>? Aliases { get; set; }
+    }
+
+    private sealed class WikidataQueryResponse
+    {
+        public WikidataQuery? Query { get; set; }
+    }
+
+    private sealed class WikidataQuery
+    {
+        public List<WikidataQueryResult>? Search { get; set; }
+    }
+
+    private sealed class WikidataQueryResult
+    {
+        public string? Title { get; set; }
     }
 
     private sealed class WikidataEntitiesResponse
@@ -536,8 +868,25 @@ public sealed partial class WikidataMovieProvider :
         public JsonElement Value { get; set; }
     }
 
+    private sealed record WikidataMovieMatch(
+        string Qid,
+        string Title,
+        string CanonicalTitle,
+        int Year,
+        string? ImdbId,
+        string? TmdbId,
+        string? Language,
+        string? Country,
+        IReadOnlyList<string> Aliases,
+        int SearchIndex,
+        float TitleSimilarity,
+        int YearRank,
+        int YearDistance);
+
     [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
     [JsonSerializable(typeof(WikidataSearchResponse))]
+    [JsonSerializable(typeof(WikidataQueryResponse))]
     [JsonSerializable(typeof(WikidataEntitiesResponse))]
+    [JsonSerializable(typeof(IReadOnlyList<WikidataMovieMatch>))]
     private partial class WikidataJsonContext : JsonSerializerContext;
 }
