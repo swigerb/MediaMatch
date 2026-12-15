@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Threading.RateLimiting;
-using MediaMatch.Infrastructure.Observability;
+using MediaMatch.Core.Observability;
 
 namespace MediaMatch.Infrastructure.Http;
 
@@ -57,13 +57,20 @@ public sealed class ProviderRateLimitingHandler : DelegatingHandler
             var wait = _timeProvider.GetElapsedTime(started);
             if (wait > TimeSpan.Zero)
             {
-                using var activity = TelemetryConfig.Source.StartActivity(ActivityNames.RateLimitWait);
-                activity?.SetTag("provider.id", _providerId);
-                activity?.SetTag("ratelimit.wait_ms", wait.TotalMilliseconds);
+                using var activity = MediaMatchTelemetry.Source.StartActivity(
+                    MediaMatchTelemetry.RateLimitWait);
+                MediaMatchTelemetry.SetTag(activity, "provider.id", _providerId);
+                MediaMatchTelemetry.SetTag(
+                    activity,
+                    "ratelimit.wait_ms",
+                    wait.TotalMilliseconds);
             }
 
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            Activity.Current?.SetTag("http.status_code", (int)response.StatusCode);
+            MediaMatchTelemetry.SetTag(
+                Activity.Current,
+                "http.status_code",
+                (int)response.StatusCode);
             return response;
         }
         finally

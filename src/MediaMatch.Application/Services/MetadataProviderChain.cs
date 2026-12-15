@@ -6,6 +6,7 @@ using MediaMatch.Application.Matching;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,7 +19,6 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class MetadataProviderChain
 {
-    private static readonly ActivitySource ActivitySrc = new("MediaMatch", "0.1.0");
 
     private static readonly HashSet<string> LocalProviderNames =
         new(StringComparer.OrdinalIgnoreCase) { "NFO", "XML" };
@@ -79,7 +79,7 @@ public sealed class MetadataProviderChain
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(releaseInfo);
-        using var activity = ActivitySrc.StartActivity("mediamatch.chain.movie");
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.chain.movie");
         if (_tieredResolver is not null)
         {
             return await MatchMovieWithResolverAsync(
@@ -194,7 +194,7 @@ public sealed class MetadataProviderChain
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(releaseInfo);
         ArgumentNullException.ThrowIfNull(hint);
-        using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.chain.episode");
         var fileIdentity = releaseInfo.SeasonEpisode;
         var hasParsedIdentity = fileIdentity is not null || hint.HasIdentity;
         if (_tieredResolver is not null)

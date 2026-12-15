@@ -42,6 +42,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReadOnlyList<ISubtitleProvider> _subtitleProviders;
     private readonly IProviderFailureDiagnostics? _providerFailureDiagnostics;
     private readonly IMediaProviderRegistry? _providerRegistry;
+    private readonly IProviderKeyValidator? _providerKeyValidator;
+    private readonly ISecureCredentialStore? _credentialStore;
+    private readonly IProviderCacheStatistics? _providerCacheStatistics;
     private readonly LocalImdbIndexCommandService? _localImdbCommands;
 
     public ApplicationCommandExecutor(
@@ -63,7 +66,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<IPostProcessAction>? postActions = null,
         IProviderFailureDiagnostics? providerFailureDiagnostics = null,
         IMediaProviderRegistry? providerRegistry = null,
-        LocalImdbIndexCommandService? localImdbCommands = null)
+        LocalImdbIndexCommandService? localImdbCommands = null,
+        IProviderKeyValidator? providerKeyValidator = null,
+        ISecureCredentialStore? credentialStore = null,
+        IProviderCacheStatistics? providerCacheStatistics = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -83,6 +89,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _subtitleProviders = subtitleProviders.ToArray();
         _providerFailureDiagnostics = providerFailureDiagnostics;
         _providerRegistry = providerRegistry;
+        _providerKeyValidator = providerKeyValidator;
+        _credentialStore = credentialStore;
+        _providerCacheStatistics = providerCacheStatistics;
         _localImdbCommands = localImdbCommands;
     }
 
@@ -202,6 +211,16 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 SubtitleRequest subtitle => await ExecuteSubtitleAsync(subtitle, context, writer, cancellationToken),
                 CacheClearRequest cache => await ExecuteCacheClearAsync(cache, writer, cancellationToken),
                 CacheStatusRequest cache => await ExecuteCacheStatusAsync(cache, writer, cancellationToken),
+                ProvidersListRequest list when _providerRegistry is not null =>
+                    await CreateProviderCommands()
+                        .ListAsync(list.Output, writer, cancellationToken),
+                ProvidersTestRequest test when _providerRegistry is not null =>
+                    await CreateProviderCommands()
+                        .TestAsync(
+                            test.ProviderId,
+                            test.Output,
+                            writer,
+                            cancellationToken),
                 ConfigSetRequest set => await ExecuteConfigSetAsync(
                     set,
                     writer,
@@ -711,6 +730,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 statistics,
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
+
+    private ProviderCommandHandler CreateProviderCommands() =>
+        new(
+            _providerRegistry!,
+            _providerCacheStatistics,
+            _providerKeyValidator,
+            _credentialStore);
 
     private async Task<CommandExecutionResult> ExecuteConfigSetAsync(
         ConfigSetRequest request,

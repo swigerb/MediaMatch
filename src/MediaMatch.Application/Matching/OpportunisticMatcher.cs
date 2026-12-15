@@ -3,6 +3,7 @@ using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,8 +16,6 @@ namespace MediaMatch.Application.Matching;
 /// </summary>
 public sealed class OpportunisticMatcher
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
-
     private const float OpportunisticThreshold = 0.60f;
     private const int MaxSuggestions = 5;
 
@@ -51,9 +50,11 @@ public sealed class OpportunisticMatcher
         DetectionResult detection,
         CancellationToken ct = default)
     {
-        using var activity = Activity.StartActivity("mediamatch.match.opportunistic");
-        activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
-        activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.match.opportunistic");
+        MediaMatchTelemetry.SetTag(
+            activity,
+            "media.kind",
+            detection.MediaType.ToString().ToLowerInvariant());
 
         _logger.LogInformation("Opportunistic matching for {FileName} (type={MediaType})",
             Path.GetFileName(filePath), detection.MediaType);
@@ -67,7 +68,7 @@ public sealed class OpportunisticMatcher
             _ => Array.Empty<MatchSuggestion>()
         };
 
-        activity?.SetTag("mediamatch.suggestion_count", suggestions.Count);
+        MediaMatchTelemetry.SetTag(activity, "result.count", suggestions.Count);
         return suggestions;
     }
 

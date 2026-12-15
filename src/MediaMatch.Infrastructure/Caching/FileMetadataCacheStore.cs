@@ -134,7 +134,8 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
             return new MetadataCacheStoreResult<T>(
                 read.Value,
                 read.RemainingTtl,
-                IsPersistent: true);
+                IsPersistent: true,
+                WasPersistentHit: true);
 
         var value = await factory(ct).ConfigureAwait(false);
         if (!isCacheable(value))
@@ -255,6 +256,8 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
         long bytes = 0;
         DateTimeOffset? oldest = null;
         DateTimeOffset? newest = null;
+        var providers = new Dictionary<string, (long Entries, long Bytes)>(
+            StringComparer.OrdinalIgnoreCase);
         foreach (var path in Directory.EnumerateFiles(_persistentDirectory, "*.json"))
         {
             ct.ThrowIfCancellationRequested();
@@ -275,7 +278,13 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
                     continue;
 
                 count++;
-                bytes += new FileInfo(path).Length;
+                var entryBytes = new FileInfo(path).Length;
+                bytes += entryBytes;
+                if (providers.TryGetValue(envelope.Provider, out var provider))
+                    providers[envelope.Provider] =
+                        (provider.Entries + 1, provider.Bytes + entryBytes);
+                else
+                    providers[envelope.Provider] = (1, entryBytes);
                 var timestamp = envelope.CreatedAt == default
                     ? new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero)
                     : envelope.CreatedAt;
@@ -288,7 +297,18 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
             }
         }
 
-        return new MetadataCacheStatistics(count, bytes, oldest, newest, "file");
+        return new MetadataCacheStatistics(
+            count,
+            bytes,
+            oldest,
+            newest,
+            "file",
+            providers.ToDictionary(
+                pair => pair.Key,
+                pair => new MetadataCacheProviderStatistics(
+                    pair.Value.Entries,
+                    pair.Value.Bytes),
+                StringComparer.OrdinalIgnoreCase));
     }
 
     private async Task<CacheReadResult<T>> TryReadPersistentAsync<T>(

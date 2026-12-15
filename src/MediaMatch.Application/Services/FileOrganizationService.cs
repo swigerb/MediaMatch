@@ -3,6 +3,7 @@ using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,8 +17,6 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class FileOrganizationService : IFileOrganizationService
 {
-    private static readonly ActivitySource _activity = new("MediaMatch", "0.1.0");
-
     private readonly IRenamePreviewService _previewService;
     private readonly IFileSystem _fileSystem;
     private readonly ILogger<FileOrganizationService> _logger;
@@ -280,9 +279,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
         if (filePaths.Count == 0)
             return [];
 
-        using var activity = _activity.StartActivity("mediamatch.rename");
-        activity?.SetTag("mediamatch.file_count", filePaths.Count);
-        activity?.SetTag("mediamatch.action", action.ToString());
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.rename");
+        MediaMatchTelemetry.SetTag(activity, "result.count", filePaths.Count);
 
         _logger.LogInformation("Organizing {FileCount} files with action={Action}", filePaths.Count, action);
 

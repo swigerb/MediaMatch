@@ -88,6 +88,7 @@ public static class ServiceCollectionExtensions
                 logger: sp.GetRequiredService<ILogger<MetadataCache>>(),
                 timeProvider: sp.GetService<TimeProvider>(),
                 store: sp.GetRequiredService<IMetadataCacheStore>()));
+        services.AddSingleton<IProviderCacheStatistics, ProviderCacheStatisticsAdapter>();
 
         services.AddSingleton<IResolvedIdentityCache, ResolvedIdentityCache>();
 

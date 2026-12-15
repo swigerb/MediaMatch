@@ -1,5 +1,6 @@
 using MediaMatch.CLI.Commands;
 using MediaMatch.Commands;
+using ISecureCredentialStore = MediaMatch.Core.Configuration.ISecureCredentialStore;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -97,6 +98,13 @@ internal sealed class CliCommandExecutor(
             .ConfigureAwait(false);
         if (indexResult is not null)
             return indexResult;
+        var providerResult = await ExecuteProviderCommandAsync(
+                request,
+                context,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (providerResult is not null)
+            return providerResult;
         var exitCode = request switch
         {
             ScanRequest scan => await ExecuteMatchAsync(
@@ -217,6 +225,28 @@ internal sealed class CliCommandExecutor(
             },
             exitCode,
             HostRendered: true);
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteProviderCommandAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken ct)
+    {
+        var writer = new CommandEventWriter(context);
+        if (request is ProvidersListRequest list)
+        {
+            return await CreateProviderCommands()
+                .ListAsync(list.Output, writer, ct)
+                .ConfigureAwait(false);
+        }
+        if (request is ProvidersTestRequest test)
+        {
+            return await CreateProviderCommands()
+                .TestAsync(test.ProviderId, test.Output, writer, ct)
+                .ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     private async Task<CommandExecutionResult?> ExecuteIndexAsync(
@@ -385,6 +415,13 @@ internal sealed class CliCommandExecutor(
 
     private T Create<T>() where T : class =>
         ActivatorUtilities.CreateInstance<T>(services);
+
+    private ProviderCommandHandler CreateProviderCommands() =>
+        new(
+            services.GetRequiredService<IMediaProviderRegistry>(),
+            services.GetService<IProviderCacheStatistics>(),
+            services.GetService<IProviderKeyValidator>(),
+            services.GetService<ISecureCredentialStore>());
 
     private static string[] ResolvePaths(
         IReadOnlyList<string> paths,
