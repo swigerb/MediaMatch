@@ -179,13 +179,19 @@ public sealed class AnimeProviderReentrancyTests
             if (path.EndsWith("/episodes", StringComparison.Ordinal))
             {
                 episodeRequestCount++;
+                if (request.RequestUri.Query.Contains("page=2", StringComparison.Ordinal))
+                {
+                    return Json(
+                        """{"pagination":{"has_next_page":false,"last_visible_page":2},"data":[{"mal_id":2,"title":"Episode Two","aired":"2021-05-20"}]}""");
+                }
+
                 return Json(
-                    """{"pagination":{"has_next_page":false,"last_visible_page":1},"data":[{"mal_id":1,"title":"Episode One","aired":"2021-05-13"},{"mal_id":2,"title":"Episode Two","aired":"2021-05-20"}]}""");
+                    """{"pagination":{"has_next_page":true,"last_visible_page":2},"data":[{"mal_id":1,"title":"Episode One","aired":"2021-05-13"}]}""");
             }
 
             detailsRequestCount++;
             return Json(
-                """{"data":{"mal_id":30307,"title":"Kaguya-sama wa Kokurasetai","title_english":"Kaguya-sama: Love Is War","episodes":2,"status":"Finished Airing","year":2019}}""");
+                """{"data":{"mal_id":30307,"title":"Kaguya-sama wa Kokurasetai","title_english":"Kaguya-sama: Love Is War","episodes":null,"status":"Finished Airing","year":2019}}""");
         });
         var jikan = CreateJikan(jikanHandler.Object, cache);
 
@@ -205,6 +211,7 @@ public sealed class AnimeProviderReentrancyTests
             second.Should().BeEquivalentTo(first);
             detailsRequestCount.Should().Be(firstRequestCounts.detailsRequestCount);
             episodeRequestCount.Should().Be(firstRequestCounts.episodeRequestCount);
+            episodeRequestCount.Should().Be(2);
         }
         finally
         {
