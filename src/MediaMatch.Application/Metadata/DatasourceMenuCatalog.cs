@@ -1,10 +1,9 @@
-using MediaMatch.Application.Metadata;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 
-namespace MediaMatch.App.Services;
+namespace MediaMatch.Application.Metadata;
 
-/// <summary>One registry-driven datasource model shared by Home and preset editing.</summary>
+/// <summary>One registry-backed datasource model shared by all product selectors.</summary>
 public sealed class DatasourceMenuCatalog
 {
     private readonly MediaProviderCatalog? _providerCatalog;
@@ -19,20 +18,9 @@ public sealed class DatasourceMenuCatalog
             "Automatic (Smart)",
             "DatasourceAutoMenuItem",
             isConfigured: true);
-        Items = (DatasourceMenuItem[])
-        [
-            Create("tvmaze", "tvmaze", MediaKinds.TvEpisode, "TVmaze (Free)", "MatchWithTvMazeMenuItem"),
-            Create("tmdb", "tmdb_tv", MediaKinds.TvEpisode, "TMDB (API Key)", "DatasourceTmdbTvMenuItem"),
-            Create("tvdb", "tvdb", MediaKinds.TvEpisode, "TheTVDB (PIN/Key)", "DatasourceTvDbMenuItem"),
-            Create("omdb", "omdb_tv", MediaKinds.TvEpisode, "OMDb (API Key)", "DatasourceOmdbTvMenuItem"),
-            Create("imdb-local", "imdb-local", MediaKinds.Movie, "Local IMDb Index (Offline)",
-                "DatasourceImdbLocalMenuItem"),
-            Create("wikidata", "wikidata", MediaKinds.Movie, "Wikidata (Free)", "MatchWithWikidataMenuItem"),
-            Create("tmdb", "tmdb", MediaKinds.Movie, "TMDB (API Key)", "DatasourceTmdbMovieMenuItem"),
-            Create("omdb", "omdb", MediaKinds.Movie, "OMDb (API Key)", "DatasourceOmdbMovieMenuItem"),
-            Create("anilist", "anilist", MediaKinds.Anime, "AniList (Free)", "DatasourceAniListMenuItem"),
-            Create("jikan", "jikan", MediaKinds.Anime, "Jikan (Free)", "DatasourceJikanMenuItem")
-        ];
+        Items = DatasourceSelectionCatalog.Items
+            .Select(Create)
+            .ToArray();
     }
 
     public DatasourceMenuItem Automatic { get; }
@@ -41,17 +29,16 @@ public sealed class DatasourceMenuCatalog
 
     public DatasourceMenuItem Get(string selectionValue)
     {
-        var exact = Items.FirstOrDefault(item =>
-            item.SelectionValue.Equals(selectionValue, StringComparison.OrdinalIgnoreCase));
-        if (exact is not null)
-            return exact;
+        var selection = DatasourceSelectionCatalog.Find(selectionValue);
+        if (selection is not null)
+        {
+            return Items.First(item =>
+                item.SelectionValue.Equals(
+                    selection.SelectionValue,
+                    StringComparison.OrdinalIgnoreCase));
+        }
 
-        var canonical = MediaProviderCatalog.Canonicalize(selectionValue);
-        return Items.FirstOrDefault(item =>
-                   item.SelectionValue.Equals(canonical, StringComparison.OrdinalIgnoreCase))
-            ?? Items.FirstOrDefault(item =>
-                item.ProviderId.Equals(canonical, StringComparison.OrdinalIgnoreCase))
-            ?? Automatic;
+        return Automatic;
     }
 
     public MediaProviderCatalogEntry? FindProvider(string? value)
@@ -80,26 +67,20 @@ public sealed class DatasourceMenuCatalog
     public IReadOnlyList<DatasourceMenuItem> PresetItems =>
         Items
             .Where(item => item.IsAvailable)
-            .GroupBy(item => item.ProviderId, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .OrderBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(item => item.RequiredKind)
+            .ThenBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    private DatasourceMenuItem Create(
-        string providerId,
-        string selectionValue,
-        MediaKinds requiredKind,
-        string label,
-        string automationId)
+    private DatasourceMenuItem Create(DatasourceSelection selection)
     {
         var provider = _providerCatalog?.Entries.FirstOrDefault(entry =>
-            entry.Id.Equals(providerId, StringComparison.OrdinalIgnoreCase));
+            entry.Id.Equals(selection.ProviderId, StringComparison.OrdinalIgnoreCase));
         return new DatasourceMenuItem(
-            providerId,
-            selectionValue,
-            requiredKind,
-            label,
-            automationId,
+            selection.ProviderId,
+            selection.SelectionValue,
+            selection.RequiredKind,
+            selection.FallbackLabel,
+            selection.AutomationId,
             provider,
             provider?.IsConfigured ?? _providerCatalog is null);
     }
@@ -150,7 +131,13 @@ public sealed class DatasourceMenuItem
                 ProviderAuthMode.LocalIndex => "Offline",
                 _ => "Free"
             };
-            return $"{_provider.DisplayName} ({authLabel})";
+            var kindLabel = RequiredKind switch
+            {
+                MediaKinds.TvEpisode => " - TV",
+                MediaKinds.Movie => " - Movies",
+                _ => string.Empty
+            };
+            return $"{_provider.DisplayName}{kindLabel} ({authLabel})";
         }
     }
 
@@ -167,18 +154,11 @@ public sealed class DatasourceMenuItem
         RequiredKind != MediaKinds.None &&
         (SupportedKinds & RequiredKind) != 0;
 
-    public string Text
-    {
-        get
-        {
-            if (IsConfigured)
-                return Label;
-
-            return AuthMode == ProviderAuthMode.LocalIndex
-                ? $"{Label} (Download index in Settings)"
-                : $"{Label} (Configure key in Settings)";
-        }
-    }
+    public string Text => IsConfigured
+        ? Label
+        : AuthMode == ProviderAuthMode.LocalIndex
+            ? $"{Label} (Download index in Settings)"
+            : $"{Label} (Configure key in Settings)";
 
     public string? SettingsSection => ProviderId switch
     {
@@ -188,5 +168,4 @@ public sealed class DatasourceMenuItem
         "imdb-local" => "imdb-local",
         _ => null
     };
-
 }

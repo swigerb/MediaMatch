@@ -1,10 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Metadata;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
-using MediaMatch.App.Services;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -70,7 +70,7 @@ public partial class PresetEditorViewModel : ViewModelBase
             .ToArray();
         DatasourceOptions = options.Select(option => option.Text).ToArray();
         _datasourceValues = options
-            .Select(option => option.ProviderId == "auto" ? "auto" : option.ProviderId)
+            .Select(option => option.SelectionValue)
             .ToArray();
     }
 
@@ -172,6 +172,53 @@ public partial class PresetEditorViewModel : ViewModelBase
 
     /// <summary>Gets the available data source labels.</summary>
     public string[] DatasourceOptions { get; }
+
+    public IReadOnlyList<DatasourceMenuItem> DatasourcePresetItems =>
+        _datasourceCatalog.PresetItems;
+
+    /// <summary>Gets the label for the selected datasource.</summary>
+    public string SelectedDatasourceText =>
+        SelectedDatasourceIndex >= 0 &&
+        SelectedDatasourceIndex < DatasourceOptions.Length
+            ? DatasourceOptions[SelectedDatasourceIndex]
+            : _datasourceCatalog.Automatic.Text;
+
+    public bool IsAutomaticDatasource => IsSelectedDatasource("auto");
+    public bool IsTvMazeDatasource => IsSelectedDatasource("tvmaze");
+    public bool IsTmdbTvDatasource => IsSelectedDatasource("tmdb_tv");
+    public bool IsTvDbDatasource => IsSelectedDatasource("tvdb");
+    public bool IsOmdbTvDatasource => IsSelectedDatasource("omdb_tv");
+    public bool IsImdbLocalDatasource => IsSelectedDatasource("imdb-local");
+    public bool IsWikidataDatasource => IsSelectedDatasource("wikidata");
+    public bool IsTmdbMovieDatasource => IsSelectedDatasource("tmdb");
+    public bool IsOmdbMovieDatasource => IsSelectedDatasource("omdb");
+    public bool IsAniListDatasource => IsSelectedDatasource("anilist");
+    public bool IsJikanDatasource => IsSelectedDatasource("jikan");
+
+    public DatasourceMenuItem AutomaticDatasource => _datasourceCatalog.Automatic;
+    public DatasourceMenuItem TvMazeDatasource => _datasourceCatalog.Get("tvmaze");
+    public DatasourceMenuItem TmdbTvDatasource => _datasourceCatalog.Get("tmdb_tv");
+    public DatasourceMenuItem TvDbDatasource => _datasourceCatalog.Get("tvdb");
+    public DatasourceMenuItem OmdbTvDatasource => _datasourceCatalog.Get("omdb_tv");
+    public DatasourceMenuItem ImdbLocalDatasource => _datasourceCatalog.Get("imdb-local");
+    public DatasourceMenuItem WikidataDatasource => _datasourceCatalog.Get("wikidata");
+    public DatasourceMenuItem TmdbMovieDatasource => _datasourceCatalog.Get("tmdb");
+    public DatasourceMenuItem OmdbMovieDatasource => _datasourceCatalog.Get("omdb");
+    public DatasourceMenuItem AniListDatasource => _datasourceCatalog.Get("anilist");
+    public DatasourceMenuItem JikanDatasource => _datasourceCatalog.Get("jikan");
+
+    [RelayCommand]
+    private void SelectDatasource(string? datasource)
+    {
+        var selection = _datasourceCatalog.Get(datasource ?? "auto");
+        var index = Array.FindIndex(
+            _datasourceValues,
+            value => value.Equals(
+                selection.SelectionValue,
+                StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+            SelectedDatasourceIndex = index;
+    }
 
     /// <summary>Canonical datasource IDs exposed by the preset catalog.</summary>
     public IReadOnlyList<string> DatasourceProviderIds =>
@@ -336,14 +383,36 @@ public partial class PresetEditorViewModel : ViewModelBase
         if (string.IsNullOrWhiteSpace(datasource))
             return "auto";
 
-        return _datasourceCatalog.Get(datasource).SelectionValue switch
-        {
-            "tmdb_tv" => "tmdb",
-            "omdb_tv" => "omdb",
-            "auto" => _datasourceCatalog.FindProvider(datasource)?.Id ?? "auto",
-            var value => _datasourceCatalog
-                .FindProvider(value)?.Id ?? value
-        };
+        var selection = _datasourceCatalog.Get(datasource);
+        return selection.SelectionValue != "auto"
+            ? selection.SelectionValue
+            : _datasourceCatalog.FindProvider(datasource)?.Id ?? "auto";
+    }
+
+    private bool IsSelectedDatasource(string selectionValue) =>
+        SelectedDatasourceIndex >= 0 &&
+        SelectedDatasourceIndex < _datasourceValues.Length &&
+        _datasourceValues[SelectedDatasourceIndex].Equals(
+            selectionValue,
+            StringComparison.OrdinalIgnoreCase);
+
+    public bool IsDatasourceSelected(string selectionValue) =>
+        IsSelectedDatasource(selectionValue);
+
+    partial void OnSelectedDatasourceIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedDatasourceText));
+        OnPropertyChanged(nameof(IsAutomaticDatasource));
+        OnPropertyChanged(nameof(IsTvMazeDatasource));
+        OnPropertyChanged(nameof(IsTmdbTvDatasource));
+        OnPropertyChanged(nameof(IsTvDbDatasource));
+        OnPropertyChanged(nameof(IsOmdbTvDatasource));
+        OnPropertyChanged(nameof(IsImdbLocalDatasource));
+        OnPropertyChanged(nameof(IsWikidataDatasource));
+        OnPropertyChanged(nameof(IsTmdbMovieDatasource));
+        OnPropertyChanged(nameof(IsOmdbMovieDatasource));
+        OnPropertyChanged(nameof(IsAniListDatasource));
+        OnPropertyChanged(nameof(IsJikanDatasource));
     }
 
     private static List<string> ParseDelimitedList(string value) =>

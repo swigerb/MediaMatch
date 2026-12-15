@@ -21,6 +21,8 @@ public sealed class MediaProviderCatalog
             ["themoviedbtv"] = "tmdb",
             ["tmdbtv"] = "tmdb",
             ["tmdb_tv"] = "tmdb",
+            ["omdbtv"] = "omdb",
+            ["omdb_tv"] = "omdb",
             ["tvdb"] = "tvdb",
             ["thetvdb"] = "tvdb",
             ["tvmaze"] = "tvmaze",
@@ -58,14 +60,8 @@ public sealed class MediaProviderCatalog
     public static string Canonicalize(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
-        var normalized = new string(
-            value.Trim()
-                .Where(char.IsLetterOrDigit)
-                .Select(char.ToLowerInvariant)
-                .ToArray());
+        var normalized = value.Trim().ToLowerInvariant();
         if (LegacyAliases.TryGetValue(normalized, out var alias))
-            return alias;
-        if (LegacyAliases.TryGetValue(value.Trim(), out alias))
             return alias;
         return normalized;
     }

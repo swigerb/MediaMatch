@@ -915,7 +915,7 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<CancellationToken>()),
                 Times.Never);
             vm.ActiveMatchMode.Should().Be("episode");
-            vm.ActiveDatasourceLabel.Should().Be("TMDB");
+            vm.ActiveDatasourceLabel.Should().Be("TMDB - TV");
         }
         finally
         {
@@ -1074,8 +1074,8 @@ public sealed class HomeViewModelProductionTests
     [InlineData("auto", "Auto")]
     [InlineData("tvmaze", "TVmaze")]
     [InlineData("tvdb", "TheTVDB")]
-    [InlineData("tmdb_tv", "TMDB")]
-    [InlineData("tmdb", "TMDB")]
+    [InlineData("tmdb_tv", "TMDB - TV")]
+    [InlineData("tmdb", "TMDB - Movies")]
     [InlineData("wikidata", "Wikidata")]
     public async Task MatchWithDatasourceCommand_EverySupportedValueOnlyUpdatesSelector(
         string datasource,
@@ -1149,7 +1149,7 @@ public sealed class HomeViewModelProductionTests
             vm.AddFiles([source]);
             await vm.MatchCommand.ExecuteAsync(null);
 
-            legacyPreset.Datasource.Should().Be("auto");
+            legacyPreset.Datasource.Should().Be("anidb");
             vm.PresetDatasourceWarning.Should()
                 .Contain("anidb")
                 .And.Contain("no longer available")

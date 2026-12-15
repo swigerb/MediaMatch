@@ -157,7 +157,7 @@ public sealed class ProviderSelectionService
 
     private static bool MatchesProvider(object provider, string providerId) =>
         provider is IProviderIdentity identity &&
-        identity.ProviderId.Equals(
+        MediaProviderCatalog.Canonicalize(identity.ProviderId).Equals(
             MediaProviderCatalog.Canonicalize(providerId),
             StringComparison.OrdinalIgnoreCase);
 

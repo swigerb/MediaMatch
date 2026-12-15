@@ -4,6 +4,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
@@ -3239,7 +3240,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         var originalDatasource = preset.Datasource;
         var normalizedDatasource = NormalizeDatasource(originalDatasource);
-        preset.Datasource = normalizedDatasource;
         PresetDatasourceWarning = string.Empty;
         if (!IsSupportedDatasource(originalDatasource))
         {
@@ -3402,13 +3402,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         if (string.IsNullOrWhiteSpace(datasource))
             return "auto";
-
-        if (datasource.Equals("tmdb_tv", StringComparison.OrdinalIgnoreCase) ||
-            datasource.Equals("tmdbtv", StringComparison.OrdinalIgnoreCase) ||
-            datasource.Equals("themoviedb_tv", StringComparison.OrdinalIgnoreCase))
-        {
-            return "tmdb_tv";
-        }
 
         var menuItem = _datasourceCatalog.Get(datasource.Trim());
         if (menuItem.SelectionValue != "auto")

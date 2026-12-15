@@ -1,5 +1,6 @@
 using MediaMatch.App.macOS.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
@@ -22,7 +23,8 @@ public sealed partial class PresetEditorDialog : ContentDialog
     /// </summary>
     public PresetEditorDialog(PresetDefinitionSettings? existingPreset = null)
     {
-        ViewModel = new PresetEditorViewModel();
+        ViewModel = new PresetEditorViewModel(
+            App.GetService<IMediaProviderRegistry>());
         InitializeComponent();
 
         if (existingPreset is not null)

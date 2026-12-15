@@ -104,14 +104,16 @@ public sealed class PresetEditorViewModelTests
 
         vm.DatasourceOptions.Should().Equal(
             "Automatic (Smart)",
-            "AniList (Free)",
-            "Jikan (Free)",
-            "Local IMDb Index (Offline)",
-            "OMDb (API Key)",
+            "OMDb - TV (API Key)",
             "TheTVDB (PIN/Key)",
-            "TMDB (API Key)",
+            "TMDB - TV (API Key)",
             "TVmaze (Free)",
-            "Wikidata (Free)");
+            "Local IMDb Index (Offline)",
+            "OMDb - Movies (API Key)",
+            "TMDB - Movies (API Key)",
+            "Wikidata (Free)",
+            "AniList (Free)",
+            "Jikan (Free)");
     }
 
     [Fact]
@@ -143,7 +145,7 @@ public sealed class PresetEditorViewModelTests
         vm.RenamePattern.Should().Be("{SeriesName}/S{Season:D2}E{Episode:D2}");
         vm.OutputFolder.Should().Be(@"D:\Media\TV");
         vm.SelectedShortcutIndex.Should().Be(1); // "Ctrl+1"
-        vm.SelectedDatasourceIndex.Should().Be(5); // TVDb
+        vm.SelectedDatasourceIndex.Should().Be(2); // TVDb
         vm.SelectedLanguageIndex.Should().Be(8);   // Japanese
         vm.SelectedEpisodeOrderIndex.Should().Be(2); // Absolute
         vm.SelectedMatchModeIndex.Should().Be(1);    // Strict
@@ -162,7 +164,7 @@ public sealed class PresetEditorViewModelTests
             RenamePattern = "{SeriesName} - {Episode}",
             OutputFolder = @"D:\Anime",
             SelectedShortcutIndex = 2, // Ctrl+2
-            SelectedDatasourceIndex = 6,  // TMDb
+            SelectedDatasourceIndex = 7,  // TMDB Movies
             SelectedLanguageIndex = 8,    // Japanese
             SelectedEpisodeOrderIndex = 2, // Absolute
             SelectedMatchModeIndex = 0,    // Opportunistic
@@ -267,7 +269,7 @@ public sealed class PresetEditorViewModelTests
     [Theory]
     [InlineData("tmdb", "tmdb")]
     [InlineData("themoviedb", "tmdb")]
-    [InlineData("tmdb_tv", "tmdb")]
+    [InlineData("tmdb_tv", "tmdb_tv")]
     [InlineData("tvdb", "tvdb")]
     [InlineData("tvmaze", "tvmaze")]
     [InlineData("wikidata", "wikidata")]

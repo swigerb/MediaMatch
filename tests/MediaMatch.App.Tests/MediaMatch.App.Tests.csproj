@@ -62,7 +62,6 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SubtitlePanelViewModel.cs" Link="LinkedSources\SubtitlePanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\IFolderPickerService.cs" Link="LinkedSources\IFolderPickerService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\INavigationService.cs" Link="LinkedSources\INavigationService.cs" />
-    <Compile Include="..\..\src\MediaMatch.App\Services\DatasourceMenuCatalog.cs" Link="LinkedSources\DatasourceMenuCatalog.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SfvPanelViewModel.cs" Link="LinkedSources\SfvPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ListPanelViewModel.cs" Link="LinkedSources\ListPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
