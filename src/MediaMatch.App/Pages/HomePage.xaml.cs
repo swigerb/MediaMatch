@@ -73,6 +73,7 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Loaded(object sender, RoutedEventArgs e)
     {
+        EpisodesPanel.ViewModel.AttachToLiveConfiguration();
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
@@ -92,6 +93,7 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();

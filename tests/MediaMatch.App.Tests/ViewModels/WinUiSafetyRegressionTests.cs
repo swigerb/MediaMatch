@@ -280,6 +280,7 @@ public sealed class WinUiSafetyRegressionTests
     public void EpisodesPanel_ExposesCandidateEpisodeAndHandoffAutomation()
     {
         var xaml = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml");
+        var document = XDocument.Parse(xaml);
 
         xaml.Should().Contain("AutomationProperties.AutomationId=\"SeriesCandidatesList\"")
             .And.Contain("AutomationProperties.AutomationId=\"EpisodeGroupsList\"")
@@ -291,6 +292,37 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"CopyEpisodeListButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"SendEpisodesToRenameButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"{Binding AutomationId}\"");
+        var itemsSource = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "EpisodeDatasourceSelector")
+            .Attribute("ItemsSource");
+        itemsSource.Should().NotBeNull();
+        itemsSource!.Value.Should().Be("{x:Bind ViewModel.DatasourceOptions, Mode=OneWay}");
+    }
+
+    [Fact]
+    public void EpisodesPanel_UsesOnlyTheHomeStatusBarLiveRegionForStatusMessages()
+    {
+        var panel = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var home = XDocument.Parse(
+            Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+
+        panel.Descendants()
+            .Attributes()
+            .Should()
+            .NotContain(attribute =>
+                attribute.Value.Contains("StatusMessage", StringComparison.Ordinal));
+        var liveRegion = home
+            .Descendants()
+            .Single(element =>
+                (string?)element.Attributes()
+                    .SingleOrDefault(attribute => attribute.Name.LocalName == "Name") ==
+                "StatusMessageText");
+        var liveSetting = liveRegion.Attribute("AutomationProperties.LiveSetting");
+        liveSetting.Should().NotBeNull();
+        liveSetting!.Value.Should().Be("Polite");
     }
 
     [Fact]
@@ -688,6 +720,34 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("deferral.Complete()");
         Read("src/MediaMatch.App/Pages/HomePage.xaml").Should()
             .Contain("AutomationProperties.AutomationId=\"PairedReviewDropArea\"");
+    }
+
+    [Fact]
+    public void HomePage_LiveConfigurationPairsLoadedAttachWithUnloadedDetach()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var loadedStart = codeBehind.IndexOf(
+            "private void HomePage_Loaded",
+            StringComparison.Ordinal);
+        var unloadedStart = codeBehind.IndexOf(
+            "private void HomePage_Unloaded",
+            StringComparison.Ordinal);
+        var nextMember = codeBehind.IndexOf(
+            "private void HomeContentGrid_LayoutUpdated",
+            StringComparison.Ordinal);
+
+        loadedStart.Should().BePositive();
+        unloadedStart.Should().BeGreaterThan(loadedStart);
+        nextMember.Should().BeGreaterThan(unloadedStart);
+
+        var loaded = codeBehind[loadedStart..unloadedStart];
+        var unloaded = codeBehind[unloadedStart..nextMember];
+        var constructor = codeBehind[..loadedStart];
+
+        constructor.Should().Contain("Loaded += HomePage_Loaded")
+            .And.Contain("Unloaded += HomePage_Unloaded");
+        loaded.Should().Contain("EpisodesPanel.ViewModel.AttachToLiveConfiguration()");
+        unloaded.Should().Contain("EpisodesPanel.ViewModel.DetachFromLiveConfiguration()");
     }
 
     [Theory]
