@@ -203,7 +203,7 @@ public sealed class PresetEditorViewModelTests
         vm.IsRenamePatternValid.Should().BeTrue();
         vm.RenamePatternValidationMessage.Should().Be("Valid expression");
         vm.RenamePatternPreview.Should()
-            .Be("Firefly/Season 01/Firefly - S01E01 - Serenity.mkv");
+            .Be("Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
     }
 
     [Fact]

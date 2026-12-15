@@ -110,11 +110,12 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         _expressionEngine = expressionEngine;
         IsEmbedded = isEmbedded;
 
+        var bindings = RenamePreviewBindings.Create();
         _categoryBindings = new(StringComparer.Ordinal)
         {
-            [CategoryTv] = BuildTvBindings(),
-            [CategoryMovies] = BuildMovieBindings(),
-            [CategoryAnime] = BuildAnimeBindings(),
+            [CategoryTv] = bindings.Series,
+            [CategoryMovies] = bindings.Movie,
+            [CategoryAnime] = bindings.Anime,
         };
 
         _categoryExamples = new(StringComparer.Ordinal)
@@ -140,7 +141,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             (string[])[
                 "{n} - {absolute} - {t}",
                 "{n}/{n} - {absolute}{extension}",
-                "[{group}] {n} - {absolute} [{resolution}]",
+                "{n} - {absolute} [{resolution}]",
                 "{n} - {s00e00} - {t}",
             ],
         };
@@ -346,7 +347,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         new("{airdate}", "Episode air date", "Series"),
         new("{absolute}", "Absolute episode number", "Series"),
         new("{jellyfin}", "Jellyfin-compatible name", "Series"),
-        new("{group}", "Release group (anime)", "Series"),
 
         // Movie
         new("{genre}", "Primary genre", "Movie"),
@@ -364,78 +364,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         new("{bitdepth}", "Video bit depth", "Technical"),
     ];
 
-    private static IMediaBindings BuildTvBindings() => new DictionaryBindings(new()
-    {
-        ["n"] = "Firefly",
-        ["s"] = 1,
-        ["e"] = 1,
-        ["s00"] = "01",
-        ["e00"] = "01",
-        ["s00e00"] = "S01E01",
-        ["sxe"] = "1x01",
-        ["t"] = "Serenity",
-        ["y"] = 2002,
-        ["airdate"] = "2002-12-20",
-        ["absolute"] = 1,
-        ["ext"] = ".mkv",
-        ["extension"] = ".mkv",
-        ["fn"] = "firefly.s01e01",
-        ["file"] = "firefly.s01e01.mkv",
-        ["jellyfin"] = "Firefly - S01E01 - Serenity",
-        ["resolution"] = "1080p",
-        ["hdr"] = null,
-        ["dovi"] = false,
-        ["acf"] = "5.1",
-        ["bitdepth"] = 10,
-        ["startEpisode"] = 1,
-        ["endEpisode"] = 1,
-        ["isMultiEpisode"] = false,
-    });
-
-    private static IMediaBindings BuildMovieBindings() => new DictionaryBindings(new()
-    {
-        ["n"] = "The Matrix",
-        ["t"] = "The Matrix",
-        ["y"] = 1999,
-        ["ext"] = ".mkv",
-        ["extension"] = ".mkv",
-        ["fn"] = "the.matrix.1999",
-        ["file"] = "the.matrix.1999.mkv",
-        ["genre"] = "Science Fiction",
-        ["rating"] = 8.7,
-        ["director"] = "The Wachowskis",
-        ["imdb"] = "tt0133093",
-        ["tmdb"] = "603",
-        ["certification"] = "R",
-        ["resolution"] = "1080p",
-        ["hdr"] = "HDR10",
-        ["dovi"] = false,
-        ["acf"] = "5.1",
-        ["bitdepth"] = 10,
-    });
-
-    private static IMediaBindings BuildAnimeBindings() => new DictionaryBindings(new()
-    {
-        ["n"] = "Cowboy Bebop",
-        ["s"] = 1,
-        ["e"] = 5,
-        ["s00"] = "01",
-        ["e00"] = "05",
-        ["s00e00"] = "S01E05",
-        ["sxe"] = "1x05",
-        ["t"] = "Ballad of Fallen Angels",
-        ["y"] = 1998,
-        ["absolute"] = 5,
-        ["ext"] = ".mkv",
-        ["extension"] = ".mkv",
-        ["fn"] = "[THORA] Cowboy Bebop - 05",
-        ["file"] = "[THORA] Cowboy Bebop - 05.mkv",
-        ["resolution"] = "720p",
-        ["group"] = "THORA",
-        ["acf"] = "2.0",
-        ["bitdepth"] = 8,
-    });
-
     private static bool IsExtensionToken(string token) =>
         token is "{ext}" or "{extension}";
 
@@ -443,24 +371,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         expression
             .Replace("{extension}", string.Empty, StringComparison.Ordinal)
             .Replace("{ext}", string.Empty, StringComparison.Ordinal);
-
-    /// <summary>Lightweight dictionary-backed bindings used for live preview samples.</summary>
-    private sealed class DictionaryBindings : IMediaBindings
-    {
-        private readonly Dictionary<string, object?> _values;
-
-        public DictionaryBindings(Dictionary<string, object?> values)
-        {
-            _values = new Dictionary<string, object?>(values, StringComparer.OrdinalIgnoreCase);
-        }
-
-        public object? GetValue(string name) =>
-            _values.TryGetValue(name, out var value) ? value : null;
-
-        public IReadOnlyDictionary<string, object?> GetAllBindings() => _values;
-
-        public bool HasBinding(string name) => _values.ContainsKey(name);
-    }
 }
 
 /// <summary>

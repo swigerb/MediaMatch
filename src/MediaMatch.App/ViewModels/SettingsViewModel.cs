@@ -4,7 +4,6 @@ using MediaMatch.App.Services;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
-using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Configuration;
@@ -640,7 +639,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void UpdateRenamePreview()
     {
-        var bindings = CreateRenamePreviewBindings();
+        var bindings = RenamePreviewBindings.Create();
         RenamePreview = string.Join(
             '\n',
             FormatRenamePreview(
@@ -662,7 +661,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     private bool TryValidateRenamePatterns(out string? error)
     {
-        var bindings = CreateRenamePreviewBindings();
+        var bindings = RenamePreviewBindings.Create();
         foreach (var candidate in new[]
         {
             ("Movie", MovieRenamePattern, bindings.Movie),
@@ -732,23 +731,6 @@ public partial class SettingsViewModel : ViewModelBase
         error = $"{label} pattern produced an empty result.";
         preview = string.Empty;
         return false;
-    }
-
-    private static (
-        IMediaBindings Movie,
-        IMediaBindings Series,
-        IMediaBindings Anime) CreateRenamePreviewBindings()
-    {
-        var movie = MediaBindings.ForMovie(
-            new Movie("Inception", 2010),
-            filePath: "Inception.2010.mkv");
-        var series = MediaBindings.ForEpisode(
-            new Episode("Breaking Bad", 1, 1, "Pilot"),
-            filePath: "Breaking.Bad.S01E01.mkv");
-        var anime = MediaBindings.ForEpisode(
-            new Episode("Cowboy Bebop", 1, 1, "Asteroid Blues"),
-            filePath: "Cowboy.Bebop.S01E01.mkv");
-        return (movie, series, anime);
     }
 
     private void CaptureSavedDraft()

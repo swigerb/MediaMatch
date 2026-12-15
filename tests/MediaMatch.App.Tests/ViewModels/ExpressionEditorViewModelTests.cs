@@ -239,15 +239,16 @@ public sealed class ExpressionEditorViewModelTests
 
         vm.SelectedCategory = ExpressionEditorViewModel.CategoryMovies;
         capturedBindings.Should().NotBeNull();
-        capturedBindings!.GetValue("n").Should().Be("The Matrix");
+        capturedBindings!.GetValue("n").Should().Be("Inception");
 
         vm.SelectedCategory = ExpressionEditorViewModel.CategoryAnime;
         capturedBindings!.GetValue("n").Should().Be("Cowboy Bebop");
-        capturedBindings!.GetValue("group").Should().Be("THORA");
+        capturedBindings!.HasBinding("group").Should().BeFalse();
+        capturedBindings.GetValue("airdate").Should().NotBeNull();
 
         vm.SelectedCategory = ExpressionEditorViewModel.CategoryTv;
-        capturedBindings!.GetValue("n").Should().Be("Firefly");
-        capturedBindings!.GetValue("t").Should().Be("Serenity");
+        capturedBindings!.GetValue("n").Should().Be("Breaking Bad");
+        capturedBindings!.GetValue("t").Should().Be("Pilot");
     }
 
     [Fact]

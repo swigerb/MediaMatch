@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Configuration;
@@ -12,6 +13,36 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SettingsViewModelTests
 {
+    [Fact]
+    public async Task SaveSettings_EditorCatalogAndExamples_ValidateWithRuntimeBindings()
+    {
+        var editor = new ExpressionEditorViewModel(new ScribanExpressionEngine());
+        var settings = new AppSettings();
+        foreach (var category in editor.Categories)
+        {
+            editor.SelectedCategory = category;
+            foreach (var example in editor.ExampleExpressions)
+            {
+                editor.Expression = example.Expression;
+                editor.IsValid.Should().BeTrue($"{category}: {example.Expression}");
+                editor.Preview.Should().NotBeNullOrWhiteSpace();
+            }
+
+            editor.Expression = string.Join(" ", editor.FilteredTokens.Select(token => token.Name));
+            editor.IsValid.Should().BeTrue($"{category}: {editor.ValidationMessage}");
+            editor.SaveToSettings(settings.RenamePatterns);
+        }
+
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.RenamePreview.Should().NotContain("Error").And.Contain("1080p").And.Contain("Christopher Nolan");
+        viewModel.SeriesRenamePattern += " - {y}";
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        repository.Verify(repo => repo.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
