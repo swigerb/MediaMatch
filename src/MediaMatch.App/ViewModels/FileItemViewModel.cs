@@ -151,7 +151,9 @@ public partial class FileItemViewModel : ViewModelBase
     public partial MatchReviewState ReviewState { get; set; }
 
     /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
-    public bool CanChooseMatch => RetainedCandidates.Count > 0 && !IsMatched;
+    public bool CanChooseMatch => ShowMatchActions && RetainedCandidates.Count > 0 && !IsMatched;
+
+    public bool ShowMatchActions => !IsSkipped && !CanResolveConflict;
 
     /// <summary>Gets whether this row is blocked by an occupied or unsafe destination.</summary>
     public bool IsConflict => ReviewState == MatchReviewState.Conflict;
@@ -163,9 +165,7 @@ public partial class FileItemViewModel : ViewModelBase
     public bool NeedsReview => !IsMatched && !IsSkipped;
 
     /// <summary>Gets whether destination recovery actions are available for this row.</summary>
-    public bool CanResolveConflict =>
-        !IsMatched &&
-        ReviewState is not MatchReviewState.Skipped and not MatchReviewState.Ambiguous;
+    public bool CanResolveConflict => IsConflict;
 
     /// <summary>Gets a concise badge label for the row's review state.</summary>
     public string ReviewStatusLabel => ReviewState switch
@@ -358,6 +358,8 @@ public partial class FileItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsSkipped));
         OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(CanResolveConflict));
+        OnPropertyChanged(nameof(ShowMatchActions));
+        OnPropertyChanged(nameof(CanChooseMatch));
         OnPropertyChanged(nameof(ReviewStatusLabel));
     }
 
@@ -369,14 +371,16 @@ public partial class FileItemViewModel : ViewModelBase
             return MatchReviewState.Skipped;
         if (preview.Success && preview.Identity is not null)
             return MatchReviewState.Ready;
-        if (preview.Candidates is { Count: > 1 })
-            return MatchReviewState.Ambiguous;
-        if (warning.Contains("conflict", StringComparison.OrdinalIgnoreCase) ||
+        if (preview.Identity is not null &&
+            (warning.Contains("destination", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("conflict", StringComparison.OrdinalIgnoreCase) ||
             warning.Contains("already exists", StringComparison.OrdinalIgnoreCase) ||
             warning.Contains("duplicated", StringComparison.OrdinalIgnoreCase) ||
             warning.Contains("outside", StringComparison.OrdinalIgnoreCase) ||
-            warning.Contains("unsafe", StringComparison.OrdinalIgnoreCase))
+            warning.Contains("unsafe", StringComparison.OrdinalIgnoreCase)))
             return MatchReviewState.Conflict;
+        if (preview.Candidates is { Count: > 1 })
+            return MatchReviewState.Ambiguous;
         return MatchReviewState.Error;
     }
 }

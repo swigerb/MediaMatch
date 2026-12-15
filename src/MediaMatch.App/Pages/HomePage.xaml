@@ -833,7 +833,7 @@
                                          row so the destination text keeps the remaining width at narrow pane sizes. -->
                                     <CheckBox
                                         Grid.Column="0"
-                                        Grid.RowSpan="6"
+                                        Grid.RowSpan="5"
                                         MinWidth="32"
                                         MinHeight="32"
                                         VerticalAlignment="Center"
@@ -926,6 +926,7 @@
                                         Margin="0,4,0,0"
                                         Orientation="Horizontal"
                                         Spacing="4"
+                                        Visibility="{x:Bind ShowMatchActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                         HorizontalAlignment="Left">
                                         <Button
                                             MinHeight="32"
@@ -947,7 +948,8 @@
                                     </StackPanel>
                                     <StackPanel
                                         Grid.Column="1"
-                                        Grid.Row="5"
+                                        Grid.Row="4"
+                                        Margin="0,4,0,0"
                                         Orientation="Horizontal"
                                         Spacing="4"
                                         Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">

@@ -1567,6 +1567,8 @@ public sealed class HomeViewModelProductionTests
             batch.VerifyNoOtherCalls();
             vm.MatchedFiles[0].IsMatched.Should().BeFalse();
             vm.MatchedFiles[0].ReviewState.Should().Be(MatchReviewState.Conflict);
+            vm.MatchedFiles[0].ShowMatchActions.Should().BeFalse();
+            vm.MatchedFiles[0].CanResolveConflict.Should().BeTrue();
             vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);
             vm.StatusMessage.Should().Contain("no files were changed");
             (await File.ReadAllTextAsync(source)).Should().Be("source");
@@ -1596,11 +1598,17 @@ public sealed class HomeViewModelProductionTests
             vm.AddFiles([source, subtitle]);
             await vm.MatchCommand.ExecuteAsync(null);
 
+            var primary = vm.MatchedFiles.Single(row => row.FilePath == source);
+            primary.ShowMatchActions.Should().BeFalse();
+            vm.UpdateReviewedDestination(primary, Path.Combine("nested", "invalid.mkv"), output).Should().BeFalse();
+            primary.CanResolveConflict.Should().BeTrue();
             vm.UpdateReviewedDestination(
-                vm.MatchedFiles.Single(row => row.FilePath == source),
+                primary,
                 "Barry - S01E01 (new).mkv",
                 output).Should().BeTrue();
 
+            primary.ShowMatchActions.Should().BeTrue();
+            primary.CanResolveConflict.Should().BeFalse();
             vm.MatchedFiles.Should().HaveCount(2).And.OnlyContain(row => row.IsMatched);
             vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
             vm.MatchedFiles.Single(row => row.FilePath == subtitle)
