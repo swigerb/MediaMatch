@@ -788,6 +788,54 @@ exit /b %ERRORLEVEL%
     }
 }
 
+Describe 'ux-audit hosted report workflow' {
+    It 'keeps the inline PowerShell report script parseable' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $workflowPath = Join-Path $repoRoot '.github/workflows/ux-audit.yml'
+        $workflowLines = Get-Content -LiteralPath $workflowPath
+        $stepIndex = [Array]::FindIndex(
+            $workflowLines,
+            [Predicate[string]] {
+                param($Line)
+                $Line -eq '      - name: Post one hosted capture comment'
+            })
+        $stepIndex | Should -BeGreaterThan -1
+        $runIndex = [Array]::FindIndex(
+            $workflowLines,
+            $stepIndex + 1,
+            $workflowLines.Count - $stepIndex - 1,
+            [Predicate[string]] {
+                param($Line)
+                $Line -eq '        run: |'
+            })
+        $runIndex | Should -BeGreaterThan $stepIndex
+
+        $scriptLines = @(
+            for ($index = $runIndex + 1; $index -lt $workflowLines.Count; $index++) {
+                $line = $workflowLines[$index]
+                if ([string]::IsNullOrWhiteSpace($line)) {
+                    ''
+                    continue
+                }
+                if (-not $line.StartsWith('          ', [StringComparison]::Ordinal)) {
+                    break
+                }
+                $line.Substring(10)
+            }
+        )
+        $scriptLines.Count | Should -BeGreaterThan 0
+        $tokens = $null
+        $parseErrors = $null
+        [System.Management.Automation.Language.Parser]::ParseInput(
+            ($scriptLines -join [Environment]::NewLine),
+            [ref]$tokens,
+            [ref]$parseErrors
+        ) | Out-Null
+
+        $parseErrors | Should -BeNullOrEmpty
+    }
+}
+
 BeforeAll {
     $orchestratorRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
     $script:Orchestrator = Join-Path $orchestratorRepoRoot `

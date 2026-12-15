@@ -373,7 +373,7 @@ jobs:
           $details
           $fence
 
-          This job is informational. Only an exact-SHA artifact from the trusted `ux-designer-review.yml` run on an authorized Windows 11 Hyper-V target can satisfy the overall gate.
+          This job is informational. Only an exact-SHA artifact from the trusted ``ux-designer-review.yml`` run on an authorized Windows 11 Hyper-V target can satisfy the overall gate.
           "@
             if ($body.Length -gt 60000) {
               $body = $body.Substring(0, 60000) + "`n`n... truncated; inspect the UX audit artifact."
