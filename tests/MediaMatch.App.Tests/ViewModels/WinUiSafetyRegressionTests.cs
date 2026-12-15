@@ -294,6 +294,35 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void EpisodesPanel_UsesOnlyTheHomeStatusBarLiveRegionForStatusMessages()
+    {
+        var panel = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var home = XDocument.Parse(
+            Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+
+        panel
+            .Descendants()
+            .Attributes()
+            .Should()
+            .NotContain(attribute =>
+                attribute.Name.LocalName == "Text" &&
+                attribute.Value.Contains(
+                    "ViewModel.StatusMessage",
+                    StringComparison.Ordinal));
+        home
+            .Descendants()
+            .Single(element =>
+                (string?)element.Attributes()
+                    .SingleOrDefault(attribute => attribute.Name.LocalName == "Name") ==
+                "StatusMessageText")
+            .Attribute("AutomationProperties.LiveSetting")
+            ?.Value
+            .Should()
+            .Be("Polite");
+    }
+
+    [Fact]
     public void ConflictDialog_OffersOnlyNoOverwriteRecoveryActions()
     {
         var document = XDocument.Parse(

@@ -69,9 +69,9 @@ Use disposable copies, not your library or only a backup.
 2. Run `mediamatch --version` and compare the three version forms: the CLI
    reports `0.3.0-preview.9+<commit>`, the desktop About screen shows
    `v0.3.0-preview.9`, and the Logs & Diagnostics export shows
-   `Application: 0.3.0.9`. Confirm that all three identify the same
-   `0.3.0-preview.9` / `0.3.0.9` version core; only the CLI adds the `+<commit>`
-   source-build metadata.
+   `Application: 0.3.0-preview.9+<commit>`. Confirm that all three identify
+   the same `0.3.0-preview.9` version core; the CLI and diagnostics retain the
+   `+<commit>` source-build metadata, while About presents the concise form.
 3. Start the desktop app with `MEDIAMATCH_SETTINGS_DIR` and
    `MEDIAMATCH_LOG_DIR` set to a disposable folder and confirm settings, cache
    and logs are written only there.

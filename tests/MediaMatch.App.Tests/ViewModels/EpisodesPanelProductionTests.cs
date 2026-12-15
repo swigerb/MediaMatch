@@ -148,6 +148,46 @@ public sealed class EpisodesPanelProductionTests
     }
 
     [Fact]
+    public void RefreshDatasourceOptions_TracksOmdbConfigurationAndPreservesValidSelection()
+    {
+        var tvMaze = CreateProvider("tvmaze", "TVmaze");
+        tvMaze.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(true);
+        var omdb = CreateProvider("omdb", "OMDb");
+        var omdbConfigured = false;
+        omdb.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(() => omdbConfigured);
+        var liveConfiguration = new Mock<ILiveProviderConfiguration>();
+        liveConfiguration
+            .SetupGet(candidate => candidate.Current)
+            .Returns(new ProviderConfiguration(
+                new ApiConfiguration(),
+                new ApiKeySettings()));
+        var vm = new EpisodesPanelViewModel(
+            [tvMaze.Object, omdb.Object],
+            liveConfiguration.Object,
+            null,
+            NullLogger<EpisodesPanelViewModel>.Instance);
+
+        vm.DatasourceOptions.Should().Equal("TVmaze");
+        omdbConfigured = true;
+
+        vm.RefreshDatasourceOptions();
+
+        vm.DatasourceOptions.Should().Equal("TVmaze", "OMDb");
+        vm.SelectedDatasourceIndex.Should().Be(0);
+        vm.SelectedDatasourceIndex = 1;
+
+        omdbConfigured = false;
+        vm.RefreshDatasourceOptions();
+
+        vm.DatasourceOptions.Should().Equal("TVmaze");
+        vm.SelectedDatasourceIndex.Should().Be(0);
+    }
+
+    [Fact]
     public async Task ProductionFactory_TvMazeWithoutCredentials_IsAvailable()
     {
         var tvMaze = CreateProvider("tvmaze", "TVmaze");

@@ -15,7 +15,8 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
-    private readonly IReadOnlyList<EpisodeDatasource> _datasources;
+    private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
+    private IReadOnlyList<EpisodeDatasource> _datasources = [];
     private readonly ILiveProviderConfiguration? _providerConfiguration;
     private readonly AniDbConfiguration? _aniDbConfiguration;
     private readonly ILogger<EpisodesPanelViewModel> _logger;
@@ -69,7 +70,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
     public partial string BreadcrumbText { get; set; } = string.Empty;
 
     /// <summary>Gets the available data source labels.</summary>
-    public string[] DatasourceOptions { get; }
+    public string[] DatasourceOptions { get; private set; } = [];
 
     /// <summary>Gets the available season filter labels.</summary>
     public string[] SeasonOptions { get; } = ["All Seasons", "Season 1", "Season 2", "Season 3", "Specials"];
@@ -152,8 +153,8 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
         ArgumentNullException.ThrowIfNull(episodeProviders);
         _providerConfiguration = providerConfiguration;
         _aniDbConfiguration = aniDbConfiguration;
-        _datasources = BuildDatasources(episodeProviders, providerConfiguration, aniDbConfiguration);
-        DatasourceOptions = _datasources.Select(datasource => datasource.Label).ToArray();
+        _episodeProviders = episodeProviders.ToArray();
+        RefreshDatasourceOptions();
         _logger = logger ?? NullLogger<EpisodesPanelViewModel>.Instance;
 
         Episodes.CollectionChanged += (_, _) =>
@@ -170,6 +171,44 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
             OnPropertyChanged(nameof(HasNoEpisodes));
             OnPropertyChanged(nameof(ShowEmptyState));
         };
+    }
+
+    /// <summary>Refreshes configured episode datasources while preserving a valid selection.</summary>
+    public void RefreshDatasourceOptions()
+    {
+        var selectedProviderId = SelectedDatasourceIndex >= 0 &&
+                                 SelectedDatasourceIndex < _datasources.Count
+            ? _datasources[SelectedDatasourceIndex].ProviderId
+            : null;
+
+        _datasources = BuildDatasources(
+            _episodeProviders,
+            _providerConfiguration,
+            _aniDbConfiguration);
+        DatasourceOptions = _datasources
+            .Select(datasource => datasource.Label)
+            .ToArray();
+
+        var preservedIndex = -1;
+        if (selectedProviderId is not null)
+        {
+            for (var index = 0; index < _datasources.Count; index++)
+            {
+                if (string.Equals(
+                        _datasources[index].ProviderId,
+                        selectedProviderId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    preservedIndex = index;
+                    break;
+                }
+            }
+        }
+        SelectedDatasourceIndex = preservedIndex >= 0
+            ? preservedIndex
+            : DatasourceOptions.Length > 0 ? 0 : -1;
+        OnPropertyChanged(nameof(DatasourceOptions));
+        OnPropertyChanged(nameof(ShellStatusMetrics));
     }
 
     /// <summary>Creates the view model from the production host service provider.</summary>
