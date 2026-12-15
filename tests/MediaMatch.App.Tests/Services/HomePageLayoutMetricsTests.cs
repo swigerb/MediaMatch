@@ -71,13 +71,13 @@ public sealed class HomePageLayoutMetricsTests
     private const double PaneSpacing = 4;
     private const double PaneBorder = 2;
 
-    // Matched Names row: 8 padding + destination 20 + folder 16 + identity 16 + Match by ID 32 + 4 margin.
-    private const double MatchedRowHeight = 96 + 8 + 8;
+    // A clean paired row is two 20/16-DIP lines, 32-DIP checkbox/action chrome and 8-DIP padding.
+    private const double MatchedRowHeight = HomePageLayoutMetrics.CompactReviewRowHeight;
 
     [Theory]
     // 520x640 DIP, console open: ShortPageHeight spacing (4), page viewport ~320 DIP, panes side by side.
     [InlineData(320, 4, false, MatchedRowHeight)]
-    // Same window with a two-line PreviewWarning making the first row taller than the 120 DIP floor.
+    // Same window with a two-line preview warning.
     [InlineData(320, 4, false, MatchedRowHeight + 32)]
     // 520x640 DIP, console closed.
     [InlineData(552, 4, false, MatchedRowHeight)]
@@ -91,7 +91,8 @@ public sealed class HomePageLayoutMetricsTests
         var listViewport = ListViewportFor(viewport, spacing, stacked, measuredRow, out var contentHeight);
 
         listViewport.Should().BeGreaterThanOrEqualTo(HomePageLayoutMetrics.ListViewportFloor);
-        listViewport.Should().BeGreaterThanOrEqualTo(3 * 48, "at least three ordinary file rows must fit");
+        HomePageLayoutMetrics.CompleteRowsInViewport(listViewport, MatchedRowHeight)
+            .Should().BeGreaterThanOrEqualTo(3);
         listViewport.Should().BeGreaterThanOrEqualTo(measuredRow, "one complete Matched Names row must fit");
         contentHeight.Should().BeGreaterThanOrEqualTo(viewport);
     }
@@ -116,11 +117,23 @@ public sealed class HomePageLayoutMetricsTests
         listViewport.Should().BeGreaterThan(HomePageLayoutMetrics.ListViewportCeiling);
     }
 
+    [Fact]
+    public void PairedReviewRows_DefaultViewportFitsAtLeastTwiceTheFourRowBaseline()
+    {
+        const double issueViewportPhysicalPixels = 703;
+        const double issueScale = 1.5;
+
+        HomePageLayoutMetrics.CompleteRowsInViewport(
+                viewportHeight: issueViewportPhysicalPixels,
+                HomePageLayoutMetrics.CompactReviewRowHeight * issueScale)
+            .Should().BeGreaterThanOrEqualTo(8);
+    }
+
     [Theory]
-    [InlineData(0, 144)]
-    [InlineData(double.NaN, 144)]
-    [InlineData(112, 144)]
-    [InlineData(143.2, 144)]
+    [InlineData(0, 168)]
+    [InlineData(double.NaN, 168)]
+    [InlineData(112, 168)]
+    [InlineData(168.2, 169)]
     [InlineData(900, 240)]
     public void ListViewportMinimum_ClampsMeasuredRowBetweenFloorAndCeiling(double row, double expected) =>
         HomePageLayoutMetrics.ListViewportMinimum(row).Should().Be(expected);

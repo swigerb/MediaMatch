@@ -26,11 +26,19 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>Pure presentation rules for the Home matching workflow.</summary>
 public static class HomeWorkflowState
 {
+    public const double SafeInitialSelectionConfidence = 0.85;
+
     public const string UnavailableActionMessage =
         "Hard links and clones aren't available in this preview. Use Move or Copy.";
 
     public static bool CanMatch(int fileCount, bool isProcessing) =>
         fileCount > 0 && !isProcessing;
+
+    public static bool IsSafeForInitialSelection(FileOrganizationResult result) =>
+        result.Success &&
+        result.Identity is not null &&
+        result.MatchConfidence >= SafeInitialSelectionConfidence &&
+        (result.Warnings is not { Count: > 0 });
 
     public static bool CanApply(
         bool hasApprovedPlan,
@@ -161,6 +169,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Right pane: matched/renamed file previews.</summary>
     public ObservableCollection<FileItemViewModel> MatchedFiles { get; } = [];
+
+    /// <summary>One stable, virtualized row collection containing both Source and Matched data.</summary>
+    public ObservableCollection<PairedReviewItemViewModel> PairedReviewRows { get; } = [];
 
     /// <summary>
     /// Handles ambiguous candidate review. Production uses the native selection
@@ -350,7 +361,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets a formatted display string showing original and matched file counts.</summary>
     public string FileCountDisplay =>
-        $"{OriginalFiles.Count} file(s) | {MatchedCount} matched | {NeedsReviewCount} needs review";
+        $"{OriginalFiles.Count} file(s) | {MatchedCount} matched | " +
+        $"{SelectedReviewedFileCount}/{MatchedCount} selected for Apply | " +
+        $"{NeedsReviewCount} needs review";
 
     public string ShellStatusMessage => StatusMessage;
 
@@ -518,6 +531,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     _hasExplicitSourceSelection = true;
 
                 SyncSourceMatchStatuses(args.NewItems.OfType<FileItemViewModel>());
+                SyncPairedReviewRows();
             }
             NotifyReviewStateChanged();
             OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
@@ -556,6 +570,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             SyncSourceMatchStatuses();
+            SyncPairedReviewRows();
             NotifyReviewStateChanged();
             NotifyReviewSelectionChanged();
         };
@@ -580,6 +595,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             case nameof(FileItemViewModel.IsSelected):
                 if (_updatingSelection) return;
+                if (sender is FileItemViewModel selectedRow)
+                    SetReviewedUnitSelected(selectedRow, selectedRow.IsSelected);
                 NotifyReviewSelectionChanged();
                 NotifyReviewStateChanged();
                 break;
@@ -606,7 +623,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 break;
             case nameof(FileItemViewModel.FilePath):
                 if (sender is FileItemViewModel moved && MatchedFiles.Contains(moved))
+                {
                     SyncSourceMatchStatuses();
+                    SyncPairedReviewRows();
+                }
                 break;
         }
     }
@@ -781,6 +801,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NotifyReviewStateChanged();
     }
 
+    private void SetReviewedUnitSelected(FileItemViewModel row, bool isSelected)
+    {
+        var unitMembers = row.UnitId == Guid.Empty
+            ? [row]
+            : MatchedFiles.Where(file => file.UnitId == row.UnitId).ToArray();
+        SetSelection(unitMembers, isSelected);
+    }
+
     private void SetSelection(IEnumerable<FileItemViewModel> files, bool selected)
     {
         // Update the aggregate checkbox and command states once, not for every file.
@@ -898,6 +926,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             plan = ValidatePlanSafety(plan).Plan;
 
             _approvedPlan = plan;
+            var safeSelectionPaths = GetSafeInitialSelectionPaths(plan);
             var previewCount = 0;
             for (var i = 0; i < plan.Items.Count; i++)
             {
@@ -911,6 +940,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     preview,
                     original,
                     CanRecoverPlanItem(plan, preview.OriginalPath));
+                matchedItem.IsSelected = safeSelectionPaths.Contains(preview.OriginalPath);
 
                 if (matchedItem.IsMatched)
                     previewCount++;
@@ -934,7 +964,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else
             {
                 StatusMessage =
-                    $"Preview ready: {previewCount}/{plan.Items.Count} valid. Select reviewed rows for Apply.";
+                    $"Preview ready: {previewCount}/{plan.Items.Count} valid. " +
+                    $"{safeSelectionPaths.Count} clean row(s) preselected for Apply.";
                 _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
             }
             NotifyReviewStateChanged();
@@ -1049,6 +1080,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 includeSidecars: true);
             plan = ValidatePlanSafety(plan).Plan;
             _approvedPlan = plan;
+            var safeSelectionPaths = GetSafeInitialSelectionPaths(plan);
             var previewCount = 0;
             foreach (var preview in plan.Items)
             {
@@ -1058,6 +1090,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     preview,
                     original,
                     CanRecoverPlanItem(plan, preview.OriginalPath));
+                matchedItem.IsSelected = safeSelectionPaths.Contains(preview.OriginalPath);
                 if (matchedItem.IsMatched)
                     previewCount++;
                 Enqueue(() => MatchedFiles.Add(matchedItem));
@@ -2224,12 +2257,96 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     [RelayCommand]
     private void SortMatchedFiles()
     {
-        var sorted = MatchedFiles.OrderBy(f => f.NewFileName).ToList();
-        MatchedFiles.Clear();
+        if (MatchedFiles.Count == 0)
+            return;
+
+        var sortedPaths = MatchedFiles
+            .OrderBy(file => file.NewFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(file => file.FilePath)
+            .ToArray();
+        var rank = sortedPaths
+            .Select((path, index) => (path, index))
+            .ToDictionary(entry => entry.path, entry => entry.index, StringComparer.OrdinalIgnoreCase);
+        var sorted = OriginalFiles
+            .OrderBy(file => rank.TryGetValue(file.FilePath, out var index) ? index : int.MaxValue)
+            .ThenBy(file => file.OriginalFileName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        OriginalFiles.Clear();
         foreach (var file in sorted)
+            OriginalFiles.Add(file);
+    }
+
+    private void SyncPairedReviewRows()
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var reviews = MatchedFiles
+            .Where(file => !string.IsNullOrWhiteSpace(file.FilePath))
+            .ToDictionary(file => file.FilePath, comparer);
+        var pairedPaths = new HashSet<string>(comparer);
+        var desired = new List<(string Key, FileItemViewModel? Source, FileItemViewModel? Review)>();
+
+        foreach (var source in OriginalFiles)
         {
-            MatchedFiles.Add(file);
+            var key = source.FilePath;
+            pairedPaths.Add(key);
+            desired.Add((
+                key,
+                source,
+                reviews.GetValueOrDefault(key)));
         }
+
+        foreach (var review in MatchedFiles)
+        {
+            if (pairedPaths.Add(review.FilePath))
+                desired.Add((review.FilePath, null, review));
+        }
+
+        var existing = PairedReviewRows.ToDictionary(row => row.Key, comparer);
+        for (var index = 0; index < desired.Count; index++)
+        {
+            var item = desired[index];
+            if (!existing.TryGetValue(item.Key, out var paired))
+            {
+                paired = new PairedReviewItemViewModel(item.Source, item.Review);
+                existing[item.Key] = paired;
+            }
+            else
+            {
+                paired.Update(item.Source, item.Review);
+            }
+
+            var currentIndex = PairedReviewRows.IndexOf(paired);
+            if (currentIndex < 0)
+                PairedReviewRows.Insert(index, paired);
+            else if (currentIndex != index)
+                PairedReviewRows.Move(currentIndex, index);
+        }
+
+        while (PairedReviewRows.Count > desired.Count)
+            PairedReviewRows.RemoveAt(PairedReviewRows.Count - 1);
+    }
+
+    private static HashSet<string> GetSafeInitialSelectionPaths(FileOrganizationPlan plan)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var safePaths = new HashSet<string>(comparer);
+        foreach (var unit in plan.Items.GroupBy(item =>
+                     item.UnitId == Guid.Empty
+                         ? item.OriginalPath
+                         : item.UnitId.ToString()))
+        {
+            if (unit.All(HomeWorkflowState.IsSafeForInitialSelection))
+            {
+                foreach (var item in unit)
+                    safePaths.Add(item.OriginalPath);
+            }
+        }
+
+        return safePaths;
     }
 
     [RelayCommand]
@@ -2740,6 +2857,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         OnPropertyChanged(nameof(SelectedReviewedFileCount));
         OnPropertyChanged(nameof(AreAllReviewedFilesSelected));
+        OnPropertyChanged(nameof(FileCountDisplay));
     }
 
     private void InvalidateApprovedPlan(

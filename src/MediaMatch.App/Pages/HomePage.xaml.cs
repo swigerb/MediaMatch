@@ -97,28 +97,15 @@ public sealed partial class HomePage : Page
         for (var i = 0; i < rows.Count; i++)
             rowHeights[i] = rows[i].ActualHeight;
 
-        var panesStacked = Grid.GetRow(PreviewPane) > Grid.GetRow(SourcePane);
         var listViewportMinimum = HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight());
-        var sourcePaneMinimum = Math.Max(
-            SourcePane.MinHeight,
+        var pairedPaneMinimum = Math.Max(
+            RenamePanel.MinHeight,
             HomePageLayoutMetrics.PaneMinimumHeight(
-                SourceFilesHeader.ActualHeight,
-                SourcePane.RowSpacing,
-                SourceFilesBorder.BorderThickness.Top + SourceFilesBorder.BorderThickness.Bottom,
+                PairedReviewHeader.ActualHeight,
+                RenamePanel.RowSpacing,
+                PairedReviewBorder.BorderThickness.Top + PairedReviewBorder.BorderThickness.Bottom,
                 listViewportMinimum));
-        var previewPaneMinimum = Math.Max(
-            PreviewPane.MinHeight,
-            HomePageLayoutMetrics.PaneMinimumHeight(
-                MatchedNamesHeader.ActualHeight,
-                PreviewPane.RowSpacing,
-                PreviewFilesBorder.BorderThickness.Top + PreviewFilesBorder.BorderThickness.Bottom,
-                listViewportMinimum));
-        var minimumListArea = HomePageLayoutMetrics.MinimumListAreaHeight(
-            RenamePanel.Visibility == Visibility.Visible,
-            sourcePaneMinimum,
-            previewPaneMinimum,
-            RenamePanel.RowSpacing,
-            panesStacked);
+        var minimumListArea = RenamePanel.Visibility == Visibility.Visible ? pairedPaneMinimum : 0;
         if (EpisodesPanel.Visibility == Visibility.Visible)
             minimumListArea = EpisodesPanel.MinHeight;
         else if (FilterPanel.Visibility == Visibility.Visible)
@@ -138,10 +125,9 @@ public sealed partial class HomePage : Page
             HomeContentGrid.Height = target;
     }
 
-    // The first realized Matched Names row is the tallest review row (destination, folder, identity,
-    // warning, Match by ID); size the list minimum so one full row is always visible.
+    // The first realized paired row sizes the list minimum so one full row remains visible.
     private double MeasureFirstReviewRowHeight() =>
-        RenamePreviewList.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 } row
+        PairedReviewList.ContainerFromIndex(0) is FrameworkElement { ActualHeight: > 0 } row
             ? row.ActualHeight
             : 0;
 
@@ -388,21 +374,32 @@ public sealed partial class HomePage : Page
             : $"Sent {addedCount} filtered file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
     }
 
-    private void SourceFilesListView_KeyDown(object sender, KeyRoutedEventArgs args)
+    private void PairedReviewList_KeyDown(object sender, KeyRoutedEventArgs args)
     {
         if (args.Key != VirtualKey.Space)
             return;
 
         var focused = args.OriginalSource as DependencyObject
             ?? FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        if (focused is null)
+            return;
         for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
         {
             if (element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
                 return;
 
-            if (element is ListViewItem { Content: FileItemViewModel file })
+            if (element is ListViewItem { Content: PairedReviewItemViewModel pair })
             {
-                file.IsSelected = !file.IsSelected;
+                if (IsWithinReviewRegion(focused))
+                {
+                    if (pair.Review?.IsMatched != true)
+                        return;
+                    pair.IsReviewSelected = !pair.IsReviewSelected;
+                }
+                else
+                {
+                    pair.IsSourceSelected = !pair.IsSourceSelected;
+                }
                 args.Handled = true;
                 return;
             }
@@ -411,7 +408,8 @@ public sealed partial class HomePage : Page
 
     private async void MatchByProviderId_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: FileItemViewModel row } button ||
+        if (sender is not Button { DataContext: PairedReviewItemViewModel pair } button ||
+            pair.Review is not { } row ||
             !ViewModel.MatchByProviderIdCommand.CanExecute(row))
         {
             return;
@@ -421,12 +419,13 @@ public sealed partial class HomePage : Page
         if (button.IsLoaded && button.IsEnabled)
             button.Focus(FocusState.Programmatic);
         else
-            RenamePreviewList.Focus(FocusState.Programmatic);
+            PairedReviewList.Focus(FocusState.Programmatic);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: FileItemViewModel row } button ||
+        if (sender is not Button { DataContext: PairedReviewItemViewModel pair } button ||
+            pair.Review is not { } row ||
             !ViewModel.ChooseMatchCommand.CanExecute(row))
         {
             return;
@@ -436,36 +435,39 @@ public sealed partial class HomePage : Page
         if (button.IsLoaded)
             button.Focus(FocusState.Programmatic);
         else
-            RenamePreviewList.Focus(FocusState.Programmatic);
+            PairedReviewList.Focus(FocusState.Programmatic);
     }
 
     private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: FileItemViewModel row } &&
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
             ViewModel.EditDestinationFileNameCommand.CanExecute(row))
         {
             await ViewModel.EditDestinationFileNameCommand.ExecuteAsync(row);
-            RenamePreviewList.Focus(FocusState.Programmatic);
+            PairedReviewList.Focus(FocusState.Programmatic);
         }
     }
 
     private async void ChooseDestinationFolder_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: FileItemViewModel row } &&
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
             ViewModel.ChooseDestinationFolderCommand.CanExecute(row))
         {
             await ViewModel.ChooseDestinationFolderCommand.ExecuteAsync(row);
-            RenamePreviewList.Focus(FocusState.Programmatic);
+            PairedReviewList.Focus(FocusState.Programmatic);
         }
     }
 
     private void SkipReviewedUnit_Click(object sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: FileItemViewModel row } &&
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
             ViewModel.SkipReviewedUnitCommand.CanExecute(row))
         {
             ViewModel.SkipReviewedUnitCommand.Execute(row);
-            RenamePreviewList.Focus(FocusState.Programmatic);
+            PairedReviewList.Focus(FocusState.Programmatic);
         }
     }
 
@@ -496,7 +498,7 @@ public sealed partial class HomePage : Page
         switch (sender.Key)
         {
             case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
-                if (IsFocusWithin(PreviewPane))
+                if (IsWithinReviewRegion())
                 {
                     if (ViewModel.SelectAllReviewedCommand.CanExecute(null))
                         ViewModel.SelectAllReviewedCommand.Execute(null);
@@ -630,14 +632,16 @@ public sealed partial class HomePage : Page
         return false;
     }
 
-    private bool IsFocusWithin(DependencyObject ancestor)
-    {
-        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused)
-            return false;
+    private bool IsWithinReviewRegion() =>
+        FocusManager.GetFocusedElement(XamlRoot) is DependencyObject focused &&
+        IsWithinReviewRegion(focused);
 
+    private static bool IsWithinReviewRegion(DependencyObject focused)
+    {
         for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (ReferenceEquals(element, ancestor))
+            if (element is FrameworkElement { Tag: string tag } &&
+                string.Equals(tag, "review", StringComparison.Ordinal))
                 return true;
         }
 

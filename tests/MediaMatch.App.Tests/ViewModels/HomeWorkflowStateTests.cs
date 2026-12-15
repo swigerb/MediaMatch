@@ -1,5 +1,7 @@
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -151,6 +153,42 @@ public sealed class HomeWorkflowStateTests
         HomeWorkflowState.UnavailableActionMessage.Should()
             .Be("Hard links and clones aren't available in this preview. Use Move or Copy.");
         HomeWorkflowState.UnavailableActionMessage.Should().NotMatchRegex(@"\(#\d+\)");
+    }
+
+    [Theory]
+    [InlineData(0.8499, 0, true, false)]
+    [InlineData(0.85, 0, true, true)]
+    [InlineData(1, 1, true, false)]
+    [InlineData(1, 0, false, false)]
+    public void IsSafeForInitialSelection_RequiresCleanHighConfidenceSuccess(
+        double confidence,
+        int warningCount,
+        bool success,
+        bool expected)
+    {
+        var warnings = Enumerable.Range(0, warningCount)
+            .Select(index => $"warning {index}")
+            .ToArray();
+        var result = new FileOrganizationResult(
+            @"C:\Incoming\episode.mkv",
+            @"D:\Library\Episode.mkv",
+            (float)confidence,
+            MediaType.TvSeries,
+            warnings,
+            success,
+            success
+                ? new MatchIdentity(
+                    MediaType.TvSeries,
+                    "Series",
+                    null,
+                    1,
+                    1,
+                    "Episode",
+                    "TVmaze",
+                    "42")
+                : null);
+
+        HomeWorkflowState.IsSafeForInitialSelection(result).Should().Be(expected);
     }
 
     [Theory]

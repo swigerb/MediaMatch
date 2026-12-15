@@ -7,8 +7,11 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public static class HomePageLayoutMetrics
 {
-    /// <summary>Smallest review-list viewport: at least three ordinary file rows, or one tall review row.</summary>
-    public const double ListViewportFloor = 144;
+    /// <summary>Maximum planned height of one warning-free paired review row.</summary>
+    public const double CompactReviewRowHeight = 56;
+
+    /// <summary>Keep at least three complete paired rows at minimum window size.</summary>
+    public const double ListViewportFloor = 3 * CompactReviewRowHeight;
 
     /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
     public const double ListViewportCeiling = 240;
@@ -18,6 +21,15 @@ public static class HomePageLayoutMetrics
     /// </summary>
     public static double ListViewportMinimum(double measuredRowHeight) =>
         Math.Min(ListViewportCeiling, Math.Max(ListViewportFloor, Math.Ceiling(Positive(measuredRowHeight))));
+
+    /// <summary>Counts complete paired rows that fit in a measured review viewport.</summary>
+    public static int CompleteRowsInViewport(double viewportHeight, double rowHeight)
+    {
+        var positiveRowHeight = Positive(rowHeight);
+        return positiveRowHeight <= 0
+            ? 0
+            : (int)Math.Floor(Positive(viewportHeight) / positiveRowHeight);
+    }
 
     /// <summary>
     /// Pane minimum = header + header/list spacing + list border + list viewport, so the header
