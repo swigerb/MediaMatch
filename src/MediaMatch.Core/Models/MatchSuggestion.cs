@@ -10,10 +10,18 @@ namespace MediaMatch.Core.Models;
 /// <param name="Year">The release year, or <c>null</c> if unavailable.</param>
 /// <param name="MetadataSummary">A brief summary of the matched metadata for display.</param>
 /// <param name="ProviderId">The provider-specific identifier for the suggested match.</param>
+/// <param name="Network">The original network or streaming service, when available.</param>
+/// <param name="Country">The primary origin country, when available.</param>
+/// <param name="Synopsis">The short series or movie synopsis, when available.</param>
+/// <param name="PosterUrl">The provider artwork URL, when available.</param>
 public sealed record MatchSuggestion(
     string ProviderName,
     double Confidence,
     string Title,
     int? Year,
     string? MetadataSummary,
-    string? ProviderId);
+    string? ProviderId,
+    string? Network = null,
+    string? Country = null,
+    string? Synopsis = null,
+    string? PosterUrl = null);

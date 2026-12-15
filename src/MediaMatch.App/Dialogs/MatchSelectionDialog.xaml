@@ -28,17 +28,21 @@
             x:Name="SuggestionsList"
             AutomationProperties.Name="Match suggestions"
             AutomationProperties.AutomationId="MatchSuggestionsList"
-            MaxHeight="400"
+            MaxHeight="280"
             ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
             SelectionChanged="SuggestionsList_SelectionChanged"
             SelectionMode="Single">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MatchSuggestionItem">
-                    <Grid Padding="8,10" ColumnSpacing="12">
+                    <Grid
+                        Padding="8,10"
+                        ColumnSpacing="12"
+                        AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}"
+                        AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <!-- Thumbnail placeholder -->
@@ -48,12 +52,19 @@
                             Height="80"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                             CornerRadius="{ThemeResource ControlCornerRadius}">
-                            <FontIcon
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                FontSize="24"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Glyph="&#xE8B9;" />
+                            <Grid>
+                                <Image
+                                    Source="{x:Bind local:MatchSelectionDialog.CreateImageSource(ArtworkUrl), Mode=OneTime}"
+                                    Stretch="UniformToFill"
+                                    Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasArtwork), Mode=OneTime}" />
+                                <FontIcon
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="24"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Glyph="&#xE8B9;"
+                                    Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibilityInverse(HasArtwork), Mode=OneTime}" />
+                            </Grid>
                         </Border>
 
                         <!-- Match info -->
@@ -62,6 +73,12 @@
                                 FontWeight="SemiBold"
                                 Text="{x:Bind Title, Mode=OneTime}"
                                 TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind DetailsText, Mode=OneTime}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasDetails), Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -76,7 +93,12 @@
                         </StackPanel>
 
                         <!-- Confidence -->
-                        <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                        <StackPanel
+                            Grid.Column="2"
+                            Width="72"
+                            Spacing="4"
+                            VerticalAlignment="Center"
+                            Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(ShowConfidence), Mode=OneTime}">
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 FontWeight="SemiBold"
@@ -138,6 +160,13 @@
                     AutomationProperties.Name="{x:Bind ViewModel.ProviderIdAccessibleName, Mode=OneWay}"
                     AutomationProperties.HelpText="{x:Bind ViewModel.ProviderIdAccessibleHelp, Mode=OneWay}"
                     AutomationProperties.AutomationId="ProviderIdInput" />
+                <HyperlinkButton
+                    Content="{x:Bind ViewModel.ProviderSearchLinkText, Mode=OneWay}"
+                    NavigateUri="{x:Bind ViewModel.ProviderSearchUri, Mode=OneWay}"
+                    Padding="0"
+                    Visibility="{x:Bind HasProviderSearch(ViewModel.ProviderSearchUri), Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.ProviderSearchAccessibleName, Mode=OneWay}"
+                    AutomationProperties.AutomationId="ProviderIdSearchLink" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}"

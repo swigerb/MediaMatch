@@ -1504,10 +1504,14 @@ public sealed class HomeViewModelProductionTests
             var preview = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
             var vm = CreateProductionSelectionViewModel(preview, output, pipeline);
             var selectorCalls = 0;
+            var observedStatuses = new List<string>();
             vm.MatchSelectionSelector = (_, candidates, _) =>
-                Task.FromResult(selectorCalls++ == 0
+            {
+                observedStatuses.Add(vm.StatusMessage);
+                return Task.FromResult(selectorCalls++ < 2
                     ? null
                     : MatchSelection.FromIdentity(candidates[1]));
+            };
             vm.AddFiles([source]);
 
             await vm.MatchCommand.ExecuteAsync(null);
@@ -1517,8 +1521,16 @@ public sealed class HomeViewModelProductionTests
             row.RetainedCandidates.Should().HaveCount(2);
             vm.ChooseMatchCommand.CanExecute(row).Should().BeTrue();
 
+            var statusBeforeCancellation = vm.StatusMessage;
             await vm.ChooseMatchCommand.ExecuteAsync(row);
 
+            vm.StatusMessage.Should().Be(statusBeforeCancellation);
+            row.RetainedCandidates.Should().HaveCount(2);
+
+            await vm.ChooseMatchCommand.ExecuteAsync(row);
+
+            observedStatuses.Should().OnlyContain(status =>
+                status.StartsWith("Waiting for match selection for ", StringComparison.Ordinal));
             row.IsMatched.Should().BeTrue();
             row.ProviderId.Should().Be("2");
             row.IsSelected.Should().BeFalse();

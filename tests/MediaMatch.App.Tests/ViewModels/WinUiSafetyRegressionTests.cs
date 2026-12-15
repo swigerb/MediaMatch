@@ -679,6 +679,29 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_CandidatesAndProviderSearchExposeStableAccessibleNames()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml"));
+        var candidate = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Grid" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "{x:Bind AutomationId, Mode=OneTime}");
+        var searchLink = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "HyperlinkButton" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "ProviderIdSearchLink");
+
+        ((string?)candidate.Attribute("AutomationProperties.Name")).Should()
+            .Be("{x:Bind AccessibleName, Mode=OneTime}");
+        ((string?)searchLink.Attribute("AutomationProperties.Name")).Should()
+            .Be("{x:Bind ViewModel.ProviderSearchAccessibleName, Mode=OneWay}");
+        Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml").Should()
+            .Contain("IsPrimaryButtonEnabled=\"{x:Bind ViewModel.CanUsePrimaryButton, Mode=OneWay}\"");
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");

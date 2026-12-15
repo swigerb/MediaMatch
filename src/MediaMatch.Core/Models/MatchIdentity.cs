@@ -18,7 +18,9 @@ public sealed record MatchIdentity(
     int? EndEpisode = null,
     float? Confidence = null,
     [property: JsonIgnore] string? Network = null,
-    [property: JsonIgnore] string? Country = null)
+    [property: JsonIgnore] string? Country = null,
+    [property: JsonIgnore] string? Synopsis = null,
+    [property: JsonIgnore] string? PosterUrl = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -37,7 +39,9 @@ public sealed record MatchIdentity(
                 null,
                 result.ProviderSource,
                 providerId,
-                Confidence: result.Confidence);
+                Confidence: result.Confidence,
+                Synopsis: result.MovieInfo?.Overview,
+                PosterUrl: result.MovieInfo?.PosterUrl);
         }
 
         if (result.Episode is not null)
@@ -54,7 +58,9 @@ public sealed record MatchIdentity(
                 result.EndEpisode ?? result.Episode.EndEpisode,
                 result.Confidence,
                 result.SeriesInfo?.Network,
-                result.SeriesInfo?.Country);
+                result.SeriesInfo?.Country,
+                result.SeriesInfo?.Overview,
+                result.SeriesInfo?.PosterUrl);
         }
 
         return new MatchIdentity(

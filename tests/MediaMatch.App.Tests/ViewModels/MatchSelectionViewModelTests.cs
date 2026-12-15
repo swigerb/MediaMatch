@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using FluentAssertions;
 using MediaMatch.App.Dialogs;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -88,7 +89,7 @@ public sealed class MatchSelectionViewModelTests
         sut.ProviderIdLocationHelp.Should().Contain("canonical Wikidata QID");
 
         sut.SelectedProviderName = "TMDb";
-        sut.ProviderIdPlaceholder.Should().Be("Positive whole-number ID");
+        sut.ProviderIdPlaceholder.Should().Be("11538");
         sut.ProviderIdAccessibleName.Should().Be("Provider ID (positive whole number)");
         sut.ProviderIdLocationHelp.Should().Contain("positive whole-number ID");
     }
@@ -142,7 +143,7 @@ public sealed class MatchSelectionViewModelTests
 
         sut.SelectedSelection.Should().BeNull();
         sut.ValidationMessage.Should().BeEmpty();
-        sut.ProviderIdPlaceholder.Should().Be("Positive whole-number ID");
+        sut.ProviderIdPlaceholder.Should().Be("11538");
         sut.ProviderIdAccessibleName.Should().Be("Provider ID (positive whole number)");
 
         sut.TryCreateSelection(out selection).Should().BeFalse();
@@ -271,12 +272,20 @@ public sealed class MatchSelectionViewModelTests
     public void LoadSuggestions_EmptyProviders_NotifyReusedAvailabilityState()
     {
         var sut = new MatchSelectionViewModel();
+        var candidate = new MatchSuggestion(
+            "TMDb",
+            0.9,
+            "Source Movie",
+            2024,
+            null,
+            "1");
         sut.LoadSuggestions(
             "first.mkv",
-            [],
+            [candidate],
             MediaType.Movie,
             new Dictionary<MediaType, IReadOnlyList<string>>(),
             providerIdOnly: false);
+        sut.SelectCandidate(candidate);
         sut.CanUsePrimaryButton.Should().BeTrue();
         var changedProperties = new List<string>();
         sut.PropertyChanged += (_, args) =>
@@ -294,6 +303,167 @@ public sealed class MatchSelectionViewModelTests
 
         sut.CanUsePrimaryButton.Should().BeFalse();
         changedProperties.Should().Contain(nameof(sut.CanUsePrimaryButton));
+    }
+
+    [Theory]
+    [InlineData("US", "NBC")]
+    [InlineData("UK", "Channel 4")]
+    [InlineData("AU", "ABC")]
+    [InlineData("IN", "Disney+ Hotstar")]
+    public void SuggestionDetails_OriginNetworkAndPremiere_FormatWithoutDuplicateLabels(
+        string country,
+        string network)
+    {
+        var item = new MatchSuggestionItem(new(
+            "TVmaze",
+            0.95,
+            "The Office",
+            2005,
+            "S01E01 · Pilot",
+            "526",
+            network,
+            country,
+            "A documentary crew follows an office.",
+            "https://example.test/office.jpg"));
+
+        item.Title.Should().Be("The Office");
+        item.DetailsText.Should().Be($"{country} · {network} · Premiered 2005");
+        item.Description.Should().Contain("S01E01").And.Contain("documentary crew");
+        item.HasArtwork.Should().BeTrue();
+        item.AccessibleName.Should()
+            .Contain(country)
+            .And.Contain(network)
+            .And.Contain("TVmaze ID 526");
+    }
+
+    [Fact]
+    public void SuggestionDetails_MissingMetadata_RemainsReadable()
+    {
+        var item = new MatchSuggestionItem(new(
+            "TVmaze",
+            0.9,
+            "Untitled Series",
+            null,
+            null,
+            null));
+
+        item.DetailsText.Should().BeEmpty();
+        item.Description.Should().BeEmpty();
+        item.HasArtwork.Should().BeFalse();
+        item.AccessibleName.Should().Be("Untitled Series, TVmaze");
+    }
+
+    [Fact]
+    public void LoadSuggestions_EqualScores_HidesEachTiedPercentage()
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions(
+            "source.mkv",
+            [
+                new("TVmaze", 0.95, "First Office", 2005, null, "1"),
+                new("TVmaze", 0.95, "Second Office", 2001, null, "2")
+            ],
+            MediaType.TvSeries);
+
+        sut.Suggestions.Should().OnlyContain(item => !item.ShowConfidence);
+    }
+
+    [Fact]
+    public void LoadSuggestions_DistinctScores_PreservesPercentages()
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions(
+            "source.mkv",
+            [
+                new("TVmaze", 0.95, "First Office", 2005, null, "1"),
+                new("TVmaze", 0.9, "Second Office", 2001, null, "2")
+            ],
+            MediaType.TvSeries);
+
+        sut.Suggestions.Should().OnlyContain(item => item.ShowConfidence);
+    }
+
+    [Fact]
+    public void PrimaryButton_StateFollowsCandidateAndProviderIdValidation()
+    {
+        var candidate = new MatchSuggestion(
+            "TMDb",
+            0.9,
+            "Office Space",
+            1999,
+            null,
+            "154");
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.LoadSuggestions(
+            "Office.Space.mkv",
+            [candidate],
+            MediaType.Movie,
+            new Dictionary<MediaType, IReadOnlyList<string>>
+            {
+                [MediaType.Movie] = ["TMDb"]
+            });
+
+        sut.CanUsePrimaryButton.Should().BeFalse();
+
+        sut.SelectCandidate(candidate);
+        sut.CanUsePrimaryButton.Should().BeTrue();
+
+        sut.ProviderId = "0";
+        sut.CanUsePrimaryButton.Should().BeFalse();
+
+        sut.ProviderId = "11538";
+        sut.CanUsePrimaryButton.Should().BeTrue();
+
+        sut.SelectedProviderName = "Other";
+        sut.CanUsePrimaryButton.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PrimaryButton_ProviderIdOnlyRequiresAValidCompleteEntry()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "TMDb";
+
+        sut.CanUsePrimaryButton.Should().BeFalse();
+
+        sut.ProviderId = "not-an-id";
+        sut.CanUsePrimaryButton.Should().BeFalse();
+
+        sut.ProviderId = "11538";
+        sut.CanUsePrimaryButton.Should().BeTrue();
+    }
+
+    [Fact]
+    public void SelectCandidate_MissingProviderId_DisablesPrimaryAndExplainsRecovery()
+    {
+        var candidate = new MatchSuggestion(
+            "TMDb",
+            0.9,
+            "Office Space",
+            1999,
+            null,
+            null);
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("Office.Space.mkv", [candidate], MediaType.Movie);
+
+        sut.SelectCandidate(candidate);
+
+        sut.CanUsePrimaryButton.Should().BeFalse();
+        sut.ValidationMessage.Should().Contain("no provider ID").And.Contain("Enter an ID");
+    }
+
+    [Fact]
+    public void ProviderSearchLink_UsesSelectedDatasourceAndSyntheticFileName()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.Movie);
+        sut.SelectedProviderName = "TMDb";
+        sut.FileName = "Dune.Part.Two.2024.mkv";
+
+        sut.ProviderSearchUri.Should().NotBeNull();
+        sut.ProviderSearchUri!.ToString().Should()
+            .Contain("themoviedb.org/search?query=Dune.Part.Two.2024");
+        sut.ProviderSearchLinkText.Should().Be("Search TMDb");
+        sut.ProviderSearchAccessibleName.Should().Be("Search TMDb for a provider ID");
     }
 
     private static MatchSelectionViewModel CreateProviderIdViewModel(
