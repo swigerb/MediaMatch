@@ -21,7 +21,8 @@ public sealed class ProviderCacheStatisticsTests
                 persistentCacheDirectory: directory);
             await PopulateAsync(cache);
 
-            var statistics = await cache.GetProviderStatisticsAsync();
+            var statistics = await new ProviderCacheStatisticsAdapter(cache)
+                .GetProviderStatisticsAsync();
 
             statistics.ByProvider.Keys
                 .Should().BeEquivalentTo("tmdb", "tvmaze");
@@ -47,7 +48,8 @@ public sealed class ProviderCacheStatisticsTests
             var cache = new MetadataCache(memory, store: store);
             await PopulateAsync(cache);
 
-            var statistics = await cache.GetProviderStatisticsAsync();
+            var statistics = await new ProviderCacheStatisticsAdapter(cache)
+                .GetProviderStatisticsAsync();
 
             statistics.ByProvider.Keys
                 .Should().BeEquivalentTo("tmdb", "tvmaze");

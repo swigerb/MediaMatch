@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using MediaMatch.Core.Observability;
-using MediaMatch.Core.Services;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -13,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Caching;
 
 /// <summary>Thread-safe metadata cache with process-local memory and persistent storage.</summary>
-public sealed class MetadataCache : IProviderCacheStatistics
+public sealed class MetadataCache
 {
     private const int DefaultEntryLockCount = 64;
     private readonly IMemoryCache _cache;
@@ -255,21 +254,6 @@ public sealed class MetadataCache : IProviderCacheStatistics
     /// <summary>Gets persistent cache storage statistics.</summary>
     public Task<MetadataCacheStatistics> GetStatisticsAsync(CancellationToken ct = default) =>
         _store.GetStatisticsAsync(ct);
-
-    /// <inheritdoc />
-    public async Task<ProviderCacheStatistics> GetProviderStatisticsAsync(
-        CancellationToken ct = default)
-    {
-        var statistics = await GetStatisticsAsync(ct).ConfigureAwait(false);
-        return new ProviderCacheStatistics(
-            statistics.ByProvider
-                .ToDictionary(
-                    pair => pair.Key,
-                    pair => new ProviderCacheEntryStatistics(
-                        pair.Value.EntryCount,
-                        pair.Value.TotalBytes),
-                    StringComparer.OrdinalIgnoreCase));
-    }
 
     private static JsonTypeInfo<T> GetReflectionTypeInfo<T>()
     {

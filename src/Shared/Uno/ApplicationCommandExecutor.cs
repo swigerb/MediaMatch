@@ -44,6 +44,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IMediaProviderRegistry? _providerRegistry;
     private readonly IProviderKeyValidator? _providerKeyValidator;
     private readonly ISecureCredentialStore? _credentialStore;
+    private readonly IProviderCacheStatistics? _providerCacheStatistics;
     private readonly LocalImdbIndexCommandService? _localImdbCommands;
 
     public ApplicationCommandExecutor(
@@ -67,7 +68,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IMediaProviderRegistry? providerRegistry = null,
         LocalImdbIndexCommandService? localImdbCommands = null,
         IProviderKeyValidator? providerKeyValidator = null,
-        ISecureCredentialStore? credentialStore = null)
+        ISecureCredentialStore? credentialStore = null,
+        IProviderCacheStatistics? providerCacheStatistics = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -89,6 +91,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _providerRegistry = providerRegistry;
         _providerKeyValidator = providerKeyValidator;
         _credentialStore = credentialStore;
+        _providerCacheStatistics = providerCacheStatistics;
         _localImdbCommands = localImdbCommands;
     }
 
@@ -731,7 +734,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private ProviderCommandHandler CreateProviderCommands() =>
         new(
             _providerRegistry!,
-            _cache,
+            _providerCacheStatistics,
             _providerKeyValidator,
             _credentialStore);
 
