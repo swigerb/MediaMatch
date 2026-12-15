@@ -22,13 +22,15 @@ public sealed class HomePageLayoutMetricsTests
         var height = HomePageLayoutMetrics.ContentHeight(
             viewportHeight: 320,
             verticalPadding: 24,
-            rowSpacing: 8,
+            rowSpacing: 0,
             MinimumWindowRows,
             flexibleRowIndex: 6,
-            minimumLists);
+            minimumLists,
+            flexibleRowMarginTop: 8,
+            flexibleRowMarginBottom: 0);
 
         minimumLists.Should().Be(228);
-        height.Should().Be(24 + 56 + 226 + 228);
+        height.Should().Be(24 + 226 + 228 + 8);
         height.Should().BeGreaterThan(320, "the page must scroll instead of collapsing the lists to 0x0");
     }
 
@@ -41,7 +43,9 @@ public sealed class HomePageLayoutMetricsTests
             rowSpacing: 8,
             MinimumWindowRows,
             flexibleRowIndex: 6,
-            minimumFlexibleRowHeight: 110);
+            minimumFlexibleRowHeight: 110,
+            flexibleRowMarginTop: 8,
+            flexibleRowMarginBottom: 0);
 
         height.Should().Be(900);
     }
@@ -52,8 +56,9 @@ public sealed class HomePageLayoutMetricsTests
         var rows = (double[])MinimumWindowRows.Clone();
         rows[6] = 5000;
 
-        HomePageLayoutMetrics.ContentHeight(320, 24, 8, rows, 6, 110)
-            .Should().Be(HomePageLayoutMetrics.ContentHeight(320, 24, 8, MinimumWindowRows, 6, 110));
+        HomePageLayoutMetrics.ContentHeight(320, 24, 0, rows, 6, 110, 4, 0)
+            .Should().Be(HomePageLayoutMetrics.ContentHeight(
+                320, 24, 0, MinimumWindowRows, 6, 110, 4, 0));
     }
 
     [Theory]
@@ -131,6 +136,28 @@ public sealed class HomePageLayoutMetricsTests
         listViewport.Should().BeGreaterThan(HomePageLayoutMetrics.ListViewportCeiling);
     }
 
+    [Theory]
+    [InlineData(4, 0, 172)]
+    [InlineData(8, 0, 176)]
+    [InlineData(4, 4, 176)]
+    public void ContentHeight_AccountsForActiveFlexibleRowMargin(
+        double topMargin,
+        double bottomMargin,
+        double expectedMinimum)
+    {
+        var height = HomePageLayoutMetrics.ContentHeight(
+            320,
+            24,
+            0,
+            [40, 48, 36, 0, 40, 30, 0, 32],
+            6,
+            HomePageLayoutMetrics.ListViewportFloor,
+            topMargin,
+            bottomMargin);
+
+        height.Should().Be(24 + 226 + expectedMinimum);
+    }
+
     [Fact]
     public void PairedReviewRows_DefaultViewportFitsAtLeastTwiceTheFourRowBaseline()
     {
@@ -158,8 +185,10 @@ public sealed class HomePageLayoutMetricsTests
         var listMinimum = HomePageLayoutMetrics.ListViewportMinimum(measuredRow);
         var paneMinimum = Math.Max(110, HomePageLayoutMetrics.PaneMinimumHeight(PaneHeader, PaneSpacing, PaneBorder, listMinimum));
         var listAreaMinimum = HomePageLayoutMetrics.MinimumListAreaHeight(true, paneMinimum, paneMinimum, spacing, stacked);
-        contentHeight = HomePageLayoutMetrics.ContentHeight(viewport, 24, spacing, MinimumWindowRows, 6, listAreaMinimum);
-        var listArea = HomePageLayoutMetrics.FlexibleRowHeight(contentHeight, 24, spacing, MinimumWindowRows, 6);
+        contentHeight = HomePageLayoutMetrics.ContentHeight(
+            viewport, 24, 0, MinimumWindowRows, 6, listAreaMinimum, spacing, 0);
+        var listArea = HomePageLayoutMetrics.FlexibleRowHeight(
+            contentHeight, 24, 0, MinimumWindowRows, 6) - spacing;
         var pane = HomePageLayoutMetrics.PaneHeight(listArea, spacing, stacked);
         return HomePageLayoutMetrics.ListViewportHeight(pane, PaneHeader, PaneSpacing, PaneBorder);
     }
@@ -168,6 +197,7 @@ public sealed class HomePageLayoutMetricsTests
     [InlineData(double.NaN)]
     [InlineData(0)]
     public void ContentHeight_ViewportNotMeasured_ReturnsNaN(double viewport) =>
-        double.IsNaN(HomePageLayoutMetrics.ContentHeight(viewport, 24, 8, MinimumWindowRows, 6, 110))
+        double.IsNaN(HomePageLayoutMetrics.ContentHeight(
+            viewport, 24, 0, MinimumWindowRows, 6, 110, 4, 0))
             .Should().BeTrue();
 }

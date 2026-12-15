@@ -163,7 +163,10 @@
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
                         <Setter Target="FileMatchingCommandBar.Margin" Value="0,4,0,0" />
+                        <Setter Target="NotificationBar.Margin" Value="0,0,0,4" />
+                        <Setter Target="RenameBatchProgressArea.Margin" Value="0,4,0,0" />
                         <Setter Target="WorkflowGuidanceArea.Margin" Value="0,4,0,0" />
+                        <Setter Target="RenameModeSummary.Margin" Value="0,4,0,0" />
                         <Setter Target="RenamePanel.Margin" Value="0,4,0,0" />
                         <Setter Target="EpisodesPanel.Margin" Value="0,4,0,0" />
                         <Setter Target="SubtitlesPanel.Margin" Value="0,4,0,0" />
@@ -231,6 +234,7 @@
         <InfoBar
             x:Name="NotificationBar"
             Grid.Row="0"
+            Margin="0,0,0,8"
             IsClosable="True"
             IsOpen="False"
             AutomationProperties.LiveSetting="Assertive"
@@ -606,7 +610,10 @@
         </CommandBar>
 
         <!-- Batch Progress Bar -->
-        <Grid x:Name="RenameBatchProgressArea" Grid.Row="3">
+        <Grid
+            x:Name="RenameBatchProgressArea"
+            Grid.Row="3"
+            Margin="0,8,0,0">
         <StackPanel
             Spacing="4"
             Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
@@ -667,7 +674,10 @@
         </StackPanel>
 
         <!-- Match Mode Indicator Banner -->
-        <Grid x:Name="RenameModeSummary" Grid.Row="5">
+        <Grid
+            x:Name="RenameModeSummary"
+            Grid.Row="5"
+            Margin="0,8,0,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -839,7 +849,11 @@
                                 TextAlignment="Center"
                                 TextWrapping="Wrap"
                                 MaxWidth="420" />
-                            <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                            <StackPanel
+                                x:Name="EmptyStateActions"
+                                HorizontalAlignment="Center"
+                                Orientation="Horizontal"
+                                Spacing="8">
                                 <Button
                                     Content="Add files"
                                     Command="{x:Bind ViewModel.AddFilesCommand}"
