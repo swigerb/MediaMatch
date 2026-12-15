@@ -19,7 +19,9 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     private readonly ISubtitleProvider? _subtitleProvider;
     private readonly ISubtitleDownloadService? _downloadService;
     private readonly IFolderPickerService? _folderPicker;
+    private readonly INavigationService? _navigationService;
     private readonly ILogger<SubtitlePanelViewModel> _logger;
+    private Func<IReadOnlyList<string>>? _loadedFilesProvider;
 
     /// <summary>Gets the collection of subtitle search results.</summary>
     public ObservableCollection<SubtitleResultViewModel> Results { get; } = [];
@@ -72,7 +74,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     public bool HasResults => Results.Count > 0;
 
     public string ShellStatusMessage =>
-        string.IsNullOrWhiteSpace(StatusMessage)
+        NeedsLogin || string.IsNullOrWhiteSpace(StatusMessage)
             ? "Search for subtitles to begin."
             : StatusMessage;
 
@@ -118,7 +120,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     public SubtitlePanelViewModel(
         ISubtitleProvider? subtitleProvider,
         ILogger<SubtitlePanelViewModel>? logger)
-        : this(subtitleProvider, null, null, logger)
+        : this(subtitleProvider, null, null, null, logger)
     {
     }
 
@@ -130,10 +132,24 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         ISubtitleDownloadService? downloadService,
         IFolderPickerService? folderPicker,
         ILogger<SubtitlePanelViewModel>? logger)
+        : this(subtitleProvider, downloadService, folderPicker, null, logger)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SubtitlePanelViewModel"/> class.
+    /// </summary>
+    public SubtitlePanelViewModel(
+        ISubtitleProvider? subtitleProvider,
+        ISubtitleDownloadService? downloadService,
+        IFolderPickerService? folderPicker,
+        INavigationService? navigationService,
+        ILogger<SubtitlePanelViewModel>? logger)
     {
         _subtitleProvider = subtitleProvider;
         _downloadService = downloadService;
         _folderPicker = folderPicker;
+        _navigationService = navigationService;
         _logger = logger ?? NullLogger<SubtitlePanelViewModel>.Instance;
 
         Results.CollectionChanged += (_, args) =>
@@ -157,18 +173,60 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
     partial void OnIsDownloadingChanged(bool value) => NotifyDownloadStateChanged();
 
+    partial void OnNeedsLoginChanged(bool value) =>
+        OnPropertyChanged(nameof(ShellStatusMessage));
+
     partial void OnDownloadSummaryChanged(SubtitleDownloadSummary value) =>
         OnPropertyChanged(nameof(HasDownloadSummary));
+
+    /// <summary>Provides the files currently loaded in Rename.</summary>
+    public void SetLoadedFilesProvider(Func<IReadOnlyList<string>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _loadedFilesProvider = provider;
+    }
+
+    /// <summary>Notifies the panel that the loaded Rename files changed.</summary>
+    public void NotifyLoadedFilesChanged() => UseLoadedFilesCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand]
+    private void OpenSettings() => _navigationService?.NavigateTo("settings");
 
     [RelayCommand]
     private async Task FindAsync()
     {
         if (string.IsNullOrWhiteSpace(SearchQuery)) return;
 
+        await SearchQueriesAsync(new[] { SearchQuery }, SearchMode.Query);
+    }
+
+    [RelayCommand]
+    private async Task UseLoadedFilesAsync()
+    {
+        var paths = GetLoadedFilePaths();
+        if (paths.Count == 0)
+        {
+            StatusMessage = "Load files in Rename first.";
+            return;
+        }
+
+        var queries = paths
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        await SearchQueriesAsync(queries, SearchMode.LoadedFiles);
+    }
+
+    private async Task SearchQueriesAsync(
+        IReadOnlyList<string> queries,
+        SearchMode mode)
+    {
         if (_subtitleProvider is null || !_subtitleProvider.IsAvailable)
         {
             NeedsLogin = true;
-            StatusMessage = "OpenSubtitles account required. Please configure your API key in Settings.";
+            StatusMessage = string.Empty;
             return;
         }
 
@@ -177,20 +235,29 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         Results.Clear();
         var language = LanguageCodes[Math.Clamp(
             SelectedLanguageIndex, 0, LanguageCodes.Length - 1)];
-        StatusMessage = $"Searching for \"{SearchQuery}\"...";
+        StatusMessage = mode == SearchMode.LoadedFiles
+            ? $"Searching {queries.Count} loaded file(s)..."
+            : $"Searching for \"{queries[0]}\"...";
 
         try
         {
-            var subtitles = await _subtitleProvider.SearchAsync(SearchQuery, language);
-            foreach (var sub in subtitles)
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var query in queries)
             {
-                Results.Add(new SubtitleResultViewModel
+                var subtitles = await _subtitleProvider.SearchAsync(query, language);
+                foreach (var sub in subtitles)
                 {
-                    Title = sub.Name,
-                    Language = sub.Language,
-                    SubtitleCount = 1,
-                    Descriptor = sub
-                });
+                    if (!seen.Add(GetSubtitleKey(sub)))
+                        continue;
+
+                    Results.Add(new SubtitleResultViewModel
+                    {
+                        Title = sub.Name,
+                        Language = sub.Language,
+                        SubtitleCount = 1,
+                        Descriptor = sub
+                    });
+                }
             }
 
             StatusMessage = $"{Results.Count} subtitle(s) found.";
@@ -204,6 +271,46 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         {
             IsSearching = false;
         }
+    }
+
+    private IReadOnlyList<string> GetLoadedFilePaths()
+    {
+        if (_loadedFilesProvider is null)
+            return Array.Empty<string>();
+
+        try
+        {
+            return _loadedFilesProvider()
+                .Where(File.Exists)
+                .Distinct(
+                    OperatingSystem.IsWindows()
+                        ? StringComparer.OrdinalIgnoreCase
+                        : StringComparer.Ordinal)
+                .ToArray();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Loaded Rename files could not be read for subtitle search");
+            return Array.Empty<string>();
+        }
+    }
+
+    private static string GetSubtitleKey(SubtitleDescriptor subtitle) =>
+        !string.IsNullOrWhiteSpace(subtitle.Hash)
+            ? $"hash:{subtitle.Hash}"
+            : !string.IsNullOrWhiteSpace(subtitle.DownloadUrl)
+                ? $"url:{subtitle.DownloadUrl}"
+                : string.Join(
+                    "|",
+                    subtitle.ProviderName,
+                    subtitle.Name,
+                    subtitle.Language,
+                    subtitle.FileName);
+
+    private enum SearchMode
+    {
+        Query,
+        LoadedFiles
     }
 
     [RelayCommand]

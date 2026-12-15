@@ -198,6 +198,50 @@ public sealed class SfvPanelViewModelTests
     }
 
     [Fact]
+    public async Task VerifyAll_ValidCrc32_EnablesAndFormatsSfvExport()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sfv_export_").FullName;
+        try
+        {
+            var paths = new[]
+            {
+                Path.Combine(root, "episode 01.mkv"),
+                Path.Combine(root, "episode-02.mkv")
+            };
+            foreach (var path in paths)
+                await File.WriteAllTextAsync(path, "content");
+            var checksum = new Mock<IChecksumService>();
+            checksum.SetupSequence(service => service.ComputeAsync(
+                    It.IsAny<string>(),
+                    ChecksumAlgorithm.Crc32,
+                    It.IsAny<IProgress<double>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync("deadbeef")
+                .ReturnsAsync("abcdef01");
+            var vm = new SfvPanelViewModel(
+                checksum.Object,
+                NullLogger<SfvPanelViewModel>.Instance);
+            vm.AddFiles(paths);
+
+            await vm.VerifyAllCommand.ExecuteAsync(null);
+
+            vm.CanExportSfv.Should().BeTrue();
+            vm.ExportSfvCommand.CanExecute(null).Should().BeTrue();
+            vm.BuildSfvManifest().Should().Be(
+                $"episode 01.mkv DEADBEEF{Environment.NewLine}episode-02.mkv ABCDEF01");
+
+            vm.SelectedAlgorithmIndex = 1;
+
+            vm.CanExportSfv.Should().BeFalse();
+            vm.ExportSfvCommand.CanExecute(null).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task VerifyAll_CollectionClearedDuringCalculation_UsesSnapshotAndCancelsSafely()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_sfv_").FullName;

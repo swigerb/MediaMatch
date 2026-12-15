@@ -15,42 +15,62 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Top toolbar: Pattern, From, To, Apply -->
+        <!-- Top toolbar: Pattern, Start, Step, optional To, Generate -->
         <Grid Grid.Row="0" Padding="12,8" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
             <TextBox
+                Grid.Row="0"
                 Grid.Column="0"
                 Header="Pattern"
                 Text="{x:Bind ViewModel.Pattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                PlaceholderText="Sequence - {i.pad(2)}"
+                PlaceholderText="Sequence - {mm.pad i 2}"
                 AutomationProperties.Name="Pattern expression" />
 
             <NumberBox
+                Grid.Row="0"
                 Grid.Column="1"
-                Value="{x:Bind ViewModel.FromNumber, Mode=TwoWay}"
-                Header="From"
+                Value="{x:Bind ViewModel.StartNumber, Mode=TwoWay}"
+                Header="Start"
                 SpinButtonPlacementMode="Compact"
                 Minimum="0"
-                AutomationProperties.Name="From number"
+                AutomationProperties.Name="Start number"
                 MinWidth="90" />
 
             <NumberBox
+                Grid.Row="0"
                 Grid.Column="2"
+                Value="{x:Bind ViewModel.StepNumber, Mode=TwoWay}"
+                Header="Step"
+                SpinButtonPlacementMode="Compact"
+                Minimum="1"
+                AutomationProperties.Name="Sequence step"
+                MinWidth="90" />
+
+            <NumberBox
+                Grid.Row="0"
+                Grid.Column="3"
                 Value="{x:Bind ViewModel.ToNumber, Mode=TwoWay}"
                 Header="To"
                 SpinButtonPlacementMode="Compact"
                 Minimum="0"
+                Visibility="{x:Bind local:ListPanel.BoolToVisibility(ViewModel.ShowToNumber), Mode=OneWay}"
                 AutomationProperties.Name="To number"
                 MinWidth="90" />
 
             <Button
-                Grid.Column="3"
+                Grid.Row="0"
+                Grid.Column="4"
                 Command="{x:Bind ViewModel.ApplyPatternCommand}"
                 AutomationProperties.Name="Generate sequence"
                 Style="{ThemeResource AccentButtonStyle}"
@@ -60,6 +80,15 @@
                     <TextBlock Text="Sequence" />
                 </StackPanel>
             </Button>
+            <TextBlock
+                Grid.Row="1"
+                Grid.Column="0"
+                Grid.ColumnSpan="5"
+                Text="{x:Bind ViewModel.PatternValidationMessage, Mode=OneWay}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                TextWrapping="Wrap"
+                AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
         <!-- File output list -->
@@ -135,7 +164,7 @@
                         VerticalAlignment="Center"
                         Style="{ThemeResource BodyTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="to generate a list." />
+                        Text="or choose Sequence to generate an export-only list." />
                 </StackPanel>
             </StackPanel>
         </Grid>
@@ -144,6 +173,7 @@
         <!-- Bottom toolbar -->
         <Grid Grid.Row="2" Padding="12,6" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -187,9 +217,20 @@
 
             <Button
                 Grid.Column="2"
+                Command="{x:Bind ViewModel.SendToRenameCommand}"
+                AutomationProperties.Name="Send real files to Rename"
+                AutomationProperties.AutomationId="SendListFilesToRenameButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE8AD;" FontSize="14" />
+                    <TextBlock Text="Send to Rename" />
+                </StackPanel>
+            </Button>
+
+            <Button
+                Grid.Column="3"
+                Command="{x:Bind ViewModel.ExportCommand}"
                 AutomationProperties.Name="Export list"
-                IsEnabled="False"
-                ToolTipService.ToolTip="Export (coming soon)">
+                AutomationProperties.AutomationId="ExportListButton">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xEDE1;" FontSize="14" />
                     <TextBlock Text="Export" />
@@ -197,7 +238,7 @@
             </Button>
 
             <TextBlock
-                Grid.Column="3"
+                Grid.Column="4"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -9,10 +9,32 @@
     mc:Ignorable="d">
 
     <Grid RowSpacing="8">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="SfvToolbarStates">
+                <VisualState x:Name="NarrowSfvToolbar">
+                    <VisualState.Setters>
+                        <Setter Target="CalculateChecksumsControl.(Grid.Row)" Value="1" />
+                        <Setter Target="CalculateChecksumsControl.(Grid.Column)" Value="0" />
+                        <Setter Target="ExportSfvControl.(Grid.Row)" Value="1" />
+                        <Setter Target="ExportSfvControl.(Grid.Column)" Value="1" />
+                        <Setter Target="MoreChecksumCommands.(Grid.Row)" Value="1" />
+                        <Setter Target="MoreChecksumCommands.(Grid.Column)" Value="2" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="WideSfvToolbar">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -27,7 +49,7 @@
 
         <!-- File list -->
         <Border
-            Grid.Row="1"
+            Grid.Row="2"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="4"
@@ -159,23 +181,89 @@
         </Grid>
         </Border>
 
-        <!-- Bottom toolbar -->
-        <Grid Grid.Row="2" Padding="12,4" ColumnSpacing="8">
+        <!-- Ordered toolbar -->
+        <Grid Grid.Row="1" Padding="12,4" ColumnSpacing="8" RowSpacing="8">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <CommandBar
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Button
+                x:Name="LoadSfvFilesControl"
+                Grid.Row="0"
                 Grid.Column="0"
-                DefaultLabelPosition="Right"
+                Command="{x:Bind ViewModel.LoadFilesCommand}"
+                AutomationProperties.Name="Load files"
+                AutomationProperties.AutomationId="LoadChecksumFilesButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE838;" FontSize="14" />
+                    <TextBlock Text="Load Files" />
+                </StackPanel>
+            </Button>
+            <Button
+                x:Name="OpenSfvManifestControl"
+                Grid.Row="0"
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.LoadChecksumFileCommand}"
+                AutomationProperties.Name="Open checksum manifest"
+                AutomationProperties.AutomationId="OpenChecksumManifestButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE8E5;" FontSize="14" />
+                    <TextBlock Text="Open Manifest…" />
+                </StackPanel>
+            </Button>
+            <ComboBox
+                x:Name="SfvAlgorithmControl"
+                Grid.Row="0"
+                Grid.Column="2"
+                Header="Algorithm"
+                MinWidth="160"
+                ItemsSource="{x:Bind ViewModel.AlgorithmOptions, Mode=OneTime}"
+                SelectedIndex="{x:Bind ViewModel.SelectedAlgorithmIndex, Mode=TwoWay}"
+                AutomationProperties.Name="Checksum algorithm"
+                AutomationProperties.AutomationId="ChecksumAlgorithmSelector" />
+            <Button
+                x:Name="CalculateChecksumsControl"
+                Grid.Row="0"
+                Grid.Column="3"
+                VerticalAlignment="Bottom"
+                Command="{x:Bind ViewModel.VerifyAllCommand}"
+                AutomationProperties.Name="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
+                AutomationProperties.AutomationId="CalculateChecksumsButton"
+                Style="{ThemeResource AccentButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE73E;" FontSize="14" />
+                    <TextBlock Text="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}" />
+                </StackPanel>
+            </Button>
+            <Button
+                x:Name="ExportSfvControl"
+                Grid.Row="0"
+                Grid.Column="4"
+                VerticalAlignment="Bottom"
+                Command="{x:Bind ViewModel.ExportSfvCommand}"
+                AutomationProperties.Name="Export SFV manifest"
+                AutomationProperties.AutomationId="ExportSfvButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xEDE1;" FontSize="14" />
+                    <TextBlock Text="Export .sfv" />
+                </StackPanel>
+            </Button>
+            <CommandBar
+                x:Name="MoreChecksumCommands"
+                Grid.Row="0"
+                Grid.Column="5"
+                DefaultLabelPosition="Collapsed"
                 Background="Transparent"
-                AutomationProperties.Name="Checksum commands">
-                <AppBarButton
-                    Icon="Accept"
-                    Label="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.VerifyAllCommand}"
-                    AutomationProperties.Name="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
-                    AutomationProperties.AutomationId="CalculateChecksumsButton" />
+                HorizontalAlignment="Right"
+                AutomationProperties.Name="More checksum commands">
                 <AppBarButton
                     Icon="Cancel"
                     Label="Cancel"
@@ -183,20 +271,6 @@
                     Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.IsVerifying), Mode=OneWay}"
                     AutomationProperties.Name="Cancel checksum operation"
                     AutomationProperties.AutomationId="CancelChecksumButton" />
-                <AppBarButton
-                    Label="Load files"
-                    Command="{x:Bind ViewModel.LoadFilesCommand}"
-                    AutomationProperties.Name="Load files"
-                    AutomationProperties.AutomationId="LoadChecksumFilesButton">
-                    <AppBarButton.Icon><FontIcon Glyph="&#xE838;" /></AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton
-                    Label="Open checksum file…"
-                    Command="{x:Bind ViewModel.LoadChecksumFileCommand}"
-                    AutomationProperties.Name="Open checksum file"
-                    AutomationProperties.AutomationId="OpenChecksumManifestButton">
-                    <AppBarButton.Icon><FontIcon Glyph="&#xE8E5;" /></AppBarButton.Icon>
-                </AppBarButton>
                 <CommandBar.SecondaryCommands>
                     <AppBarButton
                         Icon="Delete"
@@ -206,14 +280,6 @@
                         AutomationProperties.AutomationId="ClearChecksumFilesButton" />
                 </CommandBar.SecondaryCommands>
             </CommandBar>
-            <ComboBox
-                Grid.Column="1"
-                Header="Algorithm"
-                MinWidth="180"
-                ItemsSource="{x:Bind ViewModel.AlgorithmOptions, Mode=OneTime}"
-                SelectedIndex="{x:Bind ViewModel.SelectedAlgorithmIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Checksum algorithm"
-                AutomationProperties.AutomationId="ChecksumAlgorithmSelector" />
         </Grid>
 
         <!-- Total progress bar -->
