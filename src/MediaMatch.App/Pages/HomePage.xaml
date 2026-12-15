@@ -488,9 +488,9 @@
                     AutomationProperties.AutomationId="RefreshFilesButton" />
                 <AppBarButton
                     Icon="Edit"
-                    Label="Test format"
+                    Label="Expression sandbox"
                     Command="{x:Bind ViewModel.EditFormatCommand}"
-                    AutomationProperties.Name="Open expression editor to test a naming format"
+                    AutomationProperties.Name="Open expression sandbox"
                     AutomationProperties.AutomationId="EditFormatButton" />
                 <AppBarButton
                     Label="MediaInfo inspector"

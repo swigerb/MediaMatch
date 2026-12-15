@@ -99,8 +99,12 @@ public sealed partial class PresetEditorDialog : ContentDialog
             var expressionResult = await _dialogService.ShowAsync(expressionDialog);
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (expressionResult == ContentDialogResult.Primary)
-                ViewModel.RenamePattern = expressionDialog.Expression;
+            if (expressionDialog.ViewModel.TryGetAppliedExpression(
+                    expressionResult == ContentDialogResult.Primary,
+                    out var expression))
+            {
+                ViewModel.RenamePattern = expression;
+            }
         }
     }
 

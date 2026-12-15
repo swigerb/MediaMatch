@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -21,24 +22,39 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
     public ExpressionEditorDialog(
         IExpressionEngine expressionEngine,
         string? initialExpression = null,
-        bool applyMode = false)
+        bool applyMode = false,
+        string? initialCategory = null)
     {
-        ViewModel = new ExpressionEditorViewModel(expressionEngine);
+        ViewModel = new ExpressionEditorViewModel(expressionEngine, applyMode);
         InitializeComponent();
+        PrimaryButtonText = applyMode ? "Apply" : "Save to Settings…";
+        SecondaryButtonText = applyMode ? string.Empty : "Copy Expression";
+        IsPrimaryButtonEnabled = ViewModel.IsValid;
+        IsSecondaryButtonEnabled = ViewModel.IsValid;
+        SecondaryButtonClick += ExpressionEditorDialog_SecondaryButtonClick;
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ExpressionEditorViewModel.IsValid))
+            {
+                IsPrimaryButtonEnabled = ViewModel.IsValid;
+                IsSecondaryButtonEnabled = ViewModel.IsValid;
+            }
+        };
+
         if (applyMode)
         {
             Title = "Edit Expression";
-            PrimaryButtonText = "Apply";
             CloseButtonText = "Cancel";
             DefaultButton = ContentDialogButton.Primary;
-            IsPrimaryButtonEnabled = ViewModel.IsValid;
             ExpressionEditorHelpText.Text =
-                "Choose an expression with a valid live sample, then select Apply to return it to the preset.";
-            ViewModel.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(ExpressionEditorViewModel.IsValid))
-                    IsPrimaryButtonEnabled = ViewModel.IsValid;
-            };
+                "Choose a valid expression, then select Apply. Cancel leaves the original unchanged.";
+            ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            Title = "Expression Sandbox";
+            ExpressionEditorHelpText.Text =
+                "Build and preview a naming expression. Copy it anywhere, or save it to the selected Settings pattern.";
         }
 
         AutomationProperties.GetDescribedBy(ExpressionTextBox)
@@ -49,6 +65,8 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
                 AnnounceValidationChange();
         };
 
+        if (!string.IsNullOrEmpty(initialCategory))
+            ViewModel.SelectedCategory = initialCategory;
         if (!string.IsNullOrEmpty(initialExpression))
             ViewModel.Expression = initialExpression;
     }
@@ -67,14 +85,33 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
 
             ExpressionTextBox.Focus(FocusState.Programmatic);
             ExpressionTextBox.SelectionStart = ViewModel.CursorPosition;
-            ExpressionTextBox.SelectionLength = 0;
+            ExpressionTextBox.SelectionLength = ViewModel.SelectionLength;
         }
     }
 
     private void ExpressionTextBox_SelectionChanged(object sender, RoutedEventArgs e)
     {
         if (sender is TextBox textBox)
+        {
             ViewModel.CursorPosition = textBox.SelectionStart;
+            ViewModel.SelectionLength = textBox.SelectionLength;
+        }
+    }
+
+    private void ExpressionEditorDialog_SecondaryButtonClick(
+        ContentDialog sender,
+        ContentDialogButtonClickEventArgs args)
+    {
+        if (!ViewModel.TryGetCopyText(out var expression))
+            return;
+
+        var package = new DataPackage
+        {
+            RequestedOperation = DataPackageOperation.Copy
+        };
+        package.SetText(expression);
+        Clipboard.SetContent(package);
+        args.Cancel = true;
     }
 
     private void ExamplesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)

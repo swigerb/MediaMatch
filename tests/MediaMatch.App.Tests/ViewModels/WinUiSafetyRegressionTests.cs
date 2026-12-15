@@ -1217,14 +1217,14 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ExpressionEditor_DefaultsToTestOnlyWithOptInApplyMode()
+    public void ExpressionEditor_SeparatesStandaloneSaveCopyFromEmbeddedApply()
     {
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var dialog = XDocument.Parse(
             Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml")).Root!;
 
         dialog.Attribute("PrimaryButtonText").Should().BeNull(
-            "the editor cannot apply a format, so it must not offer a primary action");
+            "the dialog configures actions from its standalone or embedded mode");
         dialog.Attribute("SecondaryButtonText").Should().BeNull();
         dialog.Attribute("DefaultButton").Should().BeNull();
         ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Close");
@@ -1233,35 +1233,38 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "ExpressionEditorHelpText");
         ((string?)help.Attribute("TextWrapping")).Should().Be("Wrap");
-        ((string?)help.Attribute("Text")).Should()
-            .Contain("Presets > Edit Presets").And.Contain("Settings");
 
         var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
         codeBehind.Should().Contain("bool applyMode = false");
-        codeBehind.Should().Contain("PrimaryButtonText = \"Apply\"");
+        codeBehind.Should().Contain("\"Apply\" : \"Save to Settings…\"");
+        codeBehind.Should().Contain("\"Copy Expression\"");
+        codeBehind.Should().Contain("Clipboard.SetContent(package)");
+        codeBehind.Should().Contain("CloseButtonText = \"Cancel\"");
+        codeBehind.Should().Contain("ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed");
         codeBehind.Should().Contain("public string Expression => ViewModel.Expression");
 
         var presetEditor = Read(
             "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
         presetEditor.Should().Contain("applyMode: true");
-        presetEditor.Should().Contain("ViewModel.RenamePattern = expressionDialog.Expression");
+        presetEditor.Should().Contain("TryGetAppliedExpression");
+        presetEditor.Should().Contain("ViewModel.RenamePattern = expression");
 
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
         var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);
         start.Should().BeGreaterThan(0);
         var end = homeViewModel.IndexOf("[RelayCommand]", start, StringComparison.Ordinal);
         var editFormat = homeViewModel[start..end];
-        editFormat.Should().NotContain("ContentDialogResult")
-            .And.NotContain("dialog.Expression")
-            .And.NotContain("RenamePattern =");
+        editFormat.Should().Contain("ContentDialogResult.Primary");
+        editFormat.Should().Contain("SaveToSettings(settings.RenamePatterns)");
+        editFormat.Should().Contain("Saved expression to Settings > Patterns >");
 
         var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var button = home.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") == "EditFormatButton");
-        ((string?)button.Attribute("Label")).Should().Be("Test format");
+        ((string?)button.Attribute("Label")).Should().Be("Expression sandbox");
         ((string?)button.Attribute("AutomationProperties.Name"))
-            .Should().Be("Open expression editor to test a naming format");
+            .Should().Be("Open expression sandbox");
     }
 
     [Fact]
@@ -1356,7 +1359,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ExpressionEditor_UsesDialogScrollingAndKeepsOnlyChildListsBounded()
+    public void ExpressionEditor_UsesOneOuterScrollerWithoutClippedChildControls()
     {
         var xaml = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml");
         var document = XDocument.Parse(xaml);
@@ -1364,22 +1367,22 @@ public sealed class WinUiSafetyRegressionTests
         var examples = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "ExamplesListView");
-        var tokenScroller = document.Descendants()
-            .Single(element =>
-                element.Name.LocalName == "ScrollViewer" &&
-                (string?)element.Attribute("MaxHeight") == "200");
         var filterSelector = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "TokenFilterSelector");
 
         AssertDialogBodyScrolls(document, "ExpressionEditorScrollViewer");
-        ((int?)examples.Attribute("MaxHeight")).Should().BeLessThanOrEqualTo(160);
-        tokenScroller.Descendants().Should()
+        examples.Attribute("MaxHeight").Should().BeNull();
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "ScrollViewer")
+            .Should().ContainSingle();
+        document.Descendants().Should()
             .Contain(element => element.Name.LocalName == "ItemsRepeater");
+        ((int?)filterSelector.Attribute("MaxColumns")).Should().BeLessThanOrEqualTo(2);
         filterSelector.Descendants()
             .Where(element => element.Name.LocalName == "RadioButton")
-            .Should().HaveCount(6)
+            .Should().HaveCount(5)
             .And.OnlyContain(element =>
                 !string.IsNullOrWhiteSpace(
                     (string?)element.Attribute("AutomationProperties.Name")));

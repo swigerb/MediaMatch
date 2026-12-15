@@ -1,5 +1,6 @@
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
 using Moq;
 
@@ -18,7 +19,11 @@ public sealed class ExpressionEditorViewModelTests
         // Default behavior: validate succeeds, evaluate echoes the expression.
         // Tests can override per-call.
         string? defaultError = null;
-        _engine.Setup(e => e.Validate(It.IsAny<string>(), out defaultError)).Returns(true);
+        _engine.Setup(e => e.Validate(
+                It.IsAny<string>(),
+                It.IsAny<IMediaBindings>(),
+                out defaultError))
+            .Returns(true);
         _engine.Setup(e => e.Evaluate(It.IsAny<string>(), It.IsAny<IMediaBindings>()))
                .Returns<string, IMediaBindings>((expr, _) => expr);
     }
@@ -39,7 +44,11 @@ public sealed class ExpressionEditorViewModelTests
     public void Expression_WhenInvalid_SetsValidationMessage()
     {
         string? outError = "Unexpected token '}'";
-        _engine.Setup(e => e.Validate(It.IsAny<string>(), out outError)).Returns(false);
+        _engine.Setup(e => e.Validate(
+                It.IsAny<string>(),
+                It.IsAny<IMediaBindings>(),
+                out outError))
+            .Returns(false);
 
         var vm = CreateViewModel();
         vm.Expression = "{n (invalid}}}";
@@ -106,6 +115,36 @@ public sealed class ExpressionEditorViewModelTests
     }
 
     [Fact]
+    public void InsertToken_ReplacesSelectionAndAdvancesCursor()
+    {
+        var vm = CreateViewModel();
+        vm.Expression = "{n} old {t}";
+        vm.CursorPosition = 4;
+        vm.SelectionLength = 3;
+
+        vm.InsertTokenCommand.Execute("({y})");
+
+        vm.Expression.Should().Be("{n} ({y}) {t}");
+        vm.CursorPosition.Should().Be(9);
+        vm.SelectionLength.Should().Be(0);
+    }
+
+    [Fact]
+    public void InsertToken_ExtensionToken_RemovesEarlierAliasAndKeepsOneExtension()
+    {
+        var vm = CreateViewModel();
+        vm.Expression = "{n}{ext} suffix";
+        vm.CursorPosition = vm.Expression.Length;
+
+        vm.InsertTokenCommand.Execute("{extension}");
+
+        vm.Expression.Should().Be("{n} suffix{extension}");
+        vm.Expression.Split("{extension}").Length.Should().Be(2);
+        vm.Expression.Should().NotContain("{ext}");
+        vm.CursorPosition.Should().Be(vm.Expression.Length);
+    }
+
+    [Fact]
     public void AvailableTokens_ContainsExpectedCategories()
     {
         var vm = CreateViewModel();
@@ -114,15 +153,15 @@ public sealed class ExpressionEditorViewModelTests
         categories.Should().Contain("Common");
         categories.Should().Contain("Series");
         categories.Should().Contain("Movie");
-        categories.Should().Contain("Music");
         categories.Should().Contain("Technical");
+        categories.Should().NotContain("Music");
     }
 
     [Fact]
-    public void Categories_ContainsAllFour()
+    public void Categories_ContainsOnlySupportedVideoCategories()
     {
         var vm = CreateViewModel();
-        vm.Categories.Should().BeEquivalentTo(["TV Episodes", "Movies", "Anime", "Music"]);
+        vm.Categories.Should().BeEquivalentTo(["TV Episodes", "Movies", "Anime"]);
     }
 
     [Fact]
@@ -145,9 +184,9 @@ public sealed class ExpressionEditorViewModelTests
         movieExamples.Should().Contain(e => e.Contains("{y}"));
         movieExamples.Should().NotContain(e => e.Contains("{s00e00}"));
 
-        vm.SelectedCategory = ExpressionEditorViewModel.CategoryMusic;
-        var musicExamples = vm.ExampleExpressions.Select(e => e.Expression).ToList();
-        musicExamples.Should().Contain(e => e.Contains("{artist}") || e.Contains("{album}"));
+        vm.SelectedCategory = ExpressionEditorViewModel.CategoryAnime;
+        var animeExamples = vm.ExampleExpressions.Select(e => e.Expression).ToList();
+        animeExamples.Should().Contain(e => e.Contains("{absolute}"));
     }
 
     [Fact]
@@ -157,6 +196,29 @@ public sealed class ExpressionEditorViewModelTests
         // Default mock returns the expression as the preview.
         vm.ExampleExpressions.Should().NotBeEmpty();
         vm.ExampleExpressions.Should().OnlyContain(e => !string.IsNullOrEmpty(e.Preview));
+    }
+
+    [Fact]
+    public void ExampleExpressions_UseAtMostOneExtensionTokenAtTheEnd()
+    {
+        var vm = CreateViewModel();
+
+        foreach (var category in vm.Categories)
+        {
+            vm.SelectedCategory = category;
+            foreach (var expression in vm.ExampleExpressions.Select(
+                         example => example.Expression))
+            {
+                var extensionTokens = CountOccurrences(expression, "{ext}") +
+                    CountOccurrences(expression, "{extension}");
+                extensionTokens.Should().BeLessThanOrEqualTo(1);
+                if (extensionTokens == 1)
+                {
+                    expression.Should().MatchRegex(
+                        @"\{(?:ext|extension)\}$");
+                }
+            }
+        }
     }
 
     [Fact]
@@ -181,10 +243,6 @@ public sealed class ExpressionEditorViewModelTests
         capturedBindings!.GetValue("n").Should().Be("Cowboy Bebop");
         capturedBindings!.GetValue("group").Should().Be("THORA");
 
-        vm.SelectedCategory = ExpressionEditorViewModel.CategoryMusic;
-        capturedBindings!.GetValue("artist").Should().Be("Pink Floyd");
-        capturedBindings!.GetValue("album").Should().Be("The Dark Side of the Moon");
-
         vm.SelectedCategory = ExpressionEditorViewModel.CategoryTv;
         capturedBindings!.GetValue("n").Should().Be("Firefly");
         capturedBindings!.GetValue("t").Should().Be("Serenity");
@@ -202,9 +260,9 @@ public sealed class ExpressionEditorViewModelTests
         vm.FilteredTokens.Select(t => t.Category).Distinct()
             .Should().BeEquivalentTo(["Common", "Movie", "Technical"]);
 
-        vm.SelectedCategory = ExpressionEditorViewModel.CategoryMusic;
+        vm.SelectedCategory = ExpressionEditorViewModel.CategoryAnime;
         vm.FilteredTokens.Select(t => t.Category).Distinct()
-            .Should().BeEquivalentTo(["Common", "Music", "Technical"]);
+            .Should().BeEquivalentTo(["Common", "Series", "Technical"]);
     }
 
     [Fact]
@@ -214,7 +272,131 @@ public sealed class ExpressionEditorViewModelTests
         vm.SelectedTokenFilter = "Movie";
         vm.FilteredTokens.Should().OnlyContain(t => t.Category == "Movie");
 
-        vm.SelectedTokenFilter = "Music";
-        vm.FilteredTokens.Should().OnlyContain(t => t.Category == "Music");
+        vm.SelectedTokenFilter = "Technical";
+        vm.FilteredTokens.Should().OnlyContain(t => t.Category == "Technical");
+    }
+
+    [Fact]
+    public void ValidationMessage_CompilerDiagnostic_UsesPlainLanguage()
+    {
+        string? outError =
+            "<input>(1,9) : error : The variable or function `bogus_token` was not found";
+        _engine.Setup(e => e.Validate(
+                It.IsAny<string>(),
+                It.IsAny<IMediaBindings>(),
+                out outError))
+            .Returns(false);
+
+        var vm = CreateViewModel();
+        vm.Expression = "{bogus_token}";
+
+        vm.ValidationMessage.Should().Be(
+            "Unknown token 'bogus_token'. Choose a token from the current category.");
+        vm.ValidationMessage.Should().NotContain("<input>");
+        vm.ValidationMessage.Should().NotContain(" : error : ");
+    }
+
+    [Fact]
+    public void CopyExpression_RequiresValidExpression()
+    {
+        var vm = CreateViewModel();
+        vm.Expression = "{n}";
+
+        vm.TryGetCopyText(out var expression).Should().BeTrue();
+        expression.Should().Be("{n}");
+
+        string? error = "Invalid";
+        _engine.Setup(e => e.Validate(
+                It.IsAny<string>(),
+                It.IsAny<IMediaBindings>(),
+                out error))
+            .Returns(false);
+        vm.Expression = "{bad";
+
+        vm.TryGetCopyText(out expression).Should().BeFalse();
+        expression.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void AppliedExpression_RequiresEmbeddedValidApply(
+        bool embedded,
+        bool applyRequested,
+        bool expected)
+    {
+        var vm = new ExpressionEditorViewModel(_engine.Object, embedded);
+        vm.Expression = "{n}";
+
+        vm.TryGetAppliedExpression(applyRequested, out var expression)
+            .Should().Be(expected);
+        if (expected)
+            expression.Should().Be("{n}");
+        else
+            expression.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("TV Episodes", "Series pattern")]
+    [InlineData("Movies", "Movie pattern")]
+    [InlineData("Anime", "Anime pattern")]
+    public void SaveToSettings_UsesExplicitCategoryDestination(
+        string category,
+        string destination)
+    {
+        var settings = new RenameSettings
+        {
+            MoviePattern = "movie-before",
+            SeriesPattern = "series-before",
+            AnimePattern = "anime-before",
+        };
+        var vm = CreateViewModel();
+        vm.SelectedCategory = category;
+        vm.Expression = "{n}{extension}";
+
+        vm.SaveTarget.Should().Be(destination);
+        vm.SaveDestinationHint.Should().Contain(destination);
+        vm.SaveToSettings(settings);
+
+        var patterns = new[]
+        {
+            settings.MoviePattern,
+            settings.SeriesPattern,
+            settings.AnimePattern
+        };
+        patterns.Should().ContainSingle(pattern => pattern == "{n}{extension}");
+        patterns.Count(pattern => pattern == "{n}{extension}").Should().Be(1);
+    }
+
+    [Fact]
+    public void SaveToSettings_InvalidExpression_Throws()
+    {
+        string? error = "Invalid";
+        _engine.Setup(e => e.Validate(
+                It.IsAny<string>(),
+                It.IsAny<IMediaBindings>(),
+                out error))
+            .Returns(false);
+        var vm = CreateViewModel();
+        vm.Expression = "invalid";
+
+        Action action = () => vm.SaveToSettings(new RenameSettings());
+
+        action.Should().Throw<InvalidOperationException>()
+            .WithMessage("*valid expression*");
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 }

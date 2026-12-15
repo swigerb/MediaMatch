@@ -1982,8 +1982,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
 #if !MEDIAMATH_TESTS
     /// <summary>
-    /// Opens the expression editor as a test/preview tool. It never applies the edited
-    /// expression; saved formats are changed in a preset or in Settings.
+    /// Opens the standalone expression sandbox and optionally saves to Settings.
     /// </summary>
     [RelayCommand]
     private async Task EditFormatAsync()
@@ -1991,12 +1990,31 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             var expressionEngine = App.GetService<Core.Expressions.IExpressionEngine>();
-            await GetDialogService().ShowAsync(
-                new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern));
+            var dialog = new ExpressionEditorDialog(
+                expressionEngine,
+                SelectedPreset?.RenamePattern);
+            var result = await GetDialogService().ShowAsync(dialog);
+            if (result != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary)
+                return;
+
+            if (_settingsRepository is null)
+            {
+                StatusMessage = "The expression was not saved because settings storage is unavailable.";
+                _notificationService?.ShowError(StatusMessage);
+                return;
+            }
+
+            await _settingsRepository.UpdateAsync(
+                settings => dialog.ViewModel.SaveToSettings(settings.RenamePatterns));
+            StatusMessage =
+                $"Saved expression to Settings > Patterns > {dialog.ViewModel.SaveTarget}.";
+            _notificationService?.ShowSuccess(StatusMessage);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to open expression editor");
+            StatusMessage = "The expression sandbox could not be completed. Try again.";
+            _notificationService?.ShowError(StatusMessage);
+            _logger.LogWarning(ex, "Failed to complete expression sandbox");
         }
     }
 

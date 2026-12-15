@@ -149,6 +149,32 @@ public sealed class ScribanExpressionEngineTests
         error.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public void Validate_UnknownToken_ReturnsActionableMessageWithoutCompilerPrefix()
+    {
+        var isValid = _engine.Validate("{unknown_token}", out var error);
+
+        isValid.Should().BeFalse();
+        error.Should().Be(
+            "Unknown token 'unknown_token'. Choose a token from the current category.");
+        error.Should().NotContain("<input>").And.NotContain(" : error : ");
+    }
+
+    [Fact]
+    public void Validate_UnknownTokenWithBindings_ReturnsActionableMessage()
+    {
+        var bindings = MediaBindings.ForMovie(new Movie("Movie", 2026));
+
+        var isValid = _engine.Validate(
+            "{missing_movie_token}",
+            bindings,
+            out var error);
+
+        isValid.Should().BeFalse();
+        error.Should().Be(
+            "Unknown token 'missing_movie_token'. Choose a token from the current category.");
+    }
+
     [Theory]
     [InlineData("{n", "position 1")]
     [InlineData("n}", "position 2")]
