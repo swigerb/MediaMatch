@@ -409,6 +409,8 @@ public sealed class PropertyItem(string key, string value)
 
     /// <summary>Gets the property value.</summary>
     public string Value { get; } = value;
+
+    public override string ToString() => $"{Key}: {Value}";
 }
 
 /// <summary>
@@ -423,4 +425,10 @@ public sealed class StreamGroup(string name, IReadOnlyList<PropertyItem> propert
 
     /// <summary>Gets the stream properties.</summary>
     public IReadOnlyList<PropertyItem> Properties { get; } = properties;
+
+    public override string ToString() => string.Join(", ", Properties
+        .Where(item => item.Key is "Codec" or "CodecName" or "Language" or "Tags.Language"
+            or "Sample rate" or "SampleRate" or "Channel layout" or "ChannelLayout")
+        .Select(item => item.Value)
+        .Prepend(Name));
 }

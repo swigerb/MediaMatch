@@ -57,6 +57,8 @@ public sealed class HistorySessionViewModel
     /// <summary>Gets the session timestamp formatted for display.</summary>
     public string FormattedTimestamp => Timestamp.LocalDateTime.ToString("g");
 
+    public string AccessibleName => $"{FormattedTimestamp}, {Summary}, {MediaType}";
+
     private sealed class NaturalStringComparer : IComparer<string>
     {
         public static NaturalStringComparer Instance { get; } = new();

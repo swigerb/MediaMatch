@@ -52,6 +52,8 @@ public sealed class HistoryViewModelTests
         vm.Sessions.Should().HaveCount(2);
         vm.Sessions[0].SessionId.Should().Be(recentSession);
         vm.Sessions[0].FileCount.Should().Be(3);
+        vm.Sessions[0].AccessibleName.Should().Contain(vm.Sessions[0].FormattedTimestamp)
+            .And.Contain("3 files renamed");
         vm.Sessions[1].SessionId.Should().Be(olderSession);
         vm.Sessions[1].FileCount.Should().Be(2);
         vm.IsEmpty.Should().BeFalse();

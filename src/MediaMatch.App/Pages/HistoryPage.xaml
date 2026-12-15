@@ -77,6 +77,7 @@
                 Label="Export"
                 TabIndex="2"
                 ToolTipService.ToolTip="Export history as JSON"
+                AutomationProperties.AutomationId="ExportHistoryButton"
                 AutomationProperties.Name="Export history as JSON" />
             <AppBarSeparator />
             <AppBarButton
@@ -196,7 +197,7 @@
                                     <Grid
                                         Padding="12,10"
                                         ColumnSpacing="12"
-                                        AutomationProperties.Name="{x:Bind Summary, Mode=OneTime}">
+                                        AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />

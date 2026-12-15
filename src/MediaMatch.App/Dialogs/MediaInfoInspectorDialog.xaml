@@ -296,9 +296,10 @@
             </Grid.ColumnDefinitions>
             <Button
                 Grid.Column="0"
-                Content="📋 Copy to Clipboard"
+                Content="Copy to clipboard"
                 Click="CopyToClipboard_Click"
-                AutomationProperties.Name="Copy media info to clipboard" />
+                AutomationProperties.AutomationId="CopyMediaInfoButton"
+                AutomationProperties.Name="Copy to clipboard: media information" />
             <ToggleSwitch
                 Grid.Column="1"
                 IsOn="{x:Bind ViewModel.ShowRawValues, Mode=TwoWay}"

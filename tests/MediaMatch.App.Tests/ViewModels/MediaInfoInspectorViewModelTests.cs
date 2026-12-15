@@ -236,6 +236,8 @@ public sealed class MediaInfoInspectorViewModelTests
             .Value.Should().Be("23.976 fps");
         vm.AudioStreams[0].Properties.Single(item => item.Key == "Sample rate")
             .Value.Should().Be("44.1 kHz");
+        vm.AudioStreams[0].ToString().Should().Be("Audio #1, AAC, 44.1 kHz, stereo");
+        vm.GeneralProperties.Select(item => item.ToString()).Should().Contain("File size: 669.6 KB");
         vm.SummaryText.Should().Be("1920×1080 · H.264 · AAC stereo · 669.6 KB");
     }
 
