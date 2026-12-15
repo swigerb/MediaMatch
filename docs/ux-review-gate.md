@@ -42,43 +42,25 @@ Set-VMVideo -VMName 'MediaMatch-UX-Review' `
 
 ### 2. Prepare the golden guest
 
-Create `uxrunner` as a standard local user, then copy the repository's
+Start the VM, log in to `uxrunner`, and run PowerShell as an administrator. Copy the repository's
 `infra\ux-runner\hyperv\` directory into the guest, or otherwise expose only those trusted scripts.
-Preparation has two distinct phases because an elevated token for a standard user is an
-administrator token, not the `uxrunner` token.
-
-First, from an elevated PowerShell session, run the machine phase:
+Run:
 
 ```powershell
-.\Initialize-UxReviewVmGuest.ps1 -Phase Machine -UserName 'uxrunner'
+.\Initialize-UxReviewVmGuest.ps1 -UserName 'uxrunner'
 ```
 
-The machine phase validates Windows 11 Workstation (`ProductType 1`, build 22000 or newer), requires
-elevation, verifies the winget package IDs, sets machine target markers, and pre-stages the pinned,
-unconfigured Actions runner. It never changes `HKCU` or installs profile plugins. The runner
-version and SHA-256 are pinned; a download mismatch stops preparation.
-
-Next, sign in to the interactive `uxrunner` session and run the user phase from a
-**non-elevated** PowerShell session:
-
-```powershell
-.\Initialize-UxReviewVmGuest.ps1 -Phase User -UserName 'uxrunner'
-```
-
-The user phase requires the current token to belong to `uxrunner`, rejects an elevated token, sets
-100% scaling and compatible power/screen-lock behavior, and installs the Copilot/WinUI plugins only
-in that profile. Loading another user's registry hive is intentionally not attempted. Both phases
-and the final User-phase pre-check fail closed if `uxrunner` is a member of local Administrators;
-the Clean-Golden checkpoint must not be taken until the standard-user guard and the User phase
-succeed. Kujan's real VM provisioning proved this two-phase standard-user procedure.
+The script validates Windows 11 Workstation (`ProductType 1`, build 22000 or newer), verifies the
+winget package IDs, sets 100% scaling and machine target markers, installs Copilot/WinUI plugins,
+keeps power and screen-lock behavior compatible with an interactive review, and pre-stages an
+unconfigured Actions runner. The runner version and SHA-256 are pinned; a download mismatch stops
+preparation.
 
 The installed runner must have no `.runner` or credential files. The initialization script never
 receives a GitHub token and never registers the runner.
 
-Configure auto-logon for `uxrunner` with Sysinternals Autologon. Do not put a `DefaultPassword`
-value in the Winlogon registry or a plaintext password in this repository. The User phase fails
-closed when `DefaultPassword` is present; `AutoAdminLogon=1` alone is valid because Sysinternals
-Autologon stores its credential separately. Sign out and back in until `uxrunner` owns an active
+Configure auto-logon for `uxrunner` with Sysinternals Autologon. Do not put a plaintext password in
+the Winlogon registry or in this repository. Sign out and back in until `uxrunner` owns an active
 interactive Session 1 desktop. Verify that the WinUI app can create a normal desktop window in that
 session.
 
