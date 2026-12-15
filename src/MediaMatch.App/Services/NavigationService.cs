@@ -9,6 +9,7 @@ namespace MediaMatch.App.Services;
 public sealed class NavigationService : INavigationService
 {
     private Frame? _frame;
+    private Action<string>? _onNavigated;
 
     private static readonly Dictionary<string, Type> PageMap = new()
     {
@@ -18,7 +19,11 @@ public sealed class NavigationService : INavigationService
         ["about"] = typeof(AboutPage),
     };
 
-    public void SetFrame(Frame frame) => _frame = frame;
+    public void SetFrame(Frame frame, Action<string>? onNavigated = null)
+    {
+        _frame = frame;
+        _onNavigated = onNavigated;
+    }
 
     public bool CanGoBack => _frame?.CanGoBack ?? false;
 
@@ -27,6 +32,7 @@ public sealed class NavigationService : INavigationService
         if (PageMap.TryGetValue(pageKey, out var pageType))
         {
             _frame?.Navigate(pageType);
+            _onNavigated?.Invoke(pageKey);
         }
     }
 

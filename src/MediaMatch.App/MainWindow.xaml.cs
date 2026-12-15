@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window
 
         // Wire navigation service to the frame
         var navigationService = App.GetService<NavigationService>();
-        navigationService.SetFrame(NavFrame);
+        navigationService.SetFrame(NavFrame, SelectNavigationItem);
         ConfigureConsole();
 
         // Start splash fade-out timer
@@ -263,6 +263,25 @@ public sealed partial class MainWindow : Window
         {
             _isProgrammaticSelection = false;
         }
+    }
+
+    private void SelectNavigationItem(string pageKey)
+    {
+        object? item = pageKey switch
+        {
+            "home" => HomeNavigationItem,
+            "settings" => NavView.SettingsItem,
+            _ => NavView.MenuItems
+                .OfType<NavigationViewItem>()
+                .FirstOrDefault(candidate =>
+                    string.Equals(
+                        candidate.Tag?.ToString(),
+                        pageKey,
+                        StringComparison.OrdinalIgnoreCase))
+        };
+
+        if (item is not null)
+            SetSelectedItem(item);
     }
 
     private async void LogViewer_Click(object sender, RoutedEventArgs e)
