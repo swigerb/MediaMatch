@@ -8,7 +8,6 @@
     Title="Keyboard Shortcuts"
     CloseButtonText="Close"
     DefaultButton="Close"
-    MaxHeight="600"
     mc:Ignorable="d"
     AutomationProperties.Name="Keyboard shortcuts reference">
 

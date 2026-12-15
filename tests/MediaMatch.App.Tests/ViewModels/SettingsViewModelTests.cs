@@ -183,6 +183,124 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task SelectedThemeIndex_RapidChanges_PersistsInSelectionOrder()
+    {
+        var settings = new AppSettings { ThemeMode = ThemeMode.Light };
+        var repository = new Mock<ISettingsRepository>();
+        var firstWriteStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstWrite = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = new List<ThemeMode>();
+        var writeCount = 0;
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Action<AppSettings>, CancellationToken>(async (update, _) =>
+            {
+                var index = Interlocked.Increment(ref writeCount);
+                if (index == 1)
+                {
+                    firstWriteStarted.TrySetResult();
+                    await releaseFirstWrite.Task;
+                }
+
+                update(settings);
+                writes.Add(settings.ThemeMode);
+            });
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        await firstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        viewModel.SelectedThemeIndex = (int)ThemeMode.System;
+
+        await Task.Delay(50);
+        Volatile.Read(ref writeCount).Should().Be(1,
+            "the second persistence must wait for the first to finish");
+
+        releaseFirstWrite.TrySetResult();
+        await WaitForAsync(
+            () => Volatile.Read(ref writeCount) == 2,
+            TimeSpan.FromSeconds(2));
+
+        writes.Should().Equal(ThemeMode.Dark, ThemeMode.System);
+        settings.ThemeMode.Should().Be(ThemeMode.System);
+    }
+
+    [Fact]
+    public async Task SelectedThemeIndex_SuccessThenFailure_DiscardRestoresLastPersistedTheme()
+    {
+        var settings = new AppSettings { ThemeMode = ThemeMode.Light };
+        var repository = new Mock<ISettingsRepository>();
+        var writeCount = 0;
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Action<AppSettings>, CancellationToken>((update, _) =>
+            {
+                if (Interlocked.Increment(ref writeCount) == 2)
+                    throw new SettingsPersistenceException("second write failed");
+
+                update(settings);
+                return Task.CompletedTask;
+            });
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        await WaitForAsync(
+            () => settings.ThemeMode == ThemeMode.Dark,
+            TimeSpan.FromSeconds(2));
+        viewModel.SelectedThemeIndex = (int)ThemeMode.System;
+        await WaitForAsync(
+            () => viewModel.StatusSeverity == SettingsStatusSeverity.Error,
+            TimeSpan.FromSeconds(2));
+
+        viewModel.DiscardSettingsCommand.Execute(null);
+
+        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
+        viewModel.IsDirty.Should().BeFalse();
+        settings.ThemeMode.Should().Be(ThemeMode.Dark);
+    }
+
+    [Fact]
+    public async Task SelectedThemeIndex_UnexpectedPriorFault_DoesNotPoisonLaterWrites()
+    {
+        var settings = new AppSettings { ThemeMode = ThemeMode.Light };
+        var repository = new Mock<ISettingsRepository>();
+        var writeCount = 0;
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Action<AppSettings>, CancellationToken>((update, _) =>
+            {
+                if (Interlocked.Increment(ref writeCount) == 1)
+                    return Task.FromException(
+                        new InvalidOperationException("unexpected first write fault"));
+
+                update(settings);
+                return Task.CompletedTask;
+            });
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        viewModel.SelectedThemeIndex = (int)ThemeMode.System;
+
+        await WaitForAsync(
+            () => settings.ThemeMode == ThemeMode.System,
+            TimeSpan.FromSeconds(2));
+        Volatile.Read(ref writeCount).Should().Be(2);
+    }
+
+    [Fact]
     public void DefaultRenamePatterns_UseSupportedBindingsInRealEnginePreview()
     {
         var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>());
@@ -295,6 +413,17 @@ public sealed class SettingsViewModelTests
                 It.IsAny<Action<AppSettings>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+                throw new TimeoutException("The expected asynchronous state was not reached.");
+            await Task.Delay(10);
+        }
     }
 
     [Fact]

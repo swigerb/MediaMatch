@@ -1330,7 +1330,20 @@ public sealed class WinUiSafetyRegressionTests
         }
 
         var shortcuts = XDocument.Parse(Read(paths[0]));
-        ((string?)shortcuts.Root!.Attribute("MaxHeight")).Should().Be("600");
+        var dialogRootPaths = Directory
+            .EnumerateFiles(
+                Path.Combine(FindRepositoryRoot(), "src", "MediaMatch.App", "Dialogs"),
+                "*.xaml")
+            .Where(path => XDocument.Load(path).Root?.Name.LocalName == "ContentDialog");
+        foreach (var dialogPath in dialogRootPaths)
+        {
+            var dialogRoot = XDocument.Load(dialogPath).Root!;
+            dialogRoot.Attribute("Height").Should().BeNull(
+                $"{Path.GetFileName(dialogPath)} must not constrain the popup-sized ContentDialog");
+            dialogRoot.Attribute("MaxHeight").Should().BeNull(
+                $"{Path.GetFileName(dialogPath)} must not clip its smoke layer or popup bounds");
+        }
+
         var shortcutScroller = shortcuts.Descendants()
             .Single(element => element.Name.LocalName == "ScrollViewer");
         ((string?)shortcutScroller.Attribute("IsTabStop")).Should().Be("True");

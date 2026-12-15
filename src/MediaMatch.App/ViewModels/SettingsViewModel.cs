@@ -935,7 +935,16 @@ public partial class SettingsViewModel : ViewModelBase
         Task previousSave,
         ThemeMode themeMode)
     {
-        await previousSave;
+        try
+        {
+            await previousSave;
+        }
+        catch (Exception) when (previousSave.IsFaulted)
+        {
+            // A newer theme write supersedes the failed predecessor. Continue the
+            // chain so one unexpected fault cannot block every later selection.
+        }
+
         try
         {
             await _settingsRepository.UpdateAsync(
