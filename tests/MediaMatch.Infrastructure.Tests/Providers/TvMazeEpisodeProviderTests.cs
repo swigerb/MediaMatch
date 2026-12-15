@@ -71,7 +71,7 @@ public sealed class TvMazeEpisodeProviderTests
         var episodes = await provider.GetEpisodesAsync(
             new SearchResult("Breaking Bad", 169));
 
-        episodes.Should().HaveCount(2);
+        episodes.Should().HaveCount(3);
         episodes[0].Should().Be(new Episode(
             "Breaking Bad",
             1,
@@ -81,11 +81,14 @@ public sealed class TvMazeEpisodeProviderTests
             SeriesId: "169",
             SortOrder: SortOrder.Airdate));
         episodes[1].EpisodeNumber.Should().Be(2);
+        episodes[2].Season.Should().Be(0);
+        episodes[2].EpisodeNumber.Should().Be(1);
+        episodes[2].Special.Should().Be(1);
         handler.Protected().Verify(
             "SendAsync",
             Times.Once(),
             ItExpr.Is<HttpRequestMessage>(request =>
-                request.RequestUri!.PathAndQuery == "/shows/169/episodes"),
+                request.RequestUri!.PathAndQuery == "/shows/169/episodes?specials=1"),
             ItExpr.IsAny<CancellationToken>());
     }
 

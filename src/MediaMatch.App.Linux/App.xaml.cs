@@ -8,6 +8,7 @@ using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Unix;
 using Microsoft.Extensions.DependencyInjection;
@@ -161,6 +162,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Register shared infrastructure services, then restore the Unix
         // implementations so platform services are not shadowed by the Windows defaults.
         services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
+        services.AddMediaMatchSqliteCache();
         services.AddUnixInfrastructure();
 
         // Application-layer services

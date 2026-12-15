@@ -334,6 +334,19 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task CacheStatus_ProductionEntryPoint_ReportsSqliteStatistics()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync("cache", "status", "--json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("command").GetString().Should().Be("cache status");
+        document.RootElement.GetProperty("items").GetProperty("store").GetString()
+            .Should().Be("sqlite");
+    }
+
+    [Fact]
     public async Task MatchJson_EmptyDirectory_ReturnsValidSuccessEnvelope()
     {
         using var fixture = new CliProcessFixture();

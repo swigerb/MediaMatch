@@ -10,6 +10,7 @@
     <Project Path="src/MediaMatch.Commands/MediaMatch.Commands.csproj" />
     <Project Path="src/MediaMatch.Core/MediaMatch.Core.csproj" />
     <Project Path="src/MediaMatch.Infrastructure/MediaMatch.Infrastructure.csproj" />
+    <Project Path="src/MediaMatch.Infrastructure.Sqlite/MediaMatch.Infrastructure.Sqlite.csproj" />
     <Project Path="src/MediaMatch.Infrastructure.Unix/MediaMatch.Infrastructure.Unix.csproj" />
     <Project Path="src/MediaMatch.ShellExtension/MediaMatch.ShellExtension.csproj" />
   </Folder>

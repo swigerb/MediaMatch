@@ -56,4 +56,12 @@ public static class ActivityNames
     public const string CacheHit = "mediamatch.cache.hit";
     /// <summary>Activity name for cache miss events.</summary>
     public const string CacheMiss = "mediamatch.cache.miss";
+
+    public const string CacheLookup = "mediamatch.cache.lookup";
+
+    public const string ProviderSearch = "mediamatch.provider.search";
+
+    public const string ProviderEpisodes = "mediamatch.provider.episodes";
+
+    public const string RateLimitWait = "mediamatch.ratelimit.wait";
 }

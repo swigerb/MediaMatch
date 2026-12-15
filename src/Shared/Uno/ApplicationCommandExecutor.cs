@@ -134,7 +134,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
                 request is ScanRequest or MatchRequest or RenameRequest or
-                    SubtitleRequest or CacheClearRequest or ConfigCheckRequest;
+                    SubtitleRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
             if (requiresInvocationScope &&
                 invocationContext is null &&
                 invocationSettings is not null)
@@ -187,6 +187,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     cancellationToken),
                 SubtitleRequest subtitle => await ExecuteSubtitleAsync(subtitle, context, writer, cancellationToken),
                 CacheClearRequest cache => await ExecuteCacheClearAsync(cache, writer, cancellationToken),
+                CacheStatusRequest cache => await ExecuteCacheStatusAsync(cache, writer, cancellationToken),
                 ConfigSetRequest set => await ExecuteConfigSetAsync(
                     set,
                     writer,
@@ -633,6 +634,28 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)),
             cleared ? Array.Empty<string>() : [message],
             message);
+    }
+
+    private async Task<CommandExecutionResult> ExecuteCacheStatusAsync(
+        CacheStatusRequest request,
+        CommandEventWriter writer,
+        CancellationToken ct)
+    {
+        var statistics = await _cache.GetStatisticsAsync(ct).ConfigureAwait(false);
+        if (!request.Output.Quiet)
+        {
+            await writer.WriteMessageAsync(
+                $"{statistics.Store}: {statistics.EntryCount} entries, {statistics.TotalBytes} bytes.",
+                cancellationToken: ct);
+        }
+
+        return new CommandExecutionResult(
+            "cache status",
+            "success",
+            MediaMatchExitCodes.Success,
+            JsonSerializer.SerializeToElement(
+                statistics,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 
     private async Task<CommandExecutionResult> ExecuteConfigSetAsync(

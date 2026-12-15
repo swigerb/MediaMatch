@@ -30,6 +30,7 @@ public sealed class MediaMatchHttpClient
     private readonly SemaphoreSlim _rateLimitGate = new(1, 1);
     private readonly Queue<DateTimeOffset> _requestTimestamps = new();
     private readonly int _rateLimitMax;
+    private readonly bool _useInternalTransportPolicies;
     private const int RateLimitWindow = 10;
 
     /// <summary>
@@ -42,6 +43,10 @@ public sealed class MediaMatchHttpClient
     /// <param name="operationTimeout">Total operation budget, including retries; defaults to 30 seconds.</param>
     /// <param name="maxRetryDelay">Maximum individual backoff; defaults to 30 seconds.</param>
     /// <param name="rateLimitMax">Maximum requests retained in the ten-second throttle window.</param>
+    /// <param name="useInternalTransportPolicies">
+    /// Whether retry and rate limiting are performed by this wrapper. Factory-backed production clients disable this
+    /// to avoid multiplying resilience attempts.
+    /// </param>
     public MediaMatchHttpClient(
         HttpClient http,
         ILogger<MediaMatchHttpClient> logger,
@@ -49,7 +54,8 @@ public sealed class MediaMatchHttpClient
         TimeProvider? timeProvider = null,
         TimeSpan? operationTimeout = null,
         TimeSpan? maxRetryDelay = null,
-        int rateLimitMax = 38)
+        int rateLimitMax = 38,
+        bool useInternalTransportPolicies = true)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
         ArgumentOutOfRangeException.ThrowIfLessThan(rateLimitMax, 1);
@@ -57,6 +63,7 @@ public sealed class MediaMatchHttpClient
         _logger = logger;
         _maxRetries = maxRetries;
         _rateLimitMax = rateLimitMax;
+        _useInternalTransportPolicies = useInternalTransportPolicies;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _operationTimeout = operationTimeout ?? TimeSpan.FromSeconds(30);
         _maxRetryDelay = maxRetryDelay ?? TimeSpan.FromSeconds(Math.Min(30, _operationTimeout.TotalSeconds));
@@ -249,7 +256,8 @@ public sealed class MediaMatchHttpClient
         for (var attempt = 0; ; attempt++)
         {
             token.ThrowIfCancellationRequested();
-            await EnforceRateLimitAsync(token).ConfigureAwait(false);
+            if (_useInternalTransportPolicies)
+                await EnforceRateLimitAsync(token).ConfigureAwait(false);
             if (beforeAttempt is not null)
                 await beforeAttempt(token).ConfigureAwait(false);
             TimeSpan delay;
@@ -267,6 +275,13 @@ public sealed class MediaMatchHttpClient
                         attempt + 1,
                         _maxRetries,
                         delay.TotalSeconds);
+                }
+                else if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    _logger.LogWarning(
+                        "Rate-limit retries exhausted on {Url}; returning an empty provider result.",
+                        SensitiveDataRedactor.RedactUrl(url));
+                    return default;
                 }
                 else
                 {

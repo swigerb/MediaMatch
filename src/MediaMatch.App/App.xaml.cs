@@ -6,6 +6,7 @@ using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Observability;
 using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -152,6 +153,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Infrastructure (HTTP clients, caching, metadata providers)
         services.AddMediaMatchInfrastructure(config: apiConfig, appSettings: savedSettings);
+        services.AddMediaMatchSqliteCache();
 
         services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();
