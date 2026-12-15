@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -194,9 +195,6 @@ public sealed class AesFileEncryption : ISettingsEncryption
 
     private static string GetDefaultKeyFilePath()
     {
-        // Store key alongside settings: ~/.local/share/MediaMatch/ on Linux,
-        // ~/Library/Application Support/MediaMatch/ on macOS
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(appData, "MediaMatch", ".encryption-key");
+        return new MediaMatchPaths().EncryptionKeyPath;
     }
 }

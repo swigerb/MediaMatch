@@ -724,6 +724,10 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
                 providerConfiguration?.Current.ApiKeys.TmdbApiKey),
             "tvdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TvdbApiKey),
+            "omdb" => provider is IConfiguredMetadataProvider
+            {
+                IsConfigured: true
+            },
             "tvmaze" => provider is IConfiguredMetadataProvider
             {
                 IsConfigured: true
@@ -796,7 +800,20 @@ public sealed class SeriesCandidate
             ? string.Empty
             : $", {MetadataSummary}");
 
-    public string AutomationId => $"SeriesCandidate{Result.Id}";
+    public string AutomationId
+    {
+        get
+        {
+            var identity = string.IsNullOrWhiteSpace(Result.StableId)
+                ? Result.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : Result.StableId;
+            var sanitizedIdentity = new string(identity
+                .Select(character =>
+                    char.IsLetterOrDigit(character) ? character : '_')
+                .ToArray());
+            return $"SeriesCandidate{sanitizedIdentity}";
+        }
+    }
 }
 
 /// <summary>A season heading and its ordered episodes.</summary>

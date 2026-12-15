@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using MediaMatch.Core.Observability;
+using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -123,10 +124,7 @@ public sealed partial class LogViewerDialog : ContentDialog
 
     private async void OpenLogsFolder_Click(object sender, RoutedEventArgs e)
     {
-        var logDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch",
-            "logs");
+        var logDir = new MediaMatchPaths().LogDirectory;
 
         if (!Directory.Exists(logDir))
             Directory.CreateDirectory(logDir);

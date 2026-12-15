@@ -4,7 +4,7 @@ namespace MediaMatch.Core.Configuration;
 
 /// <summary>
 /// Root application settings shared between the App and CLI.
-/// Serialized to settings.json in %LOCALAPPDATA%/MediaMatch.
+/// Serialized to settings.json in the resolved MediaMatch settings directory.
 /// </summary>
 public sealed class AppSettings
 {

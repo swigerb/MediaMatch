@@ -3,6 +3,7 @@ using System.Text;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
@@ -105,6 +106,58 @@ public sealed class OmdbMovieProviderTests
         episodes[0].ExternalIds!.ImdbId.Should().Be("tt0959621");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("1234567")]
+    [InlineData("tt123")]
+    [InlineData("tt123ABC7")]
+    public async Task SeriesEpisodePaths_MalformedImdbId_IssueNoRequests(
+        string seriesImdbId)
+    {
+        var requestCount = 0;
+        var provider = CreateUnifiedProvider(
+            handler =>
+            {
+                requestCount++;
+                return JsonResponse("""{"Response":"False","Error":"not found"}""");
+            });
+
+        var unified = await ((IMediaMetadataProvider)provider)
+            .GetEpisodesAsync(seriesImdbId, SortOrder.Airdate);
+        var season = await provider.GetSeasonEpisodesAsync(
+            seriesImdbId,
+            "Breaking Bad",
+            1);
+        var info = await provider.GetSeriesInfoAsync(seriesImdbId);
+
+        unified.Should().BeEmpty();
+        season.Should().BeEmpty();
+        info.Should().BeNull();
+        requestCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task UnifiedGetEpisodesAsync_ValidImdbId_IssuesExpectedRequestOnce()
+    {
+        var requestedUrls = new List<Uri>();
+        var provider = CreateUnifiedProvider(request =>
+        {
+            requestedUrls.Add(request.RequestUri!);
+            return JsonResponse(
+                """{"Title":"Breaking Bad","TotalSeasons":"0","Response":"True"}""");
+        });
+
+        var episodes = await ((IMediaMetadataProvider)provider)
+            .GetEpisodesAsync("tt1234567", SortOrder.Airdate);
+
+        episodes.Should().BeEmpty();
+        requestedUrls.Should().ContainSingle();
+        requestedUrls[0].Query.Should().Contain("i=tt1234567")
+            .And.Contain("type=series")
+            .And.Contain("plot=full");
+    }
+
     [Fact]
     public async Task GetEpisodeAsync_TitleSeasonEpisode_MapsSingleEpisode()
     {
@@ -178,6 +231,33 @@ public sealed class OmdbMovieProviderTests
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
         return new OmdbMovieProvider(
+            http,
+            MetadataCacheTestFactory.Create(),
+            new ApiConfiguration
+            {
+                OmdbApiKey = "test-key",
+                OmdbBaseUrl = "https://www.omdbapi.com",
+                Language = "en"
+            },
+            NullLogger<OmdbMovieProvider>.Instance);
+    }
+
+    private static OmdbMetadataProvider CreateUnifiedProvider(
+        Func<HttpRequestMessage, HttpResponseMessage> responseFactory)
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+                responseFactory(request));
+        var http = new MediaMatchHttpClient(
+            new HttpClient(handler.Object),
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0);
+        return new OmdbMetadataProvider(
             http,
             MetadataCacheTestFactory.Create(),
             new ApiConfiguration
