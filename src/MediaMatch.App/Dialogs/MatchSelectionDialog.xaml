@@ -178,7 +178,6 @@
                     Message="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
                     Severity="Warning"
                     Title="Can't preview selection"
-                    AutomationProperties.Name="Provider ID validation error"
                     AutomationProperties.AutomationId="ProviderIdValidation"
                     AutomationProperties.LiveSetting="Assertive" />
             </StackPanel>

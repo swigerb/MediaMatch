@@ -5,6 +5,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Services;
 using Moq;
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -89,6 +90,67 @@ public sealed class LocalImdbIndexViewModelTests
         fixture.Settings.Metadata.LocalImdbIndex.Enabled.Should().BeFalse();
         fixture.ViewModel.IsInstalled.Should().BeFalse();
         fixture.ViewModel.StatusText.Should().Be("Not installed");
+    }
+
+    [Fact]
+    public void DownloadIndexAsync_ProgressReportsNumericPercentUnderGermanCulture()
+    {
+        var fixture = CreateFixture(
+            new LocalImdbIndexStatus(false, 0, null, 0, false, false),
+            new LocalImdbIndexStatus(true, 25, DateTimeOffset.UtcNow, 4096, true, false, 1));
+        fixture.ViewModel.ConfirmTermsAsync = () => Task.FromResult(true);
+        fixture.Index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                LocalImdbIndexOptions _,
+                bool _,
+                IProgress<LocalImdbIndexProgress>? progress,
+                CancellationToken _) =>
+            {
+                progress?.Report(new(
+                    "Downloading",
+                    1_000_000_000,
+                    10_000_000_000,
+                    "Downloading... 1.000,0 / 10.000,0 MB"));
+                await Task.Yield();
+                return new LocalImdbIndexStatus(
+                    true,
+                    25,
+                    DateTimeOffset.UtcNow,
+                    4096,
+                    true,
+                    false,
+                    1);
+            });
+        var percentages = new List<double?>();
+        fixture.ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName ==
+                nameof(LocalImdbIndexViewModel.ProgressPercent))
+            {
+                percentages.Add(fixture.ViewModel.ProgressPercent);
+            }
+        };
+        var previousCulture = CultureInfo.CurrentCulture;
+        var context = new PumpingSynchronizationContext();
+        try
+        {
+            CultureInfo.CurrentCulture =
+                CultureInfo.GetCultureInfo("de-DE");
+
+            context.Run(fixture.ViewModel.DownloadIndexAsync);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+
+        percentages.Should().Contain(10);
+        fixture.ViewModel.ProgressPercent.Should().BeNull();
+        fixture.ViewModel.ProgressBarValue.Should().Be(0);
     }
 
     [Fact]

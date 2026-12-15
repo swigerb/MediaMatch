@@ -226,7 +226,6 @@
             IsClosable="True"
             IsOpen="False"
             AutomationProperties.LiveSetting="Assertive"
-            AutomationProperties.Name="Notification"
             AutomationProperties.AutomationId="HomeNotificationBar" />
 
         <!-- Mode SelectorBar + Presets -->
@@ -533,9 +532,7 @@
         <Grid x:Name="RenameBatchProgressArea" Grid.Row="3">
         <StackPanel
             Spacing="4"
-            Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
-            AutomationProperties.Name="Batch progress"
-            AutomationProperties.LiveSetting="Polite">
+            Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
             <ProgressBar
                 Maximum="100"
                 Value="{x:Bind ViewModel.BatchProgress.ProgressPercent, Mode=OneWay, FallbackValue=0}" />
@@ -604,7 +601,6 @@
             CornerRadius="4"
             Background="{ThemeResource LayerFillColorDefaultBrush}"
             Visibility="{x:Bind ViewModel.HasCompletedBatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-            AutomationProperties.Name="Completed batch actions"
             AutomationProperties.AutomationId="CompletedBatchActionStrip"
             AutomationProperties.LiveSetting="Polite">
             <StackPanel Spacing="6">
@@ -1025,9 +1021,7 @@
             Padding="12,8"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4"
-            AutomationProperties.Name="Status bar"
-            AutomationProperties.AutomationId="HomeStatusBar"
-            AutomationProperties.LiveSetting="Polite">
+            AutomationProperties.AutomationId="HomeStatusBar">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />

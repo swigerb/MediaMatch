@@ -38,7 +38,6 @@
             IsOpen="False"
             IsClosable="False"
             AutomationProperties.AutomationId="SettingsNotification"
-            AutomationProperties.Name="Settings notification"
             AutomationProperties.LiveSetting="Assertive" />
 
         <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="2">
@@ -478,8 +477,7 @@
                                 Severity="Informational"
                                 Title="Destination preview"
                                 AutomationProperties.AutomationId="SettingsRenamePreview"
-                                AutomationProperties.LiveSetting="Polite"
-                                AutomationProperties.Name="Rename destination preview" />
+                                AutomationProperties.LiveSetting="Polite" />
                         </StackPanel>
                     </Expander.Content>
                 </Expander>

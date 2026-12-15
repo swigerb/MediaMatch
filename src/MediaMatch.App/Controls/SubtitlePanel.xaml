@@ -255,16 +255,14 @@
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite" />
+                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}" />
             <InfoBar
                 IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"
                 IsClosable="True"
                 Severity="{x:Bind local:SubtitlePanel.GetSummarySeverity(ViewModel.DownloadSummary), Mode=OneWay}"
                 Title="Subtitle download"
                 Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite"
-                AutomationProperties.Name="Subtitle download status" />
+                AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
     </Grid>
 </UserControl>
