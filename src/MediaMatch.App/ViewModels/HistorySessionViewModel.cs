@@ -16,6 +16,9 @@ public sealed class HistorySessionViewModel
     /// <summary>Gets the undo entries belonging to this session.</summary>
     public IReadOnlyList<UndoEntry> Entries { get; }
 
+    /// <summary>Gets entries arranged for display without changing journal order.</summary>
+    public IReadOnlyList<HistoryEntryViewModel> DisplayEntries { get; }
+
     /// <summary>Gets the number of files in this session.</summary>
     public int FileCount => Entries.Count;
 
@@ -34,19 +37,72 @@ public sealed class HistorySessionViewModel
         ArgumentNullException.ThrowIfNull(entries);
         if (entries.Count == 0) throw new ArgumentException("Session must contain at least one entry.", nameof(entries));
 
-        Entries = entries;
+        Entries = entries.ToList();
         Timestamp = entries.Min(e => e.Timestamp);
         SessionId = entries[0].SessionId;
+        DisplayEntries = Entries
+            .Select(entry => new HistoryEntryViewModel(entry))
+            .OrderBy(entry => entry.NewFileName, NaturalStringComparer.Instance)
+            .ThenBy(entry => entry.OriginalFileName, NaturalStringComparer.Instance)
+            .ToList();
 
         // Most common media type in the session
-        MediaType = entries
+        MediaType = HistoryEntryViewModel.FormatMediaType(entries
             .GroupBy(e => e.MediaType)
             .OrderByDescending(g => g.Count())
             .First()
-            .Key
-            .ToString();
+            .Key);
     }
 
     /// <summary>Gets the session timestamp formatted for display.</summary>
     public string FormattedTimestamp => Timestamp.LocalDateTime.ToString("g");
+
+    private sealed class NaturalStringComparer : IComparer<string>
+    {
+        public static NaturalStringComparer Instance { get; } = new();
+
+        public int Compare(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return -1;
+            if (y is null) return 1;
+
+            var left = 0;
+            var right = 0;
+            while (left < x.Length && right < y.Length)
+            {
+                if (char.IsDigit(x[left]) && char.IsDigit(y[right]))
+                {
+                    var leftEnd = left;
+                    var rightEnd = right;
+                    while (leftEnd < x.Length && char.IsDigit(x[leftEnd])) leftEnd++;
+                    while (rightEnd < y.Length && char.IsDigit(y[rightEnd])) rightEnd++;
+
+                    var leftNumber = x[left..leftEnd].TrimStart('0');
+                    var rightNumber = y[right..rightEnd].TrimStart('0');
+                    if (leftNumber.Length == 0) leftNumber = "0";
+                    if (rightNumber.Length == 0) rightNumber = "0";
+
+                    var numberComparison = leftNumber.Length.CompareTo(rightNumber.Length);
+                    if (numberComparison == 0)
+                        numberComparison = string.Compare(
+                            leftNumber,
+                            rightNumber,
+                            StringComparison.Ordinal);
+                    if (numberComparison != 0) return numberComparison;
+                    left = leftEnd;
+                    right = rightEnd;
+                    continue;
+                }
+
+                var comparison = char.ToUpperInvariant(x[left])
+                    .CompareTo(char.ToUpperInvariant(y[right]));
+                if (comparison != 0) return comparison;
+                left++;
+                right++;
+            }
+
+            return (x.Length - left).CompareTo(y.Length - right);
+        }
+    }
 }
