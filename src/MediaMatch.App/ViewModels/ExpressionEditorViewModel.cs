@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Application.Expressions;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
 
 namespace MediaMatch.App.ViewModels;
@@ -20,9 +22,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 
     /// <summary>Category name for anime formatting.</summary>
     public const string CategoryAnime = "Anime";
-
-    /// <summary>Category name for music formatting.</summary>
-    public const string CategoryMusic = "Music";
 
     /// <summary>Token filter value showing all tokens.</summary>
     public const string TokenFilterAll = "All";
@@ -57,7 +56,11 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     [ObservableProperty]
     public partial int CursorPosition { get; set; }
 
-    /// <summary>Gets or sets the active formatting category (TV, Movies, Anime, Music).</summary>
+    /// <summary>Gets or sets the selected text length in the expression text box.</summary>
+    [ObservableProperty]
+    public partial int SelectionLength { get; set; }
+
+    /// <summary>Gets or sets the active formatting category (TV, Movies, or Anime).</summary>
     [ObservableProperty]
     public partial string SelectedCategory { get; set; } = CategoryTv;
 
@@ -67,11 +70,11 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 
     /// <summary>Gets the available formatting categories.</summary>
     public ObservableCollection<string> Categories { get; } =
-        new([CategoryTv, CategoryMovies, CategoryAnime, CategoryMusic]);
+        new([CategoryTv, CategoryMovies, CategoryAnime]);
 
     /// <summary>Gets the available token category filters.</summary>
     public ObservableCollection<string> TokenFilters { get; } =
-        new([TokenFilterAll, "Common", "Series", "Movie", "Music", "Technical"]);
+        new([TokenFilterAll, "Common", "Series", "Movie", "Technical"]);
 
     /// <summary>Gets the complete list of tokens available across all categories.</summary>
     public ObservableCollection<TokenInfo> AvailableTokens { get; } = new(BuildTokenList());
@@ -82,20 +85,36 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     /// <summary>Gets the example templates for the current category, with pre-computed previews.</summary>
     public ObservableCollection<ExpressionExample> ExampleExpressions { get; } = new();
 
+    /// <summary>Gets whether this editor is being used as an embedded Apply/Cancel flow.</summary>
+    public bool IsEmbedded { get; }
+
+    /// <summary>Gets the settings field that a standalone save will update.</summary>
+    public string SaveTarget => SelectedCategory switch
+    {
+        CategoryMovies => "Movie pattern",
+        CategoryAnime => "Anime pattern",
+        _ => "Series pattern",
+    };
+
+    /// <summary>Gets an explicit description of the standalone save destination.</summary>
+    public string SaveDestinationHint =>
+        $"Save destination: Settings > Patterns > {SaveTarget}.";
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ExpressionEditorViewModel"/> class.
     /// </summary>
     /// <param name="expressionEngine">The expression evaluation engine.</param>
-    public ExpressionEditorViewModel(IExpressionEngine expressionEngine)
+    public ExpressionEditorViewModel(IExpressionEngine expressionEngine, bool isEmbedded = false)
     {
+        ArgumentNullException.ThrowIfNull(expressionEngine);
         _expressionEngine = expressionEngine;
+        IsEmbedded = isEmbedded;
 
         _categoryBindings = new(StringComparer.Ordinal)
         {
             [CategoryTv] = BuildTvBindings(),
             [CategoryMovies] = BuildMovieBindings(),
             [CategoryAnime] = BuildAnimeBindings(),
-            [CategoryMusic] = BuildMusicBindings(),
         };
 
         _categoryExamples = new(StringComparer.Ordinal)
@@ -105,31 +124,24 @@ public partial class ExpressionEditorViewModel : ViewModelBase
                 "{n} - {s00e00} - {t}",
                 "{n} - {sxe} - {t}",
                 "{n} [{airdate}] {t}",
-                "{n}/Season {s00}/{n} - {s00e00} - {t}{ext}",
-                "{n}/Season {s00}/{jellyfin}{ext}",
-                "{n}/{n} - {s00e00} - {t}{ext}",
+                "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}",
+                "{n}/Season {s00}/{jellyfin}{extension}",
+                "{n}/{n} - {s00e00} - {t}{extension}",
             ],
             [CategoryMovies] =
             (string[])[
                 "{n} ({y})",
-                "{n} ({y})/{n} ({y}){ext}",
+                "{n} ({y})/{n} ({y}){extension}",
                 "{n} ({y}) [{resolution} {acf}]",
-                "{genre}/{n} ({y}){ext}",
+                "{genre}/{n} ({y}){extension}",
                 "{n} [{y}] {resolution} {hdr}",
             ],
             [CategoryAnime] =
             (string[])[
                 "{n} - {absolute} - {t}",
-                "{n}/{n} - {absolute}{ext}",
+                "{n}/{n} - {absolute}{extension}",
                 "[{group}] {n} - {absolute} [{resolution}]",
                 "{n} - {s00e00} - {t}",
-            ],
-            [CategoryMusic] =
-            (string[])[
-                "{artist}/{album}/{track} - {t}{ext}",
-                "{albumartist} - {album}/{track} {t}{ext}",
-                "{artist} - {t}{ext}",
-                "{album}/{track} - {t}",
             ],
         };
 
@@ -138,7 +150,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             [CategoryTv] = "Series",
             [CategoryMovies] = "Movie",
             [CategoryAnime] = "Series",
-            [CategoryMusic] = "Music",
         };
 
         _activeBindings = _categoryBindings[CategoryTv];
@@ -166,6 +177,8 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         RebuildExamples();
         RebuildFilteredTokens();
         ValidateAndPreview(Expression);
+        OnPropertyChanged(nameof(SaveTarget));
+        OnPropertyChanged(nameof(SaveDestinationHint));
     }
 
     partial void OnSelectedTokenFilterChanged(string value)
@@ -177,8 +190,61 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     private void InsertToken(string token)
     {
         var pos = Math.Clamp(CursorPosition, 0, Expression.Length);
-        Expression = Expression.Insert(pos, token);
-        CursorPosition = pos + token.Length;
+        var selectionLength = Math.Clamp(
+            SelectionLength,
+            0,
+            Expression.Length - pos);
+        var before = Expression[..pos];
+        var after = Expression[(pos + selectionLength)..];
+
+        if (IsExtensionToken(token))
+        {
+            before = RemoveExtensionTokens(before);
+            after = RemoveExtensionTokens(after);
+        }
+
+        Expression = string.Concat(before, token, after);
+        CursorPosition = before.Length + token.Length;
+        SelectionLength = 0;
+    }
+
+    /// <summary>Gets the expression for clipboard use when the current value is valid.</summary>
+    public bool TryGetCopyText(out string expression)
+    {
+        expression = IsValid ? Expression : string.Empty;
+        return IsValid;
+    }
+
+    /// <summary>
+    /// Resolves an embedded editor result, returning text only for a valid Apply action.
+    /// </summary>
+    public bool TryGetAppliedExpression(bool applyRequested, out string expression)
+    {
+        expression = applyRequested && IsEmbedded && IsValid
+            ? Expression
+            : string.Empty;
+        return !string.IsNullOrEmpty(expression);
+    }
+
+    /// <summary>Updates exactly the settings pattern selected by the active category.</summary>
+    public void SaveToSettings(RenameSettings renameSettings)
+    {
+        ArgumentNullException.ThrowIfNull(renameSettings);
+        if (!IsValid)
+            throw new InvalidOperationException("Only a valid expression can be saved.");
+
+        switch (SelectedCategory)
+        {
+            case CategoryMovies:
+                renameSettings.MoviePattern = Expression;
+                break;
+            case CategoryAnime:
+                renameSettings.AnimePattern = Expression;
+                break;
+            default:
+                renameSettings.SeriesPattern = Expression;
+                break;
+        }
     }
 
     private void RebuildExamples()
@@ -217,7 +283,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     {
         try
         {
-            if (!_expressionEngine.Validate(expression, out _))
+            if (!_expressionEngine.Validate(expression, bindings, out _))
                 return string.Empty;
             return _expressionEngine.Evaluate(expression, bindings);
         }
@@ -237,9 +303,11 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             return;
         }
 
-        var valid = _expressionEngine.Validate(expression, out var error);
+        var valid = _expressionEngine.Validate(expression, _activeBindings, out var error);
         IsValid = valid;
-        ValidationMessage = valid ? "Valid expression" : error ?? "Invalid expression";
+        ValidationMessage = valid
+            ? "Valid expression"
+            : ExpressionValidationFormatter.Format(error);
 
         if (valid)
         {
@@ -287,13 +355,6 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         new("{imdb}", "IMDb ID", "Movie"),
         new("{tmdb}", "TMDb ID", "Movie"),
         new("{certification}", "Content certification", "Movie"),
-
-        // Music
-        new("{artist}", "Track artist", "Music"),
-        new("{album}", "Album name", "Music"),
-        new("{albumartist}", "Album artist", "Music"),
-        new("{track}", "Track number", "Music"),
-        new("{disc}", "Disc number", "Music"),
 
         // Technical
         new("{resolution}", "Video resolution (e.g., 1080p)", "Technical"),
@@ -375,21 +436,13 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         ["bitdepth"] = 8,
     });
 
-    private static IMediaBindings BuildMusicBindings() => new DictionaryBindings(new()
-    {
-        ["n"] = "Time",
-        ["t"] = "Time",
-        ["y"] = 1973,
-        ["ext"] = ".flac",
-        ["extension"] = ".flac",
-        ["fn"] = "04 - Time",
-        ["file"] = "04 - Time.flac",
-        ["artist"] = "Pink Floyd",
-        ["album"] = "The Dark Side of the Moon",
-        ["albumartist"] = "Pink Floyd",
-        ["track"] = 4,
-        ["disc"] = 1,
-    });
+    private static bool IsExtensionToken(string token) =>
+        token is "{ext}" or "{extension}";
+
+    private static string RemoveExtensionTokens(string expression) =>
+        expression
+            .Replace("{extension}", string.Empty, StringComparison.Ordinal)
+            .Replace("{ext}", string.Empty, StringComparison.Ordinal);
 
     /// <summary>Lightweight dictionary-backed bindings used for live preview samples.</summary>
     private sealed class DictionaryBindings : IMediaBindings

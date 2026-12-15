@@ -304,29 +304,71 @@
                     </Expander.Header>
                     <Expander.Content>
                         <StackPanel Padding="0,4" Spacing="12">
-                            <TextBox
-                                Header="Movie pattern"
-                                PlaceholderText="{}{n} ({y})/{n} ({y}){extension}"
-                                Text="{x:Bind ViewModel.MovieRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.AutomationId="SettingsMovieRenamePattern"
-                                AutomationProperties.HelpText="Expression for movie destinations. Supported tokens include {n}, {y}, and {extension}."
-                                AutomationProperties.Name="Movie rename pattern" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Header="Movie pattern"
+                                    PlaceholderText="{}{n} ({y})/{n} ({y}){extension}"
+                                    Text="{x:Bind ViewModel.MovieRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.AutomationId="SettingsMovieRenamePattern"
+                                    AutomationProperties.HelpText="Expression for movie destinations. Supported tokens include {n}, {y}, and {extension}."
+                                    AutomationProperties.Name="Movie rename pattern" />
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    Click="EditMoviePattern_Click"
+                                    Content="Edit Expression…"
+                                    IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="EditMovieExpression"
+                                    AutomationProperties.Name="Edit movie expression" />
+                            </Grid>
 
-                            <TextBox
-                                Header="Series pattern"
-                                PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
-                                Text="{x:Bind ViewModel.SeriesRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.AutomationId="SettingsSeriesRenamePattern"
-                                AutomationProperties.HelpText="Expression for TV episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
-                                AutomationProperties.Name="Series rename pattern" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Header="Series pattern"
+                                    PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+                                    Text="{x:Bind ViewModel.SeriesRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.AutomationId="SettingsSeriesRenamePattern"
+                                    AutomationProperties.HelpText="Expression for TV episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
+                                    AutomationProperties.Name="Series rename pattern" />
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    Click="EditSeriesPattern_Click"
+                                    Content="Edit Expression…"
+                                    IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="EditSeriesExpression"
+                                    AutomationProperties.Name="Edit series expression" />
+                            </Grid>
 
-                            <TextBox
-                                Header="Anime pattern"
-                                PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
-                                Text="{x:Bind ViewModel.AnimeRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.AutomationId="SettingsAnimeRenamePattern"
-                                AutomationProperties.HelpText="Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
-                                AutomationProperties.Name="Anime rename pattern" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Header="Anime pattern"
+                                    PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+                                    Text="{x:Bind ViewModel.AnimeRenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.AutomationId="SettingsAnimeRenamePattern"
+                                    AutomationProperties.HelpText="Expression for anime episode destinations. Supported tokens include {n}, {s00}, {e00}, {s00e00}, {t}, and {extension}."
+                                    AutomationProperties.Name="Anime rename pattern" />
+                                <Button
+                                    Grid.Column="1"
+                                    VerticalAlignment="Bottom"
+                                    Click="EditAnimePattern_Click"
+                                    Content="Edit Expression…"
+                                    IsEnabled="{x:Bind ViewModel.HasLoadedSettings, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="EditAnimeExpression"
+                                    AutomationProperties.Name="Edit anime expression" />
+                            </Grid>
 
                             <InfoBar
                                 IsClosable="False"

@@ -72,7 +72,10 @@ public partial class ScribanExpressionEngine : IExpressionEngine
 
         if (template.HasErrors)
         {
-            error = string.Join("; ", template.Messages.Select(m => m.Message));
+            error = string.Join(
+                "; ",
+                template.Messages.Select(
+                    message => ExpressionValidationFormatter.Format(message.Message)));
             return false;
         }
 
@@ -84,7 +87,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         }
         catch (ScriptRuntimeException ex)
         {
-            error = $"Unknown or unavailable token: {ex.Message}";
+            error = ExpressionValidationFormatter.Format(ex.Message);
             return false;
         }
     }
@@ -135,7 +138,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         }
         catch (ScriptRuntimeException ex)
         {
-            error = $"Unknown or unavailable token: {ex.Message}";
+            error = ExpressionValidationFormatter.Format(ex.Message);
             return false;
         }
     }

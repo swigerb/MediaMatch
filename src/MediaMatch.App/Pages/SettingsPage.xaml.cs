@@ -1,4 +1,7 @@
+using MediaMatch.App.Dialogs;
 using MediaMatch.App.ViewModels;
+using MediaMatch.App.Services;
+using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -82,5 +85,42 @@ public sealed partial class SettingsPage : Page
         _retryLoadSettingsButton.Visibility = ViewModel.NeedsSettingsLoadRetry
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private async void EditMoviePattern_Click(object sender, RoutedEventArgs e) =>
+        await EditPatternAsync(
+            ExpressionEditorViewModel.CategoryMovies,
+            ViewModel.MovieRenamePattern,
+            expression => ViewModel.MovieRenamePattern = expression);
+
+    private async void EditSeriesPattern_Click(object sender, RoutedEventArgs e) =>
+        await EditPatternAsync(
+            ExpressionEditorViewModel.CategoryTv,
+            ViewModel.SeriesRenamePattern,
+            expression => ViewModel.SeriesRenamePattern = expression);
+
+    private async void EditAnimePattern_Click(object sender, RoutedEventArgs e) =>
+        await EditPatternAsync(
+            ExpressionEditorViewModel.CategoryAnime,
+            ViewModel.AnimeRenamePattern,
+            expression => ViewModel.AnimeRenamePattern = expression);
+
+    private static async Task EditPatternAsync(
+        string category,
+        string expression,
+        Action<string> applyExpression)
+    {
+        var dialog = new ExpressionEditorDialog(
+            App.GetService<IExpressionEngine>(),
+            expression,
+            applyMode: true,
+            category);
+        var result = await App.GetService<IDialogService>().ShowAsync(dialog);
+        if (dialog.ViewModel.TryGetAppliedExpression(
+                result == ContentDialogResult.Primary,
+                out var appliedExpression))
+        {
+            applyExpression(appliedExpression);
+        }
     }
 }

@@ -6,7 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:MediaMatch.App.ViewModels"
-    Title="Expression Editor"
+    Title="Expression Sandbox"
     CloseButtonText="Close"
     FullSizeDesired="True"
     mc:Ignorable="d">
@@ -42,6 +42,13 @@
             Text="Test and preview naming expressions with sample data. Changes here aren't saved. To change the format used for renaming, edit a preset (Presets &gt; Edit Presets) or the rename patterns in Settings."
             TextWrapping="Wrap"
             AutomationProperties.AutomationId="ExpressionEditorHelpText" />
+        <TextBlock
+            x:Name="ExpressionEditorSaveDestination"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Text="{x:Bind ViewModel.SaveDestinationHint, Mode=OneWay}"
+            TextWrapping="Wrap"
+            AutomationProperties.AutomationId="ExpressionSaveDestination" />
 
         <!-- Live preview banner -->
         <Border
@@ -115,7 +122,6 @@
             <RadioButton x:Name="CategoryTvRadio" Content="TV Episodes" GroupName="ExprCategory" Tag="TV Episodes" IsChecked="True" Checked="CategoryRadio_Checked" AutomationProperties.Name="TV Episodes" AutomationProperties.AutomationId="CategoryTvRadio" />
             <RadioButton x:Name="CategoryMoviesRadio" Content="Movies" GroupName="ExprCategory" Tag="Movies" Checked="CategoryRadio_Checked" AutomationProperties.Name="Movies" AutomationProperties.AutomationId="CategoryMoviesRadio" />
             <RadioButton x:Name="CategoryAnimeRadio" Content="Anime" GroupName="ExprCategory" Tag="Anime" Checked="CategoryRadio_Checked" AutomationProperties.Name="Anime" AutomationProperties.AutomationId="CategoryAnimeRadio" />
-            <RadioButton x:Name="CategoryMusicRadio" Content="Music" GroupName="ExprCategory" Tag="Music" Checked="CategoryRadio_Checked" AutomationProperties.Name="Music" AutomationProperties.AutomationId="CategoryMusicRadio" />
         </RadioButtons>
 
         <!-- Examples list -->
@@ -131,7 +137,6 @@
                 CornerRadius="4">
                 <ListView
                     x:Name="ExamplesListView"
-                    MaxHeight="120"
                     SelectionMode="Single"
                     ItemsSource="{x:Bind ViewModel.ExampleExpressions, Mode=OneWay}"
                     SelectionChanged="ExamplesListView_SelectionChanged"
@@ -175,14 +180,13 @@
 
         <!-- Tokens -->
         <StackPanel Spacing="6">
-            <RadioButtons Header="Filter tokens" MaxColumns="3"
+            <RadioButtons Header="Filter tokens" MaxColumns="2"
                           AutomationProperties.Name="Filter tokens"
                           AutomationProperties.AutomationId="TokenFilterSelector">
                 <RadioButton Content="All" GroupName="TokenFilter" Tag="All" IsChecked="True" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="All" AutomationProperties.AutomationId="TokenFilterAll" />
                 <RadioButton Content="Common" GroupName="TokenFilter" Tag="Common" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Common" AutomationProperties.AutomationId="TokenFilterCommon" />
                 <RadioButton Content="Series" GroupName="TokenFilter" Tag="Series" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Series" AutomationProperties.AutomationId="TokenFilterSeries" />
                 <RadioButton Content="Movie" GroupName="TokenFilter" Tag="Movie" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Movie" AutomationProperties.AutomationId="TokenFilterMovie" />
-                <RadioButton Content="Music" GroupName="TokenFilter" Tag="Music" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Music" AutomationProperties.AutomationId="TokenFilterMusic" />
                 <RadioButton Content="Technical" GroupName="TokenFilter" Tag="Technical" Checked="TokenFilterRadio_Checked" AutomationProperties.Name="Technical" AutomationProperties.AutomationId="TokenFilterTechnical" />
             </RadioButtons>
             <Border
@@ -191,44 +195,39 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="4">
-                <ScrollViewer
-                    MaxHeight="200"
-                    HorizontalScrollBarVisibility="Disabled"
-                    VerticalScrollBarVisibility="Auto">
-                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.FilteredTokens, Mode=OneWay}">
-                        <ItemsRepeater.Layout>
-                            <UniformGridLayout
-                                MinColumnSpacing="4"
-                                MinRowSpacing="4"
-                                MinItemWidth="170"
-                                ItemsStretch="Fill" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:TokenInfo">
-                                <Button
-                                    HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Left"
-                                    Padding="8,6"
-                                    Click="TokenButton_Click"
-                                    Tag="{x:Bind Name, Mode=OneTime}"
-                                    AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
-                                    ToolTipService.ToolTip="{x:Bind Description, Mode=OneTime}">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock
-                                            FontFamily="Cascadia Code, Consolas, Courier New"
-                                            FontSize="12"
-                                            Text="{x:Bind Name, Mode=OneTime}" />
-                                        <TextBlock
-                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                            Style="{StaticResource CaptionTextBlockStyle}"
-                                            Text="{x:Bind Description, Mode=OneTime}"
-                                            TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                </ScrollViewer>
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.FilteredTokens, Mode=OneWay}">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout
+                            MinColumnSpacing="4"
+                            MinRowSpacing="4"
+                            MinItemWidth="170"
+                            ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TokenInfo">
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Padding="8,6"
+                                Click="TokenButton_Click"
+                                Tag="{x:Bind Name, Mode=OneTime}"
+                                AutomationProperties.Name="{x:Bind Name, Mode=OneTime}"
+                                ToolTipService.ToolTip="{x:Bind Description, Mode=OneTime}">
+                                <StackPanel Spacing="2">
+                                    <TextBlock
+                                        FontFamily="Cascadia Code, Consolas, Courier New"
+                                        FontSize="12"
+                                        Text="{x:Bind Name, Mode=OneTime}" />
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Description, Mode=OneTime}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
             </Border>
         </StackPanel>
 
