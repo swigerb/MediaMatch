@@ -43,6 +43,31 @@ public sealed class ReleaseInfoParserTests
         result!.AbsoluteNumber.Should().Be(42);
     }
 
+    [Theory]
+    [InlineData("Cowboy Bebop - 05.mkv", 5)]
+    [InlineData("[Group] Cowboy Bebop - 01v2.mkv", 1)]
+    [InlineData("Cowboy Bebop E105.mkv", 105)]
+    public void ParseSeasonEpisode_AnimeAbsoluteConventions_ExtractNumber(
+        string fileName,
+        int expected)
+    {
+        var result = _parser.ParseSeasonEpisode(fileName);
+
+        result.Should().NotBeNull();
+        result!.AbsoluteNumber.Should().Be(expected);
+        _parser.CleanTitle(fileName).Should().Be("Cowboy Bebop");
+    }
+
+    [Fact]
+    public void ParseSeasonEpisode_AnimeAbsoluteRange_PreservesEndEpisode()
+    {
+        var result = _parser.ParseSeasonEpisode("One Piece - 105-106.mkv");
+
+        result.Should().NotBeNull();
+        result!.AbsoluteNumber.Should().Be(105);
+        result.EndEpisode.Should().Be(106);
+    }
+
     [Fact]
     public void ParseSeasonEpisode_MultiEpisode_SetsEndEpisode()
     {

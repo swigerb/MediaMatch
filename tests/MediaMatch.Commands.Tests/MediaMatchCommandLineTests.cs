@@ -529,6 +529,34 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_AnimeApiAndMediaAnime_RoutesPinnedAnimeProvider()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", ["AniList", "Jikan"]));
+
+        var exitCode = await runner.InvokeAsync(
+            [
+                "match", "--path", directory.Path, "--media", "anime",
+                "--anime-api", "anilist"
+            ],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<MatchRequest>().Which;
+        request.ProviderSelection!.AnimeProvider.Should().Be("anilist");
+        var selection = ProviderSelectionConverter.Convert(
+            request.ProviderSelection,
+            request.MediaType);
+        selection!.ProviderName.Should().Be("anilist");
+        selection.MediaType.Should().Be(MediaType.Anime);
+    }
+
+    [Fact]
     public void Convert_DetectedEpisodeTmdbId_HasNoForcedMovieDomain()
     {
         var options = new ProviderSelectionOptions(

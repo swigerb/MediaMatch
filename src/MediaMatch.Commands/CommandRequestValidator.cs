@@ -254,10 +254,11 @@ public static class CommandRequestValidator
         }
 
         if (mediaType is not null &&
-            !new[] { "auto", "movie", "episode", "tv", "series", "music" }
+            !new[] { "auto", "movie", "episode", "tv", "series", "anime", "music" }
                 .Contains(mediaType, StringComparer.OrdinalIgnoreCase))
         {
-            errors.Add("--media must be one of auto, movie, episode, series, tv, or music.");
+            errors.Add(
+                "--media must be one of auto, movie, episode, series, tv, anime, or music.");
         }
     }
 
@@ -283,6 +284,11 @@ public static class CommandRequestValidator
         {
             errors.Add($"Episode provider '{selection.EpisodeProvider}' is not registered.");
         }
+        if (selection.AnimeProvider is not null &&
+            !dataSources.TryResolveAnime(selection.AnimeProvider, out _))
+        {
+            errors.Add($"Anime provider '{selection.AnimeProvider}' is not registered.");
+        }
 
         var provider = selection.Provider
             ?? (selection.MovieProvider is not null &&
@@ -291,21 +297,24 @@ public static class CommandRequestValidator
                     : selection.MovieProvider is null &&
                         selection.EpisodeProvider is not null
                             ? selection.EpisodeProvider
-                            : null)
+                            : selection.AnimeProvider
+                    )
             ?? ProviderSelectionConverter.InferProvider(selection);
         var explicitProviderCount = new[]
             {
                 selection.Provider,
                 selection.MovieProvider,
-                selection.EpisodeProvider
+                selection.EpisodeProvider,
+                selection.AnimeProvider
             }
             .Count(value => !string.IsNullOrWhiteSpace(value));
         var hasPerMediaProviders =
-            selection.MovieProvider is not null &&
-            selection.EpisodeProvider is not null;
+            selection.Provider is null &&
+            explicitProviderCount > 1;
         if (explicitProviderCount > 1 &&
             (selection.Provider is not null || !hasPerMediaProviders))
-            errors.Add("Use only one of --provider, --movie-api, or --episode-api.");
+            errors.Add(
+                "Use only one of --provider, --movie-api, --episode-api, or --anime-api.");
         var providerDomainConflict = false;
         var hasRequestedMediaType = ProviderSelectionConverter.TryParseMediaType(
             requestedMediaType,

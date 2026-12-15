@@ -15,10 +15,10 @@ public static class ProviderSelectionConverter
             return null;
 
         var requestedDomain = TryParseMediaType(requestedMediaType, out var requestedType)
-            ? NormalizeDomain(requestedType)
+            ? requestedType
             : (MediaType?)null;
         var detectedDomain = detectedMediaType.HasValue
-            ? NormalizeDomain(detectedMediaType.Value)
+            ? detectedMediaType.Value
             : (MediaType?)null;
         var selectedMediaType = requestedDomain ?? detectedDomain;
         var selectionMediaType = ResolveMediaType(options, requestedMediaType);
@@ -26,12 +26,19 @@ public static class ProviderSelectionConverter
         MediaType? routedMediaType = null;
         if (string.IsNullOrWhiteSpace(provider) &&
             (options.MovieProvider is not null ||
-             options.EpisodeProvider is not null))
+             options.EpisodeProvider is not null ||
+             options.AnimeProvider is not null))
         {
             if (selectedMediaType is null)
             {
-                if (options.MovieProvider is not null &&
-                    options.EpisodeProvider is not null)
+                var routes = new[]
+                    {
+                        options.MovieProvider,
+                        options.EpisodeProvider,
+                        options.AnimeProvider
+                    }
+                    .Count(value => !string.IsNullOrWhiteSpace(value));
+                if (routes > 1)
                 {
                     throw new ArgumentException(
                         "The provider route is ambiguous without a media type.",
@@ -40,7 +47,9 @@ public static class ProviderSelectionConverter
 
                 routedMediaType = options.MovieProvider is not null
                     ? MediaType.Movie
-                    : MediaType.TvSeries;
+                    : options.EpisodeProvider is not null
+                        ? MediaType.TvSeries
+                        : MediaType.Anime;
             }
             else
             {
@@ -51,6 +60,7 @@ public static class ProviderSelectionConverter
             {
                 MediaType.Movie => options.MovieProvider,
                 MediaType.TvSeries => options.EpisodeProvider,
+                MediaType.Anime => options.AnimeProvider,
                 _ => null
             };
             if (string.IsNullOrWhiteSpace(provider))
@@ -88,7 +98,8 @@ public static class ProviderSelectionConverter
         options is not null &&
         (options.Provider is not null ||
             options.MovieProvider is not null ||
-            options.EpisodeProvider is not null) &&
+            options.EpisodeProvider is not null ||
+            options.AnimeProvider is not null) &&
         string.IsNullOrWhiteSpace(options.ProviderId) &&
         string.IsNullOrWhiteSpace(options.ImdbId) &&
         !options.TmdbId.HasValue &&
@@ -123,11 +134,17 @@ public static class ProviderSelectionConverter
     public static MediaType? GetMediaType(ProviderSelectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.MovieProvider is not null &&
+        if (options.AnimeProvider is not null &&
+            options.MovieProvider is null &&
             options.EpisodeProvider is null)
+            return MediaType.Anime;
+        if (options.MovieProvider is not null &&
+            options.EpisodeProvider is null &&
+            options.AnimeProvider is null)
             return MediaType.Movie;
         if (options.EpisodeProvider is not null &&
-            options.MovieProvider is null)
+            options.MovieProvider is null &&
+            options.AnimeProvider is null)
             return MediaType.TvSeries;
         if (!string.IsNullOrWhiteSpace(options.ImdbId))
             return MediaType.Movie;
@@ -143,6 +160,7 @@ public static class ProviderSelectionConverter
         {
             "movie" => MediaType.Movie,
             "episode" or "series" or "tv" => MediaType.TvSeries,
+            "anime" => MediaType.Anime,
             "music" => MediaType.Music,
             _ => MediaType.Unknown
         };

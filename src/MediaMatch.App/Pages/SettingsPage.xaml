@@ -203,6 +203,15 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
+                            <ComboBox
+                                Header="Anime title language"
+                                MinWidth="240"
+                                ItemsSource="{x:Bind ViewModel.AnimeTitleLanguageOptions, Mode=OneTime}"
+                                SelectedIndex="{x:Bind ViewModel.SelectedAnimeTitleLanguageIndex, Mode=TwoWay}"
+                                AutomationProperties.AutomationId="SettingsAnimeTitleLanguageSelector"
+                                AutomationProperties.HelpText="Choose English or Romaji anime titles. Missing titles use the next available language."
+                                AutomationProperties.Name="Anime title language selector" />
+
                             <controls:LocalImdbIndexControl />
 
                             <TextBlock

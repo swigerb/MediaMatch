@@ -1084,6 +1084,7 @@ public sealed partial class MediaMatchCommandLine
         var provider = StringOption("--provider", "Explicit registered provider for an exact identity.");
         var movieProvider = StringOption("--movie-api", "Registered movie provider.");
         var episodeProvider = StringOption("--episode-api", "Registered episode provider.");
+        var animeProvider = StringOption("--anime-api", "Registered anime provider.");
         var providerId = StringOption("--provider-id", "Provider-specific ID; bypasses search.");
         var imdbId = StringOption("--id-imdb", "IMDb identifier.");
         var tmdbId = new Option<int?>("--id-tmdb") { Description = "TMDb numeric identifier." };
@@ -1099,6 +1100,7 @@ public sealed partial class MediaMatchCommandLine
             provider,
             movieProvider,
             episodeProvider,
+            animeProvider,
             providerId,
             imdbId,
             tmdbId,
@@ -1383,6 +1385,7 @@ public sealed partial class MediaMatchCommandLine
         private readonly Option<string> _provider;
         private readonly Option<string> _movieProvider;
         private readonly Option<string> _episodeProvider;
+        private readonly Option<string> _animeProvider;
         private readonly Option<string> _providerId;
         private readonly Option<string> _imdbId;
         private readonly Option<int?> _tmdbId;
@@ -1396,6 +1399,7 @@ public sealed partial class MediaMatchCommandLine
             Option<string> provider,
             Option<string> movieProvider,
             Option<string> episodeProvider,
+            Option<string> animeProvider,
             Option<string> providerId,
             Option<string> imdbId,
             Option<int?> tmdbId,
@@ -1408,6 +1412,7 @@ public sealed partial class MediaMatchCommandLine
             _provider = provider;
             _movieProvider = movieProvider;
             _episodeProvider = episodeProvider;
+            _animeProvider = animeProvider;
             _providerId = providerId;
             _imdbId = imdbId;
             _tmdbId = tmdbId;
@@ -1421,6 +1426,7 @@ public sealed partial class MediaMatchCommandLine
             command.Add(_provider);
             command.Add(_movieProvider);
             command.Add(_episodeProvider);
+            command.Add(_animeProvider);
             command.Add(_providerId);
             command.Add(_imdbId);
             command.Add(_tmdbId);
@@ -1441,12 +1447,14 @@ public sealed partial class MediaMatchCommandLine
                 parseResult.GetValue(_tmdbId),
                 parseResult.GetValue(_tvdbId),
                 parseResult.GetValue(_tvmazeId),
-                parseResult.GetValue(_candidate));
+                parseResult.GetValue(_candidate),
+                parseResult.GetValue(_animeProvider));
             return values is
             {
                 Provider: null,
                 MovieProvider: null,
                 EpisodeProvider: null,
+                AnimeProvider: null,
                 ProviderId: null,
                 ImdbId: null,
                 TmdbId: null,
@@ -1463,6 +1471,7 @@ public sealed partial class MediaMatchCommandLine
             var provider = result.GetValue(_provider);
             var movieProvider = result.GetValue(_movieProvider);
             var episodeProvider = result.GetValue(_episodeProvider);
+            var animeProvider = result.GetValue(_animeProvider);
             var providerId = result.GetValue(_providerId);
             var imdbId = result.GetValue(_imdbId);
             var tmdbId = result.GetValue(_tmdbId);
@@ -1491,11 +1500,20 @@ public sealed partial class MediaMatchCommandLine
                     $"Episode provider '{episodeProvider}' is not registered. Available: " +
                     $"{string.Join(", ", _catalog.EpisodeProviders.Concat(_catalog.AnimeProviders).Distinct())}.");
             }
+            if (_validateProviderRegistration &&
+                !string.IsNullOrWhiteSpace(animeProvider) &&
+                !_catalog.TryResolveAnime(animeProvider, out _))
+            {
+                result.AddError(
+                    $"Anime provider '{animeProvider}' is not registered. Available: " +
+                    $"{string.Join(", ", _catalog.AnimeProviders)}.");
+            }
 
-            var providerCount = new[] { provider, movieProvider, episodeProvider }
+            var providerCount = new[] { provider, movieProvider, episodeProvider, animeProvider }
                 .Count(value => !string.IsNullOrWhiteSpace(value));
             if (providerCount > 1)
-                result.AddError("Use only one of --provider, --movie-api, or --episode-api.");
+                result.AddError(
+                    "Use only one of --provider, --movie-api, --episode-api, or --anime-api.");
 
             var idCount = new[] { providerId, imdbId }
                 .Count(value => !string.IsNullOrWhiteSpace(value)) +
@@ -1506,7 +1524,8 @@ public sealed partial class MediaMatchCommandLine
                 providerCount == 0 &&
                 !string.IsNullOrWhiteSpace(providerId))
             {
-                result.AddError("An explicit ID requires --provider, --movie-api, or --episode-api.");
+                result.AddError(
+                    "An explicit ID requires --provider, --movie-api, --episode-api, or --anime-api.");
             }
             if (candidate < 1)
                 result.AddError("--candidate must be at least 1.");

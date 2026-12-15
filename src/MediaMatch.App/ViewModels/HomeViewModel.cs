@@ -3068,7 +3068,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
     private static readonly string[] SupportedDatasourceValues =
-        ["auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"];
+        ["auto", "anilist", "jikan", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"];
     private static readonly RenameAction[] RenameActionValues =
         [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
             RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];

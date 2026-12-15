@@ -7,6 +7,21 @@ namespace MediaMatch.Commands.Tests;
 
 public sealed class ConfigurationFoundationRegressionTests
 {
+    [Fact]
+    public void AnimeConfigurationKeys_RoundTripThroughTypedSettings()
+    {
+        var settings = new AppSettings();
+
+        CommandConfigurationKeys.Set(settings, "anime_title_language", "romaji");
+        CommandConfigurationKeys.Set(settings, "anime_api", "jikan");
+
+        CommandConfigurationKeys.Get(settings, "anime_title_language")
+            .Should().Be("romaji");
+        CommandConfigurationKeys.Get(settings, "anime_api").Should().Be("jikan");
+        CommandConfigurationKeys.All.Should()
+            .Contain(["anime_title_language", "anime_api"]);
+    }
+
     [Theory]
     [InlineData("movie_pattern")]
     [InlineData("series_pattern")]
