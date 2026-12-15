@@ -1,4 +1,3 @@
-using FluentAssertions;
 using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Core.Models;
@@ -30,7 +29,7 @@ public sealed class Meta07BKindScopedRoutingRegressionTests
             ["Breaking.Bad.S01E01.mkv", "Inception.2010.mkv"],
             datasource);
 
-        VerifyAdapterCalls(fixture, providerId, rightKind);
+        VerifyAdapterSearches(fixture, providerId, rightKind);
     }
 
     [Theory]
@@ -58,11 +57,14 @@ public sealed class Meta07BKindScopedRoutingRegressionTests
             ["Breaking.Bad.S01E01.mkv", "Inception.2010.mkv"],
             datasource);
 
-        VerifyTieredCalls(fixture, providerId, rightKind);
-        fixture.TmdbEpisode.Object.Should().NotBeNull();
-        fixture.TmdbMovie.Object.Should().NotBeNull();
-        fixture.OmdbEpisode.Object.Should().NotBeNull();
-        fixture.OmdbMovie.Object.Should().NotBeNull();
+        foreach (var (id, unified) in new[] { ("tmdb", fixture.TmdbUnified), ("omdb", fixture.OmdbUnified) })
+        {
+            unified.Verify(p => p.SearchAsync(It.Is<MediaSearchQuery>(q => q.Kind == rightKind),
+                It.IsAny<CancellationToken>()), id == providerId ? Times.AtLeastOnce() : Times.Never());
+            unified.Verify(p => p.SearchAsync(It.Is<MediaSearchQuery>(q => q.Kind != rightKind),
+                It.IsAny<CancellationToken>()), Times.Never);
+        }
+        VerifyAdapterSearches(fixture, providerId, MediaKinds.None);
     }
 
     private static ProviderFixture CreateFixture()
@@ -155,137 +157,22 @@ public sealed class Meta07BKindScopedRoutingRegressionTests
         return adapter;
     }
 
-    private static void VerifyAdapterCalls(
+    private static void VerifyAdapterSearches(
         ProviderFixture fixture,
         string providerId,
         MediaKinds rightKind)
     {
-        if (rightKind == MediaKinds.TvEpisode)
+        foreach (var (id, episode, movie) in new[]
         {
-            var rightEpisode = providerId == "tmdb"
-                ? fixture.TmdbEpisode
-                : fixture.OmdbEpisode;
-            var wrongEpisode = providerId == "tmdb"
-                ? fixture.OmdbEpisode
-                : fixture.TmdbEpisode;
-
-            rightEpisode.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()),
-                Times.AtLeastOnce);
-            wrongEpisode.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-        }
-        else
+            ("tmdb", fixture.TmdbEpisode, fixture.TmdbMovie),
+            ("omdb", fixture.OmdbEpisode, fixture.OmdbMovie)
+        })
         {
-            var rightMovie = providerId == "tmdb"
-                ? fixture.TmdbMovie
-                : fixture.OmdbMovie;
-            var wrongMovie = providerId == "tmdb"
-                ? fixture.OmdbMovie
-                : fixture.TmdbMovie;
-
-            rightMovie.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<int?>(),
-                    It.IsAny<CancellationToken>()),
-                Times.AtLeastOnce);
-            wrongMovie.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<int?>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
+            episode.Verify(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                id == providerId && rightKind == MediaKinds.TvEpisode ? Times.AtLeastOnce() : Times.Never());
+            movie.Verify(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()),
+                id == providerId && rightKind == MediaKinds.Movie ? Times.AtLeastOnce() : Times.Never());
         }
-
-        if (rightKind == MediaKinds.TvEpisode)
-        {
-            fixture.TmdbMovie.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<int?>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-            fixture.OmdbMovie.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<int?>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-        }
-        else
-        {
-            fixture.TmdbEpisode.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-            fixture.OmdbEpisode.Verify(
-                provider => provider.SearchAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<CancellationToken>()),
-                Times.Never);
-        }
-    }
-
-    private static void VerifyTieredCalls(
-        ProviderFixture fixture,
-        string providerId,
-        MediaKinds rightKind)
-    {
-        var rightUnified = providerId == "tmdb"
-            ? fixture.TmdbUnified
-            : fixture.OmdbUnified;
-        var wrongUnified = providerId == "tmdb"
-            ? fixture.OmdbUnified
-            : fixture.TmdbUnified;
-
-        rightUnified.Verify(
-            provider => provider.SearchAsync(
-                It.Is<MediaSearchQuery>(query => query.Kind == rightKind),
-                It.IsAny<CancellationToken>()),
-            Times.AtLeastOnce);
-        rightUnified.Verify(
-            provider => provider.SearchAsync(
-                It.Is<MediaSearchQuery>(query =>
-                    rightKind == MediaKinds.TvEpisode
-                        ? query.Kind == MediaKinds.Movie
-                        : query.Kind == MediaKinds.TvEpisode),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-        wrongUnified.Verify(
-            provider => provider.SearchAsync(
-                It.IsAny<MediaSearchQuery>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-
-        fixture.TmdbEpisode.Verify(
-            provider => provider.SearchAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-        fixture.OmdbEpisode.Verify(
-            provider => provider.SearchAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-        fixture.TmdbMovie.Verify(
-            provider => provider.SearchAsync(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-        fixture.OmdbMovie.Verify(
-            provider => provider.SearchAsync(
-                It.IsAny<string>(),
-                It.IsAny<int?>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     private sealed record ProviderFixture(
