@@ -111,7 +111,7 @@ public sealed partial class AniListMetadataProvider :
 
     public bool IsConfigured => true;
 
-    public string AttributionText => "Metadata supplied by AniList.";
+    public string AttributionText => "Anime data provided by the AniList public API.";
 
     public string AttributionUrl => "https://anilist.co/";
 

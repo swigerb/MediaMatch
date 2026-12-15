@@ -61,7 +61,8 @@ public sealed partial class WikidataMovieProvider :
     public bool IsConfigured => true;
 
     /// <inheritdoc />
-    public string AttributionText => "Wikidata data is available under CC0.";
+    public string AttributionText =>
+        "Movie data from Wikidata, available under CC0 1.0 (public domain).";
 
     /// <inheritdoc />
     public string AttributionUrl => "https://www.wikidata.org/";

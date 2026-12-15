@@ -51,7 +51,8 @@ public sealed partial class JikanMetadataProvider :
 
     public bool IsConfigured => true;
 
-    public string AttributionText => "Metadata supplied by Jikan and MyAnimeList.";
+    public string AttributionText =>
+        "Anime episode data provided by Jikan, an unofficial MyAnimeList API.";
 
     public string AttributionUrl => "https://jikan.moe/";
 

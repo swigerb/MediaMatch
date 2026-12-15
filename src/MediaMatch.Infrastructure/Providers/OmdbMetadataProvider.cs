@@ -36,7 +36,7 @@ public sealed class OmdbMetadataProvider :
     bool IMediaMetadataProvider.IsConfigured => IsConfigured;
 
     string? IMediaMetadataProvider.AttributionText =>
-        "Metadata supplied by OMDb.";
+        "Optional BYOK provider: OMDb API.";
 
     string? IMediaMetadataProvider.AttributionUrl =>
         "https://www.omdbapi.com/";

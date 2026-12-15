@@ -227,33 +227,37 @@ public static class ServiceCollectionExtensions
                 "NFO",
                 sp.GetRequiredService<NfoMetadataProvider>(),
                 sp.GetRequiredService<NfoMetadataProvider>(),
-                ProviderAuthMode.LocalIndex));
+                ProviderAuthMode.LocalIndex,
+                "Local metadata read from NFO sidecar files.",
+                "https://github.com/swigerb/MediaMatch"));
         services.AddSingleton<IMediaMetadataProvider>(sp =>
             new LegacyMediaMetadataProviderAdapter(
                 "xml",
                 "XML",
                 sp.GetRequiredService<XmlMetadataProvider>(),
                 sp.GetRequiredService<XmlMetadataProvider>(),
-                ProviderAuthMode.LocalIndex));
+                ProviderAuthMode.LocalIndex,
+                "Local metadata read from XML sidecar files.",
+                "https://github.com/swigerb/MediaMatch"));
         services.AddSingleton<IMediaMetadataProvider>(sp =>
             new LegacyMediaMetadataProviderAdapter(
                 "tmdb",
-                "TMDb",
+                "TMDB",
                 sp.GetServices<IMovieProvider>().OfType<TmdbMovieProvider>().First(),
                 sp.GetServices<IEpisodeProvider>().OfType<TmdbEpisodeProvider>().First(),
                 ProviderAuthMode.ApiKey,
-                "Metadata supplied by The Movie Database.",
+                "This product uses the TMDB API but is not endorsed or certified by TMDB.",
                 "https://www.themoviedb.org/",
                 ExternalIdType.Tmdb,
                 ExternalIdType.Tmdb));
         services.AddSingleton<IMediaMetadataProvider>(sp =>
             new LegacyMediaMetadataProviderAdapter(
                 "tvdb",
-                "TVDb",
+                "TheTVDB",
                 null,
                 sp.GetServices<IEpisodeProvider>().OfType<TvdbEpisodeProvider>().First(),
                 ProviderAuthMode.SubscriberPin,
-                "Metadata supplied by TheTVDB.",
+                "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB.",
                 "https://thetvdb.com/",
                 episodeNativeIdType: ExternalIdType.Tvdb));
         services.AddSingleton<IMediaMetadataProvider>(sp =>
@@ -274,12 +278,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IMediaMetadataProvider>(sp =>
             new LegacyMediaMetadataProviderAdapter(
                 "tvmaze",
-                "TVMaze",
+                "TVmaze",
                 null,
                 sp.GetServices<IEpisodeProvider>().OfType<TvMazeEpisodeProvider>().First(),
                 ProviderAuthMode.Keyless,
-                "Metadata supplied by TVmaze.",
-                "https://www.tvmaze.com/",
+                "TV data provided by TVmaze, licensed under CC BY-SA 4.0.",
+                "https://www.tvmaze.com/api",
                 episodeNativeIdType: ExternalIdType.TvMaze));
 
         // AniDB-TVDb mapping provider for fallback lookups
