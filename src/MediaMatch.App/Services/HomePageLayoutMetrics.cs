@@ -7,8 +7,8 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public static class HomePageLayoutMetrics
 {
-    /// <summary>Smallest review-list viewport: one complete Matched Names row (about 112 DIP) plus slack.</summary>
-    public const double ListViewportFloor = 120;
+    /// <summary>Smallest review-list viewport: at least three ordinary file rows, or one tall review row.</summary>
+    public const double ListViewportFloor = 144;
 
     /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
     public const double ListViewportCeiling = 240;

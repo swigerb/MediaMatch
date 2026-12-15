@@ -13,7 +13,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the SFV checksum verification panel.
 /// </summary>
-public partial class SfvPanelViewModel : ViewModelBase
+public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IChecksumService? _checksumService;
     private readonly ILogger<SfvPanelViewModel> _logger;
@@ -50,6 +50,25 @@ public partial class SfvPanelViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether any files are loaded.</summary>
     public bool HasFiles => Files.Count > 0;
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? "Load files or a checksum manifest to begin."
+            : StatusMessage;
+
+    public string ShellStatusMetrics
+    {
+        get
+        {
+            var algorithm = SelectedAlgorithmIndex >= 0 &&
+                            SelectedAlgorithmIndex < AlgorithmOptions.Length
+                ? AlgorithmOptions[SelectedAlgorithmIndex]
+                : AlgorithmOptions[0];
+            return $"{Files.Count} file(s) | {algorithm}";
+        }
+    }
+
+    public bool ShellIsBusy => IsVerifying;
 
     /// <summary>Gets a value indicating whether checksum work can start.</summary>
     public bool CanProcess =>

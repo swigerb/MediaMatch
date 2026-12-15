@@ -20,6 +20,7 @@ public sealed partial class HomePage : Page
 
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
+    private readonly PropertyChangedEventHandler _shellStatusPropertyChangedHandler;
 
     public HomePage()
     {
@@ -54,7 +55,9 @@ public sealed partial class HomePage : Page
                 UpdateMatchModeVisualState();
             if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
                 UpdateWorkflowSeverity();
+            UpdateActiveToolStatus();
         };
+        _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
         Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
     }
@@ -65,8 +68,10 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        SubscribeToPanelStatus();
         UpdateMatchModeVisualState();
         UpdateWorkflowSeverity();
+        UpdateActiveToolContext();
         RebuildPresetsFlyout();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
@@ -76,6 +81,7 @@ public sealed partial class HomePage : Page
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
     }
 
@@ -219,6 +225,13 @@ public sealed partial class HomePage : Page
 
     private void Page_DragOver(object sender, DragEventArgs e)
     {
+        if (!IsRenameModeActive)
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            e.Handled = true;
+            return;
+        }
+
         if (!e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             e.AcceptedOperation = DataPackageOperation.None;
@@ -233,7 +246,7 @@ public sealed partial class HomePage : Page
     }
 
     private async void Page_Drop(object sender, DragEventArgs e) =>
-        await AddDroppedItemsAsync(e);
+        await AddDroppedItemsAsync(e, requireRenameMode: true);
 
     private void SourceFiles_DragOver(object sender, DragEventArgs e)
     {
@@ -250,11 +263,14 @@ public sealed partial class HomePage : Page
     }
 
     private async void SourceFiles_Drop(object sender, DragEventArgs e) =>
-        await AddDroppedItemsAsync(e);
+        await AddDroppedItemsAsync(e, requireRenameMode: false);
 
-    private async Task AddDroppedItemsAsync(DragEventArgs e)
+    private async Task AddDroppedItemsAsync(DragEventArgs e, bool requireRenameMode)
     {
         e.Handled = true;
+        if (requireRenameMode && !IsRenameModeActive)
+            return;
+
         var deferral = e.GetDeferral();
         try
         {
@@ -293,6 +309,7 @@ public sealed partial class HomePage : Page
         SfvPanel.Visibility = sender.SelectedItem == SfvMode ? Visibility.Visible : Visibility.Collapsed;
         FilterPanel.Visibility = sender.SelectedItem == FilterMode ? Visibility.Visible : Visibility.Collapsed;
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
+        UpdateActiveToolContext();
         if (sender.SelectedItem == EpisodesMode)
             EpisodesPanel.NotifyLoadedFilesChanged();
     }
@@ -435,6 +452,16 @@ public sealed partial class HomePage : Page
         if (preservesTextEditing)
             return;
 
+        if (sender.Key == VirtualKey.F1 && sender.Modifiers == VirtualKeyModifiers.None)
+        {
+            _ = ShowKeyboardShortcutsAsync();
+            args.Handled = true;
+            return;
+        }
+
+        if (!IsRenameModeActive)
+            return;
+
         switch (sender.Key)
         {
             case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
@@ -470,11 +497,92 @@ public sealed partial class HomePage : Page
                 args.Handled = true;
                 break;
 
-            case VirtualKey.F1 when sender.Modifiers == VirtualKeyModifiers.None:
-                _ = ShowKeyboardShortcutsAsync();
-                args.Handled = true;
-                break;
         }
+    }
+
+    private bool IsRenameModeActive =>
+        ModeSelectorBar.SelectedItem is null ||
+        ReferenceEquals(ModeSelectorBar.SelectedItem, RenameMode);
+
+    private IEnumerable<IHomePanelStatusProvider> PanelStatusProviders()
+    {
+        yield return EpisodesPanel.ViewModel;
+        yield return SubtitlesPanel.ViewModel;
+        yield return SfvPanel.ViewModel;
+        yield return FilterPanel.ViewModel;
+        yield return ListPanel.ViewModel;
+    }
+
+    private void SubscribeToPanelStatus()
+    {
+        UnsubscribeFromPanelStatus();
+        foreach (var provider in PanelStatusProviders())
+            provider.PropertyChanged += _shellStatusPropertyChangedHandler;
+    }
+
+    private void UnsubscribeFromPanelStatus()
+    {
+        foreach (var provider in PanelStatusProviders())
+            provider.PropertyChanged -= _shellStatusPropertyChangedHandler;
+    }
+
+    private IHomePanelStatusProvider ActivePanelStatusProvider()
+    {
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, EpisodesMode))
+            return EpisodesPanel.ViewModel;
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
+            return SubtitlesPanel.ViewModel;
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
+            return SfvPanel.ViewModel;
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
+            return FilterPanel.ViewModel;
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
+            return ListPanel.ViewModel;
+        return ViewModel;
+    }
+
+    private string ActivePanelLabel()
+    {
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, EpisodesMode))
+            return "Episodes";
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
+            return "Subtitles";
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
+            return "SFV";
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
+            return "Filter";
+        if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
+            return "List";
+        return "Rename";
+    }
+
+    private void UpdateActiveToolContext()
+    {
+        var renameVisibility = IsRenameModeActive ? Visibility.Visible : Visibility.Collapsed;
+        PresetsPanel.Visibility = renameVisibility;
+        FileMatchingCommandBar.Visibility = renameVisibility;
+        RenameBatchProgressArea.Visibility = renameVisibility;
+        WorkflowGuidanceArea.Visibility = renameVisibility;
+        RenameModeSummary.Visibility = renameVisibility;
+        UpdateActiveToolStatus();
+        UpdateHomeContentHeight();
+    }
+
+    private void UpdateActiveToolStatus()
+    {
+        if (!IsLoaded)
+            return;
+
+        var provider = ActivePanelStatusProvider();
+        var panelName = ActivePanelLabel();
+        StatusMessageText.Text = provider.ShellStatusMessage;
+        StatusMetricsText.Text = provider.ShellStatusMetrics;
+        StatusBusyRing.IsActive = provider.ShellIsBusy;
+        ToolTipService.SetToolTip(StatusMessageText, provider.ShellStatusMessage);
+        ToolTipService.SetToolTip(StatusMetricsText, provider.ShellStatusMetrics);
+        AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
+        AutomationProperties.SetName(StatusMessageText, $"{panelName}: {provider.ShellStatusMessage}");
+        AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {provider.ShellStatusMetrics}");
     }
 
     private bool IsTextEntryFocused()

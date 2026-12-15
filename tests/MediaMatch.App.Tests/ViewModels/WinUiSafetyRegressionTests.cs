@@ -468,7 +468,8 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("StandardDataFormats.StorageItems");
         codeBehind.Should().NotContain("ScanDroppedFolderAsync(folder.Path)");
         codeBehind.Should().Contain("e.AcceptedOperation = DataPackageOperation.None");
-        codeBehind.Should().Contain("await AddDroppedItemsAsync(e)");
+        codeBehind.Should().Contain("await AddDroppedItemsAsync(e, requireRenameMode: true)")
+            .And.Contain("await AddDroppedItemsAsync(e, requireRenameMode: false)");
         codeBehind.Should().Contain("var deferral = e.GetDeferral()");
         codeBehind.Should().Contain("deferral.Complete()");
         codeBehind.Should().NotContain("SourceFilesBorder.BorderThickness =");
@@ -734,8 +735,8 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)narrow.Descendants(presentationNamespace + "AdaptiveTrigger")
             .Single().Attribute("MinWindowWidth")).Should().Be("0");
         ((string?)wide.Descendants(presentationNamespace + "AdaptiveTrigger")
-            .Single().Attribute("MinWindowWidth")).Should().Be("1000",
-            "999 DIP is narrow and 1000 DIP is the wide transition");
+            .Single().Attribute("MinWindowWidth")).Should().Be("900",
+            "899 DIP is compact and 900 DIP is the wide transition");
 
         var shortState = document.Descendants()
             .Single(element =>
@@ -767,6 +768,94 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element => (string?)element.Attribute("MinHeight") is not null)
             .Should().HaveCountGreaterThanOrEqualTo(2)
             .And.OnlyContain(element => (string?)element.Attribute("MinHeight") == "32");
+    }
+
+    [Fact]
+    public void HomePage_ActivePanelOwnsShellChromeStatusAndKeyboard()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        var modeIds = document.Descendants()
+            .Where(element => element.Name.LocalName == "SelectorBarItem")
+            .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .ToList();
+        modeIds.Should().HaveCount(6).And.OnlyHaveUniqueItems().And.NotContainNulls();
+
+        var commandBar = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "FileMatchingCommandBar");
+        var primaryActions = commandBar
+            .Elements()
+            .Where(element => element.Name.LocalName == "AppBarButton")
+            .Take(2)
+            .ToList();
+        primaryActions.Select(action => (string?)action.Attribute("Label"))
+            .Should().Equal("Match", "Apply");
+        primaryActions.Should().OnlyContain(action =>
+            (string?)action.Attribute("IsCompact") == "False");
+        ((string?)commandBar.Attribute("IsDynamicOverflowEnabled")).Should().Be("True");
+
+        var statusMessage = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "StatusMessageText");
+        statusMessage.Attribute("Text")?.Value.Should().NotStartWith("{x:Bind ViewModel");
+        codeBehind.Should().Contain("ActivePanelStatusProvider()")
+            .And.Contain("StatusMessageText.Text = provider.ShellStatusMessage")
+            .And.Contain("StatusMetricsText.Text = provider.ShellStatusMetrics")
+            .And.Contain("StatusBusyRing.IsActive = provider.ShellIsBusy");
+
+        foreach (var shellName in new[]
+                 {
+                     "PresetsPanel",
+                     "FileMatchingCommandBar",
+                     "RenameBatchProgressArea",
+                     "WorkflowGuidanceArea",
+                     "RenameModeSummary"
+                 })
+        {
+            codeBehind.Should().Contain($"{shellName}.Visibility = renameVisibility");
+        }
+
+        codeBehind.Should().Contain("if (!IsRenameModeActive)")
+            .And.Contain("PageKeyboardAccelerator_Invoked")
+            .And.Contain("Page_DragOver");
+        codeBehind.Should().Contain("requireRenameMode: true");
+        codeBehind.Should().Contain("SubscribeToPanelStatus()");
+        codeBehind.Should().Contain("UnsubscribeFromPanelStatus()");
+    }
+
+    [Fact]
+    public void HomePage_CompactGuidanceUsesThemeResourcesAndRemainsReadable()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var compact = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "CompactWorkflowGuidanceBorder");
+
+        ((string?)compact.Attribute("Background"))
+            .Should().Be("{ThemeResource LayerFillColorDefaultBrush}");
+        compact.Descendants()
+            .Where(element => element.Name.LocalName == "TextBlock")
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("Foreground") != null &&
+                ((string?)element.Attribute("Foreground"))!.StartsWith(
+                    "{ThemeResource", StringComparison.Ordinal));
+        ((string?)compact.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "CompactWorkflowGuidanceTitle")
+            .Attribute("Text")).Should().Contain("CompactWorkflowTitle");
+        compact.Attribute("AutomationProperties.AutomationId")!.Value
+            .Should().Be("CompactWorkflowGuidance");
+
+        var notification = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "NotificationBar");
+        ((string?)notification.Attribute("IsClosable")).Should().Be("True",
+            "the native Fluent close glyph must reserve space for the InfoBar message");
+        document.ToString().Should().NotContain("Text=\"Close\"");
     }
 
     [Fact]

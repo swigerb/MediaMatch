@@ -14,7 +14,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Subtitles search/download panel.
 /// </summary>
-public partial class SubtitlePanelViewModel : ViewModelBase
+public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly ISubtitleProvider? _subtitleProvider;
     private readonly ISubtitleDownloadService? _downloadService;
@@ -70,6 +70,16 @@ public partial class SubtitlePanelViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether any search results exist.</summary>
     public bool HasResults => Results.Count > 0;
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? "Search for subtitles to begin."
+            : StatusMessage;
+
+    public string ShellStatusMetrics =>
+        $"{Results.Count} result(s) | {Results.Count(result => result.IsSelected)} selected";
+
+    public bool ShellIsBusy => IsSearching || IsDownloading;
 
     /// <summary>Gets a value indicating whether download can start.</summary>
     public bool CanDownload =>

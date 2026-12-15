@@ -88,7 +88,7 @@
             <VisualStateGroup x:Name="PageLayoutStates">
                 <VisualState x:Name="NarrowPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Collapsed" />
+                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Right" />
                         <Setter Target="SourcePane.(Grid.RowSpan)" Value="1" />
                         <Setter Target="SourcePane.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="PreviewPane.(Grid.Row)" Value="1" />
@@ -107,6 +107,13 @@
                         <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
                         <Setter Target="StatusMessageText.TextTrimming" Value="None" />
                         <Setter Target="StatusMessageText.MaxLines" Value="3" />
+                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
+                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
+                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
+                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
+                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -114,7 +121,7 @@
                 </VisualState>
                 <VisualState x:Name="MinimumPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Collapsed" />
+                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Right" />
                         <Setter Target="SourcePane.(Grid.RowSpan)" Value="2" />
                         <Setter Target="SourcePane.(Grid.ColumnSpan)" Value="1" />
                         <Setter Target="PreviewPane.(Grid.Row)" Value="0" />
@@ -133,6 +140,13 @@
                         <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
                         <Setter Target="StatusMessageText.TextTrimming" Value="None" />
                         <Setter Target="StatusMessageText.MaxLines" Value="3" />
+                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
+                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
+                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
+                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
+                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="520" />
@@ -140,7 +154,7 @@
                 </VisualState>
                 <VisualState x:Name="WidePageLayout">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="1000" />
+                        <AdaptiveTrigger MinWindowWidth="900" />
                     </VisualState.StateTriggers>
                 </VisualState>
             </VisualStateGroup>
@@ -151,6 +165,13 @@
                         <Setter Target="RenamePanel.RowSpacing" Value="4" />
                         <Setter Target="WorkflowGuidanceBar.Visibility" Value="Collapsed" />
                         <Setter Target="CompactWorkflowGuidanceBorder.Visibility" Value="Visible" />
+                        <Setter Target="CompactWorkflowGuidanceBorder.Padding" Value="8,6" />
+                        <Setter Target="CompactWorkflowGuidanceTitle.TextWrapping" Value="Wrap" />
+                        <Setter Target="CompactWorkflowGuidanceText.TextWrapping" Value="Wrap" />
+                        <Setter Target="CompactWorkflowGuidanceText.TextTrimming" Value="None" />
+                        <Setter Target="CompactWorkflowGuidanceText.MaxLines" Value="3" />
+                        <Setter Target="MatchModeBannerBackground.Visibility" Value="Collapsed" />
+                        <Setter Target="MatchModeIndicatorGrid.Visibility" Value="Collapsed" />
                         <Setter Target="MatchModeBannerBackground.Padding" Value="8,4" />
                         <Setter Target="MatchModeIndicatorGrid.Padding" Value="8,4" />
                         <Setter Target="EmptyStateContent.Spacing" Value="2" />
@@ -204,7 +225,8 @@
             IsClosable="True"
             IsOpen="False"
             AutomationProperties.LiveSetting="Assertive"
-            AutomationProperties.Name="Notification" />
+            AutomationProperties.Name="Notification"
+            AutomationProperties.AutomationId="HomeNotificationBar" />
 
         <!-- Mode SelectorBar + Presets -->
         <Grid Grid.Row="1">
@@ -232,23 +254,30 @@
                     x:Name="ModeSelectorBar"
                     MinWidth="0"
                     SelectionChanged="ModeSelectorBar_SelectionChanged"
-                    AutomationProperties.Name="Modes">
+                    AutomationProperties.Name="Modes"
+                    AutomationProperties.AutomationId="HomeModeSelector">
                     <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
-                                     AutomationProperties.Name="Rename mode" />
+                                     AutomationProperties.Name="Rename mode"
+                                     AutomationProperties.AutomationId="HomeModeRename" />
                     <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
-                                     AutomationProperties.Name="Episodes mode" />
+                                     AutomationProperties.Name="Episodes mode"
+                                     AutomationProperties.AutomationId="HomeModeEpisodes" />
                     <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
                                      ToolTipService.ToolTip="Subtitles (Preview)"
                                      AutomationProperties.Name="Subtitles mode"
+                                     AutomationProperties.AutomationId="HomeModeSubtitles"
                                      AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
                                      ToolTipService.ToolTip="SFV verification (Preview)"
                                      AutomationProperties.Name="SFV verification mode"
+                                     AutomationProperties.AutomationId="HomeModeSfv"
                                      AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="FilterMode" Text="Filter"
-                                     AutomationProperties.Name="Filter mode" />
+                                     AutomationProperties.Name="Filter mode"
+                                     AutomationProperties.AutomationId="HomeModeFilter" />
                     <SelectorBarItem x:Name="ListMode" Text="List"
-                                     AutomationProperties.Name="List mode" />
+                                     AutomationProperties.Name="List mode"
+                                     AutomationProperties.AutomationId="HomeModeList" />
                 </SelectorBar>
             </ScrollViewer>
 
@@ -261,6 +290,7 @@
                 <DropDownButton
                     x:Name="PresetsDropDown"
                     AutomationProperties.Name="Presets"
+                    AutomationProperties.AutomationId="HomeRenamePresets"
                     ToolTipService.ToolTip="Apply a saved preset">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE762;" FontSize="14" />
@@ -278,9 +308,30 @@
             Grid.Row="2"
             Background="Transparent"
             DefaultLabelPosition="Right"
+            IsDynamicOverflowEnabled="True"
+            OverflowButtonVisibility="Auto"
             IsOpen="False"
             AutomationProperties.Name="File matching commands"
             AutomationProperties.AutomationId="FileMatchingCommandBar">
+            <AppBarButton
+                Icon="Play"
+                Label="Match"
+                IsCompact="False"
+                Command="{x:Bind ViewModel.MatchCommand}"
+                ToolTipService.ToolTip="Generate a rename preview for checked source files, or all files when no selection was made"
+                AutomationProperties.Name="Match and preview files"
+                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AutomationId="MatchPreviewButton" />
+            <AppBarButton
+                Icon="Accept"
+                Label="Apply"
+                IsCompact="False"
+                Command="{x:Bind ViewModel.RenameCommand}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.Name="Apply reviewed rename preview"
+                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AutomationId="RenameApplyButton" />
+            <AppBarSeparator />
             <AppBarButton
                 x:Name="AddFilesButton"
                 Icon="Add"
@@ -304,14 +355,6 @@
                 </AppBarButton.Icon>
             </AppBarButton>
             <AppBarSeparator />
-            <AppBarButton
-                Icon="Play"
-                Label="Match"
-                Command="{x:Bind ViewModel.MatchCommand}"
-                ToolTipService.ToolTip="Generate a rename preview for checked source files, or all files when no selection was made"
-                AutomationProperties.Name="Match and preview files"
-                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.AutomationId="MatchPreviewButton" />
             <AppBarButton
                 Label="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
                 ToolTipService.ToolTip="Choose a metadata datasource"
@@ -411,15 +454,6 @@
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
-            <AppBarButton
-                Icon="Accept"
-                Label="Apply"
-                Command="{x:Bind ViewModel.RenameCommand}"
-                ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.Name="Apply reviewed rename preview"
-                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.AutomationId="RenameApplyButton" />
-
             <CommandBar.SecondaryCommands>
                 <AppBarButton
                     Icon="Undo"
@@ -494,8 +528,8 @@
         </CommandBar>
 
         <!-- Batch Progress Bar -->
+        <Grid x:Name="RenameBatchProgressArea" Grid.Row="3">
         <StackPanel
-            Grid.Row="3"
             Spacing="4"
             Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
             AutomationProperties.Name="Batch progress"
@@ -515,8 +549,11 @@
                     TextTrimming="CharacterEllipsis" />
             </Grid>
         </StackPanel>
+        </Grid>
 
-        <StackPanel Grid.Row="4">
+        <StackPanel
+            x:Name="WorkflowGuidanceArea"
+            Grid.Row="4">
             <InfoBar
                 x:Name="WorkflowGuidanceBar"
                 IsOpen="True"
@@ -532,20 +569,30 @@
                 CornerRadius="4"
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 Visibility="Collapsed"
-                AutomationProperties.Name="Workflow guidance">
-                <TextBlock
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis"
-                    MaxLines="1"
-                    AutomationProperties.Name="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}" />
+                AutomationProperties.Name="Workflow guidance"
+                AutomationProperties.AutomationId="CompactWorkflowGuidance">
+                <StackPanel Spacing="2">
+                    <TextBlock
+                        x:Name="CompactWorkflowGuidanceTitle"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.CompactWorkflowTitle, Mode=OneWay}"
+                        AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock
+                        x:Name="CompactWorkflowGuidanceText"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        MaxLines="1"
+                        AutomationProperties.Name="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}" />
+                </StackPanel>
             </Border>
         </StackPanel>
 
         <!-- Match Mode Indicator Banner -->
+        <Grid x:Name="RenameModeSummary" Grid.Row="5">
         <Border
             x:Name="MatchModeBannerBackground"
-            Grid.Row="5"
             Padding="12,8"
             CornerRadius="4"
             Background="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -553,7 +600,6 @@
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <Grid
             x:Name="MatchModeIndicatorGrid"
-            Grid.Row="5"
             Padding="12,8"
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
             AutomationProperties.Name="Active match mode indicator">
@@ -570,6 +616,7 @@
                     Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                     Text="{x:Bind ViewModel.ActiveMatchModeDisplay, Mode=OneWay}" />
             </StackPanel>
+        </Grid>
         </Grid>
 
         <!-- Main Content Area (Rename Mode = Dual Pane) -->
@@ -992,6 +1039,7 @@
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4"
             AutomationProperties.Name="Status bar"
+            AutomationProperties.AutomationId="HomeStatusBar"
             AutomationProperties.LiveSetting="Polite">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -1006,23 +1054,27 @@
                 x:Name="StatusMessageText"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                Text="Rename status"
                 AutomationProperties.LiveSetting="Polite"
                 TextTrimming="CharacterEllipsis"
                 TextWrapping="NoWrap" />
             <TextBlock
-                x:Name="FileCountText"
+                x:Name="StatusMetricsText"
                 Grid.Column="1"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                 Margin="16,0"
-                Text="{x:Bind ViewModel.FileCountDisplay, Mode=OneWay}" />
+                Text="No files loaded"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="HomeStatusMetrics" />
             <ProgressRing
+                x:Name="StatusBusyRing"
                 Grid.Column="2"
                 Width="20"
                 Height="20"
-                IsActive="{x:Bind ViewModel.IsProcessing, Mode=OneWay}"
-                AutomationProperties.Name="Processing" />
+                IsActive="False"
+                AutomationProperties.Name="Processing"
+                AutomationProperties.AutomationId="HomeStatusBusy" />
         </Grid>
         </Grid>
         </ScrollViewer>

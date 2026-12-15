@@ -13,7 +13,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the List export panel — pattern-based file listing with sequence numbering.
 /// </summary>
-public partial class ListPanelViewModel : ViewModelBase
+public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ILogger<ListPanelViewModel> _logger;
@@ -39,6 +39,16 @@ public partial class ListPanelViewModel : ViewModelBase
 
     /// <summary>Gets a value indicating whether any files are loaded.</summary>
     public bool HasFiles => Files.Count > 0;
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? "Load files, then generate a sequence."
+            : StatusMessage;
+
+    public string ShellStatusMetrics =>
+        $"{Files.Count} file(s) | Sequence {FromNumber}-{ToNumber}";
+
+    public bool ShellIsBusy => false;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListPanelViewModel"/> class for design-time use.
