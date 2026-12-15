@@ -34,6 +34,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + O" />
@@ -50,6 +51,9 @@
 
                 <TextBlock Grid.Row="4" Grid.Column="0" FontFamily="Consolas" Text="F5" />
                 <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Refresh file list" />
+
+                <TextBlock Grid.Row="5" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + Shift + T" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Test the reviewed plan" />
             </Grid>
         </StackPanel>
 

@@ -29,7 +29,7 @@ public static class HomeWorkflowState
     public const double SafeInitialSelectionConfidence = 0.85;
 
     public const string UnavailableActionMessage =
-        "Hard links and clones aren't available in this preview. Use Move or Copy.";
+        "The selected file action isn't available. Use Move, Copy, or Symlink.";
 
     public static bool CanMatch(int fileCount, bool isProcessing) =>
         fileCount > 0 && !isProcessing;
@@ -39,6 +39,11 @@ public static class HomeWorkflowState
         result.Identity is not null &&
         result.MatchConfidence >= SafeInitialSelectionConfidence &&
         (result.Warnings is not { Count: > 0 });
+
+    public static string FormatTestPlanResult(int validCount, int failedCount) =>
+        $"Test Plan complete — {validCount} valid " +
+        $"{(validCount == 1 ? "row" : "rows")}, {failedCount} failed " +
+        $"{(failedCount == 1 ? "row" : "rows")}; no files changed.";
 
     public static bool CanApply(
         bool hasApprovedPlan,
@@ -416,13 +421,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public bool IsTmdbMovieDatasource => ActiveDatasource == "tmdb";
     public bool IsWikidataDatasource => ActiveDatasource == "wikidata";
 
-    /// <summary>Gets the available rename action labels for the UI combo box.</summary>
+    /// <summary>Gets the supported transfer modes exposed by the Home page.</summary>
     public string[] RenameActionOptions { get; } =
-        ["Move", "Copy", "Hard Link", "Symlink", "ReFS Clone", "Auto Clone", "Test"];
+        ["Move", "Copy", "Symlink"];
 
     /// <summary>Gets the display label for the selected file action.</summary>
-    public string SelectedRenameActionLabel =>
-        RenameActionOptions[Math.Clamp(SelectedRenameActionIndex, 0, RenameActionOptions.Length - 1)];
+    public string SelectedRenameActionLabel => GetSelectedRenameAction() switch
+    {
+        RenameAction.Move => "Move",
+        RenameAction.Copy => "Copy",
+        RenameAction.Hardlink => "Hard Link",
+        RenameAction.Symlink => "Symlink",
+        RenameAction.Reflink => "ReFS Clone",
+        RenameAction.Clone => "Auto Clone",
+        RenameAction.Test => "Test",
+        _ => "Move"
+    };
 
     /// <summary>Gets the screen-reader label for the selected file action.</summary>
     public string SelectedRenameActionAutomationName => $"File action: {SelectedRenameActionLabel}";
@@ -438,12 +452,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     /// <summary>Gets whether the selected action is available in this preview release.</summary>
     public bool IsSelectedRenameActionAvailable =>
-        GetSelectedRenameAction() is not RenameAction.Hardlink
-            and not RenameAction.Reflink
-            and not RenameAction.Clone;
+        GetSelectedRenameAction() is RenameAction.Move
+            or RenameAction.Copy
+            or RenameAction.Symlink;
 
     /// <summary>Gets whether contextual availability guidance should be shown.</summary>
     public bool IsSelectedRenameActionUnavailable => !IsSelectedRenameActionAvailable;
+
+    public bool IsMoveRenameAction => GetSelectedRenameAction() == RenameAction.Move;
+    public bool IsCopyRenameAction => GetSelectedRenameAction() == RenameAction.Copy;
+    public bool IsSymlinkRenameAction => GetSelectedRenameAction() == RenameAction.Symlink;
 
     /// <summary>Gets the current workflow step title.</summary>
     public string WorkflowStepTitle => HomeWorkflowState.GetGuidance(
@@ -710,6 +728,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(SelectedRenameActionAutomationName));
         OnPropertyChanged(nameof(IsSelectedRenameActionAvailable));
         OnPropertyChanged(nameof(IsSelectedRenameActionUnavailable));
+        OnPropertyChanged(nameof(IsMoveRenameAction));
+        OnPropertyChanged(nameof(IsCopyRenameAction));
+        OnPropertyChanged(nameof(IsSymlinkRenameAction));
         NotifyReviewStateChanged();
         if (hadApprovedPlan || hadReviewedRows)
         {
@@ -738,12 +759,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     [RelayCommand]
     private void SelectRenameAction(string action)
     {
-        var selected = RenameActionOptions
-            .Select((label, index) => (label, index))
-            .FirstOrDefault(item => string.Equals(item.label, action, StringComparison.OrdinalIgnoreCase));
-
-        if (selected.label is not null)
-            SelectedRenameActionIndex = selected.index;
+        var selected = action.ToUpperInvariant() switch
+        {
+            "MOVE" => RenameAction.Move,
+            "COPY" => RenameAction.Copy,
+            "SYMLINK" => RenameAction.Symlink,
+            _ => (RenameAction?)null
+        };
+        if (selected is not null)
+            SelectedRenameActionIndex = Array.IndexOf(RenameActionValues, selected.Value);
     }
 
 #if !MEDIAMATH_TESTS
@@ -1981,7 +2005,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 #endif
 
     [RelayCommand(CanExecute = nameof(CanApplyRenames))]
-    private async Task RenameAsync()
+    private Task RenameAsync() =>
+        ExecuteApprovedPlanAsync(testPlan: false);
+
+    [RelayCommand(CanExecute = nameof(CanApplyRenames))]
+    private Task TestPlanAsync() =>
+        ExecuteApprovedPlanAsync(testPlan: true);
+
+    private async Task ExecuteApprovedPlanAsync(bool testPlan)
     {
         if (!CanApplyRenames) return;
 
@@ -2026,6 +2057,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         var approvedPlan = _approvedPlan! with
         {
+            Action = testPlan ? RenameAction.Test : _approvedPlan.Action,
             Items = CompanionPlanBuilder.SelectUnits(
                 _approvedPlan.Items,
                 selectedPaths)
@@ -2041,7 +2073,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 {
                     if (!acceptsProgress) return;
                     BatchProgress.Update(p.TotalFiles, p.CompletedFiles, p.FailedFiles, p.CurrentFile);
-                    StatusMessage = $"Renaming: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
+                    var operation = testPlan ? "Testing plan" : "Renaming";
+                    StatusMessage = $"{operation}: {p.CompletedFiles + p.FailedFiles}/{p.TotalFiles}...";
                 }
             });
         });
@@ -2101,7 +2134,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     string.Equals(file.FilePath, result.FilePath, StringComparison.OrdinalIgnoreCase));
                 if (previewItem is null) continue;
 
-                previewItem.IsSelected = false;
+                if (!testPlan)
+                    previewItem.IsSelected = false;
                 previewItem.PreviewWarning = result.Status == BatchFileStatus.Success
                     ? string.Empty
                     : result.Error ?? "Not applied.";
@@ -2154,7 +2188,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             StatusMessage = job.Status switch
             {
                 BatchStatus.Completed when approvedPlan.Action == RenameAction.Test =>
-                    $"Test complete — {job.CompletedCount} valid, {job.FailedCount} failed; no files changed.",
+                    HomeWorkflowState.FormatTestPlanResult(job.CompletedCount, job.FailedCount),
                 BatchStatus.Completed => $"Done — {job.CompletedCount} applied, {job.FailedCount} failed.",
                 BatchStatus.Cancelled => $"Cancelled — {job.CompletedCount} applied before cancellation.",
                 BatchStatus.Failed => "Batch operation failed.",
@@ -2162,7 +2196,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             };
 
             if (job.Status == BatchStatus.Completed && job.FailedCount == 0 && approvedPlan.Action == RenameAction.Test)
-                _notificationService?.ShowSuccess($"Test complete — {job.CompletedCount} file(s) valid; no files changed.");
+                _notificationService?.ShowSuccess(
+                    HomeWorkflowState.FormatTestPlanResult(job.CompletedCount, job.FailedCount));
             else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
                 _notificationService?.ShowSuccess($"Batch complete — {job.CompletedCount} file(s) applied.");
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
@@ -2189,9 +2224,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             BatchProgress.IsRunning = false;
             _batchCts?.Dispose();
             _batchCts = null;
-            InvalidateApprovedPlan(
-                preserveCompletedApplication: completedApplication,
-                preserveFailedApplication: failedApplication);
+            if (testPlan && !failedApplication)
+            {
+                NotifyReviewStateChanged();
+            }
+            else
+            {
+                InvalidateApprovedPlan(
+                    preserveCompletedApplication: completedApplication,
+                    preserveFailedApplication: failedApplication);
+            }
         }
     }
 
@@ -2519,13 +2561,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         StatusMessage = HasCompletedBatch
             ? "Pending preview cleared. Completed items remain."
             : "Matches cleared.";
-    }
-
-    [RelayCommand(CanExecute = nameof(CanMatchFiles))]
-    private async Task FetchDataAsync()
-    {
-        // Re-match to refresh metadata from providers
-        await MatchAsync();
     }
 
     [RelayCommand]
@@ -3054,8 +3089,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         EditDestinationFileNameCommand.NotifyCanExecuteChanged();
         ChooseDestinationFolderCommand.NotifyCanExecuteChanged();
         SkipReviewedUnitCommand.NotifyCanExecuteChanged();
-        FetchDataCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
+        TestPlanCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(HasCompletedBatch));
         OnPropertyChanged(nameof(CanClearCompleted));
         OnPropertyChanged(nameof(CanOpenCompletedFolder));
