@@ -40,7 +40,7 @@
             AutomationProperties.Name="Settings notification"
             AutomationProperties.LiveSetting="Assertive" />
 
-        <ScrollViewer Grid.Row="2">
+        <ScrollViewer x:Name="SettingsScrollViewer" Grid.Row="2">
             <StackPanel
                 MaxWidth="800"
                 Padding="24,8,24,24"
@@ -123,6 +123,7 @@
                 </Expander>
 
                 <Expander
+                    x:Name="ProvidersGroup"
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch"
                     IsExpanded="True"
@@ -253,6 +254,7 @@
 
                                 <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
                                     <PasswordBox
+                                        x:Name="OpenSubtitlesKey"
                                         Header="OpenSubtitles API key"
                                         Password="{x:Bind ViewModel.OpenSubtitlesApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PlaceholderText="Optional"

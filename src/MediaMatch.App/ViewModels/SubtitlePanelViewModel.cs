@@ -190,7 +190,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     public void NotifyLoadedFilesChanged() => UseLoadedFilesCommand.NotifyCanExecuteChanged();
 
     [RelayCommand]
-    private void OpenSettings() => _navigationService?.NavigateTo("settings");
+    private void OpenSettings() => _navigationService?.NavigateTo("settings", "opensubtitles");
 
     [RelayCommand]
     private async Task FindAsync()

@@ -90,7 +90,7 @@ public sealed class SubtitlePanelViewModelTests
 
         vm.OpenSettingsCommand.Execute(null);
 
-        navigation.Verify(service => service.NavigateTo("settings"), Times.Once);
+        navigation.Verify(service => service.NavigateTo("settings", "opensubtitles"), Times.Once);
     }
 
     [Fact]

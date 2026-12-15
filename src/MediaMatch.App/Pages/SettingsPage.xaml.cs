@@ -64,6 +64,28 @@ public sealed partial class SettingsPage : Page
         {
             ViewModel.ShowWelcomeBanner = true;
         }
+        else if (e.Parameter is "opensubtitles")
+        {
+            ProvidersGroup.IsExpanded = true;
+            if (OpenSubtitlesKey.IsLoaded)
+                FocusSubtitleKey();
+            else
+                OpenSubtitlesKey.Loaded += OpenSubtitlesKey_Loaded;
+        }
+    }
+
+    private void OpenSubtitlesKey_Loaded(object sender, RoutedEventArgs e)
+    {
+        OpenSubtitlesKey.Loaded -= OpenSubtitlesKey_Loaded;
+        FocusSubtitleKey();
+    }
+
+    private void FocusSubtitleKey()
+    {
+        var position = OpenSubtitlesKey.TransformToVisual(SettingsScrollViewer).TransformPoint(default);
+        var offset = SettingsScrollViewer.VerticalOffset + position.Y - SettingsScrollViewer.ViewportHeight / 2;
+        SettingsScrollViewer.ChangeView(null, Math.Max(0, offset), null, disableAnimation: true);
+        OpenSubtitlesKey.Focus(FocusState.Programmatic);
     }
 
     private void ShowNotification(string message, SettingsStatusSeverity severity)

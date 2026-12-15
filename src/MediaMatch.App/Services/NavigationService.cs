@@ -27,11 +27,11 @@ public sealed class NavigationService : INavigationService
 
     public bool CanGoBack => _frame?.CanGoBack ?? false;
 
-    public void NavigateTo(string pageKey)
+    public void NavigateTo(string pageKey, string? section = null)
     {
         if (PageMap.TryGetValue(pageKey, out var pageType))
         {
-            _frame?.Navigate(pageType);
+            _frame?.Navigate(pageType, section);
             _onNavigated?.Invoke(pageKey);
         }
     }
