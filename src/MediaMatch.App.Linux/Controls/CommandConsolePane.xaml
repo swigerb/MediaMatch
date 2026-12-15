@@ -82,9 +82,29 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid ColumnSpacing="8" AutomationProperties.AccessibilityView="Raw"
+                            <Grid x:Name="ConsoleEntryGrid" ColumnSpacing="8" AutomationProperties.AccessibilityView="Raw"
                                   AutomationProperties.Name="{Binding AccessibilityText}"
                                   AutomationProperties.AutomationId="CommandConsoleEntry">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="EntryLayoutStates">
+                                        <VisualState x:Name="WideEntryLayout">
+                                            <VisualState.StateTriggers>
+                                                <AdaptiveTrigger MinWindowWidth="700" />
+                                            </VisualState.StateTriggers>
+                                        </VisualState>
+                                        <VisualState x:Name="NarrowEntryLayout">
+                                            <VisualState.StateTriggers>
+                                                <AdaptiveTrigger MinWindowWidth="0" />
+                                            </VisualState.StateTriggers>
+                                            <VisualState.Setters>
+                                                <Setter Target="EntryTimestamp.Visibility" Value="Collapsed" />
+                                                <Setter Target="EntrySeverity.Visibility" Value="Collapsed" />
+                                                <Setter Target="EntryMessage.(Grid.Column)" Value="1" />
+                                                <Setter Target="EntryMessage.(Grid.ColumnSpan)" Value="3" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="24" /><ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="72" /><ColumnDefinition Width="*" />
@@ -103,15 +123,15 @@
                                     <FontIcon Glyph="{Binding SeverityIcon}" Visibility="{Binding IsDiff}"
                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                 </Grid>
-                                <TextBlock Grid.Column="1" Text="{Binding TimestampText}"
+                                <TextBlock x:Name="EntryTimestamp" Grid.Column="1" Text="{Binding TimestampText}"
                                            Style="{ThemeResource ConsoleMonospaceTextStyle}"
                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                            IsTextSelectionEnabled="True" />
-                                <TextBlock Grid.Column="2" Text="{Binding SeverityLabel}"
+                                <TextBlock x:Name="EntrySeverity" Grid.Column="2" Text="{Binding SeverityLabel}"
                                            Style="{ThemeResource ConsoleMonospaceTextStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            IsTextSelectionEnabled="True" />
-                                <Grid Grid.Column="3">
+                                <Grid x:Name="EntryMessage" Grid.Column="3">
                                     <TextBlock Visibility="{Binding IsDiff}"
                                                Style="{ThemeResource ConsoleMonospaceTextStyle}"
                                                TextWrapping="Wrap" IsTextSelectionEnabled="True"

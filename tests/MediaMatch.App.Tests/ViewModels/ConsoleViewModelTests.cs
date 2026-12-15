@@ -51,6 +51,9 @@ public sealed class ConsoleViewModelTests
             new NumberedExecutor(10_000),
             outputRetention: 128);
         viewModel.InputText = "scan library";
+        var maximumEntryCount = 0;
+        viewModel.Entries.CollectionChanged += (_, _) =>
+            maximumEntryCount = Math.Max(maximumEntryCount, viewModel.Entries.Count);
 
         await viewModel.ExecuteAsync();
 
@@ -58,8 +61,117 @@ public sealed class ConsoleViewModelTests
         viewModel.Entries.Select(entry => entry.Text)
             .Should().Equal(Enumerable.Range(9_872, 128).Select(index => $"event {index}"));
         viewModel.DiscardedEntryCount.Should().Be(9_873);
+        maximumEntryCount.Should().Be(128,
+            "retention must be applied before a batch is appended on the UI thread");
         viewModel.StatusText.Should().Be("Completed (exit 0)");
         viewModel.LiveRegionText.Should().Contain("exit code 0");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProgressFlood_CoalescesLatestAndBoundsUiAppends()
+    {
+        var dispatcher = new CountingDispatcher();
+        var viewModel = new ConsoleViewModel(
+            new ProgressFloodExecutor(10_000),
+            dispatcher,
+            outputRetention: 8,
+            outputFlushInterval: TimeSpan.FromSeconds(5));
+        var addedEntries = 0;
+        viewModel.Entries.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
+                addedEntries += args.NewItems?.Count ?? 0;
+        };
+        viewModel.InputText = "scan library";
+
+        await viewModel.ExecuteAsync();
+
+        dispatcher.InvocationCount.Should().Be(2,
+            "the command framing and the coalesced progress batch are each dispatched once");
+        addedEntries.Should().Be(2);
+        viewModel.Entries.Select(entry => entry.Text)
+            .Should().Equal("> scan library", "Scan 9999");
+        viewModel.DiscardedEntryCount.Should().Be(0,
+            "superseded progress updates are not retained output entries");
+        viewModel.RetentionStatus.Should().Be("2 entries shown.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProgressFromDifferentOperations_IsNotCoalesced()
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(
+                new ConsoleEntry(ConsoleEntryKind.Progress, "Scan 1", progressKey: "Scan"),
+                new ConsoleEntry(ConsoleEntryKind.Progress, "Scan 2", progressKey: "Scan"),
+                new ConsoleEntry(ConsoleEntryKind.Progress, "Hash 1", progressKey: "Hash")));
+        viewModel.InputText = "scan library";
+
+        await viewModel.ExecuteAsync();
+
+        viewModel.Entries.Select(entry => entry.Text).Should().Equal(
+            "> scan library",
+            "Scan 2",
+            "Hash 1");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BatchLargerThanRetention_TrimsBeforeDispatchAndCountsEveryDiscard()
+    {
+        var viewModel = new ConsoleViewModel(
+            new NumberedExecutor(35),
+            outputRetention: 8);
+        var maximumEntryCount = 0;
+        viewModel.Entries.CollectionChanged += (_, _) =>
+            maximumEntryCount = Math.Max(maximumEntryCount, viewModel.Entries.Count);
+        viewModel.InputText = "scan library";
+
+        await viewModel.ExecuteAsync();
+
+        viewModel.Entries.Select(entry => entry.Text)
+            .Should().Equal(Enumerable.Range(27, 8).Select(index => $"event {index}"));
+        viewModel.DiscardedEntryCount.Should().Be(28);
+        maximumEntryCount.Should().Be(8,
+            "retention below the 32-entry flush threshold exercises pre-dispatch trimming");
+    }
+
+    [Fact]
+    public async Task SelectNextWorkAsync_BothReady_PrioritizesFlushTimer()
+    {
+        var moveNextTask = Task.FromResult(false);
+        var flushTask = Task.CompletedTask;
+
+        var selected = await ConsoleViewModel.SelectNextWorkAsync(
+            moveNextTask,
+            flushTask);
+
+        selected.Should().BeSameAs(flushTask);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProgressAndAttentionEntries_PreservesLatestOrderAndErrors()
+    {
+        var viewModel = new ConsoleViewModel(
+            new ProgressAttentionExecutor(),
+            outputRetention: 16);
+        viewModel.InputText = "scan library";
+
+        await viewModel.ExecuteAsync();
+
+        viewModel.Entries.Select(entry => entry.Kind).Should().Equal(
+            ConsoleEntryKind.Info,
+            ConsoleEntryKind.Info,
+            ConsoleEntryKind.Progress,
+            ConsoleEntryKind.Error,
+            ConsoleEntryKind.Progress,
+            ConsoleEntryKind.Warning);
+        viewModel.Entries.Select(entry => entry.Text).Should().Equal(
+            "> scan library",
+            "between updates",
+            "Scan 2",
+            "fatal detail",
+            "Scan 3",
+            "warning detail");
+        viewModel.DiscardedEntryCount.Should().Be(0);
     }
 
     [Fact]
@@ -96,6 +208,29 @@ public sealed class ConsoleViewModelTests
         viewModel.History.Should().Equal("scan library");
         viewModel.DiscardedEntryCount.Should().Be(0);
         viewModel.LiveRegionText.Should().Contain("cleared");
+    }
+
+    [Fact]
+    public async Task ClearOutput_DuringCommand_KeepsConsumerAliveUntilCompletion()
+    {
+        var dispatcher = new SignalingDispatcher();
+        var executor = new SlowExecutor();
+        var viewModel = new ConsoleViewModel(
+            executor,
+            dispatcher: dispatcher,
+            outputFlushInterval: TimeSpan.FromMilliseconds(20));
+        viewModel.InputText = "scan library";
+
+        var execution = viewModel.ExecuteAsync();
+        await dispatcher.SecondInvocation.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        viewModel.ClearOutput();
+        executor.Release.TrySetResult();
+        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+
+        viewModel.StatusText.Should().Be("Completed (exit 0)");
+        executor.CancellationObserved.Should().BeFalse();
+        viewModel.Entries.Should().BeEmpty(
+            "clearing output is not a consumer stop and no later entries were produced");
     }
 
     [Fact]
@@ -414,6 +549,10 @@ public sealed class ConsoleViewModelTests
             xaml.Should().NotContain("KeyDown=\"CommandInput_KeyDown\"");
             xaml.Should().Contain("ConsoleMonospaceFontFamily");
             xaml.Should().NotMatchRegex(@"(?i)#[0-9a-f]{6,8}");
+            xaml.Should().Contain("x:Name=\"NarrowEntryLayout\"")
+                .And.Contain("Target=\"EntryTimestamp.Visibility\" Value=\"Collapsed\"")
+                .And.Contain("Target=\"EntrySeverity.Visibility\" Value=\"Collapsed\"")
+                .And.Contain("Target=\"EntryMessage.(Grid.ColumnSpan)\" Value=\"3\"");
 
             File.ReadAllText(Path.Combine(
                     root,
@@ -487,6 +626,43 @@ public sealed class ConsoleViewModelTests
         }
     }
 
+    private sealed class ProgressFloodExecutor(int count) : IConsoleCommandExecutor
+    {
+        public async IAsyncEnumerable<ConsoleEntry> ExecuteAsync(
+            string commandLine,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            for (var index = 0; index < count; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new ConsoleEntry(
+                    ConsoleEntryKind.Progress,
+                    $"Scan {index}",
+                    progressKey: "Scan");
+            }
+        }
+    }
+
+    private sealed class ProgressAttentionExecutor : IConsoleCommandExecutor
+    {
+        public async IAsyncEnumerable<ConsoleEntry> ExecuteAsync(
+            string commandLine,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            yield return Progress("Scan 1");
+            yield return new ConsoleEntry(ConsoleEntryKind.Info, "between updates");
+            yield return Progress("Scan 2");
+            yield return new ConsoleEntry(ConsoleEntryKind.Error, "fatal detail");
+            yield return Progress("Scan 3");
+            yield return new ConsoleEntry(ConsoleEntryKind.Warning, "warning detail");
+        }
+
+        private static ConsoleEntry Progress(string text) =>
+            new(ConsoleEntryKind.Progress, text, progressKey: "Scan");
+    }
+
     private sealed class BlockingExecutor : IConsoleCommandExecutor
     {
         public TaskCompletionSource Started { get; } =
@@ -558,6 +734,8 @@ public sealed class ConsoleViewModelTests
 
     private sealed class SlowExecutor : IConsoleCommandExecutor
     {
+        public bool CancellationObserved { get; private set; }
+
         public TaskCompletionSource Release { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -566,7 +744,15 @@ public sealed class ConsoleViewModelTests
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             yield return new ConsoleEntry(ConsoleEntryKind.Info, "Still working");
-            await Release.Task.WaitAsync(cancellationToken);
+            try
+            {
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                CancellationObserved = true;
+                throw;
+            }
         }
     }
 
@@ -591,6 +777,23 @@ public sealed class ConsoleViewModelTests
         public Task SetTextAsync(string text)
         {
             Text = text;
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class CountingDispatcher : IConsoleUiDispatcher
+    {
+        private int _invocationCount;
+
+        public int InvocationCount => _invocationCount;
+
+        public Task InvokeAsync(
+            Action action,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            action();
+            Interlocked.Increment(ref _invocationCount);
             return Task.CompletedTask;
         }
     }
