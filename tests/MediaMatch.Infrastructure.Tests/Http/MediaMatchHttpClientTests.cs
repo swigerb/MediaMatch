@@ -487,7 +487,7 @@ public sealed partial class MediaMatchHttpClientTests
                 ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() =>
             {
-                attempts++;
+                Interlocked.Increment(ref attempts);
                 var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
                 response.Headers.RetryAfter =
                     new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
@@ -502,10 +502,13 @@ public sealed partial class MediaMatchHttpClientTests
             TimeSpan.FromSeconds(2));
 
         var operation = sut.GetStreamAsync("https://test.local/file.srt");
-        for (var index = 0; index < 3 && !operation.IsCompleted; index++)
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (Volatile.Read(ref attempts) < 3 &&
+               !operation.IsCompleted &&
+               DateTime.UtcNow < deadline)
         {
             time.Advance(TimeSpan.FromSeconds(1));
-            await Task.Yield();
+            await Task.Delay(TimeSpan.FromMilliseconds(1));
         }
 
         (await operation.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
