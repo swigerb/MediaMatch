@@ -44,7 +44,17 @@
         <KeyboardAccelerator Key="Delete" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="F5" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="F1" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
     </Page.KeyboardAccelerators>
 
     <Grid x:Name="HomeLayoutRoot">
@@ -250,25 +260,31 @@
                     AutomationProperties.AutomationId="HomeModeSelector">
                     <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
                                      AutomationProperties.Name="Rename mode"
+                                     AutomationProperties.AcceleratorKey="Control+1"
                                      AutomationProperties.AutomationId="HomeModeRename" />
                     <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
                                      AutomationProperties.Name="Episodes mode"
+                                     AutomationProperties.AcceleratorKey="Control+2"
                                      AutomationProperties.AutomationId="HomeModeEpisodes" />
                     <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
                                      ToolTipService.ToolTip="Subtitles (Preview)"
                                      AutomationProperties.Name="Subtitles mode"
+                                     AutomationProperties.AcceleratorKey="Control+3"
                                      AutomationProperties.AutomationId="HomeModeSubtitles"
                                      AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
                                      ToolTipService.ToolTip="SFV verification (Preview)"
                                      AutomationProperties.Name="SFV verification mode"
+                                     AutomationProperties.AcceleratorKey="Control+4"
                                      AutomationProperties.AutomationId="HomeModeSfv"
                                      AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="FilterMode" Text="Filter"
                                      AutomationProperties.Name="Filter mode"
+                                     AutomationProperties.AcceleratorKey="Control+5"
                                      AutomationProperties.AutomationId="HomeModeFilter" />
                     <SelectorBarItem x:Name="ListMode" Text="List"
                                      AutomationProperties.Name="List mode"
+                                     AutomationProperties.AcceleratorKey="Control+6"
                                      AutomationProperties.AutomationId="HomeModeList" />
                 </SelectorBar>
             </ScrollViewer>
@@ -283,7 +299,8 @@
                     x:Name="PresetsDropDown"
                     AutomationProperties.Name="Presets"
                     AutomationProperties.AutomationId="HomeRenamePresets"
-                    ToolTipService.ToolTip="Apply a saved preset">
+                    AutomationProperties.AcceleratorKey="Control+P"
+                    ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE762;" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
@@ -314,6 +331,7 @@
                 ToolTipService.Placement="Right"
                 AutomationProperties.Name="Match and preview files"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AcceleratorKey="Control+M"
                 AutomationProperties.AutomationId="MatchPreviewButton" />
             <AppBarButton
                 Icon="Accept"
@@ -323,6 +341,7 @@
                 ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.Name="Apply reviewed rename preview"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AcceleratorKey="Control+Enter"
                 AutomationProperties.AutomationId="RenameApplyButton" />
             <AppBarButton
                 Label="Test Plan"
@@ -335,9 +354,6 @@
                 <AppBarButton.Icon>
                     <FontIcon Glyph="&#xE8C3;" />
                 </AppBarButton.Icon>
-                <AppBarButton.KeyboardAccelerators>
-                    <KeyboardAccelerator Key="T" Modifiers="Control,Shift" />
-                </AppBarButton.KeyboardAccelerators>
             </AppBarButton>
             <AppBarSeparator />
             <AppBarButton
@@ -347,11 +363,8 @@
                 Command="{x:Bind ViewModel.AddFilesCommand}"
                 ToolTipService.ToolTip="Add individual media files"
                 AutomationProperties.Name="Add files"
-                AutomationProperties.AutomationId="AddFilesButton">
-                <AppBarButton.KeyboardAccelerators>
-                    <KeyboardAccelerator Key="O" Modifiers="Control" />
-                </AppBarButton.KeyboardAccelerators>
-            </AppBarButton>
+                AutomationProperties.AcceleratorKey="Control+O"
+                AutomationProperties.AutomationId="AddFilesButton" />
             <AppBarButton
                 Label="Add folder"
                 Command="{x:Bind ViewModel.AddFolderCommand}"

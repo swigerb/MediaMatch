@@ -358,12 +358,22 @@ silently uses an input file's parent as a library destination.
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+O` | Add folder |
+| `Ctrl+O` | Add files |
 | `Ctrl+A` | Select all files |
 | `Delete` | Remove selected files |
-| `Ctrl+Z` | Undo last rename |
+| `Ctrl+Z` | Undo the completed batch |
 | `F5` | Refresh / re-scan folder |
-| `F1` | Open keyboard shortcuts reference dialog |
+| `Ctrl+M` | Match and build a reviewable plan |
+| `Ctrl+Enter` | Apply the reviewed plan |
+| `Ctrl+Shift+T` | Test / dry run the reviewed plan |
+| `Ctrl+P` | Open Presets |
+| `Ctrl+1` through `Ctrl+6` | Select Home tabs in order: Rename, Episodes, Subtitles, SFV, Filter, List |
+| `Ctrl+,` | Open Settings |
+| `F1` | Open the keyboard shortcuts reference |
+| `Ctrl+Shift+C` | Show or hide the command console |
+
+Workflow shortcuts are inactive while typing, using the command console, or while a dialog is open.
+Apply runs only when a reviewed plan is eligible, and its exact reviewed selections and action are used.
 
 ---
 

@@ -36,6 +36,14 @@
                 Text="{x:Bind ViewModel.Description, Mode=OneTime}"
                 TextWrapping="WrapWholeWords" />
 
+            <Button
+                Content="Copy Version &amp; Environment"
+                Command="{x:Bind ViewModel.CopyVersionAndEnvironmentCommand}"
+                HorizontalAlignment="Left"
+                AutomationProperties.Name="Copy version and environment for a bug report"
+                AutomationProperties.HelpText="Copies non-sensitive application and runtime details"
+                AutomationProperties.AutomationId="CopyVersionEnvironmentButton" />
+
             <!-- Links -->
             <StackPanel Spacing="8">
                 <TextBlock
