@@ -134,8 +134,8 @@ public sealed partial class JikanMetadataProvider :
                 "episodes",
                 MetadataCacheKey.SerializeIdentity(malId, season),
                 _settings.AnimeTitleLanguage.ToString(),
-                "1");
-            return await _cache.GetOrCreateAsync(
+                "2");
+            var cached = await _cache.GetOrCreateAsync(
                 key,
                 async token => await FetchEpisodesAsync(
                         malId,
@@ -144,11 +144,14 @@ public sealed partial class JikanMetadataProvider :
                         order,
                         token)
                     .ConfigureAwait(false),
-                MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
+                MetadataCacheJsonSerializerContext.GetTypeInfo<JikanEpisodeFetchResult>(),
                 ttl: MetadataCachePolicy.GetSeriesTtl(details.Status, MetadataCachePolicy.MaximumTtl),
                 ct: ct,
-                isCacheable: static episodes => episodes.Count > 0)
+                isCacheable: static result =>
+                    result.IsComplete &&
+                    result.Episodes.Count > 0)
                 .ConfigureAwait(false);
+            return cached.Episodes;
         }
         catch (Exception ex) when (
             ex is not OperationCanceledException &&
@@ -317,7 +320,7 @@ public sealed partial class JikanMetadataProvider :
         }
     }
 
-    private async Task<IReadOnlyList<Episode>> FetchEpisodesAsync(
+    private async Task<JikanEpisodeFetchResult> FetchEpisodesAsync(
         long malId,
         int season,
         JikanAnime details,
@@ -325,6 +328,7 @@ public sealed partial class JikanMetadataProvider :
         CancellationToken ct)
     {
         var episodes = new List<Episode>();
+        var isComplete = false;
         var maximumPages = details.Episodes is > 0
             ? Math.Min(
                 MaximumEpisodePages,
@@ -394,8 +398,18 @@ public sealed partial class JikanMetadataProvider :
                         MalId: malId.ToString(CultureInfo.InvariantCulture))));
             }
 
-            if (response.Pagination?.HasNextPage != true)
+            if (details.Episodes is int expectedCount &&
+                episodes.Count >= expectedCount)
+            {
+                isComplete = true;
                 break;
+            }
+
+            if (response.Pagination?.HasNextPage != true)
+            {
+                isComplete = true;
+                break;
+            }
 
             if (response.Pagination.LastVisiblePage is int lastPage &&
                 lastPage <= page)
@@ -423,10 +437,12 @@ public sealed partial class JikanMetadataProvider :
                 episode.AbsoluteNumber ?? episode.EpisodeNumber)
             : episodes.OrderBy(episode =>
                 episode.AirDate ?? new SimpleDate(9999, 12, 31));
-        return ordered
-            .ThenBy(episode => episode.EpisodeNumber)
-            .ToList()
-            .AsReadOnly();
+        return new JikanEpisodeFetchResult(
+            ordered
+                .ThenBy(episode => episode.EpisodeNumber)
+                .ToList()
+                .AsReadOnly(),
+            isComplete);
     }
 
     private MediaCandidate CreateCandidate(JikanAnime anime, int season)
@@ -439,6 +455,11 @@ public sealed partial class JikanMetadataProvider :
         };
         aliases.AddRange(anime.TitleSynonyms ?? []);
         aliases.AddRange((anime.Titles ?? []).Select(title => title.Title));
+        var providerAliases = AnimeMetadataSupport.Aliases(aliases.ToArray());
+        var seasonlessAliases = providerAliases
+            .Where(alias => AnimeMetadataSupport.GetSeason(alias) == season)
+            .Select(AnimeMetadataSupport.StripSeason)
+            .Where(alias => !string.IsNullOrWhiteSpace(alias));
         var id = anime.MalId.ToString(CultureInfo.InvariantCulture);
         return new MediaCandidate(
             id,
@@ -453,7 +474,8 @@ public sealed partial class JikanMetadataProvider :
             Status: anime.Status,
             ShortOverview: AnimeMetadataSupport.PlainText(anime.Synopsis),
             Ids: new ExternalIds(MalId: id),
-            Aliases: AnimeMetadataSupport.Aliases(aliases.ToArray()),
+            Aliases: AnimeMetadataSupport.Aliases(
+                providerAliases.Concat(seasonlessAliases).ToArray()),
             ProviderSource: Id);
     }
 
@@ -509,6 +531,10 @@ public sealed partial class JikanMetadataProvider :
         [JsonPropertyName("last_visible_page")]
         public int? LastVisiblePage { get; set; }
     }
+
+    internal sealed record JikanEpisodeFetchResult(
+        IReadOnlyList<Episode> Episodes,
+        bool IsComplete);
 
     private sealed class JikanAnime
     {

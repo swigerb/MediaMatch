@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using MediaMatch.Core.Models;
+using MediaMatch.Infrastructure.Providers;
 
 namespace MediaMatch.Infrastructure.Caching;
 
@@ -11,6 +12,7 @@ namespace MediaMatch.Infrastructure.Caching;
 [JsonSerializable(typeof(IReadOnlyList<Movie>))]
 [JsonSerializable(typeof(IReadOnlyList<Artwork>))]
 [JsonSerializable(typeof(IReadOnlyList<MediaCandidate>))]
+[JsonSerializable(typeof(JikanMetadataProvider.JikanEpisodeFetchResult))]
 [JsonSerializable(typeof(MovieInfo))]
 [JsonSerializable(typeof(SeriesInfo))]
 [JsonSerializable(typeof(Dictionary<int, int>))]

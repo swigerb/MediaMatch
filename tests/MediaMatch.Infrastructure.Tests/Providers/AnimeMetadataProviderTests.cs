@@ -173,9 +173,25 @@ public sealed class AnimeMetadataProviderTests
         candidate.Aliases.Should().Contain(
             "Monster Musume Season 2",
             "Everyday Life with Monster Girls Season 2",
+            "Monster Musume",
+            "Everyday Life with Monster Girls",
             "MonMusu 2",
             "Monster Girls 2");
         candidate.Aliases.Should().NotContain("Filename Query");
+    }
+
+    [Theory]
+    [InlineData("Attack on Titan Season 2", 2, "Attack on Titan")]
+    [InlineData("Attack on Titan 2nd Season", 2, "Attack on Titan")]
+    [InlineData("Attack on Titan Part 2", 2, "Attack on Titan")]
+    [InlineData("Attack on Titan", 1, "Attack on Titan")]
+    public void AnimeMetadataSupport_StripSeason_RecognizesSupportedMarkers(
+        string title,
+        int season,
+        string expected)
+    {
+        AnimeMetadataSupport.GetSeason(title).Should().Be(season);
+        AnimeMetadataSupport.StripSeason(title).Should().Be(expected);
     }
 
     [Theory]

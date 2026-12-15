@@ -49,11 +49,36 @@ internal static partial class AnimeMetadataSupport
         }
 
         var ordinal = OrdinalSeason().Match(title);
-        return ordinal.Success
-            ? int.Parse(
+        if (ordinal.Success)
+        {
+            return int.Parse(
                 ordinal.Groups["number"].Value,
-                CultureInfo.InvariantCulture)
-            : 1;
+                CultureInfo.InvariantCulture);
+        }
+
+        var part = PartSeason().Match(title);
+        return part.Success &&
+            int.TryParse(
+                part.Groups["number"].Value,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var partNumber) &&
+            partNumber > 0
+                ? partNumber
+                : 1;
+    }
+
+    public static string? StripSeason(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return null;
+
+        var stripped = SeasonMarker().Replace(title, " ");
+        stripped = SeparatorSpacing().Replace(stripped, "$1 ");
+        stripped = LeadingSeparator().Replace(stripped, string.Empty);
+        stripped = TrailingSeparator().Replace(stripped, string.Empty);
+        stripped = Whitespace().Replace(stripped, " ").Trim();
+        return string.IsNullOrWhiteSpace(stripped) ? null : stripped;
     }
 
     public static IReadOnlyList<string> Aliases(params string?[] values) =>
@@ -75,4 +100,26 @@ internal static partial class AnimeMetadataSupport
         @"\b(?<number>\d{1,2})(?:st|nd|rd|th)\s+Season\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex OrdinalSeason();
+
+    [GeneratedRegex(
+        @"\bPart\s+(?<number>\d{1,2})\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex PartSeason();
+
+    [GeneratedRegex(
+        @"(?:\bSeason\s+\d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)\s+Season\b|\bPart\s+\d{1,2}\b)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SeasonMarker();
+
+    [GeneratedRegex(@"\s*[-–—:]\s*", RegexOptions.Compiled)]
+    private static partial Regex SeparatorSpacing();
+
+    [GeneratedRegex(@"^\s*(?:[-–—:]\s*)+", RegexOptions.Compiled)]
+    private static partial Regex LeadingSeparator();
+
+    [GeneratedRegex(@"(?:\s*[-–—:])+\s*$", RegexOptions.Compiled)]
+    private static partial Regex TrailingSeparator();
+
+    [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
+    private static partial Regex Whitespace();
 }
