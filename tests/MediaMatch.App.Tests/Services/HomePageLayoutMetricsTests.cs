@@ -91,6 +91,7 @@ public sealed class HomePageLayoutMetricsTests
         var listViewport = ListViewportFor(viewport, spacing, stacked, measuredRow, out var contentHeight);
 
         listViewport.Should().BeGreaterThanOrEqualTo(HomePageLayoutMetrics.ListViewportFloor);
+        listViewport.Should().BeGreaterThanOrEqualTo(3 * 48, "at least three ordinary file rows must fit");
         listViewport.Should().BeGreaterThanOrEqualTo(measuredRow, "one complete Matched Names row must fit");
         contentHeight.Should().BeGreaterThanOrEqualTo(viewport);
     }
@@ -102,7 +103,7 @@ public sealed class HomePageLayoutMetricsTests
 
         // Before r3 the 110 DIP pane minimum left only 110 - 28 - 4 - 2 = 76 DIP for the list.
         HomePageLayoutMetrics.ListViewportHeight(110, PaneHeader, PaneSpacing, PaneBorder).Should().Be(76);
-        listViewport.Should().Be(120);
+        listViewport.Should().Be(HomePageLayoutMetrics.ListViewportFloor);
         contentHeight.Should().BeGreaterThan(320, "the outer page scrolls to reach both lists");
     }
 
@@ -116,9 +117,9 @@ public sealed class HomePageLayoutMetricsTests
     }
 
     [Theory]
-    [InlineData(0, 120)]
-    [InlineData(double.NaN, 120)]
-    [InlineData(112, 120)]
+    [InlineData(0, 144)]
+    [InlineData(double.NaN, 144)]
+    [InlineData(112, 144)]
     [InlineData(143.2, 144)]
     [InlineData(900, 240)]
     public void ListViewportMinimum_ClampsMeasuredRowBetweenFloorAndCeiling(double row, double expected) =>

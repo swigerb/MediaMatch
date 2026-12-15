@@ -1,4 +1,6 @@
 using FluentAssertions;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Providers;
@@ -125,5 +127,102 @@ public sealed class PanelViewModelSmokeTests
         vm.EpisodeOrderOptions.Should().NotBeNull().And.NotBeEmpty();
         vm.MatchModeOptions.Should().NotBeNull().And.NotBeEmpty();
         vm.RenameActionOptions.Should().NotBeNull().And.NotBeEmpty();
+    }
+
+    [Fact]
+    public void HomePanels_ProvideOwnedShellStatusContracts()
+    {
+        IHomePanelStatusProvider[] providers =
+        [
+            new HomeViewModel(),
+            new EpisodesPanelViewModel(),
+            new SubtitlePanelViewModel(),
+            new SfvPanelViewModel(),
+            new FilterPanelViewModel(),
+            new ListPanelViewModel()
+        ];
+
+        providers.Should().OnlyContain(provider =>
+            !string.IsNullOrWhiteSpace(provider.ShellStatusMessage) &&
+            !string.IsNullOrWhiteSpace(provider.ShellStatusMetrics));
+        providers.Should().OnlyContain(provider => !provider.ShellIsBusy);
+    }
+
+    [Fact]
+    public void HomePanels_ReportTheirOwnStatusAndCounts()
+    {
+        var episodes = new EpisodesPanelViewModel { StatusMessage = "Episode search failed." };
+        var subtitles = new SubtitlePanelViewModel { StatusMessage = "3 subtitle(s) found." };
+        var sfv = new SfvPanelViewModel { StatusMessage = "Checksums calculated." };
+        var filter = new FilterPanelViewModel { StatusMessage = "Filtered files ready." };
+        var list = new ListPanelViewModel { StatusMessage = "Applied sequence." };
+
+        episodes.ShellStatusMessage.Should().Be("Episode search failed.");
+        subtitles.ShellStatusMessage.Should().Be("3 subtitle(s) found.");
+        sfv.ShellStatusMessage.Should().Be("Checksums calculated.");
+        filter.ShellStatusMessage.Should().Be("Filtered files ready.");
+        list.ShellStatusMessage.Should().Be("Applied sequence.");
+
+        episodes.ShellStatusMetrics.Should().Contain("candidate");
+        subtitles.ShellStatusMetrics.Should().Contain("result");
+        sfv.ShellStatusMetrics.Should().Contain("file").And.Contain("CRC32");
+        filter.ShellStatusMetrics.Should().Contain("No files loaded").And.Contain("Archives");
+        list.ShellStatusMetrics.Should().Contain("Sequence");
+    }
+
+    [Fact]
+    public void HomePanels_ReportTheirOwnBusyState()
+    {
+        var rename = new HomeViewModel { IsProcessing = true };
+        var episodes = new EpisodesPanelViewModel { IsSearching = true };
+        var subtitles = new SubtitlePanelViewModel { IsDownloading = true };
+        var sfv = new SfvPanelViewModel { IsVerifying = true };
+
+        new IHomePanelStatusProvider[] { rename, episodes, subtitles, sfv }
+            .Should().OnlyContain(provider => provider.ShellIsBusy);
+    }
+
+    [Fact]
+    public async Task FilterPanelShellStatus_TracksPendingBackgroundAnalysis()
+    {
+        var pending = new TaskCompletionSource<MediaAnalysisResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var analysis = new Mock<IMediaAnalysisService>();
+        analysis
+            .Setup(service => service.AnalyzeAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+        var path = Path.GetTempFileName();
+
+        try
+        {
+            var vm = new FilterPanelViewModel(
+                analysis.Object,
+                NullLogger<FilterPanelViewModel>.Instance);
+            vm.AddFiles([path]);
+
+            vm.ShellIsBusy.Should().BeTrue();
+
+            pending.SetResult(new MediaAnalysisResult(
+                path,
+                MediaType.Movie,
+                1,
+                "Sample",
+                null,
+                null,
+                2026,
+                null,
+                null,
+                null));
+            await Task.Delay(20);
+
+            vm.ShellIsBusy.Should().BeFalse();
+            vm.ShellStatusMetrics.Should().Contain("1 of 1");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

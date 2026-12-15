@@ -13,7 +13,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Episodes browser panel — search a series and list all episodes.
 /// </summary>
-public partial class EpisodesPanelViewModel : ViewModelBase
+public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IReadOnlyList<EpisodeDatasource> _datasources;
     private readonly ILiveProviderConfiguration? _providerConfiguration;
@@ -92,6 +92,32 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the default empty state should be shown.</summary>
     public bool ShowEmptyState =>
         Episodes.Count == 0 && Candidates.Count == 0 && !IsSearching;
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? Candidates.Count > 0
+                ? "Select a series to load its episodes."
+                : Episodes.Count > 0
+                    ? "Episode list ready."
+                    : "Search for a series to begin."
+            : StatusMessage;
+
+    public string ShellStatusMetrics
+    {
+        get
+        {
+            var datasource = SelectedDatasourceIndex >= 0 &&
+                             SelectedDatasourceIndex < DatasourceOptions.Length
+                ? DatasourceOptions[SelectedDatasourceIndex]
+                : "No datasource";
+            var count = Episodes.Count > 0
+                ? $"{Episodes.Count} episode(s)"
+                : $"{Candidates.Count} candidate(s)";
+            return $"{count} | {datasource}";
+        }
+    }
+
+    public bool ShellIsBusy => IsSearching;
 
     /// <summary>Occurs when the user explicitly requests the Rename mode handoff.</summary>
     public event EventHandler<EpisodesRenameHandoffEventArgs>? RenameHandoffRequested;

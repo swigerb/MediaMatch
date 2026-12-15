@@ -15,7 +15,7 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Filter panel — media info inspection with tabbed detail view.
 /// </summary>
-public partial class FilterPanelViewModel : ViewModelBase
+public partial class FilterPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private const string MissingValue = "\u2014";
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
@@ -33,6 +33,7 @@ public partial class FilterPanelViewModel : ViewModelBase
         new(PathComparer);
     private int _selectionVersion;
     private int _fileSetVersion;
+    private int _pendingAnalysisCount;
     private MediaAnalysisResult? _selectedAnalysis;
 
     /// <summary>Gets all files loaded for filtering and analysis.</summary>
@@ -104,6 +105,26 @@ public partial class FilterPanelViewModel : ViewModelBase
     public string FileListSummary => Files.Count == 0
         ? "No files loaded"
         : $"{FilteredFiles.Count} of {Files.Count} files";
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? Files.Count == 0
+                ? "Load files to inspect and filter them."
+                : DetailMessage
+            : StatusMessage;
+
+    public string ShellStatusMetrics
+    {
+        get
+        {
+            var tab = SelectedTabIndex >= 0 && SelectedTabIndex < TabOptions.Length
+                ? TabOptions[SelectedTabIndex]
+                : TabOptions[0];
+            return $"{FileListSummary} | {tab}";
+        }
+    }
+
+    public bool ShellIsBusy => _pendingAnalysisCount > 0;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FilterPanelViewModel"/> class for design-time use.
@@ -437,6 +458,7 @@ public partial class FilterPanelViewModel : ViewModelBase
         if (_analysisService is null)
             return;
 
+        BeginAnalysis();
         try
         {
             var result = await GetAnalysisAsync(file.FilePath);
@@ -456,6 +478,10 @@ public partial class FilterPanelViewModel : ViewModelBase
                 RefreshFilteredFiles();
             }
         }
+        finally
+        {
+            EndAnalysis();
+        }
     }
 
     private async Task AnalyzeSelectedFileAsync(string filePath, int selectionVersion)
@@ -468,6 +494,7 @@ public partial class FilterPanelViewModel : ViewModelBase
             return;
         }
 
+        BeginAnalysis();
         try
         {
             var result = await GetAnalysisAsync(filePath);
@@ -492,6 +519,22 @@ public partial class FilterPanelViewModel : ViewModelBase
             StatusMessage = $"Analysis error: {ex.Message}";
             RefreshSelectedDetails();
         }
+        finally
+        {
+            EndAnalysis();
+        }
+    }
+
+    private void BeginAnalysis()
+    {
+        _pendingAnalysisCount++;
+        OnPropertyChanged(nameof(ShellIsBusy));
+    }
+
+    private void EndAnalysis()
+    {
+        _pendingAnalysisCount = Math.Max(0, _pendingAnalysisCount - 1);
+        OnPropertyChanged(nameof(ShellIsBusy));
     }
 
     private Task<MediaAnalysisResult> GetAnalysisAsync(string filePath)

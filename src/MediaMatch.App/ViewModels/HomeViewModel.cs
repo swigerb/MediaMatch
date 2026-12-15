@@ -131,7 +131,7 @@ public enum HomeWorkflowSeverity
 /// <summary>
 /// ViewModel for the Home page — manages dual-pane file matching, rename, and undo.
 /// </summary>
-public partial class HomeViewModel : ViewModelBase
+public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IBatchOperationService? _batchService;
     private readonly IUndoService? _undoService;
@@ -266,11 +266,13 @@ public partial class HomeViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasActiveMatchMode));
         OnPropertyChanged(nameof(ActiveMatchModeDisplay));
         OnPropertyChanged(nameof(ActiveMatchModeGlyph));
+        OnPropertyChanged(nameof(CompactWorkflowTitle));
     }
 
     partial void OnActiveDatasourceLabelChanged(string value)
     {
         OnPropertyChanged(nameof(ActiveMatchModeDisplay));
+        OnPropertyChanged(nameof(CompactWorkflowTitle));
         OnPropertyChanged(nameof(DatasourceButtonLabel));
     }
 
@@ -350,6 +352,12 @@ public partial class HomeViewModel : ViewModelBase
     public string FileCountDisplay =>
         $"{OriginalFiles.Count} file(s) | {MatchedCount} matched | {NeedsReviewCount} needs review";
 
+    public string ShellStatusMessage => StatusMessage;
+
+    public string ShellStatusMetrics => FileCountDisplay;
+
+    public bool ShellIsBusy => IsProcessing || IsScanning;
+
     /// <summary>Gets the datasource selector label, including its active value.</summary>
     public string DatasourceButtonLabel => $"Datasource: {ActiveDatasourceLabel}";
 
@@ -424,6 +432,11 @@ public partial class HomeViewModel : ViewModelBase
         _hasCompletedApplication,
         NeedsReviewCount,
         _hasFailedApplication);
+
+    /// <summary>Gets the compact guidance title, including the active match mode when present.</summary>
+    public string CompactWorkflowTitle => HasActiveMatchMode
+        ? $"{ActiveMatchModeDisplay} — {WorkflowStepTitle}"
+        : WorkflowStepTitle;
 
     /// <summary>
     /// Wires the notification service for operation feedback.
@@ -2752,6 +2765,7 @@ public partial class HomeViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
         OnPropertyChanged(nameof(WorkflowStepTitle));
+        OnPropertyChanged(nameof(CompactWorkflowTitle));
         OnPropertyChanged(nameof(WorkflowGuidance));
         OnPropertyChanged(nameof(WorkflowSeverity));
         MatchCommand.NotifyCanExecuteChanged();
