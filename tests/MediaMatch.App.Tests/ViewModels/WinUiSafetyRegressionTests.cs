@@ -1242,7 +1242,8 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("bool applyMode = false");
         codeBehind.Should().Contain("\"Apply\" : \"Save to Settings…\"");
         codeBehind.Should().Contain("\"Copy Expression\"");
-        codeBehind.Should().Contain("Clipboard.SetContent(package)");
+        ((string?)help.Attribute("AutomationProperties.LiveSetting")).Should().Be("Polite");
+        codeBehind.Should().Match("*args.Cancel = true;*Clipboard.SetContent(package)*catch (COMException)*AutomationEvents.LiveRegionChanged*");
         codeBehind.Should().Contain("CloseButtonText = \"Cancel\"");
         codeBehind.Should().Contain("ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed");
         codeBehind.Should().Contain("public string Expression => ViewModel.Expression");

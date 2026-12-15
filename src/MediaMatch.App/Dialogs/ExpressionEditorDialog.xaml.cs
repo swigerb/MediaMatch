@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
@@ -65,8 +66,10 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
                 AnnounceValidationChange();
         };
 
-        if (!string.IsNullOrEmpty(initialCategory))
-            ViewModel.SelectedCategory = initialCategory;
+        if (initialCategory == ExpressionEditorViewModel.CategoryMovies)
+            CategoryMoviesRadio.IsChecked = true;
+        else if (initialCategory == ExpressionEditorViewModel.CategoryAnime)
+            CategoryAnimeRadio.IsChecked = true;
         if (!string.IsNullOrEmpty(initialExpression))
             ViewModel.Expression = initialExpression;
     }
@@ -102,6 +105,7 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         ContentDialog sender,
         ContentDialogButtonClickEventArgs args)
     {
+        args.Cancel = true;
         if (!ViewModel.TryGetCopyText(out var expression))
             return;
 
@@ -110,8 +114,17 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
             RequestedOperation = DataPackageOperation.Copy
         };
         package.SetText(expression);
-        Clipboard.SetContent(package);
-        args.Cancel = true;
+        try
+        {
+            Clipboard.SetContent(package);
+            ExpressionEditorHelpText.Text = "Expression copied to the clipboard.";
+        }
+        catch (COMException)
+        {
+            ExpressionEditorHelpText.Text = "Could not copy the expression. Check the clipboard and try again.";
+        }
+        FrameworkElementAutomationPeer.FromElement(ExpressionEditorHelpText)
+            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void ExamplesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)

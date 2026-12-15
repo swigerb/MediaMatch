@@ -41,7 +41,8 @@
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Text="Test and preview naming expressions with sample data. Changes here aren't saved. To change the format used for renaming, edit a preset (Presets &gt; Edit Presets) or the rename patterns in Settings."
             TextWrapping="Wrap"
-            AutomationProperties.AutomationId="ExpressionEditorHelpText" />
+            AutomationProperties.AutomationId="ExpressionEditorHelpText"
+            AutomationProperties.LiveSetting="Polite" />
         <TextBlock
             x:Name="ExpressionEditorSaveDestination"
             Style="{StaticResource CaptionTextBlockStyle}"
