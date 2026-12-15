@@ -73,6 +73,8 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\HomePageLayoutMetrics.cs" Link="LinkedSources\HomePageLayoutMetrics.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\PresetManagerSession.cs" Link="LinkedSources\PresetManagerSession.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Dialogs\LogViewerEntries.cs" Link="LinkedSources\LogViewerEntries.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\LogViewerViewModel.cs" Link="LinkedSources\LogViewerViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\DiagnosticsExportFormatter.cs" Link="LinkedSources\DiagnosticsExportFormatter.cs" />
   </ItemGroup>
 
 </Project>

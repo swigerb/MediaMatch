@@ -110,7 +110,7 @@ public static class LogViewerAutomation
             .Select(Collapse)
             .Where(part => part.Length > 0));
 
-    private static string Collapse(string? value) =>
+    public static string Collapse(string? value) =>
         string.IsNullOrWhiteSpace(value)
             ? string.Empty
             : string.Join(' ', value.Split(
