@@ -1300,6 +1300,89 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void DialogScrollViewers_KeepKeyboardAccessToOverflowContent()
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var paths = new[]
+        {
+            "src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml",
+            "src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml",
+            "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml"
+        };
+        var focusableElements = new HashSet<string>(
+            ["Button", "ComboBox", "Expander", "ListView", "RadioButton", "TextBox"]);
+
+        foreach (var path in paths)
+        {
+            var document = XDocument.Parse(Read(path));
+            var scroller = document.Descendants()
+                .Where(element => element.Name.LocalName == "ScrollViewer")
+                .Should()
+                .ContainSingle(path).Subject;
+            var hasFocusableScroller = (string?)scroller.Attribute("IsTabStop") == "True";
+            var hasFocusableContent = scroller.Descendants()
+                .Any(element => focusableElements.Contains(element.Name.LocalName));
+            (hasFocusableScroller || hasFocusableContent).Should().BeTrue(
+                $"{path} must provide a keyboard route into scrollable content");
+            ((string?)scroller.Attribute(xamlNamespace + "Name")).Should()
+                .NotBeNullOrWhiteSpace();
+        }
+
+        var shortcuts = XDocument.Parse(Read(paths[0]));
+        ((string?)shortcuts.Root!.Attribute("MaxHeight")).Should().Be("600");
+        var shortcutScroller = shortcuts.Descendants()
+            .Single(element => element.Name.LocalName == "ScrollViewer");
+        ((string?)shortcutScroller.Attribute("IsTabStop")).Should().Be("True");
+        ((string?)shortcutScroller.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        shortcutScroller.Attribute("MaxHeight").Should().BeNull();
+    }
+
+    [Fact]
+    public void SettingsHistoryAndFilterLayoutsPreserveGroupingAtNarrowAndWideSizes()
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var settings = XDocument.Parse(Read(
+            "src/MediaMatch.App/Pages/SettingsPage.xaml"));
+        var heading = settings.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId")
+                    == "SettingsHeading");
+        ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("800");
+
+        var history = XDocument.Parse(Read(
+            "src/MediaMatch.App/Pages/HistoryPage.xaml"));
+        var directory = history.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("Text") ==
+                "{x:Bind DirectoryLabel, Mode=OneTime}");
+        ((string?)directory.Attribute("MaxWidth")).Should().Be("520");
+        var historyColumns = directory.Parent!
+            .Element(directory.Parent.GetDefaultNamespace() + "Grid.ColumnDefinitions")!
+            .Elements()
+            .ToList();
+        historyColumns.Select(column => (string?)column.Attribute("Width"))
+            .Should().Equal(["Auto", "Auto", "Auto"]);
+
+        var filter = XDocument.Parse(Read(
+            "src/MediaMatch.App/Controls/FilterPanel.xaml"));
+        var compact = filter.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "Compact");
+        compact.Descendants().Should().Contain(element =>
+            (string?)element.Attribute("Target") == "DetailRow.MinHeight" &&
+            (string?)element.Attribute("Value") == "220");
+        filter.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") is
+                    "FilePane" or "DetailsPane")
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("Background") ==
+                "{ThemeResource CardBackgroundFillColorDefaultBrush}");
+    }
+
+    [Fact]
     public void HomePage_KeyboardSelectAllKeepsSourceAndReviewScopesSeparate()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");

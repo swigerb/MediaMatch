@@ -106,6 +106,83 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task SelectedThemeIndex_AfterLoad_PersistsOnlyThemeImmediately()
+    {
+        var settings = new AppSettings { ThemeMode = ThemeMode.Light };
+        settings.ApiKeys.TmdbApiKey = "saved-tmdb";
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        var persisted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingsViewModel.StatusMessage) &&
+                viewModel.StatusMessage.Contains("Theme saved", StringComparison.Ordinal))
+            {
+                persisted.TrySetResult();
+            }
+        };
+
+        viewModel.TmdbApiKey = "unsaved-tmdb";
+        viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        await persisted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        settings.ThemeMode.Should().Be(ThemeMode.Dark);
+        settings.ApiKeys.TmdbApiKey.Should().Be("saved-tmdb");
+        viewModel.IsDirty.Should().BeTrue();
+        viewModel.StatusMessage.Should().Contain("Other settings still have unsaved changes");
+        repository.Verify(
+            repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        var reloaded = new SettingsViewModel(repository.Object);
+        await reloaded.LoadSettingsCommand.ExecuteAsync(null);
+        reloaded.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
+    }
+
+    [Fact]
+    public async Task SelectedThemeIndex_PersistenceFails_LeavesThemeDirtyAndReportsError()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings { ThemeMode = ThemeMode.Light });
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SettingsPersistenceException("write failed"));
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        var attempted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingsViewModel.StatusMessage) &&
+                viewModel.StatusSeverity == SettingsStatusSeverity.Error)
+            {
+                attempted.TrySetResult();
+            }
+        };
+
+        viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        await attempted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        viewModel.IsDirty.Should().BeTrue();
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should().Contain("could not be saved");
+    }
+
+    [Fact]
     public void DefaultRenamePatterns_UseSupportedBindingsInRealEnginePreview()
     {
         var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>());
@@ -158,7 +235,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task EditedSettings_Discard_RestoresCompleteLoadedSnapshot()
+    public async Task EditedSettings_Discard_RestoresSnapshotExceptAutoSavedTheme()
     {
         var settings = new AppSettings
         {
@@ -211,13 +288,13 @@ public sealed class SettingsViewModelTests
         viewModel.AnimeRenamePattern.Should().Be("{n} - {t}{extension}");
         viewModel.MovieOutputFolder.Should().Be(@"D:\Movies");
         viewModel.SeriesOutputFolder.Should().Be(@"E:\Series");
-        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.Light);
+        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
         viewModel.SelectedFontScaleIndex.Should().Be((int)FontScale.Medium);
         repository.Verify(
             repo => repo.UpdateAsync(
                 It.IsAny<Action<AppSettings>>(),
                 It.IsAny<CancellationToken>()),
-            Times.Never);
+            Times.Once);
     }
 
     [Fact]

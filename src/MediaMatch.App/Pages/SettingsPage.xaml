@@ -23,13 +23,14 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock
-            Grid.Row="0"
-            Padding="24,16,24,8"
-            Style="{StaticResource TitleTextBlockStyle}"
-            Text="Settings"
-            AutomationProperties.AutomationId="SettingsHeading"
-            AutomationProperties.HeadingLevel="Level1" />
+        <Grid Grid.Row="0" MaxWidth="800">
+            <TextBlock
+                Padding="24,16,24,8"
+                Style="{StaticResource TitleTextBlockStyle}"
+                Text="Settings"
+                AutomationProperties.AutomationId="SettingsHeading"
+                AutomationProperties.HeadingLevel="Level1" />
+        </Grid>
 
         <InfoBar
             x:Name="SettingsNotification"
