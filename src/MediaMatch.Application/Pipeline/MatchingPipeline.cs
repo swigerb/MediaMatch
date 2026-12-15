@@ -382,6 +382,9 @@ public sealed class MatchingPipeline :
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
             detection.MediaType, Path.GetFileName(filePath), detection.Confidence);
 
+        if (!DatasourceSupportsMediaType(options.Datasource, detection.MediaType))
+            return MatchResult.NoMatch(detection.MediaType);
+
         // Stage 2: Match against providers based on detected type
         var providerChain = new MetadataProviderChain(
             movieProviders,
@@ -454,6 +457,24 @@ public sealed class MatchingPipeline :
         }
 
         return result;
+    }
+
+    private static bool DatasourceSupportsMediaType(
+        string? datasource,
+        MediaType mediaType)
+    {
+        var selection = DatasourceSelectionCatalog.Find(datasource);
+        if (selection is null)
+            return true;
+
+        return mediaType switch
+        {
+            MediaType.Movie => (selection.RequiredKind & MediaKinds.Movie) != 0,
+            MediaType.TvSeries =>
+                (selection.RequiredKind & MediaKinds.TvEpisode) != 0,
+            MediaType.Anime => (selection.RequiredKind & MediaKinds.Anime) != 0,
+            _ => true
+        };
     }
 
     private (DetectionResult Detection, EpisodeIdentityHint EpisodeHint)
