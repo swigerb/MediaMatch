@@ -1,0 +1,207 @@
+# Windows 11 UX review gate
+
+MediaMatch keeps deterministic UX checks on hosted GitHub Actions runners and accepts interactive
+designer approval only from a protected, disposable Windows 11 Hyper-V target. A hosted
+`windows-latest` capture is informational because that runner is Windows Server and cannot satisfy
+the native Windows 11 requirement.
+
+The trusted default branch is discovered at runtime. It is currently `master`; scripts and
+workflows do not hard-code `main` or `master`.
+
+## One-time repository and host setup
+
+### 1. Prepare an isolated Hyper-V host
+
+Use a dedicated Hyper-V host and a NAT-only or otherwise isolated virtual switch for the VM. Do
+not connect the review VM to the maintainer LAN. Enhanced Session Mode is not the review transport;
+the orchestrator uses Hyper-V PowerShell Direct and requires an interactive desktop session.
+
+Create a Generation 2 VM named `MediaMatch-UX-Review`, install a supported Windows 11 Workstation
+edition, and create the standard local user `uxrunner`. Install the VM from trusted media, apply
+Windows updates, and then remove every host-facing attachment:
+
+- No pass-through physical disks. Keep only a VM-owned VHDX.
+- No physical DVD drive. An installation ISO must be detached after installation.
+- Guest Service Interface disabled:
+
+  ```powershell
+  Disable-VMIntegrationService -VMName 'MediaMatch-UX-Review' -Name 'Guest Service Interface'
+  ```
+
+- No folder shares, mapped host drives, clipboard redirection, or enhanced-session clipboard use.
+- No repository token, runner token, SSH key, or browser session in the golden image.
+
+Set the deterministic display size on the Hyper-V host:
+
+```powershell
+Set-VMVideo -VMName 'MediaMatch-UX-Review' `
+  -HorizontalResolution 1920 -VerticalResolution 1080
+```
+
+### 2. Prepare the golden guest
+
+Start the VM, log in to `uxrunner`, and run PowerShell as an administrator. Copy the repository's
+`infra\ux-runner\hyperv\` directory into the guest, or otherwise expose only those trusted scripts.
+Run:
+
+```powershell
+.\Initialize-UxReviewVmGuest.ps1 -UserName 'uxrunner'
+```
+
+The script validates Windows 11 Workstation (`ProductType 1`, build 22000 or newer), verifies the
+winget package IDs, sets 100% scaling and machine target markers, installs Copilot/WinUI plugins,
+keeps power and screen-lock behavior compatible with an interactive review, and pre-stages an
+unconfigured Actions runner. The runner version and SHA-256 are pinned; a download mismatch stops
+preparation.
+
+The installed runner must have no `.runner` or credential files. The initialization script never
+receives a GitHub token and never registers the runner.
+
+Configure auto-logon for `uxrunner` with Sysinternals Autologon. Do not put a plaintext password in
+the Winlogon registry or in this repository. Sign out and back in until `uxrunner` owns an active
+interactive Session 1 desktop. Verify that the WinUI app can create a normal desktop window in that
+session.
+
+Shut the VM down from the golden `uxrunner` desktop and create the checkpoint from the clean state:
+
+```powershell
+Checkpoint-VM -Name 'MediaMatch-UX-Review' -SnapshotName 'Clean-Golden'
+```
+
+Keep the checkpoint owner-only on the Hyper-V host. Do not create the checkpoint after a review;
+the orchestrator reverts to it after every run.
+
+### 3. Protect the GitHub environment
+
+Create the `ux-designer-review` GitHub Environment with:
+
+- Deployment branches restricted to the repository default branch (`master` now).
+- Required reviewers authorized to approve native designer runs.
+- A repository-scoped `COPILOT_REVIEWER_TOKEN` environment secret. It should be a fine-grained PAT
+  limited to **Copilot Requests**. It is passed only to the independent reviewer step.
+
+The token cannot be replaced by `GITHUB_TOKEN`; repository checkout steps persist no credentials.
+Do not place a PAT in the VM or in runner configuration.
+
+### 4. Require the gate
+
+Configure a repository ruleset for the protected default branch:
+
+- Require the `Overall Gate Evaluation` check from the `UX audit` workflow.
+- Require code-owner review for the paths in `.github/CODEOWNERS`.
+- Require explicit approval for workflows from forks before they can run.
+
+`CODEOWNERS` is advisory without the ruleset. The public repository currently does not have these
+settings, and this change intentionally does not create or modify repository settings. The pull
+request cannot self-satisfy the gate: `ux-designer-review.yml` must exist on the default branch
+before an authorized run can produce trusted evidence.
+
+## Day-to-day maintainer flow
+
+1. Inspect the complete PR diff for untrusted commands, scripts, dependencies, and prompt-injection
+   content before authorizing a run. Never run the orchestrator for an unreviewed PR.
+2. From an elevated Hyper-V maintainer shell, run the exact revision:
+
+   ```powershell
+   .\infra\ux-runner\hyperv\Invoke-HyperVUxReview.ps1 -PrNumber <N> -HeadSha <SHA>
+   ```
+
+   The script prompts for a Hyper-V PowerShell Direct credential. It resolves the repository's
+   default branch, checks `gh auth status`, verifies the live PR head, inspects VM attachments and
+   the checkpoint, and refuses to continue while any unrelated queued or waiting run exists.
+3. Confirm the protected environment approval. The orchestrator dispatches the trusted
+   `ux-designer-review.yml`, prints the run link, and waits for the `ux-designer-review` deployment
+   to be approved. Only after the review job is queued does it mint a single-use JIT runner
+   configuration on the host, write it to an ACL-restricted guest file, start the runner in the
+   interactive `uxrunner` task, and verify that the expected run was assigned to that exact runner.
+4. Wait for the PR check to turn green. The hosted job's Server capture may contain useful evidence,
+   but it is informational and cannot replace native sign-off.
+5. Treat the approval as SHA-specific. Any follow-up push invalidates it with `STALE_EVIDENCE`; run
+   the command again only after reviewing the new diff.
+
+For a read-only safety check of the host and PR:
+
+```powershell
+.\infra\ux-runner\hyperv\Invoke-HyperVUxReview.ps1 `
+  -PrNumber <N> -HeadSha <SHA> -WhatIf
+```
+
+`-WhatIf` performs preflight reads and then stops before dispatch, checkpoint restoration, JIT
+generation, or VM start.
+
+## Gate evidence and failure precedence
+
+The producer captures target facts before checking out PR code. It then:
+
+1. Checks out trusted `.github` tooling from the default-branch run SHA.
+2. Checks out the PR only as untrusted data under `pr_under_test`.
+3. Runs the trusted static audit and build, with shared compilation disabled.
+4. Captures all six Light/Dark default, minimum, and maximized views.
+5. Refuses to continue if build-server, compiler, or MediaMatch processes remain, then checks out a
+   fresh trusted reviewer tree after all PR-controlled processes have stopped.
+6. Invokes `ux-designer-reviewer` with least-privilege tools and a prompt that treats PR content,
+   screenshots, and diff text as untrusted data rather than instructions.
+7. Re-verifies trusted checkout integrity and writes a schema-valid sign-off plus SHA-256 manifest.
+   Sign-off and attestation artifacts are retained for 30 days.
+
+The verifier retrieves artifacts only from the GitHub Actions API. It checks run path, default-branch
+origin, event, repository, reachable SHA, actor authorization, exact PR/SHA binding, contract hash,
+artifact integrity, the pre-build target attestation, full review scope, and the independent verdict.
+The newest trusted run for the exact revision decides; an older approval cannot be selected later.
+
+Machine-readable codes, in precedence order:
+
+| Code | Meaning |
+| --- | --- |
+| `STATIC_BLOCKED` | Trusted static evidence is missing, invalid, or contains a blocker. |
+| `MISSING_SIGNOFF` | No usable sign-off artifact exists. |
+| `STALE_EVIDENCE` | The review is for an earlier PR head. |
+| `UNTRUSTED_PROVENANCE` | The run, actor, contract, workflow, repository, or PR binding is not trusted. |
+| `INTEGRITY_FAILURE` | Schema, manifest, hashes, attestation, or run conclusion is invalid. |
+| `WRONG_TARGET` | The target is not disposable native Windows 11 Workstation in an interactive Session >= 1. |
+| `SCOPED_REVIEW_REJECTED` | The reviewer had only partial capture or diff evidence. |
+| `NOT_SIGNED_OFF` | The independent reviewer did not execute or did not return approval. |
+| `REVIEWER_REJECTED` | The independent reviewer returned `NOT_SIGNED_OFF` after execution. |
+
+## Live proof checklist
+
+After this PR is on the default branch, use an active UX PR such as #96:
+
+- [ ] Inspect the active PR diff and record the exact live head SHA.
+- [ ] Run the Hyper-V command and approve the protected environment deployment.
+- [ ] Verify all six captures are present and `review.scope` is `full`.
+- [ ] Verify `ux-audit / overall-gate` is green for that SHA.
+- [ ] Push a follow-up commit to the test PR.
+- [ ] Verify the former approval produces `STALE_EVIDENCE`.
+- [ ] Re-run the review for the new head and obtain a new `SIGNED_OFF` artifact.
+
+## Residual risks
+
+- The review VM restores and builds untrusted PR code before the reviewer runs. Diff inspection is a
+  mandatory human precondition; the checkpoint is not a substitute for that review. The workflow
+  verifies pre-build hashes, uses a fresh trusted reviewer checkout, and rejects retained compiler
+  and app processes, but VM code execution still depends on maintainer inspection.
+- The reviewer receives only `COPILOT_REVIEWER_TOKEN`, but that token still reaches the VM for the
+  reviewer process.
+- LLM prompt injection is possible through PR text, XAML, screenshots, and supporting files. The
+  reviewer prompt and contract explicitly treat those inputs as untrusted data.
+- `pull_request` workflows can start from a PR-provided definition. The final gate checks trusted
+  default-branch scripts, while CODEOWNERS plus a ruleset must protect the workflow definition and
+  require the trusted result.
+- A compromised Hyper-V host can falsify host-local facts. Keep the Hyper-V host physically and
+  administratively separate from general development workstations.
+
+## Local validation
+
+With PowerShell 7, Pester 5.7.1+, and PSScriptAnalyzer:
+
+```powershell
+Import-Module Pester -MinimumVersion 5.7.1
+Invoke-Pester tests/ci -CI
+
+Invoke-ScriptAnalyzer `
+  -Path '.github/hooks/scripts/ux-audit-verify-signoff.ps1' `
+  -Severity Warning,Error
+```
+
+CI analyzes all new and modified UX PowerShell and runs `actionlint` against the workflows.

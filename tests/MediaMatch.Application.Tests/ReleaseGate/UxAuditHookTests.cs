@@ -115,6 +115,7 @@ public sealed class UxAuditHookTests
             }
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
             foreach ($name in @(
+                'Get-UxOptionalProperty',
                 'Get-UiAutomationElements',
                 'Test-UiElementUsable',
                 'Test-HomePageContentReady',
@@ -227,6 +228,12 @@ public sealed class UxAuditHookTests
             param([string]$CaptureScript)
             $ErrorActionPreference = 'Stop'
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            $optionalProperty = $ast.Find({
+                param($node)
+                $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                    $node.Name -eq 'Get-UxOptionalProperty'
+            }, $true)
+            . ([scriptblock]::Create($optionalProperty.Extent.Text))
             $definition = $ast.Find({
                 param($node)
                 $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
@@ -259,6 +266,60 @@ public sealed class UxAuditHookTests
         using var result = JsonDocument.Parse(process.Stdout);
         result.RootElement.GetProperty("ready").GetBoolean().Should().BeTrue();
         result.RootElement.GetProperty("detail").GetString().Should().Contain("1040x1280");
+    }
+
+    [Fact]
+    public void CaptureReadiness_MissingOptionalUiaProperties_FailsReadinessWithoutStrictModeException()
+    {
+        var script = """
+            param([string]$CaptureScript)
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
+            foreach ($name in @(
+                'Get-UxOptionalProperty',
+                'Get-UiAutomationElements',
+                'Test-UiElementUsable',
+                'Test-HomePageContentReady',
+                'Get-CaptureReadiness',
+                'Get-UiWindowDimensionReadiness'
+            )) {
+                $definition = $ast.Find({
+                    param($node)
+                    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+                }, $true)
+                . ([scriptblock]::Create($definition.Extent.Text))
+            }
+            Set-StrictMode -Version Latest
+            $inspection = @'
+            {
+              "windows": [{
+                "hwnd": 4242,
+                "elements": [
+                  { "automationId": "SplashOverlay", "isOffscreen": true },
+                  { "automationId": "MainNavigationHome" }
+                ]
+              }]
+            }
+            '@ | ConvertFrom-Json
+            @{
+                capture = Get-CaptureReadiness -Inspection $inspection -SplashWasObserved $true
+                dimension = Get-UiWindowDimensionReadiness `
+                    -Inspection $inspection -WindowHandle 4242 -Dimension minimum
+            } | ConvertTo-Json -Depth 6
+            """;
+        var captureScript = Path.Combine(RepoRoot, ".github", "hooks", "scripts", "ux-audit-ci-capture.ps1");
+        using var repo = GitFixture.Create();
+
+        var process = RunPowerShell(
+            repo.Write("optional-uia-properties.ps1", script),
+            ["-CaptureScript", captureScript],
+            null,
+            repo.Root);
+
+        process.ExitCode.Should().Be(0, process.Stderr);
+        using var result = JsonDocument.Parse(process.Stdout);
+        result.RootElement.GetProperty("capture").GetProperty("ready").GetBoolean().Should().BeFalse();
+        result.RootElement.GetProperty("dimension").GetProperty("ready").GetBoolean().Should().BeFalse();
     }
 
     [Fact]
@@ -328,6 +389,7 @@ public sealed class UxAuditHookTests
             $ErrorActionPreference = 'Stop'
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
             foreach ($name in @(
+                'Get-UxOptionalProperty',
                 'Get-UiAutomationElements',
                 'Test-UiElementUsable',
                 'Test-HomePageContentReady',
@@ -406,6 +468,7 @@ public sealed class UxAuditHookTests
             $ErrorActionPreference = 'Stop'
             $ast = [Management.Automation.Language.Parser]::ParseFile($CaptureScript, [ref]$null, [ref]$null)
             foreach ($name in @(
+                'Get-UxOptionalProperty',
                 'Get-UiAutomationElements',
                 'Test-UiElementUsable',
                 'Test-HomePageContentReady',
