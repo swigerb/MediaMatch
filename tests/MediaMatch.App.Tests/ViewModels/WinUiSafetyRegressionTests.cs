@@ -1044,6 +1044,8 @@ public sealed class WinUiSafetyRegressionTests
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         codeBehind.Should().Contain("HomeContentGrid.Height = target");
         codeBehind.Should().Contain("minimumListArea = SubtitlesPanel.MinHeight");
+        codeBehind.Should().Contain("activeFlexibleRow?.Margin.Top ?? 0")
+            .And.Contain("activeFlexibleRow?.Margin.Bottom ?? 0");
         var subtitles = XDocument.Parse(Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
         ((double?)subtitles.Root!.Attribute("MinHeight")).Should().BeGreaterThan(440,
             "the keyless notice and download controls must scroll together above the status row");
@@ -1052,6 +1054,113 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element => (string?)element.Attribute("MinHeight") is not null)
             .Should().HaveCountGreaterThanOrEqualTo(2)
             .And.OnlyContain(element => (string?)element.Attribute("MinHeight") == "32");
+    }
+
+    [Fact]
+    public void HomePage_CompactEmptyStateAndReviewHeaderDoNotExposeClippedControls()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var emptyStateContent = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "EmptyStateContent");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        var emptyStateActions = emptyStateContent.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "EmptyStateActions");
+        emptyStateActions.Descendants()
+            .Where(element => element.Name.LocalName == "Button")
+            .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal("EmptyStateAddFilesButton", "EmptyStateAddFolderButton");
+        codeBehind.Should().Contain("HomePageLayoutMetrics.ShowEmptyStateControls(")
+            .And.Contain("EmptyStateActions.Visibility =")
+            .And.NotContain("EmptyStateAddFilesButton.Visibility =");
+        emptyStateContent.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") ==
+                "Add media files or a folder, or drop them here");
+
+        var matchedNames = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") == "Matched Names");
+        ((string?)matchedNames.Attribute("TextWrapping")).Should().Be("NoWrap");
+        var selectAllMatched = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "SelectAllReviewedFilesCheckBox");
+        ((string?)selectAllMatched.Attribute("Content")).Should().Be("Select all");
+    }
+
+    [Fact]
+    public void HomePage_ModePanelsUseOneFluentGapInsteadOfCollapsedRowSpacing()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var contentGrid = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "HomeContentGrid");
+        ((string?)contentGrid.Attribute("RowSpacing")).Should().Be("0");
+
+        foreach (var panelName in new[]
+        {
+            "FileMatchingCommandBar",
+            "WorkflowGuidanceArea",
+            "RenamePanel",
+            "EpisodesPanel",
+            "SubtitlesPanel",
+            "SfvPanel",
+            "FilterPanel",
+            "ListPanel",
+            "StatusBarGrid"
+        })
+        {
+            var panel = document.Descendants()
+                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == panelName);
+            ((string?)panel.Attribute("Margin")).Should().Be("0,8,0,0");
+        }
+
+        var shortState = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
+        shortState.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "Setter" &&
+            (string?)element.Attribute("Target") == "HomeContentGrid.RowSpacing");
+        var shortMargins = shortState.Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToDictionary(
+                element => (string)element.Attribute("Target")!,
+                element => (string)element.Attribute("Value")!);
+        foreach (var target in new[]
+        {
+            "FileMatchingCommandBar.Margin",
+            "WorkflowGuidanceArea.Margin",
+            "RenamePanel.Margin",
+            "EpisodesPanel.Margin",
+            "SubtitlesPanel.Margin",
+            "SfvPanel.Margin",
+            "FilterPanel.Margin",
+            "ListPanel.Margin",
+            "StatusBarGrid.Margin",
+            "RenameBatchProgressArea.Margin",
+            "RenameModeSummary.Margin"
+        })
+        {
+            shortMargins[target].Should().Be("0,4,0,0");
+        }
+        shortMargins["NotificationBar.Margin"].Should().Be("0,0,0,4");
+
+        foreach (var elementName in new[]
+        {
+            "NotificationBar",
+            "RenameBatchProgressArea",
+            "RenameModeSummary"
+        })
+        {
+            var gapElement = document.Descendants()
+                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == elementName);
+            ((string?)gapElement.Attribute("Margin")).Should().Be(
+                elementName == "NotificationBar" ? "0,0,0,8" : "0,8,0,0");
+        }
     }
 
     [Fact]
