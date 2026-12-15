@@ -67,7 +67,12 @@ public partial class App : Microsoft.UI.Xaml.Application
             ApplySavedAppearance(startupSettings.Settings);
 
             var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
-            if (!settingsRepo.SettingsFileExists())
+            if (startupSettings.CredentialRecoveryOccurred)
+            {
+                MainWindow.NavigateToSettings();
+                initialPage = "Settings credential recovery";
+            }
+            else if (!settingsRepo.SettingsFileExists())
             {
                 MainWindow.NavigateToSettings(firstRun: true);
                 initialPage = "First-run Settings";
@@ -131,7 +136,13 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Load persisted settings so API keys flow into provider singletons
         var encryption = new SettingsEncryption();
-        var settingsRepo = new SettingsRepository(encryption);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            onRecoveryWarning: warning =>
+                Log.Warning("{CredentialStoreRecovery}", warning));
+        var settingsRepo = new SettingsRepository(
+            encryption,
+            credentialStore: credentialStore);
         var startupSettings = SettingsStartupLoader.Load(settingsRepo);
         var savedSettings = startupSettings.Settings;
         if (startupSettings.LoadError is not null)
@@ -142,6 +153,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
             OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            TvdbPin = savedSettings.ApiKeys.TvdbPin,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
@@ -167,6 +179,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Settings persistence (re-register the instances we already created)
         services.AddSingleton<ISettingsEncryption>(encryption);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
         services.AddSingleton(startupSettings);
 

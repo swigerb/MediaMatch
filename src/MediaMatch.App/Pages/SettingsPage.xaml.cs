@@ -4,6 +4,7 @@ using MediaMatch.App.Services;
 using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -48,6 +49,8 @@ public sealed partial class SettingsPage : Page
             {
                 UpdateLoadState();
             }
+
+            AnnounceProviderTestResult(e.PropertyName);
         };
         UpdateLoadState();
     }
@@ -107,6 +110,25 @@ public sealed partial class SettingsPage : Page
         _retryLoadSettingsButton.Visibility = ViewModel.NeedsSettingsLoadRetry
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private void AnnounceProviderTestResult(string? propertyName)
+    {
+        var region = propertyName switch
+        {
+            nameof(SettingsViewModel.TmdbTestStatus) => TmdbKeyTestResult,
+            nameof(SettingsViewModel.OmdbTestStatus) => OmdbKeyTestResult,
+            nameof(SettingsViewModel.TvdbTestStatus) => TvdbKeyTestResult,
+            nameof(SettingsViewModel.OpenSubtitlesTestStatus) =>
+                OpenSubtitlesKeyTestResult,
+            _ => null
+        };
+        if (region is null)
+            return;
+
+        DispatcherQueue.TryEnqueue(() =>
+            FrameworkElementAutomationPeer.FromElement(region)
+                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
     }
 
     private async void EditMoviePattern_Click(object sender, RoutedEventArgs e) =>

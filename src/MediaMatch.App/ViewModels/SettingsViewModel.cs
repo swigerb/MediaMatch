@@ -4,6 +4,7 @@ using MediaMatch.App.Services;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Configuration;
@@ -41,37 +42,66 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IUpdateCheckService? _updateCheckService;
     private readonly ILiveSettingsService? _liveSettingsService;
     private readonly INavigationService? _navigationService;
+    private readonly IProviderKeyValidator? _providerKeyValidator;
     private readonly IExpressionEngine _expressionEngine;
     private SettingsDraft? _savedDraft;
     private bool _isApplyingSnapshot;
+    private bool _isApplyingCredentialRecoveryState;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestTmdbApiKeyCommand))]
     public partial string TmdbApiKey { get; set; } = string.Empty;
     partial void OnTmdbApiKeyChanged(string value)
     {
         OnPropertyChanged(nameof(HasTmdbApiKey));
         OnPropertyChanged(nameof(TmdbStatus));
+        TmdbTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
+
+    /// <summary>Gets or sets the OMDb API key.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestOmdbApiKeyCommand))]
+    public partial string OmdbApiKey { get; set; } = string.Empty;
+    partial void OnOmdbApiKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasOmdbApiKey));
+        OnPropertyChanged(nameof(OmdbStatus));
+        OmdbTestStatus = string.Empty;
         UpdateDirtyState();
     }
 
     /// <summary>Gets or sets the TVDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestTvdbApiKeyCommand))]
     public partial string TvdbApiKey { get; set; } = string.Empty;
     partial void OnTvdbApiKeyChanged(string value)
     {
         OnPropertyChanged(nameof(HasTvdbApiKey));
         OnPropertyChanged(nameof(TvdbStatus));
+        TvdbTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
+
+    /// <summary>Gets or sets the optional TVDB subscriber PIN.</summary>
+    [ObservableProperty]
+    public partial string TvdbPin { get; set; } = string.Empty;
+    partial void OnTvdbPinChanged(string value)
+    {
+        TvdbTestStatus = string.Empty;
         UpdateDirtyState();
     }
 
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestOpenSubtitlesApiKeyCommand))]
     public partial string OpenSubtitlesApiKey { get; set; } = string.Empty;
     partial void OnOpenSubtitlesApiKeyChanged(string value)
     {
         OnPropertyChanged(nameof(HasOpenSubtitlesApiKey));
         OnPropertyChanged(nameof(OpenSubtitlesStatus));
+        OpenSubtitlesTestStatus = string.Empty;
         UpdateDirtyState();
     }
 
@@ -149,6 +179,9 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the TMDB key is configured.</summary>
     public bool HasTmdbApiKey => !string.IsNullOrWhiteSpace(TmdbApiKey);
 
+    /// <summary>Gets a value indicating whether the OMDb key is configured.</summary>
+    public bool HasOmdbApiKey => !string.IsNullOrWhiteSpace(OmdbApiKey);
+
     /// <summary>Gets a value indicating whether the TVDB key is configured.</summary>
     public bool HasTvdbApiKey => !string.IsNullOrWhiteSpace(TvdbApiKey);
 
@@ -156,8 +189,16 @@ public partial class SettingsViewModel : ViewModelBase
     public bool HasOpenSubtitlesApiKey =>
         !string.IsNullOrWhiteSpace(OpenSubtitlesApiKey);
 
+    public bool CanTestTmdbApiKey => HasTmdbApiKey;
+    public bool CanTestOmdbApiKey => HasOmdbApiKey;
+    public bool CanTestTvdbApiKey => HasTvdbApiKey;
+    public bool CanTestOpenSubtitlesApiKey => HasOpenSubtitlesApiKey;
+
     /// <summary>Gets the display status for TMDB.</summary>
     public string TmdbStatus => HasTmdbApiKey ? "Configured" : "Optional · not configured";
+
+    /// <summary>Gets the display status for OMDb.</summary>
+    public string OmdbStatus => HasOmdbApiKey ? "Configured" : "Optional · not configured";
 
     /// <summary>Gets the display status for TVDB.</summary>
     public string TvdbStatus => HasTvdbApiKey ? "Configured" : "Optional · not configured";
@@ -165,6 +206,46 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>Gets the display status for OpenSubtitles.</summary>
     public string OpenSubtitlesStatus =>
         HasOpenSubtitlesApiKey ? "Configured" : "Optional · not configured";
+
+    public bool CanClearTmdbApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.TmdbApiKey);
+    public bool CanClearOmdbApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.OmdbApiKey);
+    public bool CanClearTvdbApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.TvdbApiKey) ||
+        !string.IsNullOrWhiteSpace(_savedDraft?.TvdbPin);
+    public bool CanClearOpenSubtitlesApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.OpenSubtitlesApiKey);
+
+    /// <summary>Providers that are ready without user-supplied credentials.</summary>
+    public IReadOnlyList<ProviderReadySettings> BuiltInProviders { get; }
+
+    [ObservableProperty]
+    public partial string TmdbTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OmdbTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TvdbTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OpenSubtitlesTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowCredentialRecoveryNotice { get; set; }
+    partial void OnShowCredentialRecoveryNoticeChanged(bool value)
+    {
+        if (value || _isApplyingCredentialRecoveryState)
+            return;
+
+        (_settingsRepository as ICredentialRecoveryState)?
+            .ClearCredentialRecovery();
+        CredentialRecoveryArchivePath = string.Empty;
+        OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+    }
+
+    public string CredentialRecoveryArchivePath { get; private set; } = string.Empty;
 
     /// <summary>Gets a value indicating whether this build supports update checks.</summary>
     public bool CanCheckForUpdates => _updateCheckService?.SupportsUpdateChecks == true;
@@ -307,7 +388,9 @@ public partial class SettingsViewModel : ViewModelBase
         ILiveSettingsService? liveSettingsService = null,
         MetadataCache? metadataCache = null,
         IExpressionEngine? expressionEngine = null,
-        INavigationService? navigationService = null)
+        INavigationService? navigationService = null,
+        IProviderKeyValidator? providerKeyValidator = null,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
@@ -315,7 +398,10 @@ public partial class SettingsViewModel : ViewModelBase
         _liveSettingsService = liveSettingsService;
         _metadataCache = metadataCache;
         _navigationService = navigationService;
+        _providerKeyValidator = providerKeyValidator;
         _expressionEngine = expressionEngine ?? new ScribanExpressionEngine();
+        BuiltInProviders = CreateBuiltInProviders(providerRegistry);
+        RefreshCredentialRecoveryNotice();
         UpdateRenamePreview();
     }
 
@@ -333,9 +419,12 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             var settings = await _settingsRepository.LoadAsync();
+            RefreshCredentialRecoveryNotice();
 
             TmdbApiKey = settings.ApiKeys.TmdbApiKey;
+            OmdbApiKey = settings.ApiKeys.OmdbApiKey;
             TvdbApiKey = settings.ApiKeys.TvdbApiKey;
+            TvdbPin = settings.ApiKeys.TvdbPin;
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey;
 
             MovieRenamePattern = settings.RenamePatterns.MoviePattern;
@@ -389,7 +478,9 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             TmdbApiKey = TmdbApiKey.Trim();
+            OmdbApiKey = OmdbApiKey.Trim();
             TvdbApiKey = TvdbApiKey.Trim();
+            TvdbPin = TvdbPin.Trim();
             OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
 
             try
@@ -397,7 +488,9 @@ public partial class SettingsViewModel : ViewModelBase
                 await _settingsRepository.UpdateAsync(settings =>
                 {
                     settings.ApiKeys.TmdbApiKey = TmdbApiKey.Trim();
+                    settings.ApiKeys.OmdbApiKey = OmdbApiKey.Trim();
                     settings.ApiKeys.TvdbApiKey = TvdbApiKey.Trim();
+                    settings.ApiKeys.TvdbPin = TvdbPin.Trim();
                     settings.ApiKeys.OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
                     settings.RenamePatterns.MoviePattern = MovieRenamePattern;
                     settings.RenamePatterns.SeriesPattern = SeriesRenamePattern;
@@ -416,6 +509,7 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            RefreshCredentialRecoveryNotice();
             CaptureSavedDraft();
             ShowWelcomeBanner = false;
             if (_liveSettingsService is not null)
@@ -462,7 +556,9 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             TmdbApiKey = _savedDraft.TmdbApiKey;
+            OmdbApiKey = _savedDraft.OmdbApiKey;
             TvdbApiKey = _savedDraft.TvdbApiKey;
+            TvdbPin = _savedDraft.TvdbPin;
             OpenSubtitlesApiKey = _savedDraft.OpenSubtitlesApiKey;
             MovieRenamePattern = _savedDraft.MovieRenamePattern;
             SeriesRenamePattern = _savedDraft.SeriesRenamePattern;
@@ -491,10 +587,49 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void ClearOmdbApiKey()
+    {
+        OmdbApiKey = string.Empty;
+    }
+
+    [RelayCommand]
     private void ClearTvdbApiKey()
     {
         TvdbApiKey = string.Empty;
+        TvdbPin = string.Empty;
     }
+
+    [RelayCommand(CanExecute = nameof(CanTestTmdbApiKey))]
+    private async Task TestTmdbApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "tmdb",
+            TmdbApiKey,
+            secondaryCredential: null,
+            setResult: result => TmdbTestStatus = result);
+
+    [RelayCommand(CanExecute = nameof(CanTestOmdbApiKey))]
+    private async Task TestOmdbApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "omdb",
+            OmdbApiKey,
+            secondaryCredential: null,
+            setResult: result => OmdbTestStatus = result);
+
+    [RelayCommand(CanExecute = nameof(CanTestTvdbApiKey))]
+    private async Task TestTvdbApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "tvdb",
+            TvdbApiKey,
+            TvdbPin,
+            setResult: result => TvdbTestStatus = result);
+
+    [RelayCommand(CanExecute = nameof(CanTestOpenSubtitlesApiKey))]
+    private async Task TestOpenSubtitlesApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "opensubtitles",
+            OpenSubtitlesApiKey,
+            secondaryCredential: null,
+            setResult: result => OpenSubtitlesTestStatus = result);
 
     [RelayCommand]
     private void ClearOpenSubtitlesApiKey()
@@ -598,9 +733,19 @@ public partial class SettingsViewModel : ViewModelBase
             SetStatus("TMDB API key contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
+        if (!IsValidApiKey(OmdbApiKey))
+        {
+            SetStatus("OMDb API key contains invalid characters.", SettingsStatusSeverity.Error);
+            return false;
+        }
         if (!IsValidApiKey(TvdbApiKey))
         {
             SetStatus("TVDB API key contains invalid characters.", SettingsStatusSeverity.Error);
+            return false;
+        }
+        if (!IsValidApiKey(TvdbPin))
+        {
+            SetStatus("TVDB subscriber PIN contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
         if (!IsValidApiKey(OpenSubtitlesApiKey))
@@ -737,7 +882,9 @@ public partial class SettingsViewModel : ViewModelBase
     {
         _savedDraft = new SettingsDraft(
             TmdbApiKey,
+            OmdbApiKey,
             TvdbApiKey,
+            TvdbPin,
             OpenSubtitlesApiKey,
             MovieRenamePattern,
             SeriesRenamePattern,
@@ -747,6 +894,7 @@ public partial class SettingsViewModel : ViewModelBase
             SelectedThemeIndex,
             SelectedFontScaleIndex);
         IsDirty = false;
+        NotifyClearStateChanged();
     }
 
     private void UpdateDirtyState()
@@ -761,7 +909,9 @@ public partial class SettingsViewModel : ViewModelBase
 
         var current = new SettingsDraft(
             TmdbApiKey,
+            OmdbApiKey,
             TvdbApiKey,
+            TvdbPin,
             OpenSubtitlesApiKey,
             MovieRenamePattern,
             SeriesRenamePattern,
@@ -771,6 +921,104 @@ public partial class SettingsViewModel : ViewModelBase
             SelectedThemeIndex,
             SelectedFontScaleIndex);
         IsDirty = current != _savedDraft;
+    }
+
+    private void NotifyClearStateChanged()
+    {
+        OnPropertyChanged(nameof(CanClearTmdbApiKey));
+        OnPropertyChanged(nameof(CanClearOmdbApiKey));
+        OnPropertyChanged(nameof(CanClearTvdbApiKey));
+        OnPropertyChanged(nameof(CanClearOpenSubtitlesApiKey));
+    }
+
+    private async Task TestProviderKeyAsync(
+        string providerId,
+        string credential,
+        string? secondaryCredential,
+        Action<string> setResult)
+    {
+        if (_providerKeyValidator is null)
+        {
+            setResult("Couldn't reach provider");
+            return;
+        }
+
+        setResult("Testing…");
+        var result = await _providerKeyValidator.ValidateAsync(
+            providerId,
+            credential,
+            secondaryCredential);
+        setResult(result.Message ??
+            result.Status switch
+            {
+                ProviderKeyValidationStatus.Valid => "Valid",
+                ProviderKeyValidationStatus.InvalidKey => "Invalid key",
+                _ => "Couldn't reach provider"
+            });
+    }
+
+    private void RefreshCredentialRecoveryNotice()
+    {
+        var archivePath =
+            (_settingsRepository as ICredentialRecoveryState)?
+                .CredentialRecoveryArchivePath;
+        _isApplyingCredentialRecoveryState = true;
+        try
+        {
+            CredentialRecoveryArchivePath =
+                string.IsNullOrWhiteSpace(archivePath)
+                    ? string.Empty
+                    : archivePath;
+            ShowCredentialRecoveryNotice =
+                !string.IsNullOrWhiteSpace(archivePath);
+            OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+        }
+        finally
+        {
+            _isApplyingCredentialRecoveryState = false;
+        }
+    }
+
+    private static IReadOnlyList<ProviderReadySettings> CreateBuiltInProviders(
+        IMediaProviderRegistry? registry)
+    {
+        if (registry is null)
+        {
+            return new ProviderReadySettings[]
+            {
+                new("tvmaze", "TVmaze", "TV show matching", "SettingsTvmazeReady", "TVmaze ready without configuration", true),
+                new("wikidata", "Wikidata", "Movie matching", "SettingsWikidataReady", "Wikidata ready without configuration", true)
+            };
+        }
+
+        var providers = registry.Providers
+            .Where(provider =>
+                provider.AuthMode == ProviderAuthMode.Keyless ||
+                provider.AuthMode == ProviderAuthMode.LocalIndex &&
+                provider.Id.Contains("imdb", StringComparison.OrdinalIgnoreCase))
+            .Where(provider =>
+                !provider.Id.Equals("nfo", StringComparison.OrdinalIgnoreCase) &&
+                !provider.Id.Equals("xml", StringComparison.OrdinalIgnoreCase))
+            .Where(provider => provider.IsConfigured)
+            .Select(provider => new ProviderReadySettings(
+                provider.Id,
+                provider.DisplayName,
+                provider.SupportedKinds switch
+                {
+                    var kinds when (kinds & MediaKinds.Movie) != 0 &&
+                                   (kinds & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0 =>
+                        "Movie and TV metadata",
+                    var kinds when (kinds & MediaKinds.Movie) != 0 =>
+                        "Movie matching",
+                    _ => "TV show matching"
+                },
+                $"Settings{new string(provider.Id.Where(char.IsLetterOrDigit).ToArray())}Ready",
+                $"{provider.DisplayName} ready without configuration",
+                provider.IsConfigured))
+            .OrderBy(provider => provider.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return providers;
     }
 
     private void SetStatus(string message, SettingsStatusSeverity severity =
@@ -792,7 +1040,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     private sealed record SettingsDraft(
         string TmdbApiKey,
+        string OmdbApiKey,
         string TvdbApiKey,
+        string TvdbPin,
         string OpenSubtitlesApiKey,
         string MovieRenamePattern,
         string SeriesRenamePattern,
@@ -892,4 +1142,31 @@ public partial class SettingsViewModel : ViewModelBase
         titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
     }
 #endif
+}
+
+/// <summary>Read-only settings row for a provider that requires no API key.</summary>
+public sealed class ProviderReadySettings
+{
+    public ProviderReadySettings(
+        string id,
+        string displayName,
+        string description,
+        string automationId,
+        string automationName,
+        bool isReady)
+    {
+        Id = id;
+        DisplayName = displayName;
+        Description = description;
+        AutomationId = automationId;
+        AutomationName = automationName;
+        IsReady = isReady;
+    }
+
+    public string Id { get; }
+    public string DisplayName { get; }
+    public string Description { get; }
+    public string AutomationId { get; }
+    public string AutomationName { get; }
+    public bool IsReady { get; }
 }

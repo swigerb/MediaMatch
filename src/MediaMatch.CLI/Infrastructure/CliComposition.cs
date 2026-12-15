@@ -43,7 +43,14 @@ internal static class CliComposition
             encryption = new AesFileEncryption(Path.Combine(paths.SettingsDirectory, ".encryption-key"));
         }
 
-        var repository = new SettingsRepository(encryption, paths.SettingsDirectory);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            paths.SettingsDirectory,
+            warning => Serilog.Log.Warning("{CredentialStoreRecovery}", warning));
+        var repository = new SettingsRepository(
+            encryption,
+            paths.SettingsDirectory,
+            credentialStore: credentialStore);
         var invocationDirectory = Path.GetFullPath(
             workingDirectory ?? Directory.GetCurrentDirectory());
         var configuration = await CommandConfigurationResolver
@@ -70,6 +77,7 @@ internal static class CliComposition
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddSerilog(dispose: true));
         services.AddSingleton<ISettingsEncryption>(encryption);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(repository);
         services.AddSingleton(configuration);
         services.AddOpenTelemetry()

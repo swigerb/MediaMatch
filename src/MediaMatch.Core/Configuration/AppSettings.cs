@@ -156,7 +156,7 @@ public sealed class PresetDefinitionSettings
 
 /// <summary>
 /// API key values for external metadata services.
-/// Values are encrypted at rest via <see cref="ISettingsEncryption"/>.
+/// Values are persisted separately through <see cref="ISecureCredentialStore"/>.
 /// </summary>
 public sealed class ApiKeySettings
 {

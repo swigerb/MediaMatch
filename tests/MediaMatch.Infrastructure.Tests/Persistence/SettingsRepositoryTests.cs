@@ -224,9 +224,12 @@ public sealed class SettingsRepositoryTests
             // In-memory settings must NOT be mutated by save
             settings.ApiKeys.TmdbApiKey.Should().Be("tmdb-plain");
 
-            // Raw file content should contain encrypted form
+            // Settings JSON contains only placeholders; the protected store contains the value.
             var raw = await File.ReadAllTextAsync(Path.Combine(dir, "settings.json"));
-            raw.Should().Contain("ENC:tmdb-plain");
+            raw.Should().NotContain("tmdb-plain");
+            var credentialStore = await File.ReadAllTextAsync(
+                Path.Combine(dir, "credentials.dat"));
+            credentialStore.Should().StartWith("ENC:");
 
             // Loaded settings should be decrypted
             var loaded = await repo.LoadAsync();
@@ -823,6 +826,8 @@ public sealed class SettingsRepositoryTests
                     "jellyfin-super-secret" => "ENC-JELLYFIN",
                     _ => value
                 });
+            encryption.Setup(e => e.Decrypt(It.IsAny<string>()))
+                .Returns<string>(value => value);
 
             using var repo = new SettingsRepository(encryption.Object, dir);
             var settings = new AppSettings();

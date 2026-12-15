@@ -1,5 +1,7 @@
 using System.Net;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -26,10 +28,12 @@ public sealed partial class TvdbEpisodeProvider :
     private readonly ILogger<TvdbEpisodeProvider> _logger;
     private readonly IMetadataRequestContext? _requestContext;
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private readonly TimeProvider _timeProvider;
 
     private string? _bearerToken;
     private string? _authenticatedApiKey;
     private string? _authenticatedPin;
+    private DateTimeOffset _tokenExpiresAt;
     private readonly SemaphoreSlim _authLock = new(1, 1);
 
     /// <inheritdoc />
@@ -47,7 +51,8 @@ public sealed partial class TvdbEpisodeProvider :
         ILogger<TvdbEpisodeProvider> logger,
         ILiveProviderConfiguration? liveConfiguration = null,
         IMetadataRequestContext? requestContext = null,
-        IProviderFailureDiagnostics? failureDiagnostics = null)
+        IProviderFailureDiagnostics? failureDiagnostics = null,
+        TimeProvider? timeProvider = null)
     {
         _http = http;
         _cache = cache;
@@ -56,6 +61,7 @@ public sealed partial class TvdbEpisodeProvider :
         _logger = logger;
         _requestContext = requestContext;
         _failureDiagnostics = failureDiagnostics;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>Gets a value indicating whether a TVDb API key has been configured.</summary>
@@ -81,15 +87,13 @@ public sealed partial class TvdbEpisodeProvider :
         {
             return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async token =>
             {
-                await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
-
                 var url = $"{config.TvdbBaseUrl}/search?query={Uri.EscapeDataString(query)}&type=series";
 
                 _logger.LogDebug("TVDb series search: {Query}", query);
 
-                var response = await _http.GetAsync(
+                var response = await GetAuthenticatedAsync(
                     url,
-                    AuthHeaders(),
+                    config,
                     TvdbEpisodeJsonContext.Default.TvdbResponseListTvdbSearchResult,
                     token).ConfigureAwait(false);
                 if (response?.Data is null)
@@ -144,8 +148,6 @@ public sealed partial class TvdbEpisodeProvider :
         {
             return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
             {
-            await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
-
             var seasonType = sortOrder switch
             {
                 SortOrder.DvdOrder => "dvd",
@@ -161,9 +163,9 @@ public sealed partial class TvdbEpisodeProvider :
             while (true)
             {
                 var url = $"{config.TvdbBaseUrl}/series/{series.Id}/episodes/{seasonType}?page={page}";
-                var response = await _http.GetAsync(
+                var response = await GetAuthenticatedAsync(
                     url,
-                    AuthHeaders(),
+                    config,
                     TvdbEpisodeJsonContext.Default.TvdbResponseTvdbEpisodesData,
                     token).ConfigureAwait(false);
 
@@ -237,15 +239,13 @@ public sealed partial class TvdbEpisodeProvider :
         {
             return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
             {
-                await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
-
             var url = $"{config.TvdbBaseUrl}/series/{series.Id}/extended";
 
             _logger.LogDebug("TVDb series info: {SeriesId}", series.Id);
 
-            var response = await _http.GetAsync(
+            var response = await GetAuthenticatedAsync(
                 url,
-                AuthHeaders(),
+                config,
                 TvdbEpisodeJsonContext.Default.TvdbResponseTvdbSeriesDetail,
                 token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"TVDb returned no data for series {series.Id}");
@@ -301,17 +301,13 @@ public sealed partial class TvdbEpisodeProvider :
         ApiConfiguration config,
         CancellationToken ct)
     {
-        if (_bearerToken is not null &&
-            string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
-            string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal))
+        if (HasCurrentToken(config))
             return;
 
         await _authLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (_bearerToken is not null &&
-                string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
-                string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal))
+            if (HasCurrentToken(config))
                 return;
 
             _bearerToken = null;
@@ -331,12 +327,98 @@ public sealed partial class TvdbEpisodeProvider :
                 ?? throw new InvalidOperationException("Failed to authenticate with TVDb API");
             _authenticatedApiKey = config.TvdbApiKey;
             _authenticatedPin = config.TvdbPin;
+            _tokenExpiresAt = ReadTokenExpiry(_bearerToken) ??
+                _timeProvider.GetUtcNow().AddMinutes(50);
 
             _logger.LogInformation("TVDb authentication successful");
         }
         finally
         {
             _authLock.Release();
+        }
+    }
+
+    private async Task<T?> GetAuthenticatedAsync<T>(
+        string url,
+        ApiConfiguration config,
+        JsonTypeInfo<T> jsonTypeInfo,
+        CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await EnsureAuthenticatedAsync(config, ct).ConfigureAwait(false);
+            var rejectedToken = _bearerToken;
+            try
+            {
+                return await _http.GetAsync(
+                        url,
+                        AuthHeaders(),
+                        jsonTypeInfo,
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (
+                attempt == 0 &&
+                ex.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await InvalidateTokenAsync(rejectedToken, ct).ConfigureAwait(false);
+            }
+        }
+
+        throw new InvalidOperationException("TVDb authentication retry failed.");
+    }
+
+    private async Task InvalidateTokenAsync(
+        string? rejectedToken,
+        CancellationToken ct)
+    {
+        await _authLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!string.IsNullOrEmpty(rejectedToken) &&
+                string.Equals(_bearerToken, rejectedToken, StringComparison.Ordinal))
+            {
+                _bearerToken = null;
+                _tokenExpiresAt = default;
+            }
+        }
+        finally
+        {
+            _authLock.Release();
+        }
+    }
+
+    private bool HasCurrentToken(ApiConfiguration config) =>
+        !string.IsNullOrEmpty(_bearerToken) &&
+        string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
+        string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal) &&
+        _tokenExpiresAt > _timeProvider.GetUtcNow().AddMinutes(1);
+
+    private static DateTimeOffset? ReadTokenExpiry(string token)
+    {
+        var parts = token.Split('.');
+        if (parts.Length < 2)
+            return null;
+
+        try
+        {
+            var payload = parts[1]
+                .Replace('-', '+')
+                .Replace('_', '/');
+            payload += new string('=', (4 - payload.Length % 4) % 4);
+            using var document = JsonDocument.Parse(
+                Convert.FromBase64String(payload));
+            return document.RootElement.TryGetProperty("exp", out var expiry) &&
+                   expiry.TryGetInt64(out var seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : null;
+        }
+        catch (Exception ex) when (ex is
+            FormatException or
+            JsonException or
+            ArgumentOutOfRangeException)
+        {
+            return null;
         }
     }
 

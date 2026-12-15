@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using MediaMatch.Core.Models;
+using MediaMatch.Infrastructure.Providers;
 
 namespace MediaMatch.Infrastructure.Caching;
 
@@ -9,6 +10,7 @@ namespace MediaMatch.Infrastructure.Caching;
 [JsonSerializable(typeof(IReadOnlyList<SearchResult>))]
 [JsonSerializable(typeof(IReadOnlyList<Episode>))]
 [JsonSerializable(typeof(IReadOnlyList<Movie>))]
+[JsonSerializable(typeof(IReadOnlyList<OmdbSeriesMatch>))]
 [JsonSerializable(typeof(IReadOnlyList<Artwork>))]
 [JsonSerializable(typeof(MediaCandidate))]
 [JsonSerializable(typeof(MovieInfo))]

@@ -230,6 +230,89 @@ public sealed class TvdbEpisodeProviderTests
     }
 
     [Fact]
+    public async Task SearchAsync_MultipleCalls_ReusesJwtLogin()
+    {
+        var loginCount = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                var isLogin = request.RequestUri!.ToString()
+                    .Contains("/login", StringComparison.Ordinal);
+                if (isLogin)
+                    loginCount++;
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        isLogin
+                            ? _loginResponse
+                            : """{"status":"success","data":[]}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var provider = CreateProvider(handler.Object);
+
+        await provider.SearchAsync("First");
+        await provider.SearchAsync("Second");
+
+        loginCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task SearchAsync_UnauthorizedOnce_ReauthenticatesAndRetries()
+    {
+        var loginCount = 0;
+        var searchCount = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                var isLogin = request.RequestUri!.ToString()
+                    .Contains("/login", StringComparison.Ordinal);
+                if (isLogin)
+                {
+                    loginCount++;
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            $"{{\"status\":\"success\",\"data\":{{\"token\":\"token-{loginCount}\"}}}}",
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }
+
+                searchCount++;
+                if (searchCount == 1)
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"status":"success","data":[{"tvdb_id":"1","name":"Breaking Bad"}]}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var provider = CreateProvider(handler.Object);
+
+        var results = await provider.SearchAsync("Breaking Bad");
+
+        results.Should().ContainSingle();
+        loginCount.Should().Be(2);
+        searchCount.Should().Be(2);
+    }
+
+    [Fact]
     public async Task SearchAsync_NullResponse_ReturnsEmpty()
     {
         var handler = CreateUrlRoutingHandler(new Dictionary<string, string>
