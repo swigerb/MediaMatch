@@ -22,7 +22,9 @@
         </Style>
     </ContentDialog.Resources>
 
-    <ScrollViewer MaxHeight="480" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="ShortcutScrollViewer" MaxHeight="690" VerticalScrollBarVisibility="Auto"
+                  AutomationProperties.Name="Keyboard shortcut list"
+                  AutomationProperties.AutomationId="ShortcutScrollViewer">
         <StackPanel MinWidth="440" Spacing="16">
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -139,7 +141,7 @@
             <TextBlock
                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                 Style="{StaticResource CaptionTextBlockStyle}"
-                Text="Workflow shortcuts are inactive while typing, using the console, or while a dialog is open. Apply runs only when a reviewed plan is eligible."
+                Text="Workflow shortcuts are inactive while typing, while the console is open, or while a dialog is open. Apply runs only when a reviewed plan is eligible."
                 TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>

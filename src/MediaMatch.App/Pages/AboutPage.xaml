@@ -40,9 +40,13 @@
                 Content="Copy Version &amp; Environment"
                 Command="{x:Bind ViewModel.CopyVersionAndEnvironmentCommand}"
                 HorizontalAlignment="Left"
-                AutomationProperties.Name="Copy version and environment for a bug report"
+                AutomationProperties.Name="Copy Version &amp; Environment for a bug report"
                 AutomationProperties.HelpText="Copies non-sensitive application and runtime details"
                 AutomationProperties.AutomationId="CopyVersionEnvironmentButton" />
+            <TextBlock Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}" TextWrapping="Wrap"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="CopyVersionEnvironmentStatus" />
 
             <!-- Links -->
             <StackPanel Spacing="8">
@@ -54,6 +58,7 @@
                     TabIndex="1"
                     Command="{x:Bind ViewModel.OpenGitHubCommand}"
                     Content="GitHub Repository"
+                    AutomationProperties.AutomationId="AboutGitHubLink"
                     AutomationProperties.Name="Open GitHub repository in browser" />
             </StackPanel>
 

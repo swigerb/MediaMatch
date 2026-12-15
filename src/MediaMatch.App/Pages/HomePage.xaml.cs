@@ -578,12 +578,6 @@ public sealed partial class HomePage : Page
                     await ViewModel.MatchCommand.ExecuteAsync(null);
                 break;
 
-            case VirtualKey.Enter when sender.Modifiers == VirtualKeyModifiers.Control:
-                args.Handled = true;
-                if (canRunRenameCommand(ViewModel.RenameCommand.CanExecute(null)))
-                    await ViewModel.RenameCommand.ExecuteAsync(null);
-                break;
-
             case VirtualKey.T when
                 sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift):
                 args.Handled = true;
@@ -597,6 +591,14 @@ public sealed partial class HomePage : Page
                     PresetsDropDown.Flyout.ShowAt(PresetsDropDown);
                 break;
         }
+    }
+
+    internal async Task ApplyReviewedShortcutAsync()
+    {
+        if (KeyboardShortcutPolicy.CanRunRenameCommand(
+                IsRenameModeActive, ViewModel.RenameCommand.CanExecute(null), IsTextEntryFocused(),
+                App.MainWindow.IsCommandConsoleOpen, App.MainWindow.HasOpenModalDialog()))
+            await ViewModel.RenameCommand.ExecuteAsync(null);
     }
 
     private void SelectModeByShortcut(int modeIndex)

@@ -46,7 +46,6 @@
         <KeyboardAccelerator Key="F5" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />

@@ -372,7 +372,7 @@ silently uses an input file's parent as a library destination.
 | `F1` | Open the keyboard shortcuts reference |
 | `Ctrl+Shift+C` | Show or hide the command console |
 
-Workflow shortcuts are inactive while typing, using the command console, or while a dialog is open.
+Workflow shortcuts are inactive while typing, while the command console is open, or while a dialog is open.
 Apply runs only when a reviewed plan is eligible, and its exact reviewed selections and action are used.
 
 ---
