@@ -276,6 +276,41 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void HomePage_CompletedBatchActionsStayInlineAndExposeStableContracts()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var strip = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") ==
+                "CompletedBatchActionStrip");
+        var actionIds = strip.Descendants()
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Where(id => id is not null)
+            .ToList();
+
+        actionIds.Should().Equal([
+            "UndoBatchButton",
+            "OpenCompletedFolderButton",
+            "ClearCompletedButton"
+        ]);
+        strip.Descendants()
+            .Where(element => element.Name.LocalName == "Button")
+            .Should().OnlyContain(button =>
+                (string?)button.Attribute("AutomationProperties.Name") != null);
+        strip.Attribute("Visibility")!.Value.Should().Contain(
+            "ViewModel.HasCompletedBatch");
+        xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+        xaml.Should().NotContain("Label=\"Undo last apply\"");
+        xaml.Should().Contain("{StaticResource CompletedStatusBadgeStyle}");
+        xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBackgroundBrush}");
+        xaml.Should().Contain("{x:Bind DisplayDestinationFileName, Mode=OneWay}");
+        xaml.Should().Contain("{x:Bind CurrentFileName, Mode=OneWay}");
+    }
+
+    [Fact]
     public void ConsoleToggle_WiresAcceleratorAndFooterButtonContracts()
     {
         var pane = XDocument.Parse(
@@ -789,7 +824,7 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("FocusManager.GetFocusedElement");
         codeBehind.Should().NotContain("override void OnKeyboardAcceleratorInvoked");
         codeBehind.Should().Contain("\"Nothing to undo.\"");
-        xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoLastApplyButton\"");
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoBatchButton\"");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
     }
 

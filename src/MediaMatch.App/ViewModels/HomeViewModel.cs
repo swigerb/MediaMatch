@@ -155,6 +155,9 @@ public partial class HomeViewModel : ViewModelBase
     private bool _hasExplicitSourceSelection;
     private bool _updatingSelection;
     private int _pendingDropBatches;
+    private Guid? _completedBatchId;
+    private string _completedOutputRoot = string.Empty;
+    private int _completedItemCount;
 
     /// <summary>Left pane: original files loaded by the user.</summary>
     public ObservableCollection<FileItemViewModel> OriginalFiles { get; } = [];
@@ -182,6 +185,12 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Optional destination folder picker used by tests and alternate heads.</summary>
     public Func<FileItemViewModel, Task<string?>>? DestinationFolderSelector { get; set; }
 
+    /// <summary>Optional completed-folder launcher used by tests and alternate heads.</summary>
+    public Func<string, Task<bool>>? FolderOpener { get; set; }
+
+    /// <summary>Optional confirmation override used by UI contract tests.</summary>
+    public Func<HistorySessionViewModel, Task<bool>>? ConfirmUndoSessionOverride { get; set; }
+
     /// <summary>Legacy single collection for backward compatibility with tests.</summary>
     public ObservableCollection<FileItemViewModel> Files => OriginalFiles;
 
@@ -204,15 +213,36 @@ public partial class HomeViewModel : ViewModelBase
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "No files loaded. Add files to begin.";
 
-    /// <summary>Gets or sets a value indicating whether an undo operation is available.</summary>
+    /// <summary>Gets or sets whether the page's exact completed batch can be undone.</summary>
     [ObservableProperty]
     public partial bool CanUndo { get; set; }
 
     /// <summary>Gets the per-entry outcomes from the latest page undo.</summary>
     public ObservableCollection<string> LastUndoResults { get; } = [];
 
-    /// <summary>Gets whether the page may undo the latest applied session.</summary>
+    /// <summary>Gets whether the page may undo its exact completed batch.</summary>
     public bool CanUndoLast => CanUndo && !IsProcessing;
+
+    /// <summary>Gets the exact plan represented by the inline post-apply actions.</summary>
+    public Guid? CompletedBatchId => _completedBatchId;
+
+    /// <summary>Gets whether the page owns a completed mutation batch.</summary>
+    public bool HasCompletedBatch => _completedBatchId.HasValue && _completedItemCount > 0;
+
+    /// <summary>Gets whether completed items can be removed from this review.</summary>
+    public bool CanClearCompleted => HasCompletedBatch && !IsProcessing;
+
+    /// <summary>Gets whether the completed output root can be opened.</summary>
+    public bool CanOpenCompletedFolder =>
+        HasCompletedBatch &&
+        !IsProcessing &&
+        !string.IsNullOrWhiteSpace(_completedOutputRoot);
+
+    /// <summary>Gets the concise status shown in the post-apply action strip.</summary>
+    public string CompletedBatchSummary =>
+        HasCompletedBatch
+            ? $"{_completedItemCount} item{(_completedItemCount == 1 ? string.Empty : "s")} renamed"
+            : string.Empty;
 
     /// <summary>Gets or sets the selected matching mode index.</summary>
     [ObservableProperty]
@@ -333,15 +363,20 @@ public partial class HomeViewModel : ViewModelBase
 
     /// <summary>Gets the number of matched rows currently approved by the user.</summary>
     public int SelectedReviewedFileCount =>
-        MatchedFiles.Count(file => file.IsSelected && file.IsMatched);
+        MatchedFiles.Count(file =>
+            file.IsSelected && file.IsMatched && file.IsPendingPreview);
 
     /// <summary>Gets whether any Matched Names row can be checked for Apply.</summary>
     public bool HasSelectableReviewedFiles =>
-        _approvedPlan is not null && !IsProcessing && MatchedFiles.Any(file => file.IsMatched);
+        _approvedPlan is not null &&
+        !IsProcessing &&
+        MatchedFiles.Any(file => file.IsReadyPreview);
 
     /// <summary>Gets the checked state of the Matched Names select-all control.</summary>
     public bool? AreAllReviewedFilesSelected =>
-        SelectionState(SelectedReviewedFileCount, MatchedCount);
+        SelectionState(
+            SelectedReviewedFileCount,
+            MatchedFiles.Count(file => file.IsReadyPreview));
 
     private static bool? SelectionState(int selected, int total) =>
         selected == 0 ? false : selected == total ? true : null;
@@ -547,7 +582,6 @@ public partial class HomeViewModel : ViewModelBase
             NotifyReviewSelectionChanged();
         };
 
-        _ = RefreshCanUndoAsync();
         _ = LoadPresetsAsync();
     }
 
@@ -573,6 +607,7 @@ public partial class HomeViewModel : ViewModelBase
             case nameof(FileItemViewModel.IsMatched):
             case nameof(FileItemViewModel.MatchConfidence):
             case nameof(FileItemViewModel.ReviewState):
+            case nameof(FileItemViewModel.ApplicationState):
                 if (e.PropertyName is nameof(FileItemViewModel.IsMatched)
                     or nameof(FileItemViewModel.ReviewState))
                 {
@@ -643,7 +678,11 @@ public partial class HomeViewModel : ViewModelBase
     {
         NotifyReviewStateChanged();
         OnPropertyChanged(nameof(CanUndoLast));
+        OnPropertyChanged(nameof(CanClearCompleted));
+        OnPropertyChanged(nameof(CanOpenCompletedFolder));
         UndoLastCommand.NotifyCanExecuteChanged();
+        ClearCompletedCommand.NotifyCanExecuteChanged();
+        OpenCompletedFolderCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnCanUndoChanged(bool value)
@@ -1954,21 +1993,26 @@ public partial class HomeViewModel : ViewModelBase
                     acceptsProgress = false;
             }
             BatchProgress.Update(approvedPlan.Items.Count, job.CompletedCount, job.FailedCount, null);
-            completedApplication =
-                job.Status == BatchStatus.Completed &&
-                job.FailedCount == 0 &&
+            var canTrustCompletedItems =
+                approvedPlan.Action != RenameAction.Test &&
                 job.CompletedCount > 0 &&
-                approvedPlan.Action != RenameAction.Test;
+                (job.Status == BatchStatus.Cancelled ||
+                 job.Status == BatchStatus.Completed && job.FailedCount == 0);
+            var successfulResults = job.Files
+                .Where(file =>
+                    file.Status == BatchFileStatus.Success &&
+                    !string.IsNullOrWhiteSpace(file.NewPath))
+                .ToList();
+            completedApplication = canTrustCompletedItems;
             failedApplication =
                 job.Status == BatchStatus.Failed ||
                 job.FailedCount > 0;
 
             if (_undoService is not null)
             {
-                if (approvedPlan.Action != RenameAction.Test)
+                if (canTrustCompletedItems)
                 {
-                    var undoEntries = job.Files
-                        .Where(f => f.Status == BatchFileStatus.Success && f.NewPath is not null)
+                    var undoEntries = successfulResults
                         .Select(f => new UndoEntry(
                             f.FilePath,
                             f.NewPath!,
@@ -1992,6 +2036,36 @@ public partial class HomeViewModel : ViewModelBase
                 previewItem.PreviewWarning = result.Status == BatchFileStatus.Success
                     ? string.Empty
                     : result.Error ?? "Not applied.";
+                if (canTrustCompletedItems &&
+                    result.Status == BatchFileStatus.Success &&
+                    !string.IsNullOrWhiteSpace(result.NewPath))
+                {
+                    previewItem.MarkCompleted(
+                        result.NewPath!,
+                        approvedPlan.Action,
+                        moveSource: false);
+                    var sourceItem = OriginalFiles.FirstOrDefault(file =>
+                        string.Equals(
+                            file.FilePath,
+                            result.FilePath,
+                            StringComparison.OrdinalIgnoreCase));
+                    if (approvedPlan.Action == RenameAction.Move && sourceItem is not null)
+                    {
+                        sourceItem.MarkCompleted(
+                            result.NewPath!,
+                            approvedPlan.Action,
+                            moveSource: true);
+                    }
+                }
+            }
+
+            if (canTrustCompletedItems && successfulResults.Count > 0)
+            {
+                SetCompletedBatch(
+                    approvedPlan.Id,
+                    approvedPlan.OutputRoot,
+                    successfulResults.Count,
+                    _undoService is not null);
             }
 
             if (job.Status == BatchStatus.Failed || job.FailedCount > 0)
@@ -2049,7 +2123,6 @@ public partial class HomeViewModel : ViewModelBase
             InvalidateApprovedPlan(
                 preserveCompletedApplication: completedApplication,
                 preserveFailedApplication: failedApplication);
-            await RefreshCanUndoAsync();
         }
     }
 
@@ -2107,16 +2180,17 @@ public partial class HomeViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanUndoLast))]
     private async Task UndoLastAsync()
     {
-        if (_undoService is null)
+        if (_undoService is null || _completedBatchId is null)
         {
-            StatusMessage = "Undo service not available.";
+            StatusMessage = "Nothing from the current completed batch can be undone.";
             return;
         }
 
+        var completedBatchId = _completedBatchId.Value;
         HistorySessionViewModel? session;
         try
         {
-            session = await GetLatestUndoSessionAsync();
+            session = await GetUndoSessionAsync(completedBatchId);
         }
         catch (Exception ex)
         {
@@ -2128,24 +2202,27 @@ public partial class HomeViewModel : ViewModelBase
 
         if (session is null)
         {
-            StatusMessage = "Nothing to undo.";
+            StatusMessage = "The completed batch is no longer safely undoable.";
             CanUndo = false;
             return;
         }
 
-        if (!await _confirmUndoSession(session))
+        if (!await (ConfirmUndoSessionOverride ?? _confirmUndoSession)(session))
             return;
 
         IsProcessing = true;
         try
         {
-            var result = await _undoService.UndoSessionAsync(session.SessionId);
+            var result = await _undoService.UndoSessionAsync(completedBatchId);
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
                 LastUndoResults.Add(
                     $"{Path.GetFileName(entry.NewPath)}: {(entry.Success ? "Reverted" : "Not undone")} — {entry.Reason}");
             }
+
+            foreach (var entry in result.Entries.Where(entry => entry.Success))
+                RestoreCompletedRows(entry.OriginalPath, entry.NewPath);
 
             StatusMessage = result.NotUndoneCount == 0
                 ? $"Reverted {result.SucceededCount} operation(s)."
@@ -2165,6 +2242,62 @@ public partial class HomeViewModel : ViewModelBase
             IsProcessing = false;
             await RefreshCanUndoAsync();
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanOpenCompletedFolder))]
+    private async Task OpenCompletedFolderAsync()
+    {
+        if (!CanOpenCompletedFolder)
+            return;
+
+        var outputRoot = _completedOutputRoot;
+        try
+        {
+            var opened = FolderOpener is not null
+                ? await FolderOpener(outputRoot)
+#if MEDIAMATH_TESTS
+                : false;
+#else
+                : await OpenFolderAsync(outputRoot);
+#endif
+            if (!opened)
+                throw new IOException("Windows could not open the completed output folder.");
+            StatusMessage = $"Opened completed output folder: {outputRoot}";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to open completed output folder {OutputRoot}", outputRoot);
+            StatusMessage = $"Open folder error: {ex.Message}";
+            _notificationService?.ShowError(StatusMessage);
+        }
+    }
+
+#if !MEDIAMATH_TESTS
+    private static async Task<bool> OpenFolderAsync(string folderPath)
+    {
+        var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(folderPath);
+        return await Windows.System.Launcher.LaunchFolderAsync(folder);
+    }
+#endif
+
+    [RelayCommand(CanExecute = nameof(CanClearCompleted))]
+    private void ClearCompleted()
+    {
+        foreach (var row in MatchedFiles.Where(row => row.IsCompleted).ToList())
+            MatchedFiles.Remove(row);
+        foreach (var source in OriginalFiles
+            .Where(row =>
+                row.IsCompleted &&
+                row.AppliedAction == RenameAction.Move)
+            .ToList())
+        {
+            OriginalFiles.Remove(source);
+        }
+
+        ResetCompletedBatch();
+        StatusMessage = "Completed items cleared.";
+        _notificationService?.Clear();
+        NotifyReviewStateChanged();
     }
 
     [RelayCommand]
@@ -2221,9 +2354,12 @@ public partial class HomeViewModel : ViewModelBase
     [RelayCommand]
     private void ClearMatches()
     {
-        MatchedFiles.Clear();
-        InvalidateApprovedPlan();
-        StatusMessage = "Matches cleared.";
+        foreach (var row in MatchedFiles.Where(row => row.IsPendingPreview).ToList())
+            MatchedFiles.Remove(row);
+        InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
+        StatusMessage = HasCompletedBatch
+            ? "Pending preview cleared. Completed items remain."
+            : "Matches cleared.";
     }
 
     [RelayCommand(CanExecute = nameof(CanMatchFiles))]
@@ -2566,34 +2702,83 @@ public partial class HomeViewModel : ViewModelBase
 
     private async Task RefreshCanUndoAsync()
     {
-        if (_undoService is not null)
+        if (_undoService is not null && _completedBatchId is not null)
         {
             try
             {
-                CanUndo = await GetLatestUndoSessionAsync() is not null;
+                CanUndo = await GetUndoSessionAsync(_completedBatchId.Value) is not null;
             }
             catch
             {
                 CanUndo = false;
             }
         }
+        else
+        {
+            CanUndo = false;
+        }
     }
 
-    private async Task<HistorySessionViewModel?> GetLatestUndoSessionAsync()
+    private async Task<HistorySessionViewModel?> GetUndoSessionAsync(Guid sessionId)
     {
         if (_undoService is null)
             return null;
 
         var journal = await _undoService.GetJournalAsync();
-        var latest = journal
+        var entries = journal
             .Where(entry =>
-                entry.SessionId != Guid.Empty &&
+                entry.SessionId == sessionId &&
                 entry.State is UndoEntryState.Committed or UndoEntryState.RollbackFailed)
-            .GroupBy(entry => entry.SessionId)
-            .OrderByDescending(group => group.Max(entry => entry.Timestamp))
-            .FirstOrDefault();
+            .ToList();
 
-        return latest is null ? null : new HistorySessionViewModel(latest.ToList());
+        return entries.Count == 0 ? null : new HistorySessionViewModel(entries);
+    }
+
+    private void SetCompletedBatch(
+        Guid batchId,
+        string outputRoot,
+        int completedItemCount,
+        bool canUndo)
+    {
+        _completedBatchId = batchId;
+        _completedOutputRoot = outputRoot;
+        _completedItemCount = completedItemCount;
+        CanUndo = canUndo;
+        NotifyReviewStateChanged();
+    }
+
+    private void ResetCompletedBatch()
+    {
+        _completedBatchId = null;
+        _completedOutputRoot = string.Empty;
+        _completedItemCount = 0;
+        _hasCompletedApplication = false;
+        CanUndo = false;
+        NotifyReviewStateChanged();
+    }
+
+    private void RestoreCompletedRows(string originalPath, string newPath)
+    {
+        foreach (var row in MatchedFiles.Where(row =>
+            row.IsCompleted &&
+            (string.Equals(row.FilePath, originalPath, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(row.AppliedPath, newPath, StringComparison.OrdinalIgnoreCase))))
+        {
+            row.ClearCompletedState(restoreOriginalPath: true);
+        }
+
+        foreach (var row in OriginalFiles.Where(row =>
+            row.IsCompleted &&
+            string.Equals(row.AppliedPath, newPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            row.ClearCompletedState(restoreOriginalPath: true);
+        }
+
+        _completedItemCount = Math.Max(0, _completedItemCount - 1);
+        if (_completedItemCount == 0)
+            ResetCompletedBatch();
+        else
+            NotifyReviewStateChanged();
     }
 
 #if !MEDIAMATH_TESTS
@@ -2762,6 +2947,13 @@ public partial class HomeViewModel : ViewModelBase
         SkipReviewedUnitCommand.NotifyCanExecuteChanged();
         FetchDataCommand.NotifyCanExecuteChanged();
         RenameCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(HasCompletedBatch));
+        OnPropertyChanged(nameof(CanClearCompleted));
+        OnPropertyChanged(nameof(CanOpenCompletedFolder));
+        OnPropertyChanged(nameof(CompletedBatchSummary));
+        OnPropertyChanged(nameof(CompletedBatchId));
+        ClearCompletedCommand.NotifyCanExecuteChanged();
+        OpenCompletedFolderCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Loads presets from persisted settings into the Presets collection.</summary>

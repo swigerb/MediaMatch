@@ -175,6 +175,70 @@ public sealed class FileItemViewModelTests
     }
 
     [Fact]
+    public void MarkCompleted_Move_UsesCurrentPathAndRestoresOriginalOnUndo()
+    {
+        var item = new FileItemViewModel
+        {
+            FilePath = @"C:\Media\Incoming\episode.mkv",
+            OriginalFileName = "episode.mkv",
+            NewFolder = @"D:\Library",
+            NewFileName = "Episode 01.mkv",
+            IsMatched = true
+        };
+
+        item.MarkCompleted(
+            @"D:\Library\Episode 01.mkv",
+            RenameAction.Move,
+            moveSource: true);
+
+        item.IsCompleted.Should().BeTrue();
+        item.IsPendingPreview.Should().BeFalse();
+        item.IsReadyPreview.Should().BeFalse();
+        item.CurrentPath.Should().Be(@"D:\Library\Episode 01.mkv");
+        item.CurrentFileName.Should().Be("Episode 01.mkv");
+        item.DisplayDestination.Should().Be(@"D:\Library\Episode 01.mkv");
+        item.DestinationAutomationName.Should().Be(
+            @"Current path: D:\Library\Episode 01.mkv");
+        item.ReviewStatusLabel.Should().Be("Renamed");
+        item.AutomationName.Should().Contain("renamed, current path:");
+
+        item.ClearCompletedState(restoreOriginalPath: true);
+
+        item.FilePath.Should().Be(@"C:\Media\Incoming\episode.mkv");
+        item.IsCompleted.Should().BeFalse();
+        item.ReviewStatusLabel.Should().Be("Ready");
+        item.DestinationAutomationName.Should().StartWith("Proposed destination:");
+    }
+
+    [Fact]
+    public void MarkCompleted_Copy_PreservesSourcePath()
+    {
+        var source = new FileItemViewModel
+        {
+            FilePath = @"C:\Media\Incoming\episode.mkv",
+            OriginalFileName = "episode.mkv"
+        };
+        var match = new FileItemViewModel
+        {
+            FilePath = source.FilePath,
+            OriginalFileName = source.OriginalFileName,
+            NewFolder = @"D:\Library",
+            NewFileName = "Episode 01.mkv",
+            IsMatched = true
+        };
+
+        match.MarkCompleted(
+            @"D:\Library\Episode 01.mkv",
+            RenameAction.Copy,
+            moveSource: false);
+
+        source.FilePath.Should().Be(@"C:\Media\Incoming\episode.mkv");
+        source.CurrentPath.Should().Be(source.FilePath);
+        match.FilePath.Should().Be(source.FilePath);
+        match.CurrentPath.Should().Be(@"D:\Library\Episode 01.mkv");
+    }
+
+    [Fact]
     public void FromPreview_UsesIdentityThatProducedReviewedDestination()
     {
         var identity = new MatchIdentity(
