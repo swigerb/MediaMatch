@@ -185,6 +185,178 @@ public sealed class MediaInfoInspectorViewModelTests
         vm.TextStreams.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task LoadFile_FormatsCommonFfprobeValuesAndSummary()
+    {
+        var result = new MediaInfoResult
+        {
+            FilePath = @"C:\video\sample.mkv",
+            General = new Dictionary<string, string>
+            {
+                ["Size"] = "685624",
+                ["Duration"] = "2",
+                ["BitRate"] = "2742496"
+            },
+            VideoStreams =
+            [
+                new Dictionary<string, string>
+                {
+                    ["CodecName"] = "h264",
+                    ["Width"] = "1920",
+                    ["Height"] = "1080",
+                    ["RFrameRate"] = "24000/1001"
+                }
+            ],
+            AudioStreams =
+            [
+                new Dictionary<string, string>
+                {
+                    ["CodecName"] = "aac",
+                    ["SampleRate"] = "44100",
+                    ["ChannelLayout"] = "stereo"
+                }
+            ],
+            TextStreams = []
+        };
+        _mediaInfoServiceMock.Setup(s => s.IsAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mediaInfoServiceMock.Setup(s => s.GetMediaInfoAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(result);
+
+        var vm = new MediaInfoInspectorViewModel(_mediaInfoServiceMock.Object, null);
+
+        await vm.LoadFileCommand.ExecuteAsync(result.FilePath);
+
+        vm.GeneralProperties.Single(item => item.Key == "File size").Value.Should().Be("669.6 KB");
+        vm.GeneralProperties.Single(item => item.Key == "Duration").Value.Should().Be("00:00:02");
+        vm.GeneralProperties.Single(item => item.Key == "Bit rate").Value.Should().Be("2.74 Mbps");
+        vm.VideoStreams[0].Properties.Single(item => item.Key == "Real frame rate")
+            .Value.Should().Be("23.976 fps");
+        vm.AudioStreams[0].Properties.Single(item => item.Key == "Sample rate")
+            .Value.Should().Be("44.1 kHz");
+        vm.SummaryText.Should().Be("1920×1080 · H.264 · AAC stereo · 669.6 KB");
+    }
+
+    [Fact]
+    public async Task ShowRawValues_ToggledOnAndOff_PreservesExactFfprobeData()
+    {
+        var result = new MediaInfoResult
+        {
+            FilePath = @"C:\video\raw.mkv",
+            General = new Dictionary<string, string>
+            {
+                ["Size"] = "685624",
+                ["Duration"] = "2.000000",
+                ["Tags.Title"] = "Sample title"
+            },
+            VideoStreams = [],
+            AudioStreams = [],
+            TextStreams = []
+        };
+        _mediaInfoServiceMock.Setup(s => s.IsAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mediaInfoServiceMock.Setup(s => s.GetMediaInfoAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(result);
+        var vm = new MediaInfoInspectorViewModel(_mediaInfoServiceMock.Object, null);
+        await vm.LoadFileCommand.ExecuteAsync(result.FilePath);
+
+        vm.ShowRawValues = true;
+
+        vm.GeneralProperties.Should().ContainSingle(item =>
+            item.Key == "Size" && item.Value == "685624");
+        vm.GeneralProperties.Should().ContainSingle(item =>
+            item.Key == "Duration" && item.Value == "2.000000");
+        vm.GeneralProperties.Should().ContainSingle(item =>
+            item.Key == "Tags.Title" && item.Value == "Sample title");
+
+        vm.ShowRawValues = false;
+
+        vm.GeneralProperties.Should().ContainSingle(item =>
+            item.Key == "File size" && item.Value == "669.6 KB");
+        vm.GeneralProperties.Should().ContainSingle(item =>
+            item.Key == "Duration" && item.Value == "00:00:02");
+        vm.GeneralProperties.Should().ContainSingle(item =>
+            item.Key == "Title" && item.Value == "Sample title");
+    }
+
+    [Fact]
+    public async Task LoadFile_InvalidOrAbsentNumericTags_DoesNotFailFormatting()
+    {
+        var result = new MediaInfoResult
+        {
+            FilePath = @"C:\video\partial.mkv",
+            General = new Dictionary<string, string>
+            {
+                ["Size"] = "not-a-number",
+                ["Duration"] = "Infinity"
+            },
+            VideoStreams =
+            [
+                new Dictionary<string, string>
+                {
+                    ["CodecName"] = "",
+                    ["Width"] = "1920"
+                }
+            ],
+            AudioStreams =
+            [
+                new Dictionary<string, string>
+                {
+                    ["SampleRate"] = "unknown"
+                }
+            ],
+            TextStreams = []
+        };
+        _mediaInfoServiceMock.Setup(s => s.IsAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mediaInfoServiceMock.Setup(s => s.GetMediaInfoAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(result);
+        var vm = new MediaInfoInspectorViewModel(_mediaInfoServiceMock.Object, null);
+
+        var action = () => vm.LoadFileCommand.ExecuteAsync(result.FilePath);
+
+        await action.Should().NotThrowAsync();
+        vm.GeneralProperties.Single(item => item.Key == "File size").Value
+            .Should().Be("not-a-number");
+        vm.GeneralProperties.Single(item => item.Key == "Duration").Value
+            .Should().Be("Infinity");
+        vm.AudioStreams[0].Properties.Single(item => item.Key == "Sample rate").Value
+            .Should().Be("unknown");
+        vm.SummaryText.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task LoadFile_WhileServiceIsReading_ReportsLoadingThenReadyState()
+    {
+        var completion = new TaskCompletionSource<MediaInfoResult?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _mediaInfoServiceMock.Setup(s => s.IsAvailableAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mediaInfoServiceMock.Setup(s => s.GetMediaInfoAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(completion.Task);
+        var vm = new MediaInfoInspectorViewModel(_mediaInfoServiceMock.Object, null);
+
+        var load = vm.LoadFileCommand.ExecuteAsync(@"C:\video\pending.mkv");
+
+        vm.IsLoading.Should().BeTrue();
+        vm.HasResult.Should().BeFalse();
+        completion.SetResult(new MediaInfoResult
+        {
+            FilePath = @"C:\video\pending.mkv"
+        });
+        await load;
+        vm.IsLoading.Should().BeFalse();
+        vm.HasResult.Should().BeTrue();
+    }
+
     /// <summary>
     /// Testable subclass that overrides clipboard access to avoid WinUI thread requirement.
     /// </summary>

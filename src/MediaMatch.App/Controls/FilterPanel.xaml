@@ -219,6 +219,20 @@
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:FilterFileItemViewModel">
                                 <StackPanel Padding="4" Spacing="2">
+                                    <StackPanel.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem
+                                                Text="Inspect MediaInfo"
+                                                Tag="{x:Bind FilePath, Mode=OneWay}"
+                                                Click="InspectMediaInfo_Click"
+                                                AutomationProperties.Name="Inspect selected file in MediaInfo"
+                                                AutomationProperties.AutomationId="InspectFilterFileMediaInfo">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE946;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </StackPanel.ContextFlyout>
                                     <TextBlock
                                         Text="{x:Bind FileName, Mode=OneWay}"
                                         TextTrimming="CharacterEllipsis"

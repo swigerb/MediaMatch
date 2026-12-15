@@ -803,6 +803,20 @@
                                     ColumnSpacing="12"
                                     AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}"
                                     AutomationProperties.AutomationId="PairedReviewRow">
+                                    <Grid.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem
+                                                Text="Inspect MediaInfo"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                Click="InspectMediaInfo_Click"
+                                                AutomationProperties.Name="Inspect MediaInfo"
+                                                AutomationProperties.AutomationId="InspectRenameFileMediaInfo">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE946;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </Grid.ContextFlyout>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="*" />

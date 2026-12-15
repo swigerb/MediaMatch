@@ -58,4 +58,9 @@ public sealed partial class MediaInfoInspectorDialog : ContentDialog
 
     public Visibility ErrorVisibility(string errorMessage) =>
         string.IsNullOrEmpty(errorMessage) ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility SummaryVisibility(bool hasResult, string summary) =>
+        hasResult && !string.IsNullOrWhiteSpace(summary)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 }

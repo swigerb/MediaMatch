@@ -11,6 +11,7 @@ public sealed partial class FilterPanel : UserControl
 
     public event EventHandler? UseLoadedRenameFilesRequested;
     public event EventHandler? SendFilteredFilesRequested;
+    public event Action<string>? InspectMediaInfoRequested;
 
     public FilterPanel()
     {
@@ -43,6 +44,12 @@ public sealed partial class FilterPanel : UserControl
 
     private void SendFilteredFiles_Click(object sender, RoutedEventArgs e) =>
         SendFilteredFilesRequested?.Invoke(this, EventArgs.Empty);
+
+    private void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })
+            InspectMediaInfoRequested?.Invoke(filePath);
+    }
 
     private void SetTab0(object sender, RoutedEventArgs e) => SelectTab(0);
     private void SetTab1(object sender, RoutedEventArgs e) => SelectTab(1);

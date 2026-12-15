@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Core.Models;
@@ -33,6 +34,14 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
     /// <summary>Gets or sets the error message to display when loading fails.</summary>
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether raw ffprobe keys and values are displayed.</summary>
+    [ObservableProperty]
+    public partial bool ShowRawValues { get; set; }
+
+    /// <summary>Gets a compact summary of the file's primary media characteristics.</summary>
+    [ObservableProperty]
+    public partial string SummaryText { get; set; } = string.Empty;
 
     /// <summary>Gets the general container properties for the loaded file.</summary>
     public ObservableCollection<PropertyItem> GeneralProperties { get; } = [];
@@ -87,6 +96,7 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         ErrorMessage = string.Empty;
         _result = null;
         ClearCollections();
+        SummaryText = string.Empty;
 
         try
         {
@@ -159,28 +169,231 @@ public partial class MediaInfoInspectorViewModel : ViewModelBase
         TextStreams.Clear();
     }
 
+    partial void OnShowRawValuesChanged(bool value)
+    {
+        if (_result is not null)
+            PopulateCollections(_result);
+    }
+
     private void PopulateCollections(MediaInfoResult result)
     {
+        ClearCollections();
+
         foreach (var kv in result.General)
-            GeneralProperties.Add(new PropertyItem(kv.Key, kv.Value));
+            GeneralProperties.Add(CreateProperty(kv.Key, kv.Value));
 
         for (var i = 0; i < result.VideoStreams.Count; i++)
         {
-            var items = result.VideoStreams[i].Select(kv => new PropertyItem(kv.Key, kv.Value)).ToList();
+            var items = result.VideoStreams[i].Select(kv => CreateProperty(kv.Key, kv.Value)).ToList();
             VideoStreams.Add(new StreamGroup($"Video #{i + 1}", items));
         }
 
         for (var i = 0; i < result.AudioStreams.Count; i++)
         {
-            var items = result.AudioStreams[i].Select(kv => new PropertyItem(kv.Key, kv.Value)).ToList();
+            var items = result.AudioStreams[i].Select(kv => CreateProperty(kv.Key, kv.Value)).ToList();
             AudioStreams.Add(new StreamGroup($"Audio #{i + 1}", items));
         }
 
         for (var i = 0; i < result.TextStreams.Count; i++)
         {
-            var items = result.TextStreams[i].Select(kv => new PropertyItem(kv.Key, kv.Value)).ToList();
+            var items = result.TextStreams[i].Select(kv => CreateProperty(kv.Key, kv.Value)).ToList();
             TextStreams.Add(new StreamGroup($"Text #{i + 1}", items));
         }
+
+        SummaryText = CreateSummary(result);
+    }
+
+    private PropertyItem CreateProperty(string key, string rawValue) =>
+        ShowRawValues
+            ? new PropertyItem(key, rawValue)
+            : new PropertyItem(FormatPropertyName(key), FormatPropertyValue(key, rawValue));
+
+    private static string FormatPropertyName(string key) => key switch
+    {
+        "Size" => "File size",
+        "BitRate" => "Bit rate",
+        "FormatName" => "Format",
+        "FormatLongName" => "Format detail",
+        "CodecName" => "Codec",
+        "CodecLongName" => "Codec detail",
+        "SampleRate" => "Sample rate",
+        "SampleFmt" => "Sample format",
+        "ChannelLayout" => "Channel layout",
+        "DisplayAspectRatio" => "Display aspect ratio",
+        "RFrameRate" => "Real frame rate",
+        "AvgFrameRate" => "Average frame rate",
+        "Tags.Title" => "Title",
+        "Tags.Language" => "Language",
+        _ => AddWordBoundaries(key)
+    };
+
+    private static string FormatPropertyValue(string key, string rawValue) => key switch
+    {
+        "Size" => FormatFileSize(rawValue),
+        "Duration" => FormatDuration(rawValue),
+        "BitRate" or "MaxBitRate" => FormatBitRate(rawValue),
+        "SampleRate" => FormatSampleRate(rawValue),
+        "RFrameRate" or "AvgFrameRate" => FormatFrameRate(rawValue),
+        "CodecName" => FormatCodecName(rawValue),
+        _ => rawValue
+    };
+
+    private static string CreateSummary(MediaInfoResult result)
+    {
+        var parts = new List<string>();
+        if (result.VideoStreams.FirstOrDefault() is { } video)
+        {
+            var resolution = TryGetDisplayResolution(video);
+            if (!string.IsNullOrWhiteSpace(resolution))
+                parts.Add(resolution);
+
+            if (TryGetValue(video, "CodecName", out var codec) &&
+                !string.IsNullOrWhiteSpace(codec))
+                parts.Add(FormatCodecName(codec));
+        }
+
+        if (result.AudioStreams.FirstOrDefault() is { } audio &&
+            TryGetValue(audio, "CodecName", out var audioCodec) &&
+            !string.IsNullOrWhiteSpace(audioCodec))
+        {
+            var audioParts = new List<string> { FormatCodecName(audioCodec) };
+            if (TryGetValue(audio, "ChannelLayout", out var layout) &&
+                !string.IsNullOrWhiteSpace(layout))
+                audioParts.Add(layout);
+            else if (TryGetValue(audio, "Channels", out var channels) &&
+                     !string.IsNullOrWhiteSpace(channels))
+                audioParts.Add($"{channels} ch");
+
+            parts.Add(string.Join(" ", audioParts));
+        }
+
+        if (TryGetValue(result.General, "Size", out var size) &&
+            TryParseInt64(size, out var sizeBytes))
+            parts.Add(FormatFileSize(sizeBytes));
+
+        return string.Join(" · ", parts);
+    }
+
+    private static string TryGetDisplayResolution(IReadOnlyDictionary<string, string> values)
+    {
+        if (!TryGetValue(values, "Width", out var width) ||
+            !TryGetValue(values, "Height", out var height) ||
+            string.IsNullOrWhiteSpace(width) ||
+            string.IsNullOrWhiteSpace(height))
+        {
+            return string.Empty;
+        }
+
+        return $"{width}×{height}";
+    }
+
+    private static bool TryGetValue(
+        IReadOnlyDictionary<string, string> values,
+        string key,
+        out string value) =>
+        values.TryGetValue(key, out value!) && !string.IsNullOrWhiteSpace(value);
+
+    private static string FormatFileSize(string value) =>
+        TryParseInt64(value, out var bytes) ? FormatFileSize(bytes) : value;
+
+    private static string FormatFileSize(long bytes) => bytes switch
+    {
+        < 0 => "Invalid size",
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => FormattableString.Invariant($"{bytes / 1024.0:F1} KB"),
+        < 1024 * 1024 * 1024 => FormattableString.Invariant(
+            $"{bytes / (1024.0 * 1024):F1} MB"),
+        _ => FormattableString.Invariant(
+            $"{bytes / (1024.0 * 1024 * 1024):F2} GB")
+    };
+
+    private static string FormatDuration(string value)
+    {
+        if (!TryParseDouble(value, out var seconds) ||
+            seconds < 0 ||
+            seconds > TimeSpan.MaxValue.TotalSeconds)
+            return value;
+
+        var duration = TimeSpan.FromSeconds(seconds);
+        var hours = (int)duration.TotalHours;
+        return $"{hours:D2}:{duration.Minutes:D2}:{duration.Seconds:D2}";
+    }
+
+    private static string FormatBitRate(string value) =>
+        TryParseInt64(value, out var bitsPerSecond) && bitsPerSecond >= 0
+            ? bitsPerSecond >= 1_000_000
+                ? FormattableString.Invariant($"{bitsPerSecond / 1_000_000.0:F2} Mbps")
+                : bitsPerSecond >= 1_000
+                    ? FormattableString.Invariant($"{bitsPerSecond / 1_000.0:F1} kbps")
+                    : $"{bitsPerSecond} bps"
+            : value;
+
+    private static string FormatSampleRate(string value) =>
+        TryParseInt64(value, out var hertz) && hertz >= 0
+            ? hertz >= 1_000
+                ? FormattableString.Invariant($"{hertz / 1_000.0:F1} kHz")
+                : $"{hertz} Hz"
+            : value;
+
+    private static string FormatFrameRate(string value)
+    {
+        var separator = value.IndexOf('/');
+        if (separator <= 0 ||
+            !TryParseInt64(value[..separator], out var numerator) ||
+            !TryParseInt64(value[(separator + 1)..], out var denominator) ||
+            numerator < 0 ||
+            denominator <= 0)
+        {
+            return value;
+        }
+
+        return FormattableString.Invariant($"{numerator / (double)denominator:0.###} fps");
+    }
+
+    private static string FormatCodecName(string value) => value.ToLowerInvariant() switch
+    {
+        "h264" => "H.264",
+        "hevc" => "HEVC",
+        "av1" => "AV1",
+        _ => value.ToUpperInvariant()
+    };
+
+    private static bool TryParseInt64(string value, out long result) =>
+        long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
+
+    private static bool TryParseDouble(string value, out double result) =>
+        double.TryParse(
+            value,
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out result) && double.IsFinite(result);
+
+    private static string AddWordBoundaries(string value)
+    {
+        if (value.Length == 0)
+            return value;
+
+        var characters = new List<char>(value.Length * 2);
+        for (var index = 0; index < value.Length; index++)
+        {
+            var current = value[index];
+            if (index > 0 &&
+                char.IsUpper(current) &&
+                (char.IsLower(value[index - 1]) ||
+                 (index + 1 < value.Length && char.IsLower(value[index + 1]))))
+            {
+                characters.Add(' ');
+            }
+            else if (current == '.')
+            {
+                characters.Add(' ');
+                continue;
+            }
+
+            characters.Add(current);
+        }
+
+        return new string(characters.ToArray());
     }
 }
 
