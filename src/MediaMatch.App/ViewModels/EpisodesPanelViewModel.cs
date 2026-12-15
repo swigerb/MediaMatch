@@ -706,6 +706,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
                 "tmdb" => "TheMovieDB",
                 "tvdb" => "TheTVDB",
                 "tvmaze" => "TVmaze",
+                "omdb" => "OMDb",
                 "anidb" => "AniDB",
                 _ => provider.Name
             }));
@@ -724,6 +725,8 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
                 providerConfiguration?.Current.ApiKeys.TmdbApiKey),
             "tvdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TvdbApiKey),
+            "omdb" => !string.IsNullOrWhiteSpace(
+                providerConfiguration?.Current.ApiKeys.OmdbApiKey),
             "tvmaze" => provider is IConfiguredMetadataProvider
             {
                 IsConfigured: true

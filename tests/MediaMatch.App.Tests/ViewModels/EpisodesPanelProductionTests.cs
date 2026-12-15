@@ -128,6 +128,19 @@ public sealed class EpisodesPanelProductionTests
     }
 
     [Fact]
+    public void ProductionFactory_ConfiguredOmdb_IsAvailableAsEpisodeDatasource()
+    {
+        var omdb = CreateProvider("omdb", "OMDb");
+        using var services = CreateServices(
+            [omdb.Object],
+            omdbKey: "omdb-key");
+
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+
+        vm.DatasourceOptions.Should().Equal("OMDb");
+    }
+
+    [Fact]
     public void ProductionFactory_SelectorChoices_SurviveBindingRefresh()
     {
         var tvMaze = CreateProvider("tvmaze", "TVmaze");
@@ -555,18 +568,21 @@ public sealed class EpisodesPanelProductionTests
         IReadOnlyList<IEpisodeProvider> providers,
         string tmdbKey = "",
         string tvdbKey = "",
+        string omdbKey = "",
         string aniDbClientName = "")
     {
         var configuration = new ProviderConfiguration(
             new ApiConfiguration
             {
                 TmdbApiKey = tmdbKey,
-                TvdbApiKey = tvdbKey
+                TvdbApiKey = tvdbKey,
+                OmdbApiKey = omdbKey
             },
             new ApiKeySettings
             {
                 TmdbApiKey = tmdbKey,
-                TvdbApiKey = tvdbKey
+                TvdbApiKey = tvdbKey,
+                OmdbApiKey = omdbKey
             });
         var liveConfiguration = new Mock<ILiveProviderConfiguration>();
         liveConfiguration

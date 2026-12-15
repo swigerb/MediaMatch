@@ -512,6 +512,8 @@ public sealed class ProductionWorkflowWiringTests
                 .Which.ProviderId.Should().Be("tt0903747");
             preloadedResult.Candidates[0]!.ExternalIds!.ImdbId
                 .Should().Be("tt0903747");
+            MatchIdentity.From(preloadedResult).ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
 
             var requestCount = requests.Count;
             await ((IEpisodeProvider)omdb)
