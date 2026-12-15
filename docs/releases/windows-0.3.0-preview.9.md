@@ -66,9 +66,12 @@ Use disposable copies, not your library or only a backup.
 
 1. Confirm the installed version and source identity supplied for this
    package. Compare all supplied SHA-256 values before running the installer.
-2. Run `mediamatch --version` and confirm it reports
-   `0.3.0-preview.9`, the same version shown in the desktop About screen and
-   diagnostics.
+2. Run `mediamatch --version` and compare the three version forms: the CLI
+   reports `0.3.0-preview.9+<commit>`, the desktop About screen shows
+   `v0.3.0-preview.9`, and the Logs & Diagnostics export shows
+   `Application: 0.3.0.9`. Confirm that all three identify the same
+   `0.3.0-preview.9` / `0.3.0.9` version core; only the CLI adds the `+<commit>`
+   source-build metadata.
 3. Start the desktop app with `MEDIAMATCH_SETTINGS_DIR` and
    `MEDIAMATCH_LOG_DIR` set to a disposable folder and confirm settings, cache
    and logs are written only there.
