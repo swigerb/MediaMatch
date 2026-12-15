@@ -34,9 +34,9 @@ public sealed class LogViewerViewModel
     public string SearchPlaceholder => IsTraceDataset ? "Search traces..." : "Search logs...";
     public string SearchAutomationName => IsTraceDataset ? "Search traces" : "Search logs";
     public string ClearButtonText => IsTraceDataset ? "Clear traces" : "Clear logs";
-    public string ClearAutomationName => IsTraceDataset
-        ? "Clear visible traces"
-        : "Clear log buffer";
+    public string EmptyTraceMessage => !IsTraceDataset || TraceEntries.Count > 0
+        ? string.Empty
+        : _allTraces.Count == 0 ? "No traces recorded yet." : "No traces match your search.";
     public string FooterText => IsTraceDataset
         ? $"{TraceEntries.Count} of {_allTraces.Count} trace entries"
         : $"{LogEntries.Count} of {_allLogs.Count} log entries";

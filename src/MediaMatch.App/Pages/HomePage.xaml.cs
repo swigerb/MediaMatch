@@ -114,6 +114,8 @@ public sealed partial class HomePage : Page
         var minimumListArea = RenamePanel.Visibility == Visibility.Visible ? pairedPaneMinimum : 0;
         if (EpisodesPanel.Visibility == Visibility.Visible)
             minimumListArea = EpisodesPanel.MinHeight;
+        else if (SubtitlesPanel.Visibility == Visibility.Visible)
+            minimumListArea = SubtitlesPanel.MinHeight;
         else if (FilterPanel.Visibility == Visibility.Visible)
             minimumListArea = FilterPanel.MinHeight;
 

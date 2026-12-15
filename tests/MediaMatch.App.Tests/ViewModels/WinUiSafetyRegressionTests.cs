@@ -950,6 +950,10 @@ public sealed class WinUiSafetyRegressionTests
             "an explicit finite content height keeps list virtualization bounded inside the page scroll host");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         codeBehind.Should().Contain("HomeContentGrid.Height = target");
+        codeBehind.Should().Contain("minimumListArea = SubtitlesPanel.MinHeight");
+        var subtitles = XDocument.Parse(Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
+        ((double?)subtitles.Root!.Attribute("MinHeight")).Should().BeGreaterThan(440,
+            "the keyless notice and download controls must scroll together above the status row");
         codeBehind.Should().Contain("HomePageLayoutMetrics.ContentHeight(");
         document.Descendants(presentationNamespace + "CheckBox")
             .Where(element => (string?)element.Attribute("MinHeight") is not null)

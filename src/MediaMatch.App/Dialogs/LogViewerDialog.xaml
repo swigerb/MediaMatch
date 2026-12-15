@@ -45,7 +45,7 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <Grid MinHeight="360" RowSpacing="8">
+    <Grid MinWidth="440" MinHeight="360" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -75,7 +75,7 @@
                 x:Name="ClearButton"
                 Grid.Column="2"
                 Click="Clear_Click"
-                AutomationProperties.Name="Clear log buffer"
+                AutomationProperties.Name="Clear logs"
                 AutomationProperties.AutomationId="DiagnosticsClearButton">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE74D;" FontSize="14" />
@@ -240,6 +240,16 @@
                 </ListView.ItemTemplate>
             </ListView>
         </Border>
+
+        <TextBlock
+            x:Name="EmptyTraceMessage"
+            Grid.Row="3"
+            Margin="16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            TextWrapping="Wrap"
+            Visibility="Collapsed"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
         <!-- Traces panel (hidden by default) -->
         <Border

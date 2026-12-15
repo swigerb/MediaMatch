@@ -63,7 +63,11 @@ public sealed partial class LogViewerDialog : ContentDialog
         LogsPanel.Visibility = ViewModel.IsTraceDataset
             ? Visibility.Collapsed
             : Visibility.Visible;
-        TracesPanel.Visibility = ViewModel.IsTraceDataset
+        TracesPanel.Visibility = ViewModel.IsTraceDataset && ViewModel.TraceEntries.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        EmptyTraceMessage.Text = ViewModel.EmptyTraceMessage;
+        EmptyTraceMessage.Visibility = ViewModel.EmptyTraceMessage.Length > 0
             ? Visibility.Visible
             : Visibility.Collapsed;
         LevelFilter.Visibility = ViewModel.IsTraceDataset
@@ -78,7 +82,7 @@ public sealed partial class LogViewerDialog : ContentDialog
         SearchBox.PlaceholderText = ViewModel.SearchPlaceholder;
         AutomationProperties.SetName(SearchBox, ViewModel.SearchAutomationName);
         ClearButtonLabel.Text = ViewModel.ClearButtonText;
-        AutomationProperties.SetName(ClearButton, ViewModel.ClearAutomationName);
+        AutomationProperties.SetName(ClearButton, ViewModel.ClearButtonText);
         ToolTipService.SetToolTip(ClearButton, ViewModel.ClearButtonText);
         LogCountText.Text = ViewModel.FooterText;
     }

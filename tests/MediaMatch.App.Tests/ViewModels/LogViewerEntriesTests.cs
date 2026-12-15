@@ -96,10 +96,14 @@ public sealed class LogViewerEntriesTests
         viewModel.SearchAutomationName.Should().Be("Search traces");
         viewModel.ClearButtonText.Should().Be("Clear traces");
         viewModel.FooterText.Should().Be("3 of 6 trace entries");
+        viewModel.EmptyTraceMessage.Should().BeEmpty();
+        viewModel.SetSearchText("unmatched");
+        viewModel.EmptyTraceMessage.Should().Contain("match your search");
 
         viewModel.SelectDataset(LogViewerDataset.Logs);
 
         viewModel.SearchText.Should().Be("log-1");
+        viewModel.EmptyTraceMessage.Should().BeEmpty();
         viewModel.LogEntries.Should().ContainSingle()
             .Which.Message.Should().Be("log-1 provider");
         viewModel.FooterText.Should().Be("1 of 10 log entries");
