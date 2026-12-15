@@ -218,7 +218,7 @@
                         AutomationProperties.AutomationId="FilteredFileList">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:FilterFileItemViewModel">
-                                <StackPanel Padding="4" Spacing="2">
+                                <StackPanel Padding="4" Spacing="2" Background="Transparent">
                                     <StackPanel.ContextFlyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem

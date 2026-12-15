@@ -77,7 +77,7 @@
                 AutomationProperties.Name="File output list">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:ListFileItemViewModel">
-                        <Grid Padding="4,6" ColumnSpacing="12">
+                        <Grid Padding="4,6" ColumnSpacing="12" Background="Transparent">
                             <Grid.ContextFlyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem

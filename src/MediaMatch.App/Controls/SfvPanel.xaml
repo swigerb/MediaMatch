@@ -44,6 +44,7 @@
                     <Grid
                         Padding="4,6"
                         ColumnSpacing="12"
+                        Background="Transparent"
                         AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
                         <Grid.ContextFlyout>
                             <MenuFlyout>

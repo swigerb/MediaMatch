@@ -801,6 +801,7 @@
                                     MinHeight="56"
                                     Padding="8,4"
                                     ColumnSpacing="12"
+                                    Background="Transparent"
                                     AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}"
                                     AutomationProperties.AutomationId="PairedReviewRow">
                                     <Grid.ContextFlyout>
