@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using MediaMatch.Core.Matching;
 
 namespace MediaMatch.Application.Matching;
 
@@ -7,12 +8,6 @@ namespace MediaMatch.Application.Matching;
 /// </summary>
 public static partial class Normalization
 {
-    [GeneratedRegex(@"[\p{P}\p{S}]+", RegexOptions.Compiled)]
-    private static partial Regex PunctuationPattern();
-
-    [GeneratedRegex(@"\s+", RegexOptions.Compiled)]
-    private static partial Regex WhitespacePattern();
-
     [GeneratedRegex(@"[\[\(]\d{3,4}[pi][\]\)]|[\[\(]\d{4}[\]\)]|[\[\(][^\[\]()]*[\]\)]", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex ReleaseInfoPattern();
 
@@ -21,16 +16,8 @@ public static partial class Normalization
     /// </summary>
     /// <param name="name">The name to normalize.</param>
     /// <returns>The normalized name, or <see cref="string.Empty"/> if the input is null or whitespace.</returns>
-    public static string NormalizeName(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-            return string.Empty;
-
-        var result = name.ToLowerInvariant();
-        result = PunctuationPattern().Replace(result, " ");
-        result = WhitespacePattern().Replace(result, " ");
-        return result.Trim();
-    }
+    public static string NormalizeName(string name) =>
+        TitleSimilarity.Normalize(name);
 
     /// <summary>
     /// Strips the file extension from a file name.

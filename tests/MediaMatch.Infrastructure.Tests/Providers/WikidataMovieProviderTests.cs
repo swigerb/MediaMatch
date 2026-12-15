@@ -10,6 +10,7 @@ using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Tests.Caching;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
@@ -406,13 +407,13 @@ public sealed class WikidataMovieProviderTests
             candidate!.ProviderId.Should().Be("Q4242");
             candidate.Title.Should().Be("Dune");
             candidate.PremiereYear.Should().Be(2021);
-            candidate.Country.Should().BeNull();
+            candidate.Country.Should().Be("US");
             candidate.ExternalIds.WikidataId.Should().Be("Q4242");
             candidate.ExternalIds.ImdbId.Should().Be("tt1160419");
             candidate.ExternalIds.TmdbId.Should().Be("438631");
         }
 
-        requests.Should().HaveCount(5);
+        requests.Should().HaveCount(6);
         requests.Should().Contain(request =>
             Uri.UnescapeDataString(request.Query).Contains(
                 "srsearch=haswbstatement:P345=tt1160419",
@@ -423,6 +424,235 @@ public sealed class WikidataMovieProviderTests
                 StringComparison.Ordinal));
         requests.Should().OnlyContain(request =>
             request.Query.Contains("sparql", StringComparison.OrdinalIgnoreCase) == false);
+    }
+
+    [Fact]
+    public async Task SearchAsync_MultipleCountryIds_MapsIsoCodesInOneCachedBatch()
+    {
+        var requests = new List<Uri>();
+        const string search = """
+            {
+              "search": [
+                { "id": "Q4242", "label": "Example One", "aliases": [] },
+                { "id": "Q4243", "label": "Example Two", "aliases": [] }
+              ]
+            }
+            """;
+        const string films = """
+            {
+              "entities": {
+                "Q4242": {
+                  "labels": { "en": { "language": "en", "value": "Example One" } },
+                  "claims": {
+                    "P31": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }],
+                    "P495": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q30" } } } }]
+                  }
+                },
+                "Q4243": {
+                  "labels": { "en": { "language": "en", "value": "Example Two" } },
+                  "claims": {
+                    "P31": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }],
+                    "P495": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q145" } } } }]
+                  }
+                }
+              }
+            }
+            """;
+        const string countries = """
+            {
+              "entities": {
+                "Q30": { "claims": { "P297": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": "US" } } }] } },
+                "Q145": { "claims": { "P297": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": "gb" } } }] } }
+              }
+            }
+            """;
+        var handler = CreateHandler((request, _) =>
+        {
+            requests.Add(request.RequestUri!);
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var payload = query.Contains("action=wbsearchentities", StringComparison.Ordinal)
+                ? search
+                : query.Contains("ids=Q145|Q30", StringComparison.Ordinal)
+                    ? countries
+                    : films;
+            return Task.FromResult(CreateResponse(payload));
+        });
+        var provider = CreateProvider(handler.Object);
+
+        var first = await provider.SearchAsync(
+            new MediaSearchQuery("Example", MediaKinds.Movie));
+        var second = await provider.SearchAsync(
+            new MediaSearchQuery("Example", MediaKinds.Movie));
+
+        first.Select(candidate => candidate.Country).Should().Equal("US", "GB");
+        second.Select(candidate => candidate.Country).Should().Equal("US", "GB");
+        var countryRequests = requests
+            .Where(request =>
+                Uri.UnescapeDataString(request.Query)
+                    .Contains("ids=Q145|Q30", StringComparison.Ordinal))
+            .ToList();
+        countryRequests.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData("USA")]
+    [InlineData("")]
+    public async Task SearchAsync_InvalidLengthP297_ReturnsCandidateWithoutCountry(string p297)
+    {
+        var search = """
+            {
+              "search": [{ "id": "Q4242", "label": "Dune", "aliases": [] }]
+            }
+            """;
+        var films = """
+            {
+              "entities": {
+                "Q4242": {
+                  "labels": { "en": { "language": "en", "value": "Dune" } },
+                  "claims": {
+                    "P31": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }],
+                    "P495": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q30" } } } }]
+                  }
+                }
+              }
+            }
+            """;
+        var countries = JsonSerializer.Serialize(new
+        {
+            entities = new Dictionary<string, object>
+            {
+                ["Q30"] = new
+                {
+                    claims = new
+                    {
+                        P297 = new[]
+                        {
+                            new
+                            {
+                                mainsnak = new
+                                {
+                                    snaktype = "value",
+                                    datavalue = new { value = p297 }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        var handler = CreateHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var payload = query.Contains("action=wbsearchentities", StringComparison.Ordinal)
+                ? search
+                : query.Contains("ids=Q30", StringComparison.Ordinal)
+                    ? countries
+                    : films;
+            return Task.FromResult(CreateResponse(payload));
+        });
+        var provider = CreateProvider(handler.Object);
+
+        var result = await provider.SearchAsync(
+            new MediaSearchQuery("Dune", MediaKinds.Movie));
+
+        result.Should().ContainSingle()
+            .Which.Country.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SearchAsync_CountryMappingFailure_ReturnsCandidateWithoutCountry()
+    {
+        var handler = CreateHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            if (query.Contains("ids=Q30", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(
+                    HttpStatusCode.InternalServerError));
+            }
+
+            var payload = query.Contains(
+                "action=wbsearchentities",
+                StringComparison.Ordinal)
+                ? """
+                  { "search": [{ "id": "Q4242", "label": "Dune", "aliases": [] }] }
+                  """
+                : """
+                  {
+                    "entities": {
+                      "Q4242": {
+                        "labels": { "en": { "language": "en", "value": "Dune" } },
+                        "claims": {
+                          "P31": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }],
+                          "P495": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q30" } } } }]
+                        }
+                      }
+                    }
+                  }
+                  """;
+            return Task.FromResult(CreateResponse(payload));
+        });
+        var provider = CreateProvider(handler.Object);
+
+        var result = await provider.SearchAsync(
+            new MediaSearchQuery("Dune", MediaKinds.Movie));
+
+        result.Should().ContainSingle()
+            .Which.Country.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task LookupByExternalIdAsync_PersistentCache_RoundTripsMappedCandidateAndCountry()
+    {
+        var cacheDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch",
+            "WikidataMovieProviderTests",
+            Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var firstMemory = new MemoryCache(new MemoryCacheOptions());
+            var firstCache = new MetadataCache(
+                firstMemory,
+                persistentCacheDirectory: cacheDirectory);
+            var firstRequests = new List<Uri>();
+            var firstProvider = CreateExternalIdProvider(firstRequests, firstCache);
+
+            var first = await firstProvider.LookupByExternalIdAsync(
+                ExternalIdType.Wikidata,
+                "Q4242");
+
+            first.Should().NotBeNull();
+            first!.Country.Should().Be("US");
+            firstRequests.Should().HaveCount(2);
+
+            using var secondMemory = new MemoryCache(new MemoryCacheOptions());
+            var secondCache = new MetadataCache(
+                secondMemory,
+                persistentCacheDirectory: cacheDirectory);
+            var secondRequests = 0;
+            var secondHandler = CreateHandler((_, _) =>
+            {
+                secondRequests++;
+                throw new InvalidOperationException(
+                    "A persistent-cache hit must not issue an HTTP request.");
+            });
+            var secondProvider = CreateProvider(
+                secondHandler.Object,
+                cache: secondCache);
+
+            var second = await secondProvider.LookupByExternalIdAsync(
+                ExternalIdType.Wikidata,
+                "Q4242");
+
+            second.Should().BeEquivalentTo(first);
+            secondRequests.Should().Be(0);
+        }
+        finally
+        {
+            if (Directory.Exists(cacheDirectory))
+                Directory.Delete(cacheDirectory, recursive: true);
+        }
     }
 
     [Fact]
@@ -583,7 +813,9 @@ public sealed class WikidataMovieProviderTests
             requestContext: requestContext);
     }
 
-    private static WikidataMovieProvider CreateExternalIdProvider(List<Uri> requests)
+    private static WikidataMovieProvider CreateExternalIdProvider(
+        List<Uri> requests,
+        MetadataCache? cache = null)
     {
         const string externalSearch = """
             {
@@ -623,23 +855,38 @@ public sealed class WikidataMovieProviderTests
               }
             }
             """;
+        const string countries = """
+            {
+              "entities": {
+                "Q30": {
+                  "claims": {
+                    "P297": [{ "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": "US" } } }]
+                  }
+                }
+              }
+            }
+            """;
         var handler = CreateHandler((request, _) =>
         {
             requests.Add(request.RequestUri!);
-            var content = request.RequestUri!.Query.Contains(
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var content = query.Contains(
                 "action=query",
                 StringComparison.Ordinal)
                 ? externalSearch
-                : entities;
+                : query.Contains("ids=Q30", StringComparison.Ordinal)
+                    ? countries
+                    : entities;
             return Task.FromResult(CreateResponse(content));
         });
-        return CreateProvider(handler.Object);
+        return CreateProvider(handler.Object, cache: cache);
     }
 
     private static WikidataMovieProvider CreateProvider(
         HttpMessageHandler handler,
         int maxRetries = 0,
-        IMetadataRequestContext? requestContext = null)
+        IMetadataRequestContext? requestContext = null,
+        MetadataCache? cache = null)
     {
         var httpClient = new HttpClient(handler);
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
@@ -652,7 +899,7 @@ public sealed class WikidataMovieProviderTests
             maxRetryDelay: TimeSpan.FromSeconds(1));
         return new WikidataMovieProvider(
             http,
-            MetadataCacheTestFactory.Create(),
+            cache ?? MetadataCacheTestFactory.Create(),
             new ApiConfiguration
             {
                 WikidataBaseUrl = WikidataUrl,

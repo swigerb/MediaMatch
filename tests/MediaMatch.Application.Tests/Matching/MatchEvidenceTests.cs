@@ -9,6 +9,28 @@ namespace MediaMatch.Application.Tests.Matching;
 public sealed class MatchEvidenceTests
 {
     [Theory]
+    [InlineData("", "")]
+    [InlineData("  WALL—E\t", "wall e")]
+    [InlineData("Café™", "café")]
+    [InlineData("!!!", "")]
+    public void NormalizeName_UsesCoreNormalizationForEdgeCases(
+        string value,
+        string expected)
+    {
+        Normalization.NormalizeName(value).Should().Be(expected);
+        global::MediaMatch.Core.Matching.TitleSimilarity.Normalize(value)
+            .Should().Be(expected);
+    }
+
+    [Fact]
+    public void NormalizeName_Null_ReturnsEmpty()
+    {
+        Normalization.NormalizeName(null!).Should().BeEmpty();
+        global::MediaMatch.Core.Matching.TitleSimilarity.Normalize(null)
+            .Should().BeEmpty();
+    }
+
+    [Theory]
     [InlineData("Spider-Man", "Spider Man")]
     [InlineData("WALL-E", "WALL E")]
     [InlineData("Amélie", "Amélie")]
