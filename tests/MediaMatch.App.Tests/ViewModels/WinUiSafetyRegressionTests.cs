@@ -28,10 +28,11 @@ public sealed class WinUiSafetyRegressionTests
         var fixedHeight = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("Height")!;
         var pageMinimum = (int)rows[0].Attribute("MinHeight")!;
         pageMinimum.Should().BeGreaterThanOrEqualTo(300);
-        (fixedHeight + pageMinimum + (int)rows[1].Attribute("MaxHeight")!).Should()
+        var splitterHeight = (int)rows[1].Attribute("Height")!;
+        const int consoleMinimum = 220;
+        (fixedHeight + pageMinimum + splitterHeight + consoleMinimum).Should()
             .BeLessThanOrEqualTo(640 - 10, "the minimum window must also fit the non-client frame");
-        rows[1].Attribute("Height")!.Value.Should().Be("Auto");
-        rows[1].Attribute("MaxHeight")!.Value.Should().Be("240");
+        rows[2].Attribute("Height")!.Value.Should().Be("0");
 
         var logButton = document.Descendants()
             .Single(element =>
@@ -868,6 +869,39 @@ public sealed class WinUiSafetyRegressionTests
                 source.Should().NotContain("XamlRoot =", callSite);
             source.Should().NotContain("dialog.ShowAsync()", callSite);
         }
+    }
+
+    [Fact]
+    public void CommandConsoleSplitter_IsResizableAccessibleAndClamped()
+    {
+        var window = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var splitter = window.Descendants()
+            .Single(element => element.Name.LocalName == "GridSplitter");
+        var pane = window.Descendants()
+            .Single(element => element.Name.LocalName == "CommandConsolePane");
+        var code = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var splitterCode = Read("src/MediaMatch.App/Controls/GridSplitter.cs");
+        var paneXaml = Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml");
+
+        ((string?)splitter.Attribute("ResizeRequested")).Should()
+            .Be("ConsoleSplitter_ResizeRequested");
+        ((string?)splitter.Attribute("Visibility")).Should().Be("Collapsed");
+        splitter.Attributes().Should().Contain(attribute =>
+            attribute.Value == "Resize command console");
+        splitter.Attributes().Should().Contain(attribute =>
+            attribute.Value == "CommandConsoleSplitter");
+        pane.Attributes().Should().Contain(attribute =>
+            attribute.Name.LocalName == "Grid.Row" &&
+            attribute.Value == "2");
+        splitterCode.Should().Contain("ManipulationMode = ManipulationModes.TranslateY");
+        splitterCode.Should().Contain("case VirtualKey.Up:");
+        splitterCode.Should().Contain("case VirtualKey.Down:");
+        splitterCode.Should().Contain("case VirtualKey.Home:");
+        splitterCode.Should().Contain("case VirtualKey.End:");
+        code.Should().Contain("MinimumConsoleHeight = 220");
+        code.Should().Contain("MaximumConsoleHeight = 520");
+        code.Should().Contain("Math.Clamp(requested, MinimumConsoleHeight, maximum)");
+        paneXaml.Should().NotContain("MaxHeight=\"260\"");
     }
 
     [Fact]

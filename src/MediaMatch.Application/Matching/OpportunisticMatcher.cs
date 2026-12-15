@@ -215,6 +215,12 @@ public sealed class OpportunisticMatcher
         if (info?.Genres.Count > 0)
             parts.Add(string.Join(", ", info.Genres.Take(3)));
 
+        if (!string.IsNullOrWhiteSpace(info?.Network))
+            parts.Add(info.Network);
+
+        if (!string.IsNullOrWhiteSpace(info?.Country))
+            parts.Add(info.Country);
+
         if (info?.Rating.HasValue == true)
             parts.Add($"Rating: {info.Rating:F1}");
 

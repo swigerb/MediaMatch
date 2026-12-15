@@ -2657,13 +2657,95 @@ public sealed class ApplicationCommandExecutorTests
             result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
             interaction.SelectionCount.Should().Be(1);
             interaction.Options.Select(option => option.Label).Should().OnlyHaveUniqueItems();
-            interaction.Options.Select(option => option.Detail).Should().Equal("tmdb #100", "tmdb #200");
+            interaction.Options.Select(option => option.Detail).Should().Equal(
+                "tmdb #100 | HBO | US",
+                "tmdb #200 | HBO | US");
             preview.ExactSelectionCount.Should().Be(1);
             File.Exists(source).Should().BeTrue();
         }
         finally
         {
             root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_InPlaceSavePlan_MatchesGuiNonNestedDestinationsAcrossParents()
+    {
+        var root = Directory.CreateTempSubdirectory(
+            "mediamatch_native_in_place_plan_").FullName;
+        var firstDirectory = Directory.CreateDirectory(
+            Path.Combine(root, "Show", "Season 04")).FullName;
+        var secondDirectory = Directory.CreateDirectory(
+            Path.Combine(root, "Show", "Season 03")).FullName;
+        var first = Path.Combine(firstDirectory, "Barry.S04E01.mkv");
+        var second = Path.Combine(secondDirectory, "Barry.S03E01.mkv");
+        var subtitle = Path.Combine(firstDirectory, "Barry.S04E01.en.srt");
+        var planPath = Path.Combine(root, "plans", "reviewed.json");
+        await File.WriteAllTextAsync(first, "first");
+        await File.WriteAllTextAsync(second, "second");
+        await File.WriteAllTextAsync(subtitle, "subtitle");
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var reviewedPlans = new ReviewedPlanService(new ChecksumService());
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            reviewedPlans,
+            new InPlacePreviewService());
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                new RenameRequest(
+                    Paths: [root],
+                    Pattern: "nested/{n} - {s00e00}",
+                    MovieFormat: null,
+                    EpisodeFormat: null,
+                    OutputRoot: null,
+                    MovieOutputRoot: null,
+                    EpisodeOutputRoot: null,
+                    DryRun: true,
+                    Recursive: true,
+                    NoCache: false,
+                    Preset: null,
+                    Mask: null,
+                    IgnorePatterns: [],
+                    MediaType: "episode",
+                    Action: RenameAction.Move,
+                    PostActions: null,
+                    SavePlanPath: planPath,
+                    PlanPath: null,
+                    Confirmed: false,
+                    NoGuess: false,
+                    NoOverwrite: true,
+                    Lowercase: false,
+                    Scene: false,
+                    Language: null,
+                    ReplacementsBefore: [],
+                    ReplacementsAfter: [],
+                    ProviderSelection: null,
+                    Hits: 10,
+                    HitsSpecified: false,
+                    Output: new CommandOutputOptions(Batch: true)),
+                CreateContext(root, output));
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            var plan = await reviewedPlans.LoadAsync(planPath);
+            plan.OutputRoot.Should().Be(Path.Combine(root, "Show"));
+            plan.Items.Should().OnlyContain(item =>
+                Path.GetDirectoryName(item.NewPath!) ==
+                Path.GetDirectoryName(item.OriginalPath));
+            plan.Items.Select(item => item.NewPath).Should().BeEquivalentTo(
+                Path.Combine(firstDirectory, "Barry - S04E01.mkv"),
+                Path.Combine(secondDirectory, "Barry - S03E01.mkv"),
+                Path.Combine(firstDirectory, "Barry - S04E01.en.srt"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 
@@ -2972,7 +3054,9 @@ public sealed class ApplicationCommandExecutorTests
                     null,
                     null,
                     "tmdb",
-                    "100"),
+                    "100",
+                    Network: "HBO",
+                    Country: "US"),
                 new MatchIdentity(
                     MediaType.Movie,
                     "Same title",
@@ -2981,7 +3065,9 @@ public sealed class ApplicationCommandExecutorTests
                     null,
                     null,
                     "tmdb",
-                    "200")
+                    "200",
+                    Network: "HBO",
+                    Country: "US")
             };
             return Task.FromResult(new FileOrganizationPlan(
                 Guid.NewGuid(),
@@ -3021,5 +3107,46 @@ public sealed class ApplicationCommandExecutorTests
                 [],
                 true));
         }
+    }
+
+    private sealed class InPlacePreviewService : IRenamePreviewService
+    {
+        public Task<FileOrganizationPlan> PreviewPlanAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            string outputRoot,
+            RenameAction action = RenameAction.Test,
+            CancellationToken ct = default)
+        {
+            var items = filePaths.Select(file =>
+                new FileOrganizationResult(
+                    file,
+                    Path.Combine(
+                        outputRoot,
+                        "nested",
+                        $"Barry - {GetEpisodeName(file)}" +
+                        $"{(Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase) ? ".en" : string.Empty)}" +
+                        Path.GetExtension(file)),
+                    1,
+                    MediaType.TvSeries,
+                    [],
+                    true)).ToArray();
+            return Task.FromResult(new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                action,
+                items));
+        }
+
+        public Task<IReadOnlyList<FileOrganizationResult>> PreviewAsync(
+            IReadOnlyList<string> filePaths,
+            string renamePattern,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        private static string GetEpisodeName(string file) =>
+            Path.GetFileNameWithoutExtension(file).Contains("S03", StringComparison.Ordinal)
+                ? "S03E01"
+                : "S04E01";
     }
 }

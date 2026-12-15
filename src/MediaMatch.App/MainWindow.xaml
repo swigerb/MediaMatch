@@ -35,10 +35,11 @@
             </TitleBar.IconSource>
         </TitleBar>
 
-        <Grid Grid.Row="1">
+        <Grid x:Name="ConsoleLayoutGrid" Grid.Row="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" MinHeight="300" />
-                <RowDefinition Height="Auto" MaxHeight="240" />
+                <RowDefinition Height="8" />
+                <RowDefinition x:Name="ConsoleContentRow" Height="0" />
             </Grid.RowDefinitions>
 
             <NavigationView
@@ -85,10 +86,34 @@
                 <Frame x:Name="NavFrame" AutomationProperties.Name="Page content" />
             </NavigationView>
 
+            <controls:GridSplitter
+                x:Name="ConsoleSplitter"
+                Grid.Row="1"
+                ResizeRequested="ConsoleSplitter_ResizeRequested"
+                Height="8"
+                MinHeight="8"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                Visibility="Collapsed"
+                ToolTipService.ToolTip="Resize command console. Use Up and Down arrows when focused."
+                AutomationProperties.Name="Resize command console"
+                AutomationProperties.HelpText="Drag, or use Up and Down to resize. Home minimizes and End maximizes."
+                AutomationProperties.AutomationId="CommandConsoleSplitter"
+                AccessKey="R">
+                <controls:GridSplitter.Template>
+                    <ControlTemplate TargetType="controls:GridSplitter">
+                        <Border
+                            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            CornerRadius="2"
+                            MinHeight="4"
+                            Margin="0,2" />
+                    </ControlTemplate>
+                </controls:GridSplitter.Template>
+            </controls:GridSplitter>
+
             <controls:CommandConsolePane
                 x:Name="ConsolePane"
-                Grid.Row="1"
-                MaxHeight="240"
+                Grid.Row="2"
                 Visibility="Collapsed" />
         </Grid>
 

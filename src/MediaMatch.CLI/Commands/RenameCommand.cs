@@ -375,7 +375,13 @@ internal sealed class RenameCommand
             return CliExitCodes.Success;
         }
 
-        if (!TryResolveOutputRoot(settings, preset, files, out var outputRoot, out var outputError))
+        if (!TryResolveOutputRoot(
+                settings,
+                preset,
+                files,
+                out var outputRoot,
+                out var inPlace,
+                out var outputError))
             return WriteUsageError(
                 isJson,
                 outputError!);
@@ -401,6 +407,7 @@ internal sealed class RenameCommand
                 settings.Lowercase,
                 settings.Scene,
                 settings.ReplacementsAfter));
+        plan = RenamePlanDestinationNormalizer.Normalize(plan, inPlace);
         var providerErrors = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
@@ -717,14 +724,19 @@ internal sealed class RenameCommand
             {
                 confirmed = await settings.Interaction
                     .ConfirmAsync(
-                        "Apply this reviewed plan?",
+                        ReviewedPlanConfirmation.Prompt(
+                            plan.Id,
+                            plan.Action,
+                            plan.Items),
                         defaultValue: false,
                         cancellationToken)
                     .ConfigureAwait(false);
             }
             else
             {
-                Console.Write("Apply this reviewed plan? [y/N] ");
+                Console.Write(
+                    $"{ReviewedPlanConfirmation.Prompt(plan.Id, plan.Action, plan.Items)} " +
+                    "[y/N] ");
                 var answer = Console.ReadLine();
                 confirmed =
                     string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) ||
@@ -856,36 +868,6 @@ internal sealed class RenameCommand
             errors: errors);
     }
 
-    private static string? TryGetSharedRoot(IReadOnlyList<string> files)
-    {
-        var directories = files
-            .Select(file => Path.GetDirectoryName(Path.GetFullPath(file)))
-            .Where(directory => !string.IsNullOrEmpty(directory))
-            .Select(directory => directory!.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-            .ToArray();
-        if (directories.Length == 0)
-            return null;
-
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var candidate = directories[0];
-        while (!directories.All(directory =>
-                   directory.Equals(candidate, comparison) ||
-                   directory.StartsWith(candidate + Path.DirectorySeparatorChar, comparison)))
-        {
-            var parent = Path.GetDirectoryName(candidate);
-            if (string.IsNullOrEmpty(parent) || parent.Equals(candidate, comparison))
-                return null;
-            candidate = parent;
-        }
-
-        var root = Path.GetPathRoot(candidate);
-        if (string.Equals(candidate, root, comparison))
-            return null;
-        return candidate;
-    }
-
     private string SelectRenamePattern(
         string filePath,
         string? explicitPattern,
@@ -949,10 +931,8 @@ internal sealed class RenameCommand
             .SelectAsync(
                 $"Select the exact match for {Path.GetFileName(file)}.",
                 candidates
-                    .Select((candidate, index) => new CommandSelectionOption(
-                        index.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        candidate.DisplayText,
-                        candidate.ProviderSource))
+                    .Select((candidate, index) =>
+                        CommandCandidatePresentation.Create(index, candidate))
                     .ToArray(),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -973,13 +953,20 @@ internal sealed class RenameCommand
         PresetDefinitionSettings? preset,
         IReadOnlyList<string> files,
         out string outputRoot,
+        out bool inPlace,
         out string? error)
     {
         if (settings.Output is not null)
+        {
+            inPlace = false;
             return TryNormalizeOutputRoot(settings.Output, out outputRoot, out error);
+        }
 
         if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
+        {
+            inPlace = false;
             return TryNormalizeOutputRoot(preset.OutputFolder, out outputRoot, out error);
+        }
 
         var configuredRoots = files
             .Select(file => DetectMediaType(file, settings.MediaTypeOverride) == MediaType.Movie
@@ -991,19 +978,23 @@ internal sealed class RenameCommand
             .ToArray();
         if (configuredRoots.All(string.IsNullOrWhiteSpace))
         {
-            var sharedRoot = TryGetSharedRoot(files);
-            outputRoot = sharedRoot ?? string.Empty;
-            if (!string.IsNullOrEmpty(sharedRoot))
+            try
             {
+                outputRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
+                inPlace = true;
                 error = null;
                 return true;
             }
-
-            error =
-                "Input files span unrelated roots. Specify --output to authorize one explicit destination root.";
-            return false;
+            catch (InvalidOperationException ex)
+            {
+                outputRoot = string.Empty;
+                inPlace = false;
+                error = $"{ex.Message} Specify --output to authorize one explicit destination root.";
+                return false;
+            }
         }
 
+        inPlace = false;
         if (configuredRoots.Any(string.IsNullOrWhiteSpace) || configuredRoots.Length > 1)
         {
             outputRoot = string.Empty;

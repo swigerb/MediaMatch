@@ -515,7 +515,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
             var approved = await context.Interaction
                 .ConfirmAsync(
-                    $"Apply reviewed plan {plan.Id:N} to {plan.Items.Count} item(s)?",
+                    ReviewedPlanConfirmation.Prompt(
+                        plan.Id,
+                        plan.Action,
+                        plan.Items),
                     defaultValue: false,
                     ct)
                 .ConfigureAwait(false);
@@ -841,10 +844,22 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     {
         var groups = files
             .GroupBy(
-                file => new PreviewGroup(
-                    GetOutputRoot(request, settings, file, context.WorkingDirectory),
-                    SelectPattern(request, settings, file)))
+                file =>
+                {
+                    var destination = GetOutputRoot(
+                        request,
+                        settings,
+                        file,
+                        context.WorkingDirectory);
+                    return new PreviewGroup(
+                        destination.OutputRoot,
+                        SelectPattern(request, settings, file),
+                        destination.InPlace);
+                })
             .ToArray();
+        if (groups.Length == 0)
+            return Array.Empty<FileOrganizationPlan>();
+
         var plans = new List<FileOrganizationPlan>(groups.Length);
         foreach (var group in groups)
         {
@@ -965,15 +980,29 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     results,
                     includeSubtitles: true,
                     includeSidecars: true));
-            plans.Add(RenamePathTransformer.Apply(
+            var transformed = RenamePathTransformer.Apply(
                 plan,
                 new RenamePathTransformOptions(
                     request.Lowercase,
                     request.Scene,
-                    request.ReplacementsAfter)));
+                    request.ReplacementsAfter));
+            plans.Add(RenamePlanDestinationNormalizer.Normalize(
+                transformed,
+                group.Key.InPlace));
         }
 
-        return plans;
+        if (!groups.All(group => group.Key.InPlace))
+            return plans;
+
+        return
+        new[]
+        {
+            new FileOrganizationPlan(
+                Guid.NewGuid(),
+                RenamePlanDestinationNormalizer.GetCommonSourceRoot(files),
+                request.Action,
+                plans.SelectMany(plan => plan.Items).ToArray())
+        };
     }
 
     private string SelectPattern(
@@ -1007,7 +1036,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             maxCandidates: request.Hits);
     }
 
-    private string GetOutputRoot(
+    private PreviewRoot GetOutputRoot(
         RenameRequest request,
         AppSettings settings,
         string file,
@@ -1017,14 +1046,21 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var configured = mediaType == MediaType.Movie
             ? request.MovieOutputRoot
             : request.EpisodeOutputRoot;
-        var root = request.OutputRoot ??
+        var configuredRoot = request.OutputRoot ??
             configured ??
             (mediaType == MediaType.Movie
                 ? settings.OutputFolders.MoviesRoot
                 : settings.OutputFolders.SeriesRoot);
-        if (string.IsNullOrWhiteSpace(root))
-            root = Path.GetDirectoryName(file) ?? workingDirectory;
-        return Resolve(workingDirectory, root);
+        if (string.IsNullOrWhiteSpace(configuredRoot))
+        {
+            return new PreviewRoot(
+                Resolve(
+                    workingDirectory,
+                    Path.GetDirectoryName(file) ?? workingDirectory),
+                InPlace: true);
+        }
+
+        return new PreviewRoot(Resolve(workingDirectory, configuredRoot), InPlace: false);
     }
 
     private async Task WritePlanAsync(
@@ -1152,12 +1188,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             .SelectAsync(
                 $"Select the exact match for {Path.GetFileName(filePath)}.",
                 candidates
-                    .Select((candidate, index) => new CommandSelectionOption(
-                        index.ToString(CultureInfo.InvariantCulture),
-                        $"{index + 1}. {candidate.DisplayText}",
-                        string.IsNullOrWhiteSpace(candidate.ProviderId)
-                            ? candidate.ProviderSource
-                            : $"{candidate.ProviderSource} #{candidate.ProviderId}"))
+                    .Select((candidate, index) =>
+                        CommandCandidatePresentation.Create(index, candidate))
                     .ToArray(),
                 ct)
             .ConfigureAwait(false);
@@ -1261,7 +1293,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private static bool IsNativeApplyEnabled => true;
 #endif
 
-    private sealed record PreviewGroup(string OutputRoot, string Pattern);
+    private sealed record PreviewGroup(
+        string OutputRoot,
+        string Pattern,
+        bool InPlace);
+
+    private sealed record PreviewRoot(string OutputRoot, bool InPlace);
 
     private sealed record SelectedCandidate(MatchIdentity Identity, int CandidateIndex)
     {

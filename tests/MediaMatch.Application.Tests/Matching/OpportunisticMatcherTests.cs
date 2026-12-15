@@ -53,7 +53,18 @@ public sealed class OpportunisticMatcherTests
     [Fact]
     public async Task SuggestAsync_TvSeries_ReturnsSuggestions()
     {
-        var ep = CreateEpisodeProvider("TMDb");
+        var ep = CreateEpisodeProvider(
+            "TMDb",
+            seriesInfo: new SeriesInfo(
+                "Test Show",
+                "1",
+                null,
+                "HBO",
+                null,
+                8.5,
+                null,
+                ["Drama"],
+                Country: "US"));
         var matcher = new OpportunisticMatcher(
             new[] { ep.Object },
             Array.Empty<IMovieProvider>());
@@ -64,6 +75,7 @@ public sealed class OpportunisticMatcherTests
 
         suggestions.Should().NotBeEmpty();
         suggestions[0].ProviderName.Should().Be("TMDb");
+        suggestions[0].MetadataSummary.Should().Contain("HBO").And.Contain("US");
     }
 
     [Fact]

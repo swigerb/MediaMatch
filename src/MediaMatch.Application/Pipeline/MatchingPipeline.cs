@@ -283,7 +283,9 @@ public sealed class MatchingPipeline :
             selectedSeries.ProviderName,
             selectedSeries.Series.Id.ToString(),
             endEpisode,
-            1f);
+            1f,
+            selectedSeries.Info.Network,
+            selectedSeries.Info.Country);
         return new MatchResult(
             mediaType,
             1f,

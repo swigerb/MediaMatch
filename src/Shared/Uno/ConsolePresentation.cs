@@ -22,6 +22,7 @@ public enum ConsoleEntryKind
     Success,
     Progress,
     Warning,
+    Cancelled,
     Error,
     Diff
 }
@@ -76,6 +77,8 @@ public sealed record ConsoleEntry
 
     public bool IsWarning => Kind == ConsoleEntryKind.Warning;
 
+    public bool IsCancelled => Kind == ConsoleEntryKind.Cancelled;
+
     public bool IsError => Kind == ConsoleEntryKind.Error;
 
     public bool IsDiff => Kind == ConsoleEntryKind.Diff;
@@ -86,6 +89,7 @@ public sealed record ConsoleEntry
         ConsoleEntryKind.Success => "\uE73E",
         ConsoleEntryKind.Progress => "\uE895",
         ConsoleEntryKind.Warning => "\uE7BA",
+        ConsoleEntryKind.Cancelled => "\uE711",
         ConsoleEntryKind.Error => "\uEA39",
         ConsoleEntryKind.Diff => "\uE8AB",
         _ => "\uE946"
@@ -102,6 +106,7 @@ public sealed record ConsoleEntry
             ConsoleEntryKind.Success => "OK",
             ConsoleEntryKind.Progress => "PROGRESS",
             ConsoleEntryKind.Warning => "WARNING",
+            ConsoleEntryKind.Cancelled => "CANCELLED",
             ConsoleEntryKind.Error => "ERROR",
             ConsoleEntryKind.Diff => "RENAME",
             _ => "INFO"
@@ -336,9 +341,9 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         {
             var canceledEntries = new List<ConsoleEntry>(batch)
             {
-                new(ConsoleEntryKind.Warning, "Command canceled."),
+                new(ConsoleEntryKind.Cancelled, "Command cancelled."),
                 new(
-                    ConsoleEntryKind.Warning,
+                    ConsoleEntryKind.Cancelled,
                     $"Exit code: {MediaMatchExitCodes.Cancelled}.",
                     exitCode: MediaMatchExitCodes.Cancelled)
             };
@@ -346,7 +351,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
                 canceledEntries,
                 CancellationToken.None);
             StatusText = "Cancelled (exit 130)";
-            LiveRegionText = "Command canceled.";
+            LiveRegionText = "Command cancelled.";
         }
         catch (Exception ex)
         {
@@ -572,6 +577,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         entry.Kind is
             ConsoleEntryKind.Progress or
             ConsoleEntryKind.Warning or
+            ConsoleEntryKind.Cancelled or
             ConsoleEntryKind.Error;
 
     private void ApplyCompletionStatus(int exitCode)

@@ -83,9 +83,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
             async () =>
             {
                 var choices = options
-                    .Select(option => string.IsNullOrWhiteSpace(option.Detail)
-                        ? option.Label
-                        : $"{option.Label} - {option.Detail}")
+                    .Select(CommandCandidatePresentation.Display)
                     .ToArray();
                 var list = new ListView
                 {

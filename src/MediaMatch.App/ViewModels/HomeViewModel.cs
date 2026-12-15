@@ -1779,6 +1779,19 @@ public partial class HomeViewModel : ViewModelBase
         return true;
     }
 
+    private static bool IsAtOrBelow(string root, string path)
+    {
+        var relative = Path.GetRelativePath(root, path);
+        return !Path.IsPathRooted(relative) &&
+            (relative == "." ||
+             (!relative.Equals("..", StringComparison.Ordinal) &&
+              !relative.StartsWith(
+                  $"..{Path.DirectorySeparatorChar}",
+                  OperatingSystem.IsWindows()
+                      ? StringComparison.OrdinalIgnoreCase
+                      : StringComparison.Ordinal)));
+    }
+
     private static bool PathsReferToSameLocation(string left, string right) =>
         string.Equals(
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
@@ -2441,17 +2454,10 @@ public partial class HomeViewModel : ViewModelBase
     {
         public string RootFor(string path) => InPlace ? SourceFolder(path) : OutputRoot;
 
-        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview)
-        {
-            if (!InPlace || !preview.Success || string.IsNullOrWhiteSpace(preview.NewPath))
-                return preview;
-
-            // Keep the evaluated and validated filename, not the template's organizing folders.
-            return preview with
-            {
-                NewPath = Path.Combine(SourceFolder(preview.OriginalPath), Path.GetFileName(preview.NewPath))
-            };
-        }
+        public FileOrganizationResult ResolveDestination(FileOrganizationResult preview) =>
+            InPlace
+                ? RenamePlanDestinationNormalizer.NormalizeInPlace(OutputRoot, preview)
+                : preview;
     }
 
     private static string SourceFolder(string path) =>
@@ -2496,7 +2502,7 @@ public partial class HomeViewModel : ViewModelBase
 
         if (outputRoots.All(string.IsNullOrWhiteSpace))
         {
-            var planRoot = GetCommonOutputRoot(filePaths.Select(SourceFolder));
+            var planRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(filePaths);
             return new PreviewConfiguration(patterns, planRoot, InPlace: true);
         }
         if (outputRoots.Count > 1)
@@ -2507,51 +2513,6 @@ public partial class HomeViewModel : ViewModelBase
 
         return new PreviewConfiguration(patterns, Path.GetFullPath(outputRoots[0]), InPlace: false);
     }
-
-    private static string GetCommonOutputRoot(IEnumerable<string> directories)
-    {
-        var roots = directories
-            .Distinct(OperatingSystem.IsWindows()
-                ? StringComparer.OrdinalIgnoreCase
-                : StringComparer.Ordinal)
-            .ToList();
-        if (roots.Count == 0)
-            throw new InvalidOperationException("Cannot determine an output root.");
-
-        var common = Path.TrimEndingDirectorySeparator(roots[0]);
-        foreach (var directory in roots.Skip(1))
-        {
-            while (!IsAtOrBelow(common, directory))
-            {
-                var parent = Path.GetDirectoryName(common);
-                if (string.IsNullOrEmpty(parent))
-                {
-                    throw new InvalidOperationException(
-                        "In-place rename cannot combine files from different volumes. Process each volume separately.");
-                }
-
-                common = Path.TrimEndingDirectorySeparator(parent);
-            }
-        }
-
-        return common;
-    }
-
-    private static bool IsAtOrBelow(string root, string path)
-    {
-        var relative = Path.GetRelativePath(root, path);
-        if (Path.IsPathRooted(relative))
-            return false;
-
-        return relative == "." ||
-            !relative.Equals("..", StringComparison.Ordinal) &&
-            !relative.StartsWith(
-                $"..{Path.DirectorySeparatorChar}",
-                OperatingSystem.IsWindows()
-                    ? StringComparison.OrdinalIgnoreCase
-                    : StringComparison.Ordinal);
-    }
-
     private void UpdateStatusMessage()
     {
         if (OriginalFiles.Count == 0)
