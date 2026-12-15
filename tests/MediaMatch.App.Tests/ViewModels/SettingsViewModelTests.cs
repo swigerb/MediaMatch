@@ -4,6 +4,7 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Persistence;
@@ -211,6 +212,92 @@ public sealed class SettingsViewModelTests
         viewModel.TvdbStatus.Should().Be("Configured");
         viewModel.HasOpenSubtitlesApiKey.Should().BeTrue();
         viewModel.OpenSubtitlesStatus.Should().Be("Configured");
+    }
+
+    [Fact]
+    public async Task ClearProviderKeys_Enablement_UsesSavedStateNotTypedDraft()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.CanClearTmdbApiKey.Should().BeFalse();
+        viewModel.TmdbApiKey = "typed-but-unsaved";
+        viewModel.HasTmdbApiKey.Should().BeTrue();
+        viewModel.CanClearTmdbApiKey.Should().BeFalse();
+
+        var settings = new AppSettings();
+        settings.ApiKeys.TmdbApiKey = "saved-key";
+        settings.ApiKeys.OmdbApiKey = "saved-omdb";
+        settings.ApiKeys.TvdbApiKey = "saved-tvdb";
+        settings.ApiKeys.OpenSubtitlesApiKey = "saved-open-subtitles";
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        var savedViewModel = new SettingsViewModel(repository.Object);
+        await savedViewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        savedViewModel.CanClearTmdbApiKey.Should().BeTrue();
+        savedViewModel.CanClearOmdbApiKey.Should().BeTrue();
+        savedViewModel.CanClearTvdbApiKey.Should().BeTrue();
+        savedViewModel.CanClearOpenSubtitlesApiKey.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(ProviderKeyValidationStatus.Valid, "Valid")]
+    [InlineData(ProviderKeyValidationStatus.InvalidKey, "Invalid key")]
+    [InlineData(ProviderKeyValidationStatus.Unavailable, "Couldn't reach provider")]
+    public async Task TestOmdbApiKeyCommand_MapsValidatorResult(
+        ProviderKeyValidationStatus validationStatus,
+        string expectedText)
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var validator = new Mock<IProviderKeyValidator>();
+        validator
+            .Setup(service => service.ValidateAsync(
+                "omdb",
+                "typed-key",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProviderKeyValidationResult(validationStatus));
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            providerKeyValidator: validator.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.OmdbApiKey = "typed-key";
+
+        await viewModel.TestOmdbApiKeyCommand.ExecuteAsync(null);
+
+        viewModel.OmdbTestStatus.Should().Be(expectedText);
+        viewModel.CanClearOmdbApiKey.Should().BeFalse();
+        validator.VerifyAll();
+    }
+
+    [Fact]
+    public async Task SaveSettings_OmdbAndTvdbPin_AreIncludedInSharedSettingsUpdate()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.OmdbApiKey = "omdb-key";
+        viewModel.TvdbPin = "subscriber-pin";
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        settings.ApiKeys.OmdbApiKey.Should().Be("omdb-key");
+        settings.ApiKeys.TvdbPin.Should().Be("subscriber-pin");
     }
 
     [Fact]

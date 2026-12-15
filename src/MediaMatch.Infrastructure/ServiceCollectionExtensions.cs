@@ -72,6 +72,7 @@ public static class ServiceCollectionExtensions
 
         // HTTP infrastructure
         services.AddSingleton<IProviderFailureDiagnostics, ProviderFailureDiagnostics>();
+        services.AddSingleton<IProviderKeyValidator, ProviderKeyValidator>();
         services.AddSingleton(ProviderHttpClients.CreateDefaultFactoryClient);
 
         // Metadata cache
@@ -114,14 +115,16 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILiveProviderConfiguration>(),
                 sp.GetRequiredService<IMetadataRequestContext>(),
                 sp.GetService<IProviderFailureDiagnostics>()));
-        services.AddSingleton<IMovieProvider, OmdbMovieProvider>(sp =>
-            new OmdbMovieProvider(
+        services.AddSingleton(sp =>
+            new OmdbMetadataProvider(
                 ProviderHttpClients.CreateClient(sp, ProviderHttpClientNames.Omdb),
                 sp.GetRequiredService<MetadataCache>(),
                 apiConfig,
                 sp.GetRequiredService<ILogger<OmdbMovieProvider>>(),
                 sp.GetRequiredService<ILiveProviderConfiguration>(),
                 sp.GetService<IProviderFailureDiagnostics>()));
+        services.AddSingleton<IMovieProvider>(sp =>
+            sp.GetRequiredService<OmdbMetadataProvider>());
         services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
         {
             return new WikidataMovieProvider(
@@ -226,15 +229,7 @@ public static class ServiceCollectionExtensions
                 "https://thetvdb.com/",
                 episodeNativeIdType: ExternalIdType.Tvdb));
         services.AddSingleton<IMediaMetadataProvider>(sp =>
-            new LegacyMediaMetadataProviderAdapter(
-                "omdb",
-                "OMDb",
-                sp.GetServices<IMovieProvider>().OfType<OmdbMovieProvider>().First(),
-                null,
-                ProviderAuthMode.ApiKey,
-                "Metadata supplied by OMDb.",
-                "https://www.omdbapi.com/",
-                ExternalIdType.Imdb));
+            sp.GetRequiredService<OmdbMetadataProvider>());
         services.AddSingleton<IMediaMetadataProvider>(sp =>
             new LegacyMediaMetadataProviderAdapter(
                 "wikidata",

@@ -143,7 +143,11 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Settings persistence (uses AesFileEncryption via DI)
         var encryption = services.BuildServiceProvider().GetRequiredService<ISettingsEncryption>();
-        var settingsRepo = new SettingsRepository(encryption);
+        var credentialStore = new FileSecureCredentialStore(encryption);
+        var settingsRepo = new SettingsRepository(
+            encryption,
+            credentialStore: credentialStore);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
 
         // Load persisted settings
@@ -156,6 +160,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
             OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            TvdbPin = savedSettings.ApiKeys.TvdbPin,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 

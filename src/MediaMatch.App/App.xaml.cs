@@ -131,7 +131,10 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Load persisted settings so API keys flow into provider singletons
         var encryption = new SettingsEncryption();
-        var settingsRepo = new SettingsRepository(encryption);
+        var credentialStore = new FileSecureCredentialStore(encryption);
+        var settingsRepo = new SettingsRepository(
+            encryption,
+            credentialStore: credentialStore);
         var startupSettings = SettingsStartupLoader.Load(settingsRepo);
         var savedSettings = startupSettings.Settings;
         if (startupSettings.LoadError is not null)
@@ -142,6 +145,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
             OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            TvdbPin = savedSettings.ApiKeys.TvdbPin,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
@@ -167,6 +171,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Settings persistence (re-register the instances we already created)
         services.AddSingleton<ISettingsEncryption>(encryption);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
         services.AddSingleton(startupSettings);
 

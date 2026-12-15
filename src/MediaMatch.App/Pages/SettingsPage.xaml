@@ -142,57 +142,55 @@
                     </Expander.Header>
                     <Expander.Content>
                         <StackPanel Padding="0,4" Spacing="12">
-                            <Grid ColumnSpacing="12" RowSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <StackPanel Grid.Row="0" Grid.Column="0">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="TVmaze" />
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="TV show matching" />
-                                </StackPanel>
-                                <TextBlock
-                                    Grid.Row="0"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Text="Ready without a key" />
-                                <StackPanel Grid.Row="1" Grid.Column="0">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Wikidata" />
-                                    <TextBlock
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Text="Movie matching" />
-                                </StackPanel>
-                                <TextBlock
-                                    Grid.Row="1"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Text="Ready without a key" />
-                            </Grid>
+                            <TextBlock
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="Built-In Free (Zero Config)" />
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.BuiltInProviders, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Padding="0,6" ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock
+                                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                    Text="{Binding DisplayName}" />
+                                                <TextBlock
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Text="{Binding Description}" />
+                                            </StackPanel>
+                                            <Border
+                                                Grid.Column="1"
+                                                Padding="8,3"
+                                                VerticalAlignment="Center"
+                                                Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}"
+                                                CornerRadius="8"
+                                                AutomationProperties.AutomationId="{Binding AutomationId}"
+                                                AutomationProperties.Name="{Binding AutomationName}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <FontIcon
+                                                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                                        FontSize="12"
+                                                        Glyph="&#xE73E;" />
+                                                    <TextBlock
+                                                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                                        Text="Ready" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
                             <TextBlock
                                 Margin="0,4,0,0"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="Optional providers expand metadata and subtitle coverage."
-                                TextWrapping="Wrap" />
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="Optional API Key Providers (BYOK)" />
 
-                            <Grid ColumnSpacing="8" RowSpacing="16">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-
-                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                            <StackPanel Spacing="16">
+                                <StackPanel Spacing="6">
                                     <PasswordBox
                                         Header="TMDB API key"
                                         Password="{x:Bind ViewModel.TmdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -201,28 +199,72 @@
                                         AutomationProperties.HelpText="Optional key for expanded TMDB movie and TV metadata"
                                         AutomationProperties.Name="TMDB API key" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            Command="{x:Bind ViewModel.TestTmdbApiKeyCommand}"
+                                            Content="Test"
+                                            AutomationProperties.AutomationId="SettingsTestTmdbApiKey"
+                                            AutomationProperties.Name="Test TMDB API key" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.ClearTmdbApiKeyCommand}"
+                                            Content="Clear"
+                                            IsEnabled="{x:Bind ViewModel.CanClearTmdbApiKey, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsClearTmdbApiKey"
+                                            AutomationProperties.Name="Clear TMDB API key" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Text="{x:Bind ViewModel.TmdbStatus, Mode=OneWay}"
                                             VerticalAlignment="Center" />
                                         <HyperlinkButton
-                                            Content="Get a TMDB key"
+                                            Content="Get key &#x2197;"
                                             NavigateUri="https://www.themoviedb.org/settings/api"
                                             AutomationProperties.AutomationId="SettingsTmdbKeyLink"
                                             AutomationProperties.Name="Open TMDB API key page" />
                                     </StackPanel>
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.TmdbTestStatus, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsTmdbKeyTestResult"
+                                        AutomationProperties.LiveSetting="Polite"
+                                        AutomationProperties.Name="TMDB key test result" />
                                 </StackPanel>
-                                <Button
-                                    Grid.Row="0"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Command="{x:Bind ViewModel.ClearTmdbApiKeyCommand}"
-                                    Content="Clear"
-                                    Visibility="{x:Bind ViewModel.HasTmdbApiKey, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                    AutomationProperties.AutomationId="SettingsClearTmdbApiKey"
-                                    AutomationProperties.Name="Clear TMDB API key" />
 
-                                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4">
+                                <StackPanel Spacing="6">
+                                    <PasswordBox
+                                        Header="OMDb API key"
+                                        Password="{x:Bind ViewModel.OmdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PlaceholderText="Optional"
+                                        AutomationProperties.AutomationId="SettingsOmdbApiKey"
+                                        AutomationProperties.HelpText="Optional key for OMDb movie and episode metadata"
+                                        AutomationProperties.Name="OMDb API key" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            Command="{x:Bind ViewModel.TestOmdbApiKeyCommand}"
+                                            Content="Test"
+                                            AutomationProperties.AutomationId="SettingsTestOmdbApiKey"
+                                            AutomationProperties.Name="Test OMDb API key" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.ClearOmdbApiKeyCommand}"
+                                            Content="Clear"
+                                            IsEnabled="{x:Bind ViewModel.CanClearOmdbApiKey, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsClearOmdbApiKey"
+                                            AutomationProperties.Name="Clear OMDb API key" />
+                                        <TextBlock
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Text="{x:Bind ViewModel.OmdbStatus, Mode=OneWay}"
+                                            VerticalAlignment="Center" />
+                                        <HyperlinkButton
+                                            Content="Get key &#x2197;"
+                                            NavigateUri="https://www.omdbapi.com/apikey.aspx"
+                                            AutomationProperties.AutomationId="SettingsOmdbKeyLink"
+                                            AutomationProperties.Name="Open OMDb API key page" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.OmdbTestStatus, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsOmdbKeyTestResult"
+                                        AutomationProperties.LiveSetting="Polite"
+                                        AutomationProperties.Name="OMDb key test result" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
                                     <PasswordBox
                                         Header="TVDB API key"
                                         Password="{x:Bind ViewModel.TvdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -230,29 +272,49 @@
                                         AutomationProperties.AutomationId="SettingsTvdbApiKey"
                                         AutomationProperties.HelpText="Optional key for expanded TVDB series metadata"
                                         AutomationProperties.Name="TVDB API key" />
+                                    <PasswordBox
+                                        Header="TVDB subscriber PIN (optional)"
+                                        Password="{x:Bind ViewModel.TvdbPin, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        PlaceholderText="Optional"
+                                        AutomationProperties.AutomationId="SettingsTvdbPin"
+                                        AutomationProperties.HelpText="Optional PIN for user-supported TheTVDB v4 keys"
+                                        AutomationProperties.Name="TVDB subscriber PIN" />
+                                    <TextBlock
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="TheTVDB v4 requires a project API key. A subscriber PIN is only needed for user-supported keys; TheTVDB does not offer a free personal key."
+                                        TextWrapping="Wrap"
+                                        AutomationProperties.AutomationId="SettingsTvdbHelpText"
+                                        AutomationProperties.Name="TheTVDB v4 API key and subscriber PIN help" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            Command="{x:Bind ViewModel.TestTvdbApiKeyCommand}"
+                                            Content="Test"
+                                            AutomationProperties.AutomationId="SettingsTestTvdbApiKey"
+                                            AutomationProperties.Name="Test TVDB API key" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.ClearTvdbApiKeyCommand}"
+                                            Content="Clear"
+                                            IsEnabled="{x:Bind ViewModel.CanClearTvdbApiKey, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsClearTvdbApiKey"
+                                            AutomationProperties.Name="Clear TVDB API key" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Text="{x:Bind ViewModel.TvdbStatus, Mode=OneWay}"
                                             VerticalAlignment="Center" />
                                         <HyperlinkButton
-                                            Content="Get a TVDB key"
+                                            Content="Get key &#x2197;"
                                             NavigateUri="https://thetvdb.com/api-information"
                                             AutomationProperties.AutomationId="SettingsTvdbKeyLink"
                                             AutomationProperties.Name="Open TVDB API key page" />
                                     </StackPanel>
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.TvdbTestStatus, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsTvdbKeyTestResult"
+                                        AutomationProperties.LiveSetting="Polite"
+                                        AutomationProperties.Name="TVDB key test result" />
                                 </StackPanel>
-                                <Button
-                                    Grid.Row="1"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Command="{x:Bind ViewModel.ClearTvdbApiKeyCommand}"
-                                    Content="Clear"
-                                    Visibility="{x:Bind ViewModel.HasTvdbApiKey, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                    AutomationProperties.AutomationId="SettingsClearTvdbApiKey"
-                                    AutomationProperties.Name="Clear TVDB API key" />
 
-                                <StackPanel Grid.Row="2" Grid.Column="0" Spacing="4">
+                                <StackPanel Spacing="6">
                                     <PasswordBox
                                         x:Name="OpenSubtitlesKey"
                                         Header="OpenSubtitles API key"
@@ -262,27 +324,34 @@
                                         AutomationProperties.HelpText="Optional key for OpenSubtitles searches and downloads"
                                         AutomationProperties.Name="OpenSubtitles API key" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            Command="{x:Bind ViewModel.TestOpenSubtitlesApiKeyCommand}"
+                                            Content="Test"
+                                            AutomationProperties.AutomationId="SettingsTestOpenSubtitlesApiKey"
+                                            AutomationProperties.Name="Test OpenSubtitles API key" />
+                                        <Button
+                                            Command="{x:Bind ViewModel.ClearOpenSubtitlesApiKeyCommand}"
+                                            Content="Clear"
+                                            IsEnabled="{x:Bind ViewModel.CanClearOpenSubtitlesApiKey, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="SettingsClearOpenSubtitlesApiKey"
+                                            AutomationProperties.Name="Clear OpenSubtitles API key" />
                                         <TextBlock
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Text="{x:Bind ViewModel.OpenSubtitlesStatus, Mode=OneWay}"
                                             VerticalAlignment="Center" />
                                         <HyperlinkButton
-                                            Content="Get an OpenSubtitles key"
+                                            Content="Get key &#x2197;"
                                             NavigateUri="https://www.opensubtitles.com/en/consumers"
                                             AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyLink"
                                             AutomationProperties.Name="Open OpenSubtitles API key page" />
                                     </StackPanel>
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.OpenSubtitlesTestStatus, Mode=OneWay}"
+                                        AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyTestResult"
+                                        AutomationProperties.LiveSetting="Polite"
+                                        AutomationProperties.Name="OpenSubtitles key test result" />
                                 </StackPanel>
-                                <Button
-                                    Grid.Row="2"
-                                    Grid.Column="1"
-                                    VerticalAlignment="Center"
-                                    Command="{x:Bind ViewModel.ClearOpenSubtitlesApiKeyCommand}"
-                                    Content="Clear"
-                                    Visibility="{x:Bind ViewModel.HasOpenSubtitlesApiKey, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                                    AutomationProperties.AutomationId="SettingsClearOpenSubtitlesApiKey"
-                                    AutomationProperties.Name="Clear OpenSubtitles API key" />
-                            </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </Expander.Content>
                 </Expander>

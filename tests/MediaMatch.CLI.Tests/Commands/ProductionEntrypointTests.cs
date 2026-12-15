@@ -833,13 +833,22 @@ public sealed class ProductionEntrypointTests
             "--format",
             "json");
         var dump = await fixture.RunAsync("config", "dump", "--format", "json");
+        var revealedDump = await fixture.RunAsync(
+            "config",
+            "dump",
+            "--reveal",
+            "--format",
+            "json");
 
         set.ExitCode.Should().Be(CliExitCodes.Success);
         get.ExitCode.Should().Be(CliExitCodes.Success);
         dump.ExitCode.Should().Be(CliExitCodes.Success);
+        revealedDump.ExitCode.Should().Be(CliExitCodes.Success);
 
         var settingsJson = await File.ReadAllTextAsync(
             Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        var credentialStore = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "credentials.dat"));
         var captured = string.Join(
             Environment.NewLine,
             set.StandardOutput,
@@ -848,7 +857,10 @@ public sealed class ProductionEntrypointTests
             get.StandardError,
             dump.StandardOutput,
             dump.StandardError,
+            revealedDump.StandardOutput,
+            revealedDump.StandardError,
             settingsJson,
+            credentialStore,
             fixture.ReadAllLogs());
 
         captured.Should().NotContain(marker);
@@ -1116,7 +1128,9 @@ public sealed class ProductionEntrypointTests
         settingsJson.Should().NotContain(marker);
         using var profileDocument = JsonDocument.Parse(settingsJson);
         profileDocument.RootElement.GetProperty("apiKeys").GetProperty("tmdbApiKey").GetString()
-            .Should().StartWith("ENC:");
+            .Should().BeEmpty();
+        var credentialStore = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "credentials.dat"));
         string.Join(
                 Environment.NewLine,
                 set.StandardOutput,
@@ -1124,6 +1138,7 @@ public sealed class ProductionEntrypointTests
                 check.StandardOutput,
                 check.StandardError,
                 settingsJson,
+                credentialStore,
                 fixture.ReadAllLogs())
             .Should()
             .NotContain(marker);

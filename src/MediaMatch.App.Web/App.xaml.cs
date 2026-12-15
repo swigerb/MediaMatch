@@ -75,7 +75,11 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Settings persistence. SettingsRepository writes under LocalApplicationData,
         // which the Mono WASM runtime maps to a per-origin virtual file system.
         var encryption = services.BuildServiceProvider().GetRequiredService<ISettingsEncryption>();
-        var settingsRepo = new SettingsRepository(encryption);
+        var credentialStore = new FileSecureCredentialStore(encryption);
+        var settingsRepo = new SettingsRepository(
+            encryption,
+            credentialStore: credentialStore);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
 
         var savedSettings = settingsRepo.SettingsFileExists()
@@ -87,6 +91,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
             OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            TvdbPin = savedSettings.ApiKeys.TvdbPin,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
