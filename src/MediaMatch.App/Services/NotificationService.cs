@@ -48,6 +48,7 @@ public sealed class NotificationService
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;
             _infoBar.IsOpen = true;
+            LiveRegionAnnouncer.Raise(_infoBar, message);
         });
     }
 }

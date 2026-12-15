@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,14 +8,46 @@ namespace MediaMatch.App.Pages;
 public sealed partial class HistoryPage : Page
 {
     public HistoryViewModel ViewModel { get; }
+    private readonly List<LiveRegionAnnouncementObserver> _liveRegionObservers;
 
     public HistoryPage()
     {
         ViewModel = App.GetService<HistoryViewModel>();
         DataContext = ViewModel;
         InitializeComponent();
+        _liveRegionObservers =
+        [
+            new(
+                ViewModel,
+                nameof(HistoryViewModel.StatusMessage),
+                () => ViewModel.StatusMessage,
+                text => LiveRegionAnnouncer.Raise(HistoryStatusText, text)),
+            new(
+                ViewModel,
+                nameof(HistoryViewModel.LastUndoSummary),
+                () => ViewModel.LastUndoSummary,
+                text => LiveRegionAnnouncer.Raise(LastUndoSummaryText, text)),
+            new(
+                ViewModel,
+                nameof(HistoryViewModel.HasNoSearchResults),
+                () => ViewModel.HasNoSearchResults
+                    ? NoMatchingSessionsText.Text
+                    : string.Empty,
+                text => LiveRegionAnnouncer.Raise(NoMatchingSessionsText, text))
+        ];
+        Loaded += HistoryPage_Loaded;
+        Unloaded += (_, _) =>
+        {
+            foreach (var observer in _liveRegionObservers)
+                observer.Detach();
+        };
+    }
 
-        Loaded += async (_, _) => await ViewModel.LoadHistoryCommand.ExecuteAsync(null);
+    private async void HistoryPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        foreach (var observer in _liveRegionObservers)
+            observer.Attach();
+        await ViewModel.LoadHistoryCommand.ExecuteAsync(null);
     }
 
     public static string EntryAutomationName(string originalPath, string newPath) =>

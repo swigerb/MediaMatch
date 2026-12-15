@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -18,6 +19,7 @@ public sealed partial class CommandConsolePane : UserControl
     private readonly NotifyCollectionChangedEventHandler _entriesChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly ConsoleOutputFollowState _outputFollow = new();
+    private readonly LiveRegionAnnouncementObserver _liveRegionObserver;
     private ScrollViewer? _outputScroller;
     private bool _isObservingOutputLayout;
     private int _trimmedOutputEntries;
@@ -42,6 +44,13 @@ public sealed partial class CommandConsolePane : UserControl
 
         _entriesChangedHandler = OutputEntries_CollectionChanged;
         _viewModelPropertyChangedHandler = ViewModel_PropertyChanged;
+        _liveRegionObserver = new(
+            ViewModel,
+            nameof(ConsoleViewModel.LiveRegionText),
+            () => ViewModel.LiveRegionText,
+            text => LiveRegionAnnouncer.Raise(
+                CommandConsoleLiveRegion,
+                text));
 
         Loaded += CommandConsolePane_Loaded;
         Unloaded += CommandConsolePane_Unloaded;
@@ -80,6 +89,7 @@ public sealed partial class CommandConsolePane : UserControl
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Entries.CollectionChanged += _entriesChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        _liveRegionObserver.Attach();
         _isDisposed = false;
         AttachOutputScroller();
     }
@@ -88,6 +98,7 @@ public sealed partial class CommandConsolePane : UserControl
     {
         ViewModel.Entries.CollectionChanged -= _entriesChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        _liveRegionObserver.Detach();
         DetachOutputScroller();
         ViewModel.Dispose();
         _isDisposed = true;

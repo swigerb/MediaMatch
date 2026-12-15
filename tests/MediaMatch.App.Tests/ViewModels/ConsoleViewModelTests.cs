@@ -84,6 +84,30 @@ public sealed class ConsoleViewModelTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_AttentionEntry_UpdatesDedicatedLiveRegionWithRetention()
+    {
+        var viewModel = new ConsoleViewModel(new StaticExecutor(
+            new ConsoleEntry(ConsoleEntryKind.Progress, "Matching 1 of 2"),
+            new ConsoleEntry(ConsoleEntryKind.Progress, "Matching 2 of 2"),
+            new ConsoleEntry(ConsoleEntryKind.Warning, "Provider key missing")));
+        viewModel.InputText = "match library";
+        var liveChanges = new List<string>();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ConsoleViewModel.LiveRegionText))
+                liveChanges.Add(viewModel.LiveRegionText);
+        };
+
+        await viewModel.ExecuteAsync();
+
+        liveChanges.Should().Contain(text =>
+            text.StartsWith("Provider key missing", StringComparison.Ordinal) &&
+            text.Contains("entries shown", StringComparison.Ordinal));
+        liveChanges[^1].Should().Contain("Command completed with exit code 0")
+            .And.Contain(viewModel.RetentionStatus);
+    }
+
+    [Fact]
     public async Task ClearOutput_WithHistory_RemovesOnlyVisibleOutput()
     {
         var viewModel = new ConsoleViewModel(

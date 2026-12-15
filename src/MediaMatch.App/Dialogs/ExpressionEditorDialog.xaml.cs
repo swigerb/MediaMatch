@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -74,11 +74,10 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
             ViewModel.Expression = initialExpression;
     }
 
-    // Deferred so x:Bind has already pushed the new text/name before screen readers read the live region.
     private void AnnounceValidationChange() =>
-        DispatcherQueue.TryEnqueue(() =>
-            FrameworkElementAutomationPeer.FromElement(ExpressionValidationMessage)
-                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+        LiveRegionAnnouncer.Raise(
+            ExpressionValidationMessage,
+            ViewModel.ValidationMessage);
 
     private void TokenButton_Click(object sender, RoutedEventArgs e)
     {
@@ -123,8 +122,9 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         {
             ExpressionEditorHelpText.Text = "Could not copy the expression. Check the clipboard and try again.";
         }
-        FrameworkElementAutomationPeer.FromElement(ExpressionEditorHelpText)
-            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        LiveRegionAnnouncer.Raise(
+            ExpressionEditorHelpText,
+            ExpressionEditorHelpText.Text);
     }
 
     private void ExamplesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)

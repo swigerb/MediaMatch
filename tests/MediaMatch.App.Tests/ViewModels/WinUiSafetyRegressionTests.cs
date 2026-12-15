@@ -140,15 +140,15 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain(
             "AutomationProperties.GetDescribedBy(ExpressionTextBox)");
         codeBehind.Should().Contain(".Add(ExpressionValidationMessage)");
-        codeBehind.Should().Contain("FromElement(ExpressionValidationMessage)")
-            .And.Contain("AutomationEvents.LiveRegionChanged");
+        codeBehind.Should().Contain("LiveRegionAnnouncer.Raise")
+            .And.Contain("ExpressionValidationMessage,");
         var presetCodeBehind = Read(
             "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
         presetCodeBehind.Should().Contain(
             "AutomationProperties.GetDescribedBy(PresetNameTextBox)");
         presetCodeBehind.Should().Contain(".Add(PresetNameValidationInfoBar)");
-        presetCodeBehind.Should().Contain("FromElement(PresetNameValidationInfoBar)")
-            .And.Contain("AutomationEvents.LiveRegionChanged");
+        presetCodeBehind.Should().Contain("LiveRegionAnnouncer.Raise")
+            .And.Contain("PresetNameValidationInfoBar,");
     }
 
     [Fact]
@@ -1469,7 +1469,8 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("\"Apply\" : \"Save to Settings…\"");
         codeBehind.Should().Contain("\"Copy Expression\"");
         ((string?)help.Attribute("AutomationProperties.LiveSetting")).Should().Be("Polite");
-        codeBehind.Should().Match("*args.Cancel = true;*Clipboard.SetContent(package)*catch (COMException)*AutomationEvents.LiveRegionChanged*");
+        codeBehind.Should().Match(
+            "*args.Cancel = true;*Clipboard.SetContent(package)*catch (COMException)*LiveRegionAnnouncer.Raise*");
         codeBehind.Should().Contain("CloseButtonText = \"Cancel\"");
         codeBehind.Should().Contain("ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed");
         codeBehind.Should().Contain("public string Expression => ViewModel.Expression");
@@ -1838,6 +1839,102 @@ public sealed class WinUiSafetyRegressionTests
         normalizedCodeBehind.Should().Contain(
             "SetSelectedItem(HomeNavigationItem);\n        ContentFrame.Navigate(typeof(HomePage));");
         codeBehind.Should().Contain("NavView.SelectedItem = item;");
+    }
+
+    [Fact]
+    public void RuntimeChangingLiveRegions_UseSharedAnnouncementEventPath()
+    {
+        var xamlFiles = Directory.GetFiles(
+                Path.Combine(FindRepositoryRoot(), "src", "MediaMatch.App"),
+                "*.xaml",
+                SearchOption.AllDirectories)
+            .Where(path =>
+                !path.Contains(
+                    $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                    StringComparison.Ordinal))
+            .Where(path => File.ReadAllText(path).Contains(
+                "AutomationProperties.LiveSetting",
+                StringComparison.Ordinal))
+            .ToArray();
+        var code = string.Concat(
+            Directory.GetFiles(
+                    Path.Combine(FindRepositoryRoot(), "src", "MediaMatch.App"),
+                    "*.cs",
+                    SearchOption.AllDirectories)
+                .Where(path =>
+                    !path.Contains(
+                        $"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}",
+                        StringComparison.Ordinal))
+                .Select(File.ReadAllText));
+        var normalizedCode = System.Text.RegularExpressions.Regex.Replace(
+            code,
+            @"\s+",
+            string.Empty);
+        var indirectRegions = new HashSet<string>(
+        [
+            "TmdbKeyTestResult",
+            "OmdbKeyTestResult",
+            "TvdbKeyTestResult",
+            "OpenSubtitlesKeyTestResult",
+            "LocalImdbIndexStatus",
+            "LocalImdbIndexProgressText",
+            "LocalImdbIndexError"
+        ]);
+        var liveRegions = xamlFiles
+            .SelectMany(path =>
+                XDocument.Parse(File.ReadAllText(path))
+                    .Descendants()
+                    .Where(element =>
+                        element.Attribute("AutomationProperties.LiveSetting") is not null))
+            .ToList();
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+
+        liveRegions.Should().HaveCount(30);
+        liveRegions.Select(region =>
+                (string?)region.Attribute(xamlNamespace + "Name"))
+            .Should().OnlyContain(name => name != null,
+                "each runtime-changing live region must have an event source");
+
+        foreach (var regionName in liveRegions
+                     .Select(region =>
+                         (string?)region.Attribute(xamlNamespace + "Name"))
+                     .Where(name => name is not null)
+                     .Select(name => name!))
+        {
+            if (regionName == "NotificationBar")
+            {
+                code.Should().Contain("LiveRegionAnnouncer.Raise(_infoBar, message)");
+                continue;
+            }
+
+            code.Should().Contain(
+                regionName,
+                $"{regionName} must be wired to the shared announcer");
+            if (indirectRegions.Contains(regionName))
+            {
+                (normalizedCode.Contains(
+                        "LiveRegionAnnouncer.Raise(region,",
+                        StringComparison.Ordinal) ||
+                    normalizedCode.Contains(
+                        "LiveRegionAnnouncer.Raise(liveRegion,",
+                        StringComparison.Ordinal))
+                    .Should().BeTrue(
+                        $"{regionName} uses a selected-region event path");
+            }
+            else
+            {
+                normalizedCode.Should().Contain(
+                    $"LiveRegionAnnouncer.Raise({regionName},",
+                    $"{regionName} must raise LiveRegionChanged after its text changes");
+            }
+        }
+
+        var helper = Read("src/MediaMatch.App/Services/LiveRegionAnnouncer.cs");
+        helper.Should().Contain("IsLoadedAndVisible(region)")
+            .And.Contain("region.DispatcherQueue.TryEnqueue")
+            .And.Contain("FrameworkElementAutomationPeer.FromElement(region)")
+            .And.Contain("AutomationEvents.LiveRegionChanged");
     }
 
     // The ContentDialog's built-in ContentScrollViewer did not scroll in preview.7 (Kobayashi r2 B3/B4),

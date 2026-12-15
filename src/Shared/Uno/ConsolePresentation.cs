@@ -558,6 +558,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     private void AppendEntriesOnUiThread(IReadOnlyCollection<ConsoleEntry> entries)
     {
         var discardedCount = 0;
+        var lastAttentionText = string.Empty;
         foreach (var entry in entries)
         {
             Entries.Add(entry);
@@ -566,11 +567,15 @@ public sealed partial class ConsoleViewModel : ViewModelBase
                 Entries.RemoveAt(0);
                 discardedCount++;
             }
+            if (IsAttentionEntry(entry) && !string.IsNullOrWhiteSpace(entry.Text))
+                lastAttentionText = entry.Text;
         }
 
         if (discardedCount > 0)
             DiscardedEntryCount += discardedCount;
         OnPropertyChanged(nameof(RetentionStatus));
+        if (lastAttentionText.Length > 0)
+            LiveRegionText = $"{lastAttentionText} {RetentionStatus}";
     }
 
     private static bool IsAttentionEntry(ConsoleEntry entry) =>

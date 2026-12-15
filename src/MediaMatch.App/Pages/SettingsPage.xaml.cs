@@ -4,7 +4,6 @@ using MediaMatch.App.Services;
 using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -51,6 +50,12 @@ public sealed partial class SettingsPage : Page
             }
 
             AnnounceProviderTestResult(e.PropertyName);
+            if (e.PropertyName == nameof(SettingsViewModel.RenamePreview))
+            {
+                LiveRegionAnnouncer.Raise(
+                    SettingsRenamePreview,
+                    ViewModel.RenamePreview);
+            }
         };
         UpdateLoadState();
     }
@@ -126,6 +131,7 @@ public sealed partial class SettingsPage : Page
             _ => InfoBarSeverity.Informational
         };
         SettingsNotification.IsOpen = true;
+        LiveRegionAnnouncer.Raise(SettingsNotification, message);
     }
 
     private void UpdateLoadState()
@@ -150,9 +156,16 @@ public sealed partial class SettingsPage : Page
         if (region is null)
             return;
 
-        DispatcherQueue.TryEnqueue(() =>
-            FrameworkElementAutomationPeer.FromElement(region)
-                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+        var text = propertyName switch
+        {
+            nameof(SettingsViewModel.TmdbTestStatus) => ViewModel.TmdbTestStatus,
+            nameof(SettingsViewModel.OmdbTestStatus) => ViewModel.OmdbTestStatus,
+            nameof(SettingsViewModel.TvdbTestStatus) => ViewModel.TvdbTestStatus,
+            nameof(SettingsViewModel.OpenSubtitlesTestStatus) =>
+                ViewModel.OpenSubtitlesTestStatus,
+            _ => string.Empty
+        };
+        LiveRegionAnnouncer.Raise(region, text);
     }
 
     private async void EditMoviePattern_Click(object sender, RoutedEventArgs e) =>

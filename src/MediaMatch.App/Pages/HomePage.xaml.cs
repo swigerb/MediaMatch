@@ -64,6 +64,13 @@ public sealed partial class HomePage : Page
                 UpdateMatchModeVisualState();
             if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
                 UpdateWorkflowSeverity();
+            if (e.PropertyName == nameof(HomeViewModel.CompletedBatchSummary) &&
+                IsLoaded)
+            {
+                LiveRegionAnnouncer.Raise(
+                    CompletedBatchActionStrip,
+                    ViewModel.CompletedBatchSummary);
+            }
             UpdateActiveToolStatus();
         };
         _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
@@ -737,6 +744,9 @@ public sealed partial class HomePage : Page
         AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
         AutomationProperties.SetName(StatusMessageText, $"{panelName}: {provider.ShellStatusMessage}");
         AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {provider.ShellStatusMetrics}");
+        LiveRegionAnnouncer.Raise(
+            StatusMessageText,
+            provider.ShellStatusMessage);
     }
 
     private bool IsTextEntryFocused()

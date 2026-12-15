@@ -170,6 +170,7 @@
                 </StackPanel>
 
                 <TextBlock
+                    x:Name="FilterStatusText"
                     Grid.Row="3"
                     Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     Style="{ThemeResource CaptionTextBlockStyle}"
@@ -201,6 +202,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock
+                        x:Name="FilterFileSummaryText"
                         Grid.Row="0"
                         Margin="12,8,12,0"
                         Text="{x:Bind ViewModel.FileListSummary, Mode=OneWay}"
@@ -361,6 +363,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <TextBlock
+                            x:Name="FilterDetailMessageText"
                             Text="{x:Bind ViewModel.DetailMessage, Mode=OneWay}"
                             Style="{ThemeResource BodyTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
