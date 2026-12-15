@@ -674,6 +674,34 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MainWindow_TitleBarIsNotATabStopAndCaptionColorsRespectHighContrast()
+    {
+        var xaml = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var titleBar = xaml.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TitleBar" &&
+                (string?)element.Attribute(xamlNamespace + "Name") == "AppTitleBar");
+        ((string?)titleBar.Attribute("IsTabStop")).Should().Be("False");
+
+        var settings = Read("src/MediaMatch.App/ViewModels/SettingsViewModel.cs");
+        var highContrastGuard = settings.IndexOf(
+            "if (!TitleBarColorPolicy.ShouldApplyCustomColors(",
+            StringComparison.Ordinal);
+        var firstCustomColor = settings.IndexOf(
+            "titleBar.ButtonForegroundColor = Microsoft.UI.Colors.White",
+            StringComparison.Ordinal);
+        highContrastGuard.Should().BeGreaterThan(-1);
+        firstCustomColor.Should().BeGreaterThan(highContrastGuard);
+        settings[highContrastGuard..firstCustomColor].Should()
+            .Contain("titleBar.ButtonForegroundColor = null")
+            .And.Contain("return;");
+
+        var app = Read("src/MediaMatch.App/App.xaml.cs");
+        app.Should().Contain("_accessibilitySettings.HighContrastChanged +=");
+    }
+
+    [Fact]
     public void HomePage_RoutesBothDropTargetsThroughTheDiscoveryBatch()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
@@ -1544,7 +1572,7 @@ public sealed class WinUiSafetyRegressionTests
         var themes = document.Descendants()
             .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
             .ToDictionary(element => (string)element.Attribute(xamlNamespace + "Key")!);
-        themes.Keys.Should().BeEquivalentTo(["Default", "Light", "HighContrast"]);
+        themes.Keys.Should().BeEquivalentTo(["Dark", "Light", "HighContrast"]);
         string BrushColor(string theme, string key) => (string)themes[theme].Elements()
             .Single(brush => (string?)brush.Attribute(xamlNamespace + "Key") == key)
             .Attribute("Color")!;
@@ -1552,7 +1580,7 @@ public sealed class WinUiSafetyRegressionTests
         {
             BrushColor("Light", $"LogBadge{kind}BackgroundBrush").Should()
                 .Be($"{{ThemeResource SystemFillColor{kind}Background}}");
-            BrushColor("Default", $"LogBadge{kind}BackgroundBrush").Should()
+            BrushColor("Dark", $"LogBadge{kind}BackgroundBrush").Should()
                 .Be($"{{ThemeResource SystemFillColor{kind}Background}}");
             BrushColor("HighContrast", $"LogBadge{kind}BackgroundBrush").Should()
                 .Be("{ThemeResource SystemColorWindowColor}");

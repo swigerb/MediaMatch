@@ -12,6 +12,7 @@ using Microsoft.Extensions.Caching.Memory;
 #if !MEDIAMATH_TESTS
 using Microsoft.UI.Xaml;
 using Windows.Storage.Pickers;
+using Windows.UI.ViewManagement;
 #endif
 
 namespace MediaMatch.App.ViewModels;
@@ -1139,6 +1140,18 @@ public partial class SettingsViewModel : ViewModelBase
         var titleBar = App.MainWindow?.AppWindow?.TitleBar;
         if (titleBar is null) return;
 
+        if (!TitleBarColorPolicy.ShouldApplyCustomColors(
+                new AccessibilitySettings().HighContrast))
+        {
+            titleBar.ButtonForegroundColor = null;
+            titleBar.ButtonHoverForegroundColor = null;
+            titleBar.ButtonHoverBackgroundColor = null;
+            titleBar.ButtonPressedBackgroundColor = null;
+            titleBar.ButtonBackgroundColor = null;
+            titleBar.ButtonInactiveBackgroundColor = null;
+            return;
+        }
+
         if (actualTheme == ElementTheme.Dark)
         {
             titleBar.ButtonForegroundColor = Microsoft.UI.Colors.White;
@@ -1159,6 +1172,12 @@ public partial class SettingsViewModel : ViewModelBase
         titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
     }
 #endif
+}
+
+internal static class TitleBarColorPolicy
+{
+    internal static bool ShouldApplyCustomColors(bool highContrast) =>
+        !highContrast;
 }
 
 /// <summary>Read-only settings row for a provider that requires no API key.</summary>

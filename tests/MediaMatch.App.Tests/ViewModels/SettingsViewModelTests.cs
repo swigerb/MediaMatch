@@ -14,6 +14,17 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SettingsViewModelTests
 {
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TitleBarColorPolicy_HighContrast_DisablesCustomColors(
+        bool highContrast,
+        bool expected)
+    {
+        TitleBarColorPolicy.ShouldApplyCustomColors(highContrast)
+            .Should().Be(expected);
+    }
+
     [Fact]
     public async Task SaveSettings_EditorCatalogAndExamples_ValidateWithRuntimeBindings()
     {

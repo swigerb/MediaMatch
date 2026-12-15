@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Serilog;
+using Windows.UI.ViewManagement;
 
 namespace MediaMatch.App;
 
@@ -21,6 +22,7 @@ namespace MediaMatch.App;
 public partial class App : Microsoft.UI.Xaml.Application
 {
     private static IServiceProvider _serviceProvider = null!;
+    private readonly AccessibilitySettings _accessibilitySettings = new();
 
     /// <summary>
     /// Gets the main window instance for HWND access (folder pickers, etc.).
@@ -35,6 +37,11 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     public App()
     {
+        _accessibilitySettings.HighContrastChanged += (_, _) =>
+        {
+            if (MainWindow?.Content is FrameworkElement rootElement)
+                SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
+        };
         UnhandledException += OnUnhandledException;
         DebugSettings.IsBindingTracingEnabled = true;
         DebugSettings.BindingFailed += (_, args) =>

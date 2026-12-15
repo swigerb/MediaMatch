@@ -17,7 +17,7 @@
                  Light/Dark pair semantic background fills with primary text (>= 4.5:1);
                  HighContrast uses system Window/WindowText colors with a WindowText outline. -->
             <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Default">
+                <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="LogBadgeNeutralBackgroundBrush" Color="{ThemeResource SystemFillColorNeutralBackground}" />
                     <SolidColorBrush x:Key="LogBadgeAttentionBackgroundBrush" Color="{ThemeResource SystemFillColorAttentionBackground}" />
                     <SolidColorBrush x:Key="LogBadgeCautionBackgroundBrush" Color="{ThemeResource SystemFillColorCautionBackground}" />
