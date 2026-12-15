@@ -73,7 +73,7 @@ public sealed class AiRenameService : IAiRenameService
         {
             sw.Stop();
             _logger.LogError(ex, "LLM provider {Provider} failed after {Elapsed}ms", provider.Name, sw.ElapsedMilliseconds);
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error);
             return null;
         }
     }

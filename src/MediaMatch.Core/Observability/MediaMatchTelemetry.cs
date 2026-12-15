@@ -30,11 +30,17 @@ public static class MediaMatchTelemetry
     {
         if (activity is null)
             return null;
-        if (!AllowedTags.Contains(name))
-            throw new ArgumentException($"Telemetry tag '{name}' is not allowlisted.", nameof(name));
+        if (!IsTagAllowed(name))
+        {
+            Debug.Assert(false, $"Telemetry tag '{name}' is not allowlisted.");
+            return activity;
+        }
 
         return activity.SetTag(name, value);
     }
+
+    /// <summary>Returns whether a tag name is permitted on MediaMatch spans.</summary>
+    public static bool IsTagAllowed(string name) => AllowedTags.Contains(name);
 
     /// <summary>Formats all activity tags for diagnostics using invariant value formatting.</summary>
     public static string FormatTags(Activity activity)
