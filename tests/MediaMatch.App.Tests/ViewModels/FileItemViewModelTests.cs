@@ -224,6 +224,23 @@ public sealed class FileItemViewModelTests
     }
 
     [Fact]
+    public void MediaTypeDisplay_TvSeriesIsFriendlyWithoutChangingInternalValue()
+    {
+        var row = new FileItemViewModel
+        {
+            OriginalFileName = "show.s01e01.mkv",
+            MediaType = nameof(MediaType.TvSeries),
+            IsMatched = false
+        };
+
+        row.MediaType.Should().Be(nameof(MediaType.TvSeries));
+        row.MediaTypeDisplay.Should().Be("TV Series");
+        row.SourceAutomationName.Should().Contain("TV Series");
+        row.AutomationName.Should().Contain("TV Series");
+        row.AutomationName.Should().NotContain("TvSeries");
+    }
+
+    [Fact]
     public void ApplySourceMatch_StatusChange_RaisesSourceAutomationName()
     {
         var source = SourceRow();

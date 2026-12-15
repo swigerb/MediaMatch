@@ -41,18 +41,19 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomePage_ListPanesAndMinimumLayoutKeepUsableBounds()
+    public void HomePage_PairedReviewAndMinimumLayoutKeepUsableBounds()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var presentationNamespace = document.Root!.Name.Namespace;
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
 
-        foreach (var name in new[] { "SourcePane", "PreviewPane" })
-        {
-            var pane = document.Descendants()
-                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == name);
-            ((int?)pane.Attribute("MinHeight")).Should().BeGreaterThanOrEqualTo(110);
-        }
+        var pairedList = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewList");
+        pairedList.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Grid" &&
+                (string?)element.Attribute("MinHeight") == "56");
 
         var minimum = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "MinimumPageLayout");
@@ -272,7 +273,7 @@ public sealed class WinUiSafetyRegressionTests
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         xaml.Should().NotContain("review-only");
         xaml.Should().Contain("{ThemeResource SystemFillColorCautionBrush}");
-        xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBrush}");
+        xaml.Should().Contain("{ThemeResource TextFillColorSecondaryBrush}");
     }
 
     [Fact]
@@ -471,9 +472,8 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("await AddDroppedItemsAsync(e)");
         codeBehind.Should().Contain("var deferral = e.GetDeferral()");
         codeBehind.Should().Contain("deferral.Complete()");
-        codeBehind.Should().NotContain("SourceFilesBorder.BorderThickness =");
         Read("src/MediaMatch.App/Pages/HomePage.xaml").Should()
-            .Contain("AutomationProperties.AutomationId=\"SourceFilesDropArea\"");
+            .Contain("AutomationProperties.AutomationId=\"PairedReviewDropArea\"");
     }
 
     [Theory]
@@ -707,7 +707,7 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().Contain("{ThemeResource AccentFillColorDefaultBrush}");
         xaml.Should().Contain("{ThemeResource SystemFillColorCautionBrush}");
         xaml.Should().Contain("{ThemeResource SystemFillColorCriticalBrush}");
-        xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBrush}");
+        xaml.Should().Contain("{ThemeResource TextFillColorSecondaryBrush}");
         xaml.Should().NotContain("Color=\"#");
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var modeStates = document.Descendants()
@@ -752,7 +752,7 @@ public sealed class WinUiSafetyRegressionTests
 
         var reviewList = document.Descendants()
             .Single(element =>
-                (string?)element.Attribute("AutomationProperties.AutomationId") == "RenamePreviewList");
+                (string?)element.Attribute("AutomationProperties.AutomationId") == "PairedReviewList");
         var pageScroller = reviewList.Ancestors(presentationNamespace + "ScrollViewer").Should().ContainSingle(
             "only the page scroll host may wrap the review list").Which;
         ((string?)pageScroller.Attribute(xamlNamespace + "Name")).Should().Be("HomePageScrollViewer");
@@ -794,32 +794,53 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomePage_SourceRowsUseCheckboxSelectionWithKeyboardToggle()
+    public void HomePage_KeyboardSelectAllKeepsSourceAndReviewScopesSeparate()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+
+        codeBehind.Should().Contain("if (IsWithinReviewRegion())");
+        codeBehind.Should().Contain("ViewModel.SelectAllReviewedCommand.Execute(null)");
+        codeBehind.Should().Contain("ViewModel.SelectAllCommand.Execute(null)");
+        xaml.Should().Contain("Tag=\"source\"");
+        xaml.Should().Contain("Tag=\"review\"");
+        xaml.Should().Contain(
+            "ItemsSource=\"{x:Bind ViewModel.PairedReviewRows, Mode=OneWay}\"");
+        xaml.Split("AutomationProperties.AutomationId=\"PairedReviewList\"").Should().HaveCount(2);
+    }
+
+    [Fact]
+    public void HomePage_PairedRowsUseCheckboxSelectionWithKeyboardToggle()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         var document = XDocument.Parse(xaml);
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var sourceList = document.Descendants()
+        var pairedList = document.Descendants()
             .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") == "SourceFilesListView");
-        var sourceCheckBox = sourceList.Descendants()
-            .Single(element => element.Name.LocalName == "CheckBox");
-        var itemStyle = sourceList.Descendants()
+                (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewList");
+        var selectionCheckBoxes = pairedList.Descendants()
+            .Where(element => element.Name.LocalName == "CheckBox")
+            .ToList();
+        var itemStyle = pairedList.Descendants()
             .Single(element =>
                 element.Name.LocalName == "Style" &&
                 (string?)element.Attribute("TargetType") == "ListViewItem");
 
-        ((string?)sourceList.Attribute("SelectionMode")).Should().Be("None");
-        ((string?)sourceList.Attribute("KeyDown")).Should().Be("SourceFilesListView_KeyDown");
-        ((string?)sourceCheckBox.Attribute("IsChecked")).Should()
-            .Be("{x:Bind IsSelected, Mode=TwoWay}");
+        ((string?)pairedList.Attribute("SelectionMode")).Should().Be("None");
+        ((string?)pairedList.Attribute("KeyDown")).Should().Be("PairedReviewList_KeyDown");
+        selectionCheckBoxes.Select(checkBox => (string?)checkBox.Attribute("IsChecked"))
+            .Should().BeEquivalentTo([
+                "{x:Bind IsSourceSelected, Mode=TwoWay}",
+                "{x:Bind IsReviewSelected, Mode=TwoWay}"
+            ]);
         itemStyle.Descendants()
             .Should().Contain(element =>
                 (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
                 (string?)element.Attribute("Value") == "True");
         codeBehind.Should().Contain("args.Key != VirtualKey.Space");
-        codeBehind.Should().Contain("file.IsSelected = !file.IsSelected");
+        codeBehind.Should().Contain("pair.IsSourceSelected = !pair.IsSourceSelected");
+        codeBehind.Should().Contain("pair.IsReviewSelected = !pair.IsReviewSelected");
         codeBehind.Should().Contain(
             "element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox");
     }
@@ -1007,13 +1028,13 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceAutomationName, Mode=OneWay}\"");
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceSelectionAutomationName, Mode=OneWay}\"");
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind MatchSelectionAutomationName, Mode=OneWay}\"");
-        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind AutomationName, Mode=OneWay}\"");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind ReviewAutomationName, Mode=OneWay}\"");
         xaml.Should().NotContain("{x:Bind SelectionAutomationName");
 
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         codeBehind.Should().Contain("HomePageLayoutMetrics.ListViewportMinimum(MeasureFirstReviewRowHeight())");
         codeBehind.Should().Contain("HomePageLayoutMetrics.PaneMinimumHeight(");
-        codeBehind.Should().Contain("RenamePreviewList.ContainerFromIndex(0)");
+        codeBehind.Should().Contain("PairedReviewList.ContainerFromIndex(0)");
     }
 
     [Fact]

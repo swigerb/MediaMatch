@@ -41,6 +41,10 @@ review (#29, #35, #43, #44, #61):
 - A second Ctrl+Shift+C closes the command console even when the console
   input has focus. Blank preset names are rejected. The rename preview shows
   the proposed file name first, with the folder as secondary text (#61).
+- Rename review now uses one paired source/proposal scroller. Clean rows are
+  preselected only at the high-confidence, warning-free threshold; uncertain,
+  conflicting and skipped units stay explicit. Source and reviewed Ctrl+A,
+  companion-unit selection and the final Apply action remain separate (#73).
 - Native console output parity: `scan` and `match --detect-only` are labelled
   detection-only, `match` shows provider, title, episode and match identity,
   `--json`/`--format json` render the JSON envelope, and the status shows the
@@ -72,6 +76,10 @@ Use disposable copies, not your library or only a backup.
    unrecognized-option message.
 7. With a deliberately invalid synthetic provider key, confirm `match --json`
    reports an authentication error and a nonzero exit code.
+8. In Rename, verify paired rows stay aligned while scrolling at minimum and
+   maximized widths. In the issue-73 703-physical-pixel viewport at 150%,
+   confirm at least eight complete clean rows and no automatic file mutation.
+   Capture Before/After for Light and Dark in minimum and maximized layouts.
 
 ## Deliberate boundaries
 

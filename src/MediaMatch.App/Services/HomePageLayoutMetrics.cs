@@ -7,7 +7,10 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public static class HomePageLayoutMetrics
 {
-    /// <summary>Smallest review-list viewport: one complete Matched Names row (about 112 DIP) plus slack.</summary>
+    /// <summary>Maximum planned height of one warning-free paired review row.</summary>
+    public const double CompactReviewRowHeight = 56;
+
+    /// <summary>Smallest review-list viewport: complete paired rows plus short-window slack.</summary>
     public const double ListViewportFloor = 120;
 
     /// <summary>Upper bound so an unusually tall first row cannot force an oversized page.</summary>
@@ -18,6 +21,15 @@ public static class HomePageLayoutMetrics
     /// </summary>
     public static double ListViewportMinimum(double measuredRowHeight) =>
         Math.Min(ListViewportCeiling, Math.Max(ListViewportFloor, Math.Ceiling(Positive(measuredRowHeight))));
+
+    /// <summary>Counts complete paired rows that fit in a measured review viewport.</summary>
+    public static int CompleteRowsInViewport(double viewportHeight, double rowHeight)
+    {
+        var positiveRowHeight = Positive(rowHeight);
+        return positiveRowHeight <= 0
+            ? 0
+            : (int)Math.Floor(Positive(viewportHeight) / positiveRowHeight);
+    }
 
     /// <summary>
     /// Pane minimum = header + header/list spacing + list border + list viewport, so the header
