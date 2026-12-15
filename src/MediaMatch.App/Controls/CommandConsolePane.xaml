@@ -131,7 +131,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="24" />
                                     <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="72" />
+                                    <ColumnDefinition Width="Auto" MinWidth="88" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
