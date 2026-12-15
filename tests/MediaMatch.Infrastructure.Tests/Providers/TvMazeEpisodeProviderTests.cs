@@ -3,6 +3,7 @@ using System.Text;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
@@ -52,6 +53,40 @@ public sealed class TvMazeEpisodeProviderTests
         var results = await provider.SearchAsync("Missing Show");
 
         results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UnifiedAdapterSearchAsync_ManyResults_IssuesOnlySearchRequest()
+    {
+        var json = "[" +
+            string.Join(
+                ",",
+                Enumerable.Range(1, 20)
+                    .Select(id =>
+                        $$$"""{"score":1,"show":{"id":{{{id}}},"name":"Series {{{id}}}"}}""")) +
+            "]";
+        var handler = RecordingHandler(HttpStatusCode.OK, json);
+        var legacy = CreateProvider(handler.Object);
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "tvmaze",
+            "TVMaze",
+            null,
+            legacy,
+            MediaMatch.Core.Providers.ProviderAuthMode.Keyless,
+            episodeNativeIdType: MediaMatch.Core.Providers.ExternalIdType.TvMaze);
+
+        var results = await adapter.SearchAsync(
+            new MediaSearchQuery("Series", MediaKinds.TvEpisode));
+
+        results.Should().HaveCount(20);
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.Is<HttpRequestMessage>(request =>
+                request.RequestUri!.PathAndQuery.StartsWith(
+                    "/search/shows",
+                    StringComparison.Ordinal)),
+            ItExpr.IsAny<CancellationToken>());
     }
 
     [Fact]

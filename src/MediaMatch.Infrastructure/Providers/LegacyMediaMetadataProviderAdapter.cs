@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -12,9 +11,6 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
     private readonly IEpisodeProvider? _episodeProvider;
     private readonly ExternalIdType? _movieNativeIdType;
     private readonly ExternalIdType? _episodeNativeIdType;
-    private readonly ConcurrentDictionary<string, string> _seriesNames =
-        new(StringComparer.OrdinalIgnoreCase);
-
     public LegacyMediaMetadataProviderAdapter(
         string id,
         string displayName,
@@ -98,11 +94,8 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
             return [];
         }
 
-        var name = _seriesNames.TryGetValue(providerSeriesId, out var knownName)
-            ? knownName
-            : providerSeriesId;
         return await _episodeProvider
-            .GetEpisodesAsync(new SearchResult(name, id), order, ct)
+            .GetEpisodesAsync(new SearchResult(providerSeriesId, id), order, ct)
             .ConfigureAwait(false);
     }
 
@@ -130,15 +123,10 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
         var movies = await _movieProvider!
             .SearchAsync(query.Title, query.Year, ct)
             .ConfigureAwait(false);
-        var candidates = new List<MediaCandidate>(movies.Count);
-        foreach (var movie in movies)
-        {
-            ct.ThrowIfCancellationRequested();
-            var info = await _movieProvider.GetMovieInfoAsync(movie, ct).ConfigureAwait(false);
-            candidates.Add(CreateMovieCandidate(movie, info));
-        }
-
-        return candidates;
+        return movies
+            .Select(movie => CreateMovieCandidate(movie, null))
+            .ToList()
+            .AsReadOnly();
     }
 
     private async Task<IReadOnlyList<MediaCandidate>> SearchSeriesAsync(
@@ -152,9 +140,7 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
         foreach (var series in seriesResults)
         {
             ct.ThrowIfCancellationRequested();
-            _seriesNames[series.Id.ToString(CultureInfo.InvariantCulture)] = series.Name;
-            var info = await _episodeProvider.GetSeriesInfoAsync(series, ct).ConfigureAwait(false);
-            candidates.Add(CreateSeriesCandidate(series, info, query));
+            candidates.Add(CreateSeriesCandidate(series, null, query));
         }
 
         return candidates;
@@ -220,7 +206,6 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
             id,
             ExternalIds: ExternalIds.Create(idType, normalized));
         var info = await _episodeProvider!.GetSeriesInfoAsync(placeholder, ct).ConfigureAwait(false);
-        _seriesNames[normalized] = info.Name;
         return CreateSeriesCandidate(
             placeholder,
             info,
@@ -231,31 +216,31 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
                     : MediaKinds.TvEpisode));
     }
 
-    private MediaCandidate CreateMovieCandidate(Movie movie, MovieInfo info)
+    private MediaCandidate CreateMovieCandidate(Movie movie, MovieInfo? info)
     {
         var (ids, conflicts) = MergeIds(
             movie.ExternalIds,
-            info.ExternalIds,
+            info?.ExternalIds,
             movie.ImdbId,
             movie.TmdbId,
-            info.ImdbId,
-            info.TmdbId,
+            info?.ImdbId,
+            info?.TmdbId,
             movie.ProviderId,
-            info.ProviderId,
+            info?.ProviderId,
             _movieNativeIdType);
-        var providerId = info.ProviderId ??
+        var providerId = info?.ProviderId ??
             movie.ProviderId ??
             movie.TmdbId?.ToString(CultureInfo.InvariantCulture) ??
-            info.TmdbId?.ToString(CultureInfo.InvariantCulture) ??
-            info.ImdbId ??
+            info?.TmdbId?.ToString(CultureInfo.InvariantCulture) ??
+            info?.ImdbId ??
             movie.ImdbId ??
             string.Empty;
         return new MediaCandidate(
             providerId,
-            info.Name,
+            info?.Name ?? movie.Name,
             MediaKinds.Movie,
-            PremiereYear: info.Year > 0 ? info.Year : movie.Year > 0 ? movie.Year : null,
-            ShortOverview: info.Overview,
+            PremiereYear: info?.Year > 0 ? info.Year : movie.Year > 0 ? movie.Year : null,
+            ShortOverview: info?.Overview,
             Ids: ids,
             IdConflicts: conflicts,
             ProviderSource: Id);
@@ -263,31 +248,31 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
 
     private MediaCandidate CreateSeriesCandidate(
         SearchResult series,
-        SeriesInfo info,
+        SeriesInfo? info,
         MediaSearchQuery query)
     {
         var (ids, conflicts) = MergeIds(
             series.ExternalIds,
-            info.ExternalIds,
-            info.ImdbId,
-            info.TmdbId,
+            info?.ExternalIds,
+            info?.ImdbId,
+            info?.TmdbId,
             null,
             null,
             series.Id.ToString(CultureInfo.InvariantCulture),
-            info.Id,
+            info?.Id,
             _episodeNativeIdType);
         return new MediaCandidate(
             series.Id.ToString(CultureInfo.InvariantCulture),
-            info.Name,
+            info?.Name ?? series.Name,
             query.Kind,
-            ProviderSeriesId: info.Id ?? series.Id.ToString(CultureInfo.InvariantCulture),
-            PremiereYear: info.StartDate?.Year,
-            Country: info.Country,
-            NetworkOrStudio: info.Network,
-            Status: info.Status,
-            ShortOverview: info.Overview,
+            ProviderSeriesId: info?.Id ?? series.Id.ToString(CultureInfo.InvariantCulture),
+            PremiereYear: info?.StartDate?.Year,
+            Country: info?.Country,
+            NetworkOrStudio: info?.Network,
+            Status: info?.Status,
+            ShortOverview: info?.Overview,
             Ids: ids,
-            Aliases: info.AliasNames ?? series.AliasNames,
+            Aliases: info?.AliasNames ?? series.AliasNames,
             IdConflicts: conflicts,
             ProviderSource: Id);
     }

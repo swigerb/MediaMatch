@@ -25,12 +25,16 @@ public sealed class ProviderCatalogTests
 
         catalog.MovieProviders.Should().Equal("Wikidata");
         catalog.EpisodeProviders.Should().Equal("TVMaze");
+        catalog.AnimeProviders.Should().Equal("TVMaze");
         catalog.TryResolveMovie("wikidata", out var resolvedMovie)
             .Should().BeTrue();
         resolvedMovie.Should().Be("Wikidata");
         catalog.TryResolveEpisode("tvmaze", out var resolvedEpisode)
             .Should().BeTrue();
         resolvedEpisode.Should().Be("TVMaze");
+        catalog.TryResolveAnime("tvmaze", out var resolvedAnime)
+            .Should().BeTrue();
+        resolvedAnime.Should().Be("TVMaze");
     }
 
     private sealed class CatalogProvider(

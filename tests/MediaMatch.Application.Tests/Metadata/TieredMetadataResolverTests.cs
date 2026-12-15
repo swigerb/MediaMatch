@@ -2,10 +2,14 @@ using FluentAssertions;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Providers;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace MediaMatch.Application.Tests.Metadata;
 
@@ -27,6 +31,260 @@ public sealed class TieredMetadataResolverTests
                 ["anidb", "tmdb", "tvdb", "anilist", "jikan"]
             }
         };
+
+    public static TheoryData<string, Movie, float> MatchEvidenceParityCases =>
+        new()
+        {
+            {
+                "Example.2024.mkv",
+                new Movie("Example", 2024, TmdbId: 1),
+                0.97f
+            },
+            {
+                "Example.mkv",
+                new Movie("Example", 2024, TmdbId: 1),
+                0.86f
+            },
+            {
+                "The.M.mkv",
+                new Movie("Them", 2024, TmdbId: 1),
+                0f
+            },
+            {
+                "Example.2024.mkv",
+                new Movie("Example", 2023, TmdbId: 1),
+                0f
+            }
+        };
+
+    public static TheoryData<string, string, float> EpisodeMatchEvidenceParityCases =>
+        new()
+        {
+            {
+                "Example.S01E02.mkv",
+                "Example",
+                0.95f
+            },
+            {
+                "The.M.S01E02.mkv",
+                "Them",
+                0f
+            }
+        };
+
+    [Theory]
+    [MemberData(nameof(MatchEvidenceParityCases))]
+    public async Task MatchingPipeline_ProductionAdapter_PreservesLegacyAcceptanceAndConfidence(
+        string fileName,
+        Movie movie,
+        float expectedConfidence)
+    {
+        var legacyProvider = new FixedMovieProvider(movie);
+        var settings = new AppSettings { EnableOpportunisticMode = false };
+        var legacyPipeline = new MatchingPipeline(
+            [],
+            [legacyProvider],
+            appSettings: settings);
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "wikidata",
+            "Fixture",
+            legacyProvider,
+            null,
+            ProviderAuthMode.Keyless,
+            movieNativeIdType: ExternalIdType.Tmdb);
+        var registry = new MediaProviderRegistry([adapter]);
+        var resolver = new TieredMetadataResolver(
+            registry,
+            new RecordingCache(),
+            []);
+        var resolvedPipeline = new MatchingPipeline(
+            [],
+            [legacyProvider],
+            appSettings: settings,
+            providerRegistry: registry,
+            tieredResolver: resolver);
+
+        var legacy = await legacyPipeline.ProcessAsync(
+            Path.Combine(@"C:\media", fileName));
+        var resolved = await resolvedPipeline.ProcessAsync(
+            Path.Combine(@"C:\media", fileName));
+
+        resolved.IsMatch.Should().Be(legacy.IsMatch);
+        resolved.IsApplyReady.Should().Be(legacy.IsApplyReady);
+        resolved.Confidence.Should().BeApproximately(
+            legacy.Confidence,
+            0.0001f);
+        resolved.Confidence.Should().BeApproximately(
+            expectedConfidence,
+            0.0001f);
+        legacyProvider.DetailRequests.Should().Be(
+            expectedConfidence > 0 ? 2 : 0);
+    }
+
+    [Theory]
+    [MemberData(nameof(EpisodeMatchEvidenceParityCases))]
+    public async Task MatchingPipeline_ProductionEpisodeAdapter_PreservesLegacyAcceptanceAndConfidence(
+        string fileName,
+        string seriesName,
+        float expectedConfidence)
+    {
+        var legacyProvider = new FixedEpisodeProvider(seriesName);
+        var settings = new AppSettings { EnableOpportunisticMode = false };
+        var legacyPipeline = new MatchingPipeline(
+            [legacyProvider],
+            [],
+            appSettings: settings);
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "tvmaze",
+            "Fixture",
+            null,
+            legacyProvider,
+            ProviderAuthMode.Keyless,
+            episodeNativeIdType: ExternalIdType.TvMaze);
+        var registry = new MediaProviderRegistry([adapter]);
+        var resolvedPipeline = new MatchingPipeline(
+            [legacyProvider],
+            [],
+            appSettings: settings,
+            providerRegistry: registry,
+            tieredResolver: new TieredMetadataResolver(
+                registry,
+                new RecordingCache(),
+                []));
+
+        var legacy = await legacyPipeline.ProcessAsync(
+            Path.Combine(@"C:\media", fileName));
+        var resolved = await resolvedPipeline.ProcessAsync(
+            Path.Combine(@"C:\media", fileName));
+
+        resolved.IsMatch.Should().Be(legacy.IsMatch);
+        resolved.IsApplyReady.Should().Be(legacy.IsApplyReady);
+        resolved.Confidence.Should().BeApproximately(
+            legacy.Confidence,
+            0.0001f);
+        resolved.Confidence.Should().BeApproximately(
+            expectedConfidence,
+            0.0001f);
+        legacyProvider.DetailRequests.Should().Be(
+            expectedConfidence > 0 ? 2 : 0);
+    }
+
+    [Fact]
+    public async Task MatchingPipeline_WikidataCandidate_PropagatesExternalIdsToIdentity()
+    {
+        var ids = new ExternalIds(
+            ImdbId: "tt0133093",
+            WikidataId: "Q83495");
+        var legacyProvider = new FixedMovieProvider(
+            new Movie(
+                "The Matrix",
+                1999,
+                ProviderId: "Q83495",
+                ExternalIds: ids));
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "wikidata",
+            "Wikidata",
+            legacyProvider,
+            null,
+            ProviderAuthMode.Keyless,
+            movieNativeIdType: ExternalIdType.Wikidata);
+        var registry = new MediaProviderRegistry([adapter]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [legacyProvider],
+            providerRegistry: registry,
+            tieredResolver: new TieredMetadataResolver(
+                registry,
+                new RecordingCache(),
+                []));
+
+        var result = await pipeline.ProcessAsync(
+            @"C:\media\The.Matrix.1999.mkv");
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Movie!.ExternalIds.Should().Be(ids);
+        result.Candidates.Should().ContainSingle()
+            .Which.ExternalIds.Should().Be(ids);
+    }
+
+    [Fact]
+    public async Task MatchingPipeline_EnrichmentConflict_SurfacesOnMatchResult()
+    {
+        var legacyProvider = new FixedMovieProvider(
+            new Movie("Example", 2024, TmdbId: 10),
+            new ExternalIds(TmdbId: "11"));
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "tmdb",
+            "Fixture",
+            legacyProvider,
+            null,
+            ProviderAuthMode.ApiKey,
+            movieNativeIdType: ExternalIdType.Tmdb);
+        var registry = new MediaProviderRegistry([adapter]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [legacyProvider],
+            providerRegistry: registry,
+            tieredResolver: new TieredMetadataResolver(
+                registry,
+                new RecordingCache(),
+                []));
+
+        var result = await pipeline.ProcessAsync(
+            @"C:\media\Example.2024.mkv");
+
+        result.ExternalIdConflicts.Should().ContainSingle()
+            .Which.Should().Be(new ExternalIdConflict(
+                ExternalIdType.Tmdb,
+                "10",
+                "11"));
+        result.Movie!.ExternalIds!.TmdbId.Should().Be("10");
+    }
+
+    [Fact]
+    public async Task MatchingPipeline_NoCacheScope_BypassesResolvedIdentityReadsAndWrites()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var metadataCache = new MetadataCache(memory);
+        var calls = new List<string>();
+        var provider = new RecordingProvider(
+            "wikidata",
+            MediaKinds.Movie,
+            ProviderAuthMode.Keyless,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "42",
+                    "Example",
+                    MediaKinds.Movie,
+                    PremiereYear: 2024,
+                    ProviderSource: "wikidata")
+            ]
+        };
+        var registry = new MediaProviderRegistry([provider]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [],
+            providerRegistry: registry,
+            tieredResolver: new TieredMetadataResolver(
+                registry,
+                new ResolvedIdentityCache(metadataCache),
+                []));
+
+        using (metadataCache.BeginBypassScope())
+        {
+            await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+            await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+        }
+        calls.Should().HaveCount(2);
+
+        await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+        await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+
+        calls.Should().HaveCount(3);
+    }
 
     [Theory]
     [MemberData(nameof(KindFallbackOrders))]
@@ -427,5 +685,83 @@ public sealed class TieredMetadataResolverTests
             string externalId,
             CancellationToken ct = default) =>
             Task.FromResult<MediaCandidate?>(null);
+    }
+
+    private sealed class FixedMovieProvider(
+        Movie movie,
+        ExternalIds? detailIds = null) :
+        IMovieProvider
+    {
+        public string Name => "Fixture";
+
+        public int DetailRequests { get; private set; }
+
+        public Task<IReadOnlyList<Movie>> SearchAsync(
+            string query,
+            int? year = null,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Movie>>([movie]);
+
+        public Task<MovieInfo> GetMovieInfoAsync(
+            Movie requested,
+            CancellationToken ct = default)
+        {
+            DetailRequests++;
+            return Task.FromResult(new MovieInfo(
+                movie.Name,
+                movie.Year,
+                detailIds is not null
+                    ? int.Parse(detailIds.TmdbId!)
+                    : movie.TmdbId,
+                movie.ImdbId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                [],
+                ProviderId: movie.ProviderId,
+                ExternalIds: detailIds ?? movie.ExternalIds));
+        }
+    }
+
+    private sealed class FixedEpisodeProvider(string seriesName) :
+        IEpisodeProvider
+    {
+        public string Name => "Fixture";
+
+        public int DetailRequests { get; private set; }
+
+        public Task<IReadOnlyList<SearchResult>> SearchAsync(
+            string query,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<SearchResult>>(
+                [new SearchResult(seriesName, 42)]);
+
+        public Task<IReadOnlyList<Episode>> GetEpisodesAsync(
+            SearchResult series,
+            SortOrder order = SortOrder.Airdate,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Episode>>(
+                [new Episode(seriesName, 1, 2, "Second")]);
+
+        public Task<SeriesInfo> GetSeriesInfoAsync(
+            SearchResult series,
+            CancellationToken ct = default)
+        {
+            DetailRequests++;
+            return Task.FromResult(new SeriesInfo(
+                seriesName,
+                "42",
+                null,
+                null,
+                null,
+                null,
+                null,
+                []));
+        }
     }
 }

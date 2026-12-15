@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
+using MediaMatch.Application.Detection;
+using MediaMatch.Application.Matching;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
@@ -441,9 +444,7 @@ public sealed class TieredMetadataResolver
                 .Select(candidate => candidate with
                 {
                     ProviderSource = candidate.ProviderSource ?? provider.Id,
-                    ConfidenceScore = candidate.ConfidenceScore > 0
-                        ? candidate.ConfidenceScore
-                        : Score(query, candidate)
+                    ConfidenceScore = ScoreWithMatchEvidence(query, candidate)
                 })
                 .Where(candidate => candidate.ConfidenceScore >= 0.85f)
                 .OrderByDescending(candidate => candidate.ConfidenceScore)
@@ -460,24 +461,35 @@ public sealed class TieredMetadataResolver
         }
     }
 
-    private static float Score(MediaSearchQuery query, MediaCandidate candidate)
+    private static float ScoreWithMatchEvidence(
+        MediaSearchQuery query,
+        MediaCandidate candidate)
     {
-        var queryTitle = NormalizeTitle(query.Title);
-        var candidateTitles = (candidate.Aliases ?? [])
-            .Prepend(candidate.Title)
-            .Select(NormalizeTitle);
-        var titleScore = candidateTitles.Any(title =>
-                title.Equals(queryTitle, StringComparison.Ordinal))
-            ? 1f
-            : 0f;
-        if (titleScore == 0)
-            return 0;
+        if (query.Kind == MediaKinds.Movie)
+        {
+            var releaseInfo = new ReleaseInfo(
+                query.Title,
+                query.Title,
+                null,
+                query.Year,
+                VideoQuality.Unknown,
+                null,
+                null,
+                null,
+                null,
+                null);
+            return MatchEvidence.MovieConfidence(
+                releaseInfo,
+                new Movie(candidate.Title, candidate.PremiereYear ?? 0));
+        }
 
-        return !query.Year.HasValue ||
-            !candidate.PremiereYear.HasValue ||
-            query.Year.Value == candidate.PremiereYear.Value
-                ? titleScore
-                : 0.8f;
+        var series = new SearchResult(
+            candidate.Title,
+            0,
+            candidate.Aliases);
+        return MatchEvidence.SeriesTitleMatches(query.Title, series)
+            ? 0.95f
+            : 0f;
     }
 
     private static bool MatchesEpisodeQuery(
@@ -507,10 +519,7 @@ public sealed class TieredMetadataResolver
             pin);
 
     private static string NormalizeTitle(string value) =>
-        new(value
-            .Where(char.IsLetterOrDigit)
-            .Select(char.ToUpperInvariant)
-            .ToArray());
+        Normalization.NormalizeName(value).ToUpperInvariant();
 
     private static IReadOnlyList<string> GetPrimaryProviderIds(MediaKinds kind) =>
         kind switch

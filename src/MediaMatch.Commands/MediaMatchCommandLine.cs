@@ -1403,11 +1403,12 @@ public sealed class MediaMatchCommandLine
             }
             if (_validateProviderRegistration &&
                 !string.IsNullOrWhiteSpace(episodeProvider) &&
-                !_catalog.TryResolveEpisode(episodeProvider, out _))
+                !_catalog.TryResolveEpisode(episodeProvider, out _) &&
+                !_catalog.TryResolveAnime(episodeProvider, out _))
             {
                 result.AddError(
                     $"Episode provider '{episodeProvider}' is not registered. Available: " +
-                    $"{string.Join(", ", _catalog.EpisodeProviders)}.");
+                    $"{string.Join(", ", _catalog.EpisodeProviders.Concat(_catalog.AnimeProviders).Distinct())}.");
             }
 
             var providerCount = new[] { provider, movieProvider, episodeProvider }
@@ -1437,6 +1438,7 @@ public sealed class MediaMatchCommandLine
                 ", ",
                 catalog.MovieProviders
                     .Concat(catalog.EpisodeProviders)
+                    .Concat(catalog.AnimeProviders)
                     .Distinct(StringComparer.OrdinalIgnoreCase));
     }
 

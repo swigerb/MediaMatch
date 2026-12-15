@@ -25,6 +25,35 @@ namespace MediaMatch.App.Tests.Configuration;
 public sealed class ProductionWorkflowWiringTests
 {
     [Fact]
+    public void DesktopProductionCatalog_RegistryCatalogAndPipelineDatasources_MatchPerKind()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_catalog_di_");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+            var registry = provider.GetRequiredService<IMediaProviderRegistry>();
+            var pipeline = provider.GetRequiredService<IMatchingPipeline>()
+                .Should().BeOfType<MatchingPipeline>().Subject;
+            var catalog = provider.GetRequiredService<IDataSourceCatalog>();
+
+            AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Movie);
+            AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.TvEpisode);
+            AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Anime);
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ProductionDi_ExplicitTmdbSelectionUsesOnlyConfiguredMovieProvider()
     {
         var cacheDirectory =
@@ -609,6 +638,31 @@ public sealed class ProductionWorkflowWiringTests
         {
             tempDir.Delete(recursive: true);
         }
+    }
+
+    private static void AssertCatalogMatches(
+        IMediaProviderRegistry registry,
+        MatchingPipeline pipeline,
+        IDataSourceCatalog catalog,
+        MediaKinds kind)
+    {
+        var expected = registry.GetProviders(kind)
+            .Select(candidate => candidate.DisplayName)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var pipelineNames = pipeline.GetDatasourceProviderIds(kind)
+            .Select(id => registry.Find(id)!.DisplayName)
+            .Order(StringComparer.OrdinalIgnoreCase);
+        var catalogNames = kind switch
+        {
+            MediaKinds.Movie => catalog.MovieProviders,
+            MediaKinds.TvEpisode => catalog.EpisodeProviders,
+            MediaKinds.Anime => catalog.AnimeProviders,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+
+        pipelineNames.Should().Equal(expected);
+        catalogNames.Should().Equal(expected);
     }
 
     private sealed class RecordingHttpClientFactory(

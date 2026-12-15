@@ -24,7 +24,8 @@ public sealed record MatchResult(
     SeriesInfo? SeriesInfo = null,
     MovieInfo? MovieInfo = null,
     int? EndEpisode = null,
-    IReadOnlyList<MatchIdentity>? Candidates = null)
+    IReadOnlyList<MatchIdentity>? Candidates = null,
+    IReadOnlyList<ExternalIdConflict>? ExternalIdConflicts = null)
 {
     /// <summary>Gets a value indicating whether a match was found.</summary>
     public bool IsMatch => Confidence > 0f;

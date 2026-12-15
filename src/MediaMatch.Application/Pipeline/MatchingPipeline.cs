@@ -333,6 +333,28 @@ public sealed class MatchingPipeline :
             .ToArray();
     }
 
+    /// <summary>Gets the unified provider IDs addressable by automatic datasource selection.</summary>
+    public IReadOnlyList<string> GetDatasourceProviderIds(MediaKinds kind)
+    {
+        if (_providerRegistry is not null)
+        {
+            return _providerRegistry
+                .GetProviders(kind)
+                .Select(provider => provider.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        return ((kind & MediaKinds.Movie) != 0
+                ? _movieProviders.Select(provider => provider.Name)
+                : [])
+            .Concat((kind & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0
+                ? _episodeProviders.Select(provider => provider.Name)
+                : [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     private async Task<MatchResult> ProcessAsync(
         string filePath,
         IReadOnlyList<IEpisodeProvider> episodeProviders,
@@ -530,6 +552,52 @@ public sealed class MatchingPipeline :
             .Replace(" ", string.Empty, StringComparison.Ordinal)
             .Replace("::", "_", StringComparison.Ordinal)
             .ToLowerInvariant();
+        if (_providerRegistry is not null)
+        {
+            var tvOnlyAlias = normalized is
+                "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv";
+            var registeredProvider = _providerRegistry.Find(
+                tvOnlyAlias ? "tmdb" : normalized);
+            var useMovies = !tvOnlyAlias &&
+                registeredProvider is not null &&
+                (registeredProvider.SupportedKinds & MediaKinds.Movie) != 0;
+            var useEpisodes = registeredProvider is not null &&
+                (registeredProvider.SupportedKinds &
+                    (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0;
+            if (registeredProvider is null ||
+                (!useMovies && !useEpisodes))
+            {
+                throw new NotSupportedException(
+                    $"Datasource '{datasource}' is not supported by automatic matching.");
+            }
+
+            var registeredEpisodes = useEpisodes
+                ? _episodeProviders
+                    .Where(provider => string.Equals(
+                        provider.Name,
+                        registeredProvider.DisplayName,
+                        StringComparison.OrdinalIgnoreCase))
+                    .Where(IsConfigured)
+                    .ToList()
+                : [];
+            var registeredMovies = useMovies
+                ? _movieProviders
+                    .Where(provider => string.Equals(
+                        provider.Name,
+                        registeredProvider.DisplayName,
+                        StringComparison.OrdinalIgnoreCase))
+                    .Where(IsConfigured)
+                    .ToList()
+                : [];
+            if (registeredEpisodes.Count == 0 && registeredMovies.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Datasource '{registeredProvider.DisplayName}' is not configured for this media type.");
+            }
+
+            return (registeredEpisodes, registeredMovies);
+        }
+
         (string ProviderId, bool UseMovies, bool UseEpisodes)? selection = normalized switch
         {
             "tvmaze" => ("tvmaze", UseMovies: false, UseEpisodes: true),
