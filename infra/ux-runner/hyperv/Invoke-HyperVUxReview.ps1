@@ -21,11 +21,9 @@ function Test-UxAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { return }
-    $groups = @($identity.Groups | ForEach-Object {
-        try { $_.Translate([Security.Principal.NTAccount]).Value } catch { '' }
-    })
-    if ($groups -notcontains 'BUILTIN\Hyper-V Administrators') {
-        throw 'Run elevated or as a member of BUILTIN\Hyper-V Administrators.'
+    $groupSids = @($identity.Groups | ForEach-Object { $_.Value })
+    if ($groupSids -notcontains 'S-1-5-32-578') {
+        throw 'Run elevated or as a member of the local Hyper-V Administrators group (S-1-5-32-578).'
     }
 }
 

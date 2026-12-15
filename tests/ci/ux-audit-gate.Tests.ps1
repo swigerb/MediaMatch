@@ -847,31 +847,140 @@ Describe 'Hyper-V UX guest initialization' {
             $script:GuestInitializationPath -Raw
         $script:GateDocumentation = Get-Content -LiteralPath `
             (Join-Path $repoRoot 'docs/ux-review-gate.md') -Raw
+        $tokens = $null
+        $parseErrors = $null
+        $script:GuestInitializationAst =
+            [System.Management.Automation.Language.Parser]::ParseFile(
+                $script:GuestInitializationPath,
+                [ref]$tokens,
+                [ref]$parseErrors)
+        $parseErrors | Should -BeNullOrEmpty
+        $script:InvokeGuestInitializationFunction = {
+            param(
+                [Parameter(Mandatory)][string]$Name,
+                [Parameter(Mandatory)][hashtable]$Arguments
+            )
+            $functionAst = $script:GuestInitializationAst.Find({
+                param($Node)
+                $Node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                    $Node.Name -eq $Name
+            }, $true)
+            $functionAst | Should -Not -BeNullOrEmpty
+            $definition = $functionAst.Extent.Text
+            $runner = [scriptblock]::Create(
+                "param([hashtable]`$Arguments)`n$definition`n& $Name @Arguments")
+            & $runner $Arguments
+        }
     }
 
-    It 'translates Hyper-V group identities with the principal NTAccount type' {
+    It 'compares Hyper-V Administrators by its well-known SID' {
         $script:OrchestratorSource |
-            Should -Match '\[Security\.Principal\.NTAccount\]'
+            Should -Match "\`$groupSids\s+-notcontains\s+'S-1-5-32-578'"
         $script:OrchestratorSource |
-            Should -Not -Match '\[Security\.NTAccount\]'
+            Should -Not -Match '\.Translate\('
     }
 
-    It 'reads optional AutoAdminLogon values without value lookup failure' {
+    It 'rejects Winlogon DefaultPassword and recognizes external AutoLogon state' {
+        $secure = [pscustomobject]@{ AutoAdminLogon = '1' }
+        & $script:InvokeGuestInitializationFunction `
+            -Name 'Assert-UxWinlogonPasswordAbsent' `
+            -Arguments @{ Winlogon = $secure } |
+            Should -BeTrue
+        $disabled = [pscustomobject]@{ AutoAdminLogon = '0' }
+        & $script:InvokeGuestInitializationFunction `
+            -Name 'Assert-UxWinlogonPasswordAbsent' `
+            -Arguments @{ Winlogon = $disabled } |
+            Should -BeFalse
+        $stored = [pscustomobject]@{
+            AutoAdminLogon = '1'
+            DefaultPassword = 'stored'
+        }
+        {
+            & $script:InvokeGuestInitializationFunction `
+                -Name 'Assert-UxWinlogonPasswordAbsent' `
+                -Arguments @{ Winlogon = $stored }
+        } | Should -Throw '*DefaultPassword*'
+    }
+
+    It 'requires an exact SID match for the non-elevated user phase' {
+        {
+            & $script:InvokeGuestInitializationFunction `
+                -Name 'Assert-UxGuestUserSid' `
+                -Arguments @{
+                    CurrentSid = 'S-1-5-21-1'
+                    TargetSid = 'S-1-5-21-1'
+                }
+        } | Should -Not -Throw
+        {
+            & $script:InvokeGuestInitializationFunction `
+                -Name 'Assert-UxGuestUserSid' `
+                -Arguments @{
+                    CurrentSid = 'S-1-5-21-2'
+                    TargetSid = 'S-1-5-21-1'
+                }
+        } | Should -Throw '*target user*'
         $script:GuestInitializationSource |
-            Should -Match 'Get-ItemProperty\s+`?\r?\n?\s*-Path.*Winlogon'
+            Should -Match 'IsInRole\(\[Security\.Principal\.WindowsBuiltInRole\]::Administrator\)'
+    }
+
+    It 'rejects Administrators membership before the golden checkpoint' {
+        {
+            & $script:InvokeGuestInitializationFunction `
+                -Name 'Assert-UxRunnerAdministratorSid' `
+                -Arguments @{
+                    TargetSid = 'S-1-5-21-1'
+                    MemberSids = @('S-1-5-21-2')
+                }
+        } | Should -Not -Throw
+        {
+            & $script:InvokeGuestInitializationFunction `
+                -Name 'Assert-UxRunnerAdministratorSid' `
+                -Arguments @{
+                    TargetSid = 'S-1-5-21-1'
+                    MemberSids = @('S-1-5-21-1')
+                }
+        } | Should -Throw '*standard user*'
         $script:GuestInitializationSource |
-            Should -Match "PSObject\.Properties\['AutoAdminLogon'\]"
+            Should -Match 'S-1-5-32-544'
+    }
+
+    It 'splits elevated machine work from profile-specific user work' {
         $script:GuestInitializationSource |
-            Should -Not -Match 'Get-ItemPropertyValue'
+            Should -Match "ValidateSet\('Machine', 'User'\)"
+        $machinePhase = [regex]::Match(
+            $script:GuestInitializationSource,
+            "'Machine'\s*\{(?<Body>[\s\S]*?)\r?\n\s*'User'\s*\{"
+        ).Groups['Body'].Value
+        $machinePhase | Should -Match 'Assert-UxGuestMachineContext'
+        $machinePhase | Should -Match 'Install-UxActionsRunner'
+        $machinePhase | Should -Not -Match 'Assert-UxGuestUserContext'
+        $machinePhase | Should -Not -Match 'Copilot plugins'
+        $script:GuestInitializationSource |
+            Should -Match 'Assert-UxGuestUserContext -Name \$UserName'
+        $script:GuestInitializationSource |
+            Should -Match 'Assert-UxRunnerNotLocalAdministrator -Name \$UserName'
+    }
+
+    It 'documents the proven two-phase standard-user procedure' {
+        $script:GateDocumentation |
+            Should -Match '-Phase Machine'
+        $script:GateDocumentation |
+            Should -Match '-Phase User'
+        $script:GateDocumentation |
+            Should -Match 'non-elevated'
+        $script:GateDocumentation |
+            Should -Match 'Kujan.s real VM provisioning proved'
+        $script:GateDocumentation |
+            Should -Match 'DefaultPassword'
     }
 
     It 'fails closed when profile-specific setup is run outside the target user context' {
         $script:GuestInitializationSource |
             Should -Match 'Assert-UxGuestUserContext -Name \$UserName'
         $script:GuestInitializationSource |
-            Should -Match "Run this script from an elevated PowerShell session logged in as"
+            Should -Match 'non-elevated PowerShell session logged in as'
         $script:GateDocumentation |
-            Should -Match 'refuses to continue unless the elevated PowerShell process belongs to'
+            Should -Match 'rejects an elevated token'
     }
 
     It 'joins the final guest preparation message before writing it' {
