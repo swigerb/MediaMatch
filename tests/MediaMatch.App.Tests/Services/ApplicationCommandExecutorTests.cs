@@ -449,11 +449,16 @@ public sealed class ApplicationCommandExecutorTests
         episodeAdapter.As<IConfiguredMetadataProvider>()
             .SetupGet(provider => provider.IsConfigured).Returns(true);
 
+        var scope = new Mock<IProviderFailureScope>();
+        scope.Setup(candidate => candidate.Failures).Returns([]);
+        var diagnostics = new Mock<IProviderFailureDiagnostics>();
+        diagnostics.Setup(candidate => candidate.BeginScope()).Returns(scope.Object);
         var registry = new MediaProviderRegistry([unified.Object]);
         var resolver = new TieredMetadataResolver(
             registry,
             Mock.Of<IResolvedIdentityCache>(),
-            []);
+            [],
+            failureDiagnostics: diagnostics.Object);
         var pipeline = new MatchingPipeline(
             [episodeAdapter.Object],
             [],
@@ -480,10 +485,6 @@ public sealed class ApplicationCommandExecutorTests
         var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
         settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppSettings());
-        var scope = new Mock<IProviderFailureScope>();
-        scope.Setup(candidate => candidate.Failures).Returns([]);
-        var diagnostics = new Mock<IProviderFailureDiagnostics>();
-        diagnostics.Setup(candidate => candidate.BeginScope()).Returns(scope.Object);
         var executor = CreateExecutor(
             settings.Object,
             Mock.Of<IFileOrganizationService>(),
