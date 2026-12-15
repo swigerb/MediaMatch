@@ -1108,7 +1108,13 @@ public sealed class ProductionEntrypointTests
             new HttpClient(handler.Object),
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        services.AddSingleton(http);
+        var providerClientFactory = new Mock<IProviderHttpClientFactory>();
+        providerClientFactory
+            .Setup(factory => factory.Create(
+                It.IsAny<string>(),
+                It.IsAny<int>()))
+            .Returns(http);
+        services.AddSingleton(providerClientFactory.Object);
 
         using var provider = services.BuildServiceProvider();
         var tmdb = provider.GetServices<IMovieProvider>()

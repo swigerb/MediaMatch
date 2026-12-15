@@ -36,61 +36,44 @@ public sealed class ProviderRateLimiterRegistry : IDisposable
                     QueueLimit = 100,
                     QueueProcessingOrder = QueueProcessingOrder.OldestFirst
                 }),
-                SlidingWindow(
+                RollingWindow(
                     permitLimit: 5,
-                    window: TimeSpan.FromSeconds(1),
-                    segmentsPerWindow: 10)
+                    window: TimeSpan.FromSeconds(1))
             ],
             ProviderHttpClientNames.Jikan =>
             [
-                SlidingWindow(
+                RollingWindow(
                     permitLimit: 2,
-                    window: TimeSpan.FromSeconds(1),
-                    segmentsPerWindow: 10),
-                SlidingWindow(
+                    window: TimeSpan.FromSeconds(1)),
+                RollingWindow(
                     permitLimit: 60,
-                    window: TimeSpan.FromMinutes(1),
-                    segmentsPerWindow: 10)
+                    window: TimeSpan.FromMinutes(1))
             ],
             ProviderHttpClientNames.AniList =>
             [
-                new TokenBucketRateLimiter(new TokenBucketRateLimiterOptions
-                {
-                    TokenLimit = 2,
-                    TokensPerPeriod = 2,
-                    ReplenishmentPeriod = TimeSpan.FromSeconds(4),
-                    AutoReplenishment = true,
-                    QueueLimit = 100,
-                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst
-                }),
-                SlidingWindow(
+                RollingWindow(
+                    permitLimit: 2,
+                    window: TimeSpan.FromSeconds(4)),
+                RollingWindow(
                     permitLimit: 30,
-                    window: TimeSpan.FromMinutes(1),
-                    segmentsPerWindow: 10)
+                    window: TimeSpan.FromMinutes(1))
             ],
             ProviderHttpClientNames.AniDb =>
             [
-                SlidingWindow(
+                RollingWindow(
                     permitLimit: 2,
-                    window: TimeSpan.FromSeconds(1),
-                    segmentsPerWindow: 4)
+                    window: TimeSpan.FromSeconds(1))
             ],
             _ => []
         };
 
-    private static RateLimiter SlidingWindow(
+    private RateLimiter RollingWindow(
         int permitLimit,
-        TimeSpan window,
-        int segmentsPerWindow) =>
-        new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = permitLimit,
-            Window = window,
-            SegmentsPerWindow = segmentsPerWindow,
-            AutoReplenishment = true,
-            QueueLimit = 100,
-            QueueProcessingOrder = QueueProcessingOrder.OldestFirst
-        });
+        TimeSpan window) =>
+        new TimeProviderRollingWindowRateLimiter(
+            permitLimit,
+            window,
+            _timeProvider);
 
     /// <inheritdoc />
     public void Dispose()

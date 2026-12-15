@@ -65,12 +65,13 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
         JsonTypeInfo<T> valueTypeInfo,
         TimeSpan ttl,
         Func<T, bool> isCacheable,
+        Func<T, TimeSpan>? ttlSelector = null,
         CancellationToken ct = default)
     {
         if (!TryEnsurePersistentDirectory())
         {
             var transient = await factory(ct).ConfigureAwait(false);
-            return new MetadataCacheStoreResult<T>(transient, ttl);
+            return CreateResult(transient, ttl, ttlSelector, isCacheable);
         }
 
         var fileName = key.GetFileName();
@@ -80,7 +81,7 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
         if (fileLock is null)
         {
             var transient = await factory(ct).ConfigureAwait(false);
-            return new MetadataCacheStoreResult<T>(transient, ttl);
+            return CreateResult(transient, ttl, ttlSelector, isCacheable);
         }
 
         long generation;
@@ -93,14 +94,14 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
             if (clearReadLock is null)
             {
                 var transient = await factory(ct).ConfigureAwait(false);
-                return new MetadataCacheStoreResult<T>(transient, ttl);
+                return CreateResult(transient, ttl, ttlSelector, isCacheable);
             }
 
             var purgeState = await TryReadPurgeStateAsync(ct).ConfigureAwait(false);
             if (!purgeState.Succeeded || purgeState.IsPending)
             {
                 var transient = await factory(ct).ConfigureAwait(false);
-                return new MetadataCacheStoreResult<T>(transient, ttl);
+                return CreateResult(transient, ttl, ttlSelector, isCacheable);
             }
 
             await using var generationLock = await TryAcquireFileLockAsync(
@@ -109,14 +110,14 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
             if (generationLock is null)
             {
                 var transient = await factory(ct).ConfigureAwait(false);
-                return new MetadataCacheStoreResult<T>(transient, ttl);
+                return CreateResult(transient, ttl, ttlSelector, isCacheable);
             }
 
             var generationRead = await TryReadGenerationAsync(ct).ConfigureAwait(false);
             if (!generationRead.Succeeded)
             {
                 var transient = await factory(ct).ConfigureAwait(false);
-                return new MetadataCacheStoreResult<T>(transient, ttl);
+                return CreateResult(transient, ttl, ttlSelector, isCacheable);
             }
 
             generation = generationRead.Value;
@@ -139,10 +140,11 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
         if (!isCacheable(value))
             return new MetadataCacheStoreResult<T>(value, ttl);
 
+        var requestedTtl = ttlSelector?.Invoke(value) ?? ttl;
         var policyTtl = MetadataCachePolicy.GetTtl(
             key,
             value,
-            ttl,
+            requestedTtl,
             _timeProvider.GetUtcNow(),
             true);
         await using var writeGenerationLock = await TryAcquireFileLockAsync(
@@ -172,6 +174,17 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
 
         return new MetadataCacheStoreResult<T>(value, policyTtl, persisted);
     }
+
+    private static MetadataCacheStoreResult<T> CreateResult<T>(
+        T value,
+        TimeSpan ttl,
+        Func<T, TimeSpan>? ttlSelector,
+        Func<T, bool> isCacheable) =>
+        new(
+            value,
+            isCacheable(value)
+                ? ttlSelector?.Invoke(value) ?? ttl
+                : ttl);
 
     /// <inheritdoc />
     public async Task<bool> ClearAsync(CancellationToken ct = default)

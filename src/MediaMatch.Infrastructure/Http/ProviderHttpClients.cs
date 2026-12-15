@@ -7,12 +7,15 @@ using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Retry;
+using Polly.Timeout;
 
 namespace MediaMatch.Infrastructure.Http;
 
 /// <summary>Configures named provider HTTP clients and resilience pipelines.</summary>
 public static class ProviderHttpClients
 {
+    internal const string QueueOverflowHeader = "X-MediaMatch-RateLimit-Queue-Overflow";
+
     /// <summary>Registers named provider clients with isolated rate limits and retries.</summary>
     public static IServiceCollection AddProviderHttpClients(
         this IServiceCollection services,
@@ -20,6 +23,7 @@ public static class ProviderHttpClients
     {
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton<ProviderRateLimiterRegistry>();
+        services.AddSingleton<IProviderHttpClientFactory, DefaultProviderHttpClientFactory>();
 
         foreach (var provider in new[]
         {
@@ -39,7 +43,7 @@ public static class ProviderHttpClients
                 provider,
                 client =>
                 {
-                    client.Timeout = TimeSpan.FromSeconds(configuration.TimeoutSeconds);
+                    client.Timeout = Timeout.InfiniteTimeSpan;
                     client.DefaultRequestHeaders.UserAgent.ParseAdd(GetUserAgent());
                     client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
                 });
@@ -52,6 +56,12 @@ public static class ProviderHttpClients
                     var timeProvider = context.ServiceProvider.GetService<TimeProvider>() ??
                         TimeProvider.System;
                     builder.TimeProvider = timeProvider;
+                    builder.AddTimeout(new HttpTimeoutStrategyOptions
+                    {
+                        Timeout = GetTotalTimeout(
+                            provider,
+                            TimeSpan.FromSeconds(configuration.TimeoutSeconds))
+                    });
                     if (configuration.MaxRetries <= 0)
                         return;
 
@@ -90,6 +100,17 @@ public static class ProviderHttpClients
                     provider,
                     sp.GetRequiredService<ProviderRateLimiterRegistry>(),
                     sp.GetService<TimeProvider>()));
+            clientBuilder.AddResilienceHandler(
+                "provider-attempt-timeout",
+                (builder, context) =>
+                {
+                    builder.TimeProvider = context.ServiceProvider.GetService<TimeProvider>() ??
+                        TimeProvider.System;
+                    builder.AddTimeout(new HttpTimeoutStrategyOptions
+                    {
+                        Timeout = TimeSpan.FromSeconds(configuration.TimeoutSeconds)
+                    });
+                });
         }
 
         return services;
@@ -99,14 +120,9 @@ public static class ProviderHttpClients
     public static MediaMatchHttpClient CreateClient(
         IServiceProvider services,
         string provider,
-        int maxRetries = 0)
-    {
-        var registered = services.GetServices<MediaMatchHttpClient>().ToArray();
-        if (registered.Length > 1)
-            return registered[^1];
-
-        return CreateFactoryClient(services, provider, maxRetries);
-    }
+        int maxRetries = 0) =>
+        services.GetRequiredService<IProviderHttpClientFactory>()
+            .Create(provider, maxRetries);
 
     /// <summary>Creates the default TMDB wrapper without resolving registered overrides.</summary>
     public static MediaMatchHttpClient CreateDefaultFactoryClient(
@@ -124,7 +140,9 @@ public static class ProviderHttpClients
             services.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
             maxRetries,
             services.GetService<TimeProvider>(),
-            TimeSpan.FromSeconds(configuration.TimeoutSeconds),
+            GetTotalTimeout(
+                provider,
+                TimeSpan.FromSeconds(configuration.TimeoutSeconds)),
             TimeSpan.FromSeconds(Math.Min(30, configuration.TimeoutSeconds)),
             useInternalTransportPolicies: false);
     }
@@ -158,12 +176,16 @@ public static class ProviderHttpClients
             return false;
         }
 
+        if (response?.Headers.Contains(QueueOverflowHeader) == true)
+            return false;
+
         var statusCode = response is null ? 0 : (int)response.StatusCode;
         return statusCode is >= 500 and <= 599 ||
                response?.StatusCode is
                    HttpStatusCode.RequestTimeout or
                    HttpStatusCode.TooManyRequests ||
-               exception is HttpRequestException or TimeoutException or TaskCanceledException;
+               exception is HttpRequestException or TimeoutException or
+                   TaskCanceledException or TimeoutRejectedException;
     }
 
     internal static TimeSpan GetRetryDelay(
@@ -209,4 +231,35 @@ public static class ProviderHttpClients
             return TimeSpan.Zero;
         return value > maximum ? maximum : value;
     }
+
+    internal static TimeSpan GetTotalTimeout(string provider, TimeSpan operationTimeout)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
+            operationTimeout,
+            TimeSpan.Zero);
+        var queueBudget = provider.ToLowerInvariant() switch
+        {
+            ProviderHttpClientNames.TvMaze => TimeSpan.FromSeconds(60),
+            ProviderHttpClientNames.Wikidata => TimeSpan.FromSeconds(30),
+            ProviderHttpClientNames.Jikan or ProviderHttpClientNames.AniDb =>
+                TimeSpan.FromMinutes(2),
+            ProviderHttpClientNames.AniList => TimeSpan.FromMinutes(4),
+            _ => TimeSpan.Zero
+        };
+        return operationTimeout + queueBudget;
+    }
+
+    private sealed class DefaultProviderHttpClientFactory(
+        IServiceProvider services) : IProviderHttpClientFactory
+    {
+        public MediaMatchHttpClient Create(string provider, int maxRetries = 0) =>
+            CreateFactoryClient(services, provider, maxRetries);
+    }
+}
+
+/// <summary>Creates provider-specific wrappers with an explicit replacement seam for tests.</summary>
+public interface IProviderHttpClientFactory
+{
+    /// <summary>Creates a wrapper for the specified named provider client.</summary>
+    MediaMatchHttpClient Create(string provider, int maxRetries = 0);
 }

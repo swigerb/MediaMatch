@@ -117,7 +117,8 @@ public sealed class MetadataCache
         bool bypass = false,
         TimeSpan? ttl = null,
         CancellationToken ct = default,
-        Func<T, bool>? isCacheable = null)
+        Func<T, bool>? isCacheable = null,
+        Func<T, TimeSpan>? ttlSelector = null)
         => await GetOrCreateAsync(
             key,
             factory,
@@ -125,7 +126,8 @@ public sealed class MetadataCache
             bypass,
             ttl,
             ct,
-            isCacheable).ConfigureAwait(false);
+            isCacheable,
+            ttlSelector).ConfigureAwait(false);
 
     /// <summary>Gets a persistent cached value using source-generated JSON metadata.</summary>
     public async Task<T> GetOrCreateAsync<T>(
@@ -135,7 +137,8 @@ public sealed class MetadataCache
         bool bypass = false,
         TimeSpan? ttl = null,
         CancellationToken ct = default,
-        Func<T, bool>? isCacheable = null)
+        Func<T, bool>? isCacheable = null,
+        Func<T, TimeSpan>? ttlSelector = null)
     {
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(factory);
@@ -176,6 +179,7 @@ public sealed class MetadataCache
                 valueTypeInfo,
                 entryTtl,
                 predicate,
+                ttlSelector,
                 ct).ConfigureAwait(false);
 
             if (predicate(stored.Value) &&

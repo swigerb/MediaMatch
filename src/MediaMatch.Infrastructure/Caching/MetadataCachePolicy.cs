@@ -14,6 +14,17 @@ public static class MetadataCachePolicy
     /// <summary>Maximum negative-result lifetime.</summary>
     public static readonly TimeSpan NegativeTtl = TimeSpan.FromHours(1);
 
+    /// <summary>Calculates the episode-list lifetime for a series status.</summary>
+    public static TimeSpan GetSeriesTtl(string? status, TimeSpan requestedTtl)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(requestedTtl, TimeSpan.Zero);
+
+        var ttl = string.IsNullOrWhiteSpace(status) || IsActiveSeries(status)
+            ? TimeSpan.FromHours(24)
+            : TimeSpan.FromDays(30);
+        return Cap(ttl, MaximumTtl);
+    }
+
     /// <summary>Calculates the compliant lifetime for an entry.</summary>
     public static TimeSpan GetTtl<T>(
         MetadataCacheKey key,
@@ -33,9 +44,7 @@ public static class MetadataCachePolicy
 
         ttl = value switch
         {
-            SeriesInfo info => IsActiveSeries(info.Status)
-                ? TimeSpan.FromHours(24)
-                : TimeSpan.FromDays(30),
+            SeriesInfo info => GetSeriesTtl(info.Status, requestedTtl),
             MovieInfo info => info.Year > now.Year
                 ? TimeSpan.FromHours(24)
                 : TimeSpan.FromDays(30),

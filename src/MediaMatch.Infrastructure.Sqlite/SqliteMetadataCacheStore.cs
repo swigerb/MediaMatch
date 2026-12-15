@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
@@ -10,16 +9,19 @@ using Microsoft.Extensions.Logging;
 namespace MediaMatch.Infrastructure.Sqlite;
 
 /// <summary>Stores compressed metadata payloads in a profile-local SQLite database.</summary>
-public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
+public sealed class SqliteMetadataCacheStore : IMetadataCacheStore, IDisposable
 {
     private const int CurrentSchemaVersion = 1;
+    private const int EntryLockCount = 64;
     private readonly string _cacheRoot;
     private readonly string _databasePath;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SqliteMetadataCacheStore> _logger;
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
-    private readonly static ConcurrentDictionary<string, SemaphoreSlim> _entryLocks =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim[] _entryLocks =
+        Enumerable.Range(0, EntryLockCount)
+            .Select(static _ => new SemaphoreSlim(1, 1))
+            .ToArray();
     private bool _initialized;
     private bool _available;
 
@@ -51,17 +53,18 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
         JsonTypeInfo<T> valueTypeInfo,
         TimeSpan ttl,
         Func<T, bool> isCacheable,
+        Func<T, TimeSpan>? ttlSelector = null,
         CancellationToken ct = default)
     {
         if (!await EnsureInitializedAsync(ct).ConfigureAwait(false))
         {
             var transient = await factory(ct).ConfigureAwait(false);
-            return new MetadataCacheStoreResult<T>(transient, ttl);
+            return new MetadataCacheStoreResult<T>(
+                transient,
+                isCacheable(transient) ? ttlSelector?.Invoke(transient) ?? ttl : ttl);
         }
 
-        var entryLock = _entryLocks.GetOrAdd(
-            $"{_databasePath}:{key.GetStorageKey()}",
-            static _ => new SemaphoreSlim(1, 1));
+        var entryLock = GetEntryLock(key.GetStorageKey());
         await entryLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -76,10 +79,11 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
             if (!isCacheable(value))
                 return new MetadataCacheStoreResult<T>(value, ttl);
 
+            var requestedTtl = ttlSelector?.Invoke(value) ?? ttl;
             var policyTtl = MetadataCachePolicy.GetTtl(
                 key,
                 value,
-                ttl,
+                requestedTtl,
                 _timeProvider.GetUtcNow(),
                 true);
             var persisted = await TryWriteAsync(
@@ -104,9 +108,7 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
 
         try
         {
-            await using var connection = await OpenConnectionAsync(
-                ct,
-                configurePragmas: false).ConfigureAwait(false);
+            await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM provider_cache;";
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -127,28 +129,40 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
         if (!await EnsureInitializedAsync(ct).ConfigureAwait(false))
             return new MetadataCacheStatistics(0, 0, null, null, "sqlite-unavailable");
 
-        await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText =
-            """
-            SELECT COUNT(*), COALESCE(SUM(length(payload)), 0),
-                   MIN(created_utc), MAX(created_utc)
-            FROM provider_cache;
-            """;
-        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
-            return new MetadataCacheStatistics(0, 0, null, null, "sqlite");
+        try
+        {
+            await using var connection = await OpenConnectionAsync(ct).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                SELECT COUNT(*), COALESCE(SUM(length(payload)), 0),
+                       MIN(created_utc), MAX(created_utc)
+                FROM provider_cache;
+                """;
+            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+                return new MetadataCacheStatistics(0, 0, null, null, "sqlite");
 
-        var count = reader.GetInt64(0);
-        var bytes = reader.GetInt64(1);
-        var oldest = reader.IsDBNull(2)
-            ? (DateTimeOffset?)null
-            : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(2));
-        var newest = reader.IsDBNull(3)
-            ? (DateTimeOffset?)null
-            : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(3));
-        return new MetadataCacheStatistics(count, bytes, oldest, newest, "sqlite");
+            var count = reader.GetInt64(0);
+            var bytes = reader.GetInt64(1);
+            var oldest = reader.IsDBNull(2)
+                ? (DateTimeOffset?)null
+                : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(2));
+            var newest = reader.IsDBNull(3)
+                ? (DateTimeOffset?)null
+                : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(3));
+            return new MetadataCacheStatistics(count, bytes, oldest, newest, "sqlite");
+        }
+        catch (Exception ex) when (IsSqliteAccessFailure(ex))
+        {
+            _logger.LogWarning(ex, "Unable to read SQLite metadata cache statistics at {Path}.", _databasePath);
+            return new MetadataCacheStatistics(0, 0, null, null, "sqlite-unavailable");
+        }
     }
+
+    /// <inheritdoc />
+    public void Dispose() =>
+        SqliteConnection.ClearAllPools();
 
     private async Task<CacheReadResult<T>> TryReadAsync<T>(
         MetadataCacheKey key,
@@ -321,8 +335,9 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
                     return false;
                 }
 
-                await ConfigureConnectionAsync(connection, ct).ConfigureAwait(false);
+                await ConfigureJournalModeAsync(connection, ct).ConfigureAwait(false);
                 await CreateSchemaAsync(connection, ct).ConfigureAwait(false);
+                await PurgeExpiredAsync(connection, ct).ConfigureAwait(false);
                 await CleanupLegacyFilesAsync(ct).ConfigureAwait(false);
                 _available = true;
                 _initialized = true;
@@ -345,9 +360,7 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
         }
     }
 
-    private async Task<SqliteConnection> OpenConnectionAsync(
-        CancellationToken ct,
-        bool configurePragmas = true)
+    private async Task<SqliteConnection> OpenConnectionAsync(CancellationToken ct)
     {
         var connection = new SqliteConnection(
             new SqliteConnectionStringBuilder
@@ -355,13 +368,12 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
                 DataSource = _databasePath,
                 Mode = SqliteOpenMode.ReadWriteCreate,
                 DefaultTimeout = 5,
-                Pooling = false
+                Pooling = true
             }.ToString());
         try
         {
             await connection.OpenAsync(ct).ConfigureAwait(false);
-            if (configurePragmas)
-                await ConfigureConnectionAsync(connection, ct).ConfigureAwait(false);
+            await ConfigureConnectionAsync(connection, ct).ConfigureAwait(false);
             return connection;
         }
         catch
@@ -377,7 +389,16 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
     {
         await using var configure = connection.CreateCommand();
         configure.CommandText =
-            "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+            "PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;";
+        await configure.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ConfigureJournalModeAsync(
+        SqliteConnection connection,
+        CancellationToken ct)
+    {
+        await using var configure = connection.CreateCommand();
+        configure.CommandText = "PRAGMA journal_mode=WAL;";
         await configure.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
@@ -426,6 +447,19 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    private async Task PurgeExpiredAsync(
+        SqliteConnection connection,
+        CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "DELETE FROM provider_cache WHERE expires_utc <= $now;";
+        command.Parameters.AddWithValue(
+            "$now",
+            _timeProvider.GetUtcNow().ToUnixTimeSeconds());
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
     private async Task CleanupLegacyFilesAsync(CancellationToken ct)
     {
         var legacy = Path.Combine(_cacheRoot, "metadata-v1");
@@ -462,6 +496,9 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore
             : throw new ArgumentException(
                 $"Cache schema version '{key.SchemaVersion}' is not an integer.",
                 nameof(key));
+
+    private SemaphoreSlim GetEntryLock(string key) =>
+        _entryLocks[(uint)StringComparer.Ordinal.GetHashCode(key) % (uint)_entryLocks.Length];
 
     private static bool IsSqliteAccessFailure(Exception exception) =>
         exception is SqliteException or IOException or UnauthorizedAccessException or ArgumentException;

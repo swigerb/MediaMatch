@@ -15,6 +15,7 @@ public interface IMetadataCacheStore
         JsonTypeInfo<T> valueTypeInfo,
         TimeSpan ttl,
         Func<T, bool> isCacheable,
+        Func<T, TimeSpan>? ttlSelector = null,
         CancellationToken ct = default);
 
     /// <summary>Clears all entries owned by the store.</summary>

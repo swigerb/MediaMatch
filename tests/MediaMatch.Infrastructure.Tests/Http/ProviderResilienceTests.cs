@@ -146,6 +146,54 @@ public sealed class ProviderResilienceTests
     }
 
     [Fact]
+    public async Task TvMazeClient_QueuedBeyondFiveSecondAttemptTimeout_Succeeds()
+    {
+        var time = new FakeTimeProvider(
+            new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<TimeProvider>(time);
+        services.AddProviderHttpClients(new ApiConfiguration
+        {
+            MaxRetries = 0,
+            TimeoutSeconds = 5
+        });
+        services.AddHttpClient(ProviderHttpClientNames.TvMaze)
+            .ConfigurePrimaryHttpMessageHandler(() => handler.Object);
+        using var provider = services.BuildServiceProvider();
+        var limiter = provider.GetRequiredService<ProviderRateLimiterRegistry>()
+            .Get(ProviderHttpClientNames.TvMaze)
+            .Single();
+        var leases = new List<System.Threading.RateLimiting.RateLimitLease>();
+        for (var index = 0; index < 18; index++)
+            leases.Add(await limiter.AcquireAsync());
+        var client = provider.GetRequiredService<IHttpClientFactory>()
+            .CreateClient(ProviderHttpClientNames.TvMaze);
+
+        client.Timeout.Should().Be(Timeout.InfiniteTimeSpan);
+        var request = client.GetAsync("https://test.local");
+        await Task.Yield();
+        request.IsCompleted.Should().BeFalse();
+
+        time.Advance(TimeSpan.FromSeconds(10));
+        (await request).StatusCode.Should().Be(HttpStatusCode.OK);
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+        foreach (var lease in leases)
+            lease.Dispose();
+    }
+
+    [Fact]
     public void GetRetryDelay_RetryAfterAndReset_AreClampedToTimeout()
     {
         var time = new FakeTimeProvider(
@@ -197,6 +245,43 @@ public sealed class ProviderResilienceTests
             HttpMethod.Post,
             response,
             null).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsRetryable_QueueOverflow429_IsFalse()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.TryAddWithoutValidation(
+            ProviderHttpClients.QueueOverflowHeader,
+            "true");
+
+        ProviderHttpClients.IsRetryable(
+            ProviderHttpClientNames.TvMaze,
+            HttpMethod.Get,
+            response,
+            null).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CreateClient_RegisteredFactory_UsesExplicitOverride()
+    {
+        var expected = new MediaMatchHttpClient(
+            new HttpClient(new Mock<HttpMessageHandler>().Object),
+            NullLogger<MediaMatchHttpClient>.Instance);
+        var factory = new Mock<IProviderHttpClientFactory>();
+        factory
+            .Setup(candidate => candidate.Create(
+                ProviderHttpClientNames.TvMaze,
+                0))
+            .Returns(expected);
+        var services = new ServiceCollection();
+        services.AddSingleton(factory.Object);
+        using var provider = services.BuildServiceProvider();
+
+        ProviderHttpClients.CreateClient(
+                provider,
+                ProviderHttpClientNames.TvMaze)
+            .Should().BeSameAs(expected);
     }
 
     private static HttpClient CreateNamedClient(

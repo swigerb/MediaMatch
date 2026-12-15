@@ -77,7 +77,8 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
                         !string.IsNullOrWhiteSpace(result.Show.Name))
                     .Select(result => new SearchResult(
                         result.Show!.Name!,
-                        result.Show.Id))
+                        result.Show.Id,
+                        Status: result.Show.Status))
                     .ToList()
                     .AsReadOnly();
             },
@@ -138,13 +139,21 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
                     .OrderBy(episode => episode.Airdate ?? "9999-12-31")
                     .ThenBy(episode => episode.Id ?? 0)
                     .ToList();
-                var nextSpecial = 1;
+                var nextSpecial = validRows
+                    .Where(episode =>
+                        episode.Season == 0 &&
+                        episode.Number is > 0)
+                    .Select(episode => episode.Number!.Value)
+                    .DefaultIfEmpty()
+                    .Max() + 1;
                 return validRows
                     .Select(episode =>
                     {
-                        var isSpecial = episode.Number is null;
+                        var isSpecial =
+                            episode.Season == 0 ||
+                            episode.Number is null;
                         var episodeNumber = isSpecial
-                            ? nextSpecial++
+                            ? episode.Number ?? nextSpecial++
                             : episode.Number.GetValueOrDefault();
                         return new Episode(
                             SeriesName: series.Name,
@@ -166,7 +175,10 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
             MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
             ct: ct,
-            isCacheable: static episodes => episodes.Count > 0).ConfigureAwait(false);
+            isCacheable: static episodes => episodes.Count > 0,
+            ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
+                series.Status,
+                TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

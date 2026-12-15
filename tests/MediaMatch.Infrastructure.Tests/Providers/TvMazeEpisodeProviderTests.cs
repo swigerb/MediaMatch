@@ -92,6 +92,26 @@ public sealed class TvMazeEpisodeProviderTests
             ItExpr.IsAny<CancellationToken>());
     }
 
+    [Fact]
+    public async Task GetEpisodesAsync_NumberedAndUnnumberedSpecials_AssignsUniqueSeasonZeroNumbers()
+    {
+        const string json = """
+            [
+              {"id":1,"season":0,"number":3,"name":"Numbered special","airdate":"2020-01-01"},
+              {"id":2,"season":0,"number":null,"name":"Unnumbered special","airdate":"2020-01-02"},
+              {"id":3,"season":0,"number":null,"name":"Another special","airdate":"2020-01-03"}
+            ]
+            """;
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
+
+        var episodes = await provider.GetEpisodesAsync(
+            new SearchResult("Specials", 42));
+
+        episodes.Select(episode => episode.Season).Should().OnlyContain(season => season == 0);
+        episodes.Select(episode => episode.EpisodeNumber).Should().Equal(3, 4, 5);
+        episodes.Select(episode => episode.Special).Should().Equal(3, 4, 5);
+    }
+
     [Theory]
     [InlineData(SortOrder.DvdOrder)]
     [InlineData(SortOrder.AbsoluteNumber)]

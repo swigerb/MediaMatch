@@ -41,10 +41,14 @@ public sealed class ProviderRateLimitingHandler : DelegatingHandler
                 if (!lease.IsAcquired)
                 {
                     lease.Dispose();
-                    return new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests)
+                    var rejected = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests)
                     {
                         RequestMessage = request
                     };
+                    rejected.Headers.TryAddWithoutValidation(
+                        ProviderHttpClients.QueueOverflowHeader,
+                        "true");
+                    return rejected;
                 }
 
                 leases.Add(lease);

@@ -110,19 +110,10 @@ public static class ServiceCollectionExtensions
                 sp.GetService<IProviderFailureDiagnostics>()));
         services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
         {
-            var timeout = TimeSpan.FromSeconds(apiConfig.TimeoutSeconds);
-            var httpClient = new MediaMatchHttpClient(
-                sp.GetRequiredService<IHttpClientFactory>()
-                    .CreateClient(ProviderHttpClientNames.Wikidata),
-                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
-                0,
-                timeProvider: sp.GetService<TimeProvider>(),
-                operationTimeout: timeout,
-                maxRetryDelay: TimeSpan.FromSeconds(
-                    Math.Min(10, apiConfig.TimeoutSeconds)),
-                useInternalTransportPolicies: false);
             return new WikidataMovieProvider(
-                httpClient,
+                ProviderHttpClients.CreateClient(
+                    sp,
+                    ProviderHttpClientNames.Wikidata),
                 sp.GetRequiredService<MetadataCache>(),
                 apiConfig,
                 sp.GetRequiredService<ILogger<WikidataMovieProvider>>(),
@@ -160,7 +151,9 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
                 0,
                 timeProvider,
-                TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds),
+                ProviderHttpClients.GetTotalTimeout(
+                    ProviderHttpClientNames.AniDb,
+                    TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds)),
                 TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)),
                 useInternalTransportPolicies: false);
             return new AniDbProvider(
@@ -173,17 +166,10 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<IEpisodeProvider, TvMazeEpisodeProvider>(sp =>
         {
-            var httpClient = new MediaMatchHttpClient(
-                sp.GetRequiredService<IHttpClientFactory>()
-                    .CreateClient(ProviderHttpClientNames.TvMaze),
-                sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
-                0,
-                timeProvider: sp.GetService<TimeProvider>(),
-                operationTimeout: TimeSpan.FromSeconds(apiConfig.TimeoutSeconds),
-                maxRetryDelay: TimeSpan.FromSeconds(Math.Min(30, apiConfig.TimeoutSeconds)),
-                useInternalTransportPolicies: false);
             return new TvMazeEpisodeProvider(
-                httpClient,
+                ProviderHttpClients.CreateClient(
+                    sp,
+                    ProviderHttpClientNames.TvMaze),
                 sp.GetRequiredService<MetadataCache>(),
                 apiConfig,
                 sp.GetRequiredService<ILogger<TvMazeEpisodeProvider>>(),
@@ -202,7 +188,9 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<MediaMatchHttpClient>>(),
                 0,
                 timeProvider,
-                TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds),
+                ProviderHttpClients.GetTotalTimeout(
+                    ProviderHttpClientNames.AniDb,
+                    TimeSpan.FromSeconds(aniDbConf.TimeoutSeconds)),
                 TimeSpan.FromSeconds(Math.Min(30, aniDbConf.TimeoutSeconds)),
                 useInternalTransportPolicies: false);
             return new AniDbTvdbMappingProvider(

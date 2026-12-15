@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using FluentAssertions;
 using MediaMatch.Infrastructure.Http;
 using Microsoft.Extensions.Time.Testing;
@@ -44,7 +43,8 @@ public sealed class ProviderRateLimiterTests
     [Fact]
     public async Task WikidataLimiter_ConcurrentRequests_NeverExceedsTwo()
     {
-        using var registry = new ProviderRateLimiterRegistry();
+        var time = new FakeTimeProvider();
+        using var registry = new ProviderRateLimiterRegistry(time);
         var concurrency = registry.Get(ProviderHttpClientNames.Wikidata)[0];
         var first = await concurrency.AcquireAsync();
         var second = await concurrency.AcquireAsync();
@@ -61,22 +61,70 @@ public sealed class ProviderRateLimiterTests
     }
 
     [Fact]
-    public async Task JikanLimiter_ThirdImmediateRequest_WaitsUntilNextWindow()
+    public async Task WikidataLimiter_SixthRequestInOneSecond_Waits()
     {
-        using var registry = new ProviderRateLimiterRegistry();
+        var time = new FakeTimeProvider();
+        using var registry = new ProviderRateLimiterRegistry(time);
+        var perSecond = registry.Get(ProviderHttpClientNames.Wikidata)[1];
+        for (var index = 0; index < 5; index++)
+            (await perSecond.AcquireAsync()).Dispose();
+
+        var sixth = perSecond.AcquireAsync().AsTask();
+        await Task.Yield();
+        sixth.IsCompleted.Should().BeFalse();
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        (await sixth).Dispose();
+    }
+
+    [Fact]
+    public async Task JikanLimiter_ThirdRequestInOneSecond_Waits()
+    {
+        var time = new FakeTimeProvider();
+        using var registry = new ProviderRateLimiterRegistry(time);
         var perSecond = registry.Get(ProviderHttpClientNames.Jikan)[0];
-        var first = await perSecond.AcquireAsync();
-        var second = await perSecond.AcquireAsync();
-        var started = Stopwatch.GetTimestamp();
+        (await perSecond.AcquireAsync()).Dispose();
+        (await perSecond.AcquireAsync()).Dispose();
         var third = perSecond.AcquireAsync().AsTask();
-        await Task.Delay(50);
+        await Task.Yield();
 
         third.IsCompleted.Should().BeFalse();
-        first.Dispose();
-        second.Dispose();
-        using var thirdLease = await third.WaitAsync(TimeSpan.FromSeconds(2));
-        Stopwatch.GetElapsedTime(started).Should().BeGreaterThanOrEqualTo(
-            TimeSpan.FromMilliseconds(800));
+        time.Advance(TimeSpan.FromSeconds(1));
+        using var thirdLease = await third;
         thirdLease.IsAcquired.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task JikanLimiter_SixtyFirstRequestInOneMinute_Waits()
+    {
+        var time = new FakeTimeProvider();
+        using var registry = new ProviderRateLimiterRegistry(time);
+        var perMinute = registry.Get(ProviderHttpClientNames.Jikan)[1];
+        for (var index = 0; index < 60; index++)
+            (await perMinute.AcquireAsync()).Dispose();
+
+        var sixtyFirst = perMinute.AcquireAsync().AsTask();
+        await Task.Yield();
+        sixtyFirst.IsCompleted.Should().BeFalse();
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        (await sixtyFirst).Dispose();
+    }
+
+    [Fact]
+    public async Task AniListLimiter_ThirdRequestInFourSeconds_Waits()
+    {
+        var time = new FakeTimeProvider();
+        using var registry = new ProviderRateLimiterRegistry(time);
+        var burst = registry.Get(ProviderHttpClientNames.AniList)[0];
+        (await burst.AcquireAsync()).Dispose();
+        (await burst.AcquireAsync()).Dispose();
+
+        var third = burst.AcquireAsync().AsTask();
+        await Task.Yield();
+        third.IsCompleted.Should().BeFalse();
+
+        time.Advance(TimeSpan.FromSeconds(4));
+        (await third).Dispose();
     }
 }

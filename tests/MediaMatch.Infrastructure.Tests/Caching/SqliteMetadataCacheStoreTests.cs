@@ -10,6 +10,7 @@ using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace MediaMatch.Infrastructure.Tests.Caching;
 
@@ -219,6 +220,7 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
         var warmSearch = await second.SearchAsync("Batch Show");
         (await second.GetEpisodesAsync(warmSearch.Single())).Should().HaveCount(24);
         handler.RequestCount.Should().BeLessThanOrEqualTo(2);
+        var persistedStatistics = await secondCache.GetStatisticsAsync();
 
         using (secondCache.BeginBypassScope())
         {
@@ -228,6 +230,87 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
         }
 
         handler.RequestCount.Should().Be(4);
+        var afterBypass = await secondCache.GetStatisticsAsync();
+        afterBypass.EntryCount.Should().Be(persistedStatistics.EntryCount);
+        afterBypass.OldestEntryUtc.Should().Be(persistedStatistics.OldestEntryUtc);
+        afterBypass.NewestEntryUtc.Should().Be(persistedStatistics.NewestEntryUtc);
+    }
+
+    [Theory]
+    [InlineData("Running", 24)]
+    [InlineData("Ended", 720)]
+    public async Task TvMazeEpisodeList_SeriesStatus_PersistsStatusAwareExpiry(
+        string status,
+        int expectedHours)
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(now);
+        var store = new SqliteMetadataCacheStore(_directory, time);
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory, timeProvider: time, store: store);
+        var provider = CreateProvider(
+            new TvMazeStatusHandler(status),
+            cache);
+        var search = await provider.SearchAsync("Status Show");
+
+        await provider.GetEpisodesAsync(search.Single());
+
+        await using var connection = OpenDatabase();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT expires_utc
+            FROM provider_cache
+            WHERE operation = 'episodes';
+            """;
+        var expires = Convert.ToInt64(await command.ExecuteScalarAsync());
+        expires.Should().Be(
+            now.AddHours(expectedHours).ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_RequestBeyondMaximum_PersistsCappedExpiry()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(now);
+        var store = new SqliteMetadataCacheStore(_directory, time);
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory, timeProvider: time, store: store);
+
+        await cache.GetOrCreateAsync(
+            CreateKey("ceiling"),
+            _ => Task.FromResult("value"),
+            ttl: TimeSpan.FromDays(365));
+
+        await using var connection = OpenDatabase();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT expires_utc FROM provider_cache;";
+        var expires = Convert.ToInt64(await command.ExecuteScalarAsync());
+        expires.Should().Be(
+            now.Add(MetadataCachePolicy.MaximumTtl).ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public async Task EnsureInitialized_ExpiredRow_PurgesIt()
+    {
+        var store = new SqliteMetadataCacheStore(_directory);
+        (await store.ValidateAsync()).Should().BeTrue();
+        await using (var connection = OpenDatabase())
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                INSERT INTO provider_cache
+                    (cache_key, provider, operation, schema_version, payload, created_utc, expires_utc)
+                VALUES
+                    ('expired', 'test', 'test', 1, X'00', 0, 0);
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var reopened = new SqliteMetadataCacheStore(_directory);
+        (await reopened.ValidateAsync()).Should().BeTrue();
+        (await reopened.GetStatisticsAsync()).EntryCount.Should().Be(0);
     }
 
     public void Dispose()
@@ -294,7 +377,8 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
                 "/search/shows",
                 StringComparison.Ordinal))
             {
-                content = """[{"score":1,"show":{"id":42,"name":"Batch Show"}}]""";
+                content =
+                    """[{"score":1,"show":{"id":42,"name":"Batch Show","status":"Ended"}}]""";
             }
             else
             {
@@ -304,6 +388,25 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
                 content = $"[{string.Join(',', episodes)}]";
             }
 
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(content, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private sealed class TvMazeStatusHandler(string status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var content = request.RequestUri!.PathAndQuery.StartsWith(
+                "/search/shows",
+                StringComparison.Ordinal)
+                ? "[{\"score\":1,\"show\":{\"id\":7,\"name\":\"Status Show\",\"status\":\"" +
+                    status + "\"}}]"
+                : """[{"id":1,"season":1,"number":1,"name":"Pilot"}]""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(content, Encoding.UTF8, "application/json")

@@ -6,10 +6,12 @@ namespace MediaMatch.Core.Models;
 /// <param name="Name">The series title.</param>
 /// <param name="Id">The provider-specific series identifier.</param>
 /// <param name="AliasNames">Alternative titles or aliases for the series.</param>
+/// <param name="Status">The provider's current series status, when available.</param>
 public sealed record SearchResult(
     string Name,
     int Id,
-    IReadOnlyList<string>? AliasNames = null)
+    IReadOnlyList<string>? AliasNames = null,
+    string? Status = null)
 {
     /// <inheritdoc />
     public override string ToString() => Name;
