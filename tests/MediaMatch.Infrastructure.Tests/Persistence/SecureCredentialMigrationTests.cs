@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Cryptography;
 using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Infrastructure.Persistence;
@@ -154,6 +155,116 @@ public sealed class SecureCredentialMigrationTests
             var error = await action.Should().ThrowAsync<SettingsPersistenceException>();
             error.Which.ToString().Should().NotContain(marker);
             File.Exists(Path.Combine(directory, "settings.json")).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_CorruptCredentialStore_PreservesOriginalAndAllowsSave()
+    {
+        const string marker = "CORRUPT-CREDENTIAL-BYTES";
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_corrupt_credentials_").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var settingsBytes = Encoding.UTF8.GetBytes(
+                """{"themeMode":2,"apiKeys":{"tmdbApiKey":""}}""");
+            await File.WriteAllBytesAsync(settingsPath, settingsBytes);
+            var credentialPath = Path.Combine(directory, "credentials.dat");
+            var corruptBytes = Encoding.UTF8.GetBytes(marker);
+            await File.WriteAllBytesAsync(credentialPath, corruptBytes);
+            string? recoveryWarning = null;
+            var store = new FileSecureCredentialStore(
+                new PrefixEncryption(),
+                directory,
+                warning => recoveryWarning = warning);
+            using var repository = new SettingsRepository(
+                new PrefixEncryption(),
+                directory,
+                credentialStore: store);
+
+            var loaded = await repository.LoadAsync();
+
+            loaded.ApiKeys.TmdbApiKey.Should().BeEmpty();
+            (await File.ReadAllBytesAsync(settingsPath)).Should().Equal(settingsBytes);
+            var archive = Directory.GetFiles(
+                    directory,
+                    "credentials.unreadable-*.dat")
+                .Should()
+                .ContainSingle()
+                .Which;
+            (await File.ReadAllBytesAsync(archive)).Should().Equal(corruptBytes);
+            File.Exists(credentialPath).Should().BeFalse();
+            recoveryWarning.Should().NotBeNull()
+                .And.NotContain(marker);
+
+            loaded.ApiKeys.TmdbApiKey = "replacement-key";
+            await repository.SaveAsync(loaded);
+
+            var reloaded = await repository.LoadAsync();
+            reloaded.ApiKeys.TmdbApiKey.Should().Be("replacement-key");
+            (await File.ReadAllBytesAsync(archive)).Should().Equal(corruptBytes);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_ForeignDpapiCredentialStore_PreservesOriginalAndAllowsSave()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_foreign_dpapi_").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(directory, "settings.json");
+            var settingsBytes = Encoding.UTF8.GetBytes(
+                """{"themeMode":1,"apiKeys":{"omdbApiKey":""}}""");
+            await File.WriteAllBytesAsync(settingsPath, settingsBytes);
+            var credentialPath = Path.Combine(directory, "credentials.dat");
+#pragma warning disable CA1416
+            var foreignBytes = ProtectedData.Protect(
+                Encoding.UTF8.GetBytes("""{"providers.omdb.api_key":"foreign-key"}"""),
+                optionalEntropy: Encoding.UTF8.GetBytes("foreign-user-entropy"),
+                DataProtectionScope.CurrentUser);
+#pragma warning restore CA1416
+            var original = "ENC:" + Convert.ToBase64String(foreignBytes);
+            await File.WriteAllTextAsync(credentialPath, original);
+#pragma warning disable CA1416
+            var encryption = new SettingsEncryption();
+#pragma warning restore CA1416
+            var store = new FileSecureCredentialStore(encryption, directory);
+            using var repository = new SettingsRepository(
+                encryption,
+                directory,
+                credentialStore: store);
+
+            var loaded = await repository.LoadAsync();
+
+            loaded.ApiKeys.OmdbApiKey.Should().BeEmpty();
+            (await File.ReadAllBytesAsync(settingsPath)).Should().Equal(settingsBytes);
+            var archive = Directory.GetFiles(
+                    directory,
+                    "credentials.unreadable-*.dat")
+                .Should()
+                .ContainSingle()
+                .Which;
+            (await File.ReadAllTextAsync(archive)).Should().Be(original);
+
+            loaded.ApiKeys.OmdbApiKey = "replacement-omdb-key";
+            await repository.SaveAsync(loaded);
+
+            var reloaded = await repository.LoadAsync();
+            reloaded.ApiKeys.OmdbApiKey.Should().Be("replacement-omdb-key");
+            (await File.ReadAllTextAsync(archive)).Should().Be(original);
         }
         finally
         {

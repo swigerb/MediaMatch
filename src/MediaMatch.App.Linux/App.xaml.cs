@@ -143,7 +143,10 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Settings persistence (uses AesFileEncryption via DI)
         var encryption = services.BuildServiceProvider().GetRequiredService<ISettingsEncryption>();
-        var credentialStore = new FileSecureCredentialStore(encryption);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            onRecoveryWarning: warning =>
+                Log.Warning("{CredentialStoreRecovery}", warning));
         var settingsRepo = new SettingsRepository(
             encryption,
             credentialStore: credentialStore);

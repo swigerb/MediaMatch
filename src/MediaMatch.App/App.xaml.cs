@@ -131,7 +131,10 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Load persisted settings so API keys flow into provider singletons
         var encryption = new SettingsEncryption();
-        var credentialStore = new FileSecureCredentialStore(encryption);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            onRecoveryWarning: warning =>
+                Log.Warning("{CredentialStoreRecovery}", warning));
         var settingsRepo = new SettingsRepository(
             encryption,
             credentialStore: credentialStore);

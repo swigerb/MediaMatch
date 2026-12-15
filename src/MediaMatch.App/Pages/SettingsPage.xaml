@@ -221,6 +221,7 @@
                                             AutomationProperties.Name="Open TMDB API key page" />
                                     </StackPanel>
                                     <TextBlock
+                                        x:Name="TmdbKeyTestResult"
                                         Text="{x:Bind ViewModel.TmdbTestStatus, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsTmdbKeyTestResult"
                                         AutomationProperties.LiveSetting="Polite"
@@ -258,6 +259,7 @@
                                             AutomationProperties.Name="Open OMDb API key page" />
                                     </StackPanel>
                                     <TextBlock
+                                        x:Name="OmdbKeyTestResult"
                                         Text="{x:Bind ViewModel.OmdbTestStatus, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsOmdbKeyTestResult"
                                         AutomationProperties.LiveSetting="Polite"
@@ -308,6 +310,7 @@
                                             AutomationProperties.Name="Open TVDB API key page" />
                                     </StackPanel>
                                     <TextBlock
+                                        x:Name="TvdbKeyTestResult"
                                         Text="{x:Bind ViewModel.TvdbTestStatus, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsTvdbKeyTestResult"
                                         AutomationProperties.LiveSetting="Polite"
@@ -346,6 +349,7 @@
                                             AutomationProperties.Name="Open OpenSubtitles API key page" />
                                     </StackPanel>
                                     <TextBlock
+                                        x:Name="OpenSubtitlesKeyTestResult"
                                         Text="{x:Bind ViewModel.OpenSubtitlesTestStatus, Mode=OneWay}"
                                         AutomationProperties.AutomationId="SettingsOpenSubtitlesKeyTestResult"
                                         AutomationProperties.LiveSetting="Polite"

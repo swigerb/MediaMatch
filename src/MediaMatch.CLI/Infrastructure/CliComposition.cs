@@ -45,7 +45,8 @@ internal static class CliComposition
 
         var credentialStore = new FileSecureCredentialStore(
             encryption,
-            paths.SettingsDirectory);
+            paths.SettingsDirectory,
+            warning => Serilog.Log.Warning("{CredentialStoreRecovery}", warning));
         var repository = new SettingsRepository(
             encryption,
             paths.SettingsDirectory,

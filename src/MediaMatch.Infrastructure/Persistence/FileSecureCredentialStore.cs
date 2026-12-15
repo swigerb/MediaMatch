@@ -15,28 +15,33 @@ public sealed class FileSecureCredentialStore : ISecureCredentialStore
 {
     private readonly ISettingsEncryption _encryption;
     private readonly ILogger<FileSecureCredentialStore> _logger;
+    private readonly Action<string>? _onRecoveryWarning;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly string _directory;
     private readonly string _path;
 
     public FileSecureCredentialStore(
         ISettingsEncryption encryption,
-        string? directory = null)
+        string? directory = null,
+        Action<string>? onRecoveryWarning = null)
         : this(
             encryption,
             directory,
-            NullLogger<FileSecureCredentialStore>.Instance)
+            NullLogger<FileSecureCredentialStore>.Instance,
+            onRecoveryWarning)
     {
     }
 
     public FileSecureCredentialStore(
         ISettingsEncryption encryption,
         string? directory,
-        ILogger<FileSecureCredentialStore>? logger)
+        ILogger<FileSecureCredentialStore>? logger,
+        Action<string>? onRecoveryWarning = null)
     {
         ArgumentNullException.ThrowIfNull(encryption);
         _encryption = encryption;
         _logger = logger ?? NullLogger<FileSecureCredentialStore>.Instance;
+        _onRecoveryWarning = onRecoveryWarning;
         _directory = directory ??
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -72,15 +77,44 @@ public sealed class FileSecureCredentialStore : ISecureCredentialStore
                 ArgumentException or
                 System.Security.Cryptography.CryptographicException)
             {
-                _logger.LogError(ex, "Protected credentials could not be read");
-                throw new CredentialStorageException(
-                    "Protected credentials could not be read safely.",
-                    ex);
+                var archivePath = ArchiveUnreadableFile(ex);
+                _logger.LogWarning(
+                    "Protected credentials were unreadable ({FailureType}) and preserved at {ArchivePath}; credentials are treated as not configured",
+                    ex.GetType().Name,
+                    archivePath);
+                _onRecoveryWarning?.Invoke(
+                    $"Protected credentials were unreadable and preserved at '{archivePath}'; enter provider keys again and save.");
+                return new Dictionary<string, string>(StringComparer.Ordinal);
             }
         }
         finally
         {
             _lock.Release();
+        }
+    }
+
+    private string ArchiveUnreadableFile(Exception failure)
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToString("yyyyMMddTHHmmssfffffffZ");
+        var archivePath = Path.Combine(
+            _directory,
+            $"credentials.unreadable-{timestamp}.dat");
+        try
+        {
+            File.Move(_path, archivePath);
+            return archivePath;
+        }
+        catch (IOException ex)
+        {
+            throw new CredentialStorageException(
+                "Protected credentials were unreadable and could not be preserved safely.",
+                new AggregateException(failure, ex));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new CredentialStorageException(
+                "Protected credentials were unreadable and could not be preserved safely.",
+                new AggregateException(failure, ex));
         }
     }
 
