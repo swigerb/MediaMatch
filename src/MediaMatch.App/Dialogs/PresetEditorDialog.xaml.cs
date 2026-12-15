@@ -1,5 +1,7 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -13,6 +15,10 @@ namespace MediaMatch.App.Dialogs;
 /// </summary>
 public sealed partial class PresetEditorDialog : ContentDialog
 {
+    private readonly IDialogService _dialogService;
+    private readonly IExpressionEngine _expressionEngine;
+    private bool _editExpressionPending;
+
     public PresetEditorViewModel ViewModel { get; }
 
     /// <summary>The resulting preset after the dialog is closed via Save.</summary>
@@ -25,15 +31,42 @@ public sealed partial class PresetEditorDialog : ContentDialog
     public PresetEditorDialog(
         PresetDefinitionSettings? existingPreset = null,
         IEnumerable<string>? existingPresetNames = null)
+        : this(
+            existingPreset,
+            existingPresetNames,
+            App.GetService<IDialogService>(),
+            App.GetService<IExpressionEngine>())
     {
-        ViewModel = new PresetEditorViewModel(existingPresetNames, existingPreset?.Name);
+    }
+
+    public PresetEditorDialog(
+        PresetDefinitionSettings? existingPreset,
+        IEnumerable<string>? existingPresetNames,
+        IDialogService dialogService,
+        IExpressionEngine expressionEngine)
+    {
+        ArgumentNullException.ThrowIfNull(dialogService);
+        ArgumentNullException.ThrowIfNull(expressionEngine);
+        _dialogService = dialogService;
+        _expressionEngine = expressionEngine;
+        ViewModel = new PresetEditorViewModel(
+            existingPresetNames,
+            existingPreset?.Name,
+            expressionEngine);
         InitializeComponent();
         AutomationProperties.GetDescribedBy(PresetNameTextBox)
             .Add(PresetNameValidationInfoBar);
+        AutomationProperties.GetDescribedBy(RenamePatternTextBox)
+            .Add(PresetExpressionValidationMessage);
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PresetEditorViewModel.NameValidationMessage))
                 AnnounceNameValidationChange();
+            if (e.PropertyName == nameof(
+                    PresetEditorViewModel.RenamePatternValidationMessage))
+            {
+                AnnounceExpressionValidationChange();
+            }
         };
 
         if (existingPreset is not null)
@@ -47,6 +80,43 @@ public sealed partial class PresetEditorDialog : ContentDialog
         }
     }
 
+    public async Task<ContentDialogResult> ShowManagedAsync(
+        CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await _dialogService.ShowAsync(this);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!TakeEditExpressionPending())
+                return result;
+
+            var expressionDialog = new ExpressionEditorDialog(
+                _expressionEngine,
+                ViewModel.RenamePattern,
+                applyMode: true);
+            var expressionResult = await _dialogService.ShowAsync(expressionDialog);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (expressionResult == ContentDialogResult.Primary)
+                ViewModel.RenamePattern = expressionDialog.Expression;
+        }
+    }
+
+    private bool TakeEditExpressionPending()
+    {
+        var pending = _editExpressionPending;
+        _editExpressionPending = false;
+        return pending;
+    }
+
+    private void EditExpression_Click(object sender, RoutedEventArgs e)
+    {
+        _editExpressionPending = true;
+        Hide();
+    }
+
     // Deferred so x:Bind has already pushed the new message/name before screen readers read the live region.
     private void AnnounceNameValidationChange() =>
         DispatcherQueue.TryEnqueue(() =>
@@ -57,6 +127,12 @@ public sealed partial class PresetEditorDialog : ContentDialog
                     ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             }
         });
+
+    private void AnnounceExpressionValidationChange() =>
+        DispatcherQueue.TryEnqueue(() =>
+            FrameworkElementAutomationPeer.FromElement(
+                    PresetExpressionValidationMessage)
+                ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
 
     private async void BrowseInputFolder_Click(object sender, RoutedEventArgs e)
     {

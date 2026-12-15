@@ -2856,25 +2856,33 @@ public partial class HomeViewModel : ViewModelBase
     /// <summary>Opens the preset editor dialog to manage presets.</summary>
 #if !MEDIAMATH_TESTS
     [RelayCommand]
-    private async Task EditPresetsAsync()
+    private async Task EditPresetsAsync(CancellationToken cancellationToken)
     {
         if (_settingsRepository is null) return;
 
         try
         {
-            var settings = await _settingsRepository.LoadAsync();
+            var settings = await _settingsRepository.LoadAsync(cancellationToken);
             var presets = settings.Presets.ToList();
 
-            var dialog = new PresetManagerDialog(presets, GetDialogService());
+            var dialog = new PresetManagerDialog(
+                presets,
+                GetDialogService(),
+                App.GetService<Core.Expressions.IExpressionEngine>(),
+                async (updatedPresets, token) =>
+                {
+                    await PresetManagerSession.SavePresetsAsync(
+                        _settingsRepository,
+                        updatedPresets,
+                        token);
+                    await LoadPresetsAsync();
+                    _notificationService?.ShowSuccess("Preset saved");
+                });
 
-            var result = await dialog.ShowManagedAsync();
-            if (result == ContentDialogResult.Primary)
-            {
-                var updatedPresets = dialog.Presets.ToList();
-                await _settingsRepository.UpdateAsync(current => current.Presets = updatedPresets);
-                await LoadPresetsAsync();
-                _notificationService?.ShowSuccess("Presets saved");
-            }
+            await dialog.ShowManagedAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {

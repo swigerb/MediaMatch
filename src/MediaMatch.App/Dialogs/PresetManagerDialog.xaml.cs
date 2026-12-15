@@ -1,5 +1,6 @@
 using MediaMatch.Core.Configuration;
 using MediaMatch.App.Services;
+using MediaMatch.Core.Expressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -8,7 +9,7 @@ namespace MediaMatch.App.Dialogs;
 
 /// <summary>
 /// ContentDialog for managing the list of presets (add / edit / delete).
-/// Returns the updated list via <see cref="Presets"/> when the user clicks Save.
+/// Confirmed changes are persisted immediately and remain visible via <see cref="Presets"/>.
 /// </summary>
 /// <remarks>
 /// WinUI only allows one ContentDialog open at a time. To launch the per-item editor
@@ -19,23 +20,34 @@ public sealed partial class PresetManagerDialog : ContentDialog
 {
     private readonly List<PresetDefinitionSettings> _presets;
     private readonly IDialogService _dialogService;
+    private readonly IExpressionEngine _expressionEngine;
+    private readonly Func<IReadOnlyList<PresetDefinitionSettings>, CancellationToken, Task>? _persistPresets;
     private PresetManagerPendingAction? _pendingAction;
+    private bool _transitionInProgress;
 
     /// <summary>The current preset list — updated in-place by add/edit/delete actions.</summary>
     public List<PresetDefinitionSettings> Presets => _presets;
 
     public PresetManagerDialog(List<PresetDefinitionSettings> presets)
-        : this(presets, App.GetService<IDialogService>())
+        : this(
+            presets,
+            App.GetService<IDialogService>(),
+            App.GetService<IExpressionEngine>())
     {
     }
 
     public PresetManagerDialog(
         List<PresetDefinitionSettings> presets,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        IExpressionEngine expressionEngine,
+        Func<IReadOnlyList<PresetDefinitionSettings>, CancellationToken, Task>? persistPresets = null)
     {
         ArgumentNullException.ThrowIfNull(dialogService);
+        ArgumentNullException.ThrowIfNull(expressionEngine);
         _presets = [.. presets];
         _dialogService = dialogService;
+        _expressionEngine = expressionEngine;
+        _persistPresets = persistPresets;
         InitializeComponent();
         RefreshList();
     }
@@ -44,14 +56,17 @@ public sealed partial class PresetManagerDialog : ContentDialog
     /// Shows the manager dialog and returns only when the user has finished
     /// (Save or Cancel), even if the editor sub-dialog was opened in between.
     /// </summary>
-    public Task<ContentDialogResult> ShowManagedAsync() =>
+    public Task<ContentDialogResult> ShowManagedAsync(
+        CancellationToken cancellationToken = default) =>
         PresetManagerSession.RunAsync(
             _presets,
             () => _dialogService.ShowAsync(this),
             TakePendingAction,
-            RunPendingEditorAsync,
+            action => RunPendingEditorAsync(action, cancellationToken),
             preset => preset.Name,
-            RefreshList);
+            _persistPresets,
+            RefreshList,
+            cancellationToken);
 
     private void RefreshList()
     {
@@ -62,17 +77,21 @@ public sealed partial class PresetManagerDialog : ContentDialog
 
     private void AddPreset_Click(object sender, RoutedEventArgs e)
     {
+        if (_transitionInProgress) return;
+        _transitionInProgress = true;
         _pendingAction = PresetManagerPendingAction.Add;
         Hide();
     }
 
     private void EditPreset_Click(object sender, RoutedEventArgs e)
     {
+        if (_transitionInProgress) return;
         if (sender is not FrameworkElement { DataContext: PresetDefinitionSettings preset }) return;
 
         var index = _presets.IndexOf(preset);
         if (index < 0) return;
 
+        _transitionInProgress = true;
         _pendingAction = PresetManagerPendingAction.Edit(index);
         Hide();
     }
@@ -81,18 +100,22 @@ public sealed partial class PresetManagerDialog : ContentDialog
     {
         var pendingAction = _pendingAction;
         _pendingAction = null;
+        _transitionInProgress = false;
         return pendingAction;
     }
 
     private async Task<PresetEditorSessionResult<PresetDefinitionSettings>> RunPendingEditorAsync(
-        PresetManagerPendingAction action)
+        PresetManagerPendingAction action,
+        CancellationToken cancellationToken)
     {
-        var existingPreset = action.EditIndex is int index ? _presets[index] : null;
+        var existingPreset = action.PresetIndex is int index ? _presets[index] : null;
         var editor = new PresetEditorDialog(
             existingPreset,
-            _presets.Select(candidate => candidate.Name));
+            _presets.Select(candidate => candidate.Name),
+            _dialogService,
+            _expressionEngine);
 
-        var result = await _dialogService.ShowAsync(editor);
+        var result = await editor.ShowManagedAsync(cancellationToken);
         return new PresetEditorSessionResult<PresetDefinitionSettings>(
             result == ContentDialogResult.Primary,
             editor.Preset);
@@ -100,9 +123,15 @@ public sealed partial class PresetManagerDialog : ContentDialog
 
     private void DeletePreset_Click(object sender, RoutedEventArgs e)
     {
+        if (_transitionInProgress) return;
         if (sender is not FrameworkElement { DataContext: PresetDefinitionSettings preset }) return;
-        _presets.Remove(preset);
-        RefreshList();
+
+        var index = _presets.IndexOf(preset);
+        if (index < 0) return;
+
+        _transitionInProgress = true;
+        _pendingAction = PresetManagerPendingAction.Delete(index);
+        Hide();
     }
 
     private void PresetList_ContainerContentChanging(
@@ -121,4 +150,15 @@ public sealed partial class PresetManagerDialog : ContentDialog
 
     public static string DeletePresetAutomationName(string? name) =>
         $"Delete preset {PresetDisplayName(name)}";
+
+    public static string EditPresetAutomationId(string? name) =>
+        $"EditPreset{PresetAutomationId(name)}";
+
+    public static string DeletePresetAutomationId(string? name) =>
+        $"DeletePreset{PresetAutomationId(name)}";
+
+    private static string PresetAutomationId(string? name) =>
+        new(PresetDisplayName(name)
+            .Where(char.IsLetterOrDigit)
+            .ToArray());
 }

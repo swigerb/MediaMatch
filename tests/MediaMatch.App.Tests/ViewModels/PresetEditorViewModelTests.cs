@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Expressions;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -187,6 +188,63 @@ public sealed class PresetEditorViewModelTests
         var vm = new PresetEditorViewModel { Name = "  TV Shows  " };
 
         vm.ToPreset().Name.Should().Be("TV Shows");
+    }
+
+    [Fact]
+    public void RenamePattern_WithSupportedTokens_UsesRealEnginePreview()
+    {
+        var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+        {
+            Name = "TV",
+            RenamePattern = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+        };
+
+        vm.CanSave.Should().BeTrue();
+        vm.IsRenamePatternValid.Should().BeTrue();
+        vm.RenamePatternValidationMessage.Should().Be("Valid expression");
+        vm.RenamePatternPreview.Should()
+            .Be("Firefly/Season 01/Firefly - S01E01 - Serenity.mkv");
+    }
+
+    [Fact]
+    public void RenamePattern_InvalidExpression_DisablesSave()
+    {
+        var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+        {
+            Name = "TV",
+            RenamePattern = "{n}/{unknown}"
+        };
+
+        vm.IsRenamePatternValid.Should().BeFalse();
+        vm.CanSave.Should().BeFalse();
+        vm.RenamePatternValidationMessage.Should().NotBeEmpty();
+        vm.RenamePatternPreview.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void RenamePattern_Empty_UsesDefaultWithoutBlockingSave()
+    {
+        var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+        {
+            Name = "TV"
+        };
+
+        vm.CanSave.Should().BeTrue();
+        vm.RenamePatternValidationMessage.Should()
+            .Be("The expression is optional for this preset.");
+        vm.RenamePatternPreview.Should()
+            .Be("The default rename pattern will be used.");
+    }
+
+    [Fact]
+    public void LanguageOptions_UseFriendlyLocaleNamesAndCodes()
+    {
+        var vm = new PresetEditorViewModel();
+
+        vm.LanguageOptions[0].Should().Be("English (en)");
+        vm.LanguageOptions[5].Should().Be("Russian (ru)");
+        vm.LanguageOptions.Should().OnlyContain(label =>
+            label.Contains('(') && label.EndsWith(')'));
     }
 
     [Fact]

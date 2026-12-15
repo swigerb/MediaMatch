@@ -9,17 +9,38 @@ namespace MediaMatch.App.Dialogs;
 
 /// <summary>
 /// ContentDialog for testing and previewing expression format strings with live preview,
-/// clickable examples, category selection, and token insertion. It has no apply action:
-/// saved formats are edited in presets or Settings.
+/// clickable examples, category selection, and token insertion. Embedded callers can
+/// opt into an Apply action that returns the edited expression.
 /// </summary>
 public sealed partial class ExpressionEditorDialog : ContentDialog
 {
     public ExpressionEditorViewModel ViewModel { get; }
 
-    public ExpressionEditorDialog(IExpressionEngine expressionEngine, string? initialExpression = null)
+    public string Expression => ViewModel.Expression;
+
+    public ExpressionEditorDialog(
+        IExpressionEngine expressionEngine,
+        string? initialExpression = null,
+        bool applyMode = false)
     {
         ViewModel = new ExpressionEditorViewModel(expressionEngine);
         InitializeComponent();
+        if (applyMode)
+        {
+            Title = "Edit Expression";
+            PrimaryButtonText = "Apply";
+            CloseButtonText = "Cancel";
+            DefaultButton = ContentDialogButton.Primary;
+            IsPrimaryButtonEnabled = ViewModel.IsValid;
+            ExpressionEditorHelpText.Text =
+                "Choose an expression with a valid live sample, then select Apply to return it to the preset.";
+            ViewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ExpressionEditorViewModel.IsValid))
+                    IsPrimaryButtonEnabled = ViewModel.IsValid;
+            };
+        }
+
         AutomationProperties.GetDescribedBy(ExpressionTextBox)
             .Add(ExpressionValidationMessage);
         ViewModel.PropertyChanged += (_, e) =>

@@ -1,5 +1,7 @@
 using FluentAssertions;
+using MediaMatch.Core.Configuration;
 using MediaMatch.App.Services;
+using Moq;
 
 namespace MediaMatch.App.Tests.Services;
 
@@ -192,6 +194,179 @@ public sealed class PresetManagerSessionTests
 
         await action.Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("editor failed");
+    }
+
+    [Fact]
+    public async Task AcceptedEdit_PersistsBeforeCommittingInMemory()
+    {
+        var presets = new List<TestPreset> { new("Original") };
+        PresetManagerPendingAction? pending = PresetManagerPendingAction.Edit(0);
+        var persisted = false;
+        var changed = false;
+        var showCount = 0;
+
+        await PresetManagerSession.RunAsync(
+            presets,
+            () => Task.FromResult(
+                ++showCount == 1 ? ManagerResult.None : ManagerResult.Cancel),
+            () => TakePending(ref pending),
+            _ => Task.FromResult(new PresetEditorSessionResult<TestPreset>(
+                true,
+                new TestPreset("Updated"))),
+            preset => preset.Name,
+            async (_, cancellationToken) =>
+            {
+                cancellationToken.IsCancellationRequested.Should().BeFalse();
+                presets.Should().Equal(new TestPreset("Original"));
+                await Task.Yield();
+                persisted = true;
+            },
+            () => changed = true);
+
+        persisted.Should().BeTrue();
+        changed.Should().BeTrue();
+        presets.Should().Equal(new TestPreset("Updated"));
+    }
+
+    [Fact]
+    public async Task Delete_PersistsOnceAndThenCommits()
+    {
+        var presets = new List<TestPreset> { new("Keep"), new("Delete") };
+        PresetManagerPendingAction? pending = PresetManagerPendingAction.Delete(1);
+        var persistCount = 0;
+        var showCount = 0;
+
+        await PresetManagerSession.RunAsync(
+            presets,
+            () =>
+            {
+                showCount++;
+                return Task.FromResult(
+                    showCount == 1 ? ManagerResult.None : ManagerResult.Cancel);
+            },
+            () => TakePending(ref pending),
+            _ => throw new InvalidOperationException("Delete must not open an editor."),
+            preset => preset.Name,
+            (proposed, _) =>
+            {
+                persistCount++;
+                proposed.Should().Equal(new TestPreset("Keep"));
+                presets.Should().Equal(new TestPreset("Keep"), new TestPreset("Delete"));
+                return Task.CompletedTask;
+            });
+
+        persistCount.Should().Be(1);
+        presets.Should().Equal(new TestPreset("Keep"));
+    }
+
+    [Fact]
+    public async Task PersistFailure_LeavesPresetsUnchanged()
+    {
+        var presets = new List<TestPreset> { new("Original") };
+        PresetManagerPendingAction? pending = PresetManagerPendingAction.Edit(0);
+
+        var action = () => PresetManagerSession.RunAsync(
+            presets,
+            () => Task.FromResult(ManagerResult.None),
+            () => TakePending(ref pending),
+            _ => Task.FromResult(new PresetEditorSessionResult<TestPreset>(
+                true,
+                new TestPreset("Updated"))),
+            preset => preset.Name,
+            (_, _) => throw new IOException("disk full"));
+
+        await action.Should().ThrowAsync<IOException>().WithMessage("disk full");
+        presets.Should().Equal(new TestPreset("Original"));
+    }
+
+    [Fact]
+    public async Task CancellationDuringSuccessfulPersistence_CommitsDiskState()
+    {
+        var presets = new List<TestPreset> { new("Original") };
+        PresetManagerPendingAction? pending = PresetManagerPendingAction.Edit(0);
+        using var cancellation = new CancellationTokenSource();
+
+        var action = () => PresetManagerSession.RunAsync(
+            presets,
+            () => Task.FromResult(ManagerResult.None),
+            () => TakePending(ref pending),
+            _ => Task.FromResult(new PresetEditorSessionResult<TestPreset>(
+                true,
+                new TestPreset("Updated"))),
+            preset => preset.Name,
+            (_, _) =>
+            {
+                cancellation.Cancel();
+                return Task.CompletedTask;
+            },
+            cancellationToken: cancellation.Token);
+
+        await action.Should().ThrowAsync<OperationCanceledException>();
+        presets.Should().Equal(new TestPreset("Updated"));
+    }
+
+    [Fact]
+    public async Task CancellationBeforePersistence_DoesNotChangePreset()
+    {
+        var presets = new List<TestPreset> { new("Original") };
+        PresetManagerPendingAction? pending = PresetManagerPendingAction.Edit(0);
+        using var cancellation = new CancellationTokenSource();
+        var persistCalled = false;
+
+        var action = () => PresetManagerSession.RunAsync(
+            presets,
+            () =>
+            {
+                cancellation.Cancel();
+                return Task.FromResult(ManagerResult.None);
+            },
+            () => TakePending(ref pending),
+            _ => Task.FromResult(new PresetEditorSessionResult<TestPreset>(
+                true,
+                new TestPreset("Updated"))),
+            preset => preset.Name,
+            (_, _) =>
+            {
+                persistCalled = true;
+                return Task.CompletedTask;
+            },
+            cancellationToken: cancellation.Token);
+
+        await action.Should().ThrowAsync<OperationCanceledException>();
+        persistCalled.Should().BeFalse();
+        presets.Should().Equal(new TestPreset("Original"));
+    }
+
+    [Fact]
+    public async Task SavePresetsAsync_UpdatesOnlyPresets()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        var settings = new AppSettings
+        {
+            RenamePatterns = new RenameSettings
+            {
+                MoviePattern = "keep-movie",
+                SeriesPattern = "keep-series"
+            },
+            Presets = [new() { Name = "Old" }]
+        };
+        Action<AppSettings>? update = null;
+        repository
+            .Setup(r => r.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((candidate, _) => update = candidate)
+            .Returns(Task.CompletedTask);
+        var presets = new List<PresetDefinitionSettings>
+        {
+            new() { Name = "New" }
+        };
+
+        await PresetManagerSession.SavePresetsAsync(repository.Object, presets);
+        update.Should().NotBeNull();
+        update!(settings);
+
+        settings.Presets.Should().ContainSingle().Which.Name.Should().Be("New");
+        settings.RenamePatterns.MoviePattern.Should().Be("keep-movie");
+        settings.RenamePatterns.SeriesPattern.Should().Be("keep-series");
     }
 
     private static PresetManagerPendingAction? TakePending(

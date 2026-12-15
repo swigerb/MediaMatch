@@ -59,7 +59,8 @@ internal static class WorkflowServiceRegistration
         services.AddTransient<HistoryViewModel>();
 #endif
         services.AddTransient<ExpressionEditorViewModel>();
-        services.AddTransient<PresetEditorViewModel>();
+        services.AddTransient<PresetEditorViewModel>(sp =>
+            new PresetEditorViewModel(sp.GetRequiredService<IExpressionEngine>()));
         services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);
         services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
             sp.GetService<ISubtitleProvider>(),
