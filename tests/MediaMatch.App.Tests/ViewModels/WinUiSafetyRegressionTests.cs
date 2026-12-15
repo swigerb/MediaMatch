@@ -1055,6 +1055,62 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void HomePage_CompactEmptyStateAndReviewHeaderDoNotExposeClippedControls()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var emptyStateContent = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "EmptyStateContent");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        emptyStateContent.Descendants()
+            .Where(element => element.Name.LocalName == "Button")
+            .Select(element => (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal("EmptyStateAddFilesButton", "EmptyStateAddFolderButton");
+        codeBehind.Should().Contain("HomePageLayoutMetrics.ShowEmptyStateControls(")
+            .And.Contain("EmptyStateContent.Visibility =")
+            .And.NotContain("EmptyStateAddFilesButton.Visibility =");
+
+        var matchedNames = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") == "Matched Names");
+        ((string?)matchedNames.Attribute("TextWrapping")).Should().Be("NoWrap");
+        var selectAllMatched = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "SelectAllReviewedFilesCheckBox");
+        ((string?)selectAllMatched.Attribute("Content")).Should().Be("Select all");
+    }
+
+    [Fact]
+    public void HomePage_ModePanelsUseOneFluentGapInsteadOfCollapsedRowSpacing()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var contentGrid = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "HomeContentGrid");
+        ((string?)contentGrid.Attribute("RowSpacing")).Should().Be("0");
+
+        foreach (var panelName in new[] { "EpisodesPanel", "FilterPanel" })
+        {
+            var panel = document.Descendants()
+                .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == panelName);
+            ((string?)panel.Attribute("Margin")).Should().Be("0,8,0,0");
+        }
+
+        var shortState = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
+        shortState.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "Setter" &&
+            (string?)element.Attribute("Target") == "HomeContentGrid.RowSpacing");
+        var statusBar = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "StatusBarGrid");
+        ((string?)statusBar.Attribute("Margin")).Should().Be("0,8,0,0");
+    }
+
+    [Fact]
     public void HomePage_ActivePanelOwnsShellChromeStatusAndKeyboard()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));

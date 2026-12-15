@@ -141,6 +141,14 @@ public sealed partial class HomePage : Page
     // still virtualize and scroll internally instead of measuring every item.
     private void UpdateHomeContentHeight()
     {
+        var emptyStateVisibility = HomePageLayoutMetrics.ShowEmptyStateControls(
+            HomePageScrollViewer.ViewportWidth,
+            HomePageScrollViewer.ViewportHeight)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (EmptyStateContent.Visibility != emptyStateVisibility)
+            EmptyStateContent.Visibility = emptyStateVisibility;
+
         var rows = HomeContentGrid.RowDefinitions;
         var rowHeights = new double[rows.Count];
         for (var i = 0; i < rows.Count; i++)

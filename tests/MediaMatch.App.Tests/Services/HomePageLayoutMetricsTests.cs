@@ -108,6 +108,20 @@ public sealed class HomePageLayoutMetricsTests
         contentHeight.Should().BeGreaterThan(320, "the outer page scrolls to reach both lists");
     }
 
+    [Theory]
+    [InlineData(520, 320, false)]
+    [InlineData(520, 552, false)]
+    [InlineData(520, 640, false)]
+    [InlineData(520, 680, true)]
+    [InlineData(780, 320, true)]
+    [InlineData(double.NaN, 320, false)]
+    [InlineData(520, double.NaN, false)]
+    public void EmptyStateControls_CompactViewport_AreHiddenWithoutLeavingFocusableStops(
+        double width, double height, bool expected)
+    {
+        HomePageLayoutMetrics.ShowEmptyStateControls(width, height).Should().Be(expected);
+    }
+
     [Fact]
     public void ReviewLists_LargeWindow_FillViewportWithoutExtraScrolling()
     {

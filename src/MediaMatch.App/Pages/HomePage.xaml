@@ -162,7 +162,15 @@
             <VisualStateGroup x:Name="PageHeightStates">
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
-                        <Setter Target="HomeContentGrid.RowSpacing" Value="4" />
+                        <Setter Target="FileMatchingCommandBar.Margin" Value="0,4,0,0" />
+                        <Setter Target="WorkflowGuidanceArea.Margin" Value="0,4,0,0" />
+                        <Setter Target="RenamePanel.Margin" Value="0,4,0,0" />
+                        <Setter Target="EpisodesPanel.Margin" Value="0,4,0,0" />
+                        <Setter Target="SubtitlesPanel.Margin" Value="0,4,0,0" />
+                        <Setter Target="SfvPanel.Margin" Value="0,4,0,0" />
+                        <Setter Target="FilterPanel.Margin" Value="0,4,0,0" />
+                        <Setter Target="ListPanel.Margin" Value="0,4,0,0" />
+                        <Setter Target="StatusBarGrid.Margin" Value="0,4,0,0" />
                         <Setter Target="RenamePanel.RowSpacing" Value="4" />
                         <Setter Target="WorkflowGuidanceBar.Visibility" Value="Collapsed" />
                         <Setter Target="CompactWorkflowGuidanceBorder.Visibility" Value="Visible" />
@@ -206,7 +214,7 @@
             x:Name="HomeContentGrid"
             Height="0"
             Padding="16,12,16,12"
-            RowSpacing="8"
+            RowSpacing="0"
             VerticalAlignment="Top">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -313,6 +321,7 @@
         <CommandBar
             x:Name="FileMatchingCommandBar"
             Grid.Row="2"
+            Margin="0,8,0,0"
             Background="Transparent"
             DefaultLabelPosition="Right"
             IsDynamicOverflowEnabled="True"
@@ -620,7 +629,8 @@
 
         <StackPanel
             x:Name="WorkflowGuidanceArea"
-            Grid.Row="4">
+            Grid.Row="4"
+            Margin="0,8,0,0">
             <InfoBar
                 x:Name="WorkflowGuidanceBar"
                 IsOpen="True"
@@ -730,6 +740,7 @@
         <Grid
             Grid.Row="6"
             x:Name="RenamePanel"
+            Margin="0,8,0,0"
             RowSpacing="4">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -775,12 +786,13 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock
                         Text="Matched Names"
+                        TextWrapping="NoWrap"
                         VerticalAlignment="Center"
                         Style="{StaticResource BodyStrongTextBlockStyle}"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <CheckBox
                         Grid.Column="1"
-                        Content="Select all for Apply"
+                        Content="Select all"
                         MinWidth="0"
                         MinHeight="32"
                         IsThreeState="True"
@@ -1076,16 +1088,17 @@
         </Grid>
 
         <!-- Mode Panels -->
-        <controls:EpisodesPanel Grid.Row="6" x:Name="EpisodesPanel" Visibility="Collapsed" />
-        <controls:SubtitlePanel Grid.Row="6" x:Name="SubtitlesPanel" Visibility="Collapsed" />
-        <controls:SfvPanel Grid.Row="6" x:Name="SfvPanel" Visibility="Collapsed" />
-        <controls:FilterPanel Grid.Row="6" x:Name="FilterPanel" Visibility="Collapsed" />
-        <controls:ListPanel Grid.Row="6" x:Name="ListPanel" Visibility="Collapsed" />
+        <controls:EpisodesPanel Grid.Row="6" x:Name="EpisodesPanel" Margin="0,8,0,0" Visibility="Collapsed" />
+        <controls:SubtitlePanel Grid.Row="6" x:Name="SubtitlesPanel" Margin="0,8,0,0" Visibility="Collapsed" />
+        <controls:SfvPanel Grid.Row="6" x:Name="SfvPanel" Margin="0,8,0,0" Visibility="Collapsed" />
+        <controls:FilterPanel Grid.Row="6" x:Name="FilterPanel" Margin="0,8,0,0" Visibility="Collapsed" />
+        <controls:ListPanel Grid.Row="6" x:Name="ListPanel" Margin="0,8,0,0" Visibility="Collapsed" />
 
         <!-- Status Bar -->
         <Grid
             x:Name="StatusBarGrid"
             Grid.Row="7"
+            Margin="0,8,0,0"
             Padding="12,8"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4"
