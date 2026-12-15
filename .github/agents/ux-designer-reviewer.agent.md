@@ -44,6 +44,12 @@ disposable Uno target, use `uno-app/uno_discover_tools` and then `uno-app/uno_ex
 only for the discovered read-only visual-tree and layout inspection tools. Do not initialize,
 restart, select another workspace, or invoke mutation tools to make a blocked check pass.
 
+In the trusted CI sign-off path only, the complete six-state capture bundle produced on the
+pre-attested disposable Windows 11 target, including accessibility/UIA output and the capture
+result, is the live-target evidence. This amendment does not relax any blocker: missing,
+unreadable, incomplete, or inconsistent captures and target facts remain **BLOCKED / not
+verified**.
+
 ## Blocking audit rules
 
 Any item below is a Blocker and makes the verdict `NOT_SIGNED_OFF`:

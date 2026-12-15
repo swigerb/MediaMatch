@@ -51,3 +51,6 @@ Thumbs.db
 imdb.db
 imdb.db.tmp
 imdb.db.tmp-*
+
+# Pester
+testResults.xml

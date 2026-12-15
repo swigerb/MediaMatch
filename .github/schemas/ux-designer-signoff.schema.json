@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/swigerb/MediaMatch/.github/schemas/ux-designer-signoff.schema.json",
+  "title": "MediaMatch authorized UX designer sign-off",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "repository",
+    "pr_number",
+    "head_sha",
+    "created_at",
+    "run",
+    "os",
+    "session",
+    "target",
+    "review",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pr_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "head_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "id", "url" ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "caption", "product_type", "build_number" ],
+      "properties": {
+        "caption": {
+          "type": "string",
+          "minLength": 1
+        },
+        "product_type": {
+          "type": "integer"
+        },
+        "build_number": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "interactive", "id", "explorer_present" ],
+      "properties": {
+        "interactive": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "explorer_present": {
+          "type": "boolean"
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "disposable", "isolation_mode" ],
+      "properties": {
+        "disposable": {
+          "type": "boolean"
+        },
+        "isolation_mode": {
+          "type": "string"
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "platform_scope",
+        "independent_reviewer_executed",
+        "reviewer_contract_sha256",
+        "verdict",
+        "raw_verdict",
+        "blockedChecks"
+      ],
+      "properties": {
+        "scope": {
+          "enum": [ "full", "scoped" ]
+        },
+        "platform_scope": {
+          "enum": [ "windows-preview", "cross-platform" ]
+        },
+        "independent_reviewer_executed": {
+          "type": "boolean"
+        },
+        "reviewer_contract_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "verdict": {
+          "enum": [ "SIGNED_OFF", "REJECTED", "BLOCKED", "NOT_APPLICABLE", "NOT_SIGNED_OFF" ]
+        },
+        "raw_verdict": {
+          "type": [ "string", "null" ]
+        },
+        "blockedChecks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [ "capture_result", "reviewer_output", "manifest", "attestation" ],
+      "properties": {
+        "capture_result": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewer_output": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attestation": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

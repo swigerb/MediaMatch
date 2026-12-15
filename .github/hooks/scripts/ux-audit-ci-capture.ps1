@@ -1,12 +1,17 @@
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+    'PSReviewUnusedParameter', '',
+    Justification = 'Top-level parameters are consumed in the script workflow body.')]
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Project,
     [Parameter(Mandatory)][string]$ArtifactDirectory,
     [Parameter(Mandatory)][string]$StaticResult,
-    [string]$WorkflowId = [guid]::NewGuid().ToString('N')
+    [string]$WorkflowId = [guid]::NewGuid().ToString('N'),
+    [string]$WinAppPath
 )
 
 $ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
 $ProgressPreference = 'SilentlyContinue'
 $ArtifactDirectory = [IO.Path]::GetFullPath($ArtifactDirectory)
 New-Item -ItemType Directory -Force -Path $ArtifactDirectory | Out-Null
@@ -23,7 +28,7 @@ $previousAppsUseLightTheme = $null
 function Invoke-WinApp {
     param([Parameter(Mandatory)][string[]]$Arguments)
     $global:LASTEXITCODE = $null
-    $output = @(& winapp @Arguments 2>&1)
+    $output = @(& $WinAppPath @Arguments 2>&1)
     $exitCode = $global:LASTEXITCODE
     if ($exitCode -ne 0) {
         throw "winapp $($Arguments -join ' ') failed with exit $exitCode. $($output -join "`n")"
@@ -32,6 +37,9 @@ function Invoke-WinApp {
 }
 
 function Stop-UiProcess {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'This cleanup targets only PIDs started by the ephemeral capture job.')]
     param([int]$ProcessId)
     if ($ProcessId -gt 0) {
         Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
@@ -39,6 +47,9 @@ function Stop-UiProcess {
 }
 
 function Set-RunnerTheme {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'The script refuses to mutate outside GitHub Actions and restores the previous theme.')]
     param([ValidateSet('Light', 'Dark')][string]$Theme)
     if ($env:GITHUB_ACTIONS -ne 'true') {
         throw 'Refusing to change theme outside an ephemeral GitHub Actions runner.'
@@ -49,11 +60,26 @@ function Set-RunnerTheme {
     Set-ItemProperty -Path $personalizeKey -Name SystemUsesLightTheme -Type DWord -Value $value
 }
 
+function Get-UxOptionalProperty {
+    param(
+        [AllowNull()]$InputObject,
+        [Parameter(Mandatory)][string]$Name,
+        [AllowNull()]$Default = $null
+    )
+    if ($null -eq $InputObject) { return $Default }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $Default }
+    return $property.Value
+}
+
 function Get-UiAutomationElements {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseSingularNouns', '',
+        Justification = 'This function recursively returns all elements by design.')]
     param([AllowNull()]$Element)
     if ($null -eq $Element) { return }
     $Element
-    foreach ($child in @($Element.children)) {
+    foreach ($child in @(Get-UxOptionalProperty -InputObject $Element -Name 'children' -Default @())) {
         foreach ($nested in @(Get-UiAutomationElements -Element $child)) {
             $nested
         }
@@ -62,10 +88,12 @@ function Get-UiAutomationElements {
 
 function Test-UiElementUsable {
     param([Parameter(Mandatory)]$Element)
-    $Element.isOffscreen -eq $false -and
-        $Element.isEnabled -eq $true -and
-        $null -ne $Element.width -and [int]$Element.width -gt 0 -and
-        $null -ne $Element.height -and [int]$Element.height -gt 0
+    (Get-UxOptionalProperty -InputObject $Element -Name 'isOffscreen') -eq $false -and
+        (Get-UxOptionalProperty -InputObject $Element -Name 'isEnabled') -eq $true -and
+        $null -ne (Get-UxOptionalProperty -InputObject $Element -Name 'width') -and
+        [int](Get-UxOptionalProperty -InputObject $Element -Name 'width') -gt 0 -and
+        $null -ne (Get-UxOptionalProperty -InputObject $Element -Name 'height') -and
+        [int](Get-UxOptionalProperty -InputObject $Element -Name 'height') -gt 0
 }
 
 function Test-HomePageContentReady {
@@ -74,14 +102,18 @@ function Test-HomePageContentReady {
     # usable. First-run starts on Settings, and below CompactModeThresholdWidth the Minimal pane hides the Home item,
     # so neither the navigation item nor the pane toggle proves the Home screen is on display.
     foreach ($frame in @($Elements | Where-Object {
-        [string]$_.automationId -eq 'NavFrame' -and (Test-UiElementUsable -Element $_)
+        [string](Get-UxOptionalProperty -InputObject $_ -Name 'automationId') -eq 'NavFrame' -and
+            (Test-UiElementUsable -Element $_)
     })) {
-        foreach ($page in @($frame.children | Where-Object {
-            [string]$_.name -eq 'File Matching' -and (Test-UiElementUsable -Element $_)
+        foreach ($page in @((Get-UxOptionalProperty -InputObject $frame -Name 'children' -Default @()) |
+            Where-Object {
+            [string](Get-UxOptionalProperty -InputObject $_ -Name 'name') -eq 'File Matching' -and
+                (Test-UiElementUsable -Element $_)
         })) {
             $commandBars = @(
                 foreach ($element in @(Get-UiAutomationElements -Element $page)) {
-                    if ([string]$element.automationId -eq 'FileMatchingCommandBar' -and
+                    if ([string](Get-UxOptionalProperty `
+                            -InputObject $element -Name 'automationId') -eq 'FileMatchingCommandBar' -and
                         (Test-UiElementUsable -Element $element)) {
                         $element
                     }
@@ -100,7 +132,7 @@ function Get-CaptureReadiness {
         [bool]$RequireHomeNavigation = $true,
         [bool]$RequireHomeContent = $false
     )
-    $windows = @($Inspection.windows)
+    $windows = @(Get-UxOptionalProperty -InputObject $Inspection -Name 'windows' -Default @())
     if ($windows.Count -eq 0) {
         return [pscustomobject]@{
             ready = $false
@@ -116,7 +148,8 @@ function Get-CaptureReadiness {
             foreach ($element in @(Get-UiAutomationElements -Element $window)) {
                 $element
             }
-            foreach ($element in @($window.elements)) {
+            foreach ($element in @(Get-UxOptionalProperty `
+                    -InputObject $window -Name 'elements' -Default @())) {
                 foreach ($nested in @(Get-UiAutomationElements -Element $element)) {
                     $nested
                 }
@@ -124,18 +157,23 @@ function Get-CaptureReadiness {
         }
     )
     $splashElements = @(
-        $elements | Where-Object { [string]$_.automationId -eq 'SplashOverlay' }
+        $elements | Where-Object {
+            [string](Get-UxOptionalProperty -InputObject $_ -Name 'automationId') -eq 'SplashOverlay'
+        }
     )
     $splashObserved = $SplashWasObserved -or $splashElements.Count -gt 0
     $occludingSplash = @(
         $splashElements | Where-Object {
+            $width = Get-UxOptionalProperty -InputObject $_ -Name 'width'
+            $height = Get-UxOptionalProperty -InputObject $_ -Name 'height'
             $hasExplicitlyNoArea =
-                $null -ne $_.width -and $null -ne $_.height -and
-                ([int]$_.width -le 0 -or [int]$_.height -le 0)
+                $null -ne $width -and $null -ne $height -and
+                ([int]$width -le 0 -or [int]$height -le 0)
             $isCollapsed =
-                $_.visibility -eq 'Collapsed' -or
-                $_.isVisible -eq $false
-            -not ($_.isOffscreen -eq $true -or $hasExplicitlyNoArea -or $isCollapsed)
+                (Get-UxOptionalProperty -InputObject $_ -Name 'visibility') -eq 'Collapsed' -or
+                (Get-UxOptionalProperty -InputObject $_ -Name 'isVisible') -eq $false
+            -not ((Get-UxOptionalProperty -InputObject $_ -Name 'isOffscreen') -eq $true -or
+                $hasExplicitlyNoArea -or $isCollapsed)
         }
     )
     if ($occludingSplash.Count -gt 0) {
@@ -160,7 +198,8 @@ function Get-CaptureReadiness {
 
     $visibleHomeLandmarks = @(
         $elements | Where-Object {
-            [string]$_.automationId -eq 'MainNavigationHome' -and
+            [string](Get-UxOptionalProperty `
+                -InputObject $_ -Name 'automationId') -eq 'MainNavigationHome' -and
             (Test-UiElementUsable -Element $_)
         }
     )
@@ -205,13 +244,15 @@ function Get-CaptureReadiness {
 function Get-MediaMatchWindowHandle {
     param([Parameter(Mandatory)]$Inspection)
 
-    $matches = @(
-        $Inspection.windows | Where-Object {
+    $windowMatches = @(
+        (Get-UxOptionalProperty -InputObject $Inspection -Name 'windows' -Default @()) |
+            Where-Object {
             $windowElements = @(
                 foreach ($windowElement in @(Get-UiAutomationElements -Element $_)) {
                     $windowElement
                 }
-                foreach ($element in @($_.elements)) {
+                foreach ($element in @(Get-UxOptionalProperty `
+                        -InputObject $_ -Name 'elements' -Default @())) {
                     foreach ($nested in @(Get-UiAutomationElements -Element $element)) {
                         $nested
                     }
@@ -219,22 +260,23 @@ function Get-MediaMatchWindowHandle {
             )
             @(
                 $windowElements | Where-Object {
-                    [string]$_.automationId -eq 'MainNavigationHome' -and
-                    $_.isOffscreen -eq $false -and
-                    $_.isEnabled -eq $true -and
-                    $null -ne $_.width -and [int]$_.width -gt 0 -and
-                    $null -ne $_.height -and [int]$_.height -gt 0
+                    [string](Get-UxOptionalProperty `
+                        -InputObject $_ -Name 'automationId') -eq 'MainNavigationHome' -and
+                    (Test-UiElementUsable -Element $_)
                 }
             ).Count -gt 0
         }
     )
-    if ($matches.Count -ne 1) {
-        throw "Expected exactly one ready MediaMatch window containing MainNavigationHome, found $($matches.Count)."
+    if ($windowMatches.Count -ne 1) {
+        throw "Expected exactly one ready MediaMatch window containing MainNavigationHome, found $($windowMatches.Count)."
     }
-    return [long]$matches[0].hwnd
+    return [long]$windowMatches[0].hwnd
 }
 
 function Set-UiWindowDimension {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'The function changes only a validated MediaMatch HWND in an ephemeral UI job.')]
     param(
         [Parameter(Mandatory)][long]$WindowHandle,
         [Parameter(Mandatory)][ValidateSet('minimum', 'maximized')][string]$Dimension
@@ -315,38 +357,53 @@ function Get-UiWindowDimensionReadiness {
         }
     }
 
-    $window = @($Inspection.windows | Where-Object { [long]$_.hwnd -eq $WindowHandle }) |
+    $window = @(
+        (Get-UxOptionalProperty -InputObject $Inspection -Name 'windows' -Default @()) |
+            Where-Object { [long](Get-UxOptionalProperty -InputObject $_ -Name 'hwnd') -eq $WindowHandle }
+    ) |
         Select-Object -First 1
     $root = if ($null -ne $window) {
-        @($window.elements | Where-Object { [string]$_.type -eq 'Window' }) |
+        @(
+            (Get-UxOptionalProperty -InputObject $window -Name 'elements' -Default @()) |
+                Where-Object {
+                    [string](Get-UxOptionalProperty -InputObject $_ -Name 'type') -eq 'Window'
+                }
+        ) |
             Select-Object -First 1
     } else {
         $null
     }
-    if ($null -eq $root -or $null -eq $window.windowDpi) {
+    $windowDpi = Get-UxOptionalProperty -InputObject $window -Name 'windowDpi'
+    $rootWidth = Get-UxOptionalProperty -InputObject $root -Name 'width'
+    $rootHeight = Get-UxOptionalProperty -InputObject $root -Name 'height'
+    if ($null -eq $root -or $null -eq $windowDpi -or
+        $null -eq $rootWidth -or $null -eq $rootHeight) {
         return [pscustomobject]@{
             ready = $false
             detail = 'Window bounds and DPI are unavailable after the minimum-size resize.'
         }
     }
 
-    $scale = [double]$window.windowDpi / 96.0
+    $scale = [double]$windowDpi / 96.0
     $expectedWidth = 520 * $scale
     $expectedHeight = 640 * $scale
     $tolerance = 16 * $scale
-    $atMinimumWidth = [Math]::Abs([int]$root.width - $expectedWidth) -le $tolerance
-    $atMinimumHeight = [Math]::Abs([int]$root.height - $expectedHeight) -le $tolerance
+    $atMinimumWidth = [Math]::Abs([int]$rootWidth - $expectedWidth) -le $tolerance
+    $atMinimumHeight = [Math]::Abs([int]$rootHeight - $expectedHeight) -le $tolerance
     return [pscustomobject]@{
         ready = $atMinimumWidth -and $atMinimumHeight
         detail = if ($atMinimumWidth -and $atMinimumHeight) {
             "Window reached its $([Math]::Round($expectedWidth))x$([Math]::Round($expectedHeight)) physical-pixel minimum."
         } else {
-            "Window is $($root.width)x$($root.height), not the expected $([Math]::Round($expectedWidth))x$([Math]::Round($expectedHeight)) physical-pixel minimum."
+            "Window is ${rootWidth}x${rootHeight}, not the expected $([Math]::Round($expectedWidth))x$([Math]::Round($expectedHeight)) physical-pixel minimum."
         }
     }
 }
 
 function Get-CapturedDimensions {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseSingularNouns', '',
+        Justification = 'The return contract is the set of fully captured dimensions.')]
     param([Parameter()][AllowEmptyCollection()][object[]]$Captures = @())
 
     @('default', 'minimum', 'maximized') | Where-Object {
@@ -360,6 +417,9 @@ function Get-CapturedDimensions {
 }
 
 function Get-UnverifiedDimensions {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseSingularNouns', '',
+        Justification = 'The return contract is the set of incomplete dimensions.')]
     param([Parameter()][AllowEmptyCollection()][object[]]$Captures = @())
 
     @('default', 'minimum', 'maximized') | Where-Object {
@@ -396,6 +456,9 @@ function Exit-UxCaptureVerdict {
 }
 
 function Capture-Theme {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+        'PSUseApprovedVerbs', '',
+        Justification = 'The historical Capture-Theme name is covered by repository contract tests.')]
     param([ValidateSet('Light', 'Dark')][string]$Theme)
     $themeDirectory = Join-Path $ArtifactDirectory $Theme
     New-Item -ItemType Directory -Force -Path $themeDirectory | Out-Null
@@ -519,8 +582,11 @@ function Capture-Theme {
 }
 
 try {
-    if (-not (Get-Command winapp -ErrorAction SilentlyContinue)) {
-        throw 'WinApp CLI is unavailable on PATH.'
+    if ([string]::IsNullOrWhiteSpace($WinAppPath)) {
+        $WinAppPath = [string](Get-Command winapp -ErrorAction Stop).Source
+    }
+    if (-not (Test-Path -LiteralPath $WinAppPath -PathType Leaf)) {
+        throw "WinApp CLI is unavailable at '$WinAppPath'."
     }
     if ($env:GITHUB_ACTIONS -ne 'true') {
         throw 'This workflow helper refuses to mutate Windows theme state outside GitHub Actions.'
@@ -543,8 +609,14 @@ try {
     Capture-Theme -Theme Dark
 
     $static = Get-Content -LiteralPath $StaticResult -Raw | ConvertFrom-Json
+    $staticVerdict = [string](Get-UxOptionalProperty `
+        -InputObject $static -Name 'verdict' -Default 'BLOCKED')
+    $staticSummary = [string](Get-UxOptionalProperty `
+        -InputObject $static -Name 'summary' -Default 'Deterministic result summary is unavailable.')
+    $staticFindings = @(Get-UxOptionalProperty `
+        -InputObject $static -Name 'findings' -Default @())
     $verdict = Get-UxCaptureVerdict `
-        -StaticVerdict $static.verdict `
+        -StaticVerdict $staticVerdict `
         -BlockedChecks @($blocked)
     $result = [ordered]@{
         schemaVersion = 1
@@ -559,7 +631,7 @@ try {
         deterministic = $static
         reviewer = [ordered]@{
             verdict = 'BLOCKED'
-            status = 'NOT RUN in CI — requires authorized reviewer session'
+            status = 'NOT RUN in CI - requires authorized reviewer session'
             model = 'claude-opus-5.5'
         }
         captures = @($captures)
@@ -572,22 +644,24 @@ try {
         ''
         '## Deterministic UX audit (no AI)'
         ''
-        "**Verdict:** $($static.verdict)"
-        "**Summary:** $($static.summary)"
+        "**Verdict:** $staticVerdict"
+        "**Summary:** $staticSummary"
         ''
-        ($static.findings | ForEach-Object { "- **$($_.rule)** — ``$($_.file):$($_.line)``: $($_.message)" })
+        ($staticFindings | ForEach-Object {
+            "- **$($_.rule)** - ``$($_.file):$($_.line)``: $($_.message)"
+        })
         ''
         '## Live capture'
         ''
         ($captures | ForEach-Object {
             "- **$($_.theme)/$($_.dimension):** $($_.status)$(
-                if ($_.detail) { " — $($_.detail)" } else { '' }
+                if ($_.detail) { " - $($_.detail)" } else { '' }
             )"
         })
         ''
         '## UX / Designer Reviewer (Opus)'
         ''
-        'NOT RUN in CI — requires an authorized reviewer session and an explicitly disposable Windows 11 target.'
+        'NOT RUN in CI - requires an authorized reviewer session and an explicitly disposable Windows 11 target.'
         ''
         '## BLOCKED / not verified'
         ''
@@ -599,8 +673,8 @@ try {
         '## UX audit'
         ''
         "**Overall:** $verdict"
-        "**Deterministic:** $($static.verdict) ($($static.summary))"
-        "**Reviewer:** NOT RUN in CI — requires authorized reviewer session"
+        "**Deterministic:** $staticVerdict ($staticSummary)"
+        "**Reviewer:** NOT RUN in CI - requires authorized reviewer session"
         "**Blocked checks:** $($blocked.Count)"
         ''
         (($blocked | ForEach-Object { "- $_" }) -join "`n")
@@ -618,7 +692,7 @@ try {
         } else { $null }
         reviewer = [ordered]@{
             verdict = 'BLOCKED'
-            status = 'NOT RUN in CI — requires authorized reviewer session'
+            status = 'NOT RUN in CI - requires authorized reviewer session'
         }
         captures = @($captures)
         blockedChecks = @($blocked)
@@ -637,7 +711,9 @@ try {
     exit 1
 } finally {
     foreach ($processId in $processIds) { Stop-UiProcess -ProcessId $processId }
-    try { Invoke-WinApp @('ui', 'yield') | Out-Null } catch { }
+    try { Invoke-WinApp @('ui', 'yield') | Out-Null } catch {
+        $null = $_.Exception
+    }
     if ($env:GITHUB_ACTIONS -eq 'true' -and $null -ne $previousAppsUseLightTheme) {
         Set-ItemProperty -Path $personalizeKey -Name AppsUseLightTheme -Type DWord -Value $previousAppsUseLightTheme
         Set-ItemProperty -Path $personalizeKey -Name SystemUsesLightTheme -Type DWord -Value $previousAppsUseLightTheme
