@@ -128,51 +128,54 @@ public sealed partial class AniListMetadataProvider :
                 query.Title,
                 _settings.AnimeTitleLanguage),
             query.Season?.ToString(CultureInfo.InvariantCulture) ?? "none",
-            "1");
+            "2");
 
         try
         {
-            return await _cache.GetOrCreateAsync(
+            var response = await _cache.GetOrCreateAsync(
                 key,
                 async token =>
                 {
-                    var response = await PostAsync(
+                    var result = await PostAsync(
                             new AniListSearchRequest(
                                 SearchQuery,
                                 new AniListSearchVariables(query.Title.Trim())),
                             AniListJsonContext.Default.AniListSearchRequest,
                             token)
                         .ConfigureAwait(false);
-                    if (response is null || HasErrors(response))
-                        return [];
-
-                    var candidates = new List<MediaCandidate>();
-                    foreach (var anime in response.Data?.Page?.Media ?? [])
-                    {
-                        token.ThrowIfCancellationRequested();
-                        var resolved = await ResolveSeasonAsync(
-                                anime,
-                                query.Season.GetValueOrDefault(1),
-                                token)
-                            .ConfigureAwait(false);
-                        if (resolved is not null)
-                        {
-                            var candidate = CreateCandidate(
-                                resolved,
-                                query.Season.GetValueOrDefault(1),
-                                anime);
-                            if (!string.IsNullOrWhiteSpace(candidate.Title))
-                                candidates.Add(candidate);
-                        }
-                    }
-
-                    return (IReadOnlyList<MediaCandidate>)candidates.AsReadOnly();
+                    return result ?? new AniListResponse();
                 },
-                MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<MediaCandidate>>(),
+                AniListJsonContext.Default.AniListResponse,
                 ttl: MetadataCachePolicy.SearchTtl,
                 ct: ct,
-                isCacheable: static candidates => candidates.Count > 0)
+                isCacheable: result =>
+                    result.Data?.Page?.Media is { Count: > 0 } &&
+                    !HasErrors(result))
                 .ConfigureAwait(false);
+            if (response.Data?.Page?.Media is not { Count: > 0 } || HasErrors(response))
+                return [];
+
+            var candidates = new List<MediaCandidate>();
+            foreach (var anime in response.Data.Page.Media)
+            {
+                ct.ThrowIfCancellationRequested();
+                var resolved = await ResolveSeasonAsync(
+                        anime,
+                        query.Season.GetValueOrDefault(1),
+                        ct)
+                    .ConfigureAwait(false);
+                if (resolved is not null)
+                {
+                    var candidate = CreateCandidate(
+                        resolved,
+                        query.Season.GetValueOrDefault(1),
+                        anime);
+                    if (!string.IsNullOrWhiteSpace(candidate.Title))
+                        candidates.Add(candidate);
+                }
+            }
+
+            return candidates.AsReadOnly();
         }
         catch (Exception ex) when (
             ex is not OperationCanceledException &&

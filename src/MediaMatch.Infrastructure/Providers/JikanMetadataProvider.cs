@@ -69,7 +69,7 @@ public sealed partial class JikanMetadataProvider :
                 query.Title,
                 _settings.AnimeTitleLanguage),
             requestedSeason.ToString(CultureInfo.InvariantCulture),
-            "1");
+            "2");
 
         try
         {

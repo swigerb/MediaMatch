@@ -195,6 +195,20 @@ public sealed class AnimeMetadataProviderTests
     }
 
     [Theory]
+    [InlineData("Kaguya-sama: Love is War Season 2", "Kaguya-sama: Love is War")]
+    [InlineData("Re:Zero — Starting Life in Another World 2nd Season", "Re:Zero — Starting Life in Another World")]
+    [InlineData("Alpha - Beta: Gamma — Delta Part 2", "Alpha - Beta: Gamma — Delta")]
+    public void AnimeMetadataSupport_StripSeason_PreservesMixedSeparators(
+        string title,
+        string expected)
+    {
+        var stripped = AnimeMetadataSupport.StripSeason(title);
+
+        stripped.Should().Be(expected);
+        stripped.Should().NotContain("$");
+    }
+
+    [Theory]
     [InlineData("""{"errors":[{"message":"query failed"}]}""")]
     [InlineData("""{"data":""")]
     public async Task AniList_SearchAsync_InvalidGraphQLResponse_ReturnsEmpty(string json)

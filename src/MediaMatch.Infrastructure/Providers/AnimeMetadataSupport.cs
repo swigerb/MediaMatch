@@ -74,7 +74,7 @@ internal static partial class AnimeMetadataSupport
             return null;
 
         var stripped = SeasonMarker().Replace(title, " ");
-        stripped = SeparatorSpacing().Replace(stripped, "$1 ");
+        stripped = SeparatorSpacing().Replace(stripped, NormalizeSeparator);
         stripped = LeadingSeparator().Replace(stripped, string.Empty);
         stripped = TrailingSeparator().Replace(stripped, string.Empty);
         stripped = Whitespace().Replace(stripped, " ").Trim();
@@ -87,6 +87,20 @@ internal static partial class AnimeMetadataSupport
             .Select(value => value!.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+    private static string NormalizeSeparator(Match match)
+    {
+        var separator = match.Groups["separator"].Value;
+        var hasLeadingSpace = match.Groups["leading"].Length > 0;
+        var hasTrailingSpace = match.Groups["trailing"].Length > 0;
+        return (hasLeadingSpace, hasTrailingSpace) switch
+        {
+            (true, false) => $" {separator}",
+            (false, true) => $"{separator} ",
+            (true, true) => $" {separator} ",
+            _ => separator
+        };
+    }
 
     [GeneratedRegex("<[^>]+>", RegexOptions.Compiled)]
     private static partial Regex Tag();
@@ -111,7 +125,9 @@ internal static partial class AnimeMetadataSupport
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SeasonMarker();
 
-    [GeneratedRegex(@"\s*[-–—:]\s*", RegexOptions.Compiled)]
+    [GeneratedRegex(
+        @"(?<leading>\s*)(?<separator>[-–—:])(?<trailing>\s*)",
+        RegexOptions.Compiled)]
     private static partial Regex SeparatorSpacing();
 
     [GeneratedRegex(@"^\s*(?:[-–—:]\s*)+", RegexOptions.Compiled)]
