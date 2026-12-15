@@ -414,7 +414,7 @@ public sealed class ProductionWorkflowWiringTests
 
             result.Should().ContainSingle();
             result[0].IsMatch.Should().BeTrue();
-            result[0].ProviderSource.Should().Be("TMDb");
+            result[0].ProviderSource.Should().Be("TMDB");
             requests.Should().NotBeEmpty();
             requests.Should().NotContain(
                 request => request.Host.Equals(
@@ -474,8 +474,8 @@ public sealed class ProductionWorkflowWiringTests
 
             var pipeline = serviceProvider.GetRequiredService<IMatchingPipeline>();
             var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
-            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVmaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVmaze");
             exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("Wikidata");
 
             var result = await pipeline.ProcessBatchAsync(
@@ -484,7 +484,7 @@ public sealed class ProductionWorkflowWiringTests
 
             result.Should().ContainSingle();
             result[0].IsMatch.Should().BeTrue();
-            result[0].ProviderSource.Should().Be("TVMaze");
+            result[0].ProviderSource.Should().Be("TVmaze");
             requests.Select(request => request.AbsolutePath).Should().Equal(
                 "/search/shows",
                 "/shows/169/episodes",
@@ -511,7 +511,7 @@ public sealed class ProductionWorkflowWiringTests
 
             var tvMaze = provider
                 .GetServices<IEpisodeProvider>()
-                .Single(candidate => candidate.Name == "TVMaze");
+                .Single(candidate => candidate.Name == "TVmaze");
 
             ((IConfiguredMetadataProvider)tvMaze).IsConfigured.Should().BeTrue();
         }

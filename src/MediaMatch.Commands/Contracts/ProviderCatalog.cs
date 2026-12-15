@@ -36,6 +36,7 @@ public sealed class RegisteredDataSourceCatalog : IDataSourceCatalog
         var legacyEpisodeNames = episodeProviders.Select(provider => provider.Name).ToArray();
         var movieNames = legacyMovieNames
             .Where(name => SupportsLegacyProvider(registry, name, MediaKinds.Movie))
+            .Select(name => GetDisplayName(registry, name))
             .Concat(registry?.GetProviders(MediaKinds.Movie)
                 .Select(provider => provider.DisplayName) ?? [])
             .Where(name => !string.IsNullOrWhiteSpace(name))
@@ -44,6 +45,7 @@ public sealed class RegisteredDataSourceCatalog : IDataSourceCatalog
             .ToArray();
         var episodeNames = legacyEpisodeNames
             .Where(name => SupportsLegacyProvider(registry, name, MediaKinds.TvEpisode))
+            .Select(name => GetDisplayName(registry, name))
             .Concat(registry?.GetProviders(MediaKinds.TvEpisode)
                 .Select(provider => provider.DisplayName) ?? [])
             .Where(name => !string.IsNullOrWhiteSpace(name))
@@ -52,6 +54,7 @@ public sealed class RegisteredDataSourceCatalog : IDataSourceCatalog
             .ToArray();
         var animeNames = legacyEpisodeNames
             .Where(name => SupportsLegacyProvider(registry, name, MediaKinds.Anime))
+            .Select(name => GetDisplayName(registry, name))
             .Concat(registry?.GetProviders(MediaKinds.Anime)
                 .Select(provider => provider.DisplayName) ?? [])
             .Where(name => !string.IsNullOrWhiteSpace(name))
@@ -129,6 +132,11 @@ public sealed class RegisteredDataSourceCatalog : IDataSourceCatalog
 
     private static string CreateKey(string value) =>
         new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    private static string GetDisplayName(
+        IMediaProviderRegistry? registry,
+        string name) =>
+        registry?.Find(name)?.DisplayName ?? name;
 
     private static bool SupportsLegacyProvider(
         IMediaProviderRegistry? registry,

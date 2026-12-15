@@ -17,24 +17,27 @@ public sealed class ProviderCatalogTests
             MediaKinds.Movie);
         var episode = new CatalogProvider(
             "tvmaze",
-            "TVMaze",
+            "TVmaze",
             MediaKinds.TvEpisode | MediaKinds.Anime);
         var registry = new MediaProviderRegistry([movie, episode]);
 
         var catalog = new RegisteredDataSourceCatalog([], [], registry);
 
         catalog.MovieProviders.Should().Equal("Wikidata");
-        catalog.EpisodeProviders.Should().Equal("TVMaze");
-        catalog.AnimeProviders.Should().Equal("TVMaze");
+        catalog.EpisodeProviders.Should().Equal("TVmaze");
+        catalog.AnimeProviders.Should().Equal("TVmaze");
         catalog.TryResolveMovie("wikidata", out var resolvedMovie)
             .Should().BeTrue();
         resolvedMovie.Should().Be("Wikidata");
         catalog.TryResolveEpisode("tvmaze", out var resolvedEpisode)
             .Should().BeTrue();
-        resolvedEpisode.Should().Be("TVMaze");
+        resolvedEpisode.Should().Be("TVmaze");
         catalog.TryResolveAnime("tvmaze", out var resolvedAnime)
             .Should().BeTrue();
-        resolvedAnime.Should().Be("TVMaze");
+        resolvedAnime.Should().Be("TVmaze");
+        catalog.TryResolveEpisode("TVMaze", out var legacyAlias)
+            .Should().BeTrue();
+        legacyAlias.Should().Be("TVmaze");
     }
 
     private sealed class CatalogProvider(

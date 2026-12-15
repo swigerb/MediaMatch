@@ -96,7 +96,7 @@ public sealed class KeylessLiveJsonAcceptanceTests
             .Should().ContainSingle().Which;
         item.GetProperty("file").GetString().Should().Be(source);
         item.GetProperty("matched").GetBoolean().Should().BeTrue();
-        item.GetProperty("provider").GetString().Should().BeOneOf("TVMaze", "Wikidata");
+        item.GetProperty("provider").GetString().Should().BeOneOf("TVmaze", "Wikidata");
         return document;
     }
 

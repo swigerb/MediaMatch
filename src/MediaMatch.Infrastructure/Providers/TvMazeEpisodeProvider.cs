@@ -20,7 +20,7 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
     private readonly ILogger<TvMazeEpisodeProvider> _logger;
 
     /// <inheritdoc />
-    public string Name => "TVMaze";
+    public string Name => "TVmaze";
 
     /// <summary>TVmaze public API requests do not require credentials.</summary>
     public bool IsConfigured => true;

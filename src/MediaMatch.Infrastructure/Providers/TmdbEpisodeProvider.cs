@@ -28,7 +28,7 @@ public sealed partial class TmdbEpisodeProvider :
     private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     /// <inheritdoc />
-    public string Name => "TMDb";
+    public string Name => "TMDB";
 
     /// <summary>Initializes a new instance of the <see cref="TmdbEpisodeProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TMDb API requests.</param>

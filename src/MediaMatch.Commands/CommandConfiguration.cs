@@ -448,7 +448,7 @@ public static class CommandConfigurationKeys
             "no_cache" or "clear_cache" or "detect_only" or "version" =>
                 $"Configuration key '{key}' is an invocation-only directive and cannot be a default.",
             "api_key_tvmaze" =>
-                "TVMaze is keyless; 'api_key_tvmaze' is not supported.",
+                "TVmaze is keyless; 'api_key_tvmaze' is not supported.",
             "test" =>
                 "Configuration key 'test' is an mNamer invocation-only directive; use 'dry_run' for a MediaMatch preview default.",
             _ => null

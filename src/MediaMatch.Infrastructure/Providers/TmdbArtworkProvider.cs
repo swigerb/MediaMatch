@@ -21,7 +21,7 @@ public sealed partial class TmdbArtworkProvider : IArtworkProvider
     private readonly ILogger<TmdbArtworkProvider> _logger;
 
     /// <inheritdoc />
-    public string Name => "TMDb";
+    public string Name => "TMDB";
 
     /// <summary>Initializes a new instance of the <see cref="TmdbArtworkProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TMDb API requests.</param>
