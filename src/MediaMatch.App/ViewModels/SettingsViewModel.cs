@@ -47,6 +47,8 @@ public partial class SettingsViewModel : ViewModelBase
     private SettingsDraft? _savedDraft;
     private bool _isApplyingSnapshot;
     private bool _isApplyingCredentialRecoveryState;
+    private Task _themePersistenceTask = Task.CompletedTask;
+    private int _lastPersistedThemeIndex;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
@@ -362,6 +364,21 @@ public partial class SettingsViewModel : ViewModelBase
     {
         ApplyTheme((ThemeMode)value);
         UpdateDirtyState();
+
+        if (_isApplyingSnapshot ||
+            IsLoading ||
+            !HasLoadedSettings ||
+            _savedDraft is null ||
+            _savedDraft.SelectedThemeIndex == value)
+        {
+            return;
+        }
+
+        _savedDraft = _savedDraft with { SelectedThemeIndex = value };
+        UpdateDirtyState();
+        _themePersistenceTask = PersistThemeAfterAsync(
+            _themePersistenceTask,
+            (ThemeMode)value);
     }
 
     partial void OnSelectedFontScaleIndexChanged(int value)
@@ -909,8 +926,58 @@ public partial class SettingsViewModel : ViewModelBase
             SelectedThemeIndex,
             SelectedFontScaleIndex,
             SelectedAnimeTitleLanguageIndex);
+        _lastPersistedThemeIndex = SelectedThemeIndex;
         IsDirty = false;
         NotifyClearStateChanged();
+    }
+
+    private async Task PersistThemeAfterAsync(
+        Task previousSave,
+        ThemeMode themeMode)
+    {
+        try
+        {
+            await previousSave;
+        }
+        catch (Exception) when (previousSave.IsFaulted)
+        {
+            // A newer theme write supersedes the failed predecessor. Continue the
+            // chain so one unexpected fault cannot block every later selection.
+        }
+
+        try
+        {
+            await _settingsRepository.UpdateAsync(
+                settings => settings.ThemeMode = themeMode);
+        }
+        catch (SettingsPersistenceException)
+        {
+            var failedIndex = (int)themeMode;
+            if (_savedDraft?.SelectedThemeIndex == failedIndex)
+            {
+                _savedDraft = _savedDraft with
+                {
+                    SelectedThemeIndex = _lastPersistedThemeIndex
+                };
+            }
+
+            UpdateDirtyState();
+            SetStatus(
+                "Theme changed for this session, but it could not be saved. Choose Save to retry or save it later.",
+                SettingsStatusSeverity.Error);
+            return;
+        }
+
+        _lastPersistedThemeIndex = (int)themeMode;
+        UpdateDirtyState();
+        if (SelectedThemeIndex == (int)themeMode)
+        {
+            SetStatus(
+                IsDirty
+                    ? "Theme saved. Other settings still have unsaved changes."
+                    : "Theme saved.",
+                SettingsStatusSeverity.Success);
+        }
     }
 
     private void UpdateDirtyState()

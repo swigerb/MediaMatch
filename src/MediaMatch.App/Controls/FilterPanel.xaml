@@ -30,6 +30,7 @@
                         <Setter Target="DetailsPane.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="DetailsPane.(Grid.Row)" Value="1" />
                         <Setter Target="DetailRow.Height" Value="3*" />
+                        <Setter Target="DetailRow.MinHeight" Value="220" />
                         <Setter Target="TabGroups.Orientation" Value="Vertical" />
                     </VisualState.Setters>
                 </VisualState>
@@ -192,6 +193,7 @@
             <Border
                 x:Name="FilePane"
                 Grid.Column="0"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">
@@ -252,6 +254,7 @@
             <Border
                 x:Name="DetailsPane"
                 Grid.Column="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">

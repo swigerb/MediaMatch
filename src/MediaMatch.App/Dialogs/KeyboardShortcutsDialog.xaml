@@ -22,7 +22,9 @@
         </Style>
     </ContentDialog.Resources>
 
-    <ScrollViewer x:Name="ShortcutScrollViewer" MaxHeight="690" VerticalScrollBarVisibility="Auto"
+    <ScrollViewer x:Name="ShortcutScrollViewer" VerticalScrollBarVisibility="Auto"
+                  IsTabStop="True"
+                  UseSystemFocusVisuals="True"
                   AutomationProperties.Name="Keyboard shortcut list"
                   AutomationProperties.AutomationId="ShortcutScrollViewer">
         <StackPanel MinWidth="440" Spacing="16">
