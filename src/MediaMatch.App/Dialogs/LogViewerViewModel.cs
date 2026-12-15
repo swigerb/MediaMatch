@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using MediaMatch.App.ViewModels;
 using Serilog.Events;
 
 namespace MediaMatch.App.Dialogs;
@@ -185,7 +186,7 @@ public sealed record DiagnosticsSystemInfo(
     string Culture)
 {
     public static DiagnosticsSystemInfo Create() => new(
-        typeof(LogViewerViewModel).Assembly.GetName().Version?.ToString() ?? "unknown",
+        AppVersionFormatter.GetInformationalVersion(typeof(LogViewerViewModel).Assembly),
         System.Runtime.InteropServices.RuntimeInformation.OSDescription,
         System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
         System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),

@@ -9,6 +9,9 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
     private readonly IInvocationSettingsContext? _requestContext;
     private ProviderConfiguration _current;
 
+    /// <inheritdoc />
+    public event EventHandler? ConfigurationApplied;
+
     /// <summary>Initializes the live configuration from the startup configuration and settings.</summary>
     public LiveProviderConfiguration(
         ApiConfiguration baseConfiguration,
@@ -34,6 +37,7 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
     {
         ArgumentNullException.ThrowIfNull(settings);
         Interlocked.Exchange(ref _current, CreateSnapshot(settings));
+        ConfigurationApplied?.Invoke(this, EventArgs.Empty);
     }
 
     private ProviderConfiguration CreateSnapshot(AppSettings settings)

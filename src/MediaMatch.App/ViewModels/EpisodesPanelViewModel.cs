@@ -13,12 +13,15 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Episodes browser panel — search a series and list all episodes.
 /// </summary>
-public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusProvider
+public partial class EpisodesPanelViewModel
+    : ViewModelBase, IHomePanelStatusProvider
 {
-    private readonly IReadOnlyList<EpisodeDatasource> _datasources;
+    private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
+    private IReadOnlyList<EpisodeDatasource> _datasources = [];
     private readonly ILiveProviderConfiguration? _providerConfiguration;
     private readonly AniDbConfiguration? _aniDbConfiguration;
     private readonly ILogger<EpisodesPanelViewModel> _logger;
+    private readonly SynchronizationContext? _synchronizationContext;
     private Func<IReadOnlyList<string>>? _loadedFilesProvider;
     private CancellationTokenSource? _searchCancellation;
     private EpisodeDatasource? _candidateDatasource;
@@ -26,6 +29,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
     private string? _selectedProviderName;
     private SearchResult? _selectedSeries;
     private SeriesInfo? _selectedSeriesInfo;
+    private bool _isListeningForConfiguration;
 
     /// <summary>Gets the collection of episodes returned by search.</summary>
     public ObservableCollection<Episode> Episodes { get; } = [];
@@ -69,7 +73,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
     public partial string BreadcrumbText { get; set; } = string.Empty;
 
     /// <summary>Gets the available data source labels.</summary>
-    public string[] DatasourceOptions { get; }
+    public string[] DatasourceOptions { get; private set; } = [];
 
     /// <summary>Gets the available season filter labels.</summary>
     public string[] SeasonOptions { get; } = ["All Seasons", "Season 1", "Season 2", "Season 3", "Specials"];
@@ -150,11 +154,12 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
         ILogger<EpisodesPanelViewModel>? logger)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
+        _logger = logger ?? NullLogger<EpisodesPanelViewModel>.Instance;
         _providerConfiguration = providerConfiguration;
         _aniDbConfiguration = aniDbConfiguration;
-        _datasources = BuildDatasources(episodeProviders, providerConfiguration, aniDbConfiguration);
-        DatasourceOptions = _datasources.Select(datasource => datasource.Label).ToArray();
-        _logger = logger ?? NullLogger<EpisodesPanelViewModel>.Instance;
+        _episodeProviders = episodeProviders.ToArray();
+        _synchronizationContext = SynchronizationContext.Current;
+        AttachToLiveConfiguration();
 
         Episodes.CollectionChanged += (_, _) =>
         {
@@ -170,6 +175,85 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
             OnPropertyChanged(nameof(HasNoEpisodes));
             OnPropertyChanged(nameof(ShowEmptyState));
         };
+    }
+
+    /// <summary>Refreshes configured episode datasources while preserving a valid selection.</summary>
+    public void RefreshDatasourceOptions()
+    {
+        var selectedProviderId = SelectedDatasourceIndex >= 0 &&
+                                 SelectedDatasourceIndex < _datasources.Count
+            ? _datasources[SelectedDatasourceIndex].ProviderId
+            : null;
+
+        _datasources = BuildDatasources(
+            _episodeProviders,
+            _providerConfiguration,
+            _aniDbConfiguration);
+        DatasourceOptions = _datasources
+            .Select(datasource => datasource.Label)
+            .ToArray();
+        OnPropertyChanged(nameof(DatasourceOptions));
+
+        var preservedIndex = -1;
+        if (selectedProviderId is not null)
+        {
+            for (var index = 0; index < _datasources.Count; index++)
+            {
+                if (string.Equals(
+                        _datasources[index].ProviderId,
+                        selectedProviderId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    preservedIndex = index;
+                    break;
+                }
+            }
+        }
+        SelectedDatasourceIndex = preservedIndex >= 0
+            ? preservedIndex
+            : DatasourceOptions.Length > 0 ? 0 : -1;
+        OnPropertyChanged(nameof(ShellStatusMetrics));
+    }
+
+    private void ProviderConfiguration_ConfigurationApplied(object? sender, EventArgs e)
+    {
+        if (!_isListeningForConfiguration)
+            return;
+
+        if (_synchronizationContext is null)
+        {
+            RefreshDatasourceOptions();
+            return;
+        }
+
+        _synchronizationContext.Post(_ =>
+        {
+            if (_isListeningForConfiguration)
+                RefreshDatasourceOptions();
+        }, null);
+    }
+
+    /// <summary>Starts tracking live provider configuration while this view model is active.</summary>
+    public void AttachToLiveConfiguration()
+    {
+        if (_isListeningForConfiguration)
+            return;
+
+        _isListeningForConfiguration = true;
+        if (_providerConfiguration is not null)
+            _providerConfiguration.ConfigurationApplied += ProviderConfiguration_ConfigurationApplied;
+        RefreshDatasourceOptions();
+    }
+
+    /// <summary>Stops tracking live provider configuration while this view model is inactive.</summary>
+    public void DetachFromLiveConfiguration()
+    {
+        if (!_isListeningForConfiguration)
+            return;
+
+        _isListeningForConfiguration = false;
+        if (_providerConfiguration is not null)
+            _providerConfiguration.ConfigurationApplied -= ProviderConfiguration_ConfigurationApplied;
     }
 
     /// <summary>Creates the view model from the production host service provider.</summary>

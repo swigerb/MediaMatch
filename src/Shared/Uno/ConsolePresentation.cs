@@ -38,7 +38,8 @@ public sealed record ConsoleEntry
         bool isSensitive = false,
         string? severityLabel = null,
         bool copyAsRaw = false,
-        int? exitCode = null)
+        int? exitCode = null,
+        string? progressKey = null)
     {
         Kind = kind;
         Text = ConsoleTextSanitizer.Sanitize(text, isSensitive);
@@ -53,6 +54,7 @@ public sealed record ConsoleEntry
         _severityLabel = severityLabel;
         CopyAsRaw = copyAsRaw;
         ExitCode = exitCode;
+        ProgressKey = progressKey;
     }
 
     private readonly string? _severityLabel;
@@ -98,6 +100,8 @@ public sealed record ConsoleEntry
     public bool CopyAsRaw { get; }
 
     public int? ExitCode { get; }
+
+    public string? ProgressKey { get; }
 
     public string SeverityLabel => _severityLabel ??
         Kind switch
@@ -451,9 +455,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             moveNextTask = enumerator.MoveNextAsync().AsTask();
             while (true)
             {
-                var completedTask = flushTask is null
-                    ? await Task.WhenAny(moveNextTask)
-                    : await Task.WhenAny(moveNextTask, flushTask);
+                var completedTask = await SelectNextWorkAsync(moveNextTask, flushTask);
 
                 if (ReferenceEquals(completedTask, moveNextTask))
                 {
@@ -461,7 +463,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
                         break;
 
                     var entry = enumerator.Current;
-                    batch.Add(entry);
+                    AddToBatch(batch, entry);
                     if (entry.ExitCode.HasValue)
                         completion.ExitCode = entry.ExitCode;
                     moveNextTask = enumerator.MoveNextAsync().AsTask();
@@ -550,40 +552,86 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         if (batch.Count == 0)
             return;
 
+        var preDispatchDiscardCount = 0;
+        IReadOnlyCollection<ConsoleEntry> retained = batch;
+        if (batch.Count > _outputRetention)
+        {
+            preDispatchDiscardCount = batch.Count - _outputRetention;
+            retained = batch
+                .Skip(preDispatchDiscardCount)
+                .ToArray();
+        }
+
         await _dispatcher.InvokeAsync(
-            () => AppendEntriesOnUiThread(batch),
+            () => AppendEntriesOnUiThread(retained, preDispatchDiscardCount),
             cancellationToken);
     }
 
-    private void AppendEntriesOnUiThread(IReadOnlyCollection<ConsoleEntry> entries)
+    private void AppendEntriesOnUiThread(
+        IReadOnlyCollection<ConsoleEntry> entries,
+        int preDispatchDiscardCount = 0)
     {
-        var discardedCount = 0;
-        var lastAttentionText = string.Empty;
-        foreach (var entry in entries)
-        {
-            Entries.Add(entry);
-            if (Entries.Count > _outputRetention)
-            {
-                Entries.RemoveAt(0);
-                discardedCount++;
-            }
-            if (IsAttentionEntry(entry) && !string.IsNullOrWhiteSpace(entry.Text))
-                lastAttentionText = entry.Text;
-        }
+        var excess = Math.Max(0, Entries.Count + entries.Count - _outputRetention);
+        var existingDiscardCount = Math.Min(excess, Entries.Count);
+        for (var index = 0; index < existingDiscardCount; index++)
+            Entries.RemoveAt(0);
 
+        foreach (var entry in entries)
+            Entries.Add(entry);
+
+        var lastAttentionText = entries
+            .Where(IsAttentionEntry)
+            .Select(entry => entry.Text)
+            .LastOrDefault(text => !string.IsNullOrWhiteSpace(text));
+        var discardedCount = preDispatchDiscardCount + existingDiscardCount;
         if (discardedCount > 0)
             DiscardedEntryCount += discardedCount;
         OnPropertyChanged(nameof(RetentionStatus));
-        if (lastAttentionText.Length > 0)
+        if (!string.IsNullOrEmpty(lastAttentionText))
             LiveRegionText = $"{lastAttentionText} {RetentionStatus}";
+    }
+
+    private static void AddToBatch(
+        List<ConsoleEntry> batch,
+        ConsoleEntry entry)
+    {
+        if (entry.Kind == ConsoleEntryKind.Progress &&
+            !string.IsNullOrWhiteSpace(entry.ProgressKey))
+        {
+            for (var index = batch.Count - 1; index >= 0; index--)
+            {
+                if (batch[index].Kind == ConsoleEntryKind.Progress &&
+                    string.Equals(
+                        batch[index].ProgressKey,
+                        entry.ProgressKey,
+                        StringComparison.Ordinal))
+                {
+                    batch.RemoveAt(index);
+                    break;
+                }
+            }
+        }
+
+        batch.Add(entry);
     }
 
     private static bool IsAttentionEntry(ConsoleEntry entry) =>
         entry.Kind is
-            ConsoleEntryKind.Progress or
             ConsoleEntryKind.Warning or
             ConsoleEntryKind.Cancelled or
             ConsoleEntryKind.Error;
+
+    internal static async Task<Task> SelectNextWorkAsync(
+        Task<bool> moveNextTask,
+        Task? flushTask)
+    {
+        if (flushTask?.IsCompleted == true)
+            return flushTask;
+
+        return flushTask is null
+            ? await Task.WhenAny(moveNextTask)
+            : await Task.WhenAny(moveNextTask, flushTask);
+    }
 
     private void ApplyCompletionStatus(int exitCode)
     {

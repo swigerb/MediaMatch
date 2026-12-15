@@ -1,6 +1,7 @@
 using FluentAssertions;
 using MediaMatch.App.Dialogs;
 using Serilog.Events;
+using System.Reflection;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -9,6 +10,16 @@ public sealed class LogViewerEntriesTests
     private static readonly DateTimeOffset Timestamp = new(2026, 5, 1, 11, 56, 23, TimeSpan.Zero);
     private static readonly DiagnosticsSystemInfo SystemInfo =
         new("1.2.3", "Windows 11", ".NET 11", "X64", "X64", "en-US");
+
+    [Fact]
+    public void Create_UsesTheInformationalVersionIncludingBuildMetadata()
+    {
+        var expected = typeof(LogViewerViewModel).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+            .InformationalVersion;
+
+        DiagnosticsSystemInfo.Create().AppVersion.Should().Be(expected);
+    }
 
     [Theory]
     [InlineData(LogEventLevel.Verbose, "VRB", "Verbose", LogLevelBadgeKind.Neutral)]

@@ -80,6 +80,7 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Loaded(object sender, RoutedEventArgs e)
     {
+        EpisodesPanel.ViewModel.AttachToLiveConfiguration();
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
@@ -99,6 +100,7 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
@@ -148,6 +150,14 @@ public sealed partial class HomePage : Page
     // still virtualize and scroll internally instead of measuring every item.
     private void UpdateHomeContentHeight()
     {
+        var emptyStateActionsVisibility = HomePageLayoutMetrics.ShowEmptyStateControls(
+            HomePageScrollViewer.ViewportWidth,
+            HomePageScrollViewer.ViewportHeight)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (EmptyStateActions.Visibility != emptyStateActionsVisibility)
+            EmptyStateActions.Visibility = emptyStateActionsVisibility;
+
         var rows = HomeContentGrid.RowDefinitions;
         var rowHeights = new double[rows.Count];
         for (var i = 0; i < rows.Count; i++)
@@ -161,13 +171,36 @@ public sealed partial class HomePage : Page
                 RenamePanel.RowSpacing,
                 PairedReviewBorder.BorderThickness.Top + PairedReviewBorder.BorderThickness.Bottom,
                 listViewportMinimum));
-        var minimumListArea = RenamePanel.Visibility == Visibility.Visible ? pairedPaneMinimum : 0;
+        FrameworkElement? activeFlexibleRow = null;
+        var minimumListArea = 0.0;
+        if (RenamePanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = RenamePanel;
+            minimumListArea = pairedPaneMinimum;
+        }
         if (EpisodesPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = EpisodesPanel;
             minimumListArea = EpisodesPanel.MinHeight;
+        }
         else if (SubtitlesPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = SubtitlesPanel;
             minimumListArea = SubtitlesPanel.MinHeight;
+        }
         else if (FilterPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = FilterPanel;
             minimumListArea = FilterPanel.MinHeight;
+        }
+        else if (SfvPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = SfvPanel;
+        }
+        else if (ListPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = ListPanel;
+        }
 
         var target = HomePageLayoutMetrics.ContentHeight(
             HomePageScrollViewer.ViewportHeight,
@@ -175,7 +208,9 @@ public sealed partial class HomePage : Page
             HomeContentGrid.RowSpacing,
             rowHeights,
             Grid.GetRow(RenamePanel),
-            minimumListArea);
+            minimumListArea,
+            activeFlexibleRow?.Margin.Top ?? 0,
+            activeFlexibleRow?.Margin.Bottom ?? 0);
 
         if (double.IsNaN(target))
             return;

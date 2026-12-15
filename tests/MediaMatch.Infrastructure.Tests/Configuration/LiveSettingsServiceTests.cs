@@ -88,6 +88,30 @@ public sealed class LiveSettingsServiceTests
     }
 
     [Fact]
+    public void LiveProviderConfiguration_Apply_PublishesConfigurationApplied()
+    {
+        var configuration = new LiveProviderConfiguration(
+            new ApiConfiguration(),
+            new AppSettings());
+        var applied = 0;
+        string? observedKey = null;
+        configuration.ConfigurationApplied += (_, _) =>
+        {
+            observedKey = configuration.Current.Api.OmdbApiKey;
+            applied++;
+        };
+
+        configuration.Apply(new AppSettings
+        {
+            ApiKeys = new ApiKeySettings { OmdbApiKey = "configured" }
+        });
+
+        applied.Should().Be(1);
+        observedKey.Should().Be("configured");
+        configuration.Current.Api.OmdbApiKey.Should().Be("configured");
+    }
+
+    [Fact]
     public async Task ApplySavedAsync_PersistentPurgeFails_ThrowsAfterApplyingSettings()
     {
         var root = Path.Combine(
