@@ -650,6 +650,36 @@ public sealed class SettingsViewModelTests
         }
     }
 
+    [Fact]
+    public void BuiltInProviders_ConfiguredLocalIndexProvider_IsLeftToItsSettingsCard()
+    {
+        var keyless = CreateProvider("tvmaze", "TVmaze", ProviderAuthMode.Keyless, MediaKinds.TvEpisode);
+        var localImdb = CreateProvider("imdb-local", "IMDb (local index)", ProviderAuthMode.LocalIndex, MediaKinds.Movie | MediaKinds.TvEpisode);
+        var registry = new Mock<IMediaProviderRegistry>();
+        registry.SetupGet(r => r.Providers).Returns([keyless, localImdb]);
+
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(),
+            providerRegistry: registry.Object);
+
+        viewModel.BuiltInProviders.Select(provider => provider.Id).Should().Equal("tvmaze");
+    }
+
+    private static IMediaMetadataProvider CreateProvider(
+        string id,
+        string displayName,
+        ProviderAuthMode authMode,
+        MediaKinds kinds)
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(p => p.Id).Returns(id);
+        provider.SetupGet(p => p.DisplayName).Returns(displayName);
+        provider.SetupGet(p => p.AuthMode).Returns(authMode);
+        provider.SetupGet(p => p.SupportedKinds).Returns(kinds);
+        provider.SetupGet(p => p.IsConfigured).Returns(true);
+        return provider.Object;
+    }
+
     private static AppSettings CreatePopulatedSettings()
     {
         var settings = new AppSettings

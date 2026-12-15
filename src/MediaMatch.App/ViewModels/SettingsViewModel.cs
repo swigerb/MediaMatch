@@ -992,10 +992,9 @@ public partial class SettingsViewModel : ViewModelBase
         }
 
         var providers = registry.Providers
-            .Where(provider =>
-                provider.AuthMode == ProviderAuthMode.Keyless ||
-                provider.AuthMode == ProviderAuthMode.LocalIndex &&
-                provider.Id.Contains("imdb", StringComparison.OrdinalIgnoreCase))
+            // Local-index providers report live status through their own settings card;
+            // this list is built once and would go stale after an index install or removal.
+            .Where(provider => provider.AuthMode == ProviderAuthMode.Keyless)
             .Where(provider =>
                 !provider.Id.Equals("nfo", StringComparison.OrdinalIgnoreCase) &&
                 !provider.Id.Equals("xml", StringComparison.OrdinalIgnoreCase))
