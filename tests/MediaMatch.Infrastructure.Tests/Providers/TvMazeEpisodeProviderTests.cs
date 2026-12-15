@@ -167,12 +167,14 @@ public sealed class TvMazeEpisodeProviderTests
             var provider = CreateProvider(handler.Object, cache: cache);
             var adapter = CreateAdapter(provider);
 
-            await provider.GetEpisodesAsync(
+            var legacy = await provider.GetEpisodesAsync(
                 new SearchResult("Legacy display title", 169, Status: "Ended"));
             var candidates = await adapter.SearchAsync(
                 new MediaSearchQuery("Breaking Bad", MediaKinds.TvEpisode));
-            await CreateAdapter(provider).GetEpisodesAsync(candidates[0]);
+            var unified = await CreateAdapter(provider).GetEpisodesAsync(candidates[0]);
 
+            legacy[0].SeriesName.Should().Be("Legacy display title");
+            unified[0].SeriesName.Should().Be("Breaking Bad");
             episodeRequests.Should().Be(1);
             await using var connection = new SqliteConnection(
                 $"Data Source={Path.Combine(directory.FullName, "metadata.db")}");

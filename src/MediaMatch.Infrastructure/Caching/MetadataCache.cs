@@ -312,10 +312,10 @@ public sealed class MetadataCache
         var index = (int)((uint)StringComparer.Ordinal.GetHashCode(key) %
             (uint)_entryLocks.Length);
         var previous = _heldEntryLocks.Value ?? [];
-        if (Array.IndexOf(previous, index) >= 0)
+        if (previous.Length > 0)
         {
             throw new InvalidOperationException(
-                $"Metadata cache entry-lock stripe {index} cannot be re-entered in the same asynchronous flow.");
+                $"Metadata cache entry-lock stripe {index} cannot be re-entered while another entry lock is held in the same asynchronous flow.");
         }
 
         var entryLock = _entryLocks[index];

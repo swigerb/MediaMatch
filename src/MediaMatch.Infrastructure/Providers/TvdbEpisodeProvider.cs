@@ -146,7 +146,7 @@ public sealed partial class TvdbEpisodeProvider :
             "1");
         try
         {
-            return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
+            var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
             {
             var seasonType = sortOrder switch
             {
@@ -207,6 +207,10 @@ public sealed partial class TvdbEpisodeProvider :
             ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
                 series.Status,
                 TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
+            return cachedEpisodes
+                .Select(episode => episode with { SeriesName = series.Name })
+                .ToList()
+                .AsReadOnly();
         }
         catch (HttpRequestException ex) when (
             ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)

@@ -367,6 +367,57 @@ public sealed class TvdbEpisodeProviderTests
     }
 
     [Fact]
+    public async Task GetEpisodesAsync_SharedId_PreservesCallerNameAndOneFetch()
+    {
+        const string episodesJson =
+            """{"status":"success","data":{"episodes":[{"seasonNumber":1,"number":1,"name":"Pilot","aired":"2008-01-20"}]}}""";
+        var episodeRequests = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                var isLogin = request.RequestUri!.PathAndQuery.Contains(
+                    "/login",
+                    StringComparison.Ordinal);
+                if (!isLogin)
+                    Interlocked.Increment(ref episodeRequests);
+                return JsonResponse(
+                    isLogin
+                        ? _loginResponse
+                        : episodesJson);
+            });
+        var provider = CreateProvider(handler.Object);
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "tvdb",
+            "TVDb",
+            null,
+            provider,
+            MediaMatch.Core.Providers.ProviderAuthMode.ApiKey,
+            episodeNativeIdType: MediaMatch.Core.Providers.ExternalIdType.Tvdb);
+
+        var legacy = await provider.GetEpisodesAsync(
+            new SearchResult("Legacy display title", 1, Status: "Ended"));
+        var unified = await adapter.GetEpisodesAsync(
+            new MediaCandidate(
+                "1",
+                "Breaking Bad",
+                MediaMatch.Core.Providers.MediaKinds.TvEpisode,
+                ProviderSeriesId: "1",
+                Status: "Ended",
+                ProviderSource: "tvdb"));
+
+        legacy.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("Legacy display title");
+        unified.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("Breaking Bad");
+        episodeRequests.Should().Be(1);
+    }
+
+    [Fact]
     public async Task GetSeriesInfoAsync_ValidSeries_ReturnsInfo()
     {
         const string extendedJson = """
@@ -420,6 +471,12 @@ public sealed class TvdbEpisodeProviderTests
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
+
+    private static HttpResponseMessage JsonResponse(string json) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
 
     [Fact]
     public async Task SearchAsync_NoApiKey_ReturnsEmpty()

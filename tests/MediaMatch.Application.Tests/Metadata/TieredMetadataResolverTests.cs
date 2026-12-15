@@ -830,6 +830,54 @@ public sealed class TieredMetadataResolverTests
         calls.Should().Equal("tmdb");
     }
 
+    [Fact]
+    public async Task GetEpisodesAsync_CandidateWithStatus_UsesCandidateOverload()
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(item => item.Id).Returns("fixture");
+        provider.SetupGet(item => item.DisplayName).Returns("Fixture");
+        provider.SetupGet(item => item.IsConfigured).Returns(true);
+        var candidate = new MediaCandidate(
+            "42",
+            "Example",
+            MediaKinds.TvEpisode,
+            ProviderSeriesId: "42",
+            Status: "Ended",
+            ProviderSource: "fixture");
+        var expected = new Episode("Example", 1, 1, "Pilot");
+        provider.Setup(item => item.GetEpisodesAsync(
+                candidate,
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([expected]);
+        provider.Setup(item => item.GetEpisodesAsync(
+                It.IsAny<string>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException(
+                "The string overload loses candidate metadata."));
+        var resolver = new TieredMetadataResolver(
+            new MediaProviderRegistry([provider.Object]),
+            new RecordingCache(),
+            []);
+
+        var episodes = await resolver.GetEpisodesAsync(
+            candidate,
+            SortOrder.Airdate);
+
+        episodes.Should().ContainSingle().Which.Should().Be(expected);
+        provider.Verify(item => item.GetEpisodesAsync(
+                candidate,
+                SortOrder.Airdate,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        provider.Verify(item => item.GetEpisodesAsync(
+                It.IsAny<string>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     private static TieredMetadataResolver CreateResolver(
         IReadOnlyList<RecordingProvider> providers,
         RecordingCache cache,

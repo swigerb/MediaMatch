@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using FluentAssertions;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -59,6 +61,88 @@ public sealed class MetadataCacheTests : IDisposable
         await action.Should()
             .ThrowAsync<InvalidOperationException>()
             .WithMessage("*cannot be re-entered*");
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_CompletedLookup_ReleasesHeldStripe()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateSingleStripeCache(memory);
+
+        await cache.GetOrCreateAsync(
+            "first",
+            () => Task.FromResult("first-value"));
+        var second = await cache.GetOrCreateAsync(
+            "second",
+            () => Task.FromResult("second-value"));
+
+        second.Should().Be("second-value");
+    }
+
+    [Fact]
+    public void EntryLockLease_Dispose_RestoresPreviousHeldStripes()
+    {
+        using var entryLock = new SemaphoreSlim(1, 1);
+        entryLock.Wait();
+        var held = new AsyncLocal<int[]?>
+        {
+            Value = [2]
+        };
+        var leaseType = typeof(MetadataCache)
+            .GetNestedType("EntryLockLease", BindingFlags.NonPublic)!;
+        var lease = (IDisposable)Activator.CreateInstance(
+            leaseType,
+            BindingFlags.Instance |
+            BindingFlags.Public |
+            BindingFlags.NonPublic,
+            binder: null,
+            args:
+            [
+                entryLock,
+                held,
+                new[] { 2 },
+                4
+            ],
+            culture: null)!;
+        leaseType
+            .GetMethod("Hold", BindingFlags.Instance | BindingFlags.Public)!
+            .Invoke(lease, null);
+
+        held.Value.Should().Equal(2, 4);
+        lease.Dispose();
+
+        held.Value.Should().Equal(2);
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_NestedDifferentStripeLookup_ThrowsWithoutDeadlocking()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(
+            memory,
+            60,
+            persistentCacheDirectory: null,
+            logger: null,
+            timeProvider: null,
+            store: null,
+            entryLockCount: 2);
+        const string outer = "outer";
+        var outerStripe = (uint)StringComparer.Ordinal.GetHashCode(outer) % 2;
+        var inner = Enumerable.Range(0, 100)
+            .Select(index => $"inner-{index}")
+            .First(key => (uint)StringComparer.Ordinal.GetHashCode(key) % 2 != outerStripe);
+
+        var action = async () => await cache
+            .GetOrCreateAsync(
+                outer,
+                () => cache.GetOrCreateAsync(
+                    inner,
+                    () => Task.FromResult("inner")))
+            .WaitAsync(TimeSpan.FromSeconds(2));
+
+        await action.Should()
+            .ThrowAsync<InvalidOperationException>()
+            .WithMessage("*while another entry lock is held*");
     }
 
     [Fact]
@@ -148,6 +232,25 @@ public sealed class MetadataCacheTests : IDisposable
 
         factoryCalled.Should().BeTrue();
         result.Should().Be("v2");
+    }
+
+    [Fact]
+    public async Task MemoryStore_CacheableValue_UsesTtlSelector()
+    {
+        var requestedTtl = TimeSpan.FromMinutes(30);
+        var store = new MemoryMetadataCacheStore();
+        var typeInfo = (JsonTypeInfo<string>)JsonSerializerOptions.Default
+            .GetTypeInfo(typeof(string));
+
+        var result = await store.GetOrCreateAsync(
+            new MetadataCacheKey("fixture", "search", "id", "en", "1"),
+            _ => Task.FromResult("value"),
+            typeInfo,
+            TimeSpan.FromMinutes(5),
+            static value => !string.IsNullOrEmpty(value),
+            _ => requestedTtl);
+
+        result.RemainingTtl.Should().Be(requestedTtl);
     }
 
     [Fact]

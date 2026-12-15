@@ -115,7 +115,7 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
             "none",
             "1");
 
-        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
+        var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
             cacheKey,
             async token =>
             {
@@ -179,6 +179,10 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
             ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
                 series.Status,
                 TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
+        return cachedEpisodes
+            .Select(episode => episode with { SeriesName = series.Name })
+            .ToList()
+            .AsReadOnly();
     }
 
     /// <inheritdoc />

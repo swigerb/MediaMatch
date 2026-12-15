@@ -265,6 +265,81 @@ public sealed class MetadataProviderChainTests
     }
 
     [Fact]
+    public async Task MatchEpisodeAsync_TieredCandidate_PassesStatusToLegacyProvider()
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(item => item.Id).Returns("fixture");
+        provider.SetupGet(item => item.DisplayName).Returns("Fixture");
+        provider.SetupGet(item => item.SupportedKinds).Returns(MediaKinds.TvEpisode);
+        provider.SetupGet(item => item.AuthMode).Returns(ProviderAuthMode.ApiKey);
+        provider.SetupGet(item => item.IsConfigured).Returns(true);
+        provider.Setup(item => item.SearchAsync(
+                It.IsAny<MediaSearchQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new MediaCandidate(
+                    "42",
+                    "Example",
+                    MediaKinds.TvEpisode,
+                    ProviderSeriesId: "42",
+                    Status: "Ended",
+                    Season: 1,
+                    EpisodeNumber: 1,
+                    EpisodeTitle: "Pilot",
+                    ProviderSource: "fixture")
+            ]);
+        var identityCache = new Mock<IResolvedIdentityCache>();
+        identityCache
+            .Setup(item => item.GetAsync(
+                It.IsAny<ResolvedIdentityCacheKey>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<MediaCandidate>?)null);
+        identityCache
+            .Setup(item => item.SetAsync(
+                It.IsAny<ResolvedIdentityCacheKey>(),
+                It.IsAny<IReadOnlyList<MediaCandidate>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var legacy = new Mock<IEpisodeProvider>();
+        legacy.SetupGet(item => item.Name).Returns("Fixture");
+        legacy.Setup(item => item.GetSeriesInfoAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SeriesInfo(
+                "Example",
+                "42",
+                null,
+                null,
+                "Ended",
+                null,
+                null,
+                []));
+        var resolver = new TieredMetadataResolver(
+            new MediaProviderRegistry([provider.Object]),
+            identityCache.Object,
+            []);
+        var chain = new MetadataProviderChain(
+            [],
+            [legacy.Object],
+            tieredResolver: resolver,
+            pinnedProviderId: "fixture");
+
+        var result = await chain.MatchEpisodeAsync(
+            @"C:\media\Example.S01E01.mkv",
+            0.7f,
+            MediaType.TvSeries);
+
+        result.IsApplyReady.Should().BeTrue();
+        legacy.Verify(item => item.GetSeriesInfoAsync(
+            It.Is<SearchResult>(series =>
+                series.Id == 42 &&
+                series.Status == "Ended"),
+            It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task MatchEpisodeAsync_NoMatch_ReturnsNoMatch()
     {
         var empty = new Mock<IEpisodeProvider>();
