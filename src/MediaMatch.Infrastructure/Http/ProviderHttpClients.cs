@@ -155,7 +155,7 @@ public static class ProviderHttpClients
         var plus = version.IndexOf('+', StringComparison.Ordinal);
         if (plus >= 0)
             version = version[..plus];
-        return $"MediaMatch/{version} (https://github.com/swigerb/MediaMatch)";
+        return $"MediaMatch/{version} (https://github.com/swigerb/MediaMatch; .NET 11)";
     }
 
     internal static bool IsRetryable(

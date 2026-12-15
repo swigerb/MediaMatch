@@ -226,7 +226,7 @@ public sealed class ProviderResilienceTests
             .Should()
             .StartWith("MediaMatch/")
             .And
-            .EndWith("(https://github.com/swigerb/MediaMatch)")
+            .EndWith("(https://github.com/swigerb/MediaMatch; .NET 11)")
             .And
             .NotContain("+");
     }
