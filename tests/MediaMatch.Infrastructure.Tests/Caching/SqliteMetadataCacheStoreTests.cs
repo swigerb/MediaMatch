@@ -269,6 +269,33 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task TvdbEpisodeList_ContinuingStatus_PersistsTwentyFourHourExpiry()
+    {
+        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(now);
+        var store = new SqliteMetadataCacheStore(_directory, time);
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory, timeProvider: time, store: store);
+        var provider = CreateTvdbProvider(
+            new TvdbStatusHandler("Continuing"),
+            cache);
+        var search = await provider.SearchAsync("Status Show");
+
+        await provider.GetEpisodesAsync(search.Single());
+
+        await using var connection = OpenDatabase();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT expires_utc
+            FROM provider_cache
+            WHERE operation = 'episodes';
+            """;
+        var expires = Convert.ToInt64(await command.ExecuteScalarAsync());
+        expires.Should().Be(now.AddHours(24).ToUnixTimeSeconds());
+    }
+
+    [Fact]
     public async Task GetOrCreateAsync_RequestBeyondMaximum_PersistsCappedExpiry()
     {
         var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -363,6 +390,23 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
 
     private string GetDatabasePath() => Path.Combine(_directory, "metadata.db");
 
+    private static TvdbEpisodeProvider CreateTvdbProvider(
+        HttpMessageHandler handler,
+        MetadataCache cache) =>
+        new(
+            new MediaMatchHttpClient(
+                new HttpClient(handler),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
+            cache,
+            new ApiConfiguration
+            {
+                TvdbApiKey = "tvdb-test-key",
+                TvdbBaseUrl = "https://api.tvdb.test/v4",
+                CacheTtlMinutes = 60
+            },
+            NullLogger<TvdbEpisodeProvider>.Instance);
+
     private sealed class TvMazeBatchHandler : HttpMessageHandler
     {
         public int RequestCount;
@@ -387,6 +431,26 @@ public sealed class SqliteMetadataCacheStoreTests : IDisposable
                         $$"""{"id":{{index}},"season":1,"number":{{index}},"name":"Episode {{index}}"}""");
                 content = $"[{string.Join(',', episodes)}]";
             }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(content, Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
+    private sealed class TvdbStatusHandler(string status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var content = path.Contains("/login", StringComparison.Ordinal)
+                ? """{"status":"success","data":{"token":"fake-token"}}"""
+                : path.Contains("/search", StringComparison.Ordinal)
+                    ? $$"""{"status":"success","data":[{"tvdb_id":"7","name":"Status Show","status":"{{status}}"}]}"""
+                    : """{"status":"success","data":{"episodes":[{"seasonNumber":1,"number":1,"name":"Pilot","aired":"2026-01-01"}]}}""";
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {

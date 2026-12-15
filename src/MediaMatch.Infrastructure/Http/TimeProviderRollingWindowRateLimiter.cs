@@ -4,6 +4,7 @@ namespace MediaMatch.Infrastructure.Http;
 
 /// <summary>
 /// Exact rolling-window limiter using the process time provider for deterministic pacing.
+/// The queue is unbounded but callers acquire at bounded batch concurrency.
 /// </summary>
 public sealed class TimeProviderRollingWindowRateLimiter : RateLimiter
 {

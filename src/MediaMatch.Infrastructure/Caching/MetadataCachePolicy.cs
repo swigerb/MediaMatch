@@ -19,9 +19,9 @@ public static class MetadataCachePolicy
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(requestedTtl, TimeSpan.Zero);
 
-        var ttl = string.IsNullOrWhiteSpace(status) || IsActiveSeries(status)
-            ? TimeSpan.FromHours(24)
-            : TimeSpan.FromDays(30);
+        var ttl = IsTerminalSeries(status)
+            ? TimeSpan.FromDays(30)
+            : TimeSpan.FromHours(24);
         return Cap(ttl, MaximumTtl);
     }
 
@@ -54,11 +54,11 @@ public static class MetadataCachePolicy
         return Cap(ttl, MaximumTtl);
     }
 
-    private static bool IsActiveSeries(string? status) =>
+    private static bool IsTerminalSeries(string? status) =>
         status is not null &&
-        (status.Contains("running", StringComparison.OrdinalIgnoreCase) ||
-         status.Contains("returning", StringComparison.OrdinalIgnoreCase) ||
-         status.Contains("development", StringComparison.OrdinalIgnoreCase));
+        (status.Equals("Ended", StringComparison.OrdinalIgnoreCase) ||
+         status.Equals("Canceled", StringComparison.OrdinalIgnoreCase) ||
+         status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase));
 
     private static TimeSpan Cap(TimeSpan requested, TimeSpan ceiling) =>
         requested < ceiling ? requested : ceiling;
