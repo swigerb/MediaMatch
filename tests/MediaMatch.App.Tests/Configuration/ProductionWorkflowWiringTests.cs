@@ -520,6 +520,9 @@ public sealed class ProductionWorkflowWiringTests
                 .GetEpisodesAsync(new SearchResult("Missing ID", 1));
             var missingInfo = await ((IEpisodeProvider)omdb)
                 .GetSeriesInfoAsync(new SearchResult("Missing ID", 1));
+            var missingUnifiedEpisodes = await ((IMediaMetadataProvider)omdb)
+                .GetEpisodesAsync(string.Empty, SortOrder.Airdate);
+            missingUnifiedEpisodes.Should().BeEmpty();
             requests.Should().HaveCount(requestCount);
             missingInfo.Id.Should().BeEmpty();
         }

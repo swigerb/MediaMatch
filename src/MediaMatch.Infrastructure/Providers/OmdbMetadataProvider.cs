@@ -84,8 +84,16 @@ public sealed class OmdbMetadataProvider :
     Task<IReadOnlyList<Episode>> IMediaMetadataProvider.GetEpisodesAsync(
         string providerSeriesId,
         SortOrder order,
-        CancellationToken ct) =>
-        GetEpisodesAsync(providerSeriesId, order, ct);
+        CancellationToken ct)
+    {
+        if (!ImdbProviderId.IsWellFormed(providerSeriesId))
+            return Task.FromResult<IReadOnlyList<Episode>>([]);
+
+        return GetEpisodesAsync(
+            ImdbProviderId.Normalize(providerSeriesId),
+            order,
+            ct);
+    }
 
     async Task<IReadOnlyList<SearchResult>> IEpisodeProvider.SearchAsync(
         string query,
