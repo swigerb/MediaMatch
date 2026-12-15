@@ -66,7 +66,8 @@ public static class HomeWorkflowState
         bool isActionAvailable,
         bool hasCompletedApplication = false,
         int needsReviewCount = 0,
-        bool hasFailedApplication = false)
+        bool hasFailedApplication = false,
+        bool failedTestPlan = false)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -75,7 +76,8 @@ public static class HomeWorkflowState
             return ("Step 1 of 4: Add files", "Add files, then match, review, and apply.");
 
         if (hasFailedApplication && !hasApprovedPlan)
-            return ("Apply failed", "Resolve the affected review rows, then Choose Match to create a new plan.");
+            return (failedTestPlan ? "Test Plan failed" : "Apply failed",
+                "Resolve the affected review rows, then Choose Match to create a new plan.");
 
         if (matchedCount == 0 && hasApprovedPlan)
             return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
@@ -164,7 +166,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private FileOrganizationPlan? _approvedPlan;
     private PreviewConfiguration? _previewConfiguration;
     private bool _hasCompletedApplication;
-    private bool _hasFailedApplication;
+    private RenameAction? _failedAction;
     private bool _hasExplicitSourceSelection;
     private bool _updatingSelection;
     private int _pendingDropBatches;
@@ -473,7 +475,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IsSelectedRenameActionAvailable,
         _hasCompletedApplication,
         NeedsReviewCount,
-        _hasFailedApplication).Title;
+        _failedAction.HasValue,
+        _failedAction == RenameAction.Test).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -485,7 +488,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IsSelectedRenameActionAvailable,
         _hasCompletedApplication,
         NeedsReviewCount,
-        _hasFailedApplication).Message;
+        _failedAction.HasValue).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -497,7 +500,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IsSelectedRenameActionAvailable,
         _hasCompletedApplication,
         NeedsReviewCount,
-        _hasFailedApplication);
+        _failedAction.HasValue);
 
     /// <summary>Gets the compact guidance title, including the active match mode when present.</summary>
     public string CompactWorkflowTitle => HasActiveMatchMode
@@ -2070,8 +2073,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         if (selectedBeforeApply.Any(item =>
                 !item.Success || string.IsNullOrWhiteSpace(item.NewPath)))
         {
-            StatusMessage =
-                "Apply blocked. A selected destination changed or the reviewed unit has a conflict; no files were changed.";
+            StatusMessage = (testPlan ? "Test Plan" : "Apply") +
+                " blocked. A selected destination changed or the reviewed unit has a conflict; no files were changed.";
             _notificationService?.ShowError(StatusMessage);
             NotifyReviewStateChanged();
             return;
@@ -2164,7 +2167,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     previewItem.IsSelected = false;
                 previewItem.PreviewWarning = result.Status == BatchFileStatus.Success
                     ? string.Empty
-                    : result.Error ?? "Not applied.";
+                    : result.Error ?? (testPlan ? "Not validated." : "Not applied.");
                 if (canTrustCompletedItems &&
                     result.Status == BatchFileStatus.Success &&
                     !string.IsNullOrWhiteSpace(result.NewPath))
@@ -2208,23 +2211,35 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     failedPaths,
                     job.Files
                         .FirstOrDefault(file => failedPaths.Contains(file.FilePath))
-                        ?.Error ?? "The reviewed unit could not be applied.");
+                        ?.Error ?? (testPlan ? "The reviewed unit could not be validated." : "The reviewed unit could not be applied."));
+            }
+
+            if (approvedPlan.Action == RenameAction.Test)
+            {
+                StatusMessage = job.Status switch
+                {
+                    BatchStatus.Completed => HomeWorkflowState.FormatTestPlanResult(job.CompletedCount, job.FailedCount),
+                    BatchStatus.Cancelled => $"Test Plan cancelled — {job.CompletedCount} checked; no files changed.",
+                    _ => "Test Plan failed; no files changed."
+                };
+                if (job.Status == BatchStatus.Cancelled)
+                    _notificationService?.ShowInfo(StatusMessage);
+                else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
+                    _notificationService?.ShowSuccess(StatusMessage);
+                else
+                    _notificationService?.ShowError(StatusMessage);
+                return;
             }
 
             StatusMessage = job.Status switch
             {
-                BatchStatus.Completed when approvedPlan.Action == RenameAction.Test =>
-                    HomeWorkflowState.FormatTestPlanResult(job.CompletedCount, job.FailedCount),
                 BatchStatus.Completed => $"Done — {job.CompletedCount} applied, {job.FailedCount} failed.",
                 BatchStatus.Cancelled => $"Cancelled — {job.CompletedCount} applied before cancellation.",
                 BatchStatus.Failed => "Batch operation failed.",
                 _ => "Operation completed."
             };
 
-            if (job.Status == BatchStatus.Completed && job.FailedCount == 0 && approvedPlan.Action == RenameAction.Test)
-                _notificationService?.ShowSuccess(
-                    HomeWorkflowState.FormatTestPlanResult(job.CompletedCount, job.FailedCount));
-            else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
+            if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
                 _notificationService?.ShowSuccess($"Batch complete — {job.CompletedCount} file(s) applied.");
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
                 _notificationService?.ShowError($"Batch finished with {job.FailedCount} error(s).");
@@ -2240,9 +2255,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 approvedPlan,
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 ex.Message);
-            _logger.LogError(ex, "Batch rename failed");
-            StatusMessage = $"Rename error: {ex.Message}";
-            _notificationService?.ShowError($"Rename error: {ex.Message}");
+            _logger.LogError(ex, "Batch {Action} failed", approvedPlan.Action);
+            StatusMessage = testPlan ? $"Test Plan failed; no files changed. {ex.Message}" : $"Rename error: {ex.Message}";
+            _notificationService?.ShowError(StatusMessage);
         }
         finally
         {
@@ -2258,7 +2273,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             {
                 InvalidateApprovedPlan(
                     preserveCompletedApplication: completedApplication,
-                    preserveFailedApplication: failedApplication);
+                    failedAction: failedApplication ? approvedPlan.Action : null);
             }
         }
     }
@@ -3084,16 +3099,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private void InvalidateApprovedPlan(
         bool preserveCompletedApplication = false,
-        bool preserveFailedApplication = false)
+        RenameAction? failedAction = null)
     {
         var stateChanged =
             _approvedPlan is not null ||
             _hasCompletedApplication != preserveCompletedApplication ||
-            _hasFailedApplication != preserveFailedApplication;
+            _failedAction != failedAction;
         _approvedPlan = null;
         _previewConfiguration = null;
         _hasCompletedApplication = preserveCompletedApplication;
-        _hasFailedApplication = preserveFailedApplication;
+        _failedAction = failedAction;
         if (!stateChanged) return;
         NotifyReviewStateChanged();
     }

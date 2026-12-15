@@ -2150,9 +2150,10 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TestPlanCommand_LateProgress_PreservesTerminalStatus(bool fails)
+    [InlineData(false, BatchStatus.Completed, "Test Plan complete")]
+    [InlineData(false, BatchStatus.Cancelled, "Test Plan cancelled")]
+    [InlineData(true, BatchStatus.Failed, "Test Plan failed")]
+    public async Task TestPlanCommand_LateProgress_PreservesTerminalStatus(bool fails, BatchStatus status, string expected)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_progress_").FullName;
         try
@@ -2172,7 +2173,7 @@ public sealed class HomeViewModelProductionTests
                     ? Task.FromException<BatchJob>(new IOException("synthetic batch failure"))
                     : Task.FromResult(new BatchJob
                     {
-                        Status = BatchStatus.Completed,
+                        Status = status,
                         CompletedCount = 1,
                         Files = [new BatchFileItem { FilePath = sources[0], NewPath = destination, Status = BatchFileStatus.Success }]
                     }));
@@ -2195,8 +2196,10 @@ public sealed class HomeViewModelProductionTests
             }
             await testPlan;
             var terminalStatus = vm.StatusMessage;
-            terminalStatus.Should().Contain(fails ? "synthetic batch failure" : "no files changed");
-            vm.WorkflowStepTitle.Should().Be(fails ? "Apply failed" : "Step 4 of 4: Apply");
+            terminalStatus.Should().StartWith(expected).And.Contain("no files changed");
+            if (fails)
+                terminalStatus.Should().Contain("synthetic batch failure");
+            vm.WorkflowStepTitle.Should().Be(fails ? "Test Plan failed" : "Step 4 of 4: Apply");
             if (fails)
                 vm.WorkflowGuidance.Should().Contain("Choose Match");
             else
