@@ -113,6 +113,11 @@ public sealed partial class HomePage : Page
             previewPaneMinimum,
             RenamePanel.RowSpacing,
             panesStacked);
+        if (EpisodesPanel.Visibility == Visibility.Visible)
+            minimumListArea = EpisodesPanel.MinHeight;
+        else if (FilterPanel.Visibility == Visibility.Visible)
+            minimumListArea = FilterPanel.MinHeight;
+
         var target = HomePageLayoutMetrics.ContentHeight(
             HomePageScrollViewer.ViewportHeight,
             HomeContentGrid.Padding.Top + HomeContentGrid.Padding.Bottom,

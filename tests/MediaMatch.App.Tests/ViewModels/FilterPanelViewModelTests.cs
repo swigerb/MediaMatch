@@ -246,7 +246,8 @@ public sealed class FilterPanelViewModelTests
             vm.MediaInfoEntries.Should().Contain(entry =>
                 entry.Key == "Media type" && entry.Value == "Movie");
             vm.MediaInfoEntries.Should().Contain(entry =>
-                entry.Key == "Quality" && entry.Value == "1080p HD");
+                entry.Key == "Quality" && entry.Value == "1080p HD" &&
+                entry.ToString() == "Quality: 1080p HD");
             vm.MediaInfoEntries.Should().Contain(entry =>
                 entry.Key == "Release group" && entry.Value == "\u2014");
             vm.MediaInfoEntries.Should().NotContain(entry =>

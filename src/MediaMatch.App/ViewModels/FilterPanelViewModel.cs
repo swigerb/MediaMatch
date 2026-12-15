@@ -818,4 +818,7 @@ public partial class FilterFileItemViewModel : ViewModelBase
 /// </summary>
 /// <param name="Key">The property key.</param>
 /// <param name="Value">The property value.</param>
-public sealed record MediaInfoEntry(string Key, string Value);
+public sealed record MediaInfoEntry(string Key, string Value)
+{
+    public override string ToString() => $"{Key}: {Value}";
+}
