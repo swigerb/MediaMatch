@@ -18,16 +18,18 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// <summary>Gets the review row that owns the right side of this pair.</summary>
     public FileItemViewModel? Review => _review;
 
-    public string Key => _source?.FilePath ?? _review?.FilePath ?? string.Empty;
+    public string Key => _source?.FilePath ?? _review?.ReviewSourcePath ?? string.Empty;
     public bool HasReview => _review is not null;
     public bool HasNoReview => !HasReview;
     public string SourceFileName => _source?.OriginalFileName ?? _review?.OriginalFileName ?? string.Empty;
+    public string CurrentFileName => _source?.IsCompleted == true ? _source.CurrentFileName : SourceFileName;
     public string SourceAutomationName => _source?.SourceAutomationName ??
         _review?.SourceAutomationName ?? SourceFileName;
     public string SourceSelectionAutomationName => _source?.SourceSelectionAutomationName ??
         $"Select source file {SourceFileName}";
     public string SourceStatusDisplay => _source?.SourceStatus switch
     {
+        _ when _source?.IsCompleted == true => "Renamed",
         SourceMatchStatus.Matched => $"Matched · {_source.SourceMatchConfidence:P0}",
         SourceMatchStatus.NoMatch => "Needs review",
         _ => "Awaiting match"
@@ -58,11 +60,13 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         $"Select match {SourceFileName}";
     public string DestinationAutomationName => _review?.DestinationAutomationName ??
         "No proposed destination";
-    public string PreviewDestination => _review?.PreviewDestination ?? string.Empty;
-    public string PreviewDestinationFileName => _review?.PreviewDestinationFileName ?? "Not generated";
+    public string PreviewDestination => _review?.DisplayDestination ?? string.Empty;
+    public string DisplayDestinationFileName => _review?.DisplayDestinationFileName ?? "Not generated";
     public string PreviewWarning => _review?.PreviewWarning ?? string.Empty;
     public bool HasPreviewWarning => !string.IsNullOrWhiteSpace(PreviewWarning);
-    public bool IsReviewMatched => _review?.IsMatched == true;
+    public bool IsReviewMatched => _review?.IsReadyPreview == true;
+    public bool IsCompleted => _review?.IsCompleted == true;
+    public bool IsPendingPreview => !IsCompleted;
     public bool NeedsReview => _review?.NeedsReview == true;
     public bool IsReviewSkipped => _review?.IsSkipped == true;
     public string ReviewStatusLabel => _review?.ReviewStatusLabel ?? "Pending";
@@ -76,8 +80,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         "No configured exact-ID provider is available for this reviewed unit";
     public bool CanResolveConflict => _review?.CanResolveConflict == true;
     public bool ShowMatchActions =>
-        !CanResolveConflict &&
-        _review?.IsSkipped != true &&
+        _review?.ShowMatchActions == true &&
         (CanChooseMatch || CanMatchByProviderId);
 
     public string DestinationSecondaryDisplay
@@ -86,6 +89,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         {
             if (_review is null)
                 return "Choose Match to create a proposal";
+            if (_review.IsCompleted)
+                return _review.DisplayDestination;
 
             var location = string.Equals(
                     _review.NewFolder,

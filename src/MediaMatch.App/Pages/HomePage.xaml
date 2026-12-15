@@ -26,6 +26,17 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
+        <Style x:Key="CompletedStatusBadgeStyle" TargetType="Border">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+        </Style>
+        <Style x:Key="CompletedActionButtonStyle" TargetType="Button">
+            <Setter Property="MinWidth" Value="92" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
     </Page.Resources>
 
     <Page.KeyboardAccelerators>
@@ -437,14 +448,6 @@
             </AppBarButton>
             <CommandBar.SecondaryCommands>
                 <AppBarButton
-                    Icon="Undo"
-                    Label="Undo last apply"
-                    Command="{x:Bind ViewModel.UndoLastCommand}"
-                    ToolTipService.ToolTip="Undo the latest applied session (Ctrl+Z)"
-                    AutomationProperties.Name="Undo last apply"
-                    AutomationProperties.AcceleratorKey="Control+Z"
-                    AutomationProperties.AutomationId="UndoLastApplyButton" />
-                <AppBarButton
                     Label="Add individual files…"
                     Command="{x:Bind ViewModel.AddFilesCommand}"
                     AutomationProperties.Name="Add individual files"
@@ -572,6 +575,47 @@
 
         <!-- Match Mode Indicator Banner -->
         <Grid x:Name="RenameModeSummary" Grid.Row="5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border
+            x:Name="CompletedBatchActionStrip"
+            Grid.Row="1"
+            Padding="8"
+            CornerRadius="4"
+            Background="{ThemeResource LayerFillColorDefaultBrush}"
+            Visibility="{x:Bind ViewModel.HasCompletedBatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+            AutomationProperties.Name="Completed batch actions"
+            AutomationProperties.AutomationId="CompletedBatchActionStrip"
+            AutomationProperties.LiveSetting="Polite">
+            <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.CompletedBatchSummary, Mode=OneWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        Content="Undo Batch"
+                        Style="{StaticResource CompletedActionButtonStyle}"
+                        Command="{x:Bind ViewModel.UndoLastCommand}"
+                        ToolTipService.ToolTip="Undo only this completed batch (Ctrl+Z)"
+                        AutomationProperties.Name="Undo this completed batch"
+                        AutomationProperties.AutomationId="UndoBatchButton"
+                        AutomationProperties.AcceleratorKey="Control+Z" />
+                    <Button
+                        Content="Open Folder"
+                        Style="{StaticResource CompletedActionButtonStyle}"
+                        Command="{x:Bind ViewModel.OpenCompletedFolderCommand}"
+                        AutomationProperties.Name="Open completed output folder"
+                        AutomationProperties.AutomationId="OpenCompletedFolderButton" />
+                    <Button
+                        Content="Clear Completed"
+                        Style="{StaticResource CompletedActionButtonStyle}"
+                        Command="{x:Bind ViewModel.ClearCompletedCommand}"
+                        ToolTipService.ToolTip="Clear only completed rows; pending previews stay"
+                        AutomationProperties.Name="Clear completed rows"
+                        AutomationProperties.AutomationId="ClearCompletedButton" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
         <Border
             x:Name="MatchModeBannerBackground"
             Padding="12,8"
@@ -781,7 +825,8 @@
                                         <TextBlock
                                             Grid.Column="1"
                                             FontWeight="SemiBold"
-                                            Text="{x:Bind SourceFileName, Mode=OneWay}"
+                                            Text="{x:Bind CurrentFileName, Mode=OneWay}"
+                                            ToolTipService.ToolTip="{x:Bind SourceAutomationName, Mode=OneWay}"
                                             TextWrapping="NoWrap"
                                             TextTrimming="CharacterEllipsis" />
                                         <TextBlock
@@ -817,6 +862,7 @@
                                             VerticalAlignment="Center"
                                             IsChecked="{x:Bind IsReviewSelected, Mode=TwoWay}"
                                             IsEnabled="{x:Bind IsReviewMatched, Mode=OneWay}"
+                                            Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                             AutomationProperties.Name="{x:Bind MatchSelectionAutomationName, Mode=OneWay}"
                                             AutomationProperties.AutomationId="PairedMatchSelectionCheckBox" />
                                         <Grid Grid.Column="1" ColumnSpacing="8">
@@ -826,7 +872,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
                                                 FontWeight="SemiBold"
-                                                Text="{x:Bind PreviewDestinationFileName, Mode=OneWay}"
+                                                Text="{x:Bind DisplayDestinationFileName, Mode=OneWay}"
                                                 TextWrapping="NoWrap"
                                                 TextTrimming="CharacterEllipsis"
                                                 ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
@@ -834,8 +880,15 @@
                                             <TextBlock
                                                 Grid.Column="1"
                                                 Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                                Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}" />
+                                            <Border
+                                                Grid.Column="1"
+                                                Style="{StaticResource CompletedStatusBadgeStyle}"
+                                                Visibility="{x:Bind IsCompleted, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="Renamed" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                            </Border>
                                         </Grid>
                                         <TextBlock
                                             Grid.Column="1"

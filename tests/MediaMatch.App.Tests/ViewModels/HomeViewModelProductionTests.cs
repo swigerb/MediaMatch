@@ -1686,6 +1686,8 @@ public sealed class HomeViewModelProductionTests
             vm.StatusMessage.Should().Be("Batch operation failed.");
             vm.WorkflowStepTitle.Should().Be("Apply failed");
             vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Error);
+            vm.HasCompletedBatch.Should().BeFalse();
+            vm.MatchedFiles.Should().OnlyContain(row => !row.IsCompleted);
         }
         finally
         {
@@ -1694,52 +1696,87 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task UndoLastCommand_Confirm_RevertsOnlyLatestSession()
+    public async Task UndoLastCommand_Confirm_RevertsOnlyExactCompletedBatch()
     {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_exact_undo_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source-b.mkv");
+            var destination = Path.Combine(root, "output-b.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var plan = CreatePlan(root, RenameAction.Copy, [source], [destination]);
         var olderSession = Guid.NewGuid();
-        var latestSession = Guid.NewGuid();
         var older = new UndoEntry(
             @"C:\source-a.mkv",
             @"C:\output\a.mkv",
             DateTimeOffset.UtcNow.AddMinutes(-2),
             MediaType.Movie,
-            SessionId: olderSession);
-        var latest = new UndoEntry(
-            @"C:\source-b.mkv",
-            @"C:\output\b.mkv",
-            DateTimeOffset.UtcNow,
-            MediaType.Movie,
-            SessionId: latestSession);
+            SessionId: olderSession,
+            Action: RenameAction.Copy);
         var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync([older, latest]);
-        undo.Setup(service => service.UndoSessionAsync(latestSession, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new UndoSessionResult(
-            [
-                new UndoEntryResult(
-                    latest.EntryId,
-                    latest.OriginalPath,
-                    latest.NewPath,
-                    true,
-                    "Copy destination removed.")
-            ]));
+        undo.Setup(service => service.RecordAsync(
+                It.IsAny<IReadOnlyList<UndoEntry>>(),
+                It.IsAny<Guid>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var batch = new Mock<IBatchOperationService>();
+        batch.Setup(service => service.ExecuteAsync(
+                It.IsAny<FileOrganizationPlan>(),
+                It.IsAny<IProgress<BatchProgress>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BatchJob
+            {
+                Status = BatchStatus.Completed,
+                CompletedCount = 1,
+                Files =
+                [
+                    new BatchFileItem
+                    {
+                        FilePath = source,
+                        NewPath = destination,
+                        Status = BatchFileStatus.Success
+                    }
+                ]
+            });
         HistorySessionViewModel? confirmed = null;
-        var vm = new HomeViewModel(
-            null,
-            undo.Object,
-            null,
-            NullLogger<HomeViewModel>.Instance,
-            confirmUndoSession: session =>
+        var (vm, _) = CreateViewModel(root, plan, batch.Object, undo.Object);
+        vm.ConfirmUndoSessionOverride = session =>
             {
                 confirmed = session;
                 return Task.FromResult(true);
-            });
+            };
+        vm.SelectedRenameActionIndex = 1;
+        vm.AddFiles([source]);
+        await vm.MatchCommand.ExecuteAsync(null);
+        vm.MatchedFiles[0].IsSelected = true;
+        await vm.RenameCommand.ExecuteAsync(null);
+        vm.CompletedBatchId.Should().NotBeNull();
+        var completedBatchId = vm.CompletedBatchId!.Value;
+        var completed = new UndoEntry(
+            source,
+            destination,
+            DateTimeOffset.UtcNow,
+            MediaType.Movie,
+            SessionId: completedBatchId,
+            Action: RenameAction.Copy);
+        undo.Setup(service => service.GetJournalAsync()).ReturnsAsync([older, completed]);
+        undo.Setup(service => service.UndoSessionAsync(completedBatchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(
+            [
+                new UndoEntryResult(
+                    completed.EntryId,
+                    completed.OriginalPath,
+                    completed.NewPath,
+                    true,
+                    "Copy destination removed.")
+            ]));
 
         await vm.UndoLastCommand.ExecuteAsync(null);
 
         confirmed.Should().NotBeNull();
-        confirmed!.SessionId.Should().Be(latestSession);
+        confirmed!.SessionId.Should().Be(completedBatchId);
         undo.Verify(
-            service => service.UndoSessionAsync(latestSession, It.IsAny<CancellationToken>()),
+            service => service.UndoSessionAsync(completedBatchId, It.IsAny<CancellationToken>()),
             Times.Once);
         undo.Verify(
             service => service.UndoSessionAsync(olderSession, It.IsAny<CancellationToken>()),
@@ -1749,10 +1786,16 @@ public sealed class HomeViewModelProductionTests
             Times.Never);
         vm.LastUndoResults.Should().ContainSingle().Which.Should().Contain("Reverted");
         vm.StatusMessage.Should().Be("Reverted 1 operation(s).");
+        vm.HasCompletedBatch.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
-    public async Task UndoLastCommand_Cancel_DoesNotMutateJournal()
+    public async Task UndoLastCommand_OlderJournalOnly_DoesNotGuessLatestSession()
     {
         var sessionId = Guid.NewGuid();
         var entry = new UndoEntry(
@@ -1764,22 +1807,19 @@ public sealed class HomeViewModelProductionTests
             Action: RenameAction.Copy);
         var undo = new Mock<IUndoService>();
         undo.Setup(service => service.GetJournalAsync()).ReturnsAsync([entry]);
-        var vm = new HomeViewModel(
-            null,
-            undo.Object,
-            null,
-            NullLogger<HomeViewModel>.Instance,
-            confirmUndoSession: _ => Task.FromResult(false));
+        var vm = new HomeViewModel(null, undo.Object, null, NullLogger<HomeViewModel>.Instance);
 
         await vm.UndoLastCommand.ExecuteAsync(null);
 
         undo.Verify(
             service => service.UndoSessionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
             Times.Never);
+        undo.Verify(service => service.GetJournalAsync(), Times.Never);
+        vm.CanUndoLast.Should().BeFalse();
     }
 
     [Fact]
-    public async Task UndoLastCommand_Copy_RevertsLatestDestinationAndPreservesSources()
+    public async Task UndoLastCommand_Copy_RevertsExactDestinationAndPreservesSources()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_undo_").FullName;
         try
@@ -1791,11 +1831,9 @@ public sealed class HomeViewModelProductionTests
             await File.WriteAllTextAsync(sourceA, "source-a");
             await File.WriteAllTextAsync(sourceB, "source-b");
             await File.WriteAllTextAsync(destinationA, "source-a");
-            await File.WriteAllTextAsync(destinationB, "source-b");
             var sourceHash = Convert.ToHexString(
                 SHA256.HashData(await File.ReadAllBytesAsync(sourceB)));
             var sessionA = Guid.NewGuid();
-            var sessionB = Guid.NewGuid();
             using var undo = new UndoService(
                 new PhysicalFileSystem(),
                 journalPath: Path.Combine(root, "undo.json"));
@@ -1807,24 +1845,21 @@ public sealed class HomeViewModelProductionTests
                     MediaType.Movie,
                     Action: RenameAction.Copy)],
                 sessionA);
-            await undo.RecordAsync(
-                [new UndoEntry(
-                    sourceB,
-                    destinationB,
-                    DateTimeOffset.UtcNow,
-                    MediaType.Movie,
-                    Action: RenameAction.Copy)],
-                sessionB);
-            var vm = new HomeViewModel(
-                null,
-                undo,
-                null,
-                NullLogger<HomeViewModel>.Instance,
-                confirmUndoSession: session =>
-                {
-                    session.SessionId.Should().Be(sessionB);
-                    return Task.FromResult(true);
-                });
+            var plan = CreatePlan(root, RenameAction.Copy, [sourceB], [destinationB]);
+            var (vm, _) = CreateViewModel(root, plan, undoService: undo);
+            var confirmedSession = Guid.Empty;
+            vm.ConfirmUndoSessionOverride = session =>
+            {
+                confirmedSession = session.SessionId;
+                return Task.FromResult(true);
+            };
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles([sourceA, sourceB]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles.Single(row => row.FilePath == sourceB).IsSelected = true;
+            await vm.RenameCommand.ExecuteAsync(null);
+            vm.CompletedBatchId.Should().NotBeNull();
+            var completedBatchId = vm.CompletedBatchId!.Value;
 
             await vm.UndoLastCommand.ExecuteAsync(null);
 
@@ -1836,6 +1871,8 @@ public sealed class HomeViewModelProductionTests
                 .Should().Be(sourceHash);
             (await undo.GetJournalAsync()).Should()
                 .ContainSingle(entry => entry.SessionId == sessionA);
+            confirmedSession.Should().NotBeEmpty();
+            confirmedSession.Should().Be(completedBatchId);
             vm.StatusMessage.Should().Be("Reverted 1 operation(s).");
         }
         finally
@@ -1884,6 +1921,81 @@ public sealed class HomeViewModelProductionTests
                 .Should().Equal("payload-1", "payload-2", "payload-3");
             vm.WorkflowStepTitle.Should().Be("Completed");
             vm.WorkflowGuidance.Should().Contain("applied");
+            vm.CompletedBatchId.Should().NotBeNull();
+            vm.HasCompletedBatch.Should().BeTrue();
+            vm.CanUndoLast.Should().BeTrue();
+            vm.CompletedBatchSummary.Should().Be("2 items renamed");
+            vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
+            vm.MatchedFiles[1].IsCompleted.Should().BeFalse();
+            vm.MatchedFiles[2].IsCompleted.Should().BeTrue();
+            vm.OriginalFiles.Select(file => file.FilePath).Should().Equal(sources);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameCommand_MoveAcrossFolders_TracksCurrentPathsAndClearsOnlyCompleted()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_move_completed_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = await CreateSourcesAsync(root, 3);
+            var destinations = new[]
+            {
+                Path.Combine(output, "Movies", "One.mkv"),
+                Path.Combine(output, "Movies", "Two.mkv"),
+                Path.Combine(output, "Series", "Three.mkv")
+            };
+            var plan = CreatePlan(output, RenameAction.Move, sources, destinations);
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles(sources);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles.Should().OnlyContain(row => row.IsSelected);
+            vm.PairedReviewRows[1].IsReviewSelected = false;
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
+            vm.MatchedFiles[1].IsPendingPreview.Should().BeTrue();
+            vm.MatchedFiles[2].IsCompleted.Should().BeTrue();
+            vm.MatchedFiles[0].DisplayDestination.Should().Be(destinations[0]);
+            vm.MatchedFiles[2].DisplayDestination.Should().Be(destinations[2]);
+            vm.PairedReviewRows.Should().HaveCount(3);
+            vm.PairedReviewRows[0].CurrentFileName.Should().Be("One.mkv");
+            vm.PairedReviewRows[0].DestinationSecondaryDisplay.Should().Be(destinations[0]);
+            vm.PairedReviewRows[0].ShowMatchActions.Should().BeFalse();
+            vm.PairedReviewRows[0].IsReviewMatched.Should().BeFalse();
+            vm.FileCountDisplay.Should().Contain("0/1 selected for Apply");
+            vm.OriginalFiles.Select(row => row.FilePath).Should().Equal(
+                destinations[0],
+                sources[1],
+                destinations[2]);
+            File.Exists(sources[0]).Should().BeFalse();
+            File.Exists(sources[1]).Should().BeTrue();
+            File.Exists(sources[2]).Should().BeFalse();
+
+            string? opened = null;
+            vm.FolderOpener = folder =>
+            {
+                opened = folder;
+                return Task.FromResult(true);
+            };
+            await vm.OpenCompletedFolderCommand.ExecuteAsync(null);
+            opened.Should().Be(output);
+
+            vm.ClearCompletedCommand.Execute(null);
+
+            vm.HasCompletedBatch.Should().BeFalse();
+            vm.PairedReviewRows.Should().ContainSingle().Which.Key.Should().Be(sources[1]);
+            vm.MatchedFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(sources[1]);
+            vm.OriginalFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(sources[1]);
+            vm.WorkflowStepTitle.Should().Be("New preview required");
         }
         finally
         {
@@ -1926,6 +2038,57 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<CancellationToken>()),
                 Times.Once);
             vm.StatusMessage.Should().Contain("no files changed");
+            vm.HasCompletedBatch.Should().BeFalse();
+            vm.MatchedFiles.Should().OnlyContain(row => row.IsPendingPreview);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameCommand_Symlink_MarksDestinationRenamedAndPreservesOriginal()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_link_completed_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            var destination = Path.Combine(root, "output", "linked.mkv");
+            await File.WriteAllTextAsync(source, "source");
+            var plan = CreatePlan(root, RenameAction.Symlink, [source], [destination]);
+            var batch = new Mock<IBatchOperationService>();
+            batch.Setup(service => service.ExecuteAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<IProgress<BatchProgress>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new BatchJob
+                {
+                    Status = BatchStatus.Completed,
+                    CompletedCount = 1,
+                    Files =
+                    [
+                        new BatchFileItem
+                        {
+                            FilePath = source,
+                            NewPath = destination,
+                            Status = BatchFileStatus.Success
+                        }
+                    ]
+                });
+            var (vm, _) = CreateViewModel(root, plan, batch.Object);
+            vm.SelectedRenameActionIndex = 3;
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles[0].IsSelected = true;
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles[0].IsCompleted.Should().BeTrue();
+            vm.MatchedFiles[0].CurrentPath.Should().Be(destination);
+            vm.OriginalFiles[0].FilePath.Should().Be(source);
+            vm.OriginalFiles[0].IsCompleted.Should().BeFalse();
+            vm.HasCompletedBatch.Should().BeTrue();
         }
         finally
         {
@@ -2217,6 +2380,10 @@ public sealed class HomeViewModelProductionTests
             destinations.Should().OnlyContain(path => File.Exists(path));
             (await File.ReadAllTextAsync(destinations[0])).Should().Be("video");
             (await File.ReadAllTextAsync(destinations[1])).Should().Be("subtitle");
+            vm.MatchedFiles.Should().OnlyContain(row => row.IsCompleted);
+            vm.CompletedBatchSummary.Should().Be("2 items renamed");
+            vm.OriginalFiles.Select(row => row.FilePath)
+                .Should().Equal(video, subtitle);
             preview.Verify(
                 service => service.PreviewPlanAsync(
                     It.IsAny<IReadOnlyList<string>>(),
@@ -2235,7 +2402,8 @@ public sealed class HomeViewModelProductionTests
     private static (HomeViewModel ViewModel, Mock<IRenamePreviewService> Preview) CreateViewModel(
         string outputRoot,
         FileOrganizationPlan plan,
-        IBatchOperationService? batchService = null)
+        IBatchOperationService? batchService = null,
+        IUndoService? undoService = null)
     {
         var preview = new Mock<IRenamePreviewService>();
         preview
@@ -2255,13 +2423,17 @@ public sealed class HomeViewModelProductionTests
                 SeriesRoot = outputRoot
             }
         });
-        var undo = new Mock<IUndoService>();
-        undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
-        undo.Setup(service => service.RecordAsync(
-                It.IsAny<IReadOnlyList<UndoEntry>>(),
-                It.IsAny<Guid>(),
-                It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
+        if (undoService is null)
+        {
+            var undo = new Mock<IUndoService>();
+            undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+            undo.Setup(service => service.RecordAsync(
+                    It.IsAny<IReadOnlyList<UndoEntry>>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            undoService = undo.Object;
+        }
 
         var organization = new FileOrganizationService(
             preview.Object,
@@ -2269,7 +2441,7 @@ public sealed class HomeViewModelProductionTests
         var batch = batchService ?? new BatchOperationService(organization);
         var vm = new HomeViewModel(
             batch,
-            undo.Object,
+            undoService,
             null,
             NullLogger<HomeViewModel>.Instance,
             settings.Object,
