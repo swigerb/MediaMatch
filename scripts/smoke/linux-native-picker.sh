@@ -63,12 +63,18 @@ select_path() {
     xdotool windowfocus --sync "$window"
     xdotool key ctrl+l
     xdotool type --clearmodifiers --delay 1 "$path"
-    xdotool key Return
-    sleep 0.2
-    if xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$window"; then
-        xdotool windowfocus --sync "$window"
+    xdotool key --clearmodifiers Return
+    for _ in {1..10}; do
+        sleep 1
+        if ! xdotool search --onlyvisible --name '.*' 2>/dev/null | grep -qx "$window"; then
+            return
+        fi
+        xdotool windowfocus --sync "$window" || continue
         xdotool key --clearmodifiers Return
-    fi
+    done
+
+    echo "Timed out driving desktop-portal picker window $window with path '$path'." >&2
+    return 1
 }
 
 export XDG_CURRENT_DESKTOP=GNOME
