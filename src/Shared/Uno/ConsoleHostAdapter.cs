@@ -17,22 +17,28 @@ namespace MediaMatch.App.Services;
 
 public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
 {
+    public const int DefaultPendingOutputCapacity = 256;
+
     private readonly MediaMatchCommandLine _commandLine;
     private readonly ICommandInteraction _interaction;
     private readonly string _workingDirectory;
+    private readonly int _pendingOutputCapacity;
 
     public ConsoleCommandExecutorAdapter(
         MediaMatchCommandLine commandLine,
         ICommandInteraction interaction,
-        string workingDirectory)
+        string workingDirectory,
+        int pendingOutputCapacity = DefaultPendingOutputCapacity)
     {
         ArgumentNullException.ThrowIfNull(commandLine);
         ArgumentNullException.ThrowIfNull(interaction);
         ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pendingOutputCapacity, 1);
 
         _commandLine = commandLine;
         _interaction = interaction;
         _workingDirectory = Path.GetFullPath(workingDirectory);
+        _pendingOutputCapacity = pendingOutputCapacity;
     }
 
     public async IAsyncEnumerable<ConsoleEntry> ExecuteAsync(
@@ -43,12 +49,13 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         var jsonRequested = CommandJsonEnvelope.IsRequested(arguments);
         var consoleInvocation = ResolveInvocation(arguments);
         var sensitive = IsSensitiveInvocation(commandLine);
-        var channel = Channel.CreateUnbounded<CommandOutputEvent>(
-            new UnboundedChannelOptions
+        var channel = Channel.CreateBounded<CommandOutputEvent>(
+            new BoundedChannelOptions(_pendingOutputCapacity)
             {
                 SingleReader = true,
                 SingleWriter = false,
-                AllowSynchronousContinuations = false
+                AllowSynchronousContinuations = false,
+                FullMode = BoundedChannelFullMode.Wait
             });
         var output = new ChannelConsoleOutput(channel.Writer);
         var invocationTask = InvokeAsync(commandLine, output, channel.Writer, cancellationToken);
@@ -187,7 +194,8 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                 yield return new ConsoleEntry(
                 ConsoleEntryKind.Progress,
                 FormatProgress(progress),
-                timestamp: progress.TimestampUtc);
+                timestamp: progress.TimestampUtc,
+                progressKey: progress.Operation);
                 break;
             case CommandDiffEvent diff when invocation.Mode is ConsoleInvocationMode.Detection or ConsoleInvocationMode.Lookup:
                 break;

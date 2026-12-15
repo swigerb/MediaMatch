@@ -82,6 +82,70 @@ public sealed class ConsoleCommandExecutorAdapterTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_ProducerQueue_IsBounded()
+    {
+        const int capacity = 4;
+        var file = Path.GetTempFileName();
+        var commandExecutor = new FloodingCommandExecutor();
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath(),
+            capacity);
+        using var cancellation = new CancellationTokenSource();
+        var enumerator = sut.ExecuteAsync($"scan \"{file}\"", cancellation.Token)
+            .GetAsyncEnumerator(cancellation.Token);
+
+        try
+        {
+            (await enumerator.MoveNextAsync()).Should().BeTrue();
+            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await Task.Delay(25);
+
+            commandExecutor.CompletedWrites.Should().BeLessThanOrEqualTo(capacity + 1,
+                "the queue can hold only its capacity after one event has been consumed");
+            commandExecutor.CompletedWrites.Should().BeGreaterThan(0);
+            commandExecutor.AttemptedWrites.Should().BeGreaterThan(commandExecutor.CompletedWrites);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await enumerator.DisposeAsync();
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BoundedQueue_NeverDropsErrorsOrChangesTheirOrder()
+    {
+        const int errorCount = 32;
+        var commandExecutor = new ErrorFloodCommandExecutor(errorCount);
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath(),
+            pendingOutputCapacity: 2);
+
+        var file = Path.GetTempFileName();
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync($"scan \"{file}\""));
+
+            entries.Where(entry => entry.Kind == ConsoleEntryKind.Error)
+                .Select(entry => entry.Text)
+                .Should().Equal(Enumerable.Range(0, errorCount).Select(index => $"error {index}"));
+            entries.Take(errorCount).Should().OnlyContain(entry => entry.Kind == ConsoleEntryKind.Error);
+            entries[^2].ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            entries[^1].Text.Should().Be("Exit code: 0.");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     [Theory]
     [InlineData("config get tmdb_api_key --reveal")]
     [InlineData("--config-dump --reveal")]
@@ -367,7 +431,55 @@ public sealed class ConsoleCommandExecutorAdapterTests
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return CommandExecutionResult.Success(request.Command);
         }
+    }
 
+    private sealed class FloodingCommandExecutor : ICommandExecutor
+    {
+        public TaskCompletionSource QueuePressureObserved { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int AttemptedWrites { get; private set; }
+
+        public int CompletedWrites { get; private set; }
+
+        public async Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var writer = new CommandEventWriter(context);
+            while (true)
+            {
+                AttemptedWrites++;
+                QueuePressureObserved.TrySetResult();
+                await writer.WriteProgressAsync(
+                    "Scan",
+                    AttemptedWrites,
+                    int.MaxValue,
+                    cancellationToken: cancellationToken);
+                CompletedWrites++;
+            }
+        }
+    }
+
+    private sealed class ErrorFloodCommandExecutor(int count) : ICommandExecutor
+    {
+        public async Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var writer = new CommandEventWriter(context);
+            for (var index = 0; index < count; index++)
+            {
+                await writer.WriteMessageAsync(
+                    $"error {index}",
+                    CommandMessageSeverity.Error,
+                    cancellationToken);
+            }
+
+            return CommandExecutionResult.Success(request.Command);
+        }
     }
 
     private sealed class SensitiveCommandExecutor : ICommandExecutor
