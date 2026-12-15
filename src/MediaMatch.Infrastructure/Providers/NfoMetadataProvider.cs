@@ -10,12 +10,15 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Reads Kodi-style .nfo sidecar files for local metadata before querying online APIs.
 /// Supports &lt;movie&gt;, &lt;episodedetails&gt;, and &lt;tvshow&gt; root elements.
 /// </summary>
-public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILocalMetadataProvider
+public sealed class NfoMetadataProvider :
+    IMovieProvider, IEpisodeProvider, ILocalMetadataProvider, IProviderIdentity
 {
     private readonly ILogger<NfoMetadataProvider> _logger;
 
     /// <inheritdoc />
     public string Name => "NFO";
+
+    public string ProviderId => "nfo";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NfoMetadataProvider"/> class.

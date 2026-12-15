@@ -125,7 +125,8 @@ public sealed class OpportunisticMatcher
                                 Network: seriesInfo?.Network,
                                 Country: seriesInfo?.Country,
                                 Synopsis: seriesInfo?.Overview,
-                                PosterUrl: seriesInfo?.PosterUrl));
+                                PosterUrl: seriesInfo?.PosterUrl,
+                                ProviderKey: GetProviderKey(provider)));
                         }
                     }
                 }
@@ -193,8 +194,10 @@ public sealed class OpportunisticMatcher
                                 movie.TmdbId?.ToString() ??
                                 movie.ImdbId,
                             Synopsis: movieInfo?.Overview,
-                            PosterUrl: movieInfo?.PosterUrl));
+                            PosterUrl: movieInfo?.PosterUrl,
+                            ProviderKey: GetProviderKey(provider)));
                     }
+
                 }
             }
             catch (Exception ex)
@@ -210,6 +213,11 @@ public sealed class OpportunisticMatcher
             .ToList()
             .AsReadOnly();
     }
+
+    private static string? GetProviderKey(object provider) =>
+        provider is IProviderIdentity identity
+            ? identity.ProviderId
+            : null;
 
     private static string BuildEpisodeSummary(Episode ep, SeriesInfo? info)
     {

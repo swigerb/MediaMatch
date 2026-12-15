@@ -1,3 +1,4 @@
+using MediaMatch.Application.Metadata;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 
@@ -34,10 +35,7 @@ public sealed class ProviderSelectionService
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         ArgumentNullException.ThrowIfNull(selection);
         var provider = _movieProviders.FirstOrDefault(candidate =>
-            string.Equals(
-                candidate.Name,
-                selection.ProviderName,
-                StringComparison.OrdinalIgnoreCase));
+            MatchesProvider(candidate, selection.ProviderName));
         if (provider is null)
             return null;
 
@@ -95,7 +93,11 @@ public sealed class ProviderSelectionService
             info.ImdbId ?? selected.ImdbId,
             selected.Language,
             info.ProviderId ?? selected.ProviderId);
-        return new SelectedMovie(provider.Name, resolvedMovie, info);
+        return new SelectedMovie(
+            provider.Name,
+            resolvedMovie,
+            info,
+            GetProviderKey(provider));
     }
 
     /// <summary>
@@ -109,10 +111,7 @@ public sealed class ProviderSelectionService
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
         ArgumentNullException.ThrowIfNull(selection);
         var provider = _episodeProviders.FirstOrDefault(candidate =>
-            string.Equals(
-                candidate.Name,
-                selection.ProviderName,
-                StringComparison.OrdinalIgnoreCase));
+            MatchesProvider(candidate, selection.ProviderName));
         if (provider is null)
             return null;
 
@@ -148,19 +147,38 @@ public sealed class ProviderSelectionService
         var seriesInfo = await provider
             .GetSeriesInfoAsync(selected, ct)
             .ConfigureAwait(false);
-        return new SelectedSeries(provider.Name, selected, seriesInfo, episodes);
+        return new SelectedSeries(
+            provider.Name,
+            selected,
+            seriesInfo,
+            episodes,
+            GetProviderKey(provider));
     }
+
+    private static bool MatchesProvider(object provider, string providerId) =>
+        provider is IProviderIdentity identity &&
+        identity.ProviderId.Equals(
+            MediaProviderCatalog.Canonicalize(providerId),
+            StringComparison.OrdinalIgnoreCase);
+
+    private static string GetProviderKey(object provider) =>
+        provider is IProviderIdentity identity
+            ? identity.ProviderId
+            : throw new InvalidOperationException(
+                $"Provider '{provider.GetType().Name}' does not expose a stable ID.");
 }
 
 /// <summary>One explicitly selected movie and its detail record.</summary>
 public sealed record SelectedMovie(
     string ProviderName,
     Movie Movie,
-    MovieInfo Info);
+    MovieInfo Info,
+    string ProviderKey);
 
 /// <summary>One explicitly selected series and its exact provider data.</summary>
 public sealed record SelectedSeries(
     string ProviderName,
     SearchResult Series,
     SeriesInfo Info,
-    IReadOnlyList<Episode> Episodes);
+    IReadOnlyList<Episode> Episodes,
+    string ProviderKey);

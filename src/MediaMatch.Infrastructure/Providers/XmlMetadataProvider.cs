@@ -10,12 +10,15 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Reads Plex/Jellyfin-style .xml sidecar files for local metadata.
 /// Searches for {filename}.xml adjacent to the video file.
 /// </summary>
-public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILocalMetadataProvider
+public sealed class XmlMetadataProvider :
+    IMovieProvider, IEpisodeProvider, ILocalMetadataProvider, IProviderIdentity
 {
     private readonly ILogger<XmlMetadataProvider> _logger;
 
     /// <inheritdoc />
     public string Name => "XML";
+
+    public string ProviderId => "xml";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="XmlMetadataProvider"/> class.

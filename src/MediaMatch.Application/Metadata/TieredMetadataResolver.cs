@@ -28,15 +28,6 @@ public enum MetadataResolutionTier
     Keyless = 4
 }
 
-/// <summary>Typed outcome status, suitable for GUI and CLI recovery.</summary>
-public enum MetadataResolutionStatus
-{
-    Success,
-    NoMatch,
-    NotConfigured,
-    ProviderUnavailable
-}
-
 /// <summary>Complete metadata resolution result without losing provider or conflict identity.</summary>
 public sealed record MetadataResolutionResult(
     MetadataResolutionStatus Status,

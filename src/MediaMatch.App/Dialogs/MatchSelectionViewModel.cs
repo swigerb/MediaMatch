@@ -305,7 +305,8 @@ public partial class MatchSelectionViewModel : ObservableObject
             null,
             null,
             SelectedMatch.ProviderName,
-            SelectedMatch.ProviderId);
+            SelectedMatch.ProviderId,
+            ProviderKey: SelectedMatch.ProviderKey);
         selection = MatchSelection.FromIdentity(identity);
         SelectedSelection = selection;
         return true;

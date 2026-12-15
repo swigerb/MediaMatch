@@ -18,6 +18,8 @@ public sealed class MetadataProviderChainTests
     {
         var mock = new Mock<IMovieProvider>();
         mock.Setup(p => p.Name).Returns(name);
+        mock.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId)
+            .Returns(name.ToLowerInvariant());
         mock.Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(movies ?? new List<Movie> { new("Movie", 2024) });
         mock.Setup(p => p.GetMovieInfoAsync(It.IsAny<Movie>(), It.IsAny<CancellationToken>()))
@@ -30,6 +32,8 @@ public sealed class MetadataProviderChainTests
     {
         var mock = new Mock<T>();
         mock.Setup(p => p.Name).Returns(name);
+        mock.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId)
+            .Returns(name.ToLowerInvariant());
         mock.Setup(p => p.SearchByFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Movie> { new("Local Movie", 2024) });
         mock.Setup(p => p.GetMovieInfoByFileAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -303,6 +307,7 @@ public sealed class MetadataProviderChainTests
             .Returns(Task.CompletedTask);
         var legacy = new Mock<IEpisodeProvider>();
         legacy.SetupGet(item => item.Name).Returns("Fixture");
+        legacy.As<IProviderIdentity>().SetupGet(item => item.ProviderId).Returns("fixture");
         legacy.Setup(item => item.GetSeriesInfoAsync(
                 It.IsAny<SearchResult>(),
                 It.IsAny<CancellationToken>()))

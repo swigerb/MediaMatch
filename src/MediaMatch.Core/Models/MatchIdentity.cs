@@ -23,7 +23,8 @@ public sealed record MatchIdentity(
     [property: JsonIgnore] string? PosterUrl = null,
     [property: JsonIgnore] int? PremiereYear = null,
     [property: JsonIgnore] string? Status = null,
-    ExternalIds? ExternalIds = null)
+    ExternalIds? ExternalIds = null,
+    string? ProviderKey = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -46,7 +47,8 @@ public sealed record MatchIdentity(
                 Synopsis: result.MovieInfo?.Overview,
                 PosterUrl: result.MovieInfo?.PosterUrl,
                 PremiereYear: result.Movie.Year,
-                ExternalIds: result.MovieInfo?.ExternalIds ?? result.Movie.ExternalIds);
+                ExternalIds: result.MovieInfo?.ExternalIds ?? result.Movie.ExternalIds,
+                ProviderKey: result.ProviderKey);
         }
 
         if (result.Episode is not null)
@@ -68,7 +70,8 @@ public sealed record MatchIdentity(
                 result.SeriesInfo?.PosterUrl,
                 result.SeriesInfo?.StartDate?.Year,
                 result.SeriesInfo?.Status,
-                result.SeriesInfo?.ExternalIds);
+                result.SeriesInfo?.ExternalIds,
+                result.ProviderKey);
         }
 
         return new MatchIdentity(

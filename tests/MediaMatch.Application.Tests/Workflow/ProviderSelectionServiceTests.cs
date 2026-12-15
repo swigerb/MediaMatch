@@ -9,6 +9,12 @@ namespace MediaMatch.Application.Tests.Workflow;
 
 public sealed class ProviderSelectionServiceTests
 {
+    private static void SetProviderId<T>(Mock<T> provider, string providerId)
+        where T : class =>
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns(providerId);
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
@@ -44,6 +50,7 @@ public sealed class ProviderSelectionServiceTests
         var second = new Movie("Second", 2001, 2);
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider
             .Setup(candidate => candidate.SearchAsync(
                 "Query",
@@ -80,6 +87,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider
             .Setup(candidate => candidate.GetMovieInfoAsync(
                 It.Is<Movie>(movie => movie.TmdbId == 42 && movie.Name == "Direct"),
@@ -90,7 +98,7 @@ public sealed class ProviderSelectionServiceTests
         var selected = await service.SelectMovieAsync(
             "ignored query",
             null,
-            new MatchSelection("tmdb", providerId: "42", title: "Direct"));
+            new MatchSelection("themoviedb", providerId: "42", title: "Direct"));
 
         selected!.Movie.Name.Should().Be("Resolved");
         provider.Verify(
@@ -111,6 +119,7 @@ public sealed class ProviderSelectionServiceTests
                 "Direct", null, "Q83495", out movieFromId))
             .Returns(true);
         provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        SetProviderId(provider, "wikidata");
         provider
             .Setup(candidate => candidate.GetMovieInfoAsync(
                 It.Is<Movie>(movie =>
@@ -159,6 +168,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var wikidata = new Mock<IMovieProvider>(MockBehavior.Strict);
         wikidata.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        SetProviderId(wikidata, "wikidata");
         var rejectedMovie = new Movie("Rejected", 0);
         wikidata.As<IProviderStringIdMovieProvider>()
             .Setup(resolver => resolver.TryCreateMovieFromId(
@@ -170,6 +180,7 @@ public sealed class ProviderSelectionServiceTests
 
         var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         tmdb.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(tmdb, "tmdb");
         var service = new ProviderSelectionService(
             [wikidata.Object, tmdb.Object],
             []);
@@ -204,6 +215,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        SetProviderId(provider, "tvdb");
         provider
             .Setup(candidate => candidate.GetEpisodesAsync(
                 It.Is<SearchResult>(series => series.Id == 7),
@@ -234,6 +246,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider
             .Setup(candidate => candidate.SearchAsync(
                 It.IsAny<string>(),

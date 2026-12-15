@@ -280,6 +280,9 @@ public sealed class NearMatchIdentityCorpusTests
     {
         var provider = new Mock<IMovieProvider>();
         provider.Setup(candidate => candidate.Name).Returns("TMDb");
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns("tmdb");
         if (testCase.MediaKind != MediaKind.Movie)
         {
             provider
@@ -354,6 +357,9 @@ public sealed class NearMatchIdentityCorpusTests
     {
         var provider = new Mock<IEpisodeProvider>();
         provider.Setup(candidate => candidate.Name).Returns("TVDb");
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns("tvdb");
         if (testCase.MediaKind != MediaKind.Episode)
         {
             provider

@@ -17,6 +17,11 @@ namespace MediaMatch.CLI.Tests.Commands;
 
 public sealed class MatchCommandTests
 {
+    private static void SetTmdbIdentity(Mock<IMovieProvider> provider) =>
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns("tmdb");
+
     [Fact]
     public void Validate_EmptyPath_ReturnsError()
     {
@@ -97,6 +102,7 @@ public sealed class MatchCommandTests
         {
             var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
             provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            SetTmdbIdentity(provider);
             provider
                 .Setup(candidate => candidate.GetMovieInfoAsync(
                     It.Is<Movie>(movie => movie.TmdbId == 42),
@@ -141,6 +147,7 @@ public sealed class MatchCommandTests
             var second = new Movie("Dune", 2021, TmdbId: 2);
             var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
             provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            SetTmdbIdentity(provider);
             provider
                 .Setup(candidate => candidate.SearchAsync(
                     "Dune",
@@ -190,6 +197,57 @@ public sealed class MatchCommandTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_NotConfiguredResolution_EmitsErrorAndExitTwo()
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_cli_not_configured_");
+        var file = Path.Combine(directory.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "source");
+        var originalOut = Console.Out;
+        try
+        {
+            var analysis = new Mock<IMediaAnalysisService>();
+            analysis.Setup(service => service.AnalyzeAsync(
+                    file,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MediaAnalysisResult(
+                    file, MediaType.Movie, 1, "Dune", null, null, 2021, null, null, null));
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline.Setup(service => service.ProcessAsync(
+                    file,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(MatchResult.NoMatch(
+                    MediaType.Movie,
+                    MetadataResolutionStatus.NotConfigured,
+                    "tmdb"));
+            var command = new MatchCommand(analysis.Object, pipeline.Object);
+            using var stdout = new StringWriter();
+            Console.SetOut(stdout);
+
+            var exitCode = await command.ExecuteAsync(
+                null!,
+                new MatchSettings
+                {
+                    Paths = [file],
+                    Format = "json"
+                },
+                CancellationToken.None);
+
+            exitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+            using var document = JsonDocument.Parse(stdout.ToString());
+            document.RootElement.GetProperty("status").GetString().Should().Be("error");
+            document.RootElement.GetProperty("errors")
+                .EnumerateArray()
+                .Select(element => element.GetString())
+                .Should().Contain("Provider 'tmdb' is not configured.");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ProviderAuthenticationFailure_EmitsJsonErrorAndExitTwo()
     {
         var directory = Directory.CreateTempSubdirectory("mediamatch_cli_auth_");
@@ -201,6 +259,7 @@ public sealed class MatchCommandTests
             var diagnostics = new ProviderFailureDiagnostics();
             var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
             provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            SetTmdbIdentity(provider);
             provider
                 .Setup(candidate => candidate.SearchAsync(
                     It.IsAny<string>(),

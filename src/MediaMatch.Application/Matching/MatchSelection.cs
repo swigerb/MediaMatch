@@ -108,7 +108,10 @@ public sealed record MatchSelection
         }
 
         return new MatchSelection(
-            identity.ProviderSource,
+            identity.ProviderKey ??
+                throw new ArgumentException(
+                    "The selected candidate does not identify its provider.",
+                    nameof(identity)),
             identity.ProviderId,
             title: identity.Title,
             year: identity.Year,

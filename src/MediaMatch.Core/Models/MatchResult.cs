@@ -25,7 +25,10 @@ public sealed record MatchResult(
     MovieInfo? MovieInfo = null,
     int? EndEpisode = null,
     IReadOnlyList<MatchIdentity>? Candidates = null,
-    IReadOnlyList<ExternalIdConflict>? ExternalIdConflicts = null)
+    IReadOnlyList<ExternalIdConflict>? ExternalIdConflicts = null,
+    MetadataResolutionStatus? ResolutionStatus = null,
+    string? ResolutionProviderId = null,
+    string? ProviderKey = null)
 {
     /// <summary>Gets a value indicating whether a match was found.</summary>
     public bool IsMatch => Confidence > 0f;
@@ -43,6 +46,15 @@ public sealed record MatchResult(
     /// <summary>Creates a <see cref="MatchResult"/> representing no match for the specified media type.</summary>
     /// <param name="mediaType">The media type that failed to match.</param>
     /// <returns>A <see cref="MatchResult"/> with zero confidence.</returns>
-    public static MatchResult NoMatch(MediaType mediaType) =>
-        new(mediaType, 0f, "none");
+    public static MatchResult NoMatch(
+        MediaType mediaType,
+        MetadataResolutionStatus? resolutionStatus = null,
+        string? resolutionProviderId = null) =>
+        new(
+            mediaType,
+            0f,
+            resolutionProviderId ?? "none",
+            ResolutionStatus: resolutionStatus,
+            ResolutionProviderId: resolutionProviderId,
+            ProviderKey: resolutionProviderId);
 }

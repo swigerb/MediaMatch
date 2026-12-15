@@ -178,16 +178,12 @@ public sealed class MatchingPipeline :
                     .Where(provider =>
                         requestedMediaType != MediaType.TvSeries &&
                         requestedMediaType != MediaType.Anime &&
-                        provider.Name.Equals(
-                            selection.ProviderName,
-                            StringComparison.OrdinalIgnoreCase))
+                        ProviderMatchesId(provider, selection.ProviderName))
                     .ToArray();
                 episodeProviders = episodeProviders
                     .Where(provider =>
                         requestedMediaType != MediaType.Movie &&
-                        provider.Name.Equals(
-                            selection.ProviderName,
-                            StringComparison.OrdinalIgnoreCase))
+                        ProviderMatchesId(provider, selection.ProviderName))
                     .ToArray();
             }
             selection = null;
@@ -242,14 +238,16 @@ public sealed class MatchingPipeline :
                     selected.Movie.ImdbId,
                 Confidence: 1f,
                 Synopsis: selected.Info?.Overview,
-                PosterUrl: selected.Info?.PosterUrl);
+                PosterUrl: selected.Info?.PosterUrl,
+                ProviderKey: selected.ProviderKey);
             return new MatchResult(
                 MediaType.Movie,
                 1f,
                 selected.ProviderName,
                 Movie: selected.Movie,
                 MovieInfo: selected.Info,
-                Candidates: [movieIdentity]);
+                Candidates: [movieIdentity],
+                ProviderKey: selected.ProviderKey);
         }
 
         var fileIdentity = releaseInfo.SeasonEpisode;
@@ -266,7 +264,8 @@ public sealed class MatchingPipeline :
                 context.ProviderName,
                 context.Series,
                 context.SeriesInfo,
-                context.Episodes);
+                context.Episodes,
+                MediaProviderCatalog.Canonicalize(selection.ProviderName));
         }
         else
         {
@@ -302,7 +301,8 @@ public sealed class MatchingPipeline :
             selectedSeries.Info.Network,
             selectedSeries.Info.Country,
             selectedSeries.Info.Overview,
-            selectedSeries.Info.PosterUrl);
+            selectedSeries.Info.PosterUrl,
+            ProviderKey: selectedSeries.ProviderKey);
         return new MatchResult(
             mediaType,
             1f,
@@ -310,7 +310,8 @@ public sealed class MatchingPipeline :
             Episode: selectedEpisode,
             SeriesInfo: selectedSeries.Info,
             EndEpisode: endEpisode,
-            Candidates: [seriesIdentity]);
+            Candidates: [seriesIdentity],
+            ProviderKey: selectedSeries.ProviderKey);
     }
 
     /// <inheritdoc/>
@@ -320,10 +321,14 @@ public sealed class MatchingPipeline :
         {
             MediaType.Movie => _movieProviders
                 .Where(CanResolveExactId)
-                .Select(provider => provider.Name),
+                .Select(GetProviderId)
+                .Where(id => id is not null)
+                .Select(id => id!),
             MediaType.TvSeries or MediaType.Anime => _episodeProviders
                 .Where(CanResolveExactId)
-                .Select(provider => provider.Name),
+                .Select(GetProviderId)
+                .Where(id => id is not null)
+                .Select(id => id!),
             _ => []
         };
 
@@ -337,7 +342,7 @@ public sealed class MatchingPipeline :
     {
         if (_providerRegistry is not null)
         {
-            return _providerRegistry
+            return new MediaProviderCatalog(_providerRegistry)
                 .GetProviders(kind)
                 .Select(provider => provider.Id)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -345,10 +350,10 @@ public sealed class MatchingPipeline :
         }
 
         return ((kind & MediaKinds.Movie) != 0
-                ? _movieProviders.Select(provider => provider.Name)
+                ? _movieProviders.Select(GetProviderId).OfType<string>()
                 : [])
             .Concat((kind & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0
-                ? _episodeProviders.Select(provider => provider.Name)
+                ? _episodeProviders.Select(GetProviderId).OfType<string>()
                 : [])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -423,7 +428,8 @@ public sealed class MatchingPipeline :
                     candidate.Network,
                     candidate.Country,
                     candidate.Synopsis,
-                    candidate.PosterUrl))
+                    candidate.PosterUrl,
+                    candidate.ProviderKey))
                 .ToList();
             MediaMatchTelemetry.SetTag(activity, "result.count", LastSuggestions.Count);
         }
@@ -573,18 +579,17 @@ public sealed class MatchingPipeline :
             string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
             return (_episodeProviders, _movieProviders);
 
-        var normalized = datasource
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Replace("::", "_", StringComparison.Ordinal)
-            .ToLowerInvariant();
+        var normalized = MediaProviderCatalog.Canonicalize(datasource);
+        if (normalized.Equals("anidb", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotSupportedException(
+                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel.");
+        }
+
         if (_providerRegistry is not null)
         {
-            var tvOnlyAlias = normalized is
-                "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv";
-            var registeredProvider = _providerRegistry.Find(
-                tvOnlyAlias ? "tmdb" : normalized);
-            var useMovies = !tvOnlyAlias &&
-                registeredProvider is not null &&
+            var registeredProvider = _providerRegistry.Find(normalized);
+            var useMovies = registeredProvider is not null &&
                 (registeredProvider.SupportedKinds & MediaKinds.Movie) != 0;
             var useEpisodes = registeredProvider is not null &&
                 (registeredProvider.SupportedKinds &
@@ -598,19 +603,15 @@ public sealed class MatchingPipeline :
 
             var registeredEpisodes = useEpisodes
                 ? _episodeProviders
-                    .Where(provider => string.Equals(
-                        provider.Name,
-                        registeredProvider.DisplayName,
-                        StringComparison.OrdinalIgnoreCase))
+                    .Where(provider =>
+                        ProviderMatchesId(provider, registeredProvider.Id))
                     .Where(IsConfigured)
                     .ToList()
                 : [];
             var registeredMovies = useMovies
                 ? _movieProviders
-                    .Where(provider => string.Equals(
-                        provider.Name,
-                        registeredProvider.DisplayName,
-                        StringComparison.OrdinalIgnoreCase))
+                    .Where(provider =>
+                        ProviderMatchesId(provider, registeredProvider.Id))
                     .Where(IsConfigured)
                     .ToList()
                 : [];
@@ -623,55 +624,41 @@ public sealed class MatchingPipeline :
             return (registeredEpisodes, registeredMovies);
         }
 
-        (string ProviderId, bool UseMovies, bool UseEpisodes)? selection = normalized switch
+        var matchingEpisodeProviders = _episodeProviders
+            .Where(provider => ProviderMatchesId(provider, normalized))
+            .ToList();
+        var matchingMovieProviders = _movieProviders
+            .Where(provider => ProviderMatchesId(provider, normalized))
+            .ToList();
+        if (matchingEpisodeProviders.Count == 0 && matchingMovieProviders.Count == 0)
         {
-            "tvmaze" => ("tvmaze", UseMovies: false, UseEpisodes: true),
-            "tvdb" or "thetvdb" => ("tvdb", UseMovies: false, UseEpisodes: true),
-            "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" =>
-                ("tmdb", UseMovies: false, UseEpisodes: true),
-            "tmdb" or "themoviedb" => ("tmdb", UseMovies: true, UseEpisodes: false),
-            "omdb" => ("omdb", UseMovies: true, UseEpisodes: false),
-            "wikidata" => ("wikidata", UseMovies: true, UseEpisodes: false),
-            "anidb" => throw new NotSupportedException(
-                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel."),
-            _ => null
-        };
-        if (!selection.HasValue)
             throw new NotSupportedException(
                 $"Datasource '{datasource}' is not supported by automatic matching.");
+        }
 
-        var providerSelection = selection.Value;
-        var registered = _providerRegistry?.Find(providerSelection.ProviderId);
-        var providerName = registered?.DisplayName ?? providerSelection.ProviderId;
-        var episodeProviders = providerSelection.UseEpisodes
-            ? _episodeProviders
-                .Where(provider => string.Equals(
-                    provider.Name,
-                    providerName,
-                    StringComparison.OrdinalIgnoreCase))
-                .Where(IsConfigured)
-                .ToList()
-            : [];
-        var movieProviders = providerSelection.UseMovies
-            ? _movieProviders
-                .Where(provider => string.Equals(
-                    provider.Name,
-                    providerName,
-                    StringComparison.OrdinalIgnoreCase))
-                .Where(IsConfigured)
-                .ToList()
-            : [];
-
+        var episodeProviders = matchingEpisodeProviders.Where(IsConfigured).ToList();
+        var movieProviders = matchingMovieProviders.Where(IsConfigured).ToList();
         if (episodeProviders.Count == 0 && movieProviders.Count == 0)
         {
             throw new InvalidOperationException(
-                $"Datasource '{providerName}' is not configured for this media type.");
+                $"Datasource '{datasource}' is not configured for this media type.");
         }
 
         return (
             episodeProviders,
             movieProviders);
     }
+
+    private static bool ProviderMatchesId(object provider, string providerId) =>
+        provider is IProviderIdentity identity &&
+        identity.ProviderId.Equals(
+            MediaProviderCatalog.Canonicalize(providerId),
+            StringComparison.OrdinalIgnoreCase);
+
+    private static string? GetProviderId(object provider) =>
+        provider is IProviderIdentity identity
+            ? identity.ProviderId
+            : null;
 
     private string? GetResolverProviderPin(
         MatchingOptions options,
@@ -686,23 +673,14 @@ public sealed class MatchingPipeline :
             return null;
         }
 
-        var normalized = options.Datasource
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Replace("::", "_", StringComparison.Ordinal)
-            .ToLowerInvariant();
-        var id = normalized switch
+        if (MediaProviderCatalog.Canonicalize(options.Datasource)
+            .Equals("anidb", StringComparison.OrdinalIgnoreCase))
         {
-            "tvmaze" => "tvmaze",
-            "tvdb" or "thetvdb" => "tvdb",
-            "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" or
-                "tmdb" or "themoviedb" => "tmdb",
-            "omdb" => "omdb",
-            "wikidata" => "wikidata",
-            "nfo" => "nfo",
-            "xml" => "xml",
-            "anidb" => "anidb",
-            _ => _providerRegistry?.Find(options.Datasource)?.Id
-        };
+            throw new NotSupportedException(
+                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel.");
+        }
+
+        var id = _providerRegistry?.Find(options.Datasource)?.Id;
         return id is not null && _providerRegistry?.Find(id) is not null
             ? id
             : null;

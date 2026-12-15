@@ -385,6 +385,7 @@ public sealed class ParityVectorsTests
     {
         var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        tmdb.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("tmdb");
         tmdb.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
@@ -409,6 +410,7 @@ public sealed class ParityVectorsTests
                 Crew: []));
         var omdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         omdb.SetupGet(provider => provider.Name).Returns("OMDb");
+        omdb.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("omdb");
         var imdbMovie = new Movie("The Movie", 2020, ProviderId: "tt0133093");
         omdb.As<IProviderStringIdMovieProvider>()
             .Setup(resolver => resolver.TryCreateMovieFromId(
@@ -441,6 +443,7 @@ public sealed class ParityVectorsTests
                 Crew: []));
         var tvmaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvmaze.SetupGet(provider => provider.Name).Returns("TVMaze");
+        tvmaze.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("tvmaze");
         tvmaze.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
@@ -456,6 +459,7 @@ public sealed class ParityVectorsTests
             .ReturnsAsync(new SeriesInfo("The Series", "82", null, null, null, null, null, []));
         var tvdb = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvdb.SetupGet(provider => provider.Name).Returns("TVDb");
+        tvdb.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("tvdb");
         tvdb.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
