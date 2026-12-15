@@ -53,10 +53,6 @@ public sealed partial class MainWindow : Window
             contentElement.PreviewKeyDown += Shell_PreviewKeyDown;
             AddShellAccelerator(
                 contentElement,
-                VirtualKey.C,
-                VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
-            AddShellAccelerator(
-                contentElement,
                 (VirtualKey)188,
                 VirtualKeyModifiers.Control);
             AddShellAccelerator(
@@ -174,6 +170,19 @@ public sealed partial class MainWindow : Window
 
     private async void Shell_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (KeyboardShortcutPolicy.IsConsoleToggleChord(
+                args.Key == VirtualKey.C,
+                IsKeyDown(VirtualKey.Control),
+                IsKeyDown(VirtualKey.Shift),
+                IsKeyDown(VirtualKey.Menu)) &&
+            KeyboardShortcutPolicy.CanToggleConsole(HasOpenModalDialog()))
+        {
+            args.Handled = true;
+            if (!args.KeyStatus.WasKeyDown)
+                ToggleConsoleVisibility();
+            return;
+        }
+
         // A focused button consumes Enter before page accelerators, even with Ctrl held.
         if (args.Key != VirtualKey.Enter || !IsKeyDown(VirtualKey.Control) ||
             IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu))
@@ -223,15 +232,6 @@ public sealed partial class MainWindow : Window
     {
         var hasOpenDialog = HasOpenModalDialog();
         var hasTextEntryFocus = IsTextEntryFocused();
-
-        if (sender.Key == VirtualKey.C &&
-            sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift) &&
-            KeyboardShortcutPolicy.CanToggleConsole(hasOpenDialog))
-        {
-            ToggleConsoleVisibility();
-            args.Handled = true;
-            return;
-        }
 
         if (!KeyboardShortcutPolicy.CanRunShellCommand(
                 hasTextEntryFocus,
