@@ -69,7 +69,9 @@
                 Spacing="6"
                 Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <ProgressBar
-                    IsIndeterminate="True"
+                    IsIndeterminate="{x:Bind ViewModel.IsProgressIndeterminate, Mode=OneWay}"
+                    Maximum="100"
+                    Value="{x:Bind ViewModel.ProgressBarValue, Mode=OneWay}"
                     AutomationProperties.AutomationId="LocalImdbIndexProgress"
                     AutomationProperties.Name="Local IMDb index update progress" />
                 <TextBlock

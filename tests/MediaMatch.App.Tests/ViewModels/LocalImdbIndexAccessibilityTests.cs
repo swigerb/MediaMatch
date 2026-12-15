@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Xml.Linq;
 using FluentAssertions;
+using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
@@ -65,27 +68,10 @@ public sealed class LocalImdbIndexAccessibilityTests
     }
 
     [Fact]
-    public void AppXaml_LiveRegionsWithStaticNamesHaveNoNewViolations()
+    public void AppXaml_LiveRegionsDoNotUseStaticNames()
     {
         var repositoryRoot = FindRepositoryRoot();
         var appDirectory = Path.Combine(repositoryRoot, "src", "MediaMatch.App");
-
-        // Pre-existing live-region/static-name violations are tracked for #118.
-        // Keep this allow-list exact; new elements or new files must fail.
-        var allowList = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "src/MediaMatch.App/Controls/CommandConsolePane.xaml|AutomationId=CommandConsoleLiveRegion|StaticName=Command console announcements",
-            "src/MediaMatch.App/Controls/SubtitlePanel.xaml|Type=InfoBar|StaticName=Subtitle download status",
-            "src/MediaMatch.App/Dialogs/LogViewerDialog.xaml|Name=ExportStatusText|StaticName=Diagnostics export status",
-            "src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml|AutomationId=ProviderIdValidation|StaticName=Provider ID validation error",
-            "src/MediaMatch.App/Pages/HistoryPage.xaml|Type=Grid|StaticName=Status bar",
-            "src/MediaMatch.App/Pages/HomePage.xaml|Name=NotificationBar|StaticName=Notification",
-            "src/MediaMatch.App/Pages/HomePage.xaml|Type=StackPanel|StaticName=Batch progress",
-            "src/MediaMatch.App/Pages/HomePage.xaml|Name=CompletedBatchActionStrip|StaticName=Completed batch actions",
-            "src/MediaMatch.App/Pages/HomePage.xaml|Name=StatusBarGrid|StaticName=Status bar",
-            "src/MediaMatch.App/Pages/SettingsPage.xaml|Name=SettingsNotification|StaticName=Settings notification",
-            "src/MediaMatch.App/Pages/SettingsPage.xaml|AutomationId=SettingsRenamePreview|StaticName=Rename destination preview"
-        };
 
         var violations = new List<string>();
         var xamlFiles = Directory.EnumerateFiles(
@@ -160,17 +146,133 @@ public sealed class LocalImdbIndexAccessibilityTests
                     identity = $"Type={element.Name.LocalName}";
                 }
 
-                var key = $"{relativePath}|{identity}|StaticName={staticName}";
-                if (!allowList.Contains(key))
-                {
-                    violations.Add(key);
-                }
+                violations.Add(
+                    $"{relativePath}|{identity}|StaticName={staticName}");
             }
         }
 
         violations.Should().BeEmpty(
             "live regions must not use static AutomationProperties.Name values");
     }
+
+    [Fact]
+    public void Decide_StatusProgressAndError_RoutesLiveRegions()
+    {
+        var policy = new LocalImdbIndexAnnouncementPolicy();
+
+        policy.Decide(
+                nameof(LocalImdbIndexViewModel.StatusText),
+                string.Empty,
+                null,
+                string.Empty,
+                string.Empty)
+            .Should().Be(LocalImdbIndexLiveRegion.Status);
+        policy.Decide(
+                nameof(LocalImdbIndexViewModel.ProgressText),
+                "Preparing",
+                null,
+                "Preparing index download...",
+                string.Empty)
+            .Should().Be(LocalImdbIndexLiveRegion.Progress);
+        policy.Decide(
+                nameof(LocalImdbIndexViewModel.ErrorText),
+                "Preparing",
+                null,
+                "Preparing index download...",
+                "Download failed")
+            .Should().Be(LocalImdbIndexLiveRegion.Error);
+    }
+
+    [Fact]
+    public void Decide_Progress_ThrottlesNumericValuesUnderGermanCulture()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture =
+                CultureInfo.GetCultureInfo("de-DE");
+            var policy = new LocalImdbIndexAnnouncementPolicy();
+
+            policy.Decide(
+                    nameof(LocalImdbIndexViewModel.ProgressText),
+                    "Downloading",
+                    9.99,
+                    "Downloading... 1.000,0 / 10.000,0 MB",
+                    string.Empty)
+                .Should().Be(LocalImdbIndexLiveRegion.Progress);
+            policy.Decide(
+                    nameof(LocalImdbIndexViewModel.ProgressText),
+                    "Downloading",
+                    9.999,
+                    "Downloading... 1.001,0 / 10.000,0 MB",
+                    string.Empty)
+                .Should().Be(LocalImdbIndexLiveRegion.None);
+            policy.Decide(
+                    nameof(LocalImdbIndexViewModel.ProgressText),
+                    "Downloading",
+                    10,
+                    "Downloading... 1.100,0 / 11.000,0 MB",
+                    string.Empty)
+                .Should().Be(LocalImdbIndexLiveRegion.Progress);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
+    }
+
+    [Fact]
+    public void Decide_AfterProgressClears_ReannouncesNewOperation()
+    {
+        var policy = new LocalImdbIndexAnnouncementPolicy();
+
+        DecideProgress(policy, 20).Should()
+            .Be(LocalImdbIndexLiveRegion.Progress);
+        policy.Decide(
+                nameof(LocalImdbIndexViewModel.ProgressText),
+                string.Empty,
+                null,
+                string.Empty,
+                string.Empty)
+            .Should().Be(LocalImdbIndexLiveRegion.None);
+        DecideProgress(policy, 20).Should()
+            .Be(LocalImdbIndexLiveRegion.Progress);
+    }
+
+    [Fact]
+    public void Decide_Error_ReannouncesSameMessageAfterClear()
+    {
+        var policy = new LocalImdbIndexAnnouncementPolicy();
+
+        DecideError(policy, "Download failed").Should()
+            .Be(LocalImdbIndexLiveRegion.Error);
+        DecideError(policy, "Download failed").Should()
+            .Be(LocalImdbIndexLiveRegion.None);
+        DecideError(policy, string.Empty).Should()
+            .Be(LocalImdbIndexLiveRegion.None);
+        DecideError(policy, "Download failed").Should()
+            .Be(LocalImdbIndexLiveRegion.Error);
+    }
+
+    private static LocalImdbIndexLiveRegion DecideProgress(
+        LocalImdbIndexAnnouncementPolicy policy,
+        double percent) =>
+        policy.Decide(
+            nameof(LocalImdbIndexViewModel.ProgressText),
+            "Downloading",
+            percent,
+            $"Downloading... {percent} MB",
+            string.Empty);
+
+    private static LocalImdbIndexLiveRegion DecideError(
+        LocalImdbIndexAnnouncementPolicy policy,
+        string error) =>
+        policy.Decide(
+            nameof(LocalImdbIndexViewModel.ErrorText),
+            string.Empty,
+            null,
+            string.Empty,
+            error);
 
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));

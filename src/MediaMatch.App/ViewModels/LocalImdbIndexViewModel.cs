@@ -36,6 +36,14 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public partial string ProgressText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string ProgressPhase { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressBarValue))]
+    [NotifyPropertyChangedFor(nameof(IsProgressIndeterminate))]
+    public partial double? ProgressPercent { get; set; }
+
+    [ObservableProperty]
     public partial bool HasError { get; set; }
 
     [ObservableProperty]
@@ -44,6 +52,10 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public bool CanDownload => !IsBusy;
 
     public bool CanRemove => !IsBusy && IsInstalled;
+
+    public double ProgressBarValue => ProgressPercent ?? 0;
+
+    public bool IsProgressIndeterminate => !ProgressPercent.HasValue;
 
     public Func<Task<bool>> ConfirmTermsAsync { get; set; } =
         () => Task.FromResult(false);
@@ -97,9 +109,12 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             IsBusy = true;
             _operationCancellation = new CancellationTokenSource();
             ClearError();
-            ProgressText = "Preparing index download...";
+            SetProgress("Preparing", null, "Preparing index download...");
             var progress = new Progress<LocalImdbIndexProgress>(
-                item => ProgressText = item.Message);
+                item => SetProgress(
+                    item.Phase,
+                    GetProgressPercent(item.Completed, item.Total),
+                    item.Message));
             var result = await _commands
                 .UpdateAsync(
                     IncludeTv,
@@ -112,12 +127,15 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
                 return;
             }
 
-            ProgressText = string.Empty;
+            ClearProgress();
             await RefreshStatusAsync();
         }
         catch (OperationCanceledException)
         {
-            ProgressText = "Index update cancelled. The previous index was preserved.";
+            SetProgress(
+                "Cancelled",
+                null,
+                "Index update cancelled. The previous index was preserved.");
             await RefreshStatusAfterFailureAsync();
         }
         catch (Exception ex)
@@ -129,6 +147,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         {
             _operationCancellation?.Dispose();
             _operationCancellation = null;
+            ClearProgress();
             IsBusy = false;
         }
     }
@@ -156,7 +175,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
                 SetError(result.Message ?? "The local IMDb index could not be removed.");
                 return;
             }
-            ProgressText = string.Empty;
+            ClearProgress();
             await RefreshStatusAsync();
         }
         catch (Exception ex)
@@ -201,6 +220,24 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         HasError = true;
         ErrorText = message;
     }
+
+    private void SetProgress(
+        string phase,
+        double? percent,
+        string message)
+    {
+        ProgressPhase = phase;
+        ProgressPercent = percent;
+        ProgressText = message;
+    }
+
+    private void ClearProgress() =>
+        SetProgress(string.Empty, null, string.Empty);
+
+    private static double? GetProgressPercent(long completed, long? total) =>
+        total is > 0
+            ? Math.Clamp((double)completed / total.Value * 100, 0, 100)
+            : null;
 
     private static string FormatBytes(long bytes)
     {

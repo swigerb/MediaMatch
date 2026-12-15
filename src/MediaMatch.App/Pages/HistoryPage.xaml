@@ -366,9 +366,7 @@
             Grid.Row="4"
             Padding="12,8"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            CornerRadius="4"
-            AutomationProperties.Name="Status bar"
-            AutomationProperties.LiveSetting="Polite">
+            CornerRadius="4">
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"

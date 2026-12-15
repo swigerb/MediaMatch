@@ -66,6 +66,7 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ListPanelViewModel.cs" Link="LinkedSources\ListPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />

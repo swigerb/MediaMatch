@@ -325,7 +325,6 @@
                 TextAlignment="Right"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
-                AutomationProperties.Name="Diagnostics export status"
                 AutomationProperties.LiveSetting="Polite"
                 TextWrapping="Wrap" />
         </Grid>

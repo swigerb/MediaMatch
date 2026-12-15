@@ -308,7 +308,6 @@
                 Opacity="0"
                 IsHitTestVisible="False"
                 Text="{x:Bind ViewModel.LiveRegionText, Mode=OneWay}"
-                AutomationProperties.Name="Command console announcements"
                 AutomationProperties.AutomationId="CommandConsoleLiveRegion"
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
