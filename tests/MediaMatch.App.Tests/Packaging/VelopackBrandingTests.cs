@@ -66,6 +66,68 @@ public sealed class VelopackBrandingTests
     }
 
     [Fact]
+    public void ImdbData_IsIgnoredAndRejectedFromWindowsPackages()
+    {
+        var gitignore = File.ReadAllText(
+            Path.Combine(RepositoryRoot, ".gitignore"));
+        var script = File.ReadAllText(
+            Path.Combine(RepositoryRoot, "scripts", "release", "pack-windows.ps1"));
+        gitignore.Should().Contain("*.tsv.gz").And.Contain("imdb.db");
+        script.Should().Contain("Assert-NoForbiddenImdbData");
+        script.Should().Contain("$_.Name -like '*.tsv.gz'");
+        script.Should().Contain("$_.Name -eq 'imdb.db'");
+        script.Should().Contain("$fileName -like 'imdb.db.*'");
+
+        var excludedRoots = new[] { ".git", "bin", "obj", "artifacts" };
+        var forbiddenFiles = Directory
+            .EnumerateFiles(RepositoryRoot, "*", SearchOption.AllDirectories)
+            .Where(path =>
+                excludedRoots.All(root =>
+                    !path.Contains(
+                        $"{Path.DirectorySeparatorChar}{root}{Path.DirectorySeparatorChar}",
+                        StringComparison.OrdinalIgnoreCase)))
+            .Where(path =>
+                path.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) ||
+                Path.GetFileName(path).Equals("imdb.db", StringComparison.OrdinalIgnoreCase));
+        forbiddenFiles.Should().BeEmpty(
+            "IMDb data must never be redistributed with MediaMatch");
+    }
+
+    [Fact]
+    public void LocalImdbSettingsCard_ExposesAccessibleOptInControls()
+    {
+        var xaml = File.ReadAllText(Path.Combine(
+            RepositoryRoot,
+            "src",
+            "MediaMatch.App",
+            "Controls",
+            "LocalImdbIndexControl.xaml"));
+        var controlCode = File.ReadAllText(Path.Combine(
+            RepositoryRoot,
+            "src",
+            "MediaMatch.App",
+            "Controls",
+            "LocalImdbIndexControl.xaml.cs"));
+
+        foreach (var automationId in new[]
+        {
+            "LocalImdbIndexCard",
+            "LocalImdbIndexStatus",
+            "LocalImdbIncludeTvToggle",
+            "LocalImdbDownloadButton",
+            "LocalImdbCancelButton",
+            "LocalImdbRemoveButton",
+            "LocalImdbIndexProgress",
+            "LocalImdbDisclaimer"
+        })
+        {
+            xaml.Should().Contain(automationId);
+        }
+        controlCode.Should().Contain("DefaultButton = ContentDialogButton.Close");
+        controlCode.Should().Contain("LocalImdbIndexTerms.Notice");
+    }
+
+    [Fact]
     public void UserVisibleManifestNames_UseMediaMatchWithSpace()
     {
         var manifest = XDocument.Load(

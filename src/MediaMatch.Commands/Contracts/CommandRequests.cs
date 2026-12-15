@@ -85,6 +85,21 @@ public sealed record CacheStatusRequest(
     CommandOutputOptions Output)
     : CommandRequest("cache status", Output);
 
+public sealed record IndexStatusRequest(
+    CommandOutputOptions Output)
+    : CommandRequest("index status", Output);
+
+public sealed record IndexUpdateRequest(
+    bool IncludeTv,
+    bool AcceptTerms,
+    CommandOutputOptions Output)
+    : CommandRequest("index update", Output);
+
+public sealed record IndexRemoveRequest(
+    bool Confirmed,
+    CommandOutputOptions Output)
+    : CommandRequest("index remove", Output);
+
 public sealed record ConfigSetRequest(
     string Key,
     string Value,

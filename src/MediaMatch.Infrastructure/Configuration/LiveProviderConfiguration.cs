@@ -64,7 +64,13 @@ public sealed class LiveProviderConfiguration : ILiveProviderConfiguration
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey,
             AcoustIdApiKey = settings.ApiKeys.AcoustIdApiKey
         };
+        var localImdbIndex = new LocalImdbIndexSettings
+        {
+            Enabled = settings.Metadata.LocalImdbIndex.Enabled,
+            IncludeTv = settings.Metadata.LocalImdbIndex.IncludeTv,
+            IncludeAdult = settings.Metadata.LocalImdbIndex.IncludeAdult
+        };
 
-        return new ProviderConfiguration(api, keys);
+        return new ProviderConfiguration(api, keys, localImdbIndex);
     }
 }

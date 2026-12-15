@@ -163,6 +163,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         // implementations so platform services are not shadowed by the Windows defaults.
         services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
         services.AddMediaMatchSqliteCache();
+        services.AddMediaMatchLocalImdbIndex();
         services.AddUnixInfrastructure();
 
         // Application-layer services
@@ -183,6 +184,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
         services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
+        services.AddSingleton<LocalImdbIndexCommandService>();
         services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
         services.AddSingleton<MediaMatchCommandLine>();
 

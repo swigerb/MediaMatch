@@ -154,6 +154,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Infrastructure (HTTP clients, caching, metadata providers)
         services.AddMediaMatchInfrastructure(config: apiConfig, appSettings: savedSettings);
         services.AddMediaMatchSqliteCache();
+        services.AddMediaMatchLocalImdbIndex();
 
         services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();

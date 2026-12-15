@@ -45,3 +45,9 @@ Thumbs.db
 .squad/backend/
 .squad/.ux-audit/
 .ux-audit-test-temp/
+
+# User-downloaded IMDb non-commercial dataset and generated local index
+*.tsv.gz
+imdb.db
+imdb.db.tmp
+imdb.db.tmp-*

@@ -25,6 +25,7 @@ using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
@@ -33,6 +34,100 @@ namespace MediaMatch.CLI.Tests.Commands;
 
 public sealed class ProductionEntrypointTests
 {
+    [Fact]
+    public async Task IndexUpdate_WithoutTermsAcceptance_ExitsTwoWithoutDownloading()
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var index = new Mock<ILocalImdbIndexService>();
+        services.Replace(ServiceDescriptor.Singleton(index.Object));
+        using var provider = services.BuildServiceProvider();
+        var app = CreateCommandLine(provider);
+
+        var exitCode = await app.InvokeAsync(
+            ["index", "update", "--include-tv", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        index.Verify(
+            service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                It.IsAny<bool>(),
+                It.IsAny<IProgress<LocalImdbIndexProgress>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task IndexCommands_StatusUpdateAndRemoveUseSharedEngineAndSettings()
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var index = new Mock<ILocalImdbIndexService>();
+        var installed = new LocalImdbIndexStatus(
+            true,
+            12,
+            new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+            2048,
+            true,
+            false,
+            1);
+        index.Setup(service => service.GetStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(installed);
+        index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(installed);
+        index.Setup(service => service.RemoveAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        services.Replace(ServiceDescriptor.Singleton(index.Object));
+        using var provider = services.BuildServiceProvider();
+        var app = CreateCommandLine(provider);
+
+        (await app.InvokeAsync(
+            ["index", "status", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+        (await app.InvokeAsync(
+            ["index", "update", "--include-tv", "--accept-terms", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+        (await app.InvokeAsync(
+            ["index", "remove", "--yes", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+
+        index.Verify(service => service.UpdateAsync(
+            new LocalImdbIndexOptions(true, false),
+            true,
+            It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+        index.Verify(
+            service => service.RemoveAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+        var settings = await provider.GetRequiredService<ISettingsRepository>().LoadAsync();
+        settings.Metadata.LocalImdbIndex.Enabled.Should().BeFalse();
+        settings.Metadata.LocalImdbIndex.IncludeTv.Should().BeTrue();
+    }
+
+    private static MediaMatchCommandLine CreateCommandLine(IServiceProvider provider) =>
+        new(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>(),
+                provider.GetRequiredService<IMediaProviderRegistry>()),
+            NullLogger<MediaMatchCommandLine>.Instance);
+
     [Fact]
     public async Task ProductionCatalog_RegistryCliAndPipelineDatasources_MatchPerKind()
     {

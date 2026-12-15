@@ -61,8 +61,31 @@ public sealed class AppSettings
     /// <summary>Performance tuning for file scanning and metadata resolution.</summary>
     public PerformanceSettings Performance { get; set; } = new();
 
+    /// <summary>Metadata provider features that require explicit activation.</summary>
+    public MetadataSettings Metadata { get; set; } = new();
+
     /// <summary>Reusable defaults for terminal and native command invocations.</summary>
     public CommandDefaultSettings CommandDefaults { get; set; } = new();
+}
+
+/// <summary>Settings for optional metadata provider features.</summary>
+public sealed class MetadataSettings
+{
+    /// <summary>Opt-in local IMDb non-commercial dataset index settings.</summary>
+    public LocalImdbIndexSettings LocalImdbIndex { get; set; } = new();
+}
+
+/// <summary>Settings for the profile-local IMDb dataset index.</summary>
+public sealed class LocalImdbIndexSettings
+{
+    /// <summary>Whether the local index participates in automatic metadata resolution.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Whether TV series and miniseries titles are included.</summary>
+    public bool IncludeTv { get; set; }
+
+    /// <summary>Whether adult titles are included.</summary>
+    public bool IncludeAdult { get; set; }
 }
 
 /// <summary>Invocation-local defaults shared by terminal and native command hosts.</summary>

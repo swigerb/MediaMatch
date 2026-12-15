@@ -61,6 +61,23 @@ function Get-StreamHash {
     }
 }
 
+function Assert-NoForbiddenImdbData {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    $forbidden = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
+        $_.Name -like '*.tsv.gz' -or
+        $_.Name -eq 'imdb.db' -or
+        $_.Name -like 'imdb.db.*'
+    })
+    if ($forbidden.Count -ne 0) {
+        throw "Published payload contains forbidden IMDb data: $(
+            ($forbidden | Select-Object -ExpandProperty FullName) -join ', ')"
+    }
+}
+
 foreach ($toolPath in @($DotNetPath, $VpkPath)) {
     if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
         throw "Required tool not found: $toolPath"
@@ -227,6 +244,8 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
     Write-Host "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
 }
 
+Assert-NoForbiddenImdbData -Directory $PublishDirectory
+
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',
     '--packId',
@@ -267,6 +286,16 @@ if ($fullPackage.Count -ne 1) {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($fullPackage[0].FullName)
 try {
+    $forbiddenArchiveEntries = @($archive.Entries | Where-Object {
+        $fileName = [System.IO.Path]::GetFileName($_.FullName)
+        $fileName -like '*.tsv.gz' -or
+        $fileName -eq 'imdb.db' -or
+        $fileName -like 'imdb.db.*'
+    })
+    if ($forbiddenArchiveEntries.Count -ne 0) {
+        throw "Velopack payload contains forbidden IMDb data: $(
+            ($forbiddenArchiveEntries | Select-Object -ExpandProperty FullName) -join ', ')"
+    }
     foreach ($relativePath in $brandingAssets.Keys) {
         $expectedSuffix = $relativePath.Replace('\', '/')
         $entry = @($archive.Entries | Where-Object {

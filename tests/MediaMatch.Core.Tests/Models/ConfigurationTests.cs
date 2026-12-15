@@ -68,6 +68,16 @@ public sealed class PerformanceSettingsTests
 public sealed class AppSettingsNewFeaturesTests
 {
     [Fact]
+    public void LocalImdbIndex_DefaultsToExplicitOptOut()
+    {
+        var settings = new AppSettings();
+
+        settings.Metadata.LocalImdbIndex.Enabled.Should().BeFalse();
+        settings.Metadata.LocalImdbIndex.IncludeTv.Should().BeFalse();
+        settings.Metadata.LocalImdbIndex.IncludeAdult.Should().BeFalse();
+    }
+
+    [Fact]
     public void EnableOpportunisticMode_DefaultTrue()
     {
         var settings = new AppSettings();

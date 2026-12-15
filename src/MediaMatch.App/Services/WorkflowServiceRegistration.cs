@@ -36,6 +36,11 @@ internal static class WorkflowServiceRegistration
         services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
         services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
         services.AddSingleton<MediaMatchCommandLine>();
+        if (services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ILocalImdbIndexService)))
+        {
+            services.AddSingleton<LocalImdbIndexCommandService>();
+        }
 
         services.AddSingleton<HomeViewModel>(sp => new HomeViewModel(
             sp.GetRequiredService<IBatchOperationService>(),
@@ -51,6 +56,11 @@ internal static class WorkflowServiceRegistration
 #endif
             ));
         services.AddTransient<SettingsViewModel>();
+        if (services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ILocalImdbIndexService)))
+        {
+            services.AddTransient<LocalImdbIndexViewModel>();
+        }
 #if !MEDIAMATH_TESTS
         services.AddTransient<HistoryViewModel>(sp => new HistoryViewModel(
             sp.GetRequiredService<IUndoService>(),

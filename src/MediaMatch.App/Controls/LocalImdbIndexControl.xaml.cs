@@ -1,0 +1,60 @@
+using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Services;
+using Microsoft.UI.Xaml.Controls;
+
+namespace MediaMatch.App.Controls;
+
+public sealed partial class LocalImdbIndexControl : UserControl
+{
+    public LocalImdbIndexViewModel ViewModel { get; }
+
+    public LocalImdbIndexControl()
+    {
+        ViewModel = App.GetService<LocalImdbIndexViewModel>();
+        ViewModel.ConfirmTermsAsync = ConfirmTermsAsync;
+        ViewModel.ConfirmRemoveAsync = ConfirmRemoveAsync;
+        InitializeComponent();
+        Loaded += LocalImdbIndexControl_Loaded;
+    }
+
+    private async void LocalImdbIndexControl_Loaded(
+        object sender,
+        Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        Loaded -= LocalImdbIndexControl_Loaded;
+        await ViewModel.LoadAsync();
+    }
+
+    private async Task<bool> ConfirmTermsAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Use the local IMDb dataset?",
+            Content = new TextBlock
+            {
+                Text = LocalImdbIndexTerms.Notice,
+                TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
+            },
+            PrimaryButtonText = "Accept and download",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        var result = await App.GetService<IDialogService>().ShowAsync(dialog);
+        return result == ContentDialogResult.Primary;
+    }
+
+    private async Task<bool> ConfirmRemoveAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Remove the local IMDb index?",
+            Content = "This deletes the downloaded index and disables offline IMDb matching.",
+            PrimaryButtonText = "Remove",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        };
+        var result = await App.GetService<IDialogService>().ShowAsync(dialog);
+        return result == ContentDialogResult.Primary;
+    }
+}
