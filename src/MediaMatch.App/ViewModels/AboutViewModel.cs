@@ -89,6 +89,9 @@ public partial class AboutViewModel : ViewModelBase
         await Launcher.LaunchUriAsync(new Uri(GitHubUrl));
     }
 
+    [ObservableProperty]
+    public partial string CopyStatus { get; set; } = string.Empty;
+
     [RelayCommand]
     private void CopyVersionAndEnvironment()
     {
@@ -97,7 +100,15 @@ public partial class AboutViewModel : ViewModelBase
             RequestedOperation = DataPackageOperation.Copy
         };
         package.SetText(EnvironmentSummary);
-        Clipboard.SetContent(package);
+        try
+        {
+            Clipboard.SetContent(package);
+            CopyStatus = "Version and environment copied.";
+        }
+        catch (COMException)
+        {
+            CopyStatus = "Could not copy version and environment. Check the clipboard and try again.";
+        }
     }
 }
 #endif

@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -120,7 +121,6 @@ public sealed partial class CommandConsolePane : UserControl
             else
             {
                 ToggleRequested?.Invoke(this, EventArgs.Empty);
-                ConsoleToggleButton.Focus(FocusState.Programmatic);
             }
         });
     }
@@ -150,11 +150,21 @@ public sealed partial class CommandConsolePane : UserControl
             return;
         }
 
-        if (args.Key != VirtualKey.Enter || !ViewModel.ExecuteCommand.CanExecute(null))
+        // This handler also receives events handled by the shell's preview route.
+        if (args.Key != VirtualKey.Enter || MainWindow.IsKeyDown(VirtualKey.Control) ||
+            !ViewModel.ExecuteCommand.CanExecute(null))
             return;
 
         args.Handled = true;
         await ViewModel.ExecuteCommand.ExecuteAsync(null);
+    }
+
+    private void CommandConsoleToggleAccelerator_Invoked(
+        KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (KeyboardShortcutPolicy.CanToggleConsole(App.MainWindow.HasOpenModalDialog()))
+            ToggleRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void MoveCaretToEnd() =>

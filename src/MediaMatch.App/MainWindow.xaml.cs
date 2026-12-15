@@ -6,6 +6,7 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Commands;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -13,6 +14,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Serilog;
 using Windows.System;
+using Windows.UI.Core;
 
 namespace MediaMatch.App;
 
@@ -48,6 +50,7 @@ public sealed partial class MainWindow : Window
         Closed += MainWindow_Closed;
         if (Content is UIElement contentElement)
         {
+            contentElement.PreviewKeyDown += Shell_PreviewKeyDown;
             AddShellAccelerator(
                 contentElement,
                 VirtualKey.C,
@@ -165,6 +168,31 @@ public sealed partial class MainWindow : Window
         ToggleConsoleVisibility();
 
     public bool IsCommandConsoleOpen => ConsolePane.Visibility == Visibility.Visible;
+
+    internal static bool IsKeyDown(VirtualKey key) =>
+        (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
+
+    private async void Shell_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        // A focused button consumes Enter before page accelerators, even with Ctrl held.
+        if (args.Key != VirtualKey.Enter || !IsKeyDown(VirtualKey.Control) ||
+            IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu))
+            return;
+
+        if (HasOpenModalDialog())
+            return;
+        if (IsCommandConsoleOpen)
+        {
+            args.Handled = true;
+            return;
+        }
+        if (NavFrame.Content is not HomePage home || IsTextEntryFocused())
+            return;
+
+        args.Handled = true;
+        if (!args.KeyStatus.WasKeyDown)
+            await home.ApplyReviewedShortcutAsync();
+    }
 
     public bool HasOpenModalDialog()
     {

@@ -436,8 +436,13 @@ public sealed class WinUiSafetyRegressionTests
     {
         var pane = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml"));
-        pane.Descendants().Should()
-            .NotContain(element => element.Name.LocalName == "KeyboardAccelerator");
+        var toggle = pane.Descendants().Single(element => element.Name.LocalName == "KeyboardAccelerator");
+        toggle.Ancestors().Should().Contain(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "CommandConsoleInput");
+        ((string?)toggle.Attribute("Key")).Should().Be("C");
+        ((string?)toggle.Attribute("Modifiers")).Should().Be("Control,Shift");
+        Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml.cs").Should().Match(
+            "*args.Key != VirtualKey.Enter || MainWindow.IsKeyDown(VirtualKey.Control)*return;*ViewModel.ExecuteCommand.ExecuteAsync(null)*");
 
         var mainDocument = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -1060,7 +1065,7 @@ public sealed class WinUiSafetyRegressionTests
                 element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
             .ToList();
 
-        accelerators.Should().HaveCount(15);
+        accelerators.Should().HaveCount(14);
         accelerators.Should().OnlyContain(element =>
             (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
         accelerators.Select(element =>
@@ -1073,7 +1078,6 @@ public sealed class WinUiSafetyRegressionTests
                 (null, "F5"),
                 ("Control", "O"),
                 ("Control", "M"),
-                ("Control", "Enter"),
                 ("Control,Shift", "T"),
                 ("Control", "P"),
                 ("Control", "Number1"),
@@ -1105,6 +1109,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("NavigateToSettings();")
             .And.Contain("ShowAsync(new KeyboardShortcutsDialog())");
         main.Should().NotContain("ConsoleAccelerator_Invoked");
+        main.Should().Match("*PreviewKeyDown += Shell_PreviewKeyDown*VirtualKey.Enter*args.Handled = true*args.KeyStatus.WasKeyDown*home.ApplyReviewedShortcutAsync()*");
 
         home.Should().Contain("ViewModel.MatchCommand.ExecuteAsync(null)")
             .And.Contain("ViewModel.RenameCommand.ExecuteAsync(null)")

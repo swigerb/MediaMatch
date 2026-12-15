@@ -108,8 +108,8 @@ Commit provenance does not independently establish third-party reuse rights.
 
 | Asset | Repository provenance |
 |---|---|
-| `site/assets/media-match-logo.jpg` and `site/assets/media-match-mark.png` | Added in `a35fcf8ee035cf527ff8debed0d2bb284602ad9a` |
-| `src/MediaMatch.App/Assets/MediaMatch_Logo.png`, `assets/MediaMatch_Logo.png`, and `site/assets/media-match-logo.jpg` | Regenerated for the preview.3 branding update; UX-20 replaced the unsupported deduplication tagline with organization-focused messaging. The original assets entered the repository in `968b2707ea8fe29c3dfaee8012ea197a721e68d3` |
+| `site/assets/media-match-logo.jpg` and `site/assets/media-match-mark.png` | Added in `a35fcf8ee035cf527ff8debed0d2bb284602ad9a`. UX-20 updated the logo tagline to describe matching and organization. |
+| `src/MediaMatch.App/Assets/MediaMatch_Logo.png` and `assets/MediaMatch_Logo.png` | Regenerated from `site/assets/media-match-logo.jpg` for the preview.3 branding update; the replaced assets entered the repository in `968b2707ea8fe29c3dfaee8012ea197a721e68d3`. UX-20 updated the tagline to match the site logo. |
 | `src/MediaMatch.App/Assets/AppIcon.ico`, `assets/MediaMatch.ico`, and Square/Store/Wide/Splash variants | Regenerated from `site/assets/media-match-mark.png` and `site/assets/media-match-logo.jpg` for the preview.3 branding update; the replaced icon set was generated in `0718ac88d42c20fc70da58513ef0def3e8755a96` |
 
 On December 13, 2026, the maintainer confirmed that the logo and branded assets introduced with
