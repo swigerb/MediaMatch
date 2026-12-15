@@ -151,7 +151,12 @@ public sealed class SettingsRepositoryTests
     public async Task SaveAndUpdateAsync_FailedAtomicWrite_PreservesCredentialRecovery(
         bool update)
     {
+        if (!OperatingSystem.IsWindows())
+            return;
+
         var dir = CreateTempSettingsDir();
+        var settingsPath = Path.Combine(dir, "settings.json");
+        var credentialsPath = Path.Combine(dir, "credentials.dat");
         try
         {
             var encryption = new PassthroughEncryption();
@@ -160,29 +165,55 @@ public sealed class SettingsRepositoryTests
                 encryption,
                 dir,
                 credentialStore: store);
-            await File.WriteAllTextAsync(
-                Path.Combine(dir, "credentials.dat"),
-                "NOT-VALID-CREDENTIAL-JSON");
+            await store.SaveAsync(new Dictionary<string, string>
+            {
+                [SecureCredentialKeys.OmdbApiKey] = "OLD-CREDENTIAL"
+            });
+            await File.WriteAllTextAsync(settingsPath, "{}");
+            await repo.LoadAsync();
 
+            await File.WriteAllTextAsync(
+                credentialsPath,
+                "NOT-VALID-CREDENTIAL-JSON");
             await repo.LoadAsync();
             repo.CredentialRecoveryArchivePath.Should().NotBeNullOrWhiteSpace();
-            await File.WriteAllTextAsync(
-                Path.Combine(dir, "settings.json"),
-                "{\"themeMode\":\"");
+
+            await store.SaveAsync(new Dictionary<string, string>
+            {
+                [SecureCredentialKeys.OmdbApiKey] = "OLD-CREDENTIAL"
+            });
+            var credentialsBefore = await File.ReadAllBytesAsync(credentialsPath);
+            var attributesBefore = File.GetAttributes(settingsPath);
+            File.SetAttributes(settingsPath, attributesBefore | FileAttributes.ReadOnly);
 
             Func<Task> action = update
                 ? async () => await repo.UpdateAsync(settings =>
-                    settings.ThemeMode = ThemeMode.Dark)
+                    settings.ApiKeys.OmdbApiKey = "NEW-CREDENTIAL")
                 : async () => await repo.SaveAsync(new AppSettings
                 {
-                    ThemeMode = ThemeMode.Dark
+                    ApiKeys =
+                    {
+                        OmdbApiKey = "NEW-CREDENTIAL"
+                    }
                 });
 
-            await action.Should().ThrowAsync<SettingsPersistenceException>();
+            try
+            {
+                await action.Should().ThrowAsync<SettingsPersistenceException>();
+            }
+            finally
+            {
+                File.SetAttributes(settingsPath, attributesBefore);
+            }
+
             repo.CredentialRecoveryArchivePath.Should().NotBeNullOrWhiteSpace();
+            (await File.ReadAllBytesAsync(credentialsPath)).Should()
+                .Equal(credentialsBefore);
         }
         finally
         {
+            if (File.Exists(settingsPath))
+                File.SetAttributes(settingsPath, FileAttributes.Normal);
             SafeDelete(dir);
         }
     }

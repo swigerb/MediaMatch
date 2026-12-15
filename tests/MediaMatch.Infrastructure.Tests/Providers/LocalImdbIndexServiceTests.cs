@@ -215,7 +215,7 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             cancellation.Cancel();
             try
             {
-                await update;
+                await update.WaitAsync(TimeSpan.FromSeconds(5));
             }
             catch (OperationCanceledException)
             {

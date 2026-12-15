@@ -226,6 +226,7 @@ public sealed class AnimeMetadataProviderTests
     [Theory]
     [InlineData("""{"errors":[{"message":"query failed"}]}""")]
     [InlineData("""{"data":{"Page":{"media":[]}}}""")]
+    [InlineData("""{"data":{"Page":{"media":[{"id":1,"title":{"romaji":"Partial Success"},"format":"TV"}]}},"errors":[{"message":"partial"}]}""")]
     public async Task AniList_SearchAsync_ErrorOrEmptyMedia_IsNotCached(string json)
     {
         var handler = Handler(HttpStatusCode.OK, json);
