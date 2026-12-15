@@ -181,10 +181,10 @@ public sealed partial class WikidataMovieProvider :
             "movie-external-id",
             MetadataCacheKey.SerializeIdentity(idType.ToString(), normalized),
             language,
-            "2");
+            "3");
         try
         {
-            return await _cache.GetOrCreateAsync(
+            var match = await _cache.GetOrCreateAsync(
                 cacheKey,
                 async token =>
                 {
@@ -231,22 +231,28 @@ public sealed partial class WikidataMovieProvider :
                             continue;
                         }
 
-                        return CreateCandidate(MapEntity(
+                        return MapEntity(
                             qid,
                             entity,
                             searchResult: null,
                             normalizedQuery: string.Empty,
                             requestedYear: null,
-                            searchIndex: 0));
+                            searchIndex: 0);
                     }
 
                     return null;
                 },
-                MetadataCacheJsonSerializerContext.GetTypeInfo<MediaCandidate?>(),
+                MetadataCacheJsonSerializerContext.GetTypeInfo<WikidataMovieMatch?>(),
                 ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
                 ct: ct,
-                isCacheable: static candidate => candidate is not null)
+                isCacheable: static mapped => mapped is not null)
                 .ConfigureAwait(false);
+            if (match is null)
+                return null;
+
+            return CreateCandidate(
+                (await ResolveCountriesAsync([match], config, ct)
+                    .ConfigureAwait(false))[0]);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -276,7 +282,7 @@ public sealed partial class WikidataMovieProvider :
             "3");
         try
         {
-            return await _cache.GetOrCreateAsync(
+            var matches = await _cache.GetOrCreateAsync(
                 cacheKey,
                 async token =>
                 {
@@ -347,10 +353,14 @@ public sealed partial class WikidataMovieProvider :
                         .ToList()
                         .AsReadOnly();
                 },
-                WikidataJsonContext.Default.IReadOnlyListWikidataMovieMatch,
+                MetadataCacheJsonSerializerContext
+                    .GetTypeInfo<IReadOnlyList<WikidataMovieMatch>>(),
                 ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
                 ct: ct,
-                isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+                isCacheable: static results => results.Count > 0)
+                .ConfigureAwait(false);
+            return await ResolveCountriesAsync(matches, config, ct)
+                .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -444,6 +454,103 @@ public sealed partial class WikidataMovieProvider :
                 ct)
             .ConfigureAwait(false) ??
             new WikidataEntitiesResponse();
+    }
+
+    private async Task<IReadOnlyList<WikidataMovieMatch>> ResolveCountriesAsync(
+        IReadOnlyList<WikidataMovieMatch> matches,
+        ApiConfiguration config,
+        CancellationToken ct)
+    {
+        var countryIds = matches
+            .Select(match => match.CountryQid)
+            .Where(WikidataProviderId.IsWellFormed)
+            .Select(qid => qid!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(qid => qid, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (countryIds.Length == 0)
+            return matches;
+
+        var countries = await GetCountryCodesAsync(countryIds, config, ct)
+            .ConfigureAwait(false);
+        if (countries.Count == 0)
+            return matches;
+
+        return matches
+            .Select(match =>
+                match.CountryQid is not null &&
+                countries.TryGetValue(match.CountryQid, out var country)
+                    ? match with { Country = country }
+                    : match)
+            .ToList()
+            .AsReadOnly();
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> GetCountryCodesAsync(
+        IReadOnlyList<string> countryIds,
+        ApiConfiguration config,
+        CancellationToken ct)
+    {
+        var cacheKey = new MetadataCacheKey(
+            "wikidata",
+            "country-iso-map",
+            MetadataCacheKey.SerializeIdentity(
+                string.Join('|', countryIds)),
+            "en",
+            "1");
+        var valueType = MetadataCacheJsonSerializerContext
+            .GetTypeInfo<Dictionary<string, string>>();
+        try
+        {
+            var cached = await _cache.GetOrCreateAsync(
+                    cacheKey,
+                    static _ => Task.FromResult(
+                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)),
+                    valueType,
+                    ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                    ct: ct,
+                    isCacheable: static mapping => mapping is { Count: > 0 })
+                .ConfigureAwait(false);
+            if (cached.Count > 0)
+                return cached;
+
+            var response = await GetEntitiesAsync(countryIds, config, ct)
+                .ConfigureAwait(false);
+            var entities = response.Entities;
+            if (entities is null)
+                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            var mapping = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var countryId in countryIds)
+            {
+                if (!TryGetEntity(entities, countryId, out var entity))
+                    continue;
+
+                var isoCode = GetStringClaim(entity, "P297");
+                if (isoCode is { Length: 2 })
+                    mapping[countryId] = isoCode.ToUpperInvariant();
+            }
+
+            if (mapping.Count == 0)
+                return mapping;
+
+            return await _cache.GetOrCreateAsync(
+                    cacheKey,
+                    _ => Task.FromResult(mapping),
+                    valueType,
+                    ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+                    ct: ct,
+                    isCacheable: static value => value is { Count: > 0 })
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                ex,
+                "Wikidata country mapping failed for {CountryIds}",
+                string.Join(", ", countryIds));
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     private ApiConfiguration GetConfiguration() =>
@@ -569,6 +676,7 @@ public sealed partial class WikidataMovieProvider :
             GetTmdbId(entity)?.ToString(CultureInfo.InvariantCulture),
             GetLanguage(entity),
             null,
+            GetCountryQid(entity),
             aliases,
             searchIndex,
             titleSimilarity,
@@ -683,6 +791,15 @@ public sealed partial class WikidataMovieProvider :
     private static string? GetStringClaim(WikidataEntity entity, string property) =>
         GetStringClaims(entity, property).FirstOrDefault(
             value => !string.IsNullOrWhiteSpace(value));
+
+    private static string? GetCountryQid(WikidataEntity entity) =>
+        GetEntityClaims(entity, "P495")
+            .Select(GetClaimValue)
+            .Where(value => value.ValueKind == JsonValueKind.Object)
+            .Select(value => GetStringProperty(value, "id"))
+            .Where(WikidataProviderId.IsWellFormed)
+            .Select(NormalizeQid)
+            .FirstOrDefault();
 
     private static int? GetTmdbId(WikidataEntity entity)
     {
@@ -868,7 +985,7 @@ public sealed partial class WikidataMovieProvider :
         public JsonElement Value { get; set; }
     }
 
-    private sealed record WikidataMovieMatch(
+    internal sealed record WikidataMovieMatch(
         string Qid,
         string Title,
         string CanonicalTitle,
@@ -877,6 +994,7 @@ public sealed partial class WikidataMovieProvider :
         string? TmdbId,
         string? Language,
         string? Country,
+        string? CountryQid,
         IReadOnlyList<string> Aliases,
         int SearchIndex,
         float TitleSimilarity,
@@ -887,6 +1005,5 @@ public sealed partial class WikidataMovieProvider :
     [JsonSerializable(typeof(WikidataSearchResponse))]
     [JsonSerializable(typeof(WikidataQueryResponse))]
     [JsonSerializable(typeof(WikidataEntitiesResponse))]
-    [JsonSerializable(typeof(IReadOnlyList<WikidataMovieMatch>))]
     private partial class WikidataJsonContext : JsonSerializerContext;
 }

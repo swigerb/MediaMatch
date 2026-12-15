@@ -101,6 +101,24 @@ public sealed class ReleaseInfoParserTests
         result.Episode.Should().Be(2);
     }
 
+    [Theory]
+    [InlineData("Attack on Titan Season 2 - 05.mkv", 2, 5)]
+    [InlineData("Attack on Titan S02 - 05.mkv", 2, 5)]
+    [InlineData("Attack on Titan Season 2 Episode 5.mkv", 2, 5)]
+    public void ParseSeasonEpisode_SeasonForms_ExtractIdentityAndCleanTitle(
+        string fileName,
+        int expectedSeason,
+        int expectedEpisode)
+    {
+        var result = _parser.ParseSeasonEpisode(fileName);
+
+        result.Should().NotBeNull();
+        result!.Season.Should().Be(expectedSeason);
+        result.Episode.Should().Be(expectedEpisode);
+        result.AbsoluteNumber.Should().BeNull();
+        _parser.CleanTitle(fileName).Should().Be("Attack on Titan");
+    }
+
     // ── Year parsing ────────────────────────────────────────────────────
 
     [Theory]

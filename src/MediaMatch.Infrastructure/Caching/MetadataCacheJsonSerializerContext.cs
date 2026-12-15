@@ -12,12 +12,13 @@ namespace MediaMatch.Infrastructure.Caching;
 [JsonSerializable(typeof(IReadOnlyList<Movie>))]
 [JsonSerializable(typeof(IReadOnlyList<OmdbSeriesMatch>))]
 [JsonSerializable(typeof(IReadOnlyList<Artwork>))]
-[JsonSerializable(typeof(MediaCandidate))]
 [JsonSerializable(typeof(IReadOnlyList<MediaCandidate>))]
 [JsonSerializable(typeof(JikanMetadataProvider.JikanEpisodeFetchResult))]
 [JsonSerializable(typeof(MovieInfo))]
 [JsonSerializable(typeof(SeriesInfo))]
 [JsonSerializable(typeof(Dictionary<int, int>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(IReadOnlyList<WikidataMovieProvider.WikidataMovieMatch>))]
 internal partial class MetadataCacheJsonSerializerContext : JsonSerializerContext
 {
     public static JsonTypeInfo<T> GetTypeInfo<T>()

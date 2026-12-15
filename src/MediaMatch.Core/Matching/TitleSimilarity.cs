@@ -65,8 +65,12 @@ public static partial class TitleSimilarity
         return previous[right.Length];
     }
 
-    private static string Normalize(string value)
+    /// <summary>Normalizes a title for punctuation-insensitive identity comparison.</summary>
+    public static string Normalize(string? value)
     {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
         var result = value.ToLowerInvariant();
         result = PunctuationPattern().Replace(result, " ");
         result = WhitespacePattern().Replace(result, " ");

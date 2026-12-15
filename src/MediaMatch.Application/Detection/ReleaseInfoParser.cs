@@ -34,6 +34,10 @@ public sealed partial class ReleaseInfoParser
     [GeneratedRegex(@"[Ss]eason\s+(\d{1,2})\s+[Ee]pisode\s+(\d{1,3})", RegexOptions.Compiled)]
     private static partial Regex SeasonEpisodeWordRegex();
 
+    // Season 2 - 05, S02 - 05
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Season\s+|S)(\d{1,2})\s*-\s*(\d{1,3})(?!\d)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex SeasonDashEpisodeRegex();
+
     // Absolute range: 01-02 (at start or after space/bracket)
     [GeneratedRegex(@"(?:^|[\s\[])(\d{2,3})\s*-\s*(\d{2,3})(?=[\s\].]|$)", RegexOptions.Compiled)]
     private static partial Regex AbsoluteRangeRegex();
@@ -250,6 +254,14 @@ public sealed partial class ReleaseInfoParser
         }
 
         m = SeasonEpisodeWordRegex().Match(name);
+        if (m.Success)
+        {
+            return new SeasonEpisodeMatch(
+                int.Parse(m.Groups[1].Value),
+                int.Parse(m.Groups[2].Value));
+        }
+
+        m = SeasonDashEpisodeRegex().Match(name);
         if (m.Success)
         {
             return new SeasonEpisodeMatch(
@@ -476,6 +488,7 @@ public sealed partial class ReleaseInfoParser
         SetFirstBoundary(NxNNRegex().Match(name), ref boundary);
         SetFirstBoundary(EpisodeRangeWordRegex().Match(name), ref boundary);
         SetFirstBoundary(SeasonEpisodeWordRegex().Match(name), ref boundary);
+        SetFirstBoundary(SeasonDashEpisodeRegex().Match(name), ref boundary);
         SetFirstBoundary(AbsoluteRangeRegex().Match(name), ref boundary);
         SetFirstBoundary(AbsoluteEpisodeRegex().Match(name), ref boundary);
 

@@ -164,6 +164,74 @@ public sealed class AnimeProviderReentrancyTests
     }
 
     [Fact]
+    public async Task MatchingPipeline_AniListSeasonDashForm_IsApplyReady()
+    {
+        var cacheDirectory = CreateCacheDirectory();
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(
+            memoryCache,
+            persistentCacheDirectory: cacheDirectory);
+        var aniListRequests = 0;
+        var aniListHandler = MockHandler((_, _) =>
+        {
+            aniListRequests++;
+            return Json(
+                """{"data":{"Page":{"media":[{"id":200,"idMal":2001,"title":{"english":"Attack on Titan Season 2","romaji":"Shingeki no Kyojin Season 2"},"synonyms":["Attack on Titan"],"episodes":12,"format":"TV","status":"FINISHED","seasonYear":2017}]}}}""");
+        });
+        var jikanHandler = MockHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(
+                "/episodes",
+                StringComparison.Ordinal))
+            {
+                return Json(
+                    """{"pagination":{"has_next_page":false,"last_visible_page":1},"data":[{"mal_id":5,"title":"Historia","aired":"2017-05-13"}]}""");
+            }
+
+            return Json(
+                """{"data":{"mal_id":2001,"title":"Shingeki no Kyojin Season 2","title_english":"Attack on Titan Season 2","title_synonyms":["Attack on Titan 2"],"episodes":12,"status":"Finished Airing","year":2017}}""");
+        });
+        var settings = new AppSettings { EnableOpportunisticMode = false };
+        var jikan = CreateJikan(jikanHandler.Object, cache, settings);
+        var aniList = CreateAniList(
+            aniListHandler.Object,
+            cache,
+            settings,
+            jikan);
+        var registry = new MediaProviderRegistry([aniList, jikan]);
+        var pipeline = new MatchingPipeline(
+            [aniList],
+            [],
+            appSettings: settings,
+            providerRegistry: registry,
+            tieredResolver: new TieredMetadataResolver(
+                registry,
+                new ResolvedIdentityCache(cache),
+                []));
+
+        try
+        {
+            var result = await pipeline.ProcessAsync(
+                @"C:\media\Attack on Titan Season 2 - 05.mkv",
+                new MatchingOptions(
+                    MediaType.Anime,
+                    datasource: "anilist"));
+
+            result.IsMatch.Should().BeTrue();
+            result.IsApplyReady.Should().BeTrue();
+            result.Episode.Should().NotBeNull();
+            result.Episode!.Season.Should().Be(2);
+            result.Episode.EpisodeNumber.Should().Be(5);
+            result.Episode.SeriesName.Should().Be("Attack on Titan Season 2");
+            aniListRequests.Should().Be(1);
+        }
+        finally
+        {
+            DeleteCacheDirectory(cacheDirectory);
+        }
+    }
+
+    [Fact]
     public async Task Jikan_GetEpisodesAsync_LastPageFalse_IsCompleteAndCached()
     {
         var cacheDirectory = CreateCacheDirectory();
