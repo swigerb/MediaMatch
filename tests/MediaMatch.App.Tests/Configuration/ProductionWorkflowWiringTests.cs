@@ -26,6 +26,75 @@ namespace MediaMatch.App.Tests.Configuration;
 public sealed class ProductionWorkflowWiringTests
 {
     [Fact]
+    public async Task ProductionDi_ProviderConsumersUseStableRegistryIds()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_provider_identity_di_");
+        try
+        {
+            var settingsRepository = new Mock<ISettingsRepository>();
+            settingsRepository
+                .Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AppSettings());
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0
+                },
+                appSettings: new AppSettings
+                {
+                    ApiKeys = new ApiKeySettings
+                    {
+                        TmdbApiKey = "configured",
+                        TvdbApiKey = "configured"
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton(settingsRepository.Object);
+            services.AddSingleton(Mock.Of<IFolderPickerService>());
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+
+            provider.GetRequiredService<EpisodesPanelViewModel>()
+                .DatasourceOptions.Should().Equal(
+                    "TheMovieDB",
+                    "TheTVDB",
+                    "TVmaze");
+
+            provider.GetRequiredService<AniDbTvdbMappingProvider>()
+                .ResolveTvdbProvider()
+                .Should().BeOfType<TvdbEpisodeProvider>();
+
+            var request = new ConfigCheckRequest(
+                new CommandOutputOptions(CommandOutputFormat.Json));
+            var result = await provider.GetRequiredService<ICommandExecutor>()
+                .ExecuteAsync(
+                    request,
+                    new CommandExecutionContext(
+                        Guid.NewGuid(),
+                        cacheDirectory.FullName,
+                        request.Output,
+                        Mock.Of<IConsoleOutput>(),
+                        Mock.Of<ICommandInteraction>()));
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            result.Items!.Value.EnumerateArray()
+                .Select(item => item.GetProperty("name").GetString())
+                .Should().Equal(
+                    "tmdb",
+                    "omdb",
+                    "tvdb",
+                    "tvmaze",
+                    "wikidata",
+                    "opensubtitles");
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void DesktopProductionProviders_AllHaveHttpsAttributionMetadata()
     {
         var cacheDirectory =

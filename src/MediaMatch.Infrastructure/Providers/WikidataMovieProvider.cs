@@ -15,6 +15,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>Movie identity provider backed by the unauthenticated Wikidata Action API.</summary>
 public sealed partial class WikidataMovieProvider :
     IMovieProvider,
+    IProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider,
     IProviderStringIdMovieProvider,
@@ -47,6 +48,9 @@ public sealed partial class WikidataMovieProvider :
 
     /// <inheritdoc />
     public string Id => "wikidata";
+
+    /// <inheritdoc />
+    public string ProviderId => Id;
 
     /// <inheritdoc />
     public string DisplayName => "Wikidata";

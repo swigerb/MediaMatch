@@ -11,7 +11,10 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Subtitle provider backed by the OpenSubtitles REST API v1.
 /// </summary>
-public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
+public sealed partial class OpenSubtitlesProvider :
+    ISubtitleProvider,
+    IProviderIdentity,
+    IConfiguredMetadataProvider
 {
     private const string BaseUrl = "https://api.opensubtitles.com/api/v1";
 
@@ -24,6 +27,9 @@ public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
 
     /// <inheritdoc />
     public string Name => "OpenSubtitles";
+
+    /// <inheritdoc />
+    public string ProviderId => "opensubtitles";
 
     /// <summary>Returns true if an OpenSubtitles API key has been configured.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(GetApiKey());

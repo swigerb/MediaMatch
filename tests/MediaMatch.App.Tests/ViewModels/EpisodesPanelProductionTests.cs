@@ -13,14 +13,14 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class EpisodesPanelProductionTests
 {
     [Theory]
-    [InlineData("TMDb", 0)]
-    [InlineData("TVDb", 1)]
+    [InlineData("tmdb", 0)]
+    [InlineData("tvdb", 1)]
     public async Task ProductionFactory_SelectedDatasource_UsesThatProviderAndOrder(
-        string selectedProviderName,
+        string selectedProviderId,
         int selectedIndex)
     {
-        var tmdb = CreateProvider("TMDb");
-        var tvdb = CreateProvider("TVDb");
+        var tmdb = CreateProvider("tmdb", "TMDB");
+        var tvdb = CreateProvider("tvdb", "TheTVDB");
         using var services = CreateServices(
             [tmdb.Object, tvdb.Object],
             tmdbKey: "tmdb-key",
@@ -34,8 +34,8 @@ public sealed class EpisodesPanelProductionTests
 
         vm.DatasourceOptions.Should().Equal("TheMovieDB", "TheTVDB");
         vm.Episodes.Should().ContainSingle();
-        var selected = selectedProviderName == "TMDb" ? tmdb : tvdb;
-        var other = selectedProviderName == "TMDb" ? tvdb : tmdb;
+        var selected = selectedProviderId == "tmdb" ? tmdb : tvdb;
+        var other = selectedProviderId == "tmdb" ? tvdb : tmdb;
         selected.Verify(
             provider => provider.SearchAsync(
                 "Dune",
@@ -63,8 +63,8 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task ProductionFactory_UnsupportedAndUnconfiguredProviders_MakeNoRequest()
     {
-        var tmdb = CreateProvider("TMDb");
-        var unsupported = CreateProvider("Other");
+        var tmdb = CreateProvider("tmdb", "TMDB");
+        var unsupported = CreateProvider("other", "Other");
         using var services = CreateServices(
             [tmdb.Object, unsupported.Object],
             tmdbKey: string.Empty,
@@ -92,7 +92,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task ProductionFactory_TvMazeWithoutCredentials_IsAvailable()
     {
-        var tvMaze = CreateProvider("TVMaze");
+        var tvMaze = CreateProvider("tvmaze", "TVmaze");
         tvMaze.As<IConfiguredMetadataProvider>()
             .SetupGet(provider => provider.IsConfigured)
             .Returns(true);
@@ -130,7 +130,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public void ProductionFactory_SelectorChoices_SurviveBindingRefresh()
     {
-        var tvMaze = CreateProvider("TVMaze");
+        var tvMaze = CreateProvider("tvmaze", "TVmaze");
         tvMaze.As<IConfiguredMetadataProvider>()
             .SetupGet(provider => provider.IsConfigured)
             .Returns(true);
@@ -157,8 +157,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task FindAsync_AmbiguousResults_DoesNotSelectFirstResult()
     {
-        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
-        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var provider = CreateProvider("tmdb", "TMDB");
         provider
             .Setup(candidate => candidate.SearchAsync(
                 "Dune",
@@ -189,8 +188,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task FindAsync_SeveranceCandidates_UsesOnlyProviderSuppliedMetadata()
     {
-        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
-        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var provider = CreateProvider("tmdb", "TMDB");
         var severance = new SearchResult("Severance", 101);
         var severancePay = new SearchResult("Severance: The Pay", 202);
         provider
@@ -244,8 +242,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task SelectSeriesAsync_LoadsOnlyChosenCandidateAndGroupsEpisodes()
     {
-        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
-        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var provider = CreateProvider("tmdb", "TMDB");
         var first = new SearchResult("Severance", 101);
         var second = new SearchResult("Severance UK", 202);
         provider
@@ -304,8 +301,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task FindAsync_StaleSearch_DoesNotReplaceNewerResults()
     {
-        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
-        provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        var provider = CreateProvider("tmdb", "TMDB");
         var oldCompletion =
             new TaskCompletionSource<IReadOnlyList<SearchResult>>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
@@ -350,7 +346,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task FindAsync_SelectedSeason_PopulatesOnlyMatchingGroup()
     {
-        var provider = CreateProvider("TMDb");
+        var provider = CreateProvider("tmdb", "TMDB");
         provider
             .Setup(candidate => candidate.GetEpisodesAsync(
                 It.Is<SearchResult>(result => result.Name == "Dune"),
@@ -404,7 +400,7 @@ public sealed class EpisodesPanelProductionTests
                 "S01E01 - Good News About Hell - 2022-02-18");
             handoff.Should().NotBeNull();
             handoff!.LoadedFiles.Should().Equal(existing);
-            handoff.ProviderName.Should().Be("TVMaze");
+            handoff.ProviderName.Should().Be("TVmaze");
             handoff.Series.Id.Should().Be(42);
             handoff.SeriesInfo.Name.Should().Be("Severance");
             handoff.Episodes.Should().ContainSingle();
@@ -418,8 +414,7 @@ public sealed class EpisodesPanelProductionTests
     [Fact]
     public async Task SelectSeriesAsync_ChangingCandidate_ChangesHandoffIdentity()
     {
-        var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
-        provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        var provider = CreateProvider("tvdb", "TheTVDB");
         var severance = new SearchResult("Severance", 101);
         var severanceUk = new SearchResult("Severance UK", 202);
         provider
@@ -460,8 +455,8 @@ public sealed class EpisodesPanelProductionTests
             vm.SendToRenameCommand.Execute(null);
 
             identities.Should().Equal(
-                ("TVDb", 101),
-                ("TVDb", 202));
+                ("TheTVDB", 101),
+                ("TheTVDB", 202));
         }
         finally
         {
@@ -474,6 +469,9 @@ public sealed class EpisodesPanelProductionTests
     {
         var aniDb = new Mock<IAniDbProvider>(MockBehavior.Strict);
         aniDb.SetupGet(provider => provider.Name).Returns("AniDB");
+        aniDb.As<IProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("anidb");
         aniDb
             .Setup(provider => provider.GetAnimeEpisodesAsync(
                 123,
@@ -505,6 +503,9 @@ public sealed class EpisodesPanelProductionTests
     {
         var aniDb = new Mock<IAniDbProvider>(MockBehavior.Strict);
         aniDb.SetupGet(provider => provider.Name).Returns("AniDB");
+        aniDb.As<IProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("anidb");
         using var services = CreateServices(
             [aniDb.Object],
             aniDbClientName: "configured-client");
@@ -527,10 +528,15 @@ public sealed class EpisodesPanelProductionTests
             Times.Never);
     }
 
-    private static Mock<IEpisodeProvider> CreateProvider(string name)
+    private static Mock<IEpisodeProvider> CreateProvider(
+        string providerId,
+        string name)
     {
         var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns(name);
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns(providerId);
         provider
             .Setup(candidate => candidate.SearchAsync(
                 "Dune",
@@ -602,7 +608,7 @@ public sealed class EpisodesPanelProductionTests
                 $"Season {episode.Season}",
                 [new EpisodeListItem(episode)]));
             SetSelectedSeriesContext(
-                "TVMaze",
+                "TVmaze",
                 new SearchResult(episode.SeriesName, 42),
                 new SeriesInfo(
                     episode.SeriesName,
