@@ -44,6 +44,7 @@ public partial class FileItemViewModel : ViewModelBase
         ProviderSource = identity?.ProviderSource ?? string.Empty;
         MatchIdentity = identity?.DisplayText ?? string.Empty;
         ProviderId = identity?.ProviderId ?? string.Empty;
+        UnitId = preview.UnitId;
         IsMatched = preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
         PreviewWarning = string.Join(Environment.NewLine, preview.Warnings);
@@ -130,6 +131,10 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ProviderId { get; set; } = string.Empty;
 
+    /// <summary>Gets the atomic companion unit that owns this reviewed row.</summary>
+    [ObservableProperty]
+    public partial Guid UnitId { get; set; }
+
     /// <summary>Gets or sets a value indicating whether this file has been successfully matched.</summary>
     [ObservableProperty]
     public partial bool IsMatched { get; set; }
@@ -200,12 +205,12 @@ public partial class FileItemViewModel : ViewModelBase
             if (IsMatched)
             {
                 name = string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
-                    ? $"{OriginalFileName}, {MediaType}, matched, {MatchConfidence:P0} confidence"
-                    : $"{OriginalFileName} → {NewFileName}, {MediaType}, {MatchConfidence:P0} confidence";
+                    ? $"{OriginalFileName}, {MediaTypeDisplay}, matched, {MatchConfidence:P0} confidence"
+                    : $"{OriginalFileName} → {NewFileName}, {MediaTypeDisplay}, {MatchConfidence:P0} confidence";
             }
             else
             {
-                name = $"{OriginalFileName}, {MediaType}, no match";
+                name = $"{OriginalFileName}, {MediaTypeDisplay}, no match";
             }
             var warning = SingleLine(PreviewWarning);
             return warning.Length == 0 ? name : $"{name}, warning: {warning}";
@@ -224,9 +229,18 @@ public partial class FileItemViewModel : ViewModelBase
     public string SourceAutomationName => SourceStatus switch
     {
         SourceMatchStatus.Matched =>
-            $"{OriginalFileName}, {MediaType}, matched, {SourceMatchConfidence:P0} confidence",
-        SourceMatchStatus.NoMatch => $"{OriginalFileName}, {MediaType}, no match",
-        _ => $"{OriginalFileName}, {MediaType}, pending match"
+            $"{OriginalFileName}, {MediaTypeDisplay}, matched, {SourceMatchConfidence:P0} confidence",
+        SourceMatchStatus.NoMatch => $"{OriginalFileName}, {MediaTypeDisplay}, no match",
+        _ => $"{OriginalFileName}, {MediaTypeDisplay}, pending match"
+    };
+
+    /// <summary>Gets the friendly media type used by native UI automation.</summary>
+    public string MediaTypeDisplay => MediaType switch
+    {
+        nameof(Core.Enums.MediaType.TvSeries) => "TV Series",
+        nameof(Core.Enums.MediaType.Unknown) => "Unknown",
+        var value when !string.IsNullOrWhiteSpace(value) => value,
+        _ => "Media file"
     };
 
     /// <summary>Screen reader name for the Source Files selection checkbox.</summary>
@@ -323,6 +337,7 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnMediaTypeChanged(string value)
     {
+        OnPropertyChanged(nameof(MediaTypeDisplay));
         OnPropertyChanged(nameof(AutomationName));
         OnPropertyChanged(nameof(SourceAutomationName));
     }

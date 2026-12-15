@@ -113,8 +113,9 @@ public sealed class HomeViewModelProductionTests
             calls[0].Options.EpisodeSeriesContext!.Series.Id.Should().Be(101);
             vm.MatchedFiles.Should().ContainSingle();
             vm.MatchedFiles[0].NewFileName.Should().Contain("Severance");
-            vm.MatchedFiles[0].IsSelected.Should().BeFalse();
-            vm.CanApplyRenames.Should().BeFalse();
+            vm.MatchedFiles[0].IsSelected.Should().BeTrue(
+                "a clean high-confidence row requires no extra checkbox click");
+            vm.CanApplyRenames.Should().BeTrue();
             vm.StatusMessage.Should().Contain("3 incompatible file(s)");
 
             var otherSeries = Handoff(
@@ -131,7 +132,7 @@ public sealed class HomeViewModelProductionTests
                 .Be("Severance UK");
             vm.MatchedFiles.Should().ContainSingle();
             vm.MatchedFiles[0].NewFileName.Should().Contain("Severance UK");
-            vm.CanApplyRenames.Should().BeFalse();
+            vm.CanApplyRenames.Should().BeTrue();
 
             var occupied = vm.MatchedFiles[0].PreviewDestination;
             await File.WriteAllTextAsync(occupied, "existing destination");
@@ -148,7 +149,7 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task MatchCommand_ExplicitSubset_OnlyPreviewsCheckedSourcesAndNeverApprovesThem()
+    public async Task MatchCommand_ExplicitSubset_PreviewsCheckedSourcesAndPreselectsCleanRows()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_subset_").FullName;
         try
@@ -170,8 +171,6 @@ public sealed class HomeViewModelProductionTests
             preview.Verify(service => service.PreviewPlanAsync(
                 It.Is<IReadOnlyList<string>>(paths => paths.Count == 1 && paths[0] == files[1]),
                 It.IsAny<string>(), root, RenameAction.Move, It.IsAny<CancellationToken>()), Times.Once);
-            vm.CanApplyRenames.Should().BeFalse();
-            vm.SelectAllReviewedCommand.Execute(null);
             vm.CanApplyRenames.Should().BeTrue();
             vm.SetReviewedFilesSelected(false);
             vm.CanApplyRenames.Should().BeFalse();
@@ -282,8 +281,9 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<CancellationToken>()),
                 Times.Once);
             vm.MatchedFiles.Should().HaveCount(3);
-            vm.MatchedFiles.Should().OnlyContain(file => !file.IsSelected);
+            vm.MatchedFiles.Should().OnlyContain(file => file.IsSelected);
 
+            vm.SetReviewedFilesSelected(false);
             vm.MatchedFiles[0].IsSelected = true;
             vm.MatchedFiles[2].IsSelected = true;
             vm.AreAllReviewedFilesSelected.Should().BeNull();
@@ -1450,7 +1450,8 @@ public sealed class HomeViewModelProductionTests
             vm.MatchedFiles.Should().ContainSingle();
             vm.MatchedFiles[0].IsMatched.Should().BeFalse();
             vm.MatchedFiles[0].PreviewWarning.Should().Contain("Ambiguous");
-            vm.FileCountDisplay.Should().EndWith(" | 0 matched | 1 needs review");
+            vm.FileCountDisplay.Should().EndWith(
+                " | 0 matched | 0/0 selected for Apply | 1 needs review");
             vm.WorkflowStepTitle.Should().Be("No valid matches");
             vm.StatusMessage.Should().NotContain("select all for Apply");
             vm.CanApplyRenames.Should().BeFalse();
@@ -1842,6 +1843,7 @@ public sealed class HomeViewModelProductionTests
             vm.SelectedRenameActionIndex = 1;
             vm.AddFiles(sources);
             await vm.MatchCommand.ExecuteAsync(null);
+            vm.SetReviewedFilesSelected(false);
             vm.MatchedFiles[0].IsSelected = true;
             vm.MatchedFiles[2].IsSelected = true;
 

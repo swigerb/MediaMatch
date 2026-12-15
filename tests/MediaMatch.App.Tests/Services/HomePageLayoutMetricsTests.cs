@@ -71,8 +71,8 @@ public sealed class HomePageLayoutMetricsTests
     private const double PaneSpacing = 4;
     private const double PaneBorder = 2;
 
-    // Matched Names row: 8 padding + destination 20 + folder 16 + identity 16 + Match by ID 32 + 4 margin.
-    private const double MatchedRowHeight = 96 + 8 + 8;
+    // A clean paired row is two 20/16-DIP lines, 32-DIP checkbox/action chrome and 8-DIP padding.
+    private const double MatchedRowHeight = HomePageLayoutMetrics.CompactReviewRowHeight;
 
     [Theory]
     // 520x640 DIP, console open: ShortPageHeight spacing (4), page viewport ~320 DIP, panes side by side.
@@ -113,6 +113,18 @@ public sealed class HomePageLayoutMetricsTests
 
         contentHeight.Should().Be(1100);
         listViewport.Should().BeGreaterThan(HomePageLayoutMetrics.ListViewportCeiling);
+    }
+
+    [Fact]
+    public void PairedReviewRows_DefaultViewportFitsAtLeastTwiceTheFourRowBaseline()
+    {
+        const double issueViewportPhysicalPixels = 703;
+        const double issueScale = 1.5;
+
+        HomePageLayoutMetrics.CompleteRowsInViewport(
+                viewportHeight: issueViewportPhysicalPixels,
+                HomePageLayoutMetrics.CompactReviewRowHeight * issueScale)
+            .Should().BeGreaterThanOrEqualTo(8);
     }
 
     [Theory]
