@@ -62,10 +62,12 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <SelectorBar x:Name="TabSelector" Grid.Column="0" SelectionChanged="TabSelector_SelectionChanged">
+            <SelectorBar x:Name="TabSelector" Grid.Column="0" AutomationProperties.AutomationId="DiagnosticsTabs">
                 <SelectorBarItem Text="Logs" IsSelected="True" Tag="logs"
+                                 AutomationProperties.AutomationId="DiagnosticsLogsTab"
                                  AutomationProperties.Name="Logs tab" />
                 <SelectorBarItem Text="Traces" Tag="traces"
+                                 AutomationProperties.AutomationId="DiagnosticsTracesTab"
                                  AutomationProperties.Name="Traces tab" />
             </SelectorBar>
 
@@ -118,7 +120,7 @@
                 x:Name="SearchBox"
                 Grid.Column="0"
                 PlaceholderText="Search logs..."
-                TextChanged="SearchBox_TextChanged"
+                AutomationProperties.AutomationId="DiagnosticsSearch"
                 AutomationProperties.Name="Search logs" />
 
             <ComboBox
@@ -126,7 +128,7 @@
                 Grid.Column="1"
                 MinWidth="150"
                 SelectedIndex="0"
-                SelectionChanged="LevelFilter_SelectionChanged"
+                AutomationProperties.AutomationId="DiagnosticsLevelFilter"
                 AutomationProperties.Name="Log level filter">
                 <ComboBoxItem Content="All Levels" />
                 <ComboBoxItem Content="🔘 Verbose" />

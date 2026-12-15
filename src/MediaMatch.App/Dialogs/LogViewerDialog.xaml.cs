@@ -25,8 +25,11 @@ public sealed partial class LogViewerDialog : ContentDialog
         LogListView.ItemsSource = ViewModel.LogEntries;
         TraceListView.ItemsSource = ViewModel.TraceEntries;
 
+        // Initial XAML selections fire before the lists and footer exist.
+        TabSelector.SelectionChanged += TabSelector_SelectionChanged;
+        LevelFilter.SelectionChanged += LevelFilter_SelectionChanged;
+        SearchBox.TextChanged += SearchBox_TextChanged;
         LoadLogs();
-        ApplyViewState();
 
         _activityListener = new ActivityListener
         {

@@ -1293,6 +1293,15 @@ public sealed class WinUiSafetyRegressionTests
         var document = XDocument.Parse(xaml);
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
 
+        foreach (var control in new[] { "TabSelector", "LevelFilter" })
+        {
+            var selector = document.Descendants().Single(e => (string?)e.Attribute(xamlNamespace + "Name") == control);
+            selector.Attribute("SelectionChanged").Should().BeNull(
+                "the default selection fires before the diagnostics lists and footer are initialized");
+            codeBehind.IndexOf($"{control}.SelectionChanged +=", StringComparison.Ordinal)
+                .Should().BeGreaterThan(codeBehind.IndexOf("InitializeComponent();", StringComparison.Ordinal));
+        }
+
         xaml.Should().NotContain("Foreground=\"White\"");
         xaml.Should().NotContain("Tapped=");
         xaml.Should().NotContain("Click to filter");
