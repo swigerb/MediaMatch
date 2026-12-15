@@ -15,6 +15,10 @@ public sealed partial class JikanMetadataProvider :
     IEpisodeProvider,
     IExactIdMetadataProvider
 {
+    // Jikan returns at most 100 episode rows per page. This cap bounds malformed
+    // responses even when a series episode count is unavailable.
+    private const int EpisodePageSize = 100;
+    private const int MaximumEpisodePages = 100;
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
     private readonly ApiConfiguration _config;
@@ -83,7 +87,7 @@ public sealed partial class JikanMetadataProvider :
                         .Where(anime =>
                             AnimeMetadataSupport.GetSeason(
                                 FirstTitle(anime)) == requestedSeason)
-                        .Select(anime => CreateCandidate(anime, query.Title, requestedSeason))
+                        .Select(anime => CreateCandidate(anime, requestedSeason))
                         .Where(candidate => !string.IsNullOrWhiteSpace(candidate.Title))
                         .ToList()
                         .AsReadOnly();
@@ -128,8 +132,8 @@ public sealed partial class JikanMetadataProvider :
             var key = new MetadataCacheKey(
                 Id,
                 "episodes",
-                malId.ToString(CultureInfo.InvariantCulture),
-                season.ToString(CultureInfo.InvariantCulture),
+                MetadataCacheKey.SerializeIdentity(malId, season),
+                _settings.AnimeTitleLanguage.ToString(),
                 "1");
             return await _cache.GetOrCreateAsync(
                 key,
@@ -172,7 +176,7 @@ public sealed partial class JikanMetadataProvider :
         }
 
         var details = await GetDetailsAsync(malId, ct).ConfigureAwait(false);
-        return details is null ? null : CreateCandidate(details, Title(details), 1);
+        return details is null ? null : CreateCandidate(details, 1);
     }
 
     public async Task<IReadOnlyList<SearchResult>> SearchAsync(
@@ -321,20 +325,60 @@ public sealed partial class JikanMetadataProvider :
         CancellationToken ct)
     {
         var episodes = new List<Episode>();
-        var page = 1;
-        bool hasNext;
-        do
-        {
-            var response = await _http
-                .GetAsync(
-                    $"{BaseUrl}/anime/{malId}/episodes?page={page}",
-                    JikanJsonContext.Default.JikanEpisodesResponse,
-                    ct)
-                .ConfigureAwait(false);
-            if (response is null)
-                return [];
+        var maximumPages = details.Episodes is > 0
+            ? Math.Min(
+                MaximumEpisodePages,
+                (details.Episodes.Value - 1) / EpisodePageSize + 1)
+            : MaximumEpisodePages;
 
-            foreach (var row in response.Data ?? [])
+        for (var page = 1; page <= maximumPages; page++)
+        {
+            ct.ThrowIfCancellationRequested();
+            JikanEpisodesResponse? response;
+            try
+            {
+                response = await _http
+                    .GetAsync(
+                        $"{BaseUrl}/anime/{malId}/episodes?page={page}",
+                        JikanJsonContext.Default.JikanEpisodesResponse,
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (
+                ex is not OperationCanceledException &&
+                ex is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Jikan episode page {Page} failed for MAL ID {MalId}; returning {Count} collected episodes",
+                    page,
+                    malId,
+                    episodes.Count);
+                break;
+            }
+
+            if (response is null)
+            {
+                _logger.LogWarning(
+                    "Jikan episode page {Page} returned no response for MAL ID {MalId}; returning {Count} collected episodes",
+                    page,
+                    malId,
+                    episodes.Count);
+                break;
+            }
+
+            var rows = response.Data;
+            if (rows is null || rows.Count == 0)
+            {
+                _logger.LogWarning(
+                    "Jikan episode page {Page} was empty for MAL ID {MalId}; returning {Count} collected episodes",
+                    page,
+                    malId,
+                    episodes.Count);
+                break;
+            }
+
+            foreach (var row in rows)
             {
                 var number = row.MalId > 0 ? row.MalId : episodes.Count + 1;
                 episodes.Add(new Episode(
@@ -350,9 +394,29 @@ public sealed partial class JikanMetadataProvider :
                         MalId: malId.ToString(CultureInfo.InvariantCulture))));
             }
 
-            hasNext = response.Pagination?.HasNextPage == true;
-            page++;
-        } while (hasNext);
+            if (response.Pagination?.HasNextPage != true)
+                break;
+
+            if (response.Pagination.LastVisiblePage is int lastPage &&
+                lastPage <= page)
+            {
+                _logger.LogWarning(
+                    "Jikan episode pagination did not advance beyond page {Page} for MAL ID {MalId}; returning {Count} collected episodes",
+                    page,
+                    malId,
+                    episodes.Count);
+                break;
+            }
+
+            if (page == maximumPages)
+            {
+                _logger.LogWarning(
+                    "Jikan episode pagination reached the {PageCount}-page limit for MAL ID {MalId}; returning {Count} collected episodes",
+                    maximumPages,
+                    malId,
+                    episodes.Count);
+            }
+        }
 
         var ordered = order == SortOrder.AbsoluteNumber
             ? episodes.OrderBy(episode =>
@@ -365,17 +429,20 @@ public sealed partial class JikanMetadataProvider :
             .AsReadOnly();
     }
 
-    private MediaCandidate CreateCandidate(
-        JikanAnime anime,
-        string requestedTitle,
-        int season)
+    private MediaCandidate CreateCandidate(JikanAnime anime, int season)
     {
-        var title = Title(anime);
-        var displayTitle = season > 1 ? requestedTitle.Trim() : title;
+        var aliases = new List<string?>
+        {
+            anime.Title,
+            anime.TitleEnglish,
+            anime.TitleJapanese
+        };
+        aliases.AddRange(anime.TitleSynonyms ?? []);
+        aliases.AddRange((anime.Titles ?? []).Select(title => title.Title));
         var id = anime.MalId.ToString(CultureInfo.InvariantCulture);
         return new MediaCandidate(
             id,
-            displayTitle,
+            Title(anime),
             MediaKinds.Anime,
             ProviderSeriesId: $"{id}@{season}",
             PremiereYear: anime.Year ?? ParseYear(anime.Aired?.From),
@@ -386,11 +453,7 @@ public sealed partial class JikanMetadataProvider :
             Status: anime.Status,
             ShortOverview: AnimeMetadataSupport.PlainText(anime.Synopsis),
             Ids: new ExternalIds(MalId: id),
-            Aliases: AnimeMetadataSupport.Aliases(
-                anime.Title,
-                anime.TitleEnglish,
-                anime.TitleJapanese,
-                requestedTitle),
+            Aliases: AnimeMetadataSupport.Aliases(aliases.ToArray()),
             ProviderSource: Id);
     }
 
@@ -442,6 +505,9 @@ public sealed partial class JikanMetadataProvider :
     {
         [JsonPropertyName("has_next_page")]
         public bool HasNextPage { get; set; }
+
+        [JsonPropertyName("last_visible_page")]
+        public int? LastVisiblePage { get; set; }
     }
 
     private sealed class JikanAnime
@@ -457,12 +523,22 @@ public sealed partial class JikanMetadataProvider :
         [JsonPropertyName("title_japanese")]
         public string? TitleJapanese { get; set; }
 
+        [JsonPropertyName("title_synonyms")]
+        public List<string>? TitleSynonyms { get; set; }
+
+        public List<JikanTitle>? Titles { get; set; }
         public int? Year { get; set; }
+        public int? Episodes { get; set; }
         public string? Status { get; set; }
         public string? Synopsis { get; set; }
         public string? Country { get; set; }
         public JikanAired? Aired { get; set; }
         public List<JikanStudio>? Studios { get; set; }
+    }
+
+    private sealed class JikanTitle
+    {
+        public string? Title { get; set; }
     }
 
     private sealed class JikanAired

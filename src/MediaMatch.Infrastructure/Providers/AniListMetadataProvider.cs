@@ -15,6 +15,10 @@ public sealed partial class AniListMetadataProvider :
     IEpisodeProvider,
     IExactIdMetadataProvider
 {
+    // A malformed or unusually long relation chain must not consume one
+    // GraphQL request per season indefinitely.
+    private const int MaximumSeasonWalkDepth = 5;
+
     private const string SearchQuery = """
         query MediaSearch($search: String) {
           Page(perPage: 10) {
@@ -152,11 +156,14 @@ public sealed partial class AniListMetadataProvider :
                                 token)
                             .ConfigureAwait(false);
                         if (resolved is not null)
-                            candidates.Add(CreateCandidate(
+                        {
+                            var candidate = CreateCandidate(
                                 resolved,
-                                query.Title,
                                 query.Season.GetValueOrDefault(1),
-                                anime));
+                                anime);
+                            if (!string.IsNullOrWhiteSpace(candidate.Title))
+                                candidates.Add(candidate);
+                        }
                     }
 
                     return (IReadOnlyList<MediaCandidate>)candidates.AsReadOnly();
@@ -238,7 +245,7 @@ public sealed partial class AniListMetadataProvider :
                 idType == ExternalIdType.Mal ? parsedId : null,
                 ct)
             .ConfigureAwait(false);
-        return anime is null ? null : CreateCandidate(anime, Title(anime), 1);
+        return anime is null ? null : CreateCandidate(anime, 1);
     }
 
     public async Task<IReadOnlyList<SearchResult>> SearchAsync(
@@ -310,6 +317,14 @@ public sealed partial class AniListMetadataProvider :
             return anime;
         if (requestedSeason < currentSeason)
             return null;
+        if (requestedSeason - currentSeason > MaximumSeasonWalkDepth)
+        {
+            _logger.LogWarning(
+                "AniList season walk for {AniListId} exceeds the {MaxDepth}-hop limit",
+                anime.Id,
+                MaximumSeasonWalkDepth);
+            return null;
+        }
 
         var current = anime;
         for (var season = currentSeason + 1; season <= requestedSeason; season++)
@@ -340,16 +355,35 @@ public sealed partial class AniListMetadataProvider :
         if (id is null && idMal is null)
             return null;
 
-        var response = await PostAsync(
-                new AniListDetailRequest(
-                    DetailQuery,
-                    new AniListDetailVariables(id, idMal)),
-                AniListJsonContext.Default.AniListDetailRequest,
-                ct)
+        var key = new MetadataCacheKey(
+            Id,
+            "anime-details",
+            MetadataCacheKey.SerializeIdentity(id, idMal),
+            "none",
+            "1");
+        return await _cache.GetOrCreateAsync(
+                key,
+                async token =>
+                {
+                    var response = await PostAsync(
+                            new AniListDetailRequest(
+                                DetailQuery,
+                                new AniListDetailVariables(id, idMal)),
+                            AniListJsonContext.Default.AniListDetailRequest,
+                            token)
+                        .ConfigureAwait(false);
+                    return response is null || HasErrors(response)
+                        ? null
+                        : response.Data?.Media;
+                },
+                AniListJsonContext.Default.AniListAnime,
+                ttl: MetadataCachePolicy.SearchTtl,
+                ct: ct,
+                isCacheable: static anime => anime is not null,
+                ttlSelector: static anime => MetadataCachePolicy.GetSeriesTtl(
+                    anime?.Status,
+                    MetadataCachePolicy.MaximumTtl))
             .ConfigureAwait(false);
-        return response is null || HasErrors(response)
-            ? null
-            : response.Data?.Media;
     }
 
     private Task<AniListResponse?> PostAsync<TRequest>(
@@ -376,7 +410,6 @@ public sealed partial class AniListMetadataProvider :
 
     private MediaCandidate CreateCandidate(
         AniListAnime anime,
-        string requestedTitle,
         int season,
         AniListAnime? displaySource = null)
     {
@@ -384,13 +417,26 @@ public sealed partial class AniListMetadataProvider :
         var displayTitle = season > 1
             ? Title(displaySource ?? anime)
             : title;
+        if (string.IsNullOrWhiteSpace(displayTitle))
+            displayTitle = title;
         var id = anime.Id.ToString(CultureInfo.InvariantCulture);
         var ids = new ExternalIds(
             AniListId: id,
             MalId: anime.IdMal?.ToString(CultureInfo.InvariantCulture));
+        var aliases = new List<string?>
+        {
+            anime.Title?.English,
+            anime.Title?.Romaji,
+            anime.Title?.Native,
+            displaySource?.Title?.English,
+            displaySource?.Title?.Romaji,
+            displaySource?.Title?.Native
+        };
+        aliases.AddRange(anime.Synonyms ?? []);
+        aliases.AddRange(displaySource?.Synonyms ?? []);
         return new MediaCandidate(
             id,
-            string.IsNullOrWhiteSpace(displayTitle) ? requestedTitle.Trim() : displayTitle,
+            displayTitle,
             MediaKinds.Anime,
             ProviderSeriesId: FormatSeriesId(anime.Id, anime.IdMal, season),
             PremiereYear: anime.SeasonYear ?? anime.StartDate?.Year,
@@ -401,14 +447,7 @@ public sealed partial class AniListMetadataProvider :
             Status: anime.Status,
             ShortOverview: AnimeMetadataSupport.PlainText(anime.Description),
             Ids: ids,
-            Aliases: AnimeMetadataSupport.Aliases(
-                anime.Title?.English,
-                anime.Title?.Romaji,
-                anime.Title?.Native,
-                displaySource?.Title?.English,
-                displaySource?.Title?.Romaji,
-                displaySource?.Title?.Native,
-                anime.Synonyms is null ? null : string.Join(" ", anime.Synonyms)),
+            Aliases: AnimeMetadataSupport.Aliases(aliases.ToArray()),
             ProviderSource: Id);
     }
 
@@ -574,5 +613,6 @@ public sealed partial class AniListMetadataProvider :
     [JsonSerializable(typeof(AniListSearchRequest))]
     [JsonSerializable(typeof(AniListDetailRequest))]
     [JsonSerializable(typeof(AniListResponse))]
+    [JsonSerializable(typeof(AniListAnime))]
     private partial class AniListJsonContext : JsonSerializerContext;
 }

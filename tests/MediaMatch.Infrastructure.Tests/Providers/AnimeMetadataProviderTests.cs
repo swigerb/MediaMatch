@@ -42,7 +42,7 @@ public sealed class AnimeMetadataProviderTests
                         "romaji": "Kauboi Bibappu",
                         "native": "カウボーイビバップ"
                       },
-                      "synonyms": ["Cowboy Bebop TV"],
+                      "synonyms": ["Cowboy Bebop TV", "Bebop"],
                       "seasonYear": 1998,
                       "episodes": 26,
                       "format": "TV",
@@ -70,6 +70,8 @@ public sealed class AnimeMetadataProviderTests
         candidates[0].ShortOverview.Should().Be("Space bounty hunters.");
         candidates[0].ExternalIds.Should().Be(
             new ExternalIds(AniListId: "1", MalId: "1"));
+        candidates[0].Aliases.Should().Contain(["Cowboy Bebop TV", "Bebop"]);
+        candidates[0].Aliases.Should().NotContain("Cowboy Bebop TV Bebop");
         handler.Protected().Verify(
             "SendAsync",
             Times.Once(),
@@ -135,6 +137,45 @@ public sealed class AnimeMetadataProviderTests
 
         candidates.Should().ContainSingle()
             .Which.Title.Should().Be("Kauboi Bibappu");
+    }
+
+    [Fact]
+    public async Task Jikan_SearchAsync_SeasonedProviderTitle_RemainsProviderSupplied()
+    {
+        const string json = """
+            {
+              "data": [
+                {
+                  "mal_id": 30308,
+                  "title": "Monster Musume Season 2",
+                  "title_english": "Everyday Life with Monster Girls Season 2",
+                  "title_synonyms": ["MonMusu 2"],
+                  "titles": [{"type": "Synonym", "title": "Monster Girls 2"}],
+                  "year": 2026
+                }
+              ]
+            }
+            """;
+        var provider = CreateJikan(
+            Handler(HttpStatusCode.OK, json).Object,
+            new AppSettings());
+
+        var candidate = (await provider.SearchAsync(
+                new MediaSearchQuery(
+                    "Filename Query",
+                    MediaKinds.Anime,
+                    Season: 2)))
+            .Should()
+            .ContainSingle()
+            .Which;
+
+        candidate.Title.Should().Be("Everyday Life with Monster Girls Season 2");
+        candidate.Aliases.Should().Contain(
+            "Monster Musume Season 2",
+            "Everyday Life with Monster Girls Season 2",
+            "MonMusu 2",
+            "Monster Girls 2");
+        candidate.Aliases.Should().NotContain("Filename Query");
     }
 
     [Theory]
@@ -243,6 +284,118 @@ public sealed class AnimeMetadataProviderTests
     }
 
     [Fact]
+    public async Task AniList_SearchAsync_ReusedSequelEntry_UsesCachedDetail()
+    {
+        const string search = """
+            {
+              "data": {
+                "Page": {
+                  "media": [
+                    {
+                      "id": 100,
+                      "idMal": 16498,
+                      "title": {"english": "Attack on Titan"},
+                      "format": "TV",
+                      "relations": {
+                        "edges": [
+                          {
+                            "relationType": "SEQUEL",
+                            "node": {
+                              "id": 200,
+                              "type": "ANIME",
+                              "format": "TV",
+                              "title": {"english": "Attack on Titan Season 2"}
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """;
+        const string detail = """
+            {
+              "data": {
+                "Media": {
+                  "id": 200,
+                  "idMal": 25777,
+                  "title": {"english": "Attack on Titan Season 2"},
+                  "format": "TV",
+                  "status": "FINISHED"
+                }
+              }
+            }
+            """;
+        var call = 0;
+        var graphQl = HandlerSequence(() => call++ switch
+        {
+            0 or 2 => Json(HttpStatusCode.OK, search),
+            1 => Json(HttpStatusCode.OK, detail),
+            _ => throw new InvalidOperationException("Unexpected cached detail request.")
+        });
+        var provider = CreateAniList(graphQl.Object, new AppSettings());
+
+        var first = await provider.SearchAsync(
+            new MediaSearchQuery("Attack on Titan", MediaKinds.Anime, Season: 2));
+        var second = await provider.SearchAsync(
+            new MediaSearchQuery("Shingeki no Kyojin", MediaKinds.Anime, Season: 2));
+
+        first.Should().ContainSingle();
+        second.Should().ContainSingle();
+        call.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task AniList_SearchAsync_ExcessiveSeasonDepth_DoesNotWalkRelations()
+    {
+        const string search = """
+            {
+              "data": {
+                "Page": {
+                  "media": [
+                    {
+                      "id": 100,
+                      "title": {"english": "Long Running Anime"},
+                      "format": "TV",
+                      "relations": {
+                        "edges": [
+                          {
+                            "relationType": "SEQUEL",
+                            "node": {
+                              "id": 101,
+                              "type": "ANIME",
+                              "format": "TV"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """;
+        var calls = 0;
+        var handler = HandlerSequence(() =>
+        {
+            calls++;
+            return Json(HttpStatusCode.OK, search);
+        });
+        var provider = CreateAniList(handler.Object, new AppSettings());
+
+        var candidates = await provider.SearchAsync(
+            new MediaSearchQuery(
+                "Long Running Anime",
+                MediaKinds.Anime,
+                Season: 7));
+
+        candidates.Should().BeEmpty();
+        calls.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Jikan_GetEpisodesAsync_AbsoluteNumber105_MapsEpisodeTitleAndRangeInput()
     {
         var call = 0;
@@ -264,6 +417,99 @@ public sealed class AnimeMetadataProviderTests
         episodes[0].AbsoluteNumber.Should().Be(105);
         episodes[0].Title.Should().Contain("Marine Fortress");
         call.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Jikan_GetEpisodesAsync_AlwaysAdvertisedNextPage_StopsAtKnownCountLimit()
+    {
+        var call = 0;
+        var handler = HandlerSequence(() => call++ switch
+        {
+            0 => Json(
+                HttpStatusCode.OK,
+                """{"data":{"mal_id":21,"title":"One Piece","status":"Currently Airing","episodes":1}}"""),
+            _ => Json(
+                HttpStatusCode.OK,
+                """{"pagination":{"has_next_page":true},"data":[{"mal_id":1,"title":"Pilot","aired":"2020-01-01"}]}""")
+        });
+        var provider = CreateJikan(handler.Object, new AppSettings());
+
+        var episodes = await provider.GetEpisodesAsync("21@1");
+
+        episodes.Should().ContainSingle();
+        call.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Jikan_GetEpisodesAsync_EmptyPage_StopsDespiteNextPageFlag()
+    {
+        var call = 0;
+        var handler = HandlerSequence(() => call++ switch
+        {
+            0 => Json(
+                HttpStatusCode.OK,
+                """{"data":{"mal_id":21,"title":"One Piece","status":"Currently Airing"}}"""),
+            _ => Json(
+                HttpStatusCode.OK,
+                """{"pagination":{"has_next_page":true},"data":[]}""")
+        });
+        var provider = CreateJikan(handler.Object, new AppSettings());
+
+        var episodes = await provider.GetEpisodesAsync("21@1");
+
+        episodes.Should().BeEmpty();
+        call.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Jikan_GetEpisodesAsync_NonAdvancingLastVisiblePage_Stops()
+    {
+        var call = 0;
+        var handler = HandlerSequence(() => call++ switch
+        {
+            0 => Json(
+                HttpStatusCode.OK,
+                """{"data":{"mal_id":21,"title":"One Piece","status":"Currently Airing"}}"""),
+            _ => Json(
+                HttpStatusCode.OK,
+                """{"pagination":{"has_next_page":true,"last_visible_page":1},"data":[{"mal_id":1,"title":"Pilot"}]}""")
+        });
+        var provider = CreateJikan(handler.Object, new AppSettings());
+
+        var episodes = await provider.GetEpisodesAsync("21@1");
+
+        episodes.Should().ContainSingle();
+        call.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Jikan_GetEpisodesAsync_TitleLanguageChange_UsesSeparateCacheEntry()
+    {
+        var call = 0;
+        var handler = HandlerSequence(() => call++ switch
+        {
+            0 => Json(
+                HttpStatusCode.OK,
+                """{"data":{"mal_id":21,"title":"One Piece","title_english":"One Piece English","status":"Finished Airing"}}"""),
+            _ => Json(
+                HttpStatusCode.OK,
+                """{"pagination":{"has_next_page":false},"data":[{"mal_id":1,"title":"Pilot"}]}""")
+        });
+        var settings = new AppSettings
+        {
+            AnimeTitleLanguage = AnimeTitleLanguage.English
+        };
+        var provider = CreateJikan(handler.Object, settings);
+
+        var english = await provider.GetEpisodesAsync("21@1");
+        settings.AnimeTitleLanguage = AnimeTitleLanguage.Romaji;
+        var romaji = await provider.GetEpisodesAsync("21@1");
+
+        english.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("One Piece English");
+        romaji.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("One Piece");
+        call.Should().Be(3);
     }
 
     [Fact]
