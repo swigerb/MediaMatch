@@ -17,6 +17,9 @@ public sealed class AppSettings
     /// <summary>Metadata cache duration in minutes.</summary>
     public int CacheDurationMinutes { get; set; } = 60;
 
+    /// <summary>Preferred display language for anime series titles.</summary>
+    public AnimeTitleLanguage AnimeTitleLanguage { get; set; } = AnimeTitleLanguage.English;
+
     /// <summary>Root output folders for organized media.</summary>
     public OutputFolderSettings OutputFolders { get; set; } = new();
 
@@ -81,6 +84,7 @@ public sealed class CommandDefaultSettings
     public string? Language { get; set; }
     public string? MovieApi { get; set; }
     public string? EpisodeApi { get; set; }
+    public string? AnimeApi { get; set; }
     public bool Lowercase { get; set; }
     public bool Scene { get; set; }
     public bool NoGuess { get; set; }
@@ -284,4 +288,14 @@ public enum FontScale
 
     /// <summary>Maximum font size for accessibility.</summary>
     ExtraLarge = 3
+}
+
+/// <summary>Preferred title form for anime provider results.</summary>
+public enum AnimeTitleLanguage
+{
+    /// <summary>Use the English title, then Romaji and Native as fallbacks.</summary>
+    English = 0,
+
+    /// <summary>Use the Romaji title, then English and Native as fallbacks.</summary>
+    Romaji = 1
 }

@@ -18,6 +18,8 @@ public sealed class MetadataCachePolicyTests
     [InlineData("tvmaze", "Running", 24)]
     [InlineData("tvmaze", "Ended", 720)]
     [InlineData("tvmaze", "To Be Determined", 24)]
+    [InlineData("anilist", "FINISHED", 720)]
+    [InlineData("jikan", "Finished Airing", 720)]
     [InlineData("unknown", null, 24)]
     public void GetTtl_ProviderStatus_UsesProviderCompliantTtl(
         string provider,

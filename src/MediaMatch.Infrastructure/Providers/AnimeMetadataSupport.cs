@@ -1,0 +1,78 @@
+using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
+using MediaMatch.Core.Configuration;
+
+namespace MediaMatch.Infrastructure.Providers;
+
+internal static partial class AnimeMetadataSupport
+{
+    public static string ResolveTitle(
+        AppSettings settings,
+        string? english,
+        string? romaji,
+        string? native)
+    {
+        var values = settings.AnimeTitleLanguage == AnimeTitleLanguage.Romaji
+            ? new[] { romaji, english, native }
+            : new[] { english, romaji, native };
+        return values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim()
+            ?? string.Empty;
+    }
+
+    public static string? PlainText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        var decoded = WebUtility.HtmlDecode(Tag().Replace(value, " "));
+        return string.Join(
+            ' ',
+            decoded.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    public static int GetSeason(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+            return 1;
+
+        var match = Season().Match(title);
+        if (match.Success &&
+            int.TryParse(
+                match.Groups["number"].Value,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var season) &&
+            season > 0)
+        {
+            return season;
+        }
+
+        var ordinal = OrdinalSeason().Match(title);
+        return ordinal.Success
+            ? int.Parse(
+                ordinal.Groups["number"].Value,
+                CultureInfo.InvariantCulture)
+            : 1;
+    }
+
+    public static IReadOnlyList<string> Aliases(params string?[] values) =>
+        values
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    [GeneratedRegex("<[^>]+>", RegexOptions.Compiled)]
+    private static partial Regex Tag();
+
+    [GeneratedRegex(
+        @"\bSeason\s+(?<number>\d{1,2})\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex Season();
+
+    [GeneratedRegex(
+        @"\b(?<number>\d{1,2})(?:st|nd|rd|th)\s+Season\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex OrdinalSeason();
+}

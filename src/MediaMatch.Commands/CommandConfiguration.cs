@@ -21,6 +21,7 @@ public static class CommandConfigurationKeys
         "movie_pattern",
         "series_pattern",
         "anime_pattern",
+        "anime_title_language",
         "music_pattern",
         "movies_root",
         "series_root",
@@ -45,6 +46,7 @@ public static class CommandConfigurationKeys
         "language",
         "movie_api",
         "episode_api",
+        "anime_api",
         "lower",
         "scene",
         "no_guess",
@@ -114,6 +116,9 @@ public static class CommandConfigurationKeys
             "movie_pattern" => settings.RenamePatterns.MoviePattern,
             "series_pattern" => settings.RenamePatterns.SeriesPattern,
             "anime_pattern" => settings.RenamePatterns.AnimePattern,
+            "anime_title_language" => settings.AnimeTitleLanguage
+                .ToString()
+                .ToLowerInvariant(),
             "music_pattern" => settings.MusicRenamePattern,
             "movies_root" => settings.OutputFolders.MoviesRoot,
             "series_root" => settings.OutputFolders.SeriesRoot,
@@ -139,6 +144,7 @@ public static class CommandConfigurationKeys
             "language" => settings.CommandDefaults.Language ?? string.Empty,
             "movie_api" => settings.CommandDefaults.MovieApi ?? string.Empty,
             "episode_api" => settings.CommandDefaults.EpisodeApi ?? string.Empty,
+            "anime_api" => settings.CommandDefaults.AnimeApi ?? string.Empty,
             "lower" => Boolean(settings.CommandDefaults.Lowercase),
             "scene" => Boolean(settings.CommandDefaults.Scene),
             "no_guess" => Boolean(settings.CommandDefaults.NoGuess),
@@ -194,6 +200,18 @@ public static class CommandConfigurationKeys
             case "anime_pattern":
                 ValidateRenamePattern(key, value);
                 settings.RenamePatterns.AnimePattern = value;
+                break;
+            case "anime_title_language":
+                if (!Enum.TryParse<AnimeTitleLanguage>(
+                        value,
+                        ignoreCase: true,
+                        out var animeTitleLanguage) ||
+                    !Enum.IsDefined(animeTitleLanguage))
+                {
+                    throw new ArgumentException(
+                        $"'{key}' must be either English or Romaji.");
+                }
+                settings.AnimeTitleLanguage = animeTitleLanguage;
                 break;
             case "music_pattern":
                 ValidateRenamePattern(key, value);
@@ -298,6 +316,9 @@ public static class CommandConfigurationKeys
             case "episode_api":
                 settings.CommandDefaults.EpisodeApi = ParseOptionalText(key, value);
                 break;
+            case "anime_api":
+                settings.CommandDefaults.AnimeApi = ParseOptionalText(key, value);
+                break;
             case "lower":
                 settings.CommandDefaults.Lowercase = ParseBoolean(key, value);
                 break;
@@ -392,7 +413,7 @@ public static class CommandConfigurationKeys
                 else
                     defaults.ReplacementsAfter = ValidateReplacements(normalized, rules);
                 break;
-            case "media" or "language" or "movie_api" or "episode_api" or "output":
+            case "media" or "language" or "movie_api" or "episode_api" or "anime_api" or "output":
                 RequireKind(normalized, value, JsonValueKind.String, JsonValueKind.Null);
                 Set(settings, normalized, value.ValueKind is JsonValueKind.Null
                     ? string.Empty
@@ -450,9 +471,9 @@ public static class CommandConfigurationKeys
         return normalized switch
         {
             "" or "auto" => null,
-            "movie" or "episode" or "series" or "tv" or "music" => normalized,
+            "movie" or "episode" or "series" or "tv" or "anime" or "music" => normalized,
             _ => throw new ArgumentException(
-                $"'{key}' must be auto, movie, episode, series, tv, or music.")
+                $"'{key}' must be auto, movie, episode, series, tv, anime, or music.")
         };
     }
 

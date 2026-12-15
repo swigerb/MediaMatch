@@ -187,6 +187,33 @@ public static class ServiceCollectionExtensions
                 sp.GetRequiredService<ILogger<TvMazeEpisodeProvider>>(),
                 sp.GetRequiredService<ILiveProviderConfiguration>());
         });
+        services.AddSingleton<JikanMetadataProvider>(sp =>
+            new JikanMetadataProvider(
+                ProviderHttpClients.CreateClient(
+                    sp,
+                    ProviderHttpClientNames.Jikan),
+                sp.GetRequiredService<MetadataCache>(),
+                apiConfig,
+                settings,
+                sp.GetRequiredService<ILogger<JikanMetadataProvider>>()));
+        services.AddSingleton<IEpisodeProvider>(sp =>
+            sp.GetRequiredService<JikanMetadataProvider>());
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            sp.GetRequiredService<JikanMetadataProvider>());
+        services.AddSingleton<AniListMetadataProvider>(sp =>
+            new AniListMetadataProvider(
+                ProviderHttpClients.CreateClient(
+                    sp,
+                    ProviderHttpClientNames.AniList),
+                sp.GetRequiredService<MetadataCache>(),
+                apiConfig,
+                settings,
+                sp.GetRequiredService<JikanMetadataProvider>(),
+                sp.GetRequiredService<ILogger<AniListMetadataProvider>>()));
+        services.AddSingleton<IEpisodeProvider>(sp =>
+            sp.GetRequiredService<AniListMetadataProvider>());
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            sp.GetRequiredService<AniListMetadataProvider>());
         services.AddSingleton<IAniDbProvider>(sp =>
             sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First());
 

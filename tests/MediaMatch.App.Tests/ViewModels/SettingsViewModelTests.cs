@@ -73,6 +73,38 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public async Task SaveSettings_AnimeTitleLanguage_PersistsAndDiscardRestoresSnapshot()
+    {
+        var settings = new AppSettings
+        {
+            AnimeTitleLanguage = AnimeTitleLanguage.English
+        };
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.SelectedAnimeTitleLanguageIndex =
+            (int)AnimeTitleLanguage.Romaji;
+        viewModel.DiscardSettingsCommand.Execute(null);
+        viewModel.SelectedAnimeTitleLanguageIndex.Should().Be(
+            (int)AnimeTitleLanguage.English);
+
+        viewModel.SelectedAnimeTitleLanguageIndex =
+            (int)AnimeTitleLanguage.Romaji;
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        settings.AnimeTitleLanguage.Should().Be(AnimeTitleLanguage.Romaji);
+        viewModel.IsDirty.Should().BeFalse();
+    }
+
+    [Fact]
     public void DefaultRenamePatterns_UseSupportedBindingsInRealEnginePreview()
     {
         var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>());

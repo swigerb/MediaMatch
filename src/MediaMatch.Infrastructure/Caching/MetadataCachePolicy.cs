@@ -58,7 +58,10 @@ public static class MetadataCachePolicy
         status is not null &&
         (status.Equals("Ended", StringComparison.OrdinalIgnoreCase) ||
          status.Equals("Canceled", StringComparison.OrdinalIgnoreCase) ||
-         status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase));
+         status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase) ||
+         status.Equals("Finished", StringComparison.OrdinalIgnoreCase) ||
+         status.Equals("Finished Airing", StringComparison.OrdinalIgnoreCase) ||
+         status.Equals("Completed", StringComparison.OrdinalIgnoreCase));
 
     private static TimeSpan Cap(TimeSpan requested, TimeSpan ceiling) =>
         requested < ceiling ? requested : ceiling;

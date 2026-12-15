@@ -10,6 +10,7 @@ namespace MediaMatch.Infrastructure.Caching;
 [JsonSerializable(typeof(IReadOnlyList<Episode>))]
 [JsonSerializable(typeof(IReadOnlyList<Movie>))]
 [JsonSerializable(typeof(IReadOnlyList<Artwork>))]
+[JsonSerializable(typeof(IReadOnlyList<MediaCandidate>))]
 [JsonSerializable(typeof(MovieInfo))]
 [JsonSerializable(typeof(SeriesInfo))]
 [JsonSerializable(typeof(Dictionary<int, int>))]
