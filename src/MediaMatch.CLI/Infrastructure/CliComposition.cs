@@ -94,6 +94,8 @@ internal static class CliComposition
         services.AddSingleton<TieredMetadataResolver>();
         services.AddMediaMatchSqliteCache(
             Path.Combine(paths.SettingsDirectory, "cache"));
+        services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
+        services.AddSingleton<LocalImdbIndexCommandService>();
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();

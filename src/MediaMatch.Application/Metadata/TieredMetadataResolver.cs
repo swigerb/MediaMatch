@@ -190,7 +190,12 @@ public sealed class TieredMetadataResolver
                 provider.Id);
         }
 
-        if (provider.AuthMode == ProviderAuthMode.LocalIndex)
+        var isSidecarProvider = provider.AuthMode == ProviderAuthMode.LocalIndex &&
+            _localProviders.Any(local =>
+                GetProviderId(local).Equals(
+                    provider.Id,
+                    StringComparison.OrdinalIgnoreCase));
+        if (isSidecarProvider)
         {
             if (string.IsNullOrWhiteSpace(filePath))
             {

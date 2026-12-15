@@ -1,0 +1,257 @@
+using FluentAssertions;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Commands;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Services;
+using Moq;
+using System.Collections.Concurrent;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class LocalImdbIndexViewModelTests
+{
+    [Fact]
+    public async Task DownloadIndexAsync_TermsDeclined_DoesNotDownload()
+    {
+        var fixture = CreateFixture(
+            new LocalImdbIndexStatus(false, 0, null, 0, false, false));
+        fixture.ViewModel.ConfirmTermsAsync = () => Task.FromResult(false);
+
+        await fixture.ViewModel.DownloadIndexAsync();
+
+        fixture.Index.Verify(
+            service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                It.IsAny<bool>(),
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        fixture.ViewModel.IsBusy.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task DownloadIndexAsync_TermsAccepted_RefreshesInstalledStatusAndSettings()
+    {
+        var fixture = CreateFixture(
+            new LocalImdbIndexStatus(false, 0, null, 0, false, false),
+            new LocalImdbIndexStatus(
+                true,
+                25,
+                DateTimeOffset.UtcNow,
+                4096,
+                true,
+                false,
+                1));
+        fixture.ViewModel.ConfirmTermsAsync = () => Task.FromResult(true);
+        await fixture.ViewModel.LoadAsync();
+        fixture.ViewModel.IncludeTv = true;
+
+        await fixture.ViewModel.DownloadIndexAsync();
+
+        fixture.Index.Verify(
+            service => service.UpdateAsync(
+                new LocalImdbIndexOptions(true, false),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        fixture.Settings.Metadata.LocalImdbIndex.Enabled.Should().BeTrue();
+        fixture.Settings.Metadata.LocalImdbIndex.IncludeTv.Should().BeTrue();
+        fixture.Live.Verify(
+            service => service.ApplySavedAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+        fixture.ViewModel.IsInstalled.Should().BeTrue();
+        fixture.ViewModel.StatusText.Should().Contain("25 titles");
+    }
+
+    [Fact]
+    public async Task RemoveIndexAsync_Confirmed_RemovesAndDisablesLocalIndex()
+    {
+        var fixture = CreateFixture(
+            new LocalImdbIndexStatus(
+                true,
+                25,
+                DateTimeOffset.UtcNow,
+                4096,
+                false,
+                false,
+                1),
+            new LocalImdbIndexStatus(false, 0, null, 0, false, false));
+        fixture.Settings.Metadata.LocalImdbIndex.Enabled = true;
+        fixture.ViewModel.ConfirmRemoveAsync = () => Task.FromResult(true);
+        await fixture.ViewModel.LoadAsync();
+
+        await fixture.ViewModel.RemoveIndexAsync();
+
+        fixture.Index.Verify(
+            service => service.RemoveAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+        fixture.Settings.Metadata.LocalImdbIndex.Enabled.Should().BeFalse();
+        fixture.ViewModel.IsInstalled.Should().BeFalse();
+        fixture.ViewModel.StatusText.Should().Be("Not installed");
+    }
+
+    [Fact]
+    public void AllOperations_AsynchronousFakes_RaisePropertyChangesOnUiThread()
+    {
+        var missing = new LocalImdbIndexStatus(false, 0, null, 0, false, false);
+        var installed = new LocalImdbIndexStatus(
+            true,
+            25,
+            DateTimeOffset.UtcNow,
+            4096,
+            false,
+            false,
+            1);
+        var statuses = new Queue<LocalImdbIndexStatus>([missing, installed, missing]);
+        var settings = new AppSettings();
+        settings.Metadata.LocalImdbIndex.IncludeTv = true;
+        var index = new Mock<ILocalImdbIndexService>();
+        index.Setup(service => service.GetStatusAsync(It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await Task.Delay(10);
+                return statuses.Dequeue();
+            });
+        index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await Task.Delay(10);
+                return installed;
+            });
+        index.Setup(service => service.RemoveAsync(It.IsAny<CancellationToken>()))
+            .Returns(async () => await Task.Delay(10));
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(service => service.LoadAsync(It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await Task.Delay(10);
+                return settings;
+            });
+        repository.Setup(service => service.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(async (Action<AppSettings> update, CancellationToken _) =>
+            {
+                await Task.Delay(10);
+                update(settings);
+            });
+        var live = new Mock<ILiveSettingsService>();
+        live.Setup(service => service.ApplySavedAsync(It.IsAny<CancellationToken>()))
+            .Returns(async () => await Task.Delay(10));
+        var commands = new LocalImdbIndexCommandService(
+            index.Object,
+            repository.Object,
+            live.Object);
+        var viewModel = new LocalImdbIndexViewModel(
+            index.Object,
+            commands,
+            repository.Object);
+        viewModel.ConfirmTermsAsync = async () =>
+        {
+            await Task.Delay(10);
+            return true;
+        };
+        viewModel.ConfirmRemoveAsync = async () =>
+        {
+            await Task.Delay(10);
+            return true;
+        };
+        var uiThread = Environment.CurrentManagedThreadId;
+        var changes = new ConcurrentBag<(string? Property, int Thread)>();
+        viewModel.PropertyChanged += (_, args) =>
+            changes.Add((args.PropertyName, Environment.CurrentManagedThreadId));
+        var context = new PumpingSynchronizationContext();
+
+        context.Run(viewModel.LoadAsync);
+        context.Run(viewModel.DownloadIndexAsync);
+        context.Run(viewModel.RemoveIndexAsync);
+
+        changes.Should().NotBeEmpty();
+        changes.Should().OnlyContain(change => change.Thread == uiThread);
+        changes.Select(change => change.Property)
+            .Should().Contain([
+                nameof(viewModel.IncludeTv),
+                nameof(viewModel.IsInstalled),
+                nameof(viewModel.IsBusy),
+                nameof(viewModel.ProgressText),
+                nameof(viewModel.StatusText)
+            ]);
+        viewModel.HasError.Should().BeFalse();
+    }
+
+    private static Fixture CreateFixture(params LocalImdbIndexStatus[] statuses)
+    {
+        var queue = new Queue<LocalImdbIndexStatus>(statuses);
+        var settings = new AppSettings();
+        var index = new Mock<ILocalImdbIndexService>();
+        index.Setup(service => service.GetStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => queue.Count > 1 ? queue.Dequeue() : queue.Peek());
+        index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => statuses.Last());
+        index.Setup(service => service.RemoveAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(service => service.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(service => service.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var live = new Mock<ILiveSettingsService>();
+        var commands = new LocalImdbIndexCommandService(
+            index.Object,
+            repository.Object,
+            live.Object);
+        var viewModel = new LocalImdbIndexViewModel(
+            index.Object,
+            commands,
+            repository.Object);
+        return new(viewModel, index, repository, live, settings);
+    }
+
+    private sealed record Fixture(
+        LocalImdbIndexViewModel ViewModel,
+        Mock<ILocalImdbIndexService> Index,
+        Mock<ISettingsRepository> Repository,
+        Mock<ILiveSettingsService> Live,
+        AppSettings Settings);
+
+    private sealed class PumpingSynchronizationContext : SynchronizationContext
+    {
+        private readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _work =
+            [];
+
+        public override void Post(SendOrPostCallback d, object? state) =>
+            _work.Add((d, state));
+
+        public void Run(Func<Task> operation)
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                var task = operation();
+                while (!task.IsCompleted)
+                {
+                    if (_work.TryTake(out var item, millisecondsTimeout: 25))
+                        item.Callback(item.State);
+                }
+                task.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
+    }
+}

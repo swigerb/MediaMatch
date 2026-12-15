@@ -548,6 +548,73 @@ public sealed class TieredMetadataResolverTests
     }
 
     [Fact]
+    public async Task ResolveAsync_EnabledImdbLocal_PrecedesWikidata()
+    {
+        var calls = new List<string>();
+        var local = new RecordingProvider(
+            "imdb-local",
+            MediaKinds.Movie,
+            ProviderAuthMode.LocalIndex,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "tt9500001",
+                    "Synthetic Local",
+                    MediaKinds.Movie,
+                    PremiereYear: 2024,
+                    Ids: new ExternalIds(ImdbId: "tt9500001"),
+                    ProviderSource: "imdb-local")
+            ]
+        };
+        var wikidata = new RecordingProvider(
+            "wikidata",
+            MediaKinds.Movie,
+            ProviderAuthMode.Keyless,
+            calls);
+        var resolver = CreateResolver([local, wikidata], new RecordingCache());
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Synthetic Local", MediaKinds.Movie, 2024));
+
+        result.IsSuccess.Should().BeTrue();
+        result.ProviderId.Should().Be("imdb-local");
+        calls.Should().Equal("imdb-local");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_PinnedImdbLocal_UsesIndexWithoutSidecarPath()
+    {
+        var calls = new List<string>();
+        var local = new RecordingProvider(
+            "imdb-local",
+            MediaKinds.Movie,
+            ProviderAuthMode.LocalIndex,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "tt9500002",
+                    "Synthetic Pinned",
+                    MediaKinds.Movie,
+                    PremiereYear: 2024,
+                    Ids: new ExternalIds(ImdbId: "tt9500002"),
+                    ProviderSource: "imdb-local")
+            ]
+        };
+        var resolver = CreateResolver([local], new RecordingCache());
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Synthetic Pinned", MediaKinds.Movie),
+            "imdb-local");
+
+        result.IsSuccess.Should().BeTrue();
+        calls.Should().Equal("imdb-local");
+    }
+
+    [Fact]
     public async Task ResolveAsync_PinnedNoMatch_DoesNotCallFallbackProvider()
     {
         var calls = new List<string>();

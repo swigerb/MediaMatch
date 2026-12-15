@@ -42,6 +42,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReadOnlyList<ISubtitleProvider> _subtitleProviders;
     private readonly IProviderFailureDiagnostics? _providerFailureDiagnostics;
     private readonly IMediaProviderRegistry? _providerRegistry;
+    private readonly LocalImdbIndexCommandService? _localImdbCommands;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -61,7 +62,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IMetadataRequestContext metadataRequestContext,
         IEnumerable<IPostProcessAction>? postActions = null,
         IProviderFailureDiagnostics? providerFailureDiagnostics = null,
-        IMediaProviderRegistry? providerRegistry = null)
+        IMediaProviderRegistry? providerRegistry = null,
+        LocalImdbIndexCommandService? localImdbCommands = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -81,6 +83,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _subtitleProviders = subtitleProviders.ToArray();
         _providerFailureDiagnostics = providerFailureDiagnostics;
         _providerRegistry = providerRegistry;
+        _localImdbCommands = localImdbCommands;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -169,6 +172,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 ? null
                 : _metadataRequestContext.BeginLanguage(language);
             using var failureScope = _providerFailureDiagnostics?.BeginScope();
+            var indexResult = await ExecuteIndexAsync(
+                    request,
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (indexResult is not null)
+                return ApplyProviderFailures(indexResult, failureScope);
             var result = request switch
             {
                 ScanRequest scan => await ExecuteScanAsync(
@@ -247,6 +257,46 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request.Command,
                 SensitiveDataRedactor.RedactText(ex.Message));
         }
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteIndexAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken ct)
+    {
+        if (request is not (IndexStatusRequest or IndexUpdateRequest or IndexRemoveRequest))
+            return null;
+        if (_localImdbCommands is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "The local IMDb index is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
+        return request switch
+        {
+            IndexStatusRequest => await _localImdbCommands
+                .StatusAsync(ct)
+                .ConfigureAwait(false),
+            IndexUpdateRequest update => await _localImdbCommands
+                .UpdateAsync(update.IncludeTv, update.AcceptTerms, ct: ct)
+                .ConfigureAwait(false),
+            IndexRemoveRequest remove when remove.Confirmed => await _localImdbCommands
+                .RemoveAsync(ct)
+                .ConfigureAwait(false),
+            IndexRemoveRequest => await context.Interaction.ConfirmAsync(
+                    "Remove the local IMDb index? This disables offline IMDb matching.",
+                    defaultValue: false,
+                    ct)
+                .ConfigureAwait(false)
+                ? await _localImdbCommands.RemoveAsync(ct).ConfigureAwait(false)
+                : CommandExecutionResult.Failure(
+                    request.Command,
+                    "Index removal cancelled.",
+                    MediaMatchExitCodes.Cancelled),
+            _ => null
+        };
     }
 
     private async Task<CommandExecutionResult> ExecuteScanAsync(

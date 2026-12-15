@@ -213,6 +213,7 @@ public sealed class MediaMatchCommandLine
         root.Add(CreateConfigCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateSubtitleCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateCacheCommand(common, operationId, workingDirectory, output, interaction));
+        root.Add(CreateIndexCommand(common, operationId, workingDirectory, output, interaction));
 
         root.SetAction(
             async (parseResult, cancellationToken) =>
@@ -767,6 +768,74 @@ public sealed class MediaMatchCommandLine
                     interaction,
                     cancellationToken));
         command.Add(status);
+        return command;
+    }
+
+    private Command CreateIndexCommand(
+        CommonOptions common,
+        Guid operationId,
+        string workingDirectory,
+        IConsoleOutput output,
+        ICommandInteraction interaction)
+    {
+        var command = new Command("index", "Manage the local IMDb offline index.");
+        var status = new Command("status", "Show local IMDb index status.");
+        status.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new IndexStatusRequest(CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(status);
+
+        var includeTv = new Option<bool>("--include-tv")
+        {
+            Description = "Include TV series and miniseries titles."
+        };
+        var acceptTerms = new Option<bool>("--accept-terms")
+        {
+            Description = "Accept the IMDb non-commercial dataset terms."
+        };
+        var update = new Command(
+            "update",
+            "Download and atomically install the local IMDb index.");
+        update.Add(includeTv);
+        update.Add(acceptTerms);
+        update.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new IndexUpdateRequest(
+                        parseResult.GetValue(includeTv),
+                        parseResult.GetValue(acceptTerms),
+                        CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(update);
+
+        var yes = new Option<bool>("--yes", "-y")
+        {
+            Description = "Remove the local IMDb index without confirmation."
+        };
+        var remove = new Command("remove", "Remove the local IMDb index.");
+        remove.Add(yes);
+        remove.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new IndexRemoveRequest(
+                        parseResult.GetValue(yes),
+                        CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(remove);
         return command;
     }
 
