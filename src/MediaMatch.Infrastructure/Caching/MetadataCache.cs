@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MediaMatch.Infrastructure.Caching;
 
-/// <summary>Thread-safe metadata cache with process-local memory and persistent storage.</summary>
+/// <summary>Thread-safe metadata cache with process-local memory and optional persistent storage.</summary>
 public sealed class MetadataCache
 {
     private const int DefaultEntryLockCount = 64;
@@ -23,9 +23,12 @@ public sealed class MetadataCache
     private readonly SemaphoreSlim[] _entryLocks;
     private readonly ConcurrentDictionary<string, byte> _trackedMemoryKeys = new(StringComparer.Ordinal);
     private readonly AsyncLocal<bool> _bypassForCurrentOperation = new();
+    private readonly AsyncLocal<int[]?> _heldEntryLocks = new();
     private long _clearGeneration;
 
-    /// <summary>Initializes a new metadata cache.</summary>
+    /// <summary>
+    /// Initializes a metadata cache. Omitting a persistent directory or store keeps entries in memory only.
+    /// </summary>
     public MetadataCache(
         IMemoryCache cache,
         int defaultTtlMinutes = 60,
@@ -61,10 +64,13 @@ public sealed class MetadataCache
         _defaultTtl = TimeSpan.FromMinutes(defaultTtlMinutes);
         _logger = logger ?? NullLogger<MetadataCache>.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _store = store ?? new FileMetadataCacheStore(
-            persistentCacheDirectory,
-            _logger,
-            _timeProvider);
+        _store = store ??
+            (string.IsNullOrWhiteSpace(persistentCacheDirectory)
+                ? new MemoryMetadataCacheStore()
+                : new FileMetadataCacheStore(
+                    persistentCacheDirectory,
+                    _logger,
+                    _timeProvider));
         _entryLocks = Enumerable.Range(0, entryLockCount)
             .Select(static _ => new SemaphoreSlim(1, 1))
             .ToArray();
@@ -109,8 +115,10 @@ public sealed class MetadataCache
         if (_cache.TryGetValue(memoryKey, out T? cached) && IsDefaultCacheable(cached))
             return cached!;
 
-        var entryLock = GetEntryLock(memoryKey);
-        await entryLock.WaitAsync().ConfigureAwait(false);
+        var entryLock = await AcquireEntryLockAsync(
+            memoryKey,
+            CancellationToken.None).ConfigureAwait(false);
+        entryLock.Hold();
         try
         {
             if (_cache.TryGetValue(memoryKey, out cached) && IsDefaultCacheable(cached))
@@ -124,7 +132,7 @@ public sealed class MetadataCache
         }
         finally
         {
-            entryLock.Release();
+            entryLock.Dispose();
         }
     }
 
@@ -172,9 +180,10 @@ public sealed class MetadataCache
         var entryTtl = GetTtl(ttl);
         var predicate = isCacheable ?? IsDefaultCacheable;
         var memoryKey = $"persistent:{key.GetStorageKey()}";
-        var entryLock = GetEntryLock(memoryKey);
-
-        await entryLock.WaitAsync(ct).ConfigureAwait(false);
+        var entryLock = await AcquireEntryLockAsync(
+            memoryKey,
+            ct).ConfigureAwait(false);
+        entryLock.Hold();
         try
         {
             using var activity = StartCacheLookup(key);
@@ -224,7 +233,7 @@ public sealed class MetadataCache
         }
         finally
         {
-            entryLock.Release();
+            entryLock.Dispose();
         }
     }
 
@@ -298,8 +307,23 @@ public sealed class MetadataCache
         return result;
     }
 
-    private SemaphoreSlim GetEntryLock(string key) =>
-        _entryLocks[(uint)StringComparer.Ordinal.GetHashCode(key) % (uint)_entryLocks.Length];
+    private async Task<EntryLockLease> AcquireEntryLockAsync(
+        string key,
+        CancellationToken ct)
+    {
+        var index = (int)((uint)StringComparer.Ordinal.GetHashCode(key) %
+            (uint)_entryLocks.Length);
+        var previous = _heldEntryLocks.Value ?? [];
+        if (previous.Length > 0)
+        {
+            throw new InvalidOperationException(
+                $"Metadata cache entry-lock stripe {index} cannot be re-entered while another entry lock is held in the same asynchronous flow.");
+        }
+
+        var entryLock = _entryLocks[index];
+        await entryLock.WaitAsync(ct).ConfigureAwait(false);
+        return new EntryLockLease(entryLock, _heldEntryLocks, previous, index);
+    }
 
     private void SetMemoryValue<T>(string memoryKey, T value, TimeSpan ttl)
     {
@@ -329,6 +353,35 @@ public sealed class MetadataCache
             : operation.Contains("movie", StringComparison.OrdinalIgnoreCase)
                 ? "movie"
                 : "unknown";
+
+    internal IMetadataCacheStore Store => _store;
+
+    private sealed class EntryLockLease(
+        SemaphoreSlim entryLock,
+        AsyncLocal<int[]?> heldEntryLocks,
+        int[] previous,
+        int index) : IDisposable
+    {
+        private bool _disposed;
+        private bool _held;
+
+        public void Hold()
+        {
+            heldEntryLocks.Value = [.. previous, index];
+            _held = true;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            if (_held)
+                heldEntryLocks.Value = previous;
+            entryLock.Release();
+            _disposed = true;
+        }
+    }
 
     private sealed record MemoryEntry<T>(T Value, bool IsPersistent);
 }

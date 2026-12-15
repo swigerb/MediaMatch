@@ -18,18 +18,16 @@ public sealed partial class FileMetadataCacheStore : IMetadataCacheStore
     private readonly ILogger _logger;
     private readonly TimeProvider _timeProvider;
 
-    /// <summary>Initializes a file metadata cache store.</summary>
+    /// <summary>Initializes a file metadata cache store at an explicit cache root.</summary>
     public FileMetadataCacheStore(
-        string? persistentCacheDirectory = null,
+        string persistentCacheDirectory,
         ILogger? logger = null,
         TimeProvider? timeProvider = null)
     {
-        var persistentRoot = persistentCacheDirectory ??
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MediaMatch",
-                "cache");
-        _persistentDirectory = Path.Combine(persistentRoot, PersistentDirectoryName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(persistentCacheDirectory);
+        _persistentDirectory = Path.Combine(
+            persistentCacheDirectory,
+            PersistentDirectoryName);
         _logger = logger ?? NullLogger.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }

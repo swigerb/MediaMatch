@@ -112,11 +112,11 @@ public sealed partial class TvMazeEpisodeProvider :
         var cacheKey = new MetadataCacheKey(
             "tvmaze",
             "episodes",
-            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
+            MetadataCacheKey.SerializeEpisodeIdentity(series.Id),
             "none",
             "1");
 
-        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
+        var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(
             cacheKey,
             async token =>
             {
@@ -180,6 +180,10 @@ public sealed partial class TvMazeEpisodeProvider :
             ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
                 series.Status,
                 TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
+        return cachedEpisodes
+            .Select(episode => episode with { SeriesName = series.Name })
+            .ToList()
+            .AsReadOnly();
     }
 
     /// <inheritdoc />

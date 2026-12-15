@@ -428,13 +428,12 @@ public sealed class TieredMetadataResolver
         if (provider is null || !provider.IsConfigured)
             return [];
 
-        var seriesId = candidate.ProviderSeriesId ?? candidate.ProviderId;
         using var activity = MediaMatchTelemetry.Source.StartActivity(
             MediaMatchTelemetry.ProviderEpisodes);
         MediaMatchTelemetry.SetTag(activity, "provider.id", provider.Id);
         MediaMatchTelemetry.SetTag(activity, "media.kind", GetMediaKind(candidate.Kind));
         var episodes = await provider
-            .GetEpisodesAsync(seriesId, order, ct)
+            .GetEpisodesAsync(candidate, order, ct)
             .ConfigureAwait(false);
         MediaMatchTelemetry.SetTag(activity, "result.count", episodes.Count);
         return episodes;

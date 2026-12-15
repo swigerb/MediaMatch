@@ -125,7 +125,7 @@ public sealed partial class TmdbEpisodeProvider :
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-episodes",
-            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
+            MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             language,
             "1");
         var effectiveTtl = MetadataCachePolicy.GetSeriesTtl(
@@ -133,7 +133,7 @@ public sealed partial class TmdbEpisodeProvider :
             TimeSpan.FromMinutes(config.CacheTtlMinutes));
         try
         {
-            return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
+            var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
             {
             // First get series details to know how many seasons
             var detailUrl = $"{config.TmdbBaseUrl}/tv/{series.Id}?api_key={config.TmdbApiKey}&language={language}";
@@ -194,6 +194,10 @@ public sealed partial class TmdbEpisodeProvider :
                 ct: ct,
                 isCacheable: static results => results.Count > 0,
                 ttlSelector: _ => effectiveTtl).ConfigureAwait(false);
+            return cachedEpisodes
+                .Select(episode => episode with { SeriesName = series.Name })
+                .ToList()
+                .AsReadOnly();
             }
             catch (HttpRequestException ex) when (IsAuthenticationFailure(ex.StatusCode))
             {

@@ -28,6 +28,18 @@ public interface IMediaMetadataProvider
         SortOrder order = SortOrder.Airdate,
         CancellationToken ct = default);
 
+    Task<IReadOnlyList<Episode>> GetEpisodesAsync(
+        MediaCandidate candidate,
+        SortOrder order = SortOrder.Airdate,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        return GetEpisodesAsync(
+            candidate.ProviderSeriesId ?? candidate.ProviderId,
+            order,
+            ct);
+    }
+
     Task<MediaCandidate?> LookupByExternalIdAsync(
         ExternalIdType idType,
         string externalId,

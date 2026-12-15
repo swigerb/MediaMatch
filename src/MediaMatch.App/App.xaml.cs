@@ -164,8 +164,15 @@ public partial class App : Microsoft.UI.Xaml.Application
             () => MainWindow?.Content as FrameworkElement));
 
         // Infrastructure (HTTP clients, caching, metadata providers)
-        services.AddMediaMatchInfrastructure(config: apiConfig, appSettings: savedSettings);
-        services.AddMediaMatchSqliteCache();
+        var cacheDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MediaMatch",
+            "cache");
+        services.AddMediaMatchInfrastructure(
+            config: apiConfig,
+            appSettings: savedSettings,
+            persistentCacheDirectory: cacheDirectory);
+        services.AddMediaMatchSqliteCache(cacheDirectory);
         services.AddMediaMatchLocalImdbIndex();
 
         services.AddDesktopWorkflows();

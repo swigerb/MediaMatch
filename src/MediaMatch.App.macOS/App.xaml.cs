@@ -169,8 +169,15 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Register shared infrastructure services, then restore the Unix
         // implementations so platform services are not shadowed by the Windows defaults.
-        services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
-        services.AddMediaMatchSqliteCache();
+        var cacheDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MediaMatch",
+            "cache");
+        services.AddMediaMatchInfrastructure(
+            apiConfig,
+            appSettings: savedSettings,
+            persistentCacheDirectory: cacheDirectory);
+        services.AddMediaMatchSqliteCache(cacheDirectory);
         services.AddMediaMatchLocalImdbIndex();
         services.AddUnixInfrastructure();
 

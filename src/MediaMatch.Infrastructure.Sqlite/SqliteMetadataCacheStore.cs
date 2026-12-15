@@ -25,17 +25,14 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore, IDisposable
     private bool _initialized;
     private bool _available;
 
-    /// <summary>Initializes a SQLite metadata cache store.</summary>
+    /// <summary>Initializes a SQLite metadata cache store at an explicit cache root.</summary>
     public SqliteMetadataCacheStore(
-        string? persistentCacheDirectory = null,
+        string persistentCacheDirectory,
         TimeProvider? timeProvider = null,
         ILogger<SqliteMetadataCacheStore>? logger = null)
     {
-        _cacheRoot = persistentCacheDirectory ??
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MediaMatch",
-                "cache");
+        ArgumentException.ThrowIfNullOrWhiteSpace(persistentCacheDirectory);
+        _cacheRoot = persistentCacheDirectory;
         _databasePath = Path.Combine(_cacheRoot, "metadata.db");
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions

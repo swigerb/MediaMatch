@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -11,6 +12,9 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
     private readonly IEpisodeProvider? _episodeProvider;
     private readonly ExternalIdType? _movieNativeIdType;
     private readonly ExternalIdType? _episodeNativeIdType;
+    private readonly ConcurrentDictionary<string, SearchResult> _seriesById =
+        new(StringComparer.Ordinal);
+
     public LegacyMediaMetadataProviderAdapter(
         string id,
         string displayName,
@@ -94,9 +98,41 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
             return [];
         }
 
+        var series = _seriesById.GetOrAdd(
+            providerSeriesId,
+            _ => new SearchResult(providerSeriesId, id));
         return await _episodeProvider
-            .GetEpisodesAsync(new SearchResult(providerSeriesId, id), order, ct)
+            .GetEpisodesAsync(series, order, ct)
             .ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<Episode>> GetEpisodesAsync(
+        MediaCandidate candidate,
+        SortOrder order = SortOrder.Airdate,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (!int.TryParse(
+                candidate.ProviderSeriesId ?? candidate.ProviderId,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var id) ||
+            id <= 0)
+        {
+            return Task.FromResult<IReadOnlyList<Episode>>([]);
+        }
+
+        var series = new SearchResult(
+            candidate.Title,
+            id,
+            candidate.Aliases,
+            candidate.ExternalIds,
+            candidate.Status);
+        RememberSeries(candidate, series);
+        return GetEpisodesAsync(
+            candidate.ProviderSeriesId ?? candidate.ProviderId,
+            order,
+            ct);
     }
 
     public async Task<MediaCandidate?> LookupByExternalIdAsync(
@@ -140,7 +176,9 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
         foreach (var series in seriesResults)
         {
             ct.ThrowIfCancellationRequested();
-            candidates.Add(CreateSeriesCandidate(series, null, query));
+            var candidate = CreateSeriesCandidate(series, null, query);
+            RememberSeries(candidate, series);
+            candidates.Add(candidate);
         }
 
         return candidates;
@@ -206,7 +244,13 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
             id,
             ExternalIds: ExternalIds.Create(idType, normalized));
         var info = await _episodeProvider!.GetSeriesInfoAsync(placeholder, ct).ConfigureAwait(false);
-        return CreateSeriesCandidate(
+        var resolvedSeries = new SearchResult(
+            info.Name,
+            id,
+            info.AliasNames,
+            info.ExternalIds,
+            info.Status);
+        var candidate = CreateSeriesCandidate(
             placeholder,
             info,
             new MediaSearchQuery(
@@ -214,6 +258,8 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
                 idType == ExternalIdType.AniList || Id == "anidb"
                     ? MediaKinds.Anime
                     : MediaKinds.TvEpisode));
+        RememberSeries(candidate, resolvedSeries);
+        return candidate;
     }
 
     private MediaCandidate CreateMovieCandidate(Movie movie, MovieInfo? info)
@@ -269,12 +315,19 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
             PremiereYear: info?.StartDate?.Year,
             Country: info?.Country,
             NetworkOrStudio: info?.Network,
-            Status: info?.Status,
+            Status: info?.Status ?? series.Status,
             ShortOverview: info?.Overview,
             Ids: ids,
             Aliases: info?.AliasNames ?? series.AliasNames,
             IdConflicts: conflicts,
             ProviderSource: Id);
+    }
+
+    private void RememberSeries(MediaCandidate candidate, SearchResult series)
+    {
+        var seriesId = candidate.ProviderSeriesId ?? candidate.ProviderId;
+        if (!string.IsNullOrWhiteSpace(seriesId))
+            _seriesById[seriesId] = series;
     }
 
     private static (ExternalIds Ids, IReadOnlyList<ExternalIdConflict> Conflicts) MergeIds(
