@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -41,10 +42,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<UndoService>.Instance;
         _mutationBoundary = mutationBoundary;
-        _journalPath = journalPath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch",
-            "undo.json");
+        _journalPath = journalPath ?? new MediaMatchPaths().UndoJournalPath;
         _journalLockPath = _journalPath + ".lock";
     }
 

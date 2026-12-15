@@ -6,6 +6,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
@@ -56,6 +57,8 @@ public partial class App : Microsoft.UI.Xaml.Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
+        var paths = new MediaMatchPaths();
+        services.AddSingleton(paths);
 
         // Console-only Serilog (browser dev tools); no file sink in WASM.
         Log.Logger = new LoggerConfiguration()
@@ -72,15 +75,17 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Browser-friendly settings encryption (Base64 only — no DPAPI/AES in browser).
         services.AddSingleton<ISettingsEncryption, BrowserSettingsEncryption>();
 
-        // Settings persistence. SettingsRepository writes under LocalApplicationData,
-        // which the Mono WASM runtime maps to a per-origin virtual file system.
+        // The Mono WASM runtime maps the resolved settings directory to its
+        // per-origin virtual file system.
         var encryption = services.BuildServiceProvider().GetRequiredService<ISettingsEncryption>();
         var credentialStore = new FileSecureCredentialStore(
             encryption,
+            paths.SettingsDirectory,
             onRecoveryWarning: warning =>
                 Log.Warning("{CredentialStoreRecovery}", warning));
         var settingsRepo = new SettingsRepository(
             encryption,
+            paths.SettingsDirectory,
             credentialStore: credentialStore);
         services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
@@ -102,10 +107,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddMediaMatchInfrastructure(
             apiConfig,
             appSettings: savedSettings,
-            persistentCacheDirectory: Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MediaMatch",
-                "cache"));
+            persistentCacheDirectory: paths.CacheDirectory);
 
         // Application-layer services.
         services.AddMediaMatchApplication();

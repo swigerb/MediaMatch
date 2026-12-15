@@ -422,6 +422,14 @@ smoke is hosted evidence. Win/Linux ARM64 and osx-x64 remain cross-publish-only.
 failed at the fail-closed gate and remains BLOCKED, not
 approval of native human acceptance.
 
+For isolated CLI and desktop testing, set `MEDIAMATCH_SETTINGS_DIR` and
+`MEDIAMATCH_LOG_DIR` to disposable absolute directories before launching the
+process. The settings override covers shared persistent data, including the
+metadata cache, local IMDb index, protected credentials, and undo journal.
+The log override selects the directory used by rolling logs. Relative paths
+remain working-directory-relative for CLI compatibility; empty and
+whitespace-only values are invalid.
+
 Historical run `49170234252` at `dbb837b` was also fully successful and
 directly confirmed native Linux GTK and macOS AppKit file and folder
 picker-to-preview, browser picker, all six CLI RID artifacts, and native

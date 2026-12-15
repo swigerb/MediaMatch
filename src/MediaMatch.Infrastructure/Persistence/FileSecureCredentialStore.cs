@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Paths;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -52,10 +53,7 @@ public sealed class FileSecureCredentialStore :
         _encryption = encryption;
         _logger = logger ?? NullLogger<FileSecureCredentialStore>.Instance;
         _onRecoveryWarning = onRecoveryWarning;
-        _directory = directory ??
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MediaMatch");
+        _directory = directory ?? new MediaMatchPaths().SettingsDirectory;
         _path = Path.Combine(_directory, "credentials.dat");
     }
 

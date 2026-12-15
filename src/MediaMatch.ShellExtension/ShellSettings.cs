@@ -1,10 +1,11 @@
 using System.Text.Json;
+using MediaMatch.Core.Paths;
 
 namespace MediaMatch.ShellExtension;
 
 /// <summary>
 /// Application settings for the shell extension, including preset definitions.
-/// Loaded from appsettings.json next to the executable, or from %LOCALAPPDATA%/MediaMatch/shell-presets.json.
+/// Loaded from shell-presets.json in the resolved MediaMatch settings directory.
 /// </summary>
 public sealed class ShellSettings
 {
@@ -22,9 +23,7 @@ public sealed class ShellSettings
     /// </summary>
     public static ShellSettings Load()
     {
-        var settingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch", "shell-presets.json");
+        var settingsPath = new MediaMatchPaths().ShellPresetsPath;
 
         if (File.Exists(settingsPath))
         {

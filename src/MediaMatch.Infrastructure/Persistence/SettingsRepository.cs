@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Paths;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,7 +11,7 @@ namespace MediaMatch.Infrastructure.Persistence;
 
 /// <summary>
 /// Reads and writes <see cref="AppSettings"/> to a JSON file at
-/// %LOCALAPPDATA%/MediaMatch/settings.json.
+/// the shared MediaMatch settings directory's settings.json.
 /// Thread-safe via a <see cref="SemaphoreSlim"/> and process-safe via an
 /// exclusive lock file. Read and decrypt failures are surfaced to callers so
 /// corrupt or locked settings are never replaced silently.
@@ -27,9 +28,6 @@ public sealed class SettingsRepository :
         "{Name} ({Year})/{Name} ({Year}){extension}";
     private const string LegacyEpisodePattern =
         "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
-    private static readonly string DefaultSettingsDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaMatch");
-
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ISettingsEncryption _encryption;
     private readonly ISecureCredentialStore _credentialStore;
@@ -44,7 +42,7 @@ public sealed class SettingsRepository :
     /// <param name="encryption">The encryption service used to protect API key values.</param>
     /// <param name="settingsDirectory">
     /// Optional override for the directory containing settings.json. Defaults to
-    /// %LOCALAPPDATA%/MediaMatch. Used by tests to isolate file I/O.
+    /// the shared settings path resolver. Used by tests to isolate file I/O.
     /// </param>
     /// <param name="logger">Optional logger for diagnostics; defaults to <see cref="NullLogger{T}"/>.</param>
     public SettingsRepository(
@@ -54,7 +52,7 @@ public sealed class SettingsRepository :
         ISecureCredentialStore? credentialStore = null)
     {
         _encryption = encryption;
-        _settingsDir = settingsDirectory ?? DefaultSettingsDir;
+        _settingsDir = settingsDirectory ?? new MediaMatchPaths().SettingsDirectory;
         _settingsPath = Path.Combine(_settingsDir, "settings.json");
         _settingsLockPath = Path.Combine(_settingsDir, "settings.lock");
         _logger = logger ?? NullLogger<SettingsRepository>.Instance;
@@ -70,6 +68,8 @@ public sealed class SettingsRepository :
     public string? CredentialRecoveryArchivePath =>
         (_credentialStore as ICredentialRecoveryState)?
             .CredentialRecoveryArchivePath;
+
+    internal string SettingsDirectory => _settingsDir;
 
     public void ClearCredentialRecovery() =>
         (_credentialStore as ICredentialRecoveryState)?

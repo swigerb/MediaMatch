@@ -1,3 +1,4 @@
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Services;
 
 namespace MediaMatch.Infrastructure.Platform;
@@ -30,31 +31,6 @@ public sealed class PlatformService : IPlatformService
     public bool SupportsReFsClone => IsWindows;
 
     /// <inheritdoc />
-    public string GetSettingsDirectory()
-    {
-        if (IsWindows)
-        {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MediaMatch");
-        }
-
-        if (IsMacOS)
-        {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "Library", "Application Support", "MediaMatch");
-        }
-
-        // Linux: respect XDG_CONFIG_HOME, default to ~/.config
-        var xdgConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-        if (!string.IsNullOrEmpty(xdgConfig))
-        {
-            return Path.Combine(xdgConfig, "MediaMatch");
-        }
-
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".config", "MediaMatch");
-    }
+    public string GetSettingsDirectory() =>
+        MediaMatchPaths.ResolvePlatformSettingsDirectory();
 }

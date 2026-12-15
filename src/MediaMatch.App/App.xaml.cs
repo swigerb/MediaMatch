@@ -1,6 +1,7 @@
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Http;
@@ -126,6 +127,8 @@ public partial class App : Microsoft.UI.Xaml.Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
+        var paths = new MediaMatchPaths();
+        services.AddSingleton(paths);
 
         // Serilog as the ILoggerFactory backend
         services.AddLogging(builder =>
@@ -138,10 +141,12 @@ public partial class App : Microsoft.UI.Xaml.Application
         var encryption = new SettingsEncryption();
         var credentialStore = new FileSecureCredentialStore(
             encryption,
+            paths.SettingsDirectory,
             onRecoveryWarning: warning =>
                 Log.Warning("{CredentialStoreRecovery}", warning));
         var settingsRepo = new SettingsRepository(
             encryption,
+            paths.SettingsDirectory,
             credentialStore: credentialStore);
         var startupSettings = SettingsStartupLoader.Load(settingsRepo);
         var savedSettings = startupSettings.Settings;
@@ -164,16 +169,12 @@ public partial class App : Microsoft.UI.Xaml.Application
             () => MainWindow?.Content as FrameworkElement));
 
         // Infrastructure (HTTP clients, caching, metadata providers)
-        var cacheDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch",
-            "cache");
         services.AddMediaMatchInfrastructure(
             config: apiConfig,
             appSettings: savedSettings,
-            persistentCacheDirectory: cacheDirectory);
-        services.AddMediaMatchSqliteCache(cacheDirectory);
-        services.AddMediaMatchLocalImdbIndex();
+            persistentCacheDirectory: paths.CacheDirectory);
+        services.AddMediaMatchSqliteCache(paths.CacheDirectory);
+        services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
 
         services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();

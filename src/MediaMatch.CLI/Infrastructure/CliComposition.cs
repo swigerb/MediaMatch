@@ -40,7 +40,7 @@ internal static class CliComposition
         }
         else
         {
-            encryption = new AesFileEncryption(Path.Combine(paths.SettingsDirectory, ".encryption-key"));
+            encryption = new AesFileEncryption(paths.EncryptionKeyPath);
         }
 
         var credentialStore = new FileSecureCredentialStore(
@@ -89,11 +89,11 @@ internal static class CliComposition
         services.AddMediaMatchInfrastructure(
             llmConfig: settings.LlmSettings,
             appSettings: settings,
-            persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
+            persistentCacheDirectory: paths.CacheDirectory);
         services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
         services.AddSingleton<TieredMetadataResolver>();
         services.AddMediaMatchSqliteCache(
-            Path.Combine(paths.SettingsDirectory, "cache"));
+            paths.CacheDirectory);
         services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
         services.AddSingleton<LocalImdbIndexCommandService>();
 
@@ -112,7 +112,7 @@ internal static class CliComposition
             new UndoService(
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetService<Microsoft.Extensions.Logging.ILogger<UndoService>>(),
-                Path.Combine(paths.SettingsDirectory, "undo.json")));
+                paths.UndoJournalPath));
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(
