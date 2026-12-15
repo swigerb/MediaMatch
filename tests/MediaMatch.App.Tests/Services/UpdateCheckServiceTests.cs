@@ -15,6 +15,7 @@ public sealed class UpdateCheckServiceTests
 
         var result = await service.CheckForUpdatesAsync();
 
+        service.SupportsUpdateChecks.Should().BeFalse();
         result.Status.Should().Be(UpdateCheckStatus.Unsupported);
         result.LatestVersion.Should().BeNull();
         result.ReleaseNotes.Should().BeNull();

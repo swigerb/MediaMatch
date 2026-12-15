@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Configuration;
 using MediaMatch.Infrastructure.Persistence;
 using Moq;
@@ -29,12 +31,14 @@ public sealed class SettingsViewModelTests
 
         var clear = movies ? viewModel.ClearMovieOutputFolderCommand : viewModel.ClearSeriesOutputFolderCommand;
         clear.Execute(null);
+        viewModel.IsDirty.Should().BeTrue();
         settings.OutputFolders.MoviesRoot.Should().Be(@"D:\Movies");
         settings.OutputFolders.SeriesRoot.Should().Be(@"E:\Series");
         await viewModel.SaveSettingsCommand.ExecuteAsync(null);
 
         settings.OutputFolders.MoviesRoot.Should().Be(movies ? string.Empty : @"D:\Movies");
         settings.OutputFolders.SeriesRoot.Should().Be(movies ? @"E:\Series" : string.Empty);
+        viewModel.IsDirty.Should().BeFalse();
     }
 
     [Fact]
@@ -46,12 +50,164 @@ public sealed class SettingsViewModelTests
         viewModel.SeriesRenamePattern.Should().Be(RenameSettings.DefaultSeriesPattern);
         viewModel.AnimeRenamePattern.Should().Be(RenameSettings.DefaultAnimePattern);
         viewModel.RenamePreview.Should().Contain(
-            "Movie: Inception (2010)/Inception (2010).mkv");
+            "Movie (in place): Inception (2010).mkv");
         viewModel.RenamePreview.Should().Contain(
-            "Series: Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
+            "Series (in place): Breaking Bad - S01E01 - Pilot.mkv");
         viewModel.RenamePreview.Should().Contain(
-            "Anime: Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
+            "Anime (in place): Cowboy Bebop - S01E01 - Asteroid Blues.mkv");
         viewModel.RenamePreview.Should().NotContain("Error");
+    }
+
+    [Fact]
+    public async Task RenamePreview_OrganizedOutput_UsesFullRenderedDestination()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new()
+                {
+                    MoviesRoot = @"D:\Library\Movies",
+                    SeriesRoot = @"D:\Library\Series"
+                }
+            });
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.RenamePreview.Should().Contain(
+            Path.Combine(
+                @"D:\Library\Movies",
+                "Inception (2010)",
+                "Inception (2010).mkv"));
+        viewModel.RenamePreview.Should().Contain(
+            Path.Combine(
+                @"D:\Library\Series",
+                "Breaking Bad",
+                "Season 01",
+                "Breaking Bad - S01E01 - Pilot.mkv"));
+        viewModel.RenamePreview.Should().Contain(
+            Path.Combine(
+                @"D:\Library\Series",
+                "Cowboy Bebop",
+                "Season 01",
+                "Cowboy Bebop - S01E01 - Asteroid Blues.mkv"));
+    }
+
+    [Fact]
+    public async Task EditedSettings_Discard_RestoresCompleteLoadedSnapshot()
+    {
+        var settings = new AppSettings
+        {
+            ThemeMode = ThemeMode.Light,
+            FontScale = FontScale.Medium,
+            RenamePatterns = new()
+            {
+                MoviePattern = "{n}{extension}",
+                SeriesPattern = "{n} - {s00e00}{extension}",
+                AnimePattern = "{n} - {t}{extension}"
+            },
+            OutputFolders = new()
+            {
+                MoviesRoot = @"D:\Movies",
+                SeriesRoot = @"E:\Series"
+            }
+        };
+        settings.ApiKeys.TmdbApiKey = "tmdb";
+        settings.ApiKeys.TvdbApiKey = "tvdb";
+        settings.ApiKeys.OpenSubtitlesApiKey = "subtitles";
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.TmdbApiKey = "changed";
+        viewModel.TvdbApiKey = string.Empty;
+        viewModel.OpenSubtitlesApiKey = "changed-subtitles";
+        viewModel.MovieRenamePattern = "{y}{extension}";
+        viewModel.SeriesRenamePattern = "{s00e00}{extension}";
+        viewModel.AnimeRenamePattern = "{t}{extension}";
+        viewModel.MovieOutputFolder = string.Empty;
+        viewModel.SeriesOutputFolder = @"F:\Anime";
+        viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        viewModel.SelectedFontScaleIndex = (int)FontScale.ExtraLarge;
+
+        viewModel.IsDirty.Should().BeTrue();
+        viewModel.DiscardSettingsCommand.CanExecute(null).Should().BeTrue();
+
+        viewModel.DiscardSettingsCommand.Execute(null);
+
+        viewModel.IsDirty.Should().BeFalse();
+        viewModel.DiscardSettingsCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TmdbApiKey.Should().Be("tmdb");
+        viewModel.TvdbApiKey.Should().Be("tvdb");
+        viewModel.OpenSubtitlesApiKey.Should().Be("subtitles");
+        viewModel.MovieRenamePattern.Should().Be("{n}{extension}");
+        viewModel.SeriesRenamePattern.Should().Be("{n} - {s00e00}{extension}");
+        viewModel.AnimeRenamePattern.Should().Be("{n} - {t}{extension}");
+        viewModel.MovieOutputFolder.Should().Be(@"D:\Movies");
+        viewModel.SeriesOutputFolder.Should().Be(@"E:\Series");
+        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.Light);
+        viewModel.SelectedFontScaleIndex.Should().Be((int)FontScale.Medium);
+        repository.Verify(
+            repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProviderConfiguration_ReflectsWhetherClearActionsAreNeeded()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.HasTmdbApiKey.Should().BeFalse();
+        viewModel.TmdbStatus.Should().Be("Optional · not configured");
+        viewModel.HasTvdbApiKey.Should().BeFalse();
+        viewModel.HasOpenSubtitlesApiKey.Should().BeFalse();
+
+        viewModel.TmdbApiKey = "tmdb";
+        viewModel.TvdbApiKey = "tvdb";
+        viewModel.OpenSubtitlesApiKey = "opensubtitles";
+
+        viewModel.HasTmdbApiKey.Should().BeTrue();
+        viewModel.TmdbStatus.Should().Be("Configured");
+        viewModel.HasTvdbApiKey.Should().BeTrue();
+        viewModel.TvdbStatus.Should().Be("Configured");
+        viewModel.HasOpenSubtitlesApiKey.Should().BeTrue();
+        viewModel.OpenSubtitlesStatus.Should().Be("Configured");
+    }
+
+    [Fact]
+    public void NavigateToHomeCommand_UsesPageNavigation()
+    {
+        var navigation = new Mock<INavigationService>();
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(),
+            navigationService: navigation.Object);
+
+        viewModel.NavigateToHomeCommand.Execute(null);
+
+        navigation.Verify(service => service.NavigateTo("home"), Times.Once);
+    }
+
+    [Fact]
+    public void UnsupportedUpdateService_DisablesCheckCommand()
+    {
+        var updates = new Mock<IUpdateCheckService>();
+        updates.SetupGet(service => service.SupportsUpdateChecks).Returns(false);
+        var viewModel = new SettingsViewModel(
+            Mock.Of<ISettingsRepository>(),
+            updateCheckService: updates.Object);
+
+        viewModel.CanCheckForUpdates.Should().BeFalse();
+        viewModel.UpdateAvailabilityText.Should()
+            .Be("Unavailable in portable/preview build");
+        viewModel.CheckForUpdatesCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
@@ -118,7 +274,7 @@ public sealed class SettingsViewModelTests
 
         await viewModel.SaveSettingsCommand.ExecuteAsync(null);
 
-        viewModel.RenamePreview.Should().StartWith("Movie: Inception");
+        viewModel.RenamePreview.Should().StartWith("Movie (in place): Inception.mkv");
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Success);
         repository.Verify(
             repo => repo.UpdateAsync(
