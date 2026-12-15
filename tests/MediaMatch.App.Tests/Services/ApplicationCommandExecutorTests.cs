@@ -3,6 +3,7 @@ using FluentAssertions;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.App.Services;
@@ -394,7 +395,9 @@ public sealed class ApplicationCommandExecutorTests
                     output,
                     outputOptions: new CommandOutputOptions(Quiet: true)));
 
-            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            result.ExitCode.Should().Be(
+                MediaMatchExitCodes.Success,
+                $"{result.Status}: {result.Message}; {string.Join("; ", result.EffectiveErrors)}; {string.Join("; ", output.Events.Select(@event => @event.ToString()))}");
             pipeline.Verify(
                 service => service.ProcessAsync(
                     It.IsAny<string>(),
@@ -404,6 +407,150 @@ public sealed class ApplicationCommandExecutorTests
             output.Events.Should().NotContain(@event => @event is CommandProgressEvent);
             result.Items!.Value.GetArrayLength().Should().Be(1);
             result.Items.Value[0].GetProperty("isMatch").GetBoolean().Should().BeFalse();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task ExecuteAsync_PinnedConfiguredTvMazeOrganicMiss_IsSuccessWithoutFailures(
+        string command)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_tvmaze_miss_");
+        var file = Path.Combine(root.FullName, "Example.Show.S01E02.mkv");
+        await File.WriteAllTextAsync(file, "synthetic");
+
+        var unified = new Mock<IMediaMetadataProvider>();
+        unified.SetupGet(provider => provider.Id).Returns("tvmaze");
+        unified.SetupGet(provider => provider.DisplayName).Returns("TVmaze");
+        unified.SetupGet(provider => provider.SupportedKinds)
+            .Returns(MediaKinds.TvEpisode);
+        unified.SetupGet(provider => provider.AuthMode)
+            .Returns(ProviderAuthMode.Keyless);
+        unified.SetupGet(provider => provider.IsConfigured).Returns(true);
+        unified.Setup(provider => provider.SearchAsync(
+                It.IsAny<MediaSearchQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        unified.Setup(provider => provider.GetEpisodesAsync(
+                It.IsAny<MediaCandidate>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var episodeAdapter = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        episodeAdapter.SetupGet(provider => provider.Name).Returns("TVmaze");
+        episodeAdapter.As<IProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId).Returns("tvmaze");
+        episodeAdapter.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured).Returns(true);
+
+        var registry = new MediaProviderRegistry([unified.Object]);
+        var resolver = new TieredMetadataResolver(
+            registry,
+            Mock.Of<IResolvedIdentityCache>(),
+            []);
+        var pipeline = new MatchingPipeline(
+            [episodeAdapter.Object],
+            [],
+            providerRegistry: registry,
+            tieredResolver: resolver);
+        var preview = new RenamePreviewService(
+            pipeline,
+            new ScribanExpressionEngine());
+        var analysis = new Mock<IMediaAnalysisService>(MockBehavior.Strict);
+        analysis.Setup(candidate => candidate.AnalyzeAsync(
+                file,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MediaAnalysisResult(
+                file,
+                MediaType.TvSeries,
+                1,
+                "Example Show",
+                1,
+                2,
+                null,
+                null,
+                null,
+                null));
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var scope = new Mock<IProviderFailureScope>();
+        scope.Setup(candidate => candidate.Failures).Returns([]);
+        var diagnostics = new Mock<IProviderFailureDiagnostics>();
+        diagnostics.Setup(candidate => candidate.BeginScope()).Returns(scope.Object);
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            previewService: preview,
+            analysisService: analysis.Object,
+            matchingPipeline: pipeline,
+            episodeProviders: [episodeAdapter.Object],
+            providerFailureDiagnostics: diagnostics.Object);
+        var providerSelection = new ProviderSelectionOptions(
+            Provider: null,
+            MovieProvider: null,
+            EpisodeProvider: "tvmaze",
+            ProviderId: null,
+            ImdbId: null,
+            TmdbId: null,
+            TvdbId: null,
+            TvmazeId: null,
+            CandidateIndex: null);
+        var output = new RecordingConsoleOutput();
+
+        try
+        {
+            CommandExecutionResult result;
+            if (command == "match")
+            {
+                result = await executor.ExecuteAsync(
+                    new MatchRequest(
+                        [file],
+                        Recursive: false,
+                        NoCache: true,
+                        Preset: null,
+                        Mask: null,
+                        IgnorePatterns: [],
+                        MediaType: "episode",
+                        ProviderSelection: providerSelection,
+                        Hits: 10,
+                        DetectOnly: false,
+                        Language: null,
+                        Output: new CommandOutputOptions()),
+                    CreateContext(root.FullName, output));
+            }
+            else
+            {
+                result = await executor.ExecuteAsync(
+                    RenameRequestWith(dryRun: true) with
+                    {
+                        Paths = [file],
+                        OutputRoot = root.FullName,
+                        ProviderSelection = providerSelection
+                    },
+                    CreateContext(root.FullName, output));
+            }
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            diagnostics.Verify(
+                candidate => candidate.Record(It.IsAny<ProviderFailure>()),
+                Times.Never);
+            unified.Verify(
+                provider => provider.SearchAsync(
+                    It.Is<MediaSearchQuery>(query => query.Kind == MediaKinds.TvEpisode),
+                    It.IsAny<CancellationToken>()),
+                Times.AtLeastOnce);
+            episodeAdapter.Verify(
+                provider => provider.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
         }
         finally
         {
