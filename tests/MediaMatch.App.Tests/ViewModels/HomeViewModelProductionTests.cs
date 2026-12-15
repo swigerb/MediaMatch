@@ -19,6 +19,27 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class HomeViewModelProductionTests
 {
     [Fact]
+    public void RenameActionSelection_ExposesOnlySupportedModesAndRejectsTestAsATransfer()
+    {
+        var vm = new HomeViewModel();
+
+        vm.RenameActionOptions.Should().Equal(["Move", "Copy", "Symlink"]);
+        vm.SelectRenameActionCommand.Execute("Copy");
+        vm.IsCopyRenameAction.Should().BeTrue();
+        vm.SelectedRenameActionLabel.Should().Be("Copy");
+        vm.IsSelectedRenameActionAvailable.Should().BeTrue();
+
+        vm.SelectRenameActionCommand.Execute("Symlink");
+        vm.IsSymlinkRenameAction.Should().BeTrue();
+        vm.SelectedRenameActionLabel.Should().Be("Symlink");
+
+        vm.SelectRenameActionCommand.Execute("Test");
+        vm.SelectedRenameActionLabel.Should().Be(
+            "Symlink",
+            "Test Plan is a command, not a transfer mode");
+    }
+
+    [Fact]
     public async Task EpisodeHandoff_PreviewsOnlyCompatibleFilesAndUsesSelectedSeriesIdentity()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_episode_handoff_").FullName;
@@ -2009,7 +2030,7 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task RenameCommand_TestAction_KeepsThreeDistinctPreviewNamesWithoutChangingFiles()
+    public async Task TestPlanCommand_PreservesTransferSelectionReviewedPlanAndFiles()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_test_").FullName;
         try
@@ -2019,16 +2040,15 @@ public sealed class HomeViewModelProductionTests
             var destinations = Enumerable.Range(1, 3)
                 .Select(index => Path.Combine(output, $"Series.S01E0{index}.mkv"))
                 .ToArray();
-            var plan = CreatePlan(output, RenameAction.Test, sources, destinations);
+            var plan = CreatePlan(output, RenameAction.Move, sources, destinations);
             var (vm, preview) = CreateViewModel(output, plan);
 
-            vm.SelectedRenameActionIndex = 6;
             vm.AddFiles(sources);
             await vm.MatchCommand.ExecuteAsync(null);
             foreach (var matched in vm.MatchedFiles)
                 matched.IsSelected = true;
 
-            await vm.RenameCommand.ExecuteAsync(null);
+            await vm.TestPlanCommand.ExecuteAsync(null);
 
             vm.MatchedFiles.Select(file => file.NewFileName)
                 .Should().OnlyHaveUniqueItems();
@@ -2039,12 +2059,20 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<IReadOnlyList<string>>(),
                     It.IsAny<string>(),
                     output,
-                    RenameAction.Test,
+                    RenameAction.Move,
                     It.IsAny<CancellationToken>()),
                 Times.Once);
+            vm.SelectedRenameActionLabel.Should().Be("Move");
             vm.StatusMessage.Should().Contain("no files changed");
             vm.HasCompletedBatch.Should().BeFalse();
-            vm.MatchedFiles.Should().OnlyContain(row => row.IsPendingPreview);
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                row.IsPendingPreview && row.IsSelected);
+            vm.CanApplyRenames.Should().BeTrue();
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            sources.Should().OnlyContain(path => !File.Exists(path));
+            destinations.Should().OnlyContain(path => File.Exists(path));
         }
         finally
         {
@@ -2104,14 +2132,14 @@ public sealed class HomeViewModelProductionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RenameCommand_LateProgress_PreservesTerminalStatus(bool fails)
+    public async Task TestPlanCommand_LateProgress_PreservesTerminalStatus(bool fails)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_progress_").FullName;
         try
         {
             var sources = await CreateSourcesAsync(root, 1);
             var destination = Path.Combine(root, "output", "preview.mkv");
-            var plan = CreatePlan(Path.GetDirectoryName(destination)!, RenameAction.Test, sources, [destination]);
+            var plan = CreatePlan(Path.GetDirectoryName(destination)!, RenameAction.Move, sources, [destination]);
             IProgress<BatchProgress>? capturedProgress = null;
             var batch = new Mock<IBatchOperationService>();
             batch.Setup(service => service.ExecuteAsync(
@@ -2129,29 +2157,32 @@ public sealed class HomeViewModelProductionTests
                         Files = [new BatchFileItem { FilePath = sources[0], NewPath = destination, Status = BatchFileStatus.Success }]
                     }));
             var (vm, _) = CreateViewModel(plan.OutputRoot, plan, batch.Object);
-            vm.SelectedRenameActionIndex = 6;
             vm.AddFiles(sources);
             await vm.MatchCommand.ExecuteAsync(null);
             vm.MatchedFiles[0].IsSelected = true;
 
             var queued = new QueuedSynchronizationContext();
             var previousContext = SynchronizationContext.Current;
-            Task rename;
+            Task testPlan;
             try
             {
                 SynchronizationContext.SetSynchronizationContext(queued);
-                rename = vm.RenameCommand.ExecuteAsync(null);
+                testPlan = vm.TestPlanCommand.ExecuteAsync(null);
             }
             finally
             {
                 SynchronizationContext.SetSynchronizationContext(previousContext);
             }
-            await rename;
+            await testPlan;
             var terminalStatus = vm.StatusMessage;
             terminalStatus.Should().Contain(fails ? "synthetic batch failure" : "no files changed");
-            vm.WorkflowStepTitle.Should().Be(fails ? "Apply failed" : "New preview required");
-            vm.WorkflowGuidance.Should().Contain("Choose Match").And.NotContain("Datasource");
-            vm.CanApplyRenames.Should().BeFalse();
+            vm.WorkflowStepTitle.Should().Be(fails ? "Apply failed" : "Step 4 of 4: Apply");
+            if (fails)
+                vm.WorkflowGuidance.Should().Contain("Choose Match");
+            else
+                vm.WorkflowGuidance.Should().Contain("Apply will use the exact reviewed plan");
+            vm.CanApplyRenames.Should().Be(!fails);
+            vm.MatchedFiles[0].IsSelected.Should().Be(!fails);
             if (fails)
                 vm.MatchedFiles[0].IsMatched.Should().BeFalse();
 

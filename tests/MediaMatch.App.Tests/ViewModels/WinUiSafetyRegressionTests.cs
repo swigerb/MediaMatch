@@ -314,16 +314,31 @@ public sealed class WinUiSafetyRegressionTests
         var radios = document.Descendants()
             .Where(element => element.Name.LocalName == "RadioMenuFlyoutItem")
             .ToList();
+        var datasourceRadios = radios
+            .Where(radio =>
+                (string?)radio.Attribute("GroupName") == "RenameDatasource")
+            .ToList();
+        var actionRadios = radios
+            .Where(radio =>
+                (string?)radio.Attribute("GroupName") == "RenameAction")
+            .ToList();
 
-        radios.Should().HaveCount(6)
-            .And.OnlyContain(radio =>
-                (string?)radio.Attribute("GroupName") == "RenameDatasource");
-        radios.Should().OnlyContain(radio =>
+        datasourceRadios.Should().HaveCount(6);
+        datasourceRadios.Should().OnlyContain(radio =>
             (string?)radio.Attribute("Command") ==
             "{x:Bind ViewModel.MatchWithDatasourceCommand}");
-        radios.Select(radio =>
+        datasourceRadios.Select(radio =>
                 (string?)radio.Attribute("AutomationProperties.AutomationId"))
             .Should().OnlyHaveUniqueItems().And.NotContainNulls();
+        actionRadios.Should().HaveCount(3).And.OnlyContain(radio =>
+            (string?)radio.Attribute("Command") ==
+            "{x:Bind ViewModel.SelectRenameActionCommand}");
+        actionRadios.Select(radio => (string?)radio.Attribute("Text"))
+            .Should().Equal(["Move", "Copy", "Symlink"]);
+        actionRadios.Select(radio => (string?)radio.Attribute("IsChecked"))
+            .Should().OnlyContain(binding =>
+                binding != null &&
+                binding.Contains("ViewModel.Is", StringComparison.Ordinal));
 
         var reviewIds = document.Descendants()
             .Select(element =>
@@ -342,6 +357,38 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("review-only");
         xaml.Should().Contain("{ThemeResource SystemFillColorCautionBrush}");
         xaml.Should().Contain("{ThemeResource TextFillColorSecondaryBrush}");
+    }
+
+    [Fact]
+    public void HomePage_TestPlanIsSeparateAccessibleAndAvoidsDuplicateOverflowActions()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var document = XDocument.Parse(xaml);
+        var testPlan = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "TestPlanButton");
+
+        ((string?)testPlan.Attribute("Command")).Should()
+            .Be("{x:Bind ViewModel.TestPlanCommand}");
+        ((string?)testPlan.Attribute("AutomationProperties.AcceleratorKey")).Should()
+            .Be("Control+Shift+T");
+        var accelerator = testPlan.Descendants()
+            .Single(element => element.Name.LocalName == "KeyboardAccelerator");
+        ((string?)accelerator.Attribute("Key")).Should().Be("T");
+        ((string?)accelerator.Attribute("Modifiers")).Should().Be("Control,Shift");
+
+        xaml.Should().NotContain("AddIndividualFilesMenuItem")
+            .And.NotContain("FetchDataButton")
+            .And.NotContain("Hard Link (not available yet)")
+            .And.NotContain("ReFS Clone (not available yet)")
+            .And.NotContain("Auto Clone (not available yet)")
+            .And.NotContain("CommandParameter=\"Test\"");
+
+        var shortcuts = Read(
+            "src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
+        shortcuts.Should().Contain("Ctrl + Shift + T")
+            .And.Contain("Test the reviewed plan");
     }
 
     [Fact]
@@ -799,14 +846,23 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element =>
                 element.Name.LocalName is "MenuFlyoutItem" or "MenuFlyoutSubItem")
             .ToList();
+        var radioMenuItems = document
+            .Descendants()
+            .Where(element => element.Name.LocalName == "RadioMenuFlyoutItem")
+            .ToList();
 
-        menuItems.Should().NotBeEmpty();
+        menuItems.Concat(radioMenuItems).Should().NotBeEmpty();
         foreach (var menuItem in menuItems)
         {
             var automationName = (string?)menuItem.Attribute("AutomationProperties.Name");
             automationName.Should().NotBeNullOrWhiteSpace()
                 .And.Be((string?)menuItem.Attribute("Text"));
         }
+        radioMenuItems.Should().OnlyContain(item =>
+            !string.IsNullOrWhiteSpace(
+                (string?)item.Attribute("AutomationProperties.Name")) &&
+            !string.IsNullOrWhiteSpace(
+                (string?)item.Attribute("AutomationProperties.AutomationId")));
         xaml.Should().NotContain("MatchModeBrush");
         xaml.Should().Contain("{ThemeResource AccentFillColorDefaultBrush}");
         xaml.Should().Contain("{ThemeResource SystemFillColorCautionBrush}");

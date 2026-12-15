@@ -324,6 +324,21 @@
                 AutomationProperties.Name="Apply reviewed rename preview"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.AutomationId="RenameApplyButton" />
+            <AppBarButton
+                Label="Test Plan"
+                Command="{x:Bind ViewModel.TestPlanCommand}"
+                ToolTipService.ToolTip="Test the reviewed plan without changing files (Ctrl+Shift+T)"
+                AutomationProperties.Name="Test reviewed plan without changing files"
+                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AcceleratorKey="Control+Shift+T"
+                AutomationProperties.AutomationId="TestPlanButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE8C3;" />
+                </AppBarButton.Icon>
+                <AppBarButton.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="T" Modifiers="Control,Shift" />
+                </AppBarButton.KeyboardAccelerators>
+            </AppBarButton>
             <AppBarSeparator />
             <AppBarButton
                 x:Name="AddFilesButton"
@@ -425,38 +440,34 @@
                 </AppBarButton.Icon>
                 <AppBarButton.Flyout>
                     <MenuFlyout Placement="Bottom">
-                        <MenuFlyoutItem Text="Move" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Move" AutomationProperties.Name="Move" />
-                        <MenuFlyoutItem Text="Copy" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Copy" AutomationProperties.Name="Copy" />
-                        <MenuFlyoutItem
-                            Text="Hard Link (not available yet)"
-                            IsEnabled="False"
-                            AutomationProperties.Name="Hard Link (not available yet)"
-                            ToolTipService.ToolTip="Hard links are not available in this release. Choose Move, Copy, Symlink, or Test." />
-                        <MenuFlyoutItem Text="Symlink" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Symlink" AutomationProperties.Name="Symlink" />
-                        <MenuFlyoutItem
-                            Text="ReFS Clone (not available yet)"
-                            IsEnabled="False"
-                            AutomationProperties.Name="ReFS Clone (not available yet)"
-                            ToolTipService.ToolTip="ReFS clones are not available in this release. Choose Move, Copy, Symlink, or Test." />
-                        <MenuFlyoutItem
-                            Text="Auto Clone (not available yet)"
-                            IsEnabled="False"
-                            AutomationProperties.Name="Auto Clone (not available yet)"
-                            ToolTipService.ToolTip="Automatic cloning is not available in this release. Choose Move, Copy, Symlink, or Test." />
-                        <MenuFlyoutItem Text="Test" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Test" AutomationProperties.Name="Test" />
+                        <RadioMenuFlyoutItem
+                            Text="Move"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsMoveRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Move"
+                            AutomationProperties.Name="Move files"
+                            AutomationProperties.AutomationId="RenameActionMoveMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="Copy"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsCopyRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Copy"
+                            AutomationProperties.Name="Copy files"
+                            AutomationProperties.AutomationId="RenameActionCopyMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="Symlink"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsSymlinkRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Symlink"
+                            AutomationProperties.Name="Create symbolic links"
+                            AutomationProperties.AutomationId="RenameActionSymlinkMenuItem" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
             <CommandBar.SecondaryCommands>
-                <AppBarButton
-                    Label="Add individual files…"
-                    Command="{x:Bind ViewModel.AddFilesCommand}"
-                    AutomationProperties.Name="Add individual files"
-                    AutomationProperties.AutomationId="AddIndividualFilesMenuItem">
-                    <AppBarButton.Icon>
-                        <FontIcon Glyph="&#xE8E5;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
                 <AppBarButton
                     Icon="Sort"
                     Label="Sort source files"
@@ -503,12 +514,6 @@
                     Command="{x:Bind ViewModel.ClearMatchesCommand}"
                     AutomationProperties.Name="Clear matched preview"
                     AutomationProperties.AutomationId="ClearMatchesButton" />
-                <AppBarButton
-                    Icon="Download"
-                    Label="Fetch data"
-                    Command="{x:Bind ViewModel.FetchDataCommand}"
-                    AutomationProperties.Name="Fetch metadata again"
-                    AutomationProperties.AutomationId="FetchDataButton" />
             </CommandBar.SecondaryCommands>
         </CommandBar>
 

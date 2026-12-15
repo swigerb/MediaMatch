@@ -151,8 +151,19 @@ public sealed class HomeWorkflowStateTests
     public void UnavailableActionMessage_IsFriendlyAndOmitsIssueReferences()
     {
         HomeWorkflowState.UnavailableActionMessage.Should()
-            .Be("Hard links and clones aren't available in this preview. Use Move or Copy.");
+            .Be("The selected file action isn't available. Use Move, Copy, or Symlink.");
         HomeWorkflowState.UnavailableActionMessage.Should().NotMatchRegex(@"\(#\d+\)");
+    }
+
+    [Theory]
+    [InlineData(1, 0, "Test Plan complete — 1 valid row, 0 failed rows; no files changed.")]
+    [InlineData(2, 1, "Test Plan complete — 2 valid rows, 1 failed row; no files changed.")]
+    public void FormatTestPlanResult_UsesConsistentPluralization(
+        int validCount,
+        int failedCount,
+        string expected)
+    {
+        HomeWorkflowState.FormatTestPlanResult(validCount, failedCount).Should().Be(expected);
     }
 
     [Theory]
