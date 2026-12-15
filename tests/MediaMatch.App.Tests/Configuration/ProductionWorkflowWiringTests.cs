@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using MediaMatch.Application;
+using MediaMatch.Application.Detection;
 using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
@@ -12,6 +13,7 @@ using MediaMatch.App.Services;
 using MediaMatch.App.Dialogs;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Commands;
@@ -335,6 +337,189 @@ public sealed class ProductionWorkflowWiringTests
                 "tvdb");
             await unconfigured.Should().ThrowAsync<InvalidOperationException>();
             requests.Should().ContainSingle();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProductionDi_OmdbSuggestionAndExactReselectionPreserveStableImdbIdentity()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_omdb_identity_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0,
+                    OmdbBaseUrl = "https://omdb.test"
+                },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false,
+                    ApiKeys = new ApiKeySettings
+                    {
+                        OmdbApiKey = "configured"
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    request.RequestUri!.Host.Should().Be("omdb.test");
+                    var query = request.RequestUri.Query;
+                    var json = query.Contains("s=", StringComparison.Ordinal)
+                        ? """
+                          {
+                            "Search": [{
+                              "Title": "Breaking Bad",
+                              "Year": "2008-2013",
+                              "imdbID": "tt0903747"
+                            }],
+                            "Response": "True"
+                          }
+                          """
+                        : query.Contains("Season=", StringComparison.Ordinal)
+                            ? """
+                              {
+                                "Title": "Breaking Bad",
+                                "Season": "1",
+                                "Episodes": [{
+                                  "Title": "Pilot",
+                                  "Released": "2008-01-20",
+                                  "Episode": "1",
+                                  "imdbID": "tt0959621"
+                                }],
+                                "Response": "True"
+                              }
+                              """
+                            : """
+                              {
+                                "Title": "Breaking Bad",
+                                "imdbID": "tt0903747",
+                                "Genre": "Crime, Drama",
+                                "Plot": "A chemistry teacher turns to crime.",
+                                "ImdbRating": "9.5",
+                                "TotalSeasons": "1",
+                                "Response": "True"
+                              }
+                              """;
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            json,
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var omdb = serviceProvider
+                .GetServices<IEpisodeProvider>()
+                .OfType<OmdbMetadataProvider>()
+                .Should()
+                .ContainSingle()
+                .Subject;
+            serviceProvider.GetServices<IMediaMetadataProvider>()
+                .Should()
+                .Contain(provider => ReferenceEquals(provider, omdb));
+            var productionPipeline = serviceProvider.GetRequiredService<IMatchingPipeline>()
+                .Should().BeOfType<MatchingPipeline>().Subject;
+            var exactPipeline = productionPipeline
+                .Should().BeAssignableTo<IExactMatchingPipeline>().Subject;
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
+                .Should().Contain("omdb");
+
+            var releaseInfo = new ReleaseInfo(
+                "Breaking.Bad.S01E01.mkv",
+                "Breaking Bad",
+                new SeasonEpisodeMatch(1, 1),
+                null,
+                VideoQuality.HD1080p,
+                null,
+                null,
+                null,
+                null,
+                null);
+            var matcher = new OpportunisticMatcher([omdb], []);
+            var suggestions = await matcher.SuggestAsync(
+                "Breaking.Bad.S01E01.mkv",
+                new DetectionResult(
+                    "Breaking.Bad.S01E01.mkv",
+                    MediaType.TvSeries,
+                    releaseInfo,
+                    0.9f));
+
+            suggestions.Should().ContainSingle();
+            suggestions[0].ProviderName.Should().Be("OMDb");
+            suggestions[0].ProviderKey.Should().Be("omdb");
+            suggestions[0].ProviderId.Should().Be("tt0903747");
+
+            var identity = new MatchIdentity(
+                MediaType.TvSeries,
+                suggestions[0].Title,
+                suggestions[0].Year,
+                1,
+                1,
+                "Pilot",
+                suggestions[0].ProviderName,
+                suggestions[0].ProviderId,
+                ProviderKey: suggestions[0].ProviderKey);
+            var result = await exactPipeline.ProcessAsync(
+                "Breaking.Bad.S01E01.mkv",
+                MatchSelection.FromIdentity(identity));
+
+            result.IsMatch.Should().BeTrue();
+            result.ProviderSource.Should().Be("OMDb");
+            result.ProviderKey.Should().Be("omdb");
+            result.Episode!.SeriesId.Should().Be("tt0903747");
+            result.Candidates.Should().ContainSingle()
+                .Which.ProviderId.Should().Be("tt0903747");
+            result.Candidates![0].ExternalIds!.ImdbId.Should().Be("tt0903747");
+            requests.Should().NotBeEmpty();
+            requests.Should().OnlyContain(request => request.Host == "omdb.test");
+            requests.Should().NotContain(request =>
+                request.Query.Contains("i=0", StringComparison.Ordinal));
+
+            var preloadedSeries = new SearchResult(
+                "Breaking Bad",
+                0,
+                ExternalIds: ExternalIds.Create(
+                    ExternalIdType.Imdb,
+                    "tt0903747"),
+                ProviderId: "tt0903747");
+            var preloadedResult = await productionPipeline.ProcessAsync(
+                "Breaking.Bad.S01E01.mkv",
+                new MatchingOptions(
+                    mediaType: MediaType.TvSeries,
+                    selection: MatchSelection.FromIdentity(identity),
+                    episodeSeriesContext: new EpisodeSeriesContext(
+                        "OMDb",
+                        preloadedSeries,
+                        result.SeriesInfo! with { ExternalIds = null },
+                        [result.Episode!])));
+
+            preloadedResult.IsMatch.Should().BeTrue();
+            preloadedResult.ProviderKey.Should().Be("omdb");
+            preloadedResult.Candidates.Should().ContainSingle()
+                .Which.ProviderId.Should().Be("tt0903747");
+            preloadedResult.Candidates[0]!.ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+
+            var requestCount = requests.Count;
+            await ((IEpisodeProvider)omdb)
+                .GetEpisodesAsync(new SearchResult("Missing ID", 1));
+            var missingInfo = await ((IEpisodeProvider)omdb)
+                .GetSeriesInfoAsync(new SearchResult("Missing ID", 1));
+            requests.Should().HaveCount(requestCount);
+            missingInfo.Id.Should().BeEmpty();
         }
         finally
         {

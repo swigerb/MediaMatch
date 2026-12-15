@@ -270,7 +270,7 @@ public sealed class MetadataProviderChain
 
                     var seriesInfo = await provider.GetSeriesInfoAsync(series, ct).ConfigureAwait(false);
                     if (string.IsNullOrWhiteSpace(match.SeriesId))
-                        match = match with { SeriesId = series.Id.ToString() };
+                        match = match with { SeriesId = series.StableId };
 
                     const float confidence = 0.95f;
                     matches.Add(new EpisodeCandidate(
@@ -282,7 +282,7 @@ public sealed class MetadataProviderChain
                             match.EpisodeNumber,
                             match.Title,
                             provider.Name,
-                            series.Id.ToString(),
+                            series.StableId,
                             fileIdentity?.EndEpisode ?? match.EndEpisode,
                             confidence,
                             seriesInfo?.Network,

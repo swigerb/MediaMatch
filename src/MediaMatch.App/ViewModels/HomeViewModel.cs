@@ -1163,8 +1163,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 : MediaType.TvSeries;
             var selection = new MatchSelection(
                 handoff.ProviderName,
-                handoff.Series.Id.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
+                handoff.Series.StableId,
                 title: handoff.Series.Name,
                 year: handoff.SeriesInfo.StartDate?.Year,
                 mediaType: mediaType);

@@ -118,18 +118,32 @@ public sealed class ProviderSelectionService
         SearchResult selected;
         if (selection.ProviderId is not null)
         {
-            if (!int.TryParse(
-                    selection.ProviderId,
-                    System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var providerId))
+            if (provider is IProviderStringIdEpisodeProvider resolver)
+            {
+                if (!resolver.TryCreateSeriesFromId(
+                        selection.Title ?? query,
+                        selection.ProviderId,
+                        out selected))
+                {
+                    throw new ArgumentException(
+                        $"Provider '{provider.Name}' does not accept ID '{selection.ProviderId}'.",
+                        nameof(selection));
+                }
+            }
+            else if (!int.TryParse(
+                         selection.ProviderId,
+                         System.Globalization.NumberStyles.None,
+                         System.Globalization.CultureInfo.InvariantCulture,
+                         out var providerId))
             {
                 throw new ArgumentException(
                     "The selected series provider ID must be an integer.",
                     nameof(selection));
             }
-
-            selected = new SearchResult(selection.Title ?? query, providerId);
+            else
+            {
+                selected = new SearchResult(selection.Title ?? query, providerId);
+            }
         }
         else
         {

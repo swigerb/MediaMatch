@@ -121,7 +121,7 @@ public sealed class OpportunisticMatcher
                                 Title: series.Name,
                                 Year: seriesInfo?.StartDate?.Year,
                                 MetadataSummary: summary,
-                                ProviderId: series.Id.ToString(),
+                                ProviderId: series.StableId,
                                 Network: seriesInfo?.Network,
                                 Country: seriesInfo?.Country,
                                 Synopsis: seriesInfo?.Overview,

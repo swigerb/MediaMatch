@@ -229,11 +229,12 @@ public partial class OmdbMovieProvider :
         string providerId,
         out Movie movie)
     {
-        if (providerId.StartsWith("tt", StringComparison.OrdinalIgnoreCase) &&
-            providerId.Length >= 9 &&
-            providerId[2..].All(char.IsDigit))
+        if (ImdbProviderId.IsWellFormed(providerId))
         {
-            movie = new Movie(query, year ?? 0, ImdbId: providerId);
+            movie = new Movie(
+                query,
+                year ?? 0,
+                ImdbId: ImdbProviderId.Normalize(providerId));
             return true;
         }
 
