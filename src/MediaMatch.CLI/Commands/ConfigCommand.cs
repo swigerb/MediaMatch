@@ -264,7 +264,7 @@ internal sealed class ConfigListCommand
 
             AnsiConsole.Write(table);
             AnsiConsole.MarkupLine(
-                $"\n[grey]Settings file: {Markup.Escape(Path.Combine(_paths.SettingsDirectory, "settings.json"))}[/]");
+                $"\n[grey]Settings file: {Markup.Escape(_paths.SettingsFilePath)}[/]");
         }
 
         return Task.FromResult(CliExitCodes.Success);

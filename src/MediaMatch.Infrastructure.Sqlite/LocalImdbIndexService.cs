@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Text;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
@@ -43,12 +44,9 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         _httpClient = httpClient;
-        _indexRoot = Path.Combine(
-            profileDirectory ??
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MediaMatch"),
-            "index");
+        _indexRoot = profileDirectory is null
+            ? new MediaMatchPaths().IndexDirectory
+            : Path.Combine(profileDirectory, "index");
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<LocalImdbIndexService>.Instance;
     }

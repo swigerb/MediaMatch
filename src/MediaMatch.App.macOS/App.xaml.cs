@@ -5,6 +5,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
@@ -120,15 +121,15 @@ public partial class App : Microsoft.UI.Xaml.Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
+        var paths = new MediaMatchPaths();
+        services.AddSingleton(paths);
 
         // Logging via Serilog
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
             .WriteTo.Console()
             .WriteTo.File(
-                Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "MediaMatch", "logs", "mediamatch-.log"),
+                Path.Combine(paths.LogDirectory, "mediamatch-.log"),
                 rollingInterval: RollingInterval.Day)
             .CreateLogger();
 
@@ -145,10 +146,12 @@ public partial class App : Microsoft.UI.Xaml.Application
         var encryption = services.BuildServiceProvider().GetRequiredService<ISettingsEncryption>();
         var credentialStore = new FileSecureCredentialStore(
             encryption,
+            paths.SettingsDirectory,
             onRecoveryWarning: warning =>
                 Log.Warning("{CredentialStoreRecovery}", warning));
         var settingsRepo = new SettingsRepository(
             encryption,
+            paths.SettingsDirectory,
             credentialStore: credentialStore);
         services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
@@ -169,16 +172,12 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Register shared infrastructure services, then restore the Unix
         // implementations so platform services are not shadowed by the Windows defaults.
-        var cacheDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch",
-            "cache");
         services.AddMediaMatchInfrastructure(
             apiConfig,
             appSettings: savedSettings,
-            persistentCacheDirectory: cacheDirectory);
-        services.AddMediaMatchSqliteCache(cacheDirectory);
-        services.AddMediaMatchLocalImdbIndex();
+            persistentCacheDirectory: paths.CacheDirectory);
+        services.AddMediaMatchSqliteCache(paths.CacheDirectory);
+        services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
         services.AddUnixInfrastructure();
 
         // Application-layer services

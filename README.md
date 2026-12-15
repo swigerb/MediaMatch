@@ -217,6 +217,15 @@ dotnet build src\MediaMatch.CLI
 dotnet test
 ```
 
+### Isolated settings and logs
+
+The CLI and desktop apps honor `MEDIAMATCH_SETTINGS_DIR` for persistent
+settings, credentials, cache, indexes, and undo data, and
+`MEDIAMATCH_LOG_DIR` for rolling logs. These variables are intended for tests
+and isolated/disposable profiles; use absolute paths. Relative values retain
+the CLI's existing behavior of resolving against the process working
+directory; null, empty, and whitespace-only values use the normal defaults.
+
 ### Live TVMaze acceptance test
 
 The live Breaking Bad rename test is opt-in and is not run as part of normal offline CI.
