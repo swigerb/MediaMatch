@@ -3,9 +3,6 @@
     Justification = 'Top-level parameters are consumed by nested preparation helpers in the script scope.')]
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Mandatory)]
-    [ValidateSet('Machine', 'User')]
-    [string]$Phase,
     [string]$UserName = 'uxrunner',
     [string]$RunnerVersion = '2.339.0',
     [string]$RunnerSha256 = '49e22434985b55afba13e17301bdb2a67eee043f5528f65f261a6e7dda2bfded',
@@ -22,69 +19,6 @@ function Assert-UxGuestWorkstation {
         throw "The golden VM must be a Windows 11 Workstation (ProductType 1, build >= 22000); found $(
             $os.Caption) ProductType $($os.ProductType), build $($os.BuildNumber)."
     }
-}
-
-function Assert-UxGuestMachineContext {
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw "Run the Machine phase from an elevated PowerShell session."
-    }
-}
-
-function Assert-UxGuestUserSid {
-    param(
-        [Parameter(Mandatory)][string]$CurrentSid,
-        [Parameter(Mandatory)][string]$TargetSid
-    )
-    if ($CurrentSid -ne $TargetSid) {
-        throw 'Run the User phase in the target user profile.'
-    }
-}
-
-function Assert-UxGuestUserContext {
-    param([Parameter(Mandatory)][string]$Name)
-    $targetUser = Get-LocalUser -Name $Name -ErrorAction Stop
-    $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    Assert-UxGuestUserSid -CurrentSid $currentSid -TargetSid $targetUser.SID.Value
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw "Run the User phase from a non-elevated PowerShell session logged in as '$Name'."
-    }
-}
-
-function Assert-UxRunnerAdministratorSid {
-    param(
-        [Parameter(Mandatory)][string]$TargetSid,
-        [Parameter(Mandatory)][string[]]$MemberSids
-    )
-    if ($MemberSids -contains $TargetSid) {
-        throw 'The UX runner must be a standard user, not a member of local Administrators, before checkpointing.'
-    }
-}
-
-function Assert-UxRunnerNotLocalAdministrator {
-    param([Parameter(Mandatory)][string]$Name)
-    $targetUser = Get-LocalUser -Name $Name -ErrorAction Stop
-    $administratorSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
-    $memberSids = @(
-        Get-LocalGroupMember -SID $administratorSid -ErrorAction Stop |
-            ForEach-Object { $_.SID.Value }
-    )
-    Assert-UxRunnerAdministratorSid `
-        -TargetSid $targetUser.SID.Value `
-        -MemberSids $memberSids
-}
-
-function Assert-UxWinlogonPasswordAbsent {
-    param([Parameter(Mandatory)]$Winlogon)
-    $defaultPassword = $Winlogon.PSObject.Properties['DefaultPassword']
-    if ($null -ne $defaultPassword) {
-        throw 'A Winlogon DefaultPassword value is stored. Remove it and use Sysinternals Autologon.'
-    }
-    $autoAdminLogon = $Winlogon.PSObject.Properties['AutoAdminLogon']
-    return $null -ne $autoAdminLogon -and [string]$autoAdminLogon.Value -eq '1'
 }
 
 function Install-UxWingetPackage {
@@ -179,79 +113,58 @@ function Install-UxRunnerWrapper {
 }
 
 Assert-UxGuestWorkstation
+if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    throw 'winget is required to prepare the golden Windows 11 image.'
+}
 if (-not (Get-LocalUser -Name $UserName -ErrorAction SilentlyContinue)) {
     throw "Create the dedicated standard user '$UserName' before preparing the image."
 }
 
-switch ($Phase) {
-    'Machine' {
-        Assert-UxGuestMachineContext
-        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-            throw 'winget is required to prepare the golden Windows 11 image.'
-        }
-        $packages = @(
-            @{ Id = 'Microsoft.PowerShell'; Name = 'PowerShell' },
-            @{ Id = 'Git.Git'; Name = 'Git' },
-            @{ Id = 'GitHub.Copilot'; Name = 'GitHub Copilot CLI' },
-            @{ Id = 'Microsoft.DotNet.SDK.11'; Name = '.NET 11 SDK' },
-            @{ Id = 'Microsoft.WindowsAppRuntime.2'; Name = 'Windows App Runtime 2' },
-            @{ Id = 'Microsoft.WinAppCli'; Name = 'WinApp CLI' }
-        )
-        foreach ($package in $packages) {
-            Install-UxWingetPackage -Id $package.Id -DisplayName $package.Name
-        }
-        Install-UxActionsRunner
-        Install-UxRunnerWrapper
-        Set-UxMachineEnvironment
-        Assert-UxRunnerNotLocalAdministrator -Name $UserName
-
-        Write-Output (@(
-            'Machine phase complete; runner registration and tokens remain absent.'
-            "Sign in as '$UserName', open a non-elevated PowerShell session, and run -Phase User."
-            'Do not take the Clean-Golden checkpoint until the User phase succeeds.'
-        ) -join "`n")
-    }
-    'User' {
-        Assert-UxGuestUserContext -Name $UserName
-        if (-not (Get-Command copilot -ErrorAction SilentlyContinue)) {
-            throw 'Run the Machine phase before the User phase so Copilot CLI is installed.'
-        }
-        if ($PSCmdlet.ShouldProcess('User display settings', 'Set 100% scaling for the interactive user')) {
-            $desktopKey = 'HKCU:\Control Panel\Desktop'
-            New-Item -Path $desktopKey -Force | Out-Null
-            Set-ItemProperty -Path $desktopKey -Name LogPixels -Type DWord -Value 96
-            Set-ItemProperty -Path $desktopKey -Name Win8DpiScaling -Type DWord -Value 1
-        }
-        if ($PSCmdlet.ShouldProcess('Power and lock settings', 'Keep the disposable desktop interactive')) {
-            powercfg /change monitor-timeout-ac 0
-            powercfg /change standby-timeout-ac 0
-            powercfg /change hibernate-timeout-ac 0
-            if ($LASTEXITCODE -ne 0) { throw "powercfg failed with exit $LASTEXITCODE." }
-            $screenSaverKey = 'HKCU:\Control Panel\Desktop'
-            Set-ItemProperty -Path $screenSaverKey -Name ScreenSaveActive -Value '0' -ErrorAction SilentlyContinue
-        }
-        if ($PSCmdlet.ShouldProcess('Copilot plugins', "Install WinUI plugins for $UserName")) {
-            copilot plugin install winui@awesome-copilot
-            if ($LASTEXITCODE -ne 0) { throw 'The WinUI Copilot plugin installation failed.' }
-            copilot plugin install winappcli@awesome-copilot
-            if ($LASTEXITCODE -ne 0) { throw 'The WinApp CLI Copilot plugin installation failed.' }
-        }
-
-        $winlogon = Get-ItemProperty `
-            -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' `
-            -ErrorAction Stop
-        $autoAdminLogon = Assert-UxWinlogonPasswordAbsent -Winlogon $winlogon
-        Assert-UxRunnerNotLocalAdministrator -Name $UserName
-
-        Write-Output (@(
-            'User phase complete; profile-specific settings and Copilot plugins are staged.'
-            if ($autoAdminLogon) {
-                'AutoAdminLogon is enabled using external secure credential storage.'
-            } else {
-                "Configure auto-logon for '$UserName' with Sysinternals Autologon."
-            }
-            'Verify the interactive Session 1 desktop and remove every runner registration or credential file.'
-            'Take the Clean-Golden checkpoint only after sign-out, re-logon, and a clean shutdown from uxrunner.'
-        ) -join "`n")
-    }
+$packages = @(
+    @{ Id = 'Microsoft.PowerShell'; Name = 'PowerShell' },
+    @{ Id = 'Git.Git'; Name = 'Git' },
+    @{ Id = 'GitHub.Copilot'; Name = 'GitHub Copilot CLI' },
+    @{ Id = 'Microsoft.DotNet.SDK.11'; Name = '.NET 11 SDK' },
+    @{ Id = 'Microsoft.WindowsAppRuntime.2'; Name = 'Windows App Runtime 2' },
+    @{ Id = 'Microsoft.WinAppCli'; Name = 'WinApp CLI' }
+)
+foreach ($package in $packages) {
+    Install-UxWingetPackage -Id $package.Id -DisplayName $package.Name
 }
+Install-UxActionsRunner
+Install-UxRunnerWrapper
+Set-UxMachineEnvironment
+
+if ($PSCmdlet.ShouldProcess('User display settings', 'Set 100% scaling for the interactive user')) {
+    $desktopKey = 'HKCU:\Control Panel\Desktop'
+    New-Item -Path $desktopKey -Force | Out-Null
+    Set-ItemProperty -Path $desktopKey -Name LogPixels -Type DWord -Value 96
+    Set-ItemProperty -Path $desktopKey -Name Win8DpiScaling -Type DWord -Value 1
+}
+if ($PSCmdlet.ShouldProcess('Power and lock settings', 'Keep the disposable desktop interactive')) {
+    powercfg /change monitor-timeout-ac 0
+    powercfg /change standby-timeout-ac 0
+    powercfg /change hibernate-timeout-ac 0
+    if ($LASTEXITCODE -ne 0) { throw "powercfg failed with exit $LASTEXITCODE." }
+    $screenSaverKey = 'HKCU:\Control Panel\Desktop'
+    Set-ItemProperty -Path $screenSaverKey -Name ScreenSaveActive -Value '0' -ErrorAction SilentlyContinue
+}
+
+if ($PSCmdlet.ShouldProcess('Copilot plugins', "Install WinUI plugins for $UserName")) {
+    copilot plugin install winui@awesome-copilot
+    if ($LASTEXITCODE -ne 0) { throw 'The WinUI Copilot plugin installation failed.' }
+    copilot plugin install winappcli@awesome-copilot
+    if ($LASTEXITCODE -ne 0) { throw 'The WinApp CLI Copilot plugin installation failed.' }
+}
+
+if (Get-ItemPropertyValue -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' `
+        -Name AutoAdminLogon -ErrorAction SilentlyContinue) {
+    throw 'Do not store an auto-logon password in Winlogon registry values. Use Sysinternals Autologon.'
+}
+
+Write-Output @(
+    'Golden guest prerequisites are staged without runner registration or tokens.'
+    "Configure auto-logon for '$UserName' with Sysinternals Autologon."
+    'Install the Hyper-V guest display at 1920x1080, then verify the interactive Session 1 desktop.'
+    'Take the Clean-Golden checkpoint only after sign-out, re-logon, and a clean shutdown from uxrunner.'
+) -join "`n"
