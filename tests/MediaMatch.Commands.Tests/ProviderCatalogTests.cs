@@ -23,18 +23,18 @@ public sealed class ProviderCatalogTests
 
         var catalog = new RegisteredDataSourceCatalog([], [], registry);
 
-        catalog.MovieProviders.Should().Equal("Wikidata");
-        catalog.EpisodeProviders.Should().Equal("TVMaze");
-        catalog.AnimeProviders.Should().Equal("TVMaze");
+        catalog.MovieProviders.Should().Equal("wikidata");
+        catalog.EpisodeProviders.Should().Equal("tvmaze");
+        catalog.AnimeProviders.Should().Equal("tvmaze");
         catalog.TryResolveMovie("wikidata", out var resolvedMovie)
             .Should().BeTrue();
-        resolvedMovie.Should().Be("Wikidata");
+        resolvedMovie.Should().Be("wikidata");
         catalog.TryResolveEpisode("tvmaze", out var resolvedEpisode)
             .Should().BeTrue();
-        resolvedEpisode.Should().Be("TVMaze");
+        resolvedEpisode.Should().Be("tvmaze");
         catalog.TryResolveAnime("tvmaze", out var resolvedAnime)
             .Should().BeTrue();
-        resolvedAnime.Should().Be("TVMaze");
+        resolvedAnime.Should().Be("tvmaze");
     }
 
     private sealed class CatalogProvider(

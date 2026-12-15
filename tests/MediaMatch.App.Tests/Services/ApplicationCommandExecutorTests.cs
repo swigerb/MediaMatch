@@ -22,6 +22,12 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class ApplicationCommandExecutorTests
 {
+    private static void SetProviderId<T>(Mock<T> provider, string providerId)
+        where T : class =>
+        provider.As<IMetadataProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns(providerId);
+
     [Theory]
     [InlineData("movie", "Breaking.Bad.S01E01.1080p.mkv", "<movie><title>Movie 2020</title><year>2020</year></movie>", "MOVIE-Movie 2020-2020.mkv")]
     [InlineData("episode", "The.Movie.2020.mkv", "<episodedetails><showtitle>Series Override</showtitle><season>1</season><episode>1</episode><title>Pilot</title></episodedetails>", "SERIES-Series Override-S01E01-Pilot.mkv")]
@@ -566,7 +572,8 @@ public sealed class ApplicationCommandExecutorTests
                 CancellationToken _) =>
             {
                 var candidate = new MatchIdentity(
-                    MediaType.Movie, "Synthetic", 2026, null, null, null, "tmdb", "1");
+                    MediaType.Movie, "Synthetic", 2026, null, null, null, "tmdb", "1",
+                    ProviderKey: "tmdb");
                 return new FileOrganizationPlan(
                     Guid.NewGuid(),
                     outputRoot,
@@ -602,6 +609,7 @@ public sealed class ApplicationCommandExecutorTests
         }
         var movieProvider = new Mock<IMovieProvider>();
         movieProvider.SetupGet(value => value.Name).Returns("tmdb");
+        SetProviderId(movieProvider, "tmdb");
         var executor = CreateExecutor(
             settings.Object,
             new Mock<IFileOrganizationService>(MockBehavior.Strict).Object,
@@ -960,8 +968,10 @@ public sealed class ApplicationCommandExecutorTests
         action.SetupGet(value => value.IsAvailable).Returns(true);
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(value => value.Name).Returns("tmdb");
+        SetProviderId(movieProvider, "tmdb");
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(value => value.Name).Returns("tvmaze");
+        SetProviderId(episodeProvider, "tvmaze");
         var executor = CreateExecutor(
             settings.Object,
             organization.Object,
@@ -993,9 +1003,13 @@ public sealed class ApplicationCommandExecutorTests
                 Times.Once);
             preview.VerifyNoOtherCalls();
             organization.VerifyNoOtherCalls();
-            movieProvider.VerifyGet(value => value.Name, Times.Once);
+            movieProvider.As<IMetadataProviderIdentity>().VerifyGet(
+                value => value.ProviderId,
+                Times.AtLeastOnce);
             movieProvider.VerifyNoOtherCalls();
-            episodeProvider.VerifyGet(value => value.Name, Times.Once);
+            episodeProvider.As<IMetadataProviderIdentity>().VerifyGet(
+                value => value.ProviderId,
+                Times.AtLeastOnce);
             episodeProvider.VerifyNoOtherCalls();
             (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
         }
@@ -1023,8 +1037,10 @@ public sealed class ApplicationCommandExecutorTests
         action.SetupGet(value => value.IsAvailable).Returns(true);
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(value => value.Name).Returns("tmdb");
+        SetProviderId(movieProvider, "tmdb");
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(value => value.Name).Returns("tvmaze");
+        SetProviderId(episodeProvider, "tvmaze");
         var executor = CreateExecutor(
             settings.Object,
             organization.Object,
@@ -1057,9 +1073,13 @@ public sealed class ApplicationCommandExecutorTests
                 Times.Once);
             preview.VerifyNoOtherCalls();
             organization.VerifyNoOtherCalls();
-            movieProvider.VerifyGet(value => value.Name, Times.Once);
+            movieProvider.As<IMetadataProviderIdentity>().VerifyGet(
+                value => value.ProviderId,
+                Times.AtLeastOnce);
             movieProvider.VerifyNoOtherCalls();
-            episodeProvider.VerifyGet(value => value.Name, Times.Once);
+            episodeProvider.As<IMetadataProviderIdentity>().VerifyGet(
+                value => value.ProviderId,
+                Times.AtLeastOnce);
             episodeProvider.VerifyNoOtherCalls();
             (await File.ReadAllBytesAsync(source)).Should().Equal(sourceBytes);
         }
@@ -1485,6 +1505,7 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        SetProviderId(movieProvider, "movieconfigured");
         movieProvider.Setup(provider => provider.SearchAsync(
                 "Dune",
                 2021,
@@ -1510,6 +1531,7 @@ public sealed class ApplicationCommandExecutorTests
 
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
+        SetProviderId(episodeProvider, "episodeconfigured");
         episodeProvider.Setup(provider => provider.SearchAsync(
                 "Breaking Bad",
                 It.IsAny<CancellationToken>()))
@@ -1527,8 +1549,10 @@ public sealed class ApplicationCommandExecutorTests
 
         var wrongMovieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         wrongMovieProvider.SetupGet(provider => provider.Name).Returns("WrongMovie");
+        SetProviderId(wrongMovieProvider, "wrongmovie");
         var wrongEpisodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         wrongEpisodeProvider.SetupGet(provider => provider.Name).Returns("WrongEpisode");
+        SetProviderId(wrongEpisodeProvider, "wrongepisode");
 
         var pipeline = new MatchingPipeline(
             [episodeProvider.Object, wrongEpisodeProvider.Object],
@@ -1639,8 +1663,10 @@ public sealed class ApplicationCommandExecutorTests
         await File.WriteAllBytesAsync(movie, [0x4d, 0x4f, 0x56]);
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        SetProviderId(movieProvider, "movieconfigured");
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
+        SetProviderId(episodeProvider, "episodeconfigured");
         var pipeline = new MatchingPipeline(
             [episodeProvider.Object],
             [movieProvider.Object]);
@@ -1714,8 +1740,10 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        SetProviderId(movieProvider, "movieconfigured");
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
+        SetProviderId(episodeProvider, "episodeconfigured");
         var pipeline = new MatchingPipeline(
             [episodeProvider.Object],
             [movieProvider.Object]);
@@ -1789,6 +1817,7 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        SetProviderId(movieProvider, "movieconfigured");
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
         episodeProvider.Setup(provider => provider.SearchAsync(
@@ -1945,17 +1974,20 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        SetProviderId(movieProvider, "movieconfigured");
         // A second, unconfigured episode provider distinguishes the unrouted automatic
         // chain (queries every registered provider) from the configured episode route
         // (queries only EpisodeConfigured).
         var automaticEpisodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         automaticEpisodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeAutomatic");
+        SetProviderId(automaticEpisodeProvider, "episodeautomatic");
         automaticEpisodeProvider.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
+        SetProviderId(episodeProvider, "episodeconfigured");
         episodeProvider.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
@@ -2044,6 +2076,7 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("MovieConfigured");
+        SetProviderId(movieProvider, "movieconfigured");
         movieProvider.Setup(provider => provider.SearchAsync(
                 "Dune",
                 2021,
@@ -2073,6 +2106,7 @@ public sealed class ApplicationCommandExecutorTests
 
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("EpisodeConfigured");
+        SetProviderId(episodeProvider, "episodeconfigured");
         episodeProvider.Setup(provider => provider.SearchAsync(
                 "Breaking Bad",
                 It.IsAny<CancellationToken>()))
@@ -2163,8 +2197,10 @@ public sealed class ApplicationCommandExecutorTests
 
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(episodeProvider, "tmdb");
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(movieProvider, "tmdb");
         var pipeline = new MatchingPipeline(
             [episodeProvider.Object],
             [movieProvider.Object]);
@@ -2232,6 +2268,8 @@ public sealed class ApplicationCommandExecutorTests
 
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(episodeProvider, "tmdb");
+        episodeProvider.As<IExactIdMetadataProvider>();
         episodeProvider.Setup(provider => provider.GetEpisodesAsync(
                 It.Is<SearchResult>(series => series.Id == 1399),
                 It.IsAny<SortOrder>(),
@@ -2245,6 +2283,7 @@ public sealed class ApplicationCommandExecutorTests
 
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(movieProvider, "tmdb");
         var pipeline = new MatchingPipeline(
             [episodeProvider.Object],
             [movieProvider.Object]);
@@ -2282,7 +2321,10 @@ public sealed class ApplicationCommandExecutorTests
                 new RejectingInteraction(),
                 root.FullName);
 
-            exitCode.Should().Be(MediaMatchExitCodes.Success);
+            var failure = output.Events.OfType<CommandResultEvent>()
+                .SelectMany(value => value.Result.EffectiveErrors)
+                .FirstOrDefault();
+            exitCode.Should().Be(MediaMatchExitCodes.Success, failure ?? "No command error.");
             episodeProvider.Verify(
                 provider => provider.GetEpisodesAsync(
                     It.Is<SearchResult>(series => series.Id == 1399),
@@ -2323,6 +2365,7 @@ public sealed class ApplicationCommandExecutorTests
         var sourceBytes = await File.ReadAllBytesAsync(source);
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider.Setup(candidate => candidate.SearchAsync(
                 "The Matrix",
                 1999,
@@ -2347,6 +2390,7 @@ public sealed class ApplicationCommandExecutorTests
                 []));
         var excluded = new Mock<IMovieProvider>(MockBehavior.Strict);
         excluded.SetupGet(candidate => candidate.Name).Returns("Excluded");
+        SetProviderId(excluded, "excluded");
         var pipeline = new MatchingPipeline([], [provider.Object, excluded.Object]);
         var preview = new RenamePreviewService(
             pipeline,
@@ -3061,7 +3105,8 @@ public sealed class ApplicationCommandExecutorTests
                     "tmdb",
                     "100",
                     Network: "HBO",
-                    Country: "US"),
+                    Country: "US",
+                    ProviderKey: "tmdb"),
                 new MatchIdentity(
                     MediaType.Movie,
                     "Same title",
@@ -3072,7 +3117,8 @@ public sealed class ApplicationCommandExecutorTests
                     "tmdb",
                     "200",
                     Network: "HBO",
-                    Country: "US")
+                    Country: "US",
+                    ProviderKey: "tmdb")
             };
             return Task.FromResult(new FileOrganizationPlan(
                 Guid.NewGuid(),

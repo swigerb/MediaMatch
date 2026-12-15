@@ -34,14 +34,14 @@ public sealed class MediaProviderRegistry : IMediaProviderRegistry
         if (string.IsNullOrWhiteSpace(id))
             return null;
 
-        if (_byId.TryGetValue(id.Trim(), out var provider))
+        var trimmed = id.Trim();
+        if (_byId.TryGetValue(trimmed, out var provider))
             return provider;
 
-        var normalized = Normalize(id);
-        return Providers.FirstOrDefault(candidate =>
-            Normalize(candidate.DisplayName).Equals(normalized, StringComparison.Ordinal));
-    }
+        var canonical = MediaProviderCatalog.Canonicalize(trimmed);
+        if (_byId.TryGetValue(canonical, out provider))
+            return provider;
 
-    private static string Normalize(string value) =>
-        new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        return null;
+    }
 }

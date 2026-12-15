@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -1316,9 +1317,11 @@ public sealed class MediaMatchCommandLineTests
             Messages.Add(formatter(state, exception));
     }
 
-    private sealed class MovieProvider(string name) : IMovieProvider
+    private sealed class MovieProvider(string name) : IMovieProvider, IMetadataProviderIdentity
     {
         public string Name => name;
+
+        public string ProviderId => MediaProviderCatalog.Canonicalize(name);
 
         public Task<IReadOnlyList<Movie>> SearchAsync(
             string query,
@@ -1332,9 +1335,11 @@ public sealed class MediaMatchCommandLineTests
             throw new NotSupportedException();
     }
 
-    private sealed class EpisodeProvider(string name) : IEpisodeProvider
+    private sealed class EpisodeProvider(string name) : IEpisodeProvider, IMetadataProviderIdentity
     {
         public string Name => name;
+
+        public string ProviderId => MediaProviderCatalog.Canonicalize(name);
 
         public Task<IReadOnlyList<SearchResult>> SearchAsync(
             string query,

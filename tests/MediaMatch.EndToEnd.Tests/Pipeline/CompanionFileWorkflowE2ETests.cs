@@ -3,6 +3,7 @@ using MediaMatch.Application.Matching;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.EndToEnd.Tests.Fixtures;
 using Moq;
 
@@ -332,6 +333,9 @@ public sealed class CompanionFileWorkflowE2ETests : IDisposable
 
         const string providerName = "ExplicitMovieProvider";
         _fixture.MovieProvider.Setup(provider => provider.Name).Returns(providerName);
+        _fixture.MovieProvider.As<IMetadataProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("explicitmovieprovider");
         _fixture.MovieProvider
             .Setup(provider => provider.GetMovieInfoAsync(
                 It.IsAny<Movie>(),

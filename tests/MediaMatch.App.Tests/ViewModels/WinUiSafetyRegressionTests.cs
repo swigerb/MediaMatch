@@ -323,13 +323,37 @@ public sealed class WinUiSafetyRegressionTests
                 (string?)radio.Attribute("GroupName") == "RenameAction")
             .ToList();
 
-        datasourceRadios.Should().HaveCount(6);
+        datasourceRadios.Should().HaveCount(11);
         datasourceRadios.Should().OnlyContain(radio =>
             (string?)radio.Attribute("Command") ==
             "{x:Bind ViewModel.MatchWithDatasourceCommand}");
         datasourceRadios.Select(radio =>
                 (string?)radio.Attribute("AutomationProperties.AutomationId"))
             .Should().OnlyHaveUniqueItems().And.NotContainNulls();
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "MenuFlyoutSubItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Contain([
+                "DatasourceTvEpisodesCategory",
+                "DatasourceMoviesCategory",
+                "DatasourceAnimeCategory"
+            ]);
+        datasourceRadios.Select(radio =>
+                (string?)radio.Attribute("AutomationProperties.AutomationId"))
+            .Should().Contain([
+                "DatasourceAutoMenuItem",
+                "MatchWithTvMazeMenuItem",
+                "DatasourceTvDbMenuItem",
+                "DatasourceTmdbTvMenuItem",
+                "DatasourceTmdbMovieMenuItem",
+                "MatchWithWikidataMenuItem",
+                "DatasourceOmdbTvMenuItem",
+                "DatasourceOmdbMovieMenuItem",
+                "DatasourceImdbLocalMenuItem",
+                "DatasourceAniListMenuItem",
+                "DatasourceJikanMenuItem"
+            ]);
         actionRadios.Should().HaveCount(3).And.OnlyContain(radio =>
             (string?)radio.Attribute("Command") ==
             "{x:Bind ViewModel.SelectRenameActionCommand}");

@@ -35,7 +35,8 @@ public sealed partial class PresetEditorDialog : ContentDialog
             existingPreset,
             existingPresetNames,
             App.GetService<IDialogService>(),
-            App.GetService<IExpressionEngine>())
+            App.GetService<IExpressionEngine>(),
+            App.GetService<MediaMatch.Core.Services.IMediaProviderRegistry>())
     {
     }
 
@@ -43,7 +44,8 @@ public sealed partial class PresetEditorDialog : ContentDialog
         PresetDefinitionSettings? existingPreset,
         IEnumerable<string>? existingPresetNames,
         IDialogService dialogService,
-        IExpressionEngine expressionEngine)
+        IExpressionEngine expressionEngine,
+        MediaMatch.Core.Services.IMediaProviderRegistry? providerRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(dialogService);
         ArgumentNullException.ThrowIfNull(expressionEngine);
@@ -52,7 +54,8 @@ public sealed partial class PresetEditorDialog : ContentDialog
         ViewModel = new PresetEditorViewModel(
             existingPresetNames,
             existingPreset?.Name,
-            expressionEngine);
+            expressionEngine,
+            providerRegistry);
         InitializeComponent();
         AutomationProperties.GetDescribedBy(PresetNameTextBox)
             .Add(PresetNameValidationInfoBar);

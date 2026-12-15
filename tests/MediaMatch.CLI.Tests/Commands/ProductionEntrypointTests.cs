@@ -9,6 +9,7 @@ using FluentAssertions;
 using MediaMatch.Commands;
 using MediaMatch.Application.Services;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.CLI.Commands;
@@ -167,6 +168,9 @@ public sealed class ProductionEntrypointTests
         string? observed = null;
         var movieProvider = new Mock<IMovieProvider>();
         movieProvider.SetupGet(value => value.Name).Returns("fixture");
+        movieProvider.As<IMetadataProviderIdentity>()
+            .SetupGet(value => value.ProviderId)
+            .Returns("fixture");
         movieProvider.Setup(value => value.GetMovieInfoAsync(It.IsAny<Movie>(), It.IsAny<CancellationToken>()))
             .Returns(async (Movie movie, CancellationToken ct) =>
             {
@@ -221,14 +225,14 @@ public sealed class ProductionEntrypointTests
         RegisteredDataSourceCatalog catalog,
         MediaKinds kind)
     {
-        var expected = registry.GetProviders(kind)
-            .Select(candidate => candidate.DisplayName)
+        var expected = new MediaProviderCatalog(registry)
+            .GetProviders(kind)
+            .Select(candidate => candidate.Id)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var pipelineNames = pipeline.GetDatasourceProviderIds(kind)
-            .Select(id => registry.Find(id)!.DisplayName)
+        var pipelineIds = pipeline.GetDatasourceProviderIds(kind)
             .Order(StringComparer.OrdinalIgnoreCase);
-        var catalogNames = kind switch
+        var catalogIds = kind switch
         {
             MediaKinds.Movie => catalog.MovieProviders,
             MediaKinds.TvEpisode => catalog.EpisodeProviders,
@@ -236,8 +240,8 @@ public sealed class ProductionEntrypointTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
-        pipelineNames.Should().Equal(expected);
-        catalogNames.Should().Equal(expected);
+        pipelineIds.Should().Equal(expected);
+        catalogIds.Should().Equal(expected);
     }
 
     [Theory]

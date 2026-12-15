@@ -2,10 +2,12 @@ using FluentAssertions;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using Moq;
 
 namespace MediaMatch.Application.Tests.Pipeline;
@@ -17,6 +19,12 @@ public sealed class MatchingPipelineTests
 
     private MatchingPipeline CreatePipeline() =>
         new([_episodeProvider.Object], [_movieProvider.Object]);
+
+    private static void SetProviderId<T>(Mock<T> provider, string providerId)
+        where T : class =>
+        provider.As<IMetadataProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns(providerId);
 
     [Fact]
     public async Task ProcessAsync_TvEpisode_MatchesViaEpisodeProvider()
@@ -189,6 +197,7 @@ public sealed class MatchingPipelineTests
     {
         var selected = new Mock<IMovieProvider>();
         selected.SetupGet(provider => provider.Name).Returns("Selected");
+        SetProviderId(selected, "selected");
         selected.Setup(provider => provider.SearchAsync(
                 "The Matrix",
                 1999,
@@ -218,6 +227,7 @@ public sealed class MatchingPipelineTests
                     []));
         var excluded = new Mock<IMovieProvider>();
         excluded.SetupGet(provider => provider.Name).Returns("Excluded");
+        SetProviderId(excluded, "excluded");
         var pipeline = new MatchingPipeline([], [selected.Object, excluded.Object]);
 
         var result = await pipeline.ProcessAsync(
@@ -301,6 +311,7 @@ public sealed class MatchingPipelineTests
     {
         var selected = new Mock<IMovieProvider>();
         selected.SetupGet(provider => provider.Name).Returns("Selected");
+        SetProviderId(selected, "selected");
         selected.Setup(provider => provider.SearchAsync(
                 "Dune",
                 2021,
@@ -325,6 +336,7 @@ public sealed class MatchingPipelineTests
                 []));
         var excluded = new Mock<IMovieProvider>();
         excluded.SetupGet(provider => provider.Name).Returns("Excluded");
+        SetProviderId(excluded, "excluded");
         var pipeline = new MatchingPipeline([], [selected.Object, excluded.Object]);
 
         var result = await pipeline.ProcessAsync(
@@ -351,6 +363,7 @@ public sealed class MatchingPipelineTests
     {
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(episodeProvider, "tmdb");
         episodeProvider.Setup(provider => provider.GetEpisodesAsync(
                 It.Is<SearchResult>(series => series.Id == 1399),
                 It.IsAny<SortOrder>(),
@@ -363,6 +376,7 @@ public sealed class MatchingPipelineTests
                 "Breaking Bad", "1399", null, null, null, null, null, []));
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(movieProvider, "tmdb");
         var pipeline = new MatchingPipeline([episodeProvider.Object], [movieProvider.Object]);
 
         var result = await pipeline.ProcessAsync(
@@ -391,6 +405,7 @@ public sealed class MatchingPipelineTests
     {
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(episodeProvider, "tmdb");
         episodeProvider.Setup(provider => provider.GetEpisodesAsync(
                 It.Is<SearchResult>(series => series.Id == 1399),
                 It.IsAny<SortOrder>(),
@@ -403,6 +418,7 @@ public sealed class MatchingPipelineTests
                 "Breaking Bad", "1399", null, null, null, null, null, []));
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(movieProvider, "tmdb");
         var pipeline = new MatchingPipeline([episodeProvider.Object], [movieProvider.Object]);
 
         var result = await pipeline.ProcessAsync(
@@ -425,8 +441,10 @@ public sealed class MatchingPipelineTests
     {
         var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         episodeProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(episodeProvider, "tmdb");
         var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
         movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(movieProvider, "tmdb");
         movieProvider.Setup(provider => provider.GetMovieInfoAsync(
                 It.Is<Movie>(movie => movie.TmdbId == 438631),
                 It.IsAny<CancellationToken>()))
@@ -465,6 +483,7 @@ public sealed class MatchingPipelineTests
     {
         var provider = new Mock<IMovieProvider>();
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         var first = new Movie("Dune", 2021, TmdbId: 1);
         var second = new Movie("Dune", 2021, TmdbId: 2);
         provider.Setup(candidate => candidate.SearchAsync(
@@ -717,12 +736,14 @@ public sealed class MatchingPipelineTests
     {
         var tmdb = new Mock<IEpisodeProvider>();
         tmdb.Setup(provider => provider.Name).Returns("TMDb");
+        SetProviderId(tmdb, "tmdb");
         tmdb.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         var anidb = new Mock<IEpisodeProvider>();
         anidb.Setup(provider => provider.Name).Returns("AniDB");
+        SetProviderId(anidb, "anidb");
         var pipeline = new MatchingPipeline(
             [tmdb.Object, anidb.Object],
             [_movieProvider.Object]);
@@ -742,8 +763,10 @@ public sealed class MatchingPipelineTests
     {
         var tmdb = new Mock<IMovieProvider>();
         tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        SetProviderId(tmdb, "tmdb");
         var wikidata = new Mock<IMovieProvider>();
         wikidata.SetupGet(provider => provider.Name).Returns("Wikidata");
+        SetProviderId(wikidata, "wikidata");
         wikidata.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
@@ -1152,6 +1175,7 @@ public sealed class MatchingPipelineTests
     {
         var provider = new Mock<IEpisodeProvider>();
         provider.Setup(p => p.Name).Returns("TVDb");
+        SetProviderId(provider, "tvdb");
         provider.As<IConfiguredMetadataProvider>()
             .SetupGet(candidate => candidate.IsConfigured)
             .Returns(false);
@@ -1166,6 +1190,39 @@ public sealed class MatchingPipelineTests
         provider.Verify(p => p.SearchAsync(
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_UnconfiguredRegisteredDatasource_ReturnsTypedOutcomeWithoutRequest()
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(candidate => candidate.Id).Returns("tmdb");
+        provider.SetupGet(candidate => candidate.DisplayName).Returns("TMDb");
+        provider.SetupGet(candidate => candidate.SupportedKinds).Returns(MediaKinds.Movie);
+        provider.SetupGet(candidate => candidate.AuthMode).Returns(ProviderAuthMode.ApiKey);
+        provider.SetupGet(candidate => candidate.IsConfigured).Returns(false);
+        var registry = new MediaProviderRegistry([provider.Object]);
+        var resolver = new TieredMetadataResolver(
+            registry,
+            Mock.Of<IResolvedIdentityCache>(),
+            []);
+        var pipeline = new MatchingPipeline(
+            [],
+            [],
+            providerRegistry: registry,
+            tieredResolver: resolver);
+
+        var result = await pipeline.ProcessAsync(
+            "Synthetic.2026.mkv",
+            new MatchingOptions(MediaType.Movie, datasource: "tmdb"));
+
+        result.ResolutionStatus.Should().Be(MetadataResolutionStatus.NotConfigured);
+        result.ResolutionProviderId.Should().Be("tmdb");
+        provider.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<MediaSearchQuery>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

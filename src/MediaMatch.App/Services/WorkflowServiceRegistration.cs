@@ -50,7 +50,9 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISettingsRepository>(),
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<MediaFileDiscovery>(),
-            sp.GetRequiredService<ProductionWorkflowSettings>()
+            sp.GetRequiredService<ProductionWorkflowSettings>(),
+            providerRegistry: sp.GetRequiredService<IMediaProviderRegistry>(),
+            navigationService: sp.GetService<INavigationService>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
@@ -70,7 +72,9 @@ internal static class WorkflowServiceRegistration
 #endif
         services.AddTransient<ExpressionEditorViewModel>();
         services.AddTransient<PresetEditorViewModel>(sp =>
-            new PresetEditorViewModel(sp.GetRequiredService<IExpressionEngine>()));
+            new PresetEditorViewModel(
+                sp.GetRequiredService<IExpressionEngine>(),
+                sp.GetRequiredService<IMediaProviderRegistry>()));
         services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);
         services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
             sp.GetService<ISubtitleProvider>(),

@@ -16,6 +16,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed partial class TmdbEpisodeProvider :
     IEpisodeProvider,
+    IMetadataProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider
 {
@@ -29,6 +30,8 @@ public sealed partial class TmdbEpisodeProvider :
 
     /// <inheritdoc />
     public string Name => "TMDb";
+
+    public string ProviderId => "tmdb";
 
     /// <summary>Initializes a new instance of the <see cref="TmdbEpisodeProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TMDb API requests.</param>

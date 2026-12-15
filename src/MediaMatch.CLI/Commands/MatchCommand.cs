@@ -252,9 +252,31 @@ internal sealed class MatchCommand
                 }).ConfigureAwait(false);
         }
 
-        var providerErrors = failureScope?.Failures
+        var providerFailures = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
+        var resolutionErrors = results
+            .Select(result => result.Match)
+            .Where(match => match?.ResolutionStatus is
+                MetadataResolutionStatus.NotConfigured or
+                MetadataResolutionStatus.ProviderUnavailable)
+            .Select(match =>
+            {
+                var provider = match!.ProviderKey ??
+                    match.ResolutionProviderId ??
+                    match.ProviderSource;
+                return match.ResolutionStatus switch
+                {
+                    MetadataResolutionStatus.NotConfigured =>
+                        $"Provider '{provider}' is not configured.",
+                    _ => $"Provider '{provider}' is unavailable."
+                };
+            })
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        var providerErrors = providerFailures
+            .Concat(resolutionErrors)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         if (isJson)
             WriteJson(
                 results,

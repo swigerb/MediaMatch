@@ -20,7 +20,7 @@ public sealed class MetadataProviderChain
 {
     private static readonly ActivitySource ActivitySrc = new("MediaMatch", "0.1.0");
 
-    private static readonly HashSet<string> LocalProviderNames =
+    private static readonly HashSet<string> LocalProviderIds =
         new(StringComparer.OrdinalIgnoreCase) { "NFO", "XML" };
 
     private readonly ReleaseInfoParser _releaseParser = new();
@@ -147,7 +147,8 @@ public sealed class MetadataProviderChain
                                 movie.ImdbId,
                             Confidence: candidate.Confidence,
                             Synopsis: movieInfo?.Overview,
-                            PosterUrl: movieInfo?.PosterUrl),
+                            PosterUrl: movieInfo?.PosterUrl,
+                            ProviderKey: GetProviderKey(provider)),
                         candidate.Confidence,
                         provider.Name,
                         movie,
@@ -284,7 +285,8 @@ public sealed class MetadataProviderChain
                             seriesInfo?.Network,
                             seriesInfo?.Country,
                             seriesInfo?.Overview,
-                            seriesInfo?.PosterUrl),
+                            seriesInfo?.PosterUrl,
+                            ProviderKey: GetProviderKey(provider)),
                         confidence,
                         provider.Name,
                         match,
@@ -321,7 +323,10 @@ public sealed class MetadataProviderChain
                 ct)
             .ConfigureAwait(false);
         if (!result.IsSuccess)
-            return MatchResult.NoMatch(MediaType.Movie);
+            return MatchResult.NoMatch(
+                MediaType.Movie,
+                result.Status,
+                result.ProviderId);
 
         var rankedCandidates = result.Candidates
             .Select(candidate =>
@@ -391,7 +396,8 @@ public sealed class MetadataProviderChain
                 Synopsis: candidate.ShortOverview,
                 PremiereYear: candidate.PremiereYear,
                 Status: candidate.Status,
-                ExternalIds: ids);
+                ExternalIds: ids,
+                ProviderKey: candidate.ProviderSource ?? result.ProviderId);
             matches.Add(new MovieCandidate(
                 identity,
                 ranked.Confidence,
@@ -428,7 +434,10 @@ public sealed class MetadataProviderChain
                 ct)
             .ConfigureAwait(false);
         if (!result.IsSuccess)
-            return MatchResult.NoMatch(mediaType);
+            return MatchResult.NoMatch(
+                mediaType,
+                result.Status,
+                result.ProviderId);
 
         var matches = new List<EpisodeCandidate>();
         foreach (var candidate in result.Candidates)
@@ -535,7 +544,8 @@ public sealed class MetadataProviderChain
                 candidate.ShortOverview,
                 PremiereYear: candidate.PremiereYear,
                 Status: candidate.Status,
-                ExternalIds: ids);
+                ExternalIds: ids,
+                ProviderKey: candidate.ProviderSource ?? result.ProviderId);
             matches.Add(new EpisodeCandidate(
                 identity,
                 0.95f,
@@ -574,7 +584,8 @@ public sealed class MetadataProviderChain
             Movie: selected.Movie,
             MovieInfo: selected.MovieInfo,
             Candidates: identities,
-            ExternalIdConflicts: selected.Conflicts);
+            ExternalIdConflicts: selected.Conflicts,
+            ProviderKey: selected.Identity.ProviderKey);
     }
 
     private static MatchResult CreateEpisodeResult(
@@ -605,7 +616,8 @@ public sealed class MetadataProviderChain
             SeriesInfo: selected.SeriesInfo,
             EndEpisode: selected.EndEpisode,
             Candidates: identities,
-            ExternalIdConflicts: selected.Conflicts);
+            ExternalIdConflicts: selected.Conflicts,
+            ProviderKey: selected.Identity.ProviderKey);
     }
 
     private static IReadOnlyList<ExternalIdConflict> CollectConflicts(
@@ -710,18 +722,11 @@ public sealed class MetadataProviderChain
         if (string.IsNullOrWhiteSpace(providerId))
             return null;
 
-        var displayName = _tieredResolver?.GetProviderDisplayName(providerId);
         return providers.FirstOrDefault(provider =>
-            provider switch
-            {
-                IMovieProvider movie =>
-                    movie.Name.Equals(providerId, StringComparison.OrdinalIgnoreCase) ||
-                    movie.Name.Equals(displayName, StringComparison.OrdinalIgnoreCase),
-                IEpisodeProvider episode =>
-                    episode.Name.Equals(providerId, StringComparison.OrdinalIgnoreCase) ||
-                    episode.Name.Equals(displayName, StringComparison.OrdinalIgnoreCase),
-                _ => false
-            });
+            provider is IMetadataProviderIdentity identity &&
+            identity.ProviderId.Equals(
+                providerId,
+                StringComparison.OrdinalIgnoreCase));
     }
 
     private static IReadOnlyList<T> SelectTopMatches<T>(
@@ -740,7 +745,7 @@ public sealed class MetadataProviderChain
                 var identity = identitySelector(match);
                 return string.Join(
                     "|",
-                    identity.ProviderSource,
+                    identity.ProviderKey ?? identity.ProviderSource,
                     identity.ProviderId,
                     identity.Title,
                     identity.Year,
@@ -854,15 +859,21 @@ public sealed class MetadataProviderChain
         };
     }
 
-    private static bool IsLocalProvider(string name) => LocalProviderNames.Contains(name);
+    private static bool IsLocalProvider(string providerId) =>
+        LocalProviderIds.Contains(providerId);
+
+    private static string? GetProviderKey(object provider) =>
+        provider is IMetadataProviderIdentity identity
+            ? identity.ProviderId
+            : null;
 
     private static List<T> OrderProviders<T>(List<T> providers) where T : class
     {
         return providers
             .OrderByDescending(provider => provider switch
             {
-                IMovieProvider movie => IsLocalProvider(movie.Name),
-                IEpisodeProvider episode => IsLocalProvider(episode.Name),
+                IMetadataProviderIdentity identity =>
+                    IsLocalProvider(identity.ProviderId),
                 _ => false
             })
             .ToList();

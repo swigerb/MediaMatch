@@ -386,7 +386,7 @@
                 <AppBarButton.Flyout>
                     <MenuFlyout Placement="Bottom">
                         <RadioMenuFlyoutItem
-                            Text="Auto"
+                            Text="{x:Bind ViewModel.AutomaticDatasourceText, Mode=OneTime}"
                             GroupName="RenameDatasource"
                             IsChecked="{x:Bind ViewModel.IsAutomaticDatasource, Mode=OneWay}"
                             Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
@@ -398,46 +398,114 @@
                             </RadioMenuFlyoutItem.Icon>
                         </RadioMenuFlyoutItem>
                         <MenuFlyoutSeparator />
-                        <RadioMenuFlyoutItem
-                            Text="TVmaze"
-                            GroupName="RenameDatasource"
-                            IsChecked="{x:Bind ViewModel.IsTvMazeDatasource, Mode=OneWay}"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="tvmaze"
-                            AutomationProperties.Name="TVmaze datasource"
-                            AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
-                        <RadioMenuFlyoutItem
-                            Text="TheTVDB"
-                            GroupName="RenameDatasource"
-                            IsChecked="{x:Bind ViewModel.IsTvDbDatasource, Mode=OneWay}"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="tvdb"
-                            AutomationProperties.Name="TheTVDB datasource"
-                            AutomationProperties.AutomationId="DatasourceTvDbMenuItem" />
-                        <RadioMenuFlyoutItem
-                            Text="TheMovieDB (TV)"
-                            GroupName="RenameDatasource"
-                            IsChecked="{x:Bind ViewModel.IsTmdbTvDatasource, Mode=OneWay}"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="tmdb_tv"
-                            AutomationProperties.Name="TheMovieDB TV datasource"
-                            AutomationProperties.AutomationId="DatasourceTmdbTvMenuItem" />
-                        <RadioMenuFlyoutItem
-                            Text="TheMovieDB (Movies)"
-                            GroupName="RenameDatasource"
-                            IsChecked="{x:Bind ViewModel.IsTmdbMovieDatasource, Mode=OneWay}"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="tmdb"
-                            AutomationProperties.Name="TheMovieDB movie datasource"
-                            AutomationProperties.AutomationId="DatasourceTmdbMovieMenuItem" />
-                        <RadioMenuFlyoutItem
-                            Text="Wikidata"
-                            GroupName="RenameDatasource"
-                            IsChecked="{x:Bind ViewModel.IsWikidataDatasource, Mode=OneWay}"
-                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
-                            CommandParameter="wikidata"
-                            AutomationProperties.Name="Wikidata datasource"
-                            AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
+                        <MenuFlyoutSubItem
+                            x:Name="DatasourceTvEpisodesCategoryItem"
+                            Text="TV Episodes"
+                            AutomationProperties.Name="TV Episodes"
+                            AutomationProperties.AutomationId="DatasourceTvEpisodesCategory">
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTvMazeMenuItemControl"
+                                Text="{x:Bind ViewModel.TvMazeDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTvMazeDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tvmaze"
+                                AutomationProperties.Name="{x:Bind ViewModel.TvMazeDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTmdbTvMenuItemControl"
+                                Text="{x:Bind ViewModel.TmdbTvDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTmdbTvDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tmdb_tv"
+                                AutomationProperties.Name="{x:Bind ViewModel.TmdbTvDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceTmdbTvMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTvDbMenuItemControl"
+                                Text="{x:Bind ViewModel.TvDbDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTvDbDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tvdb"
+                                AutomationProperties.Name="{x:Bind ViewModel.TvDbDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceTvDbMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceOmdbTvMenuItemControl"
+                                Text="{x:Bind ViewModel.OmdbTvDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsOmdbTvDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="omdb_tv"
+                                AutomationProperties.Name="{x:Bind ViewModel.OmdbTvDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceOmdbTvMenuItem" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem
+                            x:Name="DatasourceMoviesCategoryItem"
+                            Text="Movies"
+                            AutomationProperties.Name="Movies"
+                            AutomationProperties.AutomationId="DatasourceMoviesCategory">
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceImdbLocalMenuItemControl"
+                                Text="{x:Bind ViewModel.ImdbLocalDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsImdbLocalDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="imdb-local"
+                                AutomationProperties.Name="{x:Bind ViewModel.ImdbLocalDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceImdbLocalMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceWikidataMenuItemControl"
+                                Text="{x:Bind ViewModel.WikidataDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsWikidataDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="wikidata"
+                                AutomationProperties.Name="{x:Bind ViewModel.WikidataDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTmdbMovieMenuItemControl"
+                                Text="{x:Bind ViewModel.TmdbMovieDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTmdbMovieDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tmdb"
+                                AutomationProperties.Name="{x:Bind ViewModel.TmdbMovieDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceTmdbMovieMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceOmdbMovieMenuItemControl"
+                                Text="{x:Bind ViewModel.OmdbMovieDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsOmdbMovieDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="omdb"
+                                AutomationProperties.Name="{x:Bind ViewModel.OmdbMovieDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceOmdbMovieMenuItem" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem
+                            x:Name="DatasourceAnimeCategoryItem"
+                            Text="Anime"
+                            AutomationProperties.Name="Anime"
+                            AutomationProperties.AutomationId="DatasourceAnimeCategory">
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceAniListMenuItemControl"
+                                Text="{x:Bind ViewModel.AniListDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsAniListDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="anilist"
+                                AutomationProperties.Name="{x:Bind ViewModel.AniListDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceAniListMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceJikanMenuItemControl"
+                                Text="{x:Bind ViewModel.JikanDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsJikanDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="jikan"
+                                AutomationProperties.Name="{x:Bind ViewModel.JikanDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceJikanMenuItem" />
+                        </MenuFlyoutSubItem>
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>

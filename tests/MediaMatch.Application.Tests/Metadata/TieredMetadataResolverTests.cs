@@ -378,7 +378,8 @@ public sealed class TieredMetadataResolverTests
     {
         var legacyProvider = new FixedMovieProvider(
             new Movie("Example", 2024, TmdbId: 10),
-            new ExternalIds(TmdbId: "11"));
+            new ExternalIds(TmdbId: "11"),
+            "tmdb");
         var adapter = new LegacyMediaMetadataProviderAdapter(
             "tmdb",
             "Fixture",
@@ -999,10 +1000,13 @@ public sealed class TieredMetadataResolverTests
 
     private sealed class FixedMovieProvider(
         Movie movie,
-        ExternalIds? detailIds = null) :
-        IMovieProvider
+        ExternalIds? detailIds = null,
+        string providerId = "wikidata") :
+        IMovieProvider, IMetadataProviderIdentity
     {
         public string Name => "Fixture";
+
+        public string ProviderId { get; } = providerId;
 
         public int DetailRequests { get; private set; }
 
@@ -1038,10 +1042,14 @@ public sealed class TieredMetadataResolverTests
         }
     }
 
-    private sealed class FixedEpisodeProvider(string seriesName) :
-        IEpisodeProvider
+    private sealed class FixedEpisodeProvider(
+        string seriesName,
+        string providerId = "tvmaze") :
+        IEpisodeProvider, IMetadataProviderIdentity
     {
         public string Name => "Fixture";
+
+        public string ProviderId { get; } = providerId;
 
         public int DetailRequests { get; private set; }
 

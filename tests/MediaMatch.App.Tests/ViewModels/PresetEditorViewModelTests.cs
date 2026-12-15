@@ -103,14 +103,15 @@ public sealed class PresetEditorViewModelTests
         var vm = new PresetEditorViewModel();
 
         vm.DatasourceOptions.Should().Equal(
-            "Automatic",
-            "AniList",
-            "Jikan",
-            "TVmaze",
-            "TheTVDB",
-            "TheMovieDB (TV)",
-            "TheMovieDB (Movies)",
-            "Wikidata");
+            "Automatic (Smart)",
+            "AniList (Free)",
+            "Jikan (Free)",
+            "Local IMDb Index (Offline)",
+            "OMDb (API Key)",
+            "TheTVDB (PIN/Key)",
+            "TMDB (API Key)",
+            "TVmaze (Free)",
+            "Wikidata (Free)");
     }
 
     [Fact]
@@ -142,7 +143,7 @@ public sealed class PresetEditorViewModelTests
         vm.RenamePattern.Should().Be("{SeriesName}/S{Season:D2}E{Episode:D2}");
         vm.OutputFolder.Should().Be(@"D:\Media\TV");
         vm.SelectedShortcutIndex.Should().Be(1); // "Ctrl+1"
-        vm.SelectedDatasourceIndex.Should().Be(4); // TVDb
+        vm.SelectedDatasourceIndex.Should().Be(5); // TVDb
         vm.SelectedLanguageIndex.Should().Be(8);   // Japanese
         vm.SelectedEpisodeOrderIndex.Should().Be(2); // Absolute
         vm.SelectedMatchModeIndex.Should().Be(1);    // Strict
@@ -161,7 +162,7 @@ public sealed class PresetEditorViewModelTests
             RenamePattern = "{SeriesName} - {Episode}",
             OutputFolder = @"D:\Anime",
             SelectedShortcutIndex = 2, // Ctrl+2
-            SelectedDatasourceIndex = 5,  // TMDb TV
+            SelectedDatasourceIndex = 6,  // TMDb
             SelectedLanguageIndex = 8,    // Japanese
             SelectedEpisodeOrderIndex = 2, // Absolute
             SelectedMatchModeIndex = 0,    // Opportunistic
@@ -177,7 +178,7 @@ public sealed class PresetEditorViewModelTests
         preset.RenamePattern.Should().Be("{SeriesName} - {Episode}");
         preset.OutputFolder.Should().Be(@"D:\Anime");
         preset.KeyboardShortcut.Should().Be("Ctrl+2");
-        preset.Datasource.Should().Be("tmdb_tv");
+        preset.Datasource.Should().Be("tmdb");
         preset.Language.Should().Be("ja");
         preset.EpisodeOrder.Should().Be("absolute");
         preset.MatchMode.Should().Be("opportunistic");
@@ -261,6 +262,29 @@ public sealed class PresetEditorViewModelTests
             preset.Datasource.Should().NotBeNullOrEmpty(
                 $"index {i} ({vm.DatasourceOptions[i]}) should map to a datasource string");
         }
+    }
+
+    [Theory]
+    [InlineData("tmdb", "tmdb")]
+    [InlineData("themoviedb", "tmdb")]
+    [InlineData("tmdb_tv", "tmdb")]
+    [InlineData("tvdb", "tvdb")]
+    [InlineData("tvmaze", "tvmaze")]
+    [InlineData("wikidata", "wikidata")]
+    public void LoadFromPreset_LegacyDatasource_MapsToRegisteredProvider(
+        string legacy,
+        string expected)
+    {
+        var vm = new PresetEditorViewModel();
+
+        vm.LoadFromPreset(new PresetDefinitionSettings
+        {
+            Name = "Legacy",
+            Datasource = legacy
+        });
+
+        vm.HasDatasourceRecovery.Should().BeFalse();
+        vm.ToPreset().Datasource.Should().Be(expected);
     }
 
     [Fact]

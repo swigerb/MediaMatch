@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using MediaMatch.Application;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
@@ -46,6 +47,39 @@ public sealed class ProductionWorkflowWiringTests
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Movie);
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.TvEpisode);
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Anime);
+
+            var sharedCatalog = new MediaProviderCatalog(registry);
+            var home = new HomeViewModel(
+                null,
+                null,
+                pipeline,
+                null,
+                providerRegistry: registry);
+            var preset = new PresetEditorViewModel(
+                provider.GetRequiredService<Core.Expressions.IExpressionEngine>(),
+                registry);
+            var expectedIds = sharedCatalog.Entries
+                .Select(entry => entry.Id)
+                .Order(StringComparer.OrdinalIgnoreCase);
+
+            home.DatasourceProviderIds.Should().Equal(expectedIds);
+            preset.DatasourceProviderIds.Should().Equal(expectedIds);
+            catalog.Providers.Select(entry => entry.Id).Order(StringComparer.OrdinalIgnoreCase)
+                .Should().Equal(expectedIds);
+            home.DatasourceProviders
+                .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
+                .Should().Equal(preset.DatasourceProviders
+                    .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                    .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase));
+            catalog.Providers
+                .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
+                .Should().Equal(sharedCatalog.Entries
+                    .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                    .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase));
+
+            // META-07A can replace this shared-model assertion with the providers-list JSON model.
         }
         finally
         {
@@ -239,7 +273,7 @@ public sealed class ProductionWorkflowWiringTests
             var exactPipeline = provider.GetRequiredService<IMatchingPipeline>()
                 .Should().BeAssignableTo<IExactMatchingPipeline>().Which;
             exactPipeline.GetExactIdProviderNames(MediaType.Movie)
-                .Should().ContainSingle().Which.Should().Be("Wikidata");
+                .Should().ContainSingle().Which.Should().Be("wikidata");
             exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
                 .Should().NotContain("Wikidata");
 
@@ -268,7 +302,7 @@ public sealed class ProductionWorkflowWiringTests
             viewModel.ProviderId = " Q83495 ";
             viewModel.TryCreateSelection(out var selection).Should().BeTrue();
             selection.Should().NotBeNull();
-            selection!.ProviderName.Should().Be("Wikidata");
+            selection!.ProviderName.Should().Be("wikidata");
             selection.ProviderId.Should().Be("Q83495");
             selection.MediaType.Should().Be(MediaType.Movie);
 
@@ -429,9 +463,9 @@ public sealed class ProductionWorkflowWiringTests
 
             var pipeline = serviceProvider.GetRequiredService<IMatchingPipeline>();
             var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
-            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("Wikidata");
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("tvmaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("tvmaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("wikidata");
 
             var result = await pipeline.ProcessBatchAsync(
                 ["Breaking.Bad.S01E01.1080p.mkv"],
@@ -646,14 +680,14 @@ public sealed class ProductionWorkflowWiringTests
         IDataSourceCatalog catalog,
         MediaKinds kind)
     {
-        var expected = registry.GetProviders(kind)
-            .Select(candidate => candidate.DisplayName)
+        var expected = new MediaProviderCatalog(registry)
+            .GetProviders(kind)
+            .Select(candidate => candidate.Id)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var pipelineNames = pipeline.GetDatasourceProviderIds(kind)
-            .Select(id => registry.Find(id)!.DisplayName)
+        var pipelineIds = pipeline.GetDatasourceProviderIds(kind)
             .Order(StringComparer.OrdinalIgnoreCase);
-        var catalogNames = kind switch
+        var catalogIds = kind switch
         {
             MediaKinds.Movie => catalog.MovieProviders,
             MediaKinds.TvEpisode => catalog.EpisodeProviders,
@@ -661,8 +695,8 @@ public sealed class ProductionWorkflowWiringTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
-        pipelineNames.Should().Equal(expected);
-        catalogNames.Should().Equal(expected);
+        pipelineIds.Should().Equal(expected);
+        catalogIds.Should().Equal(expected);
     }
 
     private sealed class RecordingHttpClientFactory(

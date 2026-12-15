@@ -18,6 +18,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed partial class TvdbEpisodeProvider :
     IEpisodeProvider,
+    IMetadataProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider
 {
@@ -38,6 +39,8 @@ public sealed partial class TvdbEpisodeProvider :
 
     /// <inheritdoc />
     public string Name => "TVDb";
+
+    public string ProviderId => "tvdb";
 
     /// <summary>Initializes a new instance of the <see cref="TvdbEpisodeProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TVDb API requests.</param>

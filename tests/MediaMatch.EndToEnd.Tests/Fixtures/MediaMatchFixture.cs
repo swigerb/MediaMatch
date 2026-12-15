@@ -55,6 +55,9 @@ public sealed class MediaMatchFixture : IDisposable
         SeriesInfo? seriesInfo = null)
     {
         EpisodeProvider.Setup(p => p.Name).Returns("MockEpisodeProvider");
+        EpisodeProvider.As<IMetadataProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("mockepisodeprovider");
         EpisodeProvider
             .Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<SearchResult> { new(seriesName, seriesId) });
@@ -69,6 +72,9 @@ public sealed class MediaMatchFixture : IDisposable
     public void SetupMovieProvider(string movieName, int year, int tmdbId)
     {
         MovieProvider.Setup(p => p.Name).Returns("MockMovieProvider");
+        MovieProvider.As<IMetadataProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("mockmovieprovider");
         MovieProvider
             .Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Movie> { new(movieName, year, TmdbId: tmdbId) });
@@ -80,11 +86,17 @@ public sealed class MediaMatchFixture : IDisposable
     public void SetupEmptyProviders()
     {
         EpisodeProvider.Setup(p => p.Name).Returns("EmptyEpisodeProvider");
+        EpisodeProvider.As<IMetadataProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("emptyepisodeprovider");
         EpisodeProvider
             .Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<SearchResult>());
 
         MovieProvider.Setup(p => p.Name).Returns("EmptyMovieProvider");
+        MovieProvider.As<IMetadataProviderIdentity>()
+            .SetupGet(provider => provider.ProviderId)
+            .Returns("emptymovieprovider");
         MovieProvider
             .Setup(p => p.SearchAsync(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Movie>());

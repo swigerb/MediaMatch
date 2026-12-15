@@ -24,4 +24,5 @@ public sealed record MatchSuggestion(
     string? Network = null,
     string? Country = null,
     string? Synopsis = null,
-    string? PosterUrl = null);
+    string? PosterUrl = null,
+    string? ProviderKey = null);

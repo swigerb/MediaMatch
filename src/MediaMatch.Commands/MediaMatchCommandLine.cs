@@ -1080,10 +1080,24 @@ public sealed class MediaMatchCommandLine
 
     private ProviderSelectionOptionSet CreateProviderSelectionOptions()
     {
-        var provider = StringOption("--provider", "Explicit registered provider for an exact identity.");
-        var movieProvider = StringOption("--movie-api", "Registered movie provider.");
-        var episodeProvider = StringOption("--episode-api", "Registered episode provider.");
-        var animeProvider = StringOption("--anime-api", "Registered anime provider.");
+        var provider = StringOption(
+            "--provider",
+            "Explicit registered provider for an exact identity. Valid IDs: " +
+            string.Join(
+                ", ",
+                _dataSources.MovieProviders
+                    .Concat(_dataSources.EpisodeProviders)
+                    .Concat(_dataSources.AnimeProviders)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)));
+        var movieProvider = StringOption(
+            "--movie-api",
+            $"Registered movie provider. Valid IDs: {string.Join(", ", _dataSources.MovieProviders)}.");
+        var episodeProvider = StringOption(
+            "--episode-api",
+            $"Registered TV episode provider. Valid IDs: {string.Join(", ", _dataSources.EpisodeProviders)}.");
+        var animeProvider = StringOption(
+            "--anime-api",
+            $"Registered anime provider. Valid IDs: {string.Join(", ", _dataSources.AnimeProviders)}.");
         var providerId = StringOption("--provider-id", "Provider-specific ID; bypasses search.");
         var imdbId = StringOption("--id-imdb", "IMDb identifier.");
         var tmdbId = new Option<int?>("--id-tmdb") { Description = "TMDb numeric identifier." };

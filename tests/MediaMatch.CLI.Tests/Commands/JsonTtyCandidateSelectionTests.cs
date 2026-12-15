@@ -257,6 +257,9 @@ public sealed class JsonTtyCandidateSelectionTests
 
             var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
             movieProvider.SetupGet(provider => provider.Name).Returns("TMDb");
+            movieProvider.As<IMetadataProviderIdentity>()
+                .SetupGet(provider => provider.ProviderId)
+                .Returns("tmdb");
             movieProvider.Setup(provider => provider.SearchAsync(
                     It.IsAny<string>(),
                     It.IsAny<int?>(),
@@ -368,7 +371,8 @@ public sealed class JsonTtyCandidateSelectionTests
                 null,
                 "TMDb",
                 "841",
-                Confidence: 0.90f),
+                Confidence: 0.90f,
+                ProviderKey: "tmdb"),
             new MatchIdentity(
                 MediaType.Movie,
                 "Dune",
@@ -378,7 +382,8 @@ public sealed class JsonTtyCandidateSelectionTests
                 null,
                 "TMDb",
                 "438631",
-                Confidence: 0.90f)
+                Confidence: 0.90f,
+                ProviderKey: "tmdb")
         ];
 
         public Task<MatchResult> ProcessAsync(
@@ -420,7 +425,7 @@ public sealed class JsonTtyCandidateSelectionTests
 
         public IReadOnlyList<string> GetExactIdProviderNames(
             MediaType mediaType) =>
-            [ "TMDb" ];
+            ["tmdb"];
 
         private static MatchResult Ambiguous() =>
             new(
@@ -455,7 +460,8 @@ public sealed class JsonTtyCandidateSelectionTests
                 null,
                 "TMDb",
                 "841",
-                Confidence: 0.90f),
+                Confidence: 0.90f,
+                ProviderKey: "tmdb"),
             new MatchIdentity(
                 MediaType.Movie,
                 "Dune",
@@ -465,7 +471,8 @@ public sealed class JsonTtyCandidateSelectionTests
                 null,
                 "TMDb",
                 "438631",
-                Confidence: 0.90f)
+                Confidence: 0.90f,
+                ProviderKey: "tmdb")
         ];
 
         public Task<FileOrganizationPlan> PreviewPlanAsync(
