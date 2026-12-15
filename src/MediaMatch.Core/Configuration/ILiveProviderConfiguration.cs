@@ -9,6 +9,9 @@ public sealed record ProviderConfiguration(
 /// <summary>Publishes committed provider settings atomically to live providers.</summary>
 public interface ILiveProviderConfiguration
 {
+    /// <summary>Occurs after a committed configuration has replaced the live snapshot.</summary>
+    event EventHandler? ConfigurationApplied;
+
     /// <summary>Gets the current provider configuration snapshot.</summary>
     ProviderConfiguration Current { get; }
 

@@ -148,43 +148,79 @@ public sealed class EpisodesPanelProductionTests
     }
 
     [Fact]
-    public void RefreshDatasourceOptions_TracksOmdbConfigurationAndPreservesValidSelection()
+    public void ConfigurationApplied_TracksOmdbConfigurationAndPreservesProviderSelection()
     {
-        var tvMaze = CreateProvider("tvmaze", "TVmaze");
-        tvMaze.As<IConfiguredMetadataProvider>()
-            .SetupGet(provider => provider.IsConfigured)
-            .Returns(true);
         var omdb = CreateProvider("omdb", "OMDb");
         var omdbConfigured = false;
         omdb.As<IConfiguredMetadataProvider>()
             .SetupGet(provider => provider.IsConfigured)
             .Returns(() => omdbConfigured);
+        var tvMaze = CreateProvider("tvmaze", "TVmaze");
+        tvMaze.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(true);
         var liveConfiguration = new Mock<ILiveProviderConfiguration>();
         liveConfiguration
             .SetupGet(candidate => candidate.Current)
             .Returns(new ProviderConfiguration(
                 new ApiConfiguration(),
                 new ApiKeySettings()));
-        var vm = new EpisodesPanelViewModel(
-            [tvMaze.Object, omdb.Object],
-            liveConfiguration.Object,
-            null,
-            NullLogger<EpisodesPanelViewModel>.Instance);
+        var context = new RecordingSynchronizationContext();
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            using var vm = new EpisodesPanelViewModel(
+                [omdb.Object, tvMaze.Object],
+                liveConfiguration.Object,
+                null,
+                NullLogger<EpisodesPanelViewModel>.Instance);
+            var changes = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(vm.DatasourceOptions) or
+                    nameof(vm.SelectedDatasourceIndex))
+                    changes.Add(args.PropertyName!);
+            };
 
-        vm.DatasourceOptions.Should().Equal("TVmaze");
-        omdbConfigured = true;
+            vm.DatasourceOptions.Should().Equal("TVmaze");
+            vm.SelectedDatasourceIndex.Should().Be(0);
 
-        vm.RefreshDatasourceOptions();
+            omdbConfigured = true;
+            liveConfiguration.Raise(
+                candidate => candidate.ConfigurationApplied += null,
+                EventArgs.Empty);
 
-        vm.DatasourceOptions.Should().Equal("TVmaze", "OMDb");
-        vm.SelectedDatasourceIndex.Should().Be(0);
-        vm.SelectedDatasourceIndex = 1;
+            vm.DatasourceOptions.Should().ContainSingle()
+                .Which.Should().Be(
+                    "TVmaze",
+                    "the live-settings event must be marshalled to the UI context");
+            context.PendingCount.Should().Be(1);
+            context.RunPending();
+            vm.DatasourceOptions.Should().Equal("OMDb", "TVmaze");
+            vm.SelectedDatasourceIndex.Should().Be(1);
+            vm.DatasourceOptions[vm.SelectedDatasourceIndex].Should().Be("TVmaze");
+            changes.Should().ContainInOrder(
+                nameof(vm.DatasourceOptions),
+                nameof(vm.SelectedDatasourceIndex));
 
-        omdbConfigured = false;
-        vm.RefreshDatasourceOptions();
+            vm.SelectedDatasourceIndex = 0;
+            changes.Clear();
+            omdbConfigured = false;
+            liveConfiguration.Raise(
+                candidate => candidate.ConfigurationApplied += null,
+                EventArgs.Empty);
+            context.RunPending();
 
-        vm.DatasourceOptions.Should().Equal("TVmaze");
-        vm.SelectedDatasourceIndex.Should().Be(0);
+            vm.DatasourceOptions.Should().Equal("TVmaze");
+            vm.SelectedDatasourceIndex.Should().Be(0);
+            vm.DatasourceOptions[vm.SelectedDatasourceIndex].Should().Be("TVmaze");
+            changes.Should().Equal(nameof(vm.DatasourceOptions));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
     }
 
     [Fact]
@@ -721,5 +757,21 @@ public sealed class EpisodesPanelProductionTests
 
         internal override void CopyTextToClipboard(string text) =>
             CopiedText = text;
+    }
+
+    private sealed class RecordingSynchronizationContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _pending = new();
+
+        public int PendingCount => _pending.Count;
+
+        public override void Post(SendOrPostCallback d, object? state) =>
+            _pending.Enqueue((d, state));
+
+        public void RunPending()
+        {
+            while (_pending.TryDequeue(out var item))
+                item.Callback(item.State);
+        }
     }
 }

@@ -73,7 +73,7 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Loaded(object sender, RoutedEventArgs e)
     {
-        EpisodesPanel.ViewModel.RefreshDatasourceOptions();
+        EpisodesPanel.ViewModel.AttachToLiveConfiguration();
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
@@ -93,6 +93,7 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
@@ -374,10 +375,7 @@ public sealed partial class HomePage : Page
         ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
         UpdateActiveToolContext();
         if (sender.SelectedItem == EpisodesMode)
-        {
-            EpisodesPanel.ViewModel.RefreshDatasourceOptions();
             EpisodesPanel.NotifyLoadedFilesChanged();
-        }
         if (sender.SelectedItem == SubtitlesMode)
             SubtitlesPanel.ViewModel.NotifyLoadedFilesChanged();
     }

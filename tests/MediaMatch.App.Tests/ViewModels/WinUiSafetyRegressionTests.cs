@@ -280,6 +280,7 @@ public sealed class WinUiSafetyRegressionTests
     public void EpisodesPanel_ExposesCandidateEpisodeAndHandoffAutomation()
     {
         var xaml = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml");
+        var document = XDocument.Parse(xaml);
 
         xaml.Should().Contain("AutomationProperties.AutomationId=\"SeriesCandidatesList\"")
             .And.Contain("AutomationProperties.AutomationId=\"EpisodeGroupsList\"")
@@ -291,6 +292,13 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"CopyEpisodeListButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"SendEpisodesToRenameButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"{Binding AutomationId}\"");
+        var itemsSource = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "EpisodeDatasourceSelector")
+            .Attribute("ItemsSource");
+        itemsSource.Should().NotBeNull();
+        itemsSource!.Value.Should().Be("{x:Bind ViewModel.DatasourceOptions, Mode=OneWay}");
     }
 
     [Fact]
@@ -301,25 +309,20 @@ public sealed class WinUiSafetyRegressionTests
         var home = XDocument.Parse(
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
 
-        panel
-            .Descendants()
+        panel.Descendants()
             .Attributes()
             .Should()
             .NotContain(attribute =>
-                attribute.Name.LocalName == "Text" &&
-                attribute.Value.Contains(
-                    "ViewModel.StatusMessage",
-                    StringComparison.Ordinal));
-        home
+                attribute.Value.Contains("StatusMessage", StringComparison.Ordinal));
+        var liveRegion = home
             .Descendants()
             .Single(element =>
                 (string?)element.Attributes()
                     .SingleOrDefault(attribute => attribute.Name.LocalName == "Name") ==
-                "StatusMessageText")
-            .Attribute("AutomationProperties.LiveSetting")
-            ?.Value
-            .Should()
-            .Be("Polite");
+                "StatusMessageText");
+        var liveSetting = liveRegion.Attribute("AutomationProperties.LiveSetting");
+        liveSetting.Should().NotBeNull();
+        liveSetting!.Value.Should().Be("Polite");
     }
 
     [Fact]
