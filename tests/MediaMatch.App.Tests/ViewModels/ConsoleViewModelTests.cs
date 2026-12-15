@@ -173,8 +173,8 @@ public sealed class ConsoleViewModelTests
         viewModel.StatusText.Should().Be("Cancelled (exit 130)");
         viewModel.Entries.Last().Text.Should().Be("Exit code: 130.");
         viewModel.Entries.Should().Contain(entry =>
-            entry.Kind == ConsoleEntryKind.Warning &&
-            entry.Text == "Command canceled.");
+            entry.Kind == ConsoleEntryKind.Cancelled &&
+            entry.Text == "Command cancelled.");
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class ConsoleViewModelTests
 
         viewModel.StatusText.Should().Be("Completed (exit 0)");
         viewModel.Entries.Should().Contain(entry => entry.Text == "Finished");
-        viewModel.Entries.Should().NotContain(entry => entry.Text == "Command canceled.");
+        viewModel.Entries.Should().NotContain(entry => entry.Text == "Command cancelled.");
     }
 
     [Fact]
@@ -245,8 +245,8 @@ public sealed class ConsoleViewModelTests
         viewModel.IsBusy.Should().BeFalse();
         viewModel.StatusText.Should().Be("Cancelled (exit 130)");
         viewModel.Entries.Should().Contain(entry =>
-            entry.Kind == ConsoleEntryKind.Warning &&
-            entry.Text == "Command canceled.");
+            entry.Kind == ConsoleEntryKind.Cancelled &&
+            entry.Text == "Command cancelled.");
     }
 
     [Fact]

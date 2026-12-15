@@ -11,8 +11,7 @@
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
-        <!-- MainWindow caps this pane at 240 DIP: the output row flexes so the toolbar, input and
-             retention rows always stay within the pane at the 520x640 minimum window. -->
+        <!-- MainWindow sizes this pane through a clamped, keyboard-accessible splitter. -->
         <Grid RowSpacing="8" Padding="12,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -103,7 +102,6 @@
                     ItemsSource="{x:Bind ViewModel.Entries, Mode=OneWay}"
                     SelectionMode="None"
                     IsItemClickEnabled="False"
-                    MaxHeight="260"
                     MinHeight="48"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
@@ -154,6 +152,10 @@
                                         Glyph="{Binding SeverityIcon}"
                                         Visibility="{Binding IsWarning}"
                                         Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    <FontIcon
+                                        Glyph="{Binding SeverityIcon}"
+                                        Visibility="{Binding IsCancelled}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <FontIcon
                                         Glyph="{Binding SeverityIcon}"
                                         Visibility="{Binding IsError}"
@@ -219,6 +221,13 @@
                                         TextWrapping="Wrap"
                                         IsTextSelectionEnabled="True"
                                         Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                    <TextBlock
+                                        Text="{Binding Text}"
+                                        Visibility="{Binding IsCancelled}"
+                                        Style="{ThemeResource ConsoleMonospaceTextStyle}"
+                                        TextWrapping="Wrap"
+                                        IsTextSelectionEnabled="True"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <TextBlock
                                         Text="{Binding Text}"
                                         Visibility="{Binding IsError}"

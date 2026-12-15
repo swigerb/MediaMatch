@@ -1716,6 +1716,58 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task RenameInPlaceSavePlan_UsesNonNestedSourceFoldersLikeGui()
+    {
+        using var fixture = new CliProcessFixture();
+        await fixture.WriteSettingsAsync(new AppSettings());
+        var incoming = Path.Combine(fixture.Root, "incoming");
+        var firstDirectory = Directory.CreateDirectory(
+            Path.Combine(incoming, "A")).FullName;
+        var secondDirectory = Directory.CreateDirectory(
+            Path.Combine(incoming, "B")).FullName;
+        var first = Path.Combine(firstDirectory, "Sample.Movie.2020.mkv");
+        var second = Path.Combine(secondDirectory, "Another.Film.2021.mkv");
+        await File.WriteAllTextAsync(first, "first");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(first, ".nfo"),
+            "<movie><title>Sample Movie</title><year>2020</year></movie>");
+        await File.WriteAllTextAsync(second, "second");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(second, ".nfo"),
+            "<movie><title>Another Film</title><year>2021</year></movie>");
+        var planPath = Path.Combine(fixture.Root, "plans", "in-place.json");
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            incoming,
+            "--recursive",
+            "--pattern",
+            "{n}/{n} ({y})",
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+
+        saved.ExitCode.Should().Be(CliExitCodes.Success,
+            saved.StandardOutput + saved.StandardError);
+        using var document = JsonDocument.Parse(saved.StandardOutput);
+        var payload = document.RootElement.GetProperty("items");
+        payload.GetProperty("outputRoot").GetString().Should().Be(incoming);
+        payload.GetProperty("items")
+            .EnumerateArray()
+            .Select(item => item.GetProperty("newPath").GetString())
+            .Should()
+            .BeEquivalentTo(
+                Path.Combine(firstDirectory, "Sample Movie (2020).mkv"),
+                Path.Combine(firstDirectory, "Sample Movie (2020).nfo"),
+                Path.Combine(secondDirectory, "Another Film (2021).mkv"),
+                Path.Combine(secondDirectory, "Another Film (2021).nfo"));
+        File.Exists(first).Should().BeTrue();
+        File.Exists(second).Should().BeTrue();
+    }
+
+    [Fact]
     public async Task ReviewedPlan_AbsentOutputRoot_AppliesCompanionsAndUndoRestoresSources()
     {
         using var fixture = new CliProcessFixture();

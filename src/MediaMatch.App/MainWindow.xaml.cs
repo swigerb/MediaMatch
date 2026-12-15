@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MediaMatch.App.Controls;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
@@ -18,12 +19,16 @@ public sealed partial class MainWindow : Window
 {
     private const double MinimumWidthInEffectivePixels = 520;
     private const double MinimumHeightInEffectivePixels = 640;
+    private const double MinimumConsoleHeight = 220;
+    private const double MaximumConsoleHeight = 520;
+    private const double DefaultConsoleHeight = 240;
 
     private readonly DispatcherTimer _splashTimer;
     private FrameworkElement? _windowContent;
     private DependencyObject? _consoleReturnFocus;
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
+    private double _consoleHeight = DefaultConsoleHeight;
 
     public MainWindow()
     {
@@ -161,15 +166,52 @@ public sealed partial class MainWindow : Window
             if (Content is FrameworkElement { XamlRoot: { } xamlRoot })
                 _consoleReturnFocus =
                     FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
+            ConsoleContentRow.MinHeight = MinimumConsoleHeight;
+            ConsoleContentRow.MaxHeight = MaximumConsoleHeight;
+            SetConsoleHeight(_consoleHeight);
+            ConsoleSplitter.Visibility = Visibility.Visible;
             ConsolePane.Visibility = Visibility.Visible;
             ConsolePane.ViewModel.IsExpanded = true;
             DispatcherQueue.TryEnqueue(ConsolePane.FocusInput);
             return;
         }
 
+        if (ConsoleContentRow.ActualHeight > 0)
+            _consoleHeight = ConsoleContentRow.ActualHeight;
         ConsolePane.Visibility = Visibility.Collapsed;
+        ConsoleSplitter.Visibility = Visibility.Collapsed;
+        ConsoleContentRow.MinHeight = 0;
+        ConsoleContentRow.MaxHeight = 0;
+        ConsoleContentRow.Height = new GridLength(0);
         if (_consoleReturnFocus is Control control)
             control.Focus(FocusState.Programmatic);
+    }
+
+    private void ConsoleSplitter_ResizeRequested(
+        object sender,
+        GridSplitterResizeEventArgs e)
+    {
+        if (ConsolePane.Visibility != Visibility.Visible)
+            return;
+
+        var maximum = Math.Min(
+            MaximumConsoleHeight,
+            Math.Max(
+                MinimumConsoleHeight,
+                ConsoleLayoutGrid.ActualHeight - 300 - ConsoleSplitter.ActualHeight));
+        var requested = e.Target switch
+        {
+            GridSplitterResizeTarget.Minimum => MinimumConsoleHeight,
+            GridSplitterResizeTarget.Maximum => maximum,
+            _ => ConsoleContentRow.ActualHeight + e.HeightDelta
+        };
+        SetConsoleHeight(Math.Clamp(requested, MinimumConsoleHeight, maximum));
+    }
+
+    private void SetConsoleHeight(double height)
+    {
+        _consoleHeight = height;
+        ConsoleContentRow.Height = new GridLength(height);
     }
 
     private void ConfigureConsole()

@@ -37,7 +37,7 @@ internal sealed class CliCommandInteraction : ICommandInteraction
         var selected = AnsiConsole.Prompt(
             new SelectionPrompt<CommandSelectionOption>()
                 .Title(Markup.Escape(prompt))
-                .UseConverter(option => option.Label)
+                .UseConverter(CommandCandidatePresentation.Display)
                 .AddChoices(options));
         return Task.FromResult<string?>(selected.Value);
     }

@@ -237,7 +237,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                     result.Result.ExitCode == MediaMatchExitCodes.Success
                         ? ConsoleEntryKind.Success
                         : result.Result.ExitCode == MediaMatchExitCodes.Cancelled
-                            ? ConsoleEntryKind.Warning
+                            ? ConsoleEntryKind.Cancelled
                             : ConsoleEntryKind.Error,
                     FormatResult(result.Result),
                     timestamp: result.TimestampUtc,
@@ -259,7 +259,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
             exitCode == MediaMatchExitCodes.Success
                 ? ConsoleEntryKind.Success
                 : exitCode == MediaMatchExitCodes.Cancelled
-                    ? ConsoleEntryKind.Warning
+                    ? ConsoleEntryKind.Cancelled
                     : ConsoleEntryKind.Error,
             $"Exit code: {exitCode}.",
             timestamp: timestamp,
@@ -319,7 +319,7 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
             : $" #{item.ProviderId}";
         return new ConsoleEntry(
             ConsoleEntryKind.Success,
-            $"[MATCHED] {DisplayFile(item.File)} -> {provider}{providerId}: {identity}",
+            $"[MATCHED] {DisplayFile(item.File)} -> {identity} ({provider}{providerId})",
             timestamp: timestamp,
             severityLabel: "MATCHED");
     }

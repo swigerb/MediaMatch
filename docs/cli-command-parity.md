@@ -184,6 +184,39 @@ unimplemented non-safety capabilities:
 - Cache bypass and explicit `cache clear` are separate operations. `--no-cache`
   never deletes shared persistent entries.
 
+## Reviewed rename plans and in-place parity
+
+`--save-plan` and `--plan` are real `rename` options only. A command such as
+`match --save-plan plan.json` or `match --plan plan.json` is rejected rather
+than being reinterpreted as a rename. The supported save flow is:
+
+```console
+mediamatch rename <paths> --dry-run --save-plan reviewed-plan.json
+mediamatch rename --plan reviewed-plan.json
+mediamatch rename --plan reviewed-plan.json --yes
+```
+
+`--dry-run` is recommended while inspecting a save, but `--save-plan` itself is
+always non-mutating. Plan application still requires confirmation or `--yes`
+outside interactive mutation, and it uses the exact saved source and
+destination paths after source checksums and destination occupancy are
+revalidated. Preview options are not merged into a reviewed plan at apply
+time.
+
+When no output root is configured or passed, terminal `rename`, GUI rename and
+the native Command Console all use in-place planning: template directories are
+ignored and the evaluated filename stays beside each source file. Files in
+several parent folders produce one contained plan rooted at their common
+source root; companion files retain the same parent. An explicit `--output`,
+movie/episode directory or preset output folder remains authoritative and
+preserves the generated directory structure. Supplying an explicit root is
+therefore the way to request organization into folders.
+
+Default native console match output is formatted for reading, for example
+`[MATCHED] old.mkv -> Title (2026) (TMDb #123)`. JSON remains available only
+when `--json` or `--format json` is requested and retains the documented
+machine contract.
+
 ## Unapproved preview restrictions
 
 The reviewed source has the following retained restrictions; they are not

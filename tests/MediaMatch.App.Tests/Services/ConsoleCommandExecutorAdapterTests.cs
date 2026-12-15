@@ -215,7 +215,7 @@ public sealed class ConsoleCommandExecutorAdapterTests
 
             entries.Select(entry => entry.Text).Should().ContainInOrder(
                 "Metadata lookup",
-                "[MATCHED] sample.mkv -> TVMaze #82: Breaking Bad S01E04 - Cancer Man");
+                "[MATCHED] sample.mkv -> Breaking Bad S01E04 - Cancer Man (TVMaze #82)");
             entries.Last().Text.Should().Be("Exit code: 0.");
         }
         finally

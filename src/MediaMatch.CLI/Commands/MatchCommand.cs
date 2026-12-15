@@ -370,10 +370,8 @@ internal sealed class MatchCommand
             .SelectAsync(
                 $"Select the exact match for {Path.GetFileName(file)}.",
                 candidates
-                    .Select((candidate, index) => new CommandSelectionOption(
-                        index.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        candidate.DisplayText,
-                        candidate.ProviderSource))
+                    .Select((candidate, index) =>
+                        CommandCandidatePresentation.Create(index, candidate))
                     .ToArray(),
                 cancellationToken)
             .ConfigureAwait(false);

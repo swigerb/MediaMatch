@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Core.Models;
@@ -15,7 +16,9 @@ public sealed record MatchIdentity(
     string ProviderSource,
     string? ProviderId,
     int? EndEpisode = null,
-    float? Confidence = null)
+    float? Confidence = null,
+    [property: JsonIgnore] string? Network = null,
+    [property: JsonIgnore] string? Country = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -49,7 +52,9 @@ public sealed record MatchIdentity(
                 result.ProviderSource,
                 result.Episode.SeriesId,
                 result.EndEpisode ?? result.Episode.EndEpisode,
-                result.Confidence);
+                result.Confidence,
+                result.SeriesInfo?.Network,
+                result.SeriesInfo?.Country);
         }
 
         return new MatchIdentity(

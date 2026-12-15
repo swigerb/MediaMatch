@@ -147,6 +147,8 @@ public sealed class ParityVectorsTests
         yield return Vector("ParityVectors.OutputCommonOptions", ["scan", "--path", "{source}", "--batch", "--no-style", "--quiet", "--verbose", "--format", "json"]);
 
         yield return Vector("ParityVectors.Rejected_DetectOnlyProvider", ["match", "--path", "{source}", "--detect-only", "--provider", "tmdb", "--provider-id", "438631", "--format", "json"], 2);
+        yield return Vector("ParityVectors.Rejected_MatchSavePlan", ["match", "--path", "{source}", "--save-plan", "{root}/plan.json", "--format", "json"], 2);
+        yield return Vector("ParityVectors.Rejected_MatchPlan", ["match", "--path", "{source}", "--plan", "{root}/plan.json", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_RenameHitsZero", ["rename", "--path", "{source}", "--hits", "0", "--dry-run", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_NoGuessUnselected", ["rename", "--path", "{source}", "--no-guess", "--dry-run=false", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_UnknownProvider", ["match", "--path", "{source}", "--provider", "not-registered", "--provider-id", "1", "--format", "json"], 2);
