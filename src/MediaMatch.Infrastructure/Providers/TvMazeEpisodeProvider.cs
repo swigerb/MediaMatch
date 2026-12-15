@@ -46,9 +46,6 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
-        using var activity = TelemetryConfig.Source.StartActivity(ActivityNames.ProviderSearch);
-        activity?.SetTag("provider.id", "tvmaze");
-        activity?.SetTag("media.kind", "tv");
         var config = GetConfiguration();
         var cacheKey = new MetadataCacheKey(
             "tvmaze",
@@ -95,9 +92,6 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(series);
-        using var activity = TelemetryConfig.Source.StartActivity(ActivityNames.ProviderEpisodes);
-        activity?.SetTag("provider.id", "tvmaze");
-        activity?.SetTag("media.kind", "tv");
         ValidateSeriesId(series.Id);
         if (sortOrder != SortOrder.Airdate)
         {

@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using MediaMatch.Infrastructure.Observability;
+using MediaMatch.Core.Observability;
+using MediaMatch.Core.Services;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,7 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MediaMatch.Infrastructure.Caching;
 
 /// <summary>Thread-safe metadata cache with process-local memory and persistent storage.</summary>
-public sealed class MetadataCache
+public sealed class MetadataCache : IProviderCacheStatistics
 {
     private const int EntryLockCount = 64;
     private readonly IMemoryCache _cache;
@@ -156,12 +158,13 @@ public sealed class MetadataCache
         await entryLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            using var activity = StartCacheLookup(key);
             if (_cache.TryGetValue(memoryKey, out MemoryEntry<T>? cached) &&
                 cached is not null &&
                 predicate(cached.Value) &&
                 (!cached.IsPersistent || await _store.ValidateAsync(ct).ConfigureAwait(false)))
             {
-                RecordCacheLookup(key, hit: true);
+                MediaMatchTelemetry.SetTag(activity, "cache.hit", true);
                 return cached.Value;
             }
 
@@ -197,7 +200,7 @@ public sealed class MetadataCache
                     policyTtl);
             }
 
-            RecordCacheLookup(key, hit: false);
+            MediaMatchTelemetry.SetTag(activity, "cache.hit", stored.WasPersistentHit);
             return stored.Value;
         }
         finally
@@ -232,6 +235,21 @@ public sealed class MetadataCache
     /// <summary>Gets persistent cache storage statistics.</summary>
     public Task<MetadataCacheStatistics> GetStatisticsAsync(CancellationToken ct = default) =>
         _store.GetStatisticsAsync(ct);
+
+    /// <inheritdoc />
+    public async Task<ProviderCacheStatistics> GetProviderStatisticsAsync(
+        CancellationToken ct = default)
+    {
+        var statistics = await GetStatisticsAsync(ct).ConfigureAwait(false);
+        return new ProviderCacheStatistics(
+            statistics.ByProvider
+                .ToDictionary(
+                    pair => pair.Key,
+                    pair => new ProviderCacheEntryStatistics(
+                        pair.Value.EntryCount,
+                        pair.Value.TotalBytes),
+                    StringComparer.OrdinalIgnoreCase));
+    }
 
     private static JsonTypeInfo<T> GetReflectionTypeInfo<T>()
     {
@@ -291,12 +309,13 @@ public sealed class MetadataCache
             });
     }
 
-    private static void RecordCacheLookup(MetadataCacheKey key, bool hit)
+    private static Activity? StartCacheLookup(MetadataCacheKey key)
     {
-        using var activity = TelemetryConfig.Source.StartActivity(ActivityNames.CacheLookup);
-        activity?.SetTag("provider.id", key.Provider);
-        activity?.SetTag("cache.hit", hit);
-        activity?.SetTag("media.kind", GetMediaKind(key.Operation));
+        var activity = MediaMatchTelemetry.Source.StartActivity(
+            MediaMatchTelemetry.CacheLookup);
+        MediaMatchTelemetry.SetTag(activity, "provider.id", key.Provider);
+        MediaMatchTelemetry.SetTag(activity, "media.kind", GetMediaKind(key.Operation));
+        return activity;
     }
 
     private static string GetMediaKind(string operation) =>

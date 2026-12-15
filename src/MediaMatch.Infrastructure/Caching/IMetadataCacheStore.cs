@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
 namespace MediaMatch.Infrastructure.Caching;
@@ -29,7 +30,8 @@ public interface IMetadataCacheStore
 public sealed record MetadataCacheStoreResult<T>(
     T Value,
     TimeSpan RemainingTtl,
-    bool IsPersistent = false);
+    bool IsPersistent = false,
+    bool WasPersistentHit = false);
 
 /// <summary>Persistent metadata cache statistics.</summary>
 public sealed record MetadataCacheStatistics(
@@ -37,4 +39,20 @@ public sealed record MetadataCacheStatistics(
     long TotalBytes,
     DateTimeOffset? OldestEntryUtc,
     DateTimeOffset? NewestEntryUtc,
-    string Store);
+    string Store,
+    IReadOnlyDictionary<string, MetadataCacheProviderStatistics>? ProviderStatistics = null)
+{
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, MetadataCacheProviderStatistics> ByProvider =>
+        ProviderStatistics ?? EmptyProviderStatistics;
+
+    private static readonly IReadOnlyDictionary<string, MetadataCacheProviderStatistics>
+        EmptyProviderStatistics =
+            new Dictionary<string, MetadataCacheProviderStatistics>(
+                StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Persistent cache size for one metadata provider.</summary>
+public sealed record MetadataCacheProviderStatistics(
+    long EntryCount,
+    long TotalBytes);

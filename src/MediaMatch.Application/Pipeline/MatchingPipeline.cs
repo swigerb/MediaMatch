@@ -6,6 +6,7 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Application.Services;
@@ -26,8 +27,6 @@ public sealed class MatchingPipeline :
     IParsedMetadataMatchingPipeline,
     IOptionsMatchingPipeline
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
-
     private readonly MediaDetector _detector;
     private readonly ReleaseInfoParser _releaseParser;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
@@ -366,13 +365,15 @@ public sealed class MatchingPipeline :
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        using var activity = Activity.StartActivity("mediamatch.match");
-        activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.match");
 
         // Stage 1: Detect media type
         var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath, options);
 
-        activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
+        MediaMatchTelemetry.SetTag(
+            activity,
+            "media.kind",
+            detection.MediaType.ToString().ToLowerInvariant());
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
             detection.MediaType, Path.GetFileName(filePath), detection.Confidence);
 
@@ -404,8 +405,10 @@ public sealed class MatchingPipeline :
                 MatchResult.NoMatch(detection.MediaType)
         };
 
-        activity?.SetTag("mediamatch.confidence", result.Confidence);
-        activity?.SetTag("mediamatch.provider", result.ProviderSource);
+        MediaMatchTelemetry.SetTag(
+            activity,
+            "provider.id",
+            result.ProviderSource?.ToLowerInvariant());
 
         if (result.IsAmbiguous)
         {
@@ -422,7 +425,7 @@ public sealed class MatchingPipeline :
                     candidate.Synopsis,
                     candidate.PosterUrl))
                 .ToList();
-            activity?.SetTag("mediamatch.ambiguous_candidates", LastSuggestions.Count);
+            MediaMatchTelemetry.SetTag(activity, "result.count", LastSuggestions.Count);
         }
         else if (result.Confidence < HighConfidenceThreshold &&
                  resolverPin is null &&
@@ -437,7 +440,7 @@ public sealed class MatchingPipeline :
             LastSuggestions = await opportunisticMatcher
                 .SuggestAsync(filePath, detection, ct)
                 .ConfigureAwait(false);
-            activity?.SetTag("mediamatch.opportunistic_suggestions", LastSuggestions.Count);
+            MediaMatchTelemetry.SetTag(activity, "result.count", LastSuggestions.Count);
         }
         else
         {

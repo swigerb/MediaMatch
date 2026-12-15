@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,8 +18,6 @@ public sealed record PostProcessActionOutcome(string ActionName, bool Success);
 /// </summary>
 public sealed class PostProcessPipeline
 {
-    private static readonly ActivitySource ActivitySrc = new("MediaMatch", "0.1.0");
-
     private readonly IReadOnlyList<IPostProcessAction> _actions;
     private readonly ILogger<PostProcessPipeline> _logger;
     private readonly IMutationBoundary? _mutationBoundary;
@@ -82,22 +81,20 @@ public sealed class PostProcessPipeline
                 continue;
             }
 
-            using var activity = ActivitySrc.StartActivity($"mediamatch.postprocess.{action.Name}");
-            activity?.SetTag("mediamatch.action", action.Name);
-            activity?.SetTag("mediamatch.file", result.NewPath ?? result.OriginalPath);
+            using var activity = MediaMatchTelemetry.Source.StartActivity(
+                $"mediamatch.postprocess.{action.Name}");
 
             try
             {
                 _logger.LogInformation("Running post-process action: {Action}", action.Name);
                 await action.ExecuteAsync(result, ct).ConfigureAwait(false);
-                activity?.SetTag("mediamatch.action.success", true);
+                MediaMatchTelemetry.SetTag(activity, "result.count", 1);
                 outcomes.Add(new(action.Name, true));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Post-process action {Action} failed", action.Name);
-                activity?.SetTag("mediamatch.action.success", false);
-                activity?.SetTag("mediamatch.action.error", ex.Message);
+                MediaMatchTelemetry.SetTag(activity, "result.count", 0);
                 outcomes.Add(new(action.Name, false));
                 // Continue to next action — don't stop pipeline
             }

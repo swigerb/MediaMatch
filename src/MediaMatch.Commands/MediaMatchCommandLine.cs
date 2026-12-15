@@ -15,7 +15,7 @@ public sealed record CommandLineConfigurationParseResult(
     IReadOnlyList<string> Errors,
     CommandOptionPresence ExplicitOptions);
 
-public sealed class MediaMatchCommandLine
+public sealed partial class MediaMatchCommandLine
 {
     private readonly ICommandExecutor _executor;
     private readonly IDataSourceCatalog _dataSources;
@@ -214,6 +214,7 @@ public sealed class MediaMatchCommandLine
         root.Add(CreateSubtitleCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateCacheCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateIndexCommand(common, operationId, workingDirectory, output, interaction));
+        root.Add(CreateProvidersCommand(common, operationId, workingDirectory, output, interaction));
 
         root.SetAction(
             async (parseResult, cancellationToken) =>

@@ -73,7 +73,8 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore, IDisposable
                 return new MetadataCacheStoreResult<T>(
                     read.Value,
                     read.RemainingTtl,
-                    IsPersistent: true);
+                    IsPersistent: true,
+                    WasPersistentHit: true);
 
             var value = await factory(ct).ConfigureAwait(false);
             if (!isCacheable(value))
@@ -151,7 +152,33 @@ public sealed class SqliteMetadataCacheStore : IMetadataCacheStore, IDisposable
             var newest = reader.IsDBNull(3)
                 ? (DateTimeOffset?)null
                 : DateTimeOffset.FromUnixTimeSeconds(reader.GetInt64(3));
-            return new MetadataCacheStatistics(count, bytes, oldest, newest, "sqlite");
+            var providers = new Dictionary<string, MetadataCacheProviderStatistics>(
+                StringComparer.OrdinalIgnoreCase);
+            await using var providerCommand = connection.CreateCommand();
+            providerCommand.CommandText =
+                """
+                SELECT provider, COUNT(*), COALESCE(SUM(length(payload)), 0)
+                FROM provider_cache
+                GROUP BY provider;
+                """;
+            await using var providerReader = await providerCommand
+                .ExecuteReaderAsync(ct)
+                .ConfigureAwait(false);
+            while (await providerReader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                providers[providerReader.GetString(0)] =
+                    new MetadataCacheProviderStatistics(
+                        providerReader.GetInt64(1),
+                        providerReader.GetInt64(2));
+            }
+
+            return new MetadataCacheStatistics(
+                count,
+                bytes,
+                oldest,
+                newest,
+                "sqlite",
+                providers);
         }
         catch (Exception ex) when (IsSqliteAccessFailure(ex))
         {

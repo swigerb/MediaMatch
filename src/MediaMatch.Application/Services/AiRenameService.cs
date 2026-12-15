@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -11,8 +12,6 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class AiRenameService : IAiRenameService
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
-
     private readonly IEnumerable<ILlmProvider> _providers;
     private readonly ILogger<AiRenameService> _logger;
 
@@ -32,7 +31,7 @@ public sealed class AiRenameService : IAiRenameService
     /// <inheritdoc/>
     public async Task<AiRenameSuggestion?> SuggestRenameAsync(MediaContext context, CancellationToken ct = default)
     {
-        using var activity = Activity.StartActivity("mediamatch.ai.rename");
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.ai.rename");
 
         var provider = _providers.FirstOrDefault(p => p.IsAvailable);
         if (provider is null)
@@ -41,7 +40,7 @@ public sealed class AiRenameService : IAiRenameService
             return null;
         }
 
-        activity?.SetTag("mediamatch.ai.provider", provider.Name);
+        MediaMatchTelemetry.SetTag(activity, "provider.id", provider.Name.ToLowerInvariant());
         _logger.LogInformation("Using LLM provider {Provider} for AI rename", provider.Name);
 
         var prompt = BuildPrompt(context);

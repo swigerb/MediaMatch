@@ -1,3 +1,5 @@
+using MediaMatch.Core.Observability;
+
 namespace MediaMatch.Infrastructure.Observability;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace MediaMatch.Infrastructure.Observability;
 public static class ActivityNames
 {
     /// <summary>Source name for all MediaMatch activities.</summary>
-    public const string SourceName = "MediaMatch";
+    public const string SourceName = MediaMatchTelemetry.SourceName;
 
     // Detection
     /// <summary>Activity name for media detection operations.</summary>
@@ -57,11 +59,11 @@ public static class ActivityNames
     /// <summary>Activity name for cache miss events.</summary>
     public const string CacheMiss = "mediamatch.cache.miss";
 
-    public const string CacheLookup = "mediamatch.cache.lookup";
+    public const string CacheLookup = MediaMatchTelemetry.CacheLookup;
 
-    public const string ProviderSearch = "mediamatch.provider.search";
+    public const string ProviderSearch = MediaMatchTelemetry.ProviderSearch;
 
-    public const string ProviderEpisodes = "mediamatch.provider.episodes";
+    public const string ProviderEpisodes = MediaMatchTelemetry.ProviderEpisodes;
 
-    public const string RateLimitWait = "mediamatch.ratelimit.wait";
+    public const string RateLimitWait = MediaMatchTelemetry.RateLimitWait;
 }

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using MediaMatch.Core.Observability;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Http;
@@ -366,7 +367,15 @@ public sealed class MediaMatchHttpClient
                 var oldest = _requestTimestamps.Peek();
                 var waitTime = oldest.AddSeconds(RateLimitWindow) - now;
                 if (waitTime > TimeSpan.Zero)
+                {
+                    using var activity = MediaMatchTelemetry.Source.StartActivity(
+                        MediaMatchTelemetry.RateLimitWait);
+                    MediaMatchTelemetry.SetTag(
+                        activity,
+                        "ratelimit.wait_ms",
+                        waitTime.TotalMilliseconds);
                     await Task.Delay(waitTime, _timeProvider, ct).ConfigureAwait(false);
+                }
             }
 
             _requestTimestamps.Enqueue(_timeProvider.GetUtcNow());

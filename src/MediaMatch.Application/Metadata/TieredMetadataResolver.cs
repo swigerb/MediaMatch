@@ -4,6 +4,7 @@ using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
@@ -51,7 +52,6 @@ public sealed record MetadataResolutionResult(
 /// <summary>Deterministic Tier 0-3 resolver shared by every application host.</summary>
 public sealed class TieredMetadataResolver
 {
-    private static readonly ActivitySource ActivitySource = new("MediaMatch", "0.1.0");
     private readonly IMediaProviderRegistry _registry;
     private readonly IResolvedIdentityCache _cache;
     private readonly IReadOnlyList<ILocalMetadataProvider> _localProviders;
@@ -87,8 +87,8 @@ public sealed class TieredMetadataResolver
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(query.Title);
-        using var activity = ActivitySource.StartActivity("mediamatch.metadata.resolve");
-        activity?.SetTag("mediamatch.media_kind", query.Kind.ToString());
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.metadata.resolve");
+        MediaMatchTelemetry.SetTag(activity, "media.kind", GetMediaKind(query.Kind));
 
         if (!string.IsNullOrWhiteSpace(options.PinnedProviderId))
             return await ResolvePinnedAsync(
@@ -429,7 +429,15 @@ public sealed class TieredMetadataResolver
             return [];
 
         var seriesId = candidate.ProviderSeriesId ?? candidate.ProviderId;
-        return await provider.GetEpisodesAsync(seriesId, order, ct).ConfigureAwait(false);
+        using var activity = MediaMatchTelemetry.Source.StartActivity(
+            MediaMatchTelemetry.ProviderEpisodes);
+        MediaMatchTelemetry.SetTag(activity, "provider.id", provider.Id);
+        MediaMatchTelemetry.SetTag(activity, "media.kind", GetMediaKind(candidate.Kind));
+        var episodes = await provider
+            .GetEpisodesAsync(seriesId, order, ct)
+            .ConfigureAwait(false);
+        MediaMatchTelemetry.SetTag(activity, "result.count", episodes.Count);
+        return episodes;
     }
 
     public string GetProviderDisplayName(string? providerId) =>
@@ -444,8 +452,12 @@ public sealed class TieredMetadataResolver
     {
         try
         {
+            using var activity = MediaMatchTelemetry.Source.StartActivity(
+                MediaMatchTelemetry.ProviderSearch);
+            MediaMatchTelemetry.SetTag(activity, "provider.id", provider.Id);
+            MediaMatchTelemetry.SetTag(activity, "media.kind", GetMediaKind(query.Kind));
             var results = await provider.SearchAsync(query, ct).ConfigureAwait(false);
-            return results
+            var candidates = results
                 .Select(candidate => candidate with
                 {
                     ProviderSource = candidate.ProviderSource ?? provider.Id,
@@ -455,6 +467,8 @@ public sealed class TieredMetadataResolver
                 .OrderByDescending(candidate => candidate.ConfidenceScore)
                 .ToList()
                 .AsReadOnly();
+            MediaMatchTelemetry.SetTag(activity, "result.count", candidates.Count);
+            return candidates;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -527,13 +541,7 @@ public sealed class TieredMetadataResolver
         Normalization.NormalizeName(value).ToUpperInvariant();
 
     private static IReadOnlyList<string> GetPrimaryProviderIds(MediaKinds kind) =>
-        kind switch
-        {
-            MediaKinds.Movie => ["tmdb", "omdb"],
-            MediaKinds.TvEpisode => ["tmdb", "tvdb"],
-            MediaKinds.Anime => ["anidb", "tmdb", "tvdb"],
-            _ => []
-        };
+        ProviderResolutionOrder.Tier3Providers(kind);
 
     private static IReadOnlyList<string> GetKeylessProviderIds(MediaKinds kind) =>
         kind switch
@@ -550,6 +558,15 @@ public sealed class TieredMetadataResolver
             IMovieProvider { Name: { } name } => name.ToLowerInvariant(),
             IEpisodeProvider { Name: { } name } => name.ToLowerInvariant(),
             _ => "local"
+        };
+
+    private static string GetMediaKind(MediaKinds kind) =>
+        kind switch
+        {
+            MediaKinds.Movie => "movie",
+            MediaKinds.TvEpisode => "tv",
+            MediaKinds.Anime => "anime",
+            _ => "unknown"
         };
 
     private static MetadataResolutionResult Success(
