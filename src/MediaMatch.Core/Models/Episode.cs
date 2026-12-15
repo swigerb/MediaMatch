@@ -23,4 +23,5 @@ public sealed record Episode(
     SimpleDate? AirDate = null,
     string? SeriesId = null,
     SortOrder SortOrder = SortOrder.Airdate,
-    int? EndEpisode = null);
+    int? EndEpisode = null,
+    ExternalIds? ExternalIds = null);

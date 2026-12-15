@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using MediaMatch.Application.Detection;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -25,18 +27,24 @@ public sealed class MetadataProviderChain
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private readonly ILogger<MetadataProviderChain> _logger;
+    private readonly TieredMetadataResolver? _tieredResolver;
+    private readonly string? _pinnedProviderId;
 
     /// <summary>Initializes a provider chain with optional local-first ordering.</summary>
     public MetadataProviderChain(
         IEnumerable<IMovieProvider> movieProviders,
         IEnumerable<IEpisodeProvider> episodeProviders,
         AppSettings? appSettings = null,
-        ILogger<MetadataProviderChain>? logger = null)
+        ILogger<MetadataProviderChain>? logger = null,
+        TieredMetadataResolver? tieredResolver = null,
+        string? pinnedProviderId = null)
     {
         ArgumentNullException.ThrowIfNull(movieProviders);
         ArgumentNullException.ThrowIfNull(episodeProviders);
 
         _logger = logger ?? NullLogger<MetadataProviderChain>.Instance;
+        _tieredResolver = tieredResolver;
+        _pinnedProviderId = pinnedProviderId;
         var preferLocal = appSettings?.PreferLocalMetadata ?? true;
         var movies = movieProviders.ToList();
         var episodes = episodeProviders.ToList();
@@ -72,6 +80,14 @@ public sealed class MetadataProviderChain
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(releaseInfo);
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.movie");
+        if (_tieredResolver is not null)
+        {
+            return await MatchMovieWithResolverAsync(
+                    filePath,
+                    releaseInfo,
+                    ct)
+                .ConfigureAwait(false);
+        }
 
         foreach (var provider in _movieProviders)
         {
@@ -181,6 +197,17 @@ public sealed class MetadataProviderChain
         using var activity = ActivitySrc.StartActivity("mediamatch.chain.episode");
         var fileIdentity = releaseInfo.SeasonEpisode;
         var hasParsedIdentity = fileIdentity is not null || hint.HasIdentity;
+        if (_tieredResolver is not null)
+        {
+            return await MatchEpisodeWithResolverAsync(
+                    filePath,
+                    releaseInfo,
+                    hint,
+                    mediaType,
+                    fileIdentity,
+                    ct)
+                .ConfigureAwait(false);
+        }
 
         var seriesTitle = hint.SeriesTitle ?? releaseInfo.CleanTitle;
         foreach (var provider in _episodeProviders)
@@ -275,6 +302,195 @@ public sealed class MetadataProviderChain
         }
 
         return MatchResult.NoMatch(mediaType);
+    }
+
+    private async Task<MatchResult> MatchMovieWithResolverAsync(
+        string filePath,
+        ReleaseInfo releaseInfo,
+        CancellationToken ct)
+    {
+        var result = await _tieredResolver!
+            .ResolveAsync(
+                new MediaSearchQuery(
+                    releaseInfo.CleanTitle,
+                    MediaKinds.Movie,
+                    releaseInfo.Year),
+                new MetadataResolutionOptions(
+                    _pinnedProviderId,
+                    filePath),
+                ct)
+            .ConfigureAwait(false);
+        if (!result.IsSuccess)
+            return MatchResult.NoMatch(MediaType.Movie);
+
+        var matches = result.Candidates.Select(candidate =>
+        {
+            var tmdbId = int.TryParse(
+                candidate.ExternalIds.TmdbId,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var parsedTmdb)
+                ? parsedTmdb
+                : (int?)null;
+            var movie = new Movie(
+                candidate.Title,
+                candidate.PremiereYear ?? 0,
+                TmdbId: tmdbId,
+                ImdbId: candidate.ExternalIds.ImdbId,
+                ProviderId: candidate.ProviderId,
+                ExternalIds: candidate.ExternalIds);
+            var info = new MovieInfo(
+                candidate.Title,
+                candidate.PremiereYear ?? 0,
+                tmdbId,
+                candidate.ExternalIds.ImdbId,
+                candidate.ShortOverview,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                [],
+                ProviderId: candidate.ProviderId,
+                ExternalIds: candidate.ExternalIds);
+            var identity = new MatchIdentity(
+                MediaType.Movie,
+                candidate.Title,
+                candidate.PremiereYear,
+                null,
+                null,
+                null,
+                _tieredResolver.GetProviderDisplayName(
+                    candidate.ProviderSource ?? result.ProviderId),
+                candidate.ProviderId,
+                Confidence: candidate.ConfidenceScore,
+                Network: candidate.NetworkOrStudio,
+                Country: candidate.Country,
+                Synopsis: candidate.ShortOverview,
+                PremiereYear: candidate.PremiereYear,
+                Status: candidate.Status,
+                ExternalIds: candidate.ExternalIds);
+            return new MovieCandidate(
+                identity,
+                candidate.ConfidenceScore,
+                identity.ProviderSource,
+                movie,
+                info);
+        }).ToList();
+        return CreateMovieResult(matches);
+    }
+
+    private async Task<MatchResult> MatchEpisodeWithResolverAsync(
+        string filePath,
+        ReleaseInfo releaseInfo,
+        EpisodeIdentityHint hint,
+        MediaType mediaType,
+        SeasonEpisodeMatch? fileIdentity,
+        CancellationToken ct)
+    {
+        var result = await _tieredResolver!
+            .ResolveAsync(
+                new MediaSearchQuery(
+                    hint.SeriesTitle ?? releaseInfo.CleanTitle,
+                    mediaType == MediaType.Anime
+                        ? MediaKinds.Anime
+                        : MediaKinds.TvEpisode,
+                    Season: fileIdentity?.Season,
+                    Episode: fileIdentity?.Episode,
+                    AbsoluteEpisode: fileIdentity?.AbsoluteNumber),
+                new MetadataResolutionOptions(
+                    _pinnedProviderId,
+                    filePath),
+                ct)
+            .ConfigureAwait(false);
+        if (!result.IsSuccess)
+            return MatchResult.NoMatch(mediaType);
+
+        var matches = new List<EpisodeCandidate>();
+        foreach (var candidate in result.Candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            Episode? episode = null;
+            if (candidate.Season.HasValue && candidate.EpisodeNumber.HasValue)
+            {
+                episode = new Episode(
+                    candidate.Title,
+                    candidate.Season.Value,
+                    candidate.EpisodeNumber.Value,
+                    candidate.EpisodeTitle ?? string.Empty,
+                    SeriesId: candidate.ProviderSeriesId ?? candidate.ProviderId,
+                    EndEpisode: candidate.EndEpisode);
+            }
+            else
+            {
+                var episodes = await _tieredResolver
+                    .GetEpisodesAsync(candidate, SortOrder.Airdate, ct)
+                    .ConfigureAwait(false);
+                episode = fileIdentity is not null
+                    ? FindEpisodeRange(fileIdentity, episodes)
+                    : hint.Match(episodes);
+            }
+
+            if (episode is null)
+                continue;
+
+            if (string.IsNullOrWhiteSpace(episode.SeriesName) ||
+                episode.SeriesName.Equals(
+                    candidate.ProviderId,
+                    StringComparison.Ordinal))
+            {
+                episode = episode with
+                {
+                    SeriesName = candidate.Title,
+                    SeriesId = candidate.ProviderSeriesId ?? candidate.ProviderId
+                };
+            }
+
+            var endEpisode = fileIdentity?.EndEpisode ?? episode.EndEpisode;
+            var seriesInfo = new SeriesInfo(
+                candidate.Title,
+                candidate.ProviderSeriesId ?? candidate.ProviderId,
+                candidate.ShortOverview,
+                candidate.NetworkOrStudio,
+                candidate.Status,
+                null,
+                null,
+                [],
+                StartDate: candidate.PremiereYear.HasValue
+                    ? new SimpleDate(candidate.PremiereYear.Value, 1, 1)
+                    : null,
+                Country: candidate.Country,
+                ExternalIds: candidate.ExternalIds);
+            var identity = new MatchIdentity(
+                mediaType,
+                candidate.Title,
+                candidate.PremiereYear,
+                episode.Season,
+                episode.EpisodeNumber,
+                episode.Title,
+                _tieredResolver.GetProviderDisplayName(
+                    candidate.ProviderSource ?? result.ProviderId),
+                candidate.ProviderId,
+                endEpisode,
+                candidate.ConfidenceScore,
+                candidate.NetworkOrStudio,
+                candidate.Country,
+                candidate.ShortOverview,
+                PremiereYear: candidate.PremiereYear,
+                Status: candidate.Status,
+                ExternalIds: candidate.ExternalIds);
+            matches.Add(new EpisodeCandidate(
+                identity,
+                candidate.ConfidenceScore,
+                identity.ProviderSource,
+                episode,
+                seriesInfo,
+                endEpisode));
+        }
+
+        return CreateEpisodeResult(mediaType, matches);
     }
 
     private static MatchResult CreateMovieResult(IReadOnlyList<MovieCandidate> matches)

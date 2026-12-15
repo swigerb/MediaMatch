@@ -3,6 +3,7 @@ using FluentAssertions;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -28,6 +29,71 @@ public sealed class ReviewedPlanServiceTests : IDisposable
         var loaded = await _sut.LoadAsync(planPath);
 
         loaded.Should().BeEquivalentTo(plan);
+    }
+
+    [Fact]
+    public async Task LoadAsync_LegacyIdentityWithoutExternalIds_LoadsSuccessfully()
+    {
+        var original = CreatePlan();
+        var plan = original with
+        {
+            Items =
+            [
+                original.Items[0] with
+                {
+                    Identity = original.Items[0].Identity! with
+                    {
+                        ExternalIds = ExternalIds.Create(
+                            ExternalIdType.Imdb,
+                            "tt1234567")
+                    }
+                }
+            ]
+        };
+        var planPath = GetPlanPath();
+        await _sut.SaveAsync(plan, planPath);
+        var document = JsonNode.Parse(await File.ReadAllTextAsync(planPath))!.AsObject();
+        document["items"]![0]!["result"]!["identity"]!
+            .AsObject()
+            .Remove("externalIds");
+        await File.WriteAllTextAsync(planPath, document.ToJsonString());
+
+        var loaded = await _sut.LoadAsync(planPath);
+
+        loaded.Items.Should().ContainSingle();
+        loaded.Items[0].Identity!.ExternalIds.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_ExternalIds_PreservesNormalizedIdentity()
+    {
+        var original = CreatePlan();
+        var externalIds = new ExternalIds(
+            ImdbId: "1234567",
+            TmdbId: "00042",
+            WikidataId: "q84");
+        var plan = original with
+        {
+            Items =
+            [
+                original.Items[0] with
+                {
+                    Identity = original.Items[0].Identity! with
+                    {
+                        ExternalIds = externalIds
+                    }
+                }
+            ]
+        };
+        var planPath = GetPlanPath();
+
+        await _sut.SaveAsync(plan, planPath);
+        var loaded = await _sut.LoadAsync(planPath);
+
+        loaded.Items[0].Identity!.ExternalIds.Should().Be(new ExternalIds(
+            "tt1234567",
+            "42",
+            WikidataId: "Q84"));
     }
 
     [Fact]

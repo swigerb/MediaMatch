@@ -263,7 +263,10 @@ public sealed partial class TvdbEpisodeProvider :
                     PosterUrl: posterUrl,
                     StartDate: SimpleDate.TryParse(detail.FirstAired),
                     Language: detail.OriginalLanguage,
-                    AliasNames: detail.Aliases?.Select(a => a.Name ?? string.Empty).ToList());
+                    AliasNames: detail.Aliases?.Select(a => a.Name ?? string.Empty).ToList(),
+                    ExternalIds: ExternalIds.Create(
+                        ExternalIdType.Tvdb,
+                        series.Id.ToString(CultureInfo.InvariantCulture)));
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),

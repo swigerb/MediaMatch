@@ -1,4 +1,5 @@
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Commands;
@@ -80,6 +81,8 @@ internal static class CliComposition
             llmConfig: settings.LlmSettings,
             appSettings: settings,
             persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
+        services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
+        services.AddSingleton<TieredMetadataResolver>();
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();

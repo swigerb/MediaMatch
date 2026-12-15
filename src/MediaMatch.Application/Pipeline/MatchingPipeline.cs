@@ -9,6 +9,7 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Application.Services;
+using MediaMatch.Application.Metadata;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -34,6 +35,8 @@ public sealed class MatchingPipeline :
     private readonly OpportunisticMatcher _opportunisticMatcher;
     private readonly bool _enableOpportunisticMode;
     private readonly AppSettings? _appSettings;
+    private readonly IMediaProviderRegistry? _providerRegistry;
+    private readonly TieredMetadataResolver? _tieredResolver;
     private readonly ILogger<MatchingPipeline> _logger;
 
     /// <summary>Confidence threshold above which we short-circuit and stop searching.</summary>
@@ -53,7 +56,9 @@ public sealed class MatchingPipeline :
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<IMovieProvider> movieProviders,
         ILogger<MatchingPipeline>? logger = null,
-        AppSettings? appSettings = null)
+        AppSettings? appSettings = null,
+        IMediaProviderRegistry? providerRegistry = null,
+        TieredMetadataResolver? tieredResolver = null)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
         ArgumentNullException.ThrowIfNull(movieProviders);
@@ -65,6 +70,8 @@ public sealed class MatchingPipeline :
         _logger = logger ?? NullLogger<MatchingPipeline>.Instance;
         _enableOpportunisticMode = appSettings?.EnableOpportunisticMode ?? true;
         _appSettings = appSettings;
+        _providerRegistry = providerRegistry;
+        _tieredResolver = tieredResolver;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
 
@@ -147,10 +154,13 @@ public sealed class MatchingPipeline :
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(options);
         ValidateOptions(options);
-        var (episodeProviders, movieProviders) = options.Datasource is null
-            ? (_episodeProviders, _movieProviders)
-            : SelectProviders(options.Datasource);
         var selection = options.Selection;
+        var resolverPin = GetResolverProviderPin(options, selection);
+        var (episodeProviders, movieProviders) =
+            resolverPin is not null && _tieredResolver is not null ||
+            options.Datasource is null
+                ? (_episodeProviders, _movieProviders)
+                : SelectProviders(options.Datasource);
         var requestedMediaType = GetRequestedMediaType(options);
         if (requestedMediaType is MediaType.Movie)
         {
@@ -163,21 +173,24 @@ public sealed class MatchingPipeline :
 
         if (selection is { IsProviderOnly: true })
         {
-            movieProviders = movieProviders
-                .Where(provider =>
-                    requestedMediaType != MediaType.TvSeries &&
-                    requestedMediaType != MediaType.Anime &&
-                    provider.Name.Equals(
-                        selection.ProviderName,
-                        StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            episodeProviders = episodeProviders
-                .Where(provider =>
-                    requestedMediaType != MediaType.Movie &&
-                    provider.Name.Equals(
-                        selection.ProviderName,
-                        StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            if (resolverPin is null || _tieredResolver is null)
+            {
+                movieProviders = movieProviders
+                    .Where(provider =>
+                        requestedMediaType != MediaType.TvSeries &&
+                        requestedMediaType != MediaType.Anime &&
+                        provider.Name.Equals(
+                            selection.ProviderName,
+                            StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                episodeProviders = episodeProviders
+                    .Where(provider =>
+                        requestedMediaType != MediaType.Movie &&
+                        provider.Name.Equals(
+                            selection.ProviderName,
+                            StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+            }
             selection = null;
         }
 
@@ -194,6 +207,7 @@ public sealed class MatchingPipeline :
                     movieProviders,
                     opportunisticMatcher,
                     options,
+                    resolverPin,
                     ct)
                 .ConfigureAwait(false);
         }
@@ -325,6 +339,7 @@ public sealed class MatchingPipeline :
         IReadOnlyList<IMovieProvider> movieProviders,
         OpportunisticMatcher opportunisticMatcher,
         MatchingOptions options,
+        string? resolverPin,
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -344,7 +359,9 @@ public sealed class MatchingPipeline :
             movieProviders,
             episodeProviders,
             _appSettings,
-            logger: null);
+            logger: null,
+            tieredResolver: _tieredResolver,
+            pinnedProviderId: resolverPin);
         var result = detection.MediaType switch
         {
             MediaType.TvSeries or MediaType.Anime =>
@@ -386,6 +403,7 @@ public sealed class MatchingPipeline :
             activity?.SetTag("mediamatch.ambiguous_candidates", LastSuggestions.Count);
         }
         else if (result.Confidence < HighConfidenceThreshold &&
+                 resolverPin is null &&
                  _enableOpportunisticMode &&
                  (GetRequestedMediaType(options) is not (MediaType.TvSeries or MediaType.Anime) ||
                   detection.ReleaseInfo.SeasonEpisode is not null ||
@@ -512,14 +530,15 @@ public sealed class MatchingPipeline :
             .Replace(" ", string.Empty, StringComparison.Ordinal)
             .Replace("::", "_", StringComparison.Ordinal)
             .ToLowerInvariant();
-        (string ProviderName, bool UseMovies, bool UseEpisodes)? selection = normalized switch
+        (string ProviderId, bool UseMovies, bool UseEpisodes)? selection = normalized switch
         {
-            "tvmaze" => ("TVMaze", UseMovies: false, UseEpisodes: true),
-            "tvdb" or "thetvdb" => ("TVDb", UseMovies: false, UseEpisodes: true),
+            "tvmaze" => ("tvmaze", UseMovies: false, UseEpisodes: true),
+            "tvdb" or "thetvdb" => ("tvdb", UseMovies: false, UseEpisodes: true),
             "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" =>
-                ("TMDb", UseMovies: false, UseEpisodes: true),
-            "tmdb" or "themoviedb" => ("TMDb", UseMovies: true, UseEpisodes: false),
-            "wikidata" => ("Wikidata", UseMovies: true, UseEpisodes: false),
+                ("tmdb", UseMovies: false, UseEpisodes: true),
+            "tmdb" or "themoviedb" => ("tmdb", UseMovies: true, UseEpisodes: false),
+            "omdb" => ("omdb", UseMovies: true, UseEpisodes: false),
+            "wikidata" => ("wikidata", UseMovies: true, UseEpisodes: false),
             "anidb" => throw new NotSupportedException(
                 "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel."),
             _ => null
@@ -529,7 +548,8 @@ public sealed class MatchingPipeline :
                 $"Datasource '{datasource}' is not supported by automatic matching.");
 
         var providerSelection = selection.Value;
-        var providerName = providerSelection.ProviderName;
+        var registered = _providerRegistry?.Find(providerSelection.ProviderId);
+        var providerName = registered?.DisplayName ?? providerSelection.ProviderId;
         var episodeProviders = providerSelection.UseEpisodes
             ? _episodeProviders
                 .Where(provider => string.Equals(
@@ -558,6 +578,41 @@ public sealed class MatchingPipeline :
         return (
             episodeProviders,
             movieProviders);
+    }
+
+    private string? GetResolverProviderPin(
+        MatchingOptions options,
+        MatchSelection? selection)
+    {
+        if (selection is { IsProviderOnly: true })
+            return _providerRegistry?.Find(selection.ProviderName)?.Id;
+
+        if (string.IsNullOrWhiteSpace(options.Datasource) ||
+            options.Datasource.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var normalized = options.Datasource
+            .Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Replace("::", "_", StringComparison.Ordinal)
+            .ToLowerInvariant();
+        var id = normalized switch
+        {
+            "tvmaze" => "tvmaze",
+            "tvdb" or "thetvdb" => "tvdb",
+            "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" or
+                "tmdb" or "themoviedb" => "tmdb",
+            "omdb" => "omdb",
+            "wikidata" => "wikidata",
+            "nfo" => "nfo",
+            "xml" => "xml",
+            "anidb" => "anidb",
+            _ => _providerRegistry?.Find(options.Datasource)?.Id
+        };
+        return id is not null && _providerRegistry?.Find(id) is not null
+            ? id
+            : null;
     }
 
     private static void ValidateOptions(MatchingOptions options)

@@ -1,4 +1,5 @@
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.Commands;
 
@@ -23,16 +24,22 @@ public sealed class RegisteredDataSourceCatalog : IDataSourceCatalog
 
     public RegisteredDataSourceCatalog(
         IEnumerable<IMovieProvider> movieProviders,
-        IEnumerable<IEpisodeProvider> episodeProviders)
+        IEnumerable<IEpisodeProvider> episodeProviders,
+        IMediaProviderRegistry? registry = null)
     {
         var movieNames = movieProviders
             .Select(provider => provider.Name)
+            .Concat(registry?.GetProviders(MediaKinds.Movie)
+                .Select(provider => provider.DisplayName) ?? [])
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var episodeNames = episodeProviders
             .Select(provider => provider.Name)
+            .Concat(registry?.GetProviders(
+                    MediaKinds.TvEpisode | MediaKinds.Anime)
+                .Select(provider => provider.DisplayName) ?? [])
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
@@ -42,10 +49,35 @@ public sealed class RegisteredDataSourceCatalog : IDataSourceCatalog
         EpisodeProviders = episodeNames;
         _movies = ToLookup(movieNames);
         _episodes = ToLookup(episodeNames);
+        if (registry is not null)
+        {
+            _movies = movieNames
+                .Concat(registry.GetProviders(MediaKinds.Movie)
+                    .Select(provider => provider.Id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    CreateKey,
+                    value => registry.Find(value)?.DisplayName ?? value,
+                    StringComparer.OrdinalIgnoreCase);
+            _episodes = episodeNames
+                .Concat(registry.GetProviders(MediaKinds.TvEpisode | MediaKinds.Anime)
+                    .Select(provider => provider.Id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    CreateKey,
+                    value => registry.Find(value)?.DisplayName ?? value,
+                    StringComparer.OrdinalIgnoreCase);
+        }
         _all = movieNames
             .Concat(episodeNames)
+            .Concat(registry?.GetProviders(
+                    MediaKinds.Movie | MediaKinds.TvEpisode | MediaKinds.Anime)
+                .Select(provider => provider.Id) ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(CreateKey, value => value, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(
+                CreateKey,
+                value => registry?.Find(value)?.DisplayName ?? value,
+                StringComparer.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<string> MovieProviders { get; }

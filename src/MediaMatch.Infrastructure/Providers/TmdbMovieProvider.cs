@@ -95,7 +95,10 @@ public sealed partial class TmdbMovieProvider :
                         Name: r.Title ?? r.OriginalTitle ?? string.Empty,
                         Year: ParseYear(r.ReleaseDate),
                         TmdbId: r.Id,
-                        Language: r.OriginalLanguage))
+                        Language: r.OriginalLanguage,
+                        ExternalIds: ExternalIds.Create(
+                            ExternalIdType.Tmdb,
+                            r.Id.ToString(CultureInfo.InvariantCulture))))
                     .ToList()
                     .AsReadOnly();
             },
@@ -191,7 +194,10 @@ public sealed partial class TmdbMovieProvider :
                     OriginalTitle: detail.OriginalTitle,
                     Revenue: detail.Revenue,
                     Budget: detail.Budget,
-                    Collection: detail.BelongsToCollection?.Name);
+                    Collection: detail.BelongsToCollection?.Name,
+                    ExternalIds: new ExternalIds(
+                        ImdbId: detail.ImdbId,
+                        TmdbId: detail.Id.ToString(CultureInfo.InvariantCulture)));
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),

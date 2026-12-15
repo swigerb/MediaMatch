@@ -9,7 +9,8 @@ namespace MediaMatch.Core.Models;
 public sealed record SearchResult(
     string Name,
     int Id,
-    IReadOnlyList<string>? AliasNames = null)
+    IReadOnlyList<string>? AliasNames = null,
+    ExternalIds? ExternalIds = null)
 {
     /// <inheritdoc />
     public override string ToString() => Name;

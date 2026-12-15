@@ -41,6 +41,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private readonly IReadOnlyList<ISubtitleProvider> _subtitleProviders;
     private readonly IProviderFailureDiagnostics? _providerFailureDiagnostics;
+    private readonly IMediaProviderRegistry? _providerRegistry;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -59,7 +60,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<ISubtitleProvider> subtitleProviders,
         IMetadataRequestContext metadataRequestContext,
         IEnumerable<IPostProcessAction>? postActions = null,
-        IProviderFailureDiagnostics? providerFailureDiagnostics = null)
+        IProviderFailureDiagnostics? providerFailureDiagnostics = null,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -78,6 +80,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _episodeProviders = episodeProviders.ToArray();
         _subtitleProviders = subtitleProviders.ToArray();
         _providerFailureDiagnostics = providerFailureDiagnostics;
+        _providerRegistry = providerRegistry;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -115,7 +118,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request,
                 new RegisteredDataSourceCatalog(
                     _movieProviders,
-                    _episodeProviders),
+                    _episodeProviders,
+                    _providerRegistry),
                 context.WorkingDirectory,
                 settings: invocationSettings);
             if (validationErrors.Count > 0)

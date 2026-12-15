@@ -149,7 +149,11 @@ public sealed partial class WikidataMovieProvider :
                             TmdbId: GetTmdbId(entity),
                             ImdbId: GetStringClaim(entity, "P345"),
                             Language: GetLanguage(entity),
-                            ProviderId: candidateId));
+                            ProviderId: candidateId,
+                            ExternalIds: new ExternalIds(
+                                ImdbId: GetStringClaim(entity, "P345"),
+                                TmdbId: GetTmdbId(entity)?.ToString(CultureInfo.InvariantCulture),
+                                WikidataId: candidateId)));
                     }
 
                     return (IReadOnlyList<Movie>)results
@@ -228,7 +232,11 @@ public sealed partial class WikidataMovieProvider :
                     Crew: [],
                     OriginalLanguage: GetLanguage(entity) ?? movie.Language,
                     OriginalTitle: title,
-                    ProviderId: qid);
+                    ProviderId: qid,
+                    ExternalIds: new ExternalIds(
+                        ImdbId: imdbId,
+                        TmdbId: tmdbId?.ToString(CultureInfo.InvariantCulture),
+                        WikidataId: qid));
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),

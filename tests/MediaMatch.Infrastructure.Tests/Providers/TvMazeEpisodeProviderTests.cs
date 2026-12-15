@@ -142,7 +142,7 @@ public sealed class TvMazeEpisodeProviderTests
               "image":{"medium":"https://static.tvmaze.com/bb-medium.jpg","original":"https://static.tvmaze.com/bb-original.jpg"},
               "premiered":"2008-01-20",
               "language":"English",
-              "externals":{"imdb":"tt0903747"}
+              "externals":{"imdb":"tt0903747","thetvdb":81189}
             }
             """;
         var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
@@ -157,6 +157,10 @@ public sealed class TvMazeEpisodeProviderTests
         info.Runtime.Should().Be(47);
         info.StartDate.Should().Be(new SimpleDate(2008, 1, 20));
         info.PosterUrl.Should().EndWith("bb-original.jpg");
+        info.ExternalIds.Should().Be(new ExternalIds(
+            ImdbId: "tt0903747",
+            TvdbId: "81189",
+            TvMazeId: "169"));
     }
 
     [Fact]
