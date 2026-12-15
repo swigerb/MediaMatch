@@ -1,4 +1,5 @@
 using MediaMatch.App.Web.Services;
+using MediaMatch.Application;
 using MediaMatch.Application.Detection;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Pipeline;
@@ -93,6 +94,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
 
         // Application-layer services.
+        services.AddMediaMatchApplication();
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
@@ -104,7 +106,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<Application.Detection.MusicDetector>();
-        services.AddSingleton<IChecksumService, ChecksumService>();
         services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();

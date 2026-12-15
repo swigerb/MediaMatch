@@ -33,6 +33,26 @@ namespace MediaMatch.CLI.Tests.Commands;
 
 public sealed class ProductionEntrypointTests
 {
+    [Fact]
+    public async Task ProductionCatalog_RegistryCliAndPipelineDatasources_MatchPerKind()
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IMediaProviderRegistry>();
+        var pipeline = provider.GetRequiredService<IMatchingPipeline>()
+            .Should().BeOfType<MatchingPipeline>().Subject;
+        var catalog = new RegisteredDataSourceCatalog(
+            provider.GetServices<IMovieProvider>(),
+            provider.GetServices<IEpisodeProvider>(),
+            registry);
+
+        AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Movie);
+        AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.TvEpisode);
+        AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Anime);
+    }
+
     [Theory]
     [InlineData("match", false)]
     [InlineData("match", true)]
@@ -98,6 +118,31 @@ public sealed class ProductionEntrypointTests
             .Should().Be("cached");
         File.ReadAllText(media).Should().Be("synthetic media");
         Directory.EnumerateFiles(outputRoot).Should().BeEmpty();
+    }
+
+    private static void AssertCatalogMatches(
+        IMediaProviderRegistry registry,
+        MatchingPipeline pipeline,
+        RegisteredDataSourceCatalog catalog,
+        MediaKinds kind)
+    {
+        var expected = registry.GetProviders(kind)
+            .Select(candidate => candidate.DisplayName)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var pipelineNames = pipeline.GetDatasourceProviderIds(kind)
+            .Select(id => registry.Find(id)!.DisplayName)
+            .Order(StringComparer.OrdinalIgnoreCase);
+        var catalogNames = kind switch
+        {
+            MediaKinds.Movie => catalog.MovieProviders,
+            MediaKinds.TvEpisode => catalog.EpisodeProviders,
+            MediaKinds.Anime => catalog.AnimeProviders,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+
+        pipelineNames.Should().Equal(expected);
+        catalogNames.Should().Equal(expected);
     }
 
     [Theory]

@@ -94,10 +94,23 @@ public static class ServiceCollectionExtensions
                 logger: sp.GetRequiredService<ILogger<MetadataCache>>(),
                 timeProvider: sp.GetService<TimeProvider>());
         });
+        services.AddSingleton<IResolvedIdentityCache, ResolvedIdentityCache>();
 
         // Movie providers — local providers first for chain ordering
-        services.AddSingleton<IMovieProvider, NfoMetadataProvider>();
-        services.AddSingleton<IMovieProvider, XmlMetadataProvider>();
+        services.AddSingleton<NfoMetadataProvider>();
+        services.AddSingleton<IMovieProvider>(sp =>
+            sp.GetRequiredService<NfoMetadataProvider>());
+        services.AddSingleton<IEpisodeProvider>(sp =>
+            sp.GetRequiredService<NfoMetadataProvider>());
+        services.AddSingleton<ILocalMetadataProvider>(sp =>
+            sp.GetRequiredService<NfoMetadataProvider>());
+        services.AddSingleton<XmlMetadataProvider>();
+        services.AddSingleton<IMovieProvider>(sp =>
+            sp.GetRequiredService<XmlMetadataProvider>());
+        services.AddSingleton<IEpisodeProvider>(sp =>
+            sp.GetRequiredService<XmlMetadataProvider>());
+        services.AddSingleton<ILocalMetadataProvider>(sp =>
+            sp.GetRequiredService<XmlMetadataProvider>());
         services.AddSingleton<IMovieProvider, TmdbMovieProvider>();
         services.AddSingleton<IMovieProvider, OmdbMovieProvider>();
         services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
@@ -121,8 +134,6 @@ public static class ServiceCollectionExtensions
         });
 
         // Episode providers — local first, then online
-        services.AddSingleton<IEpisodeProvider, NfoMetadataProvider>();
-        services.AddSingleton<IEpisodeProvider, XmlMetadataProvider>();
         services.AddSingleton<IEpisodeProvider, TmdbEpisodeProvider>();
         services.AddSingleton<IEpisodeProvider, TvdbEpisodeProvider>();
         // AniDB provider — uses its own HttpClient for XML + dedicated rate limiting
@@ -165,6 +176,81 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<IAniDbProvider>(sp =>
             sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First());
+
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "nfo",
+                "NFO",
+                sp.GetRequiredService<NfoMetadataProvider>(),
+                sp.GetRequiredService<NfoMetadataProvider>(),
+                ProviderAuthMode.LocalIndex));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "xml",
+                "XML",
+                sp.GetRequiredService<XmlMetadataProvider>(),
+                sp.GetRequiredService<XmlMetadataProvider>(),
+                ProviderAuthMode.LocalIndex));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "tmdb",
+                "TMDb",
+                sp.GetServices<IMovieProvider>().OfType<TmdbMovieProvider>().First(),
+                sp.GetServices<IEpisodeProvider>().OfType<TmdbEpisodeProvider>().First(),
+                ProviderAuthMode.ApiKey,
+                "Metadata supplied by The Movie Database.",
+                "https://www.themoviedb.org/",
+                ExternalIdType.Tmdb,
+                ExternalIdType.Tmdb));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "tvdb",
+                "TVDb",
+                null,
+                sp.GetServices<IEpisodeProvider>().OfType<TvdbEpisodeProvider>().First(),
+                ProviderAuthMode.SubscriberPin,
+                "Metadata supplied by TheTVDB.",
+                "https://thetvdb.com/",
+                episodeNativeIdType: ExternalIdType.Tvdb));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "omdb",
+                "OMDb",
+                sp.GetServices<IMovieProvider>().OfType<OmdbMovieProvider>().First(),
+                null,
+                ProviderAuthMode.ApiKey,
+                "Metadata supplied by OMDb.",
+                "https://www.omdbapi.com/",
+                ExternalIdType.Imdb));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "wikidata",
+                "Wikidata",
+                sp.GetServices<IMovieProvider>().OfType<WikidataMovieProvider>().First(),
+                null,
+                ProviderAuthMode.Keyless,
+                "Wikidata data is available under CC0.",
+                "https://www.wikidata.org/",
+                ExternalIdType.Wikidata));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "anidb",
+                "AniDB",
+                null,
+                sp.GetServices<IEpisodeProvider>().OfType<AniDbProvider>().First(),
+                ProviderAuthMode.SubscriberPin,
+                "Metadata supplied by AniDB.",
+                "https://anidb.net/"));
+        services.AddSingleton<IMediaMetadataProvider>(sp =>
+            new LegacyMediaMetadataProviderAdapter(
+                "tvmaze",
+                "TVMaze",
+                null,
+                sp.GetServices<IEpisodeProvider>().OfType<TvMazeEpisodeProvider>().First(),
+                ProviderAuthMode.Keyless,
+                "Metadata supplied by TVmaze.",
+                "https://www.tvmaze.com/",
+                episodeNativeIdType: ExternalIdType.TvMaze));
 
         // AniDB-TVDb mapping provider for fallback lookups
         services.AddSingleton<AniDbTvdbMappingProvider>(sp =>

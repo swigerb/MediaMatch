@@ -25,6 +25,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.MediaFileDiscovery>();
         services.AddSingleton<Services.ProductionWorkflowSettings>();
         services.AddSingleton<Services.PostProcessPipeline>();
+        services.AddSingleton<IMediaProviderRegistry, Metadata.MediaProviderRegistry>();
+        services.AddSingleton<Metadata.TieredMetadataResolver>();
 
         return services;
     }

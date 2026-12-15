@@ -41,4 +41,5 @@ public sealed record MovieInfo(
     long? Revenue = null,
     long? Budget = null,
     string? Collection = null,
-    string? ProviderId = null);
+    string? ProviderId = null,
+    ExternalIds? ExternalIds = null);

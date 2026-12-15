@@ -1127,7 +1127,7 @@ public sealed class MatchingPipelineTests
     }
 
     [Theory]
-    [InlineData("omdb")]
+    // OMDb is a registered movie provider and is therefore a supported datasource.
     [InlineData("xattr")]
     public async Task ProcessBatchAsync_UnsupportedDatasource_ThrowsExplicitError(
         string datasource)

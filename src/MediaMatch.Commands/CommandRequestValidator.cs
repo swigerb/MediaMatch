@@ -279,7 +279,7 @@ public static class CommandRequestValidator
             errors.Add($"Movie provider '{selection.MovieProvider}' is not registered.");
         }
         if (selection.EpisodeProvider is not null &&
-            !dataSources.TryResolveEpisode(selection.EpisodeProvider, out _))
+            !TryResolveEpisodeOrAnime(dataSources, selection.EpisodeProvider))
         {
             errors.Add($"Episode provider '{selection.EpisodeProvider}' is not registered.");
         }
@@ -328,9 +328,10 @@ public static class CommandRequestValidator
                 {
                     MediaMatch.Core.Enums.MediaType.Movie =>
                         dataSources.TryResolveMovie(selection.Provider, out _),
-                    MediaMatch.Core.Enums.MediaType.TvSeries or
-                        MediaMatch.Core.Enums.MediaType.Anime =>
+                    MediaMatch.Core.Enums.MediaType.TvSeries =>
                         dataSources.TryResolveEpisode(selection.Provider, out _),
+                    MediaMatch.Core.Enums.MediaType.Anime =>
+                        dataSources.TryResolveAnime(selection.Provider, out _),
                     _ => true
                 };
                 if (!registeredInDomain)
@@ -408,18 +409,20 @@ public static class CommandRequestValidator
                     {
                         MediaMatch.Core.Enums.MediaType.Movie =>
                             dataSources.TryResolveMovie(provider, out _),
-                        MediaMatch.Core.Enums.MediaType.TvSeries or
-                            MediaMatch.Core.Enums.MediaType.Anime =>
+                        MediaMatch.Core.Enums.MediaType.TvSeries =>
                             dataSources.TryResolveEpisode(provider, out _),
+                        MediaMatch.Core.Enums.MediaType.Anime =>
+                            dataSources.TryResolveAnime(provider, out _),
                         _ => false
                     }
                     : dataSources.TryResolve(provider, out _)
                 : provider.Equals("omdb", StringComparison.OrdinalIgnoreCase)
                     ? dataSources.TryResolveMovie(provider, out _)
-                    : dataSources.TryResolveEpisode(provider, out _);
+                    : TryResolveEpisodeOrAnime(dataSources, provider);
             if (!registered)
                 errors.Add($"Inferred provider '{provider}' is not registered.");
         }
+
         if (missingCandidateProvider)
         {
             return;
@@ -452,6 +455,12 @@ public static class CommandRequestValidator
             errors.Add(ex.Message);
         }
     }
+
+    private static bool TryResolveEpisodeOrAnime(
+        IDataSourceCatalog dataSources,
+        string provider) =>
+        dataSources.TryResolveEpisode(provider, out _) ||
+        dataSources.TryResolveAnime(provider, out _);
 
     private static void ValidateProviderNamespace(
         string? provider,

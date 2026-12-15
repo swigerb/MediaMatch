@@ -1,6 +1,7 @@
 using MediaMatch.CLI.Commands;
 using MediaMatch.Commands;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MediaMatch.CLI.Infrastructure;
@@ -37,7 +38,8 @@ internal sealed class CliCommandExecutor(
             request,
             new RegisteredDataSourceCatalog(
                 services.GetServices<IMovieProvider>(),
-                services.GetServices<IEpisodeProvider>()),
+                services.GetServices<IEpisodeProvider>(),
+                services.GetService<IMediaProviderRegistry>()),
             context.WorkingDirectory,
             settings: configuration.Settings);
         if (validationErrors.Count > 0)

@@ -37,4 +37,5 @@ public sealed record SeriesInfo(
     string? Language = null,
     IReadOnlyList<string>? AliasNames = null,
     string? Country = null,
-    int? EpisodeCount = null);
+    int? EpisodeCount = null,
+    ExternalIds? ExternalIds = null);

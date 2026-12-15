@@ -206,7 +206,12 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
                     Language: response.Language,
                     AliasNames: series.AliasNames,
                     Country: response.Network?.Country?.Code ??
-                        response.WebChannel?.Country?.Code);
+                        response.WebChannel?.Country?.Code,
+                    ExternalIds: new ExternalIds(
+                        ImdbId: response.Externals?.Imdb,
+                        TvdbId: response.Externals?.TheTvdb?.ToString(
+                            CultureInfo.InvariantCulture),
+                        TvMazeId: response.Id.ToString(CultureInfo.InvariantCulture)));
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
@@ -278,6 +283,7 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
     private sealed class TvMazeExternalIds
     {
         public string? Imdb { get; set; }
+        public int? TheTvdb { get; set; }
     }
 
     [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]

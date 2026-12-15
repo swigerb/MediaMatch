@@ -244,7 +244,12 @@ public sealed partial class TmdbEpisodeProvider :
                     Language: detail.OriginalLanguage,
                     AliasNames: null,
                     Country: detail.OriginCountry?.FirstOrDefault(),
-                    EpisodeCount: detail.NumberOfEpisodes);
+                    EpisodeCount: detail.NumberOfEpisodes,
+                    ExternalIds: new ExternalIds(
+                        ImdbId: detail.ExternalIds?.ImdbId,
+                        TmdbId: detail.Id.ToString(CultureInfo.InvariantCulture),
+                        TvdbId: detail.ExternalIds?.TvdbId?.ToString(
+                            CultureInfo.InvariantCulture)));
             },
             MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
@@ -356,6 +361,8 @@ public sealed partial class TmdbEpisodeProvider :
     {
         [JsonPropertyName("imdb_id")]
         public string? ImdbId { get; set; }
+        [JsonPropertyName("tvdb_id")]
+        public int? TvdbId { get; set; }
     }
 
     [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]

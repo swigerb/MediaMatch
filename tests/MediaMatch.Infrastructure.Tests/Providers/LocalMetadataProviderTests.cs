@@ -175,6 +175,43 @@ public sealed class LocalMetadataProviderTests
     }
 
     [Fact]
+    public async Task NfoMetadataProvider_UniqueIds_PropagatesNormalizedExternalIds()
+    {
+        var dir = Directory.CreateTempSubdirectory("mediamatch_nfo_ids_");
+        try
+        {
+            var media = Path.Combine(dir.FullName, "movie.mkv");
+            await File.WriteAllTextAsync(
+                Path.Combine(dir.FullName, "movie.nfo"),
+                """
+                <movie>
+                  <title>Local Movie</title>
+                  <year>2024</year>
+                  <uniqueid type="imdb">1234567</uniqueid>
+                  <uniqueid type="tmdb">42</uniqueid>
+                  <uniqueid type="tvdb">84</uniqueid>
+                  <uniqueid type="tvmaze">168</uniqueid>
+                </movie>
+                """);
+            var provider = new NfoMetadataProvider();
+
+            var movie = (await provider.SearchByFileAsync(media)).Single();
+            var info = await provider.GetMovieInfoByFileAsync(media);
+
+            movie.ExternalIds.Should().Be(new ExternalIds(
+                "tt1234567",
+                "42",
+                "84",
+                "168"));
+            info!.ExternalIds.Should().Be(movie.ExternalIds);
+        }
+        finally
+        {
+            Directory.Delete(dir.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task NfoMetadataProvider_MovieSidecarWithoutYear_ReturnsIncompleteIdentity()
     {
         var dir = Directory.CreateTempSubdirectory("mediamatch_nfo_year_");

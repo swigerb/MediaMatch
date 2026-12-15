@@ -166,7 +166,10 @@ public sealed partial class OmdbMovieProvider :
                         Crew: ParseList(response.Director)
                             .Select(name => new Person(name, Department: "Directing", Job: "Director"))
                             .ToList(),
-                        OriginalLanguage: response.Language);
+                        OriginalLanguage: response.Language,
+                        ExternalIds: ExternalIds.Create(
+                            ExternalIdType.Imdb,
+                            response.ImdbId ?? movie.ImdbId));
                 },
                 MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
                 ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),

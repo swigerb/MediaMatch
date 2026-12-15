@@ -86,7 +86,13 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
 
             int.TryParse(yearStr, out var year);
 
-            var movie = new Movie(Name: title, Year: year);
+            var ids = ExtractExternalIds(mediaElement);
+            var movie = new Movie(
+                Name: title,
+                Year: year,
+                TmdbId: ParseInt(ids.TmdbId),
+                ImdbId: ids.ImdbId,
+                ExternalIds: ids);
             _logger.LogDebug("XML movie match: {Title} ({Year}) from {Path}", title, year, xmlPath);
             return Task.FromResult<IReadOnlyList<Movie>>(new[] { movie });
         }
@@ -135,7 +141,8 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                     .Where(g => !string.IsNullOrWhiteSpace(g))
                     .ToList(),
                 Cast: [],
-                Crew: []);
+                Crew: [],
+                ExternalIds: ExtractExternalIds(el));
 
             return Task.FromResult<MovieInfo?>(info);
         }
@@ -217,7 +224,8 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                 Title: title,
                 AirDate: ParseSimpleDate(GetAttrOrElement(el, "originallyAvailableAt")
                     ?? GetAttrOrElement(el, "aired")),
-                EndEpisode: episodeRange.End);
+                EndEpisode: episodeRange.End,
+                ExternalIds: ExtractExternalIds(el));
 
             _logger.LogDebug("XML episode match: {Series} S{Season}E{Episode} from {Path}",
                 seriesName, season.Value, episodeRange.Start.Value, xmlPath);
@@ -347,6 +355,59 @@ public sealed class XmlMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
         if (double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var result))
             return result;
         return null;
+    }
+
+    private static ExternalIds ExtractExternalIds(XElement root)
+    {
+        var ids = ExternalIds.Empty;
+        foreach (var element in root.DescendantsAndSelf())
+        {
+            var name = element.Name.LocalName;
+            var value = element.Attribute("id")?.Value ?? element.Value;
+            if (name.Equals("uniqueid", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParsed(element.Attribute("type")?.Value, value, ref ids);
+            }
+            else if (name.Equals("Guid", StringComparison.OrdinalIgnoreCase) ||
+                     name.Equals("guid", StringComparison.OrdinalIgnoreCase))
+            {
+                AddUri(value, ref ids);
+            }
+            else
+            {
+                AddParsed(name, value, ref ids);
+            }
+        }
+
+        AddUri(GetAttrOrElement(root, "guid"), ref ids);
+        return ids;
+    }
+
+    private static void AddParsed(string? source, string? value, ref ExternalIds ids)
+    {
+        var type = source?.Trim().ToLowerInvariant() switch
+        {
+            "imdb" or "imdbid" => ExternalIdType.Imdb,
+            "tmdb" or "tmdbid" => ExternalIdType.Tmdb,
+            "tvdb" or "thetvdb" or "tvdbid" => ExternalIdType.Tvdb,
+            "tvmaze" or "tvmazeid" => ExternalIdType.TvMaze,
+            "anilist" => ExternalIdType.AniList,
+            "mal" or "myanimelist" => ExternalIdType.Mal,
+            "wikidata" => ExternalIdType.Wikidata,
+            _ => (ExternalIdType?)null
+        };
+        if (type.HasValue)
+            ids = ids.Merge(ExternalIds.Create(type.Value, value)).Ids;
+    }
+
+    private static void AddUri(string? value, ref ExternalIds ids)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        var separator = value.IndexOf("://", StringComparison.Ordinal);
+        if (separator > 0)
+            AddParsed(value[..separator], value[(separator + 3)..].TrimEnd('/'), ref ids);
     }
 
     private static SimpleDate? ParseSimpleDate(string? value)
