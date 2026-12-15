@@ -240,6 +240,54 @@ BeforeAll {
             -ContractPath $script:ReviewerContract `
             -DefaultBranch 'master'
     }
+
+    function Install-UxGitHubApiFixture {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
+            'PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'This test helper only installs a Pester API mock.')]
+        param(
+            [string]$Compare = 'behind',
+            [string]$RunFixture = 'trusted-run-101',
+            [string]$WorkflowRuns = 'trusted-workflow-runs',
+            [string]$SignoffArtifacts = 'signoff-101',
+            [string]$AttestationArtifacts = 'attestation-101'
+        )
+        $script:UxFixtureRoot = Join-Path $script:RepoRoot 'tests/ci/fixtures/ux-audit'
+        $script:UxCompareFixture = $Compare
+        $script:UxRunFixture = $RunFixture
+        $script:UxWorkflowRunsFixture = $WorkflowRuns
+        $script:UxSignoffArtifactsFixture = $SignoffArtifacts
+        $script:UxAttestationArtifactsFixture = $AttestationArtifacts
+        Mock Invoke-UxGitHubApi {
+            param(
+                [string]$Repository,
+                [string]$Endpoint,
+                [string]$Method = 'GET'
+            )
+            Set-StrictMode -Version Latest
+            $Repository | Out-Null
+            $Method | Out-Null
+            $path = $null
+            if ($Endpoint -match '^actions/artifacts\?name=ux-designer-signoff-') {
+                $path = Join-Path $script:UxFixtureRoot "artifacts/$script:UxSignoffArtifactsFixture.json"
+            } elseif ($Endpoint -match '^actions/artifacts\?name=ux-designer-attestation-') {
+                $path = Join-Path $script:UxFixtureRoot "artifacts/$script:UxAttestationArtifactsFixture.json"
+            } elseif ($Endpoint -eq 'actions/runs/101') {
+                $path = Join-Path $script:UxFixtureRoot "runs/$script:UxRunFixture.json"
+            } elseif ($Endpoint -eq 'actions/runs/90') {
+                $path = Join-Path $script:UxFixtureRoot 'runs/stale-run-90.json'
+            } elseif ($Endpoint -match '^actions/workflows/ux-designer-review\.yml/runs') {
+                $path = Join-Path $script:UxFixtureRoot "runs/$script:UxWorkflowRunsFixture.json"
+            } elseif ($Endpoint -match '^compare/master\.\.\.') {
+                $path = Join-Path $script:UxFixtureRoot "compare/$script:UxCompareFixture.json"
+            } elseif ($Endpoint -match '^collaborators/.+/permission') {
+                $path = Join-Path $script:UxFixtureRoot 'permissions/maintain.json'
+            } else {
+                throw "Unexpected GitHub API endpoint in UX fixture: $Endpoint"
+            }
+            return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -Depth 20
+        }
+    }
 }
 
     It 'returns MISSING_SIGNOFF when no sign-off exists' {
@@ -255,6 +303,93 @@ BeforeAll {
             -ContractPath $script:ReviewerContract -DefaultBranch master
 
         $result.code | Should -Be 'MISSING_SIGNOFF'
+    }
+
+    It 'discovers and verifies positive evidence through recorded GitHub REST fixtures' {
+        $fixture = New-UxSignoffFixture -Name 'api-positive'
+        $static = Join-Path $TestDrive 'api-positive-static.json'
+        '{"verdict":"SIGNED_OFF"}' | Set-Content -LiteralPath $static
+        Install-UxGitHubApiFixture -Compare behind
+        $script:ApiPositiveFixture = $fixture
+        Mock Expand-UxArtifactBundle {
+            if ([long]$Artifact.id -eq 1101) {
+                return $script:ApiPositiveFixture.attestationRoot
+            }
+            return $script:ApiPositiveFixture.bundle
+        }
+
+        $result = Invoke-UxSignoffVerification `
+            -Repository 'swigerb/MediaMatch' -PrNumber 96 -HeadSha ('a' * 40) `
+            -StaticResult $static -SchemaPath $script:Schema `
+            -ContractPath $script:ReviewerContract -DefaultBranch master
+
+        $result.code | Should -Be 'SIGNED_OFF' -Because (
+            $result.failures | ConvertTo-Json -Compress)
+        $result.selected_run_id | Should -Be 101
+    }
+
+    It 'discovers stale evidence through recorded workflow run fixtures' {
+        $static = Join-Path $TestDrive 'api-stale-static.json'
+        '{"verdict":"SIGNED_OFF"}' | Set-Content -LiteralPath $static
+        Install-UxGitHubApiFixture `
+            -RunFixture 'stale-run-90' `
+            -WorkflowRuns 'stale-workflow-runs' `
+            -SignoffArtifacts 'none' `
+            -AttestationArtifacts 'none' `
+            -Compare behind
+
+        $result = Invoke-UxSignoffVerification `
+            -Repository 'swigerb/MediaMatch' -PrNumber 96 -HeadSha ('a' * 40) `
+            -StaticResult $static -SchemaPath $script:Schema `
+            -ContractPath $script:ReviewerContract -DefaultBranch master
+
+        $result.code | Should -Be 'STALE_EVIDENCE'
+    }
+
+    It 'accepts an identical compare fixture through the real provenance seam' {
+        $fixture = New-UxSignoffFixture -Name 'api-identical'
+        $static = Join-Path $TestDrive 'api-identical-static.json'
+        '{"verdict":"SIGNED_OFF"}' | Set-Content -LiteralPath $static
+        Install-UxGitHubApiFixture -Compare identical
+        $script:ApiIdenticalFixture = $fixture
+        Mock Expand-UxArtifactBundle {
+            if ([long]$Artifact.id -eq 1101) {
+                return $script:ApiIdenticalFixture.attestationRoot
+            }
+            return $script:ApiIdenticalFixture.bundle
+        }
+
+        $result = Invoke-UxSignoffVerification `
+            -Repository 'swigerb/MediaMatch' -PrNumber 96 -HeadSha ('a' * 40) `
+            -StaticResult $static -SchemaPath $script:Schema `
+            -ContractPath $script:ReviewerContract -DefaultBranch master
+
+        $result.code | Should -Be 'SIGNED_OFF'
+    }
+
+    It 'rejects ahead and diverged compare fixtures through the real provenance seam' -ForEach @(
+        'ahead'
+        'diverged'
+    ) {
+        param($Status)
+        $fixture = New-UxSignoffFixture -Name "api-$Status"
+        $static = Join-Path $TestDrive "api-$Status-static.json"
+        '{"verdict":"SIGNED_OFF"}' | Set-Content -LiteralPath $static
+        Install-UxGitHubApiFixture -Compare $Status
+        $script:ApiReachabilityFixture = $fixture
+        Mock Expand-UxArtifactBundle {
+            if ([long]$Artifact.id -eq 1101) {
+                return $script:ApiReachabilityFixture.attestationRoot
+            }
+            return $script:ApiReachabilityFixture.bundle
+        }
+
+        $result = Invoke-UxSignoffVerification `
+            -Repository 'swigerb/MediaMatch' -PrNumber 96 -HeadSha ('a' * 40) `
+            -StaticResult $static -SchemaPath $script:Schema `
+            -ContractPath $script:ReviewerContract -DefaultBranch master
+
+        $result.code | Should -Be 'UNTRUSTED_PROVENANCE'
     }
 
     It 'returns STALE_EVIDENCE after a new push invalidates prior review' {
@@ -590,7 +725,16 @@ exit /b %ERRORLEVEL%
             schemaVersion = 1
             verdict = 'SIGNED_OFF'
             scope = 'windows-preview'
-            reviewer = [ordered]@{ verdict = 'SIGNED_OFF'; findings = @() }
+            deterministic = [ordered]@{
+                verdict = 'SIGNED_OFF'
+                findings = @()
+                blockedChecks = @()
+            }
+            reviewer = [ordered]@{
+                verdict = 'SIGNED_OFF'
+                findings = @()
+                blockedChecks = @()
+            }
         } | ConvertTo-Json -Depth 8 -Compress
         $env:FAKE_COPILOT_RESPONSE = [ordered]@{
             type = 'tool_result'
