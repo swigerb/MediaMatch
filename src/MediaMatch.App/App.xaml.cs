@@ -10,6 +10,7 @@ using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
 using Serilog;
 
@@ -21,11 +22,14 @@ namespace MediaMatch.App;
 public partial class App : Microsoft.UI.Xaml.Application
 {
     private static IServiceProvider _serviceProvider = null!;
+    private static ThemeSettings? _themeSettings;
 
     /// <summary>
     /// Gets the main window instance for HWND access (folder pickers, etc.).
     /// </summary>
     public static MainWindow MainWindow { get; private set; } = null!;
+
+    internal static bool IsHighContrastEnabled => _themeSettings?.HighContrast ?? false;
 
     /// <summary>
     /// Resolves a service from the DI container.
@@ -50,8 +54,10 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
-        MainWindow.Closed += (_, _) => Log.Information("Main window closed");
+        MainWindow.Closed += OnMainWindowClosed;
         MainWindow.Activate();
+        _themeSettings = ThemeSettings.CreateForWindowId(MainWindow.AppWindow.Id);
+        _themeSettings.Changed += OnThemeSettingsChanged;
 
         string initialPage;
         var startupSettings = _serviceProvider.GetRequiredService<SettingsStartupState>();
@@ -94,10 +100,31 @@ public partial class App : Microsoft.UI.Xaml.Application
                 if (s is FrameworkElement fe)
                     SettingsViewModel.UpdateTitleBarColors(fe.ActualTheme);
             };
+            SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
         }
 
         // Fire-and-forget update check — don't block app launch
         _ = CheckForUpdatesAsync();
+    }
+
+    private static void OnThemeSettingsChanged(ThemeSettings sender, object args) =>
+        TitleBarThemeRefresh.Dispatch(
+            callback => MainWindow.DispatcherQueue.TryEnqueue(() => callback()),
+            () =>
+            {
+                if (MainWindow.Content is FrameworkElement rootElement)
+                    SettingsViewModel.UpdateTitleBarColors(rootElement.ActualTheme);
+            });
+
+    private static void OnMainWindowClosed(object sender, WindowEventArgs args)
+    {
+        if (_themeSettings is not null)
+        {
+            _themeSettings.Changed -= OnThemeSettingsChanged;
+            _themeSettings = null;
+        }
+
+        Log.Information("Main window closed");
     }
 
     private static void ApplySavedAppearance(AppSettings settings)

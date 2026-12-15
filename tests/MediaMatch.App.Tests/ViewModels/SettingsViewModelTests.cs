@@ -14,6 +14,107 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SettingsViewModelTests
 {
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TitleBarColorPolicy_HighContrast_DisablesCustomColors(
+        bool highContrast,
+        bool expected)
+    {
+        TitleBarColorPolicy.ShouldApplyCustomColors(highContrast)
+            .Should().Be(expected);
+    }
+
+    [Fact]
+    public void TitleBarColorPolicy_ReadsLiveHighContrastAndResetsAllOverrides()
+    {
+        var target = new FakeTitleBarColorTarget();
+        var highContrast = false;
+        var reads = 0;
+
+        TitleBarColorPolicy.Apply(
+            target,
+            () =>
+            {
+                reads++;
+                return highContrast;
+            },
+            isDarkTheme: true);
+
+        reads.Should().Be(1);
+        target.ButtonForegroundColor.Should().Be(TitleBarColorValue.White);
+        target.ButtonHoverForegroundColor.Should().Be(TitleBarColorValue.White);
+        target.ButtonHoverBackgroundColor.Should().Be(TitleBarColorValue.WhiteHover);
+        target.ButtonPressedBackgroundColor.Should().Be(TitleBarColorValue.WhitePressed);
+        target.ButtonBackgroundColor.Should().Be(TitleBarColorValue.Transparent);
+        target.ButtonInactiveBackgroundColor.Should().Be(TitleBarColorValue.Transparent);
+
+        highContrast = true;
+        TitleBarColorPolicy.Apply(target, () =>
+        {
+            reads++;
+            return highContrast;
+        }, isDarkTheme: false);
+
+        reads.Should().Be(2);
+        target.AllColors().Should().OnlyContain(color => color == null);
+    }
+
+    [Fact]
+    public void TitleBarColorPolicy_LightThemePreservesExistingCustomColors()
+    {
+        var target = new FakeTitleBarColorTarget();
+
+        TitleBarColorPolicy.Apply(target, () => false, isDarkTheme: false);
+
+        target.ButtonForegroundColor.Should().Be(TitleBarColorValue.Black);
+        target.ButtonHoverForegroundColor.Should().Be(TitleBarColorValue.Black);
+        target.ButtonHoverBackgroundColor.Should().Be(TitleBarColorValue.BlackHover);
+        target.ButtonPressedBackgroundColor.Should().Be(TitleBarColorValue.BlackPressed);
+        target.ButtonBackgroundColor.Should().Be(TitleBarColorValue.Transparent);
+        target.ButtonInactiveBackgroundColor.Should().Be(TitleBarColorValue.Transparent);
+    }
+
+    [Fact]
+    public void TitleBarThemeRefresh_DispatchesUpdateBeforeRunningIt()
+    {
+        Action? queuedUpdate = null;
+        var updateRan = false;
+
+        TitleBarThemeRefresh.Dispatch(
+            callback =>
+            {
+                queuedUpdate = callback;
+                return true;
+            },
+            () => updateRan = true);
+
+        updateRan.Should().BeFalse();
+        queuedUpdate.Should().NotBeNull();
+        queuedUpdate!();
+        updateRan.Should().BeTrue();
+    }
+
+    private sealed class FakeTitleBarColorTarget : ITitleBarColorTarget
+    {
+        public TitleBarColorValue? ButtonForegroundColor { get; set; }
+        public TitleBarColorValue? ButtonHoverForegroundColor { get; set; }
+        public TitleBarColorValue? ButtonHoverBackgroundColor { get; set; }
+        public TitleBarColorValue? ButtonPressedBackgroundColor { get; set; }
+        public TitleBarColorValue? ButtonBackgroundColor { get; set; }
+        public TitleBarColorValue? ButtonInactiveBackgroundColor { get; set; }
+
+        public TitleBarColorValue?[] AllColors() =>
+        [
+            ButtonForegroundColor,
+            ButtonHoverForegroundColor,
+            ButtonHoverBackgroundColor,
+            ButtonPressedBackgroundColor,
+            ButtonBackgroundColor,
+            ButtonInactiveBackgroundColor
+        ];
+    }
+
     [Fact]
     public async Task SaveSettings_EditorCatalogAndExamples_ValidateWithRuntimeBindings()
     {

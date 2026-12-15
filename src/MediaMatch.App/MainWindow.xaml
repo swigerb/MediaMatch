@@ -24,6 +24,7 @@
         <TitleBar
             x:Name="AppTitleBar"
             Title="Media Match"
+            IsTabStop="False"
             BackRequested="TitleBar_BackRequested"
             IsBackButtonVisible="{x:Bind NavFrame.CanGoBack, Mode=OneWay}"
             IsPaneToggleButtonVisible="True"
