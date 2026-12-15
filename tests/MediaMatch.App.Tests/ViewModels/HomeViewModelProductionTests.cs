@@ -1929,6 +1929,11 @@ public sealed class HomeViewModelProductionTests
             vm.MatchedFiles[1].IsCompleted.Should().BeFalse();
             vm.MatchedFiles[2].IsCompleted.Should().BeTrue();
             vm.OriginalFiles.Select(file => file.FilePath).Should().Equal(sources);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.HasCompletedBatch.Should().BeFalse();
+            vm.CanUndoLast.Should().BeFalse();
+            vm.CompletedBatchId.Should().BeNull();
         }
         finally
         {

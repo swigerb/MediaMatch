@@ -4,6 +4,12 @@ namespace MediaMatch.Application.Services;
 
 public static class RenamePlanDestinationNormalizer
 {
+    public static FileOrganizationPlan ExpandReviewedUnits(FileOrganizationPlan plan, bool inPlace) =>
+        CompanionPlanBuilder.Expand(
+            Normalize(plan, inPlace),
+            includeSubtitles: true,
+            includeSidecars: true);
+
     public static FileOrganizationPlan Normalize(
         FileOrganizationPlan plan,
         bool inPlace)

@@ -27,6 +27,9 @@ public sealed record MatchingOptions
     /// <summary>Gets the requested movie or episode lookup domain.</summary>
     public MediaType? MediaType { get; init; }
 
+    /// <summary>The caller resolves destinations and expands companion units across the full batch.</summary>
+    public bool DeferCompanionExpansion { get; init; }
+
     /// <summary>Gets an optional reviewed provider, candidate, or exact ID selection.</summary>
     public MatchSelection? Selection { get; init; }
 

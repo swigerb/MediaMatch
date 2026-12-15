@@ -2404,8 +2404,11 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ReviewedPlanBatchWithoutYes_DoesNotMutate()
+    [Theory]
+    [InlineData(true, MediaMatchExitCodes.UsageOrConfiguration, "--yes")]
+    [InlineData(false, MediaMatchExitCodes.Cancelled, "Cancelled")]
+    public async Task ExecuteAsync_ReviewedPlanWithoutApproval_DoesNotMutate(
+        bool batch, int expectedExitCode, string expectedMessage)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_console_plan_");
         var source = Path.Combine(root.FullName, "source.mkv");
@@ -2427,11 +2430,11 @@ public sealed class ApplicationCommandExecutorTests
         try
         {
             var result = await executor.ExecuteAsync(
-                ReviewedApplyRequest(planPath, confirmed: false, batch: true),
+                ReviewedApplyRequest(planPath, confirmed: false, batch: batch),
                 CreateContext(root.FullName, output, interaction.Object));
 
-            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
-            result.Message.Should().Contain("--yes");
+            result.ExitCode.Should().Be(expectedExitCode);
+            result.Message.Should().Contain(expectedMessage);
             File.Exists(source).Should().BeTrue();
             File.Exists(destination).Should().BeFalse();
             organization.Verify(
@@ -2441,10 +2444,12 @@ public sealed class ApplicationCommandExecutorTests
                 Times.Never);
             interaction.Verify(
                 service => service.ConfirmAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<bool>(),
+                    It.Is<string>(prompt => prompt.Contains("reviewed-plan.json") &&
+                        prompt.Contains("source.mkv -> destination.mkv")),
+                    false,
                     It.IsAny<CancellationToken>()),
-                Times.Never);
+                batch ? Times.Never() : Times.Once());
+            interaction.VerifyNoOtherCalls();
         }
         finally
         {

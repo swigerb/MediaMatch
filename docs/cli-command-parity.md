@@ -4,6 +4,10 @@ The terminal executable and native command pane use the same `MediaMatch.Command
 System.CommandLine tree. The CLI remains a standalone Spectre.Console host; the
 pane supplies its own structured output and interaction adapters.
 
+Interactive `rename --plan` asks you to confirm the plan filename, action, file
+count and a sample change. Declining leaves the files unchanged and returns
+exit code 130 (cancelled). Batch mode still requires explicit `--yes`.
+
 ## Revision provenance
 
 | Revision | Role | Evidence boundary |

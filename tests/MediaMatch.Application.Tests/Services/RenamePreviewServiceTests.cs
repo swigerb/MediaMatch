@@ -840,8 +840,10 @@ public sealed class RenamePreviewServiceTests
         }
     }
 
-    [Fact]
-    public async Task PreviewPlanAsync_ReviewedVideo_ExpandsCompanionDestinations()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PreviewPlanAsync_ReviewedVideo_ExpandsCompanionDestinations(bool inPlace)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_companion_preview_").FullName;
         try
@@ -865,11 +867,22 @@ public sealed class RenamePreviewServiceTests
 
             var plan = await CreateService().PreviewPlanAsync(
                 [source],
-                "{n} ({y})",
-                outputRoot,
-                RenameAction.Move);
+                inPlace ? "library/{n} ({y})" : "{n} ({y})",
+                inPlace ? root : outputRoot,
+                RenameAction.Move,
+                new MatchingOptions { DeferCompanionExpansion = inPlace });
+
+            if (inPlace)
+            {
+                plan.Items.Should().ContainSingle().Which.NewPath.Should().Be(
+                    Path.Combine(outputRoot, "Inception (2010).mkv"));
+                plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(plan, inPlace: true);
+                outputRoot = root;
+            }
 
             plan.Items.Should().HaveCount(4);
+            plan.Items.Select(item => item.UnitId).Distinct().Should().ContainSingle()
+                .Which.Should().NotBe(Guid.Empty);
             plan.Items.Single(item => item.OriginalPath == source).NewPath.Should().Be(
                 Path.Combine(outputRoot, "Inception (2010).mkv"));
             plan.Items.Single(item => item.OriginalPath == subtitle).NewPath.Should().Be(

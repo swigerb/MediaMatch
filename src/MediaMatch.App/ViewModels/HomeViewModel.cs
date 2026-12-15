@@ -583,6 +583,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         MatchedFiles.CollectionChanged += (_, args) =>
         {
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset &&
+                HasCompletedBatch)
+            {
+                foreach (var source in OriginalFiles.Where(row => row.IsCompleted))
+                {
+                    source.OriginalFileName = source.CurrentFileName;
+                    source.OriginalFolder = source.CurrentFolder;
+                    source.ClearCompletedState(restoreOriginalPath: false);
+                }
+                ResetCompletedBatch();
+            }
             OnPropertyChanged(nameof(MatchedCount));
             OnPropertyChanged(nameof(NeedsReviewCount));
             OnPropertyChanged(nameof(HasMatchedFiles));
@@ -910,7 +921,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                             "auto",
                             StringComparison.OrdinalIgnoreCase)
                             ? null
-                            : datasource);
+                            : datasource) { DeferCompanionExpansion = true };
                 if (_previewService is IOptionsRenamePreviewService operationPreview)
                 {
                     groupPlan = await operationPreview.PreviewPlanAsync(
@@ -1002,9 +1013,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
             else
             {
-                StatusMessage =
-                    $"Preview ready: {previewCount}/{plan.Items.Count} valid. " +
-                    $"{safeSelectionPaths.Count} clean row(s) preselected for Apply.";
+                StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid.";
                 _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
             }
             NotifyReviewStateChanged();
@@ -1093,7 +1102,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     handoff.ProviderName,
                     handoff.Series,
                     handoff.SeriesInfo,
-                    handoff.Episodes));
+                    handoff.Episodes)) { DeferCompanionExpansion = true };
             var planItems = new List<FileOrganizationResult>();
             foreach (var group in compatiblePaths.GroupBy(
                          path => (Pattern: configuration.Patterns[path], OutputRoot: configuration.RootFor(path))))

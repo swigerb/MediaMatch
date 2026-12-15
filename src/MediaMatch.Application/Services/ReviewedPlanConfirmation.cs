@@ -6,10 +6,11 @@ namespace MediaMatch.Application.Services;
 public static class ReviewedPlanConfirmation
 {
     public static string Prompt(
-        Guid planId,
+        string planPath,
         RenameAction action,
         IReadOnlyList<FileOrganizationResult> items)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(planPath);
         ArgumentNullException.ThrowIfNull(items);
         var sample = items.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.NewPath));
         var sampleText = sample is null
@@ -17,6 +18,6 @@ public static class ReviewedPlanConfirmation
             : $" First: {Path.GetFileName(sample.OriginalPath)} -> " +
               $"{Path.GetFileName(sample.NewPath)}.";
         return $"Apply {action.ToString().ToLowerInvariant()} to {items.Count} file(s) " +
-            $"from reviewed plan {planId:N}?{sampleText}";
+            $"from reviewed plan {Path.GetFileName(planPath)}?{sampleText}";
     }
 }

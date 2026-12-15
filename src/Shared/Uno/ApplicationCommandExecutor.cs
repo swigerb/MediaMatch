@@ -516,7 +516,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             var approved = await context.Interaction
                 .ConfirmAsync(
                     ReviewedPlanConfirmation.Prompt(
-                        plan.Id,
+                        planPath,
                         plan.Action,
                         plan.Items),
                     defaultValue: false,
@@ -525,7 +525,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             if (!approved)
                 return CommandExecutionResult.Failure(
                     request.Command,
-                    "Reviewed plan was not applied.");
+                    "Cancelled. The reviewed plan was not applied.",
+                    MediaMatchExitCodes.Cancelled);
         }
 
         var results = await _reviewedPlans
@@ -972,14 +973,9 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 }
             }
 
-            var plan = new FileOrganizationPlan(
-                Guid.NewGuid(),
-                group.Key.OutputRoot,
-                request.Action,
-                CompanionPlanBuilder.Expand(
-                    results,
-                    includeSubtitles: true,
-                    includeSidecars: true));
+            var plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(
+                new FileOrganizationPlan(Guid.NewGuid(), group.Key.OutputRoot, request.Action, results),
+                group.Key.InPlace);
             var transformed = RenamePathTransformer.Apply(
                 plan,
                 new RenamePathTransformOptions(
@@ -994,14 +990,20 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         if (!groups.All(group => group.Key.InPlace))
             return plans;
 
-        return
-        new[]
+        string commonRoot;
+        try
+        {
+            commonRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ReviewedPlanValidationException(
+                $"{ex.Message} Specify --output to authorize one explicit destination root.", ex);
+        }
+        return new[]
         {
             new FileOrganizationPlan(
-                Guid.NewGuid(),
-                RenamePlanDestinationNormalizer.GetCommonSourceRoot(files),
-                request.Action,
-                plans.SelectMany(plan => plan.Items).ToArray())
+                Guid.NewGuid(), commonRoot, request.Action, plans.SelectMany(plan => plan.Items).ToArray())
         };
     }
 
@@ -1033,7 +1035,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             selection,
             parsedMetadata: new ParsedMetadataTransformOptions(
                 request.ReplacementsBefore),
-            maxCandidates: request.Hits);
+            maxCandidates: request.Hits) { DeferCompanionExpansion = true };
     }
 
     private PreviewRoot GetOutputRoot(

@@ -95,7 +95,7 @@ public sealed class RenamePlanDestinationNormalizerTests
     [Fact]
     public void Prompt_IncludesActionCountAndRepresentativeFilenames()
     {
-        var planId = Guid.NewGuid();
+        var planPath = Path.Combine(Path.GetTempPath(), "episode review.json");
         var items = new[]
         {
             Result(
@@ -104,12 +104,12 @@ public sealed class RenamePlanDestinationNormalizerTests
         };
 
         var prompt = ReviewedPlanConfirmation.Prompt(
-            planId,
+            planPath,
             RenameAction.Move,
             items);
 
         prompt.Should().Contain("move to 1 file(s)");
-        prompt.Should().Contain(planId.ToString("N"));
+        prompt.Should().Contain("episode review.json").And.NotContain(planPath);
         prompt.Should().Contain("First: old.mkv -> new.mkv.");
     }
 

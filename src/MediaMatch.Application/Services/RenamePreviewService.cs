@@ -96,6 +96,8 @@ public sealed class RenamePreviewService :
             Path.GetFullPath(outputRoot),
             action,
             results);
+        if (options.DeferCompanionExpansion)
+            return plan;
         return CompanionPlanBuilder.Expand(
             plan,
             includeSubtitles: true,

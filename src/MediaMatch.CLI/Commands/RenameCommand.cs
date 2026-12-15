@@ -401,6 +401,7 @@ internal sealed class RenameCommand
         {
             return WriteUsageError(isJson, ex.Message);
         }
+        plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(plan, inPlace);
         plan = RenamePathTransformer.Apply(
             plan,
             new RenamePathTransformOptions(
@@ -569,14 +570,11 @@ internal sealed class RenameCommand
                 selectedResults.AddRange(previewPlan.Items);
             }
 
-            return CompanionPlanBuilder.Expand(
-                new FileOrganizationPlan(
-                    Guid.NewGuid(),
-                    outputRoot,
-                    action,
-                    selectedResults),
-                includeSubtitles: true,
-                includeSidecars: true);
+            return new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                action,
+                selectedResults);
         }
 
         var plans = new List<FileOrganizationPlan>();
@@ -725,7 +723,7 @@ internal sealed class RenameCommand
                 confirmed = await settings.Interaction
                     .ConfirmAsync(
                         ReviewedPlanConfirmation.Prompt(
-                            plan.Id,
+                            settings.Plan!,
                             plan.Action,
                             plan.Items),
                         defaultValue: false,
@@ -735,7 +733,7 @@ internal sealed class RenameCommand
             else
             {
                 Console.Write(
-                    $"{ReviewedPlanConfirmation.Prompt(plan.Id, plan.Action, plan.Items)} " +
+                    $"{ReviewedPlanConfirmation.Prompt(settings.Plan!, plan.Action, plan.Items)} " +
                     "[y/N] ");
                 var answer = Console.ReadLine();
                 confirmed =
@@ -744,8 +742,8 @@ internal sealed class RenameCommand
             }
             if (!confirmed)
             {
-                Console.Error.WriteLine("Reviewed plan was not applied.");
-                return CliExitCodes.Failure;
+                Console.WriteLine("Cancelled. The reviewed plan was not applied.");
+                return MediaMatchExitCodes.Cancelled;
             }
         }
 
@@ -918,7 +916,7 @@ internal sealed class RenameCommand
             selection,
             parsedMetadata: new ParsedMetadataTransformOptions(
                 settings.ReplacementsBefore),
-            maxCandidates: settings.Hits);
+            maxCandidates: settings.Hits) { DeferCompanionExpansion = true };
     }
 
     private static async Task<SelectedCandidate?> SelectCandidateAsync(
