@@ -887,6 +887,86 @@ public sealed class TieredMetadataResolverTests
         calls.Should().Equal("tmdb");
     }
 
+    [Theory]
+    [InlineData(MetadataResolutionStatus.NotConfigured, ProviderFailureKind.NotConfigured)]
+    [InlineData(MetadataResolutionStatus.ProviderUnavailable, ProviderFailureKind.Unavailable)]
+    public async Task ResolveAsync_PinnedErrorStatus_RecordsDiagnostic(
+        MetadataResolutionStatus status,
+        ProviderFailureKind expectedKind)
+    {
+        var diagnostics = new Mock<IProviderFailureDiagnostics>();
+        RecordingProvider? pinned = status == MetadataResolutionStatus.NotConfigured
+            ? new RecordingProvider(
+                "tmdb",
+                MediaKinds.Movie,
+                ProviderAuthMode.ApiKey,
+                [])
+            {
+                IsConfigured = false
+            }
+            : null;
+        var registry = status == MetadataResolutionStatus.NotConfigured
+            ? new MediaProviderRegistry([pinned!])
+            : new MediaProviderRegistry([]);
+        var resolver = new TieredMetadataResolver(
+            registry,
+            new RecordingCache(),
+            [],
+            failureDiagnostics: diagnostics.Object);
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Example", MediaKinds.Movie),
+            "tmdb");
+
+        result.Status.Should().Be(status);
+        diagnostics.Verify(
+            candidate => candidate.Record(It.Is<ProviderFailure>(
+                failure =>
+                    failure.ProviderName == "tmdb" &&
+                    failure.Kind == expectedKind)),
+            Times.Once);
+    }
+
+    [Theory]
+    [InlineData(MetadataResolutionStatus.Success)]
+    [InlineData(MetadataResolutionStatus.NoMatch)]
+    public async Task ResolveAsync_PinnedNeutralStatus_DoesNotRecordDiagnostic(
+        MetadataResolutionStatus status)
+    {
+        var diagnostics = new Mock<IProviderFailureDiagnostics>();
+        var calls = new List<string>();
+        var pinned = new RecordingProvider(
+            "tmdb",
+            MediaKinds.Movie,
+            ProviderAuthMode.ApiKey,
+            calls);
+        if (status == MetadataResolutionStatus.Success)
+        {
+            pinned.Results =
+            [
+                new MediaCandidate(
+                    "tmdb-result",
+                    "Example",
+                    MediaKinds.Movie,
+                    ProviderSource: "tmdb")
+            ];
+        }
+        var resolver = new TieredMetadataResolver(
+            new MediaProviderRegistry([pinned]),
+            new RecordingCache(),
+            [],
+            failureDiagnostics: diagnostics.Object);
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Example", MediaKinds.Movie),
+            "tmdb");
+
+        result.Status.Should().Be(status);
+        diagnostics.Verify(
+            candidate => candidate.Record(It.IsAny<ProviderFailure>()),
+            Times.Never);
+    }
+
     [Fact]
     public async Task MatchingPipeline_ProviderOnlySelection_PassesPinToTieredResolver()
     {
