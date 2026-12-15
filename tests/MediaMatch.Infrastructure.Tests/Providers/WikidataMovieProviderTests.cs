@@ -494,6 +494,71 @@ public sealed class WikidataMovieProviderTests
         countryRequests.Should().ContainSingle();
     }
 
+    [Theory]
+    [InlineData("USA")]
+    [InlineData("")]
+    public async Task SearchAsync_InvalidLengthP297_ReturnsCandidateWithoutCountry(string p297)
+    {
+        var search = """
+            {
+              "search": [{ "id": "Q4242", "label": "Dune", "aliases": [] }]
+            }
+            """;
+        var films = """
+            {
+              "entities": {
+                "Q4242": {
+                  "labels": { "en": { "language": "en", "value": "Dune" } },
+                  "claims": {
+                    "P31": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }],
+                    "P495": [{ "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q30" } } } }]
+                  }
+                }
+              }
+            }
+            """;
+        var countries = JsonSerializer.Serialize(new
+        {
+            entities = new Dictionary<string, object>
+            {
+                ["Q30"] = new
+                {
+                    claims = new
+                    {
+                        P297 = new[]
+                        {
+                            new
+                            {
+                                mainsnak = new
+                                {
+                                    snaktype = "value",
+                                    datavalue = new { value = p297 }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        var handler = CreateHandler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            var payload = query.Contains("action=wbsearchentities", StringComparison.Ordinal)
+                ? search
+                : query.Contains("ids=Q30", StringComparison.Ordinal)
+                    ? countries
+                    : films;
+            return Task.FromResult(CreateResponse(payload));
+        });
+        var provider = CreateProvider(handler.Object);
+
+        var result = await provider.SearchAsync(
+            new MediaSearchQuery("Dune", MediaKinds.Movie));
+
+        result.Should().ContainSingle()
+            .Which.Country.Should().BeNull();
+    }
+
     [Fact]
     public async Task SearchAsync_CountryMappingFailure_ReturnsCandidateWithoutCountry()
     {

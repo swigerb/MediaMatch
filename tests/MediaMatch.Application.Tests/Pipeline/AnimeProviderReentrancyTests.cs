@@ -215,7 +215,8 @@ public sealed class AnimeProviderReentrancyTests
                 @"C:\media\Attack on Titan Season 2 - 05.mkv",
                 new MatchingOptions(
                     MediaType.Anime,
-                    datasource: "anilist"));
+                    datasource: "anilist"))
+                .WaitAsync(TimeSpan.FromSeconds(5));
 
             result.IsMatch.Should().BeTrue();
             result.IsApplyReady.Should().BeTrue();

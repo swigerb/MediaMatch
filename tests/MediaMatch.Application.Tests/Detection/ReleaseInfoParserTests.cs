@@ -119,6 +119,16 @@ public sealed class ReleaseInfoParserTests
         _parser.CleanTitle(fileName).Should().Be("Attack on Titan");
     }
 
+    [Fact]
+    public void ParseSeasonEpisode_WordPrefixedDashNumber_DoesNotParseSeasonForm()
+    {
+        var result = _parser.ParseSeasonEpisode("Kids2 - 05.mkv");
+
+        result.Should().NotBeNull();
+        result!.Season.Should().NotBe(2);
+        result.AbsoluteNumber.Should().Be(5);
+    }
+
     // ── Year parsing ────────────────────────────────────────────────────
 
     [Theory]
