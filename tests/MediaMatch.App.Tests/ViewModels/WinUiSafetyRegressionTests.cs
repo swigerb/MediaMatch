@@ -685,20 +685,26 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)titleBar.Attribute("IsTabStop")).Should().Be("False");
 
         var settings = Read("src/MediaMatch.App/ViewModels/SettingsViewModel.cs");
-        var highContrastGuard = settings.IndexOf(
-            "if (!TitleBarColorPolicy.ShouldApplyCustomColors(",
-            StringComparison.Ordinal);
-        var firstCustomColor = settings.IndexOf(
-            "titleBar.ButtonForegroundColor = Microsoft.UI.Colors.White",
-            StringComparison.Ordinal);
-        highContrastGuard.Should().BeGreaterThan(-1);
-        firstCustomColor.Should().BeGreaterThan(highContrastGuard);
-        settings[highContrastGuard..firstCustomColor].Should()
-            .Contain("titleBar.ButtonForegroundColor = null")
-            .And.Contain("return;");
+        settings.Should()
+            .Contain("TitleBarColorPolicy.Apply(")
+            .And.Contain("() => App.IsHighContrastEnabled")
+            .And.Contain("target.ButtonForegroundColor = null")
+            .And.Contain("target.ButtonInactiveBackgroundColor = null");
 
         var app = Read("src/MediaMatch.App/App.xaml.cs");
-        app.Should().Contain("_accessibilitySettings.HighContrastChanged +=");
+        app.Should()
+            .Contain("ThemeSettings.CreateForWindowId(MainWindow.AppWindow.Id)")
+            .And.Contain("_themeSettings.Changed += OnThemeSettingsChanged")
+            .And.Contain("_themeSettings.Changed -= OnThemeSettingsChanged")
+            .And.Contain("_themeSettings?.HighContrast ?? false")
+            .And.NotContain("AccessibilitySettings");
+        var changedHandler = app[
+            app.IndexOf("private static void OnThemeSettingsChanged", StringComparison.Ordinal)..
+            app.IndexOf("private static void OnMainWindowClosed", StringComparison.Ordinal)];
+        changedHandler.Should()
+            .Contain("TitleBarThemeRefresh.Dispatch(")
+            .And.Contain("MainWindow.DispatcherQueue.TryEnqueue")
+            .And.Contain("SettingsViewModel.UpdateTitleBarColors");
     }
 
     [Fact]

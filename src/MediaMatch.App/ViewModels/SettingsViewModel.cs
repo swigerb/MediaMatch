@@ -12,7 +12,6 @@ using Microsoft.Extensions.Caching.Memory;
 #if !MEDIAMATH_TESTS
 using Microsoft.UI.Xaml;
 using Windows.Storage.Pickers;
-using Windows.UI.ViewManagement;
 #endif
 
 namespace MediaMatch.App.ViewModels;
@@ -1140,44 +1139,128 @@ public partial class SettingsViewModel : ViewModelBase
         var titleBar = App.MainWindow?.AppWindow?.TitleBar;
         if (titleBar is null) return;
 
-        if (!TitleBarColorPolicy.ShouldApplyCustomColors(
-                new AccessibilitySettings().HighContrast))
+        TitleBarColorPolicy.Apply(
+            new AppWindowTitleBarColorTarget(titleBar),
+            () => App.IsHighContrastEnabled,
+            actualTheme == ElementTheme.Dark);
+    }
+
+    private sealed class AppWindowTitleBarColorTarget(
+        Microsoft.UI.Windowing.AppWindowTitleBar titleBar) : ITitleBarColorTarget
+    {
+        public TitleBarColorValue? ButtonForegroundColor
         {
-            titleBar.ButtonForegroundColor = null;
-            titleBar.ButtonHoverForegroundColor = null;
-            titleBar.ButtonHoverBackgroundColor = null;
-            titleBar.ButtonPressedBackgroundColor = null;
-            titleBar.ButtonBackgroundColor = null;
-            titleBar.ButtonInactiveBackgroundColor = null;
-            return;
+            set => titleBar.ButtonForegroundColor = ToColor(value);
         }
 
-        if (actualTheme == ElementTheme.Dark)
+        public TitleBarColorValue? ButtonHoverForegroundColor
         {
-            titleBar.ButtonForegroundColor = Microsoft.UI.Colors.White;
-            titleBar.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
-            titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
-            titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF);
-        }
-        else
-        {
-            titleBar.ButtonForegroundColor = Microsoft.UI.Colors.Black;
-            titleBar.ButtonHoverForegroundColor = Microsoft.UI.Colors.Black;
-            titleBar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(0x33, 0x00, 0x00, 0x00);
-            titleBar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(0x66, 0x00, 0x00, 0x00);
+            set => titleBar.ButtonHoverForegroundColor = ToColor(value);
         }
 
-        // Keep background transparent for Mica backdrop
-        titleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
-        titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        public TitleBarColorValue? ButtonHoverBackgroundColor
+        {
+            set => titleBar.ButtonHoverBackgroundColor = ToColor(value);
+        }
+
+        public TitleBarColorValue? ButtonPressedBackgroundColor
+        {
+            set => titleBar.ButtonPressedBackgroundColor = ToColor(value);
+        }
+
+        public TitleBarColorValue? ButtonBackgroundColor
+        {
+            set => titleBar.ButtonBackgroundColor = ToColor(value);
+        }
+
+        public TitleBarColorValue? ButtonInactiveBackgroundColor
+        {
+            set => titleBar.ButtonInactiveBackgroundColor = ToColor(value);
+        }
+
+        private static Windows.UI.Color? ToColor(TitleBarColorValue? value) =>
+            value switch
+            {
+                TitleBarColorValue.White => Microsoft.UI.Colors.White,
+                TitleBarColorValue.Black => Microsoft.UI.Colors.Black,
+                TitleBarColorValue.WhiteHover => Windows.UI.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF),
+                TitleBarColorValue.BlackHover => Windows.UI.Color.FromArgb(0x33, 0x00, 0x00, 0x00),
+                TitleBarColorValue.WhitePressed => Windows.UI.Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF),
+                TitleBarColorValue.BlackPressed => Windows.UI.Color.FromArgb(0x66, 0x00, 0x00, 0x00),
+                TitleBarColorValue.Transparent => Microsoft.UI.Colors.Transparent,
+                _ => null
+            };
     }
 #endif
+}
+
+internal enum TitleBarColorValue
+{
+    White,
+    Black,
+    WhiteHover,
+    BlackHover,
+    WhitePressed,
+    BlackPressed,
+    Transparent
+}
+
+internal interface ITitleBarColorTarget
+{
+    TitleBarColorValue? ButtonForegroundColor { set; }
+    TitleBarColorValue? ButtonHoverForegroundColor { set; }
+    TitleBarColorValue? ButtonHoverBackgroundColor { set; }
+    TitleBarColorValue? ButtonPressedBackgroundColor { set; }
+    TitleBarColorValue? ButtonBackgroundColor { set; }
+    TitleBarColorValue? ButtonInactiveBackgroundColor { set; }
 }
 
 internal static class TitleBarColorPolicy
 {
     internal static bool ShouldApplyCustomColors(bool highContrast) =>
         !highContrast;
+
+    internal static void Apply(
+        ITitleBarColorTarget target,
+        Func<bool> isHighContrast,
+        bool isDarkTheme)
+    {
+        if (!ShouldApplyCustomColors(isHighContrast()))
+        {
+            target.ButtonForegroundColor = null;
+            target.ButtonHoverForegroundColor = null;
+            target.ButtonHoverBackgroundColor = null;
+            target.ButtonPressedBackgroundColor = null;
+            target.ButtonBackgroundColor = null;
+            target.ButtonInactiveBackgroundColor = null;
+            return;
+        }
+
+        if (isDarkTheme)
+        {
+            target.ButtonForegroundColor = TitleBarColorValue.White;
+            target.ButtonHoverForegroundColor = TitleBarColorValue.White;
+            target.ButtonHoverBackgroundColor = TitleBarColorValue.WhiteHover;
+            target.ButtonPressedBackgroundColor = TitleBarColorValue.WhitePressed;
+        }
+        else
+        {
+            target.ButtonForegroundColor = TitleBarColorValue.Black;
+            target.ButtonHoverForegroundColor = TitleBarColorValue.Black;
+            target.ButtonHoverBackgroundColor = TitleBarColorValue.BlackHover;
+            target.ButtonPressedBackgroundColor = TitleBarColorValue.BlackPressed;
+        }
+
+        // Keep background transparent for Mica backdrop
+        target.ButtonBackgroundColor = TitleBarColorValue.Transparent;
+        target.ButtonInactiveBackgroundColor = TitleBarColorValue.Transparent;
+    }
+}
+
+internal static class TitleBarThemeRefresh
+{
+    internal static void Dispatch(Func<Action, bool> tryEnqueue, Action update) =>
+        tryEnqueue(update);
 }
 
 /// <summary>Read-only settings row for a provider that requires no API key.</summary>
