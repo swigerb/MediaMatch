@@ -411,45 +411,56 @@ public sealed class TieredMetadataResolverTests
     public async Task MatchingPipeline_NoCacheScope_BypassesResolvedIdentityReadsAndWrites()
     {
         using var memory = new MemoryCache(new MemoryCacheOptions());
-        var metadataCache = new MetadataCache(memory);
-        var calls = new List<string>();
-        var provider = new RecordingProvider(
-            "wikidata",
-            MediaKinds.Movie,
-            ProviderAuthMode.Keyless,
-            calls)
+        var cacheDirectory = Directory.CreateTempSubdirectory(
+            "mediamatch_resolver_cache_");
+        try
         {
-            Results =
-            [
-                new MediaCandidate(
-                    "42",
-                    "Example",
-                    MediaKinds.Movie,
-                    PremiereYear: 2024,
-                    ProviderSource: "wikidata")
-            ]
-        };
-        var registry = new MediaProviderRegistry([provider]);
-        var pipeline = new MatchingPipeline(
-            [],
-            [],
-            providerRegistry: registry,
-            tieredResolver: new TieredMetadataResolver(
-                registry,
-                new ResolvedIdentityCache(metadataCache),
-                []));
+            var metadataCache = new MetadataCache(
+                memory,
+                persistentCacheDirectory: cacheDirectory.FullName);
+            var calls = new List<string>();
+            var provider = new RecordingProvider(
+                "wikidata",
+                MediaKinds.Movie,
+                ProviderAuthMode.Keyless,
+                calls)
+            {
+                Results =
+                [
+                    new MediaCandidate(
+                        "42",
+                        "Example",
+                        MediaKinds.Movie,
+                        PremiereYear: 2024,
+                        ProviderSource: "wikidata")
+                ]
+            };
+            var registry = new MediaProviderRegistry([provider]);
+            var pipeline = new MatchingPipeline(
+                [],
+                [],
+                providerRegistry: registry,
+                tieredResolver: new TieredMetadataResolver(
+                    registry,
+                    new ResolvedIdentityCache(metadataCache),
+                    []));
 
-        using (metadataCache.BeginBypassScope())
-        {
+            using (metadataCache.BeginBypassScope())
+            {
+                await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+                await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+            }
+            calls.Should().HaveCount(2);
+
             await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
             await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
+
+            calls.Should().HaveCount(3);
         }
-        calls.Should().HaveCount(2);
-
-        await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
-        await pipeline.ProcessAsync(@"C:\media\Example.2024.mkv");
-
-        calls.Should().HaveCount(3);
+        finally
+        {
+            Directory.Delete(cacheDirectory.FullName, recursive: true);
+        }
     }
 
     [Theory]
@@ -482,6 +493,98 @@ public sealed class TieredMetadataResolverTests
         result.IsSuccess.Should().BeTrue();
         calls.Should().Equal(expectedOrder);
         result.ProviderId.Should().Be(expectedOrder[^1]);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_TierOneBelowMatchEvidenceThreshold_FallsThroughToTierTwo()
+    {
+        var calls = new List<string>();
+        var tmdb = new RecordingProvider(
+            "tmdb",
+            MediaKinds.Movie,
+            ProviderAuthMode.ApiKey,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "wrong",
+                    "Completely Different",
+                    MediaKinds.Movie,
+                    PremiereYear: 1999,
+                    ProviderSource: "tmdb")
+            ]
+        };
+        var wikidata = new RecordingProvider(
+            "wikidata",
+            MediaKinds.Movie,
+            ProviderAuthMode.Keyless,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "resolved",
+                    "Example",
+                    MediaKinds.Movie,
+                    PremiereYear: 2024,
+                    ProviderSource: "wikidata")
+            ]
+        };
+        var resolver = CreateResolver([tmdb, wikidata], new RecordingCache());
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Example", MediaKinds.Movie, Year: 2024));
+
+        result.IsSuccess.Should().BeTrue();
+        result.ProviderId.Should().Be("wikidata");
+        calls.Should().Equal("tmdb", "wikidata");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_AnimeTierOneBelowSeriesMatchEvidenceThreshold_FallsThroughToTierTwo()
+    {
+        var calls = new List<string>();
+        var anidb = new RecordingProvider(
+            "anidb",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "wrong",
+                    "Completely Different",
+                    MediaKinds.Anime,
+                    PremiereYear: 1999,
+                    ProviderSource: "anidb")
+            ]
+        };
+        var jikan = new RecordingProvider(
+            "jikan",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "resolved",
+                    "Cowboy Bebop",
+                    MediaKinds.Anime,
+                    PremiereYear: 1998,
+                    ProviderSource: "jikan")
+            ]
+        };
+        var resolver = CreateResolver([anidb, jikan], new RecordingCache());
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Cowboy Bebop", MediaKinds.Anime));
+
+        result.IsSuccess.Should().BeTrue();
+        result.ProviderId.Should().Be("jikan");
+        calls.Should().Equal("anidb", "jikan");
     }
 
     [Fact]

@@ -12,6 +12,32 @@ namespace MediaMatch.Infrastructure.Tests.Persistence;
 
 public sealed class SecureCredentialStoreMutationTests
 {
+    [Fact]
+    public async Task ClearCredentialRecovery_UnreadableCredential_RemovesRecoveryArchive()
+    {
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_secure_clear_store_").FullName;
+        try
+        {
+            var store = new FileSecureCredentialStore(
+                new PrefixEncryption(),
+                directory);
+            await File.WriteAllTextAsync(
+                Path.Combine(directory, "credentials.dat"),
+                "NOT-VALID-CIPHERTEXT");
+
+            await store.LoadAsync();
+
+            store.CredentialRecoveryArchivePath.Should().NotBeNullOrWhiteSpace();
+            store.ClearCredentialRecovery();
+            store.CredentialRecoveryArchivePath.Should().BeNull();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

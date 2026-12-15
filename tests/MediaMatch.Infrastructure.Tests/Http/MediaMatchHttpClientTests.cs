@@ -502,10 +502,10 @@ public sealed partial class MediaMatchHttpClientTests
             TimeSpan.FromSeconds(2));
 
         var operation = sut.GetStreamAsync("https://test.local/file.srt");
-        for (var index = 0; index < 3 && !operation.IsCompleted; index++)
+        while (attempts < 3)
         {
             time.Advance(TimeSpan.FromSeconds(1));
-            await Task.Yield();
+            await Task.Delay(TimeSpan.FromMilliseconds(1));
         }
 
         (await operation.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();

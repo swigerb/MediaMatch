@@ -102,6 +102,91 @@ public sealed class SettingsRepositoryTests
         catch { /* best effort cleanup */ }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveAndUpdateAsync_SuccessfulAtomicWrite_ClearsCredentialRecovery(
+        bool update)
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var encryption = new PassthroughEncryption();
+            var store = new FileSecureCredentialStore(encryption, dir);
+            using var repo = new SettingsRepository(
+                encryption,
+                dir,
+                credentialStore: store);
+            await File.WriteAllTextAsync(
+                Path.Combine(dir, "credentials.dat"),
+                "NOT-VALID-CREDENTIAL-JSON");
+
+            await repo.LoadAsync();
+            repo.CredentialRecoveryArchivePath.Should().NotBeNullOrWhiteSpace();
+
+            if (update)
+            {
+                await repo.UpdateAsync(settings =>
+                    settings.ThemeMode = ThemeMode.Dark);
+            }
+            else
+            {
+                await repo.SaveAsync(new AppSettings
+                {
+                    ThemeMode = ThemeMode.Dark
+                });
+            }
+
+            repo.CredentialRecoveryArchivePath.Should().BeNull();
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveAndUpdateAsync_FailedAtomicWrite_PreservesCredentialRecovery(
+        bool update)
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var encryption = new PassthroughEncryption();
+            var store = new FileSecureCredentialStore(encryption, dir);
+            using var repo = new SettingsRepository(
+                encryption,
+                dir,
+                credentialStore: store);
+            await File.WriteAllTextAsync(
+                Path.Combine(dir, "credentials.dat"),
+                "NOT-VALID-CREDENTIAL-JSON");
+
+            await repo.LoadAsync();
+            repo.CredentialRecoveryArchivePath.Should().NotBeNullOrWhiteSpace();
+            await File.WriteAllTextAsync(
+                Path.Combine(dir, "settings.json"),
+                "{\"themeMode\":\"");
+
+            Func<Task> action = update
+                ? async () => await repo.UpdateAsync(settings =>
+                    settings.ThemeMode = ThemeMode.Dark)
+                : async () => await repo.SaveAsync(new AppSettings
+                {
+                    ThemeMode = ThemeMode.Dark
+                });
+
+            await action.Should().ThrowAsync<SettingsPersistenceException>();
+            repo.CredentialRecoveryArchivePath.Should().NotBeNullOrWhiteSpace();
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
     [Fact]
     public async Task SaveLoad_RoundTrip_PreservesAllFields()
     {

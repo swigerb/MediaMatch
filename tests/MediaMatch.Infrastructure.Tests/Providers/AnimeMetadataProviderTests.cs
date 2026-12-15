@@ -223,6 +223,25 @@ public sealed class AnimeMetadataProviderTests
         candidates.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData("""{"errors":[{"message":"query failed"}]}""")]
+    [InlineData("""{"data":{"Page":{"media":[]}}}""")]
+    public async Task AniList_SearchAsync_ErrorOrEmptyMedia_IsNotCached(string json)
+    {
+        var handler = Handler(HttpStatusCode.OK, json);
+        var provider = CreateAniList(handler.Object, new AppSettings());
+        var query = new MediaSearchQuery("Uncacheable", MediaKinds.Anime);
+
+        (await provider.SearchAsync(query)).Should().BeEmpty();
+        (await provider.SearchAsync(query)).Should().BeEmpty();
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Exactly(2),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+    }
+
     [Fact]
     public async Task AniList_SearchAndEpisodes_SeasonalSequel_EnrichesFromPaginatedJikan()
     {

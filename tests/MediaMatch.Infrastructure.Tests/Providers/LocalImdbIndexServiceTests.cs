@@ -213,6 +213,13 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
         finally
         {
             cancellation.Cancel();
+            try
+            {
+                await update;
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
     }
 
