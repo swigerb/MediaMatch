@@ -88,11 +88,38 @@ public sealed class LocalImdbIndexAccessibilityTests
         };
 
         var violations = new List<string>();
+        var xamlFiles = Directory.EnumerateFiles(
+                appDirectory,
+                "*.xaml",
+                SearchOption.AllDirectories)
+            .Where(file =>
+            {
+                var relativePath = Path.GetRelativePath(repositoryRoot, file);
+                var segments = relativePath.Split(
+                    [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                    StringSplitOptions.RemoveEmptyEntries);
+                return !segments.Any(segment =>
+                    segment.Equals("obj", StringComparison.OrdinalIgnoreCase) ||
+                    segment.Equals("bin", StringComparison.OrdinalIgnoreCase));
+            })
+            .ToList();
 
-        foreach (var file in Directory.EnumerateFiles(
-                     appDirectory,
-                     "*.xaml",
-                     SearchOption.AllDirectories))
+        xamlFiles.Should().NotBeEmpty(
+            "the scan must find source XAML files");
+        var generatedFiles = xamlFiles
+            .Where(file =>
+                Path.GetRelativePath(repositoryRoot, file)
+                    .Split(
+                        [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                        StringSplitOptions.RemoveEmptyEntries)
+                    .Any(segment =>
+                        segment.Equals("obj", StringComparison.OrdinalIgnoreCase) ||
+                        segment.Equals("bin", StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        generatedFiles.Should().BeEmpty(
+            "generated obj and bin XAML copies must not be scanned");
+
+        foreach (var file in xamlFiles)
         {
             var document = XDocument.Parse(File.ReadAllText(file));
             var xamlNamespace = XNamespace.Get(
