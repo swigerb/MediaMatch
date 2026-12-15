@@ -221,7 +221,7 @@ public sealed class ProviderCommandHandler
                 ct).ConfigureAwait(false);
         }
 
-        return exitCode == MediaMatchExitCodes.Success
+        var result = exitCode == MediaMatchExitCodes.Success
             ? CommandExecutionResult.SuccessWithItems(
                 "providers test",
                 new[] { item },
@@ -232,6 +232,9 @@ public sealed class ProviderCommandHandler
                 exitCode,
                 new[] { item },
                 message);
+        return output.Format == CommandOutputFormat.Table
+            ? result with { HostRendered = true }
+            : result;
     }
 
     private static CommandExecutionResult Failure(string message, int exitCode) =>
