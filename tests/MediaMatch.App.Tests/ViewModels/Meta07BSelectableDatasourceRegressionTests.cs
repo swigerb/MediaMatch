@@ -39,19 +39,6 @@ public sealed class Meta07BSelectableDatasourceRegressionTests
             .Should()
             .BeEquivalentTo(expectedMenuRows);
 
-        var expectedPresetRows = new[]
-        {
-                ("imdb-local", MediaKinds.Movie, "imdb-local", "DatasourceImdbLocalMenuItem"),
-                ("omdb", MediaKinds.Movie, "omdb", "DatasourceOmdbMovieMenuItem"),
-                ("tmdb", MediaKinds.Movie, "tmdb", "DatasourceTmdbMovieMenuItem"),
-                ("tvmaze", MediaKinds.TvEpisode, "tvmaze", "MatchWithTvMazeMenuItem"),
-                ("tvdb", MediaKinds.TvEpisode, "tvdb", "DatasourceTvDbMenuItem"),
-                ("tmdb", MediaKinds.TvEpisode, "tmdb_tv", "DatasourceTmdbTvMenuItem"),
-                ("omdb", MediaKinds.TvEpisode, "omdb_tv", "DatasourceOmdbTvMenuItem"),
-                ("anilist", MediaKinds.Anime, "anilist", "DatasourceAniListMenuItem"),
-                ("jikan", MediaKinds.Anime, "jikan", "DatasourceJikanMenuItem"),
-                ("wikidata", MediaKinds.Movie, "wikidata", "MatchWithWikidataMenuItem")
-        };
         catalog.PresetItems
             .Select(item => (
                 item.ProviderId,
@@ -59,7 +46,7 @@ public sealed class Meta07BSelectableDatasourceRegressionTests
                 item.SelectionValue,
                 item.AutomationId))
             .Should()
-            .BeEquivalentTo(expectedPresetRows);
+            .BeEquivalentTo(expectedMenuRows);
 
         var tmdbTv = catalog.Items.Single(item => item.SelectionValue == "tmdb_tv");
         var tmdbMovie = catalog.Items.Single(item => item.SelectionValue == "tmdb");

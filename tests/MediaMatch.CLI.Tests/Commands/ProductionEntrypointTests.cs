@@ -33,6 +33,7 @@ using Moq.Protected;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
+[Collection("MediaMatch console output")]
 public sealed class ProductionEntrypointTests
 {
     [Fact]
@@ -966,6 +967,27 @@ public sealed class ProductionEntrypointTests
         using var getDocument = JsonDocument.Parse(get.StandardOutput);
         getDocument.RootElement.GetProperty("items").GetProperty("value")
             .GetString().Should().Be("****");
+    }
+
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task PinnedEpisodeProvider_WithoutKey_ReturnsConfigurationError(string command)
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Example.Show.S01E02.mkv");
+        await File.WriteAllTextAsync(media, "fixture");
+        var arguments = new List<string> { command, media, "--episode-api", "omdb", "--json" };
+        if (command == "rename")
+            arguments.Add("--dry-run");
+
+        var result = await fixture.RunAsync([.. arguments]);
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors").EnumerateArray().Should().ContainSingle()
+            .Which.GetString().Should().Be("Provider 'omdb' is not configured.");
+        (await File.ReadAllTextAsync(media)).Should().Be("fixture");
     }
 
     [Fact]

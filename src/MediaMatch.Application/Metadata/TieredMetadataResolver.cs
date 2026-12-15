@@ -46,19 +46,22 @@ public sealed class TieredMetadataResolver
     private readonly IMediaProviderRegistry _registry;
     private readonly IResolvedIdentityCache _cache;
     private readonly IReadOnlyList<ILocalMetadataProvider> _localProviders;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly ILogger<TieredMetadataResolver> _logger;
 
     public TieredMetadataResolver(
         IMediaProviderRegistry registry,
         IResolvedIdentityCache cache,
         IEnumerable<ILocalMetadataProvider> localProviders,
-        ILogger<TieredMetadataResolver>? logger = null)
+        ILogger<TieredMetadataResolver>? logger = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         ArgumentNullException.ThrowIfNull(localProviders);
         _localProviders = localProviders.ToList();
         _logger = logger ?? NullLogger<TieredMetadataResolver>.Instance;
+        _failureDiagnostics = failureDiagnostics;
     }
 
     public Task<MetadataResolutionResult> ResolveAsync(
@@ -82,12 +85,17 @@ public sealed class TieredMetadataResolver
         MediaMatchTelemetry.SetTag(activity, "media.kind", GetMediaKind(query.Kind));
 
         if (!string.IsNullOrWhiteSpace(options.PinnedProviderId))
-            return await ResolvePinnedAsync(
+        {
+            var result = await ResolvePinnedAsync(
                     query,
                     options.PinnedProviderId,
                     options.FilePath,
                     ct)
                 .ConfigureAwait(false);
+            if (ProviderFailure.FromResolution(result.ProviderId ?? options.PinnedProviderId, result.Status) is { } failure)
+                _failureDiagnostics?.Record(failure);
+            return result;
+        }
 
         if (!string.IsNullOrWhiteSpace(options.FilePath))
         {

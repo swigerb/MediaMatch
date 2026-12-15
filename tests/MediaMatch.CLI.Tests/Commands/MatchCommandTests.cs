@@ -15,6 +15,7 @@ using Moq;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
+[Collection("MediaMatch console output")]
 public sealed class MatchCommandTests
 {
     private static void SetTmdbIdentity(Mock<IMovieProvider> provider) =>
