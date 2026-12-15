@@ -553,6 +553,7 @@ public sealed class HomeViewModelProductionTests
                         : Task.FromResult(plan.Items.Single(item => item.OriginalPath == path)));
             var vm = CreateProductionSelectionViewModel(preview.Object, output);
             var dialogContexts = new List<SynchronizationContext?>();
+            var statusContexts = new List<SynchronizationContext?>();
             vm.MatchSelectionSelector = (_, _, _) =>
             {
                 dialogContexts.Add(SynchronizationContext.Current);
@@ -568,6 +569,11 @@ public sealed class HomeViewModelProductionTests
             try
             {
                 SynchronizationContext.SetSynchronizationContext(uiContext);
+                vm.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(vm.StatusMessage))
+                        statusContexts.Add(SynchronizationContext.Current);
+                };
                 command = vm.MatchCommand.ExecuteAsync(null);
                 firstSelection.SetResult(selection);
                 firstPreview.SetResult(plan.Items[0]);
@@ -584,6 +590,8 @@ public sealed class HomeViewModelProductionTests
 
             await command;
             dialogContexts.Should().Equal(uiContext, uiContext);
+            statusContexts.Should().NotBeEmpty().And.OnlyContain(context => context == uiContext,
+                "restoring the status after a dialog updates the WinUI status bar");
             vm.MatchedFiles.Should().HaveCount(2);
         }
         finally

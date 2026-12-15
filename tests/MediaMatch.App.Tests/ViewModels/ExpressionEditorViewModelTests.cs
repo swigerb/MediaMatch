@@ -196,6 +196,8 @@ public sealed class ExpressionEditorViewModelTests
         // Default mock returns the expression as the preview.
         vm.ExampleExpressions.Should().NotBeEmpty();
         vm.ExampleExpressions.Should().OnlyContain(e => !string.IsNullOrEmpty(e.Preview));
+        foreach (var example in vm.ExampleExpressions)
+            example.ToString().Should().Be($"{example.Expression} → {example.Preview}");
     }
 
     [Fact]

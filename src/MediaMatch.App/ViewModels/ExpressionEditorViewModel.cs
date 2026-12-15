@@ -469,4 +469,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 /// <param name="Name">The example display name.</param>
 /// <param name="Expression">The expression template string.</param>
 /// <param name="Preview">The pre-evaluated preview against category bindings.</param>
-public sealed record ExpressionExample(string Name, string Expression, string Preview);
+public sealed record ExpressionExample(string Name, string Expression, string Preview)
+{
+    public override string ToString() => $"{Expression} → {Preview}";
+}

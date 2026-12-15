@@ -1276,14 +1276,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         {
             if (MatchSelectionSelector is not null)
             {
-                return await MatchSelectionSelector(filePath, candidates, mediaType)
-                    .ConfigureAwait(false);
+                return await MatchSelectionSelector(filePath, candidates, mediaType);
             }
 
             if (MatchCandidateSelector is not null)
             {
-                var candidate = await MatchCandidateSelector(filePath, candidates)
-                    .ConfigureAwait(false);
+                var candidate = await MatchCandidateSelector(filePath, candidates);
                 return candidate is null ? null : MatchSelection.FromIdentity(candidate);
             }
 
@@ -1302,11 +1300,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     identity.PosterUrl))
                 .ToList();
             return await ShowMatchSelectionDialogAsync(
-                    Path.GetFileName(filePath),
-                    suggestions,
-                    mediaType,
-                    providerIdOnly)
-                .ConfigureAwait(false);
+                Path.GetFileName(filePath),
+                suggestions,
+                mediaType,
+                providerIdOnly);
 #else
             return await Task.FromResult<MatchSelection?>(null);
 #endif

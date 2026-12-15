@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Net;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
@@ -510,7 +512,7 @@ public partial class MatchSuggestionItem : ObservableObject
             var description = new[]
             {
                 Suggestion.MetadataSummary,
-                Suggestion.Synopsis
+                PlainTextSynopsis(Suggestion.Synopsis)
             }
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .Distinct(StringComparer.Ordinal)
@@ -521,6 +523,19 @@ public partial class MatchSuggestionItem : ObservableObject
                 : $"{combined[..177]}…";
         }
     }
+
+    private static string? PlainTextSynopsis(string? synopsis)
+    {
+        if (string.IsNullOrWhiteSpace(synopsis))
+            return null;
+
+        var plain = SynopsisTag().Replace(synopsis, match =>
+            match.Groups[1].Success ? " " : string.Empty);
+        return string.Join(" ", WebUtility.HtmlDecode(plain).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [GeneratedRegex(@"</?(?:(p|br|div|li)\b|[a-z])[^<>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SynopsisTag();
 
     public string? ArtworkUrl => Suggestion.PosterUrl;
 

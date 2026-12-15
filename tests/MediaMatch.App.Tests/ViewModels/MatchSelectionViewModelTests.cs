@@ -337,6 +337,17 @@ public sealed class MatchSelectionViewModelTests
     }
 
     [Fact]
+    public void SuggestionDetails_TvMazeMarkup_DisplaysPlainTextForSightedAndScreenReaderUsers()
+    {
+        var item = new MatchSuggestionItem(new(
+            "TVmaze", 0.95, "The Office", 2005, "Pilot", "526",
+            Synopsis: "<p>A <b>documentary</b> &amp; a comedy.</p><p>Episode 1.</p>"));
+
+        item.Description.Should().Be("Pilot — A documentary & a comedy. Episode 1.");
+        item.AccessibleName.Should().Contain(item.Description).And.NotContain("<p>");
+    }
+
+    [Fact]
     public void SuggestionDetails_MissingMetadata_RemainsReadable()
     {
         var item = new MatchSuggestionItem(new(
