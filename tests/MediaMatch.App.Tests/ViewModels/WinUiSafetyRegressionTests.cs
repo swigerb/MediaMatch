@@ -722,6 +722,34 @@ public sealed class WinUiSafetyRegressionTests
             .Contain("AutomationProperties.AutomationId=\"PairedReviewDropArea\"");
     }
 
+    [Fact]
+    public void HomePage_LiveConfigurationPairsLoadedAttachWithUnloadedDetach()
+    {
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var loadedStart = codeBehind.IndexOf(
+            "private void HomePage_Loaded",
+            StringComparison.Ordinal);
+        var unloadedStart = codeBehind.IndexOf(
+            "private void HomePage_Unloaded",
+            StringComparison.Ordinal);
+        var nextMember = codeBehind.IndexOf(
+            "private void HomeContentGrid_LayoutUpdated",
+            StringComparison.Ordinal);
+
+        loadedStart.Should().BePositive();
+        unloadedStart.Should().BeGreaterThan(loadedStart);
+        nextMember.Should().BeGreaterThan(unloadedStart);
+
+        var loaded = codeBehind[loadedStart..unloadedStart];
+        var unloaded = codeBehind[unloadedStart..nextMember];
+        var constructor = codeBehind[..loadedStart];
+
+        constructor.Should().Contain("Loaded += HomePage_Loaded")
+            .And.Contain("Unloaded += HomePage_Unloaded");
+        loaded.Should().Contain("EpisodesPanel.ViewModel.AttachToLiveConfiguration()");
+        unloaded.Should().Contain("EpisodesPanel.ViewModel.DetachFromLiveConfiguration()");
+    }
+
     [Theory]
     [InlineData("ExpressionEditorDialog.xaml")]
     [InlineData("MatchSelectionDialog.xaml")]

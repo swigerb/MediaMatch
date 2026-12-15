@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
@@ -12,6 +13,22 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class EpisodesPanelProductionTests
 {
+    [Fact]
+    public void RootProvider_DetachedTransientViewModels_CanBeCollected()
+    {
+        using var services = CreateServices([]);
+        var references = Enumerable.Range(0, 10)
+            .Select(_ => ResolveAndDetach(services))
+            .ToArray();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        GC.KeepAlive(services);
+
+        references.Should().OnlyContain(reference => !reference.IsAlive);
+    }
+
     [Fact]
     public void SeriesCandidate_AutomationIds_AreUniqueAndStableAcrossProviderKinds()
     {
@@ -170,7 +187,7 @@ public sealed class EpisodesPanelProductionTests
         SynchronizationContext.SetSynchronizationContext(context);
         try
         {
-            using var vm = new EpisodesPanelViewModel(
+            var vm = new EpisodesPanelViewModel(
                 [omdb.Object, tvMaze.Object],
                 liveConfiguration.Object,
                 null,
@@ -221,6 +238,41 @@ public sealed class EpisodesPanelProductionTests
         {
             SynchronizationContext.SetSynchronizationContext(previousContext);
         }
+    }
+
+    [Fact]
+    public void LiveConfiguration_DetachUnsubscribesAndReattachSubscribesOnce()
+    {
+        var liveConfiguration = new Mock<ILiveProviderConfiguration>();
+        liveConfiguration
+            .SetupGet(candidate => candidate.Current)
+            .Returns(new ProviderConfiguration(
+                new ApiConfiguration(),
+                new ApiKeySettings()));
+        var vm = new EpisodesPanelViewModel(
+            [],
+            liveConfiguration.Object,
+            null,
+            NullLogger<EpisodesPanelViewModel>.Instance);
+
+        liveConfiguration.VerifyAdd(
+            candidate => candidate.ConfigurationApplied += It.IsAny<EventHandler>(),
+            Times.Once);
+
+        vm.DetachFromLiveConfiguration();
+        vm.DetachFromLiveConfiguration();
+
+        liveConfiguration.VerifyRemove(
+            candidate => candidate.ConfigurationApplied -= It.IsAny<EventHandler>(),
+            Times.Once);
+        liveConfiguration.Invocations.Clear();
+
+        vm.AttachToLiveConfiguration();
+        vm.AttachToLiveConfiguration();
+
+        liveConfiguration.VerifyAdd(
+            candidate => candidate.ConfigurationApplied += It.IsAny<EventHandler>(),
+            Times.Once);
     }
 
     [Fact]
@@ -702,14 +754,11 @@ public sealed class EpisodesPanelProductionTests
                 TmdbApiKey = tmdbKey,
                 TvdbApiKey = tvdbKey
             });
-        var liveConfiguration = new Mock<ILiveProviderConfiguration>();
-        liveConfiguration
-            .SetupGet(candidate => candidate.Current)
-            .Returns(configuration);
+        var liveConfiguration = new TestLiveProviderConfiguration(configuration);
         var services = new ServiceCollection();
         foreach (var provider in providers)
             services.AddSingleton(provider);
-        services.AddSingleton(liveConfiguration.Object);
+        services.AddSingleton<ILiveProviderConfiguration>(liveConfiguration);
         services.AddSingleton(new AniDbConfiguration { ClientName = aniDbClientName });
         services.AddSingleton<ILogger<EpisodesPanelViewModel>>(
             NullLogger<EpisodesPanelViewModel>.Instance);
@@ -730,6 +779,25 @@ public sealed class EpisodesPanelProductionTests
             null,
             null,
             []);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveAndDetach(IServiceProvider services)
+    {
+        var viewModel = services.GetRequiredService<EpisodesPanelViewModel>();
+        viewModel.DetachFromLiveConfiguration();
+        return new WeakReference(viewModel);
+    }
+
+    private sealed class TestLiveProviderConfiguration(
+        ProviderConfiguration current) : ILiveProviderConfiguration
+    {
+        public event EventHandler? ConfigurationApplied;
+
+        public ProviderConfiguration Current { get; } = current;
+
+        public void Apply(AppSettings settings) =>
+            ConfigurationApplied?.Invoke(this, EventArgs.Empty);
+    }
 
     private sealed class TestEpisodesPanelViewModel : EpisodesPanelViewModel
     {

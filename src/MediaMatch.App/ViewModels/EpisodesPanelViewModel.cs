@@ -14,7 +14,7 @@ namespace MediaMatch.App.ViewModels;
 /// ViewModel for the Episodes browser panel — search a series and list all episodes.
 /// </summary>
 public partial class EpisodesPanelViewModel
-    : ViewModelBase, IHomePanelStatusProvider, IDisposable
+    : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private IReadOnlyList<EpisodeDatasource> _datasources = [];
@@ -29,7 +29,6 @@ public partial class EpisodesPanelViewModel
     private string? _selectedProviderName;
     private SearchResult? _selectedSeries;
     private SeriesInfo? _selectedSeriesInfo;
-    private bool _disposed;
     private bool _isListeningForConfiguration;
 
     /// <summary>Gets the collection of episodes returned by search.</summary>
@@ -218,7 +217,7 @@ public partial class EpisodesPanelViewModel
 
     private void ProviderConfiguration_ConfigurationApplied(object? sender, EventArgs e)
     {
-        if (_disposed || !_isListeningForConfiguration)
+        if (!_isListeningForConfiguration)
             return;
 
         if (_synchronizationContext is null)
@@ -229,7 +228,7 @@ public partial class EpisodesPanelViewModel
 
         _synchronizationContext.Post(_ =>
         {
-            if (!_disposed && _isListeningForConfiguration)
+            if (_isListeningForConfiguration)
                 RefreshDatasourceOptions();
         }, null);
     }
@@ -237,7 +236,7 @@ public partial class EpisodesPanelViewModel
     /// <summary>Starts tracking live provider configuration while this view model is active.</summary>
     public void AttachToLiveConfiguration()
     {
-        if (_disposed || _isListeningForConfiguration)
+        if (_isListeningForConfiguration)
             return;
 
         _isListeningForConfiguration = true;
@@ -255,18 +254,6 @@ public partial class EpisodesPanelViewModel
         _isListeningForConfiguration = false;
         if (_providerConfiguration is not null)
             _providerConfiguration.ConfigurationApplied -= ProviderConfiguration_ConfigurationApplied;
-    }
-
-    /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_disposed)
-            return;
-
-        _disposed = true;
-        DetachFromLiveConfiguration();
-        _searchCancellation?.Dispose();
-        _searchCancellation = null;
     }
 
     /// <summary>Creates the view model from the production host service provider.</summary>

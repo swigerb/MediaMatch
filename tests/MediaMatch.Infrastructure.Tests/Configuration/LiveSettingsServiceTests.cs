@@ -94,7 +94,12 @@ public sealed class LiveSettingsServiceTests
             new ApiConfiguration(),
             new AppSettings());
         var applied = 0;
-        configuration.ConfigurationApplied += (_, _) => applied++;
+        string? observedKey = null;
+        configuration.ConfigurationApplied += (_, _) =>
+        {
+            observedKey = configuration.Current.Api.OmdbApiKey;
+            applied++;
+        };
 
         configuration.Apply(new AppSettings
         {
@@ -102,6 +107,7 @@ public sealed class LiveSettingsServiceTests
         });
 
         applied.Should().Be(1);
+        observedKey.Should().Be("configured");
         configuration.Current.Api.OmdbApiKey.Should().Be("configured");
     }
 
