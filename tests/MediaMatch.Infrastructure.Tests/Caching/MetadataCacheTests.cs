@@ -4,6 +4,7 @@ using FluentAssertions;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Time.Testing;
 
@@ -20,6 +21,80 @@ public sealed class MetadataCacheTests : IDisposable
             _memoryCache,
             defaultTtlMinutes: 5,
             persistentCacheDirectory: Path.Combine(Path.GetTempPath(), "MediaMatch", Guid.NewGuid().ToString("N")));
+    }
+
+    [Fact]
+    public void Constructor_WithoutPersistentDirectory_UsesMemoryOnlyStore()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+
+        var cache = new MetadataCache(memory);
+
+        cache.Store.Should().BeOfType<MemoryMetadataCacheStore>();
+    }
+
+    [Fact]
+    public void PersistentStoreConstructors_RequireExplicitDirectories()
+    {
+        GetPersistentDirectoryParameter(typeof(FileMetadataCacheStore))
+            .HasDefaultValue.Should().BeFalse();
+        GetPersistentDirectoryParameter(typeof(SqliteMetadataCacheStore))
+            .HasDefaultValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_NestedSameStripeLookup_ThrowsWithoutDeadlocking()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateSingleStripeCache(memory);
+
+        var action = async () => await cache
+            .GetOrCreateAsync(
+                "outer",
+                () => cache.GetOrCreateAsync(
+                    "inner",
+                    () => Task.FromResult("inner")))
+            .WaitAsync(TimeSpan.FromSeconds(2));
+
+        await action.Should()
+            .ThrowAsync<InvalidOperationException>()
+            .WithMessage("*cannot be re-entered*");
+    }
+
+    [Fact]
+    public async Task GetOrCreateAsync_IndependentFlowsOnSameStripe_Serialize()
+    {
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = CreateSingleStripeCache(memory);
+        var firstEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondEntered = false;
+
+        var first = Task.Run(() => cache.GetOrCreateAsync(
+            "first-flow",
+            async () =>
+            {
+                firstEntered.SetResult();
+                await releaseFirst.Task;
+                return 1;
+            }));
+        await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var second = Task.Run(() => cache.GetOrCreateAsync(
+            "second-flow",
+            () =>
+            {
+                secondEntered = true;
+                return Task.FromResult(2);
+            }));
+        await Task.Delay(50);
+
+        secondEntered.Should().BeFalse();
+        releaseFirst.SetResult();
+        (await Task.WhenAll(first, second)).Should().Equal(1, 2);
+        secondEntered.Should().BeTrue();
     }
 
     [Fact]
@@ -114,6 +189,28 @@ public sealed class MetadataCacheTests : IDisposable
     }
 
     public void Dispose() => _memoryCache.Dispose();
+
+    private static System.Reflection.ParameterInfo GetPersistentDirectoryParameter(
+        Type storeType) =>
+        storeType
+            .GetConstructors()
+            .Single()
+            .GetParameters()
+            .Single(parameter => parameter.Name == "persistentCacheDirectory");
+
+    private static MetadataCache CreateSingleStripeCache(IMemoryCache memory) =>
+        new(
+            memory,
+            60,
+            Path.Combine(
+                Path.GetTempPath(),
+                "MediaMatch",
+                nameof(MetadataCacheTests),
+                Guid.NewGuid().ToString("N")),
+            null,
+            null,
+            null,
+            entryLockCount: 1);
 }
 
 public sealed class PersistentMetadataCacheTests : IDisposable

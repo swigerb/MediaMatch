@@ -99,7 +99,13 @@ public partial class App : Microsoft.UI.Xaml.Application
         };
 
         // Shared infrastructure services (HTTP clients, providers, caching).
-        services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
+        services.AddMediaMatchInfrastructure(
+            apiConfig,
+            appSettings: savedSettings,
+            persistentCacheDirectory: Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MediaMatch",
+                "cache"));
 
         // Application-layer services.
         services.AddMediaMatchApplication();

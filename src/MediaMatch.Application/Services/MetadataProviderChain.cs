@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using MediaMatch.Application.Detection;
@@ -29,6 +30,8 @@ public sealed class MetadataProviderChain
     private readonly ILogger<MetadataProviderChain> _logger;
     private readonly TieredMetadataResolver? _tieredResolver;
     private readonly string? _pinnedProviderId;
+    private readonly ConcurrentDictionary<string, byte> _missingLegacyProviderWarnings =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Initializes a provider chain with optional local-first ordering.</summary>
     public MetadataProviderChain(
@@ -444,7 +447,8 @@ public sealed class MetadataProviderChain
                     ? parsedSeriesId
                     : 0,
                 candidate.Aliases,
-                candidate.ExternalIds);
+                candidate.ExternalIds,
+                candidate.Status);
             if (!IsLocalResolution(result, candidate) &&
                 !MatchEvidence.SeriesTitleMatches(
                     hint.SeriesTitle ?? releaseInfo.CleanTitle,
@@ -711,7 +715,7 @@ public sealed class MetadataProviderChain
             return null;
 
         var displayName = _tieredResolver?.GetProviderDisplayName(providerId);
-        return providers.FirstOrDefault(provider =>
+        var match = providers.FirstOrDefault(provider =>
             provider switch
             {
                 IMovieProvider movie =>
@@ -722,6 +726,15 @@ public sealed class MetadataProviderChain
                     episode.Name.Equals(displayName, StringComparison.OrdinalIgnoreCase),
                 _ => false
             });
+        if (match is null &&
+            _missingLegacyProviderWarnings.TryAdd(providerId, 0))
+        {
+            _logger.LogWarning(
+                "Registry metadata provider {ProviderId} has no matching legacy provider",
+                providerId);
+        }
+
+        return match;
     }
 
     private static IReadOnlyList<T> SelectTopMatches<T>(

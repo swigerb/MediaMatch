@@ -1,14 +1,18 @@
 using System.Net;
 using System.Text;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Tests.Caching;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using Moq.Protected;
 
@@ -87,6 +91,105 @@ public sealed class TvMazeEpisodeProviderTests
                     "/search/shows",
                     StringComparison.Ordinal)),
             ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UnifiedAdapterEndedSeries_EpisodeLookup_PersistsThirtyDayTtl()
+    {
+        const string searchJson =
+            """[{"score":1,"show":{"id":169,"name":"Breaking Bad","status":"Ended"}}]""";
+        const string episodesJson =
+            """[{"id":1,"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"}]""";
+        var handler = RecordingTvMazeHandler(searchJson, episodesJson);
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_tvmaze_adapter_ttl_");
+        var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        try
+        {
+            var time = new FakeTimeProvider(now);
+            using var memory = new MemoryCache(new MemoryCacheOptions());
+            using var store = new SqliteMetadataCacheStore(directory.FullName, time);
+            var cache = new MetadataCache(
+                memory,
+                timeProvider: time,
+                store: store);
+            var provider = CreateProvider(handler.Object, cache: cache);
+            var adapter = CreateAdapter(provider);
+
+            var candidates = await adapter.SearchAsync(
+                new MediaSearchQuery("Breaking Bad", MediaKinds.TvEpisode));
+            candidates.Should().ContainSingle()
+                .Which.Status.Should().Be("Ended");
+
+            await CreateAdapter(provider).GetEpisodesAsync(
+                candidates[0]);
+
+            await using var connection = new SqliteConnection(
+                $"Data Source={Path.Combine(directory.FullName, "metadata.db")}");
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                SELECT expires_utc
+                FROM provider_cache
+                WHERE operation = 'episodes';
+                """;
+            var expires = DateTimeOffset.FromUnixTimeSeconds(
+                Convert.ToInt64(await command.ExecuteScalarAsync()));
+
+            expires.Should().BeCloseTo(now.AddDays(30), TimeSpan.FromSeconds(1));
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task GetEpisodesAsync_LegacyThenUnified_ReusesOneEpisodeCacheEntry()
+    {
+        const string searchJson =
+            """[{"score":1,"show":{"id":169,"name":"Breaking Bad","status":"Ended"}}]""";
+        const string episodesJson =
+            """[{"id":1,"season":1,"number":1,"name":"Pilot","airdate":"2008-01-20"}]""";
+        var episodeRequests = 0;
+        var handler = RecordingTvMazeHandler(
+            searchJson,
+            episodesJson,
+            () => Interlocked.Increment(ref episodeRequests));
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_tvmaze_cache_key_");
+        try
+        {
+            using var memory = new MemoryCache(new MemoryCacheOptions());
+            using var store = new SqliteMetadataCacheStore(directory.FullName);
+            var cache = new MetadataCache(memory, store: store);
+            var provider = CreateProvider(handler.Object, cache: cache);
+            var adapter = CreateAdapter(provider);
+
+            await provider.GetEpisodesAsync(
+                new SearchResult("Legacy display title", 169, Status: "Ended"));
+            var candidates = await adapter.SearchAsync(
+                new MediaSearchQuery("Breaking Bad", MediaKinds.TvEpisode));
+            await CreateAdapter(provider).GetEpisodesAsync(candidates[0]);
+
+            episodeRequests.Should().Be(1);
+            await using var connection = new SqliteConnection(
+                $"Data Source={Path.Combine(directory.FullName, "metadata.db")}");
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                SELECT COUNT(*)
+                FROM provider_cache
+                WHERE operation = 'episodes';
+                """;
+            Convert.ToInt32(await command.ExecuteScalarAsync()).Should().Be(1);
+        }
+        finally
+        {
+            Directory.Delete(directory.FullName, recursive: true);
+        }
     }
 
     [Fact]
@@ -269,7 +372,8 @@ public sealed class TvMazeEpisodeProviderTests
 
     private static TvMazeEpisodeProvider CreateProvider(
         HttpMessageHandler handler,
-        int maxRetries = 0)
+        int maxRetries = 0,
+        MetadataCache? cache = null)
     {
         var http = new MediaMatchHttpClient(
             new HttpClient(handler),
@@ -277,9 +381,48 @@ public sealed class TvMazeEpisodeProviderTests
             maxRetries);
         return new TvMazeEpisodeProvider(
             http,
-            MetadataCacheTestFactory.Create(),
+            cache ?? MetadataCacheTestFactory.Create(),
             _config,
             NullLogger<TvMazeEpisodeProvider>.Instance);
+    }
+
+    private static LegacyMediaMetadataProviderAdapter CreateAdapter(
+        TvMazeEpisodeProvider provider) =>
+        new(
+            "tvmaze",
+            "TVMaze",
+            null,
+            provider,
+            ProviderAuthMode.Keyless,
+            episodeNativeIdType: ExternalIdType.TvMaze);
+
+    private static Mock<HttpMessageHandler> RecordingTvMazeHandler(
+        string searchJson,
+        string episodesJson,
+        Action? onEpisodeRequest = null)
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((
+                HttpRequestMessage request,
+                CancellationToken _) =>
+            {
+                var isSearch = request.RequestUri!.AbsolutePath == "/search/shows";
+                if (!isSearch)
+                    onEpisodeRequest?.Invoke();
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        isSearch ? searchJson : episodesJson,
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        return handler;
     }
 
     private static HttpMessageHandler SingleResponseHandler(

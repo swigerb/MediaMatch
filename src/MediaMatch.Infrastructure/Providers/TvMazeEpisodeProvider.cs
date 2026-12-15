@@ -111,7 +111,7 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
         var cacheKey = new MetadataCacheKey(
             "tvmaze",
             "episodes",
-            MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
+            MetadataCacheKey.SerializeEpisodeIdentity(series.Id),
             "none",
             "1");
 

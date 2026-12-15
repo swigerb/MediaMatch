@@ -13,8 +13,9 @@ public static class ServiceCollectionExtensions
     /// <summary>Uses SQLite for persistent metadata entries.</summary>
     public static IServiceCollection AddMediaMatchSqliteCache(
         this IServiceCollection services,
-        string? persistentCacheDirectory = null)
+        string persistentCacheDirectory)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(persistentCacheDirectory);
         services.RemoveAll<IMetadataCacheStore>();
         services.AddSingleton<IMetadataCacheStore>(sp =>
             new SqliteMetadataCacheStore(

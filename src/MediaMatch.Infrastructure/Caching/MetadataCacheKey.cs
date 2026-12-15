@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.Infrastructure.Caching;
 
@@ -60,6 +61,13 @@ public sealed record MetadataCacheKey
     }
 
     internal string GetFileName() => $"{GetStorageKey()}.json";
+
+    internal static string SerializeEpisodeIdentity(
+        int seriesId,
+        SortOrder? sortOrder = null) =>
+        sortOrder.HasValue
+            ? SerializeIdentity(seriesId, sortOrder.Value)
+            : seriesId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     internal static string SerializeIdentity(params object?[] values)
     {

@@ -28,7 +28,9 @@ public static class ServiceCollectionExtensions
     /// <param name="aniDbConfig">Optional AniDB configuration; uses defaults when <see langword="null"/>.</param>
     /// <param name="llmConfig">Optional LLM provider configuration; uses defaults when <see langword="null"/>.</param>
     /// <param name="appSettings">Optional application settings; uses defaults when <see langword="null"/>.</param>
-    /// <param name="persistentCacheDirectory">Optional profile-specific metadata cache root.</param>
+    /// <param name="persistentCacheDirectory">
+    /// Explicit profile-specific metadata cache root; omitted values register a memory-only store.
+    /// </param>
     /// <returns>The same <see cref="IServiceCollection"/> for chaining.</returns>
     public static IServiceCollection AddMediaMatchInfrastructure(
         this IServiceCollection services,
@@ -77,10 +79,12 @@ public static class ServiceCollectionExtensions
 
         // Metadata cache
         services.AddSingleton<IMetadataCacheStore>(sp =>
-            new FileMetadataCacheStore(
-                persistentCacheDirectory,
-                sp.GetRequiredService<ILogger<FileMetadataCacheStore>>(),
-                sp.GetService<TimeProvider>()));
+            string.IsNullOrWhiteSpace(persistentCacheDirectory)
+                ? new MemoryMetadataCacheStore()
+                : new FileMetadataCacheStore(
+                    persistentCacheDirectory,
+                    sp.GetRequiredService<ILogger<FileMetadataCacheStore>>(),
+                    sp.GetService<TimeProvider>()));
         services.AddSingleton<MetadataCache>(sp =>
             new MetadataCache(
                 sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),

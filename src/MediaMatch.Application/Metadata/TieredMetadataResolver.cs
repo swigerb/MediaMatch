@@ -428,8 +428,9 @@ public sealed class TieredMetadataResolver
         if (provider is null || !provider.IsConfigured)
             return [];
 
-        var seriesId = candidate.ProviderSeriesId ?? candidate.ProviderId;
-        return await provider.GetEpisodesAsync(seriesId, order, ct).ConfigureAwait(false);
+        return await provider
+            .GetEpisodesAsync(candidate, order, ct)
+            .ConfigureAwait(false);
     }
 
     public string GetProviderDisplayName(string? providerId) =>

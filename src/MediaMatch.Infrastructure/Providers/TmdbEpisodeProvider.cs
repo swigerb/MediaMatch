@@ -121,7 +121,7 @@ public sealed partial class TmdbEpisodeProvider :
         var cacheKey = new MetadataCacheKey(
             "tmdb",
             "tv-episodes",
-            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
+            MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             language,
             "1");
         var effectiveTtl = MetadataCachePolicy.GetSeriesTtl(

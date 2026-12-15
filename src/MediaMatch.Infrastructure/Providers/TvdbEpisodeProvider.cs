@@ -141,7 +141,7 @@ public sealed partial class TvdbEpisodeProvider :
         var cacheKey = new MetadataCacheKey(
             "tvdb",
             "episodes",
-            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
+            MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             GetLanguage(config),
             "1");
         try
