@@ -66,7 +66,18 @@ public sealed partial class PresetManagerDialog : ContentDialog
             preset => preset.Name,
             _persistPresets,
             RefreshList,
-            cancellationToken);
+            cancellationToken,
+            ConfirmDeleteAsync);
+
+    private async Task<bool> ConfirmDeleteAsync(PresetDefinitionSettings preset) =>
+        await _dialogService.ShowAsync(new ContentDialog
+        {
+            Title = "Delete preset?",
+            Content = $"Delete \"{PresetDisplayName(preset.Name)}\"? This cannot be undone.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close
+        }) == ContentDialogResult.Primary;
 
     private void RefreshList()
     {

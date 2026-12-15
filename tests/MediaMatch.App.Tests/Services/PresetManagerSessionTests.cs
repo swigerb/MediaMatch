@@ -228,8 +228,10 @@ public sealed class PresetManagerSessionTests
         presets.Should().Equal(new TestPreset("Updated"));
     }
 
-    [Fact]
-    public async Task Delete_PersistsOnceAndThenCommits()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Delete_PersistsOnlyAfterConfirmation(bool confirmed)
     {
         var presets = new List<TestPreset> { new("Keep"), new("Delete") };
         PresetManagerPendingAction? pending = PresetManagerPendingAction.Delete(1);
@@ -253,10 +255,17 @@ public sealed class PresetManagerSessionTests
                 proposed.Should().Equal(new TestPreset("Keep"));
                 presets.Should().Equal(new TestPreset("Keep"), new TestPreset("Delete"));
                 return Task.CompletedTask;
+            },
+            confirmDelete: preset =>
+            {
+                preset.Name.Should().Be("Delete");
+                return Task.FromResult(confirmed);
             });
 
-        persistCount.Should().Be(1);
-        presets.Should().Equal(new TestPreset("Keep"));
+        persistCount.Should().Be(confirmed ? 1 : 0);
+        presets.Should().Equal(confirmed
+            ? new[] { new TestPreset("Keep") }
+            : new[] { new TestPreset("Keep"), new TestPreset("Delete") });
     }
 
     [Fact]

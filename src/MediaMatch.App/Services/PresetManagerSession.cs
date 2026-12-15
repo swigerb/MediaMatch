@@ -37,7 +37,8 @@ public static class PresetManagerSession
         Func<TPreset, string?> getPresetName,
         Func<IReadOnlyList<TPreset>, CancellationToken, Task>? persistPresets = null,
         Action? presetsChanged = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<TPreset, Task<bool>>? confirmDelete = null)
         where TPreset : class
     {
         while (true)
@@ -61,6 +62,8 @@ public static class PresetManagerSession
                         $"Cannot delete preset at index {action.PresetIndex} because the list has changed.");
                 }
 
+                if (confirmDelete is null || !await confirmDelete(proposed[deleteIndex]))
+                    continue;
                 proposed.RemoveAt(deleteIndex);
             }
             else
