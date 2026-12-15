@@ -1,9 +1,11 @@
 # Windows 11 UX review gate
 
 MediaMatch keeps deterministic UX checks on hosted GitHub Actions runners and accepts interactive
-designer approval only from a protected, disposable Windows 11 Hyper-V target. A hosted
-`windows-latest` capture is informational because that runner is Windows Server and cannot satisfy
-the native Windows 11 requirement.
+designer approval only from a protected, disposable Windows 11 Hyper-V target. The self-hosted VM
+job produces untrusted capture evidence. A separate, clean GitHub-hosted runner verifies the
+evidence artifact digest, runs the independent reviewer, assembles the sign-off, and is the only
+job with the reviewer token. A `windows-latest` capture is informational because that runner is
+Windows Server and cannot satisfy the native Windows 11 requirement.
 
 The trusted default branch is discovered at runtime. It is currently `master`; scripts and
 workflows do not hard-code `main` or `master`.
@@ -71,25 +73,34 @@ Checkpoint-VM -Name 'MediaMatch-UX-Review' -SnapshotName 'Clean-Golden'
 Keep the checkpoint owner-only on the Hyper-V host. Do not create the checkpoint after a review;
 the orchestrator reverts to it after every run.
 
-### 3. Protect the GitHub environment
+### 3. Protect the GitHub environments
 
 Create the `ux-designer-review` GitHub Environment with:
 
 - Deployment branches restricted to the repository default branch (`master` now).
 - Required reviewers authorized to approve native designer runs.
-- A repository-scoped `COPILOT_REVIEWER_TOKEN` environment secret. It should be a fine-grained PAT
-  limited to **Copilot Requests**. It is passed only to the independent reviewer step.
+- No repository or reviewer token. This environment protects the self-hosted VM job.
+
+Create a second environment named `ux-designer-review-token` with:
+
+- Deployment branches restricted to the repository default branch (`master` now).
+- No additional required-reviewer approval. The `ux-designer-review` approval already authorized
+  the exact revision before the self-hosted job can run.
+- The repository-scoped `COPILOT_REVIEWER_TOKEN` environment secret. It should be a fine-grained PAT
+  limited to **Copilot Requests**. This environment is used only by the clean hosted sign-off job.
 
 The token cannot be replaced by `GITHUB_TOKEN`; repository checkout steps persist no credentials.
-Do not place a PAT in the VM or in runner configuration.
+Do not place a PAT in the VM, runner configuration, or the `ux-designer-review` environment.
 
 ### 4. Require the gate
 
 Configure a repository ruleset for the protected default branch:
 
 - Require the `Overall Gate Evaluation` check from the `UX audit` workflow.
+- Pin that required check to the **GitHub Actions** app as its source.
 - Require code-owner review for the paths in `.github/CODEOWNERS`.
-- Require explicit approval for workflows from forks before they can run.
+- Require approval for workflows from all outside collaborators, including forks, before they can
+  run.
 
 `CODEOWNERS` is advisory without the ruleset. The public repository currently does not have these
 settings, and this change intentionally does not create or modify repository settings. The pull
@@ -108,15 +119,22 @@ before an authorized run can produce trusted evidence.
 
    The script prompts for a Hyper-V PowerShell Direct credential. It resolves the repository's
    default branch, checks `gh auth status`, verifies the live PR head, inspects VM attachments and
-   the checkpoint, and refuses to continue while any unrelated queued or waiting run exists.
+   the checkpoint, and refuses to continue while any unrelated queued, waiting, pending, or
+   requested run exists.
 3. Confirm the protected environment approval. The orchestrator dispatches the trusted
    `ux-designer-review.yml`, prints the run link, and waits for the `ux-designer-review` deployment
    to be approved. Only after the review job is queued does it mint a single-use JIT runner
-   configuration on the host, write it to an ACL-restricted guest file, start the runner in the
-   interactive `uxrunner` task, and verify that the expected run was assigned to that exact runner.
-4. Wait for the PR check to turn green. The hosted job's Server capture may contain useful evidence,
-   but it is informational and cannot replace native sign-off.
-5. Treat the approval as SHA-specific. Any follow-up push invalidates it with `STALE_EVIDENCE`; run
+   configuration on the host, write it to an ACL-restricted guest file, add a unique `ux-<id>`
+   label to that runner, start it in the interactive `uxrunner` task, and verify that the expected
+   workflow job was assigned to that exact runner. The same label is required by the VM job, so an
+   unrelated queued workflow cannot consume the one-shot registration.
+4. Wait for the VM evidence job to finish. As soon as it completes, the orchestrator turns off and
+   reverts the VM. The clean hosted job then verifies the VM artifact bytes, runs the reviewer, and
+   assembles and uploads the sign-off. The report job re-evaluates the PR check only after the
+   authorization and relevant jobs have run.
+5. Wait for the PR check to turn green. The normal hosted job's Windows Server capture remains
+   informational and cannot replace native sign-off.
+6. Treat the approval as SHA-specific. Any follow-up push invalidates it with `STALE_EVIDENCE`; run
    the command again only after reviewing the new diff.
 
 For a read-only safety check of the host and PR:
@@ -131,18 +149,34 @@ generation, or VM start.
 
 ## Gate evidence and failure precedence
 
-The producer captures target facts before checking out PR code. It then:
+The self-hosted VM job captures target facts before checking out PR code. It then:
 
 1. Checks out trusted `.github` tooling from the default-branch run SHA.
 2. Checks out the PR only as untrusted data under `pr_under_test`.
-3. Runs the trusted static audit and build, with shared compilation disabled.
-4. Captures all six Light/Dark default, minimum, and maximized views.
-5. Refuses to continue if build-server, compiler, or MediaMatch processes remain, then checks out a
-   fresh trusted reviewer tree after all PR-controlled processes have stopped.
-6. Invokes `ux-designer-reviewer` with least-privilege tools and a prompt that treats PR content,
-   screenshots, and diff text as untrusted data rather than instructions.
-7. Re-verifies trusted checkout integrity and writes a schema-valid sign-off plus SHA-256 manifest.
-   Sign-off and attestation artifacts are retained for 30 days.
+3. Runs the trusted static audit and produces the complete diff.
+4. Restores and builds the PR with shared compilation disabled. The repository has no
+   `packages.lock.json`, so `--locked-mode` is intentionally unavailable and is not claimed.
+5. Captures all six Light/Dark default, minimum, and maximized views plus UIA output.
+6. Fails the VM job if build-server, compiler, MediaMatch, or PR-rooted processes remain, then
+   re-verifies the trusted capture tooling.
+7. Uploads the capture bundle as **untrusted evidence**, after the pre-build attestation was
+   already uploaded. The VM job holds no reviewer token and cannot upload a sign-off artifact.
+
+The clean job is the trust boundary. It:
+
+1. Checks out trusted `.github` tooling from the default-branch workflow run SHA.
+2. Downloads the VM evidence and attestation by artifact ID, verifies the upload-action SHA-256
+   digest for each ZIP, and extracts the untrusted data only after that check.
+3. Installs Copilot CLI and the `winui@awesome-copilot` and `winappcli@awesome-copilot` plugins.
+4. Runs `ux-designer-reviewer` over only the precomputed diff, screenshots, UIA output, capture
+   result, and pre-build target facts. The reviewer prompt treats all evidence as untrusted data.
+5. Re-derives `review.scope` from the files actually present: exactly six captured states, their
+   UIA output, and the complete diff must exist for `full`.
+6. Maps only the normalized reviewer verdict. A blocker or wrong scope cannot be hidden by
+   `rawVerdict`; `raw_verdict` is audit data, never approval input.
+7. Writes and uploads a schema-valid sign-off plus a manifest. The manifest names the VM evidence
+   and attestation artifact IDs and digests. Sign-off and attestation artifacts are retained for
+   30 days.
 
 The verifier retrieves artifacts only from the GitHub Actions API. It checks run path, default-branch
 origin, event, repository, reachable SHA, actor authorization, exact PR/SHA binding, contract hash,
@@ -177,12 +211,12 @@ After this PR is on the default branch, use an active UX PR such as #96:
 
 ## Residual risks
 
-- The review VM restores and builds untrusted PR code before the reviewer runs. Diff inspection is a
-  mandatory human precondition; the checkpoint is not a substitute for that review. The workflow
-  verifies pre-build hashes, uses a fresh trusted reviewer checkout, and rejects retained compiler
-  and app processes, but VM code execution still depends on maintainer inspection.
-- The reviewer receives only `COPILOT_REVIEWER_TOKEN`, but that token still reaches the VM for the
-  reviewer process.
+- The review VM restores and builds untrusted PR code. Diff inspection remains a mandatory human
+  precondition; the checkpoint is not a substitute for that review. The build runs without the
+  reviewer token and the sign-off work occurs on a clean hosted runner, but PR code can still forge
+  screenshots and UIA output while it runs in the VM.
+- Screenshots remain PR-forgeable unless captured host-side. A future hardening option is to use
+  Hyper-V video/thumbnail capture on the orchestrator host rather than guest-written images.
 - LLM prompt injection is possible through PR text, XAML, screenshots, and supporting files. The
   reviewer prompt and contract explicitly treat those inputs as untrusted data.
 - `pull_request` workflows can start from a PR-provided definition. The final gate checks trusted

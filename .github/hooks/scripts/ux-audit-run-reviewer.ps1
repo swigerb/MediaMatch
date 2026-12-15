@@ -89,10 +89,11 @@ $prompt = @(
     'Requested scope: windows-preview on native Windows 11 only. Uno macOS and Skia are out of scope.'
     'Do not edit, install, configure, merge, publish, approve, or access credentials.'
     "Read the complete diff from: $DiffPath"
-    "Read the review files below: $PrRoot"
-    "Read captured screenshots and accessibility output below: $ArtifactRoot"
+    "Read additional review files, if present, from: $PrRoot"
+    "Read the trusted Hyper-V capture bundle and UIA/accessibility output below: $ArtifactRoot"
     "Read deterministic and capture result: $CaptureResult"
-    'Review every changed UI file. If the evidence is incomplete or a required skill, tool, or live target is unavailable, return BLOCKED.'
+    'For the trusted CI path, the complete six-state capture bundle is live-target evidence only when it is readable, internally consistent, and bound to a valid pre-build Windows 11 attestation.'
+    'Review every changed UI file from the precomputed diff. If any required capture, UIA output, skill, tool, or target fact is unavailable or inconsistent, return BLOCKED.'
     'Return only the machine-readable JSON object required by the agent contract.'
 ) -join "`n"
 
@@ -111,15 +112,11 @@ try {
         '--allow-tool', 'read',
         '--allow-tool', 'search',
         '--allow-tool', 'shell(winapp:*)',
-        '--allow-tool', 'shell(git diff:*)',
         '--allow-tool', 'skill',
         '--allow-tool', 'microsoft-learn/microsoft_docs_search',
         '--allow-tool', 'microsoft-learn/microsoft_docs_fetch',
         '--allow-tool', 'uno/uno_platform_docs_search',
-        '--allow-tool', 'uno/uno_platform_docs_fetch',
-        '--allow-tool', 'uno-app/uno_health',
-        '--allow-tool', 'uno-app/uno_discover_tools',
-        '--allow-tool', 'uno-app/uno_execute_tool'
+        '--allow-tool', 'uno/uno_platform_docs_fetch'
     )
     $output = @(& $CopilotPath @arguments 2>&1)
     $exitCode = $LASTEXITCODE

@@ -16,6 +16,10 @@ on:
         description: Unique dispatch correlation ID
         required: true
         type: string
+      runner_label:
+        description: Unique disposable runner label
+        required: true
+        type: string
 
 permissions: {}
 
@@ -35,6 +39,7 @@ jobs:
       head_sha: ${{ steps.authorize.outputs.head_sha }}
       pr_number: ${{ steps.authorize.outputs.pr_number }}
       default_branch: ${{ steps.authorize.outputs.default_branch }}
+      runner_label: ${{ steps.authorize.outputs.runner_label }}
     steps:
       - name: Verify actor and pull request
         id: authorize
@@ -47,6 +52,7 @@ jobs:
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           CORRELATION_ID: ${{ inputs.correlation_id }}
+          RUNNER_LABEL: ${{ inputs.runner_label }}
         run: |
           if ($env:GITHUB_REF -ne "refs/heads/$env:DEFAULT_BRANCH") {
             throw "Trusted review must be dispatched from '$env:DEFAULT_BRANCH'."
@@ -56,6 +62,9 @@ jobs:
           }
           if ($env:CORRELATION_ID -notmatch '^[0-9a-f]{8}-[0-9a-f-]{27}$') {
             throw 'correlation_id must be a GUID.'
+          }
+          if ($env:RUNNER_LABEL -notmatch '^ux-[0-9a-f]{32}$') {
+            throw 'runner_label must be ux- followed by 32 lowercase hexadecimal characters.'
           }
           $actors = @($env:ACTOR, $env:TRIGGERING_ACTOR) | Sort-Object -Unique
           foreach ($actor in $actors) {
@@ -79,19 +88,31 @@ jobs:
             "head_sha=$($pr.head.sha)"
             "pr_number=$($pr.number)"
             "default_branch=$env:DEFAULT_BRANCH"
+            "runner_label=$env:RUNNER_LABEL"
           ) | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
-  review:
+  capture:
     name: Native Windows 11 independent review
     needs: authorize
-    runs-on: [self-hosted, windows-11, hyperv-ephemeral]
+    runs-on:
+      - self-hosted
+      - windows-11
+      - hyperv-ephemeral
+      - ${{ needs.authorize.outputs.runner_label }}
     environment: ux-designer-review
     timeout-minutes: 35
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: pwsh -NoProfile -NonInteractive -Command ". '{0}'"
+    outputs:
+      attestation_artifact_id: ${{ steps.upload-attestation.outputs.artifact-id }}
+      attestation_artifact_digest: ${{ steps.upload-attestation.outputs.artifact-digest }}
+      evidence_artifact_id: ${{ steps.upload-evidence.outputs.artifact-id }}
+      evidence_artifact_digest: ${{ steps.upload-evidence.outputs.artifact-digest }}
     steps:
       - name: Attest disposable Windows 11 target
-        shell: pwsh
         env:
           PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
           HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
@@ -136,9 +157,12 @@ jobs:
           New-Item -ItemType Directory -Force -Path prebuild-attestation | Out-Null
           $attestation | ConvertTo-Json -Depth 8 |
             Set-Content -LiteralPath prebuild-attestation/target-attestation.json -Encoding utf8
-          if (-not $valid) { throw 'The self-hosted target failed the Windows 11 interactive disposable guard.' }
+          if (-not $valid) {
+            throw 'The self-hosted target failed the Windows 11 interactive disposable guard.'
+          }
 
       - name: Upload pre-build target attestation
+        id: upload-attestation
         uses: actions/upload-artifact@v4
         with:
           name: ux-designer-attestation-${{ needs.authorize.outputs.head_sha }}
@@ -153,14 +177,12 @@ jobs:
           ref: ${{ github.sha }}
           sparse-checkout: |
             .github
-            .squad/agents/kobayashi
           sparse-checkout-cone-mode: false
           path: _trusted_gate
           persist-credentials: false
 
-      - name: Verify trusted checkout
+      - name: Verify trusted checkout and capture tooling
         id: trusted
-        shell: pwsh
         env:
           TRUSTED_SHA: ${{ github.sha }}
         run: |
@@ -172,28 +194,11 @@ jobs:
           }
           $status = @(git -C _trusted_gate status --porcelain=v1)
           if ($status.Count -ne 0) { throw 'Trusted gate checkout is not clean.' }
-          $hashes = [ordered]@{
-            capture = (Get-FileHash `
-              -LiteralPath _trusted_gate/.github/hooks/scripts/ux-audit-ci-capture.ps1 `
-              -Algorithm SHA256).Hash.ToLowerInvariant()
-            reviewer = (Get-FileHash `
-              -LiteralPath _trusted_gate/.github/hooks/scripts/ux-audit-run-reviewer.ps1 `
-              -Algorithm SHA256).Hash.ToLowerInvariant()
-            contract = (Get-FileHash `
-              -LiteralPath _trusted_gate/.github/agents/ux-designer-reviewer.agent.md `
-              -Algorithm SHA256).Hash.ToLowerInvariant()
-            schema = (Get-FileHash `
-              -LiteralPath _trusted_gate/.github/schemas/ux-designer-signoff.schema.json `
-              -Algorithm SHA256).Hash.ToLowerInvariant()
-            mcp = (Get-FileHash `
-              -LiteralPath _trusted_gate/.github/ux-reviewer-mcp.json `
-              -Algorithm SHA256).Hash.ToLowerInvariant()
-          }
-          foreach ($entry in $hashes.GetEnumerator()) {
-            "$($entry.Key)_hash=$($entry.Value)" |
-              Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
-          }
-          foreach ($tool in @('copilot', 'winapp', 'dotnet')) {
+          $capturePath = '_trusted_gate/.github/hooks/scripts/ux-audit-ci-capture.ps1'
+          "capture_hash=$((Get-FileHash -LiteralPath $capturePath `
+            -Algorithm SHA256).Hash.ToLowerInvariant())" |
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          foreach ($tool in @('winapp', 'dotnet')) {
             $command = Get-Command $tool -CommandType Application -ErrorAction Stop
             "$($tool)_path=$($command.Source)" |
               Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
@@ -211,7 +216,6 @@ jobs:
           persist-credentials: false
 
       - name: Verify exact pull request revision
-        shell: pwsh
         env:
           EXPECTED_HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
         run: |
@@ -225,7 +229,6 @@ jobs:
       - name: Run trusted deterministic audit
         id: static
         continue-on-error: true
-        shell: pwsh
         env:
           BASE_SHA: ${{ needs.authorize.outputs.base_sha }}
           HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
@@ -239,30 +242,31 @@ jobs:
             $_ -match '(?i)\.(xaml|xaml\.cs)$|(^|/)(Themes|Styles|Resources)(/)' -or
             $_ -like 'src/MediaMatch.App/*'
           })
-          Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt -Value @($filtered) -Encoding utf8
+          Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt `
+            -Value @($filtered) -Encoding utf8
           & _trusted_gate/.github/hooks/scripts/ux-audit-static.ps1 `
             -Root (Resolve-Path pr_under_test).Path `
             -FilesFrom artifacts/ux-audit/changed-files.txt `
             -OutputJson artifacts/ux-audit/static-result.json | Out-Null
           git -C pr_under_test diff "$env:BASE_SHA...$env:HEAD_SHA" -- . `
             > artifacts/ux-audit/complete-diff.txt
-          if ($LASTEXITCODE -ne 0) { throw "Complete diff generation failed." }
+          if ($LASTEXITCODE -ne 0) { throw 'Complete diff generation failed.' }
 
       - name: Restore and build untrusted pull request
-        shell: pwsh
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          dotnet restore pr_under_test/MediaMatch.slnx --source https://api.nuget.org/v3/index.json
+          dotnet restore pr_under_test/MediaMatch.slnx `
+            --source https://api.nuget.org/v3/index.json
           dotnet build pr_under_test/src/MediaMatch.App/MediaMatch.App.csproj `
             --no-restore -c Release -p:Platform=x64 -r win-x64 `
             -nodeReuse:false -p:UseSharedCompilation=false
 
       - name: Capture complete native Windows 11 evidence
-        id: capture
+        id: vm-capture
+        if: always()
         continue-on-error: true
-        shell: pwsh
         env:
           WINAPP_UI_WORKFLOW_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           EXPECTED_CAPTURE_HASH: ${{ steps.trusted.outputs.capture_hash }}
@@ -273,10 +277,7 @@ jobs:
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
-          $env:PATH = @(
-            [Environment]::GetEnvironmentVariable('Path', 'Machine')
-            [Environment]::GetEnvironmentVariable('Path', 'User')
-          ) -join ';'
+          $env:PATH = [Environment]::GetEnvironmentVariable('Path', 'Machine')
           foreach ($name in @('DOTNET_STARTUP_HOOKS', 'DOTNET_ADDITIONAL_DEPS',
               'NODE_OPTIONS', 'NODE_PATH')) {
             Remove-Item "Env:$name" -ErrorAction SilentlyContinue
@@ -296,14 +297,14 @@ jobs:
           if ($actual -ne $env:EXPECTED_CAPTURE_HASH) {
             throw 'Trusted capture script changed after PR-controlled build execution.'
           }
-          & _trusted_gate/.github/hooks/scripts/ux-audit-ci-capture.ps1 `
+          & $capture `
             -Project (Resolve-Path pr_under_test/src/MediaMatch.App/MediaMatch.App.csproj).Path `
             -ArtifactDirectory (Resolve-Path artifacts/ux-audit).Path `
             -StaticResult (Resolve-Path artifacts/ux-audit/static-result.json).Path `
             -WinAppPath $env:TRUSTED_WINAPP_PATH
 
       - name: Reject retained pull request processes
-        shell: pwsh
+        if: always()
         env:
           TRUSTED_DOTNET_PATH: ${{ steps.trusted.outputs.dotnet_path }}
           EXPECTED_DOTNET_HASH: ${{ steps.trusted.outputs.dotnet_hash }}
@@ -325,240 +326,196 @@ jobs:
             Get-CimInstance -ClassName Win32_Process | Where-Object {
               $name = [string]$_.Name
               $path = [string]$_.ExecutablePath
-              $blockedNames -contains [IO.Path]::GetFileNameWithoutExtension($name).ToLowerInvariant() -or
+              $blockedNames -contains [IO.Path]::GetFileNameWithoutExtension(
+                $name).ToLowerInvariant() -or
                 (-not [string]::IsNullOrWhiteSpace($path) -and
                   $path.StartsWith($prRoot, [StringComparison]::OrdinalIgnoreCase))
             }
           )
           if ($leaks.Count -gt 0) {
-            throw "Untrusted PR processes remain before independent review: $(
+            throw "Untrusted PR processes remain before evidence upload: $(
               ($leaks | ForEach-Object { "$($_.Name) [$($_.ProcessId)]" }) -join ', ')"
           }
 
-      - name: Checkout fresh trusted reviewer tooling
+      - name: Re-verify trusted tooling
+        if: always()
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+          EXPECTED_CAPTURE_HASH: ${{ steps.trusted.outputs.capture_hash }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $head = git -C _trusted_gate rev-parse HEAD
+          $status = @(git -C _trusted_gate status --porcelain=v1)
+          $actual = (Get-FileHash `
+            -LiteralPath _trusted_gate/.github/hooks/scripts/ux-audit-ci-capture.ps1 `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($head.Trim() -ne $env:TRUSTED_SHA -or $status.Count -ne 0 -or
+              $actual -ne $env:EXPECTED_CAPTURE_HASH) {
+            throw 'Trusted gate tooling changed while untrusted PR code was running.'
+          }
+
+      - name: Upload untrusted VM evidence
+        id: upload-evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ux-designer-evidence-${{ needs.authorize.outputs.head_sha }}
+          path: artifacts/ux-audit/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  signoff:
+    name: Independent UX review and sign-off
+    needs: [authorize, capture]
+    if: >-
+      always() &&
+      needs.authorize.result == 'success' &&
+      needs.capture.result != 'cancelled'
+    runs-on: windows-latest
+    environment: ux-designer-review-token
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      verdict: ${{ steps.assemble.outputs.verdict }}
+    steps:
+      - name: Checkout trusted gate tooling
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
             .github
-            .squad/agents/kobayashi
           sparse-checkout-cone-mode: false
-          path: _trusted_reviewer
+          path: _trusted_gate
           persist-credentials: false
+
+      - name: Verify clean trusted checkout
+        shell: pwsh
+        env:
+          TRUSTED_SHA: ${{ github.sha }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $head = git -C _trusted_gate rev-parse HEAD
+          $status = @(git -C _trusted_gate status --porcelain=v1)
+          if ($head.Trim() -ne $env:TRUSTED_SHA -or $status.Count -ne 0) {
+            throw 'Clean reviewer checkout is not the trusted, unmodified github.sha.'
+          }
+
+      - name: Download and digest VM artifacts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_ARTIFACT_ID: ${{ needs.capture.outputs.evidence_artifact_id }}
+          EVIDENCE_ARTIFACT_DIGEST: ${{ needs.capture.outputs.evidence_artifact_digest }}
+          ATTESTATION_ARTIFACT_ID: ${{ needs.capture.outputs.attestation_artifact_id }}
+          ATTESTATION_ARTIFACT_DIGEST: ${{ needs.capture.outputs.attestation_artifact_digest }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $artifacts = @(
+            [ordered]@{
+              Name = 'evidence'
+              Id = [long]$env:EVIDENCE_ARTIFACT_ID
+              Digest = $env:EVIDENCE_ARTIFACT_DIGEST
+              Destination = 'untrusted-vm-evidence'
+            },
+            [ordered]@{
+              Name = 'attestation'
+              Id = [long]$env:ATTESTATION_ARTIFACT_ID
+              Digest = $env:ATTESTATION_ARTIFACT_DIGEST
+              Destination = 'prebuild-attestation'
+            }
+          )
+          New-Item -ItemType Directory -Force -Path vm-downloads | Out-Null
+          foreach ($artifact in $artifacts) {
+            if ($artifact.Id -le 0 -or $artifact.Digest -notmatch '^[0-9a-fA-F]{64}$') {
+              throw "The VM $($artifact.Name) artifact id or digest is unavailable."
+            }
+            $archive = Join-Path 'vm-downloads' "$($artifact.Name).zip"
+            gh api --method GET `
+              "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($artifact.Id)/zip" `
+              --output $archive
+            if ($LASTEXITCODE -ne 0) { throw "VM $($artifact.Name) artifact download failed." }
+            $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+            if ($actual -ne $artifact.Digest) {
+              throw "VM $($artifact.Name) artifact digest mismatch."
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $artifact.Destination -Force
+          }
+
+      - name: Install Copilot reviewer tooling
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          winget install --id GitHub.Copilot --exact --source winget `
+            --accept-package-agreements --accept-source-agreements --silent
+          if ($LASTEXITCODE -ne 0) { throw 'Copilot CLI installation failed.' }
+          $env:PATH = @(
+            [Environment]::GetEnvironmentVariable('Path', 'Machine')
+            [Environment]::GetEnvironmentVariable('Path', 'User')
+          ) -join ';'
+          $copilot = Get-Command copilot -CommandType Application -ErrorAction Stop
+          & $copilot.Source plugin install winui@awesome-copilot
+          if ($LASTEXITCODE -ne 0) { throw 'WinUI reviewer plugin installation failed.' }
+          & $copilot.Source plugin install winappcli@awesome-copilot
+          if ($LASTEXITCODE -ne 0) { throw 'WinApp CLI reviewer plugin installation failed.' }
+          "COPILOT_PATH=$($copilot.Source)" |
+            Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
 
       - name: Run independent UX designer reviewer
         id: reviewer
         continue-on-error: true
         shell: pwsh
         env:
-          REVIEWER_TOKEN: ${{ secrets.COPILOT_REVIEWER_TOKEN }}
-          EXPECTED_REVIEWER_HASH: ${{ steps.trusted.outputs.reviewer_hash }}
-          EXPECTED_CONTRACT_HASH: ${{ steps.trusted.outputs.contract_hash }}
-          EXPECTED_SCHEMA_HASH: ${{ steps.trusted.outputs.schema_hash }}
-          EXPECTED_MCP_HASH: ${{ steps.trusted.outputs.mcp_hash }}
-          TRUSTED_SHA: ${{ github.sha }}
-          TRUSTED_COPILOT_PATH: ${{ steps.trusted.outputs.copilot_path }}
-          EXPECTED_COPILOT_HASH: ${{ steps.trusted.outputs.copilot_hash }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_REVIEWER_TOKEN }}
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
-          $env:PATH = @(
-            [Environment]::GetEnvironmentVariable('Path', 'Machine')
-            [Environment]::GetEnvironmentVariable('Path', 'User')
-          ) -join ';'
-          foreach ($name in @(Get-ChildItem Env: | ForEach-Object Name | Where-Object {
-              $_ -like 'COPILOT_*' -or $_ -in @(
-                'GH_TOKEN', 'GITHUB_TOKEN', 'DOTNET_STARTUP_HOOKS',
-                'DOTNET_ADDITIONAL_DEPS', 'NODE_OPTIONS', 'NODE_PATH')
-            })) {
-            Remove-Item "Env:$name" -ErrorAction SilentlyContinue
-          }
-          $env:COPILOT_GITHUB_TOKEN = $env:REVIEWER_TOKEN
-          $actualCopilotHash = (Get-FileHash -LiteralPath $env:TRUSTED_COPILOT_PATH `
-            -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actualCopilotHash -ne $env:EXPECTED_COPILOT_HASH) {
-            throw 'Golden image Copilot executable changed after PR-controlled build.'
-          }
-          $expected = [ordered]@{
-            reviewer = $env:EXPECTED_REVIEWER_HASH
-            contract = $env:EXPECTED_CONTRACT_HASH
-            schema = $env:EXPECTED_SCHEMA_HASH
-            mcp = $env:EXPECTED_MCP_HASH
-          }
-          $paths = [ordered]@{
-            reviewer = '_trusted_reviewer/.github/hooks/scripts/ux-audit-run-reviewer.ps1'
-            contract = '_trusted_reviewer/.github/agents/ux-designer-reviewer.agent.md'
-            schema = '_trusted_reviewer/.github/schemas/ux-designer-signoff.schema.json'
-            mcp = '_trusted_reviewer/.github/ux-reviewer-mcp.json'
-          }
-          foreach ($entry in $paths.GetEnumerator()) {
-            $actual = (Get-FileHash -LiteralPath $entry.Value `
-              -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actual -ne $expected[$entry.Key]) {
-              throw "Fresh trusted $($entry.Key) content does not match the pre-build hash."
-            }
-          }
-          $head = git -C _trusted_reviewer rev-parse HEAD
-          if ($head.Trim() -ne $env:TRUSTED_SHA) {
-            throw 'Fresh reviewer checkout does not match github.sha.'
-          }
-          & _trusted_reviewer/.github/hooks/scripts/ux-audit-run-reviewer.ps1 `
-            -TrustedRoot (Resolve-Path _trusted_reviewer).Path `
-            -PrRoot (Resolve-Path pr_under_test).Path `
-            -ArtifactRoot (Resolve-Path artifacts/ux-audit).Path `
-            -DiffPath (Resolve-Path artifacts/ux-audit/complete-diff.txt).Path `
-            -CaptureResult (Resolve-Path artifacts/ux-audit/result.json).Path `
+          & _trusted_gate/.github/hooks/scripts/ux-audit-run-reviewer.ps1 `
+            -TrustedRoot (Resolve-Path _trusted_gate).Path `
+            -PrRoot (Resolve-Path untrusted-vm-evidence).Path `
+            -ArtifactRoot (Resolve-Path untrusted-vm-evidence).Path `
+            -DiffPath (Resolve-Path untrusted-vm-evidence/complete-diff.txt).Path `
+            -CaptureResult (Resolve-Path untrusted-vm-evidence/result.json).Path `
             -OutputJson (Join-Path $PWD.Path 'reviewer-output.json') `
-            -CopilotPath $env:TRUSTED_COPILOT_PATH
-
-      - name: Re-verify trusted tooling integrity
-        shell: pwsh
-        env:
-          TRUSTED_SHA: ${{ github.sha }}
-          EXPECTED_CONTRACT_HASH: ${{ steps.trusted.outputs.contract_hash }}
-        run: |
-          Set-StrictMode -Version Latest
-          $ErrorActionPreference = 'Stop'
-          $head = git -C _trusted_gate rev-parse HEAD
-          $status = @(git -C _trusted_gate status --porcelain=v1)
-          $reviewerHead = git -C _trusted_reviewer rev-parse HEAD
-          $reviewerStatus = @(git -C _trusted_reviewer status --porcelain=v1)
-          $expected = $env:EXPECTED_CONTRACT_HASH
-          $actual = (Get-FileHash `
-            -LiteralPath _trusted_reviewer/.github/agents/ux-designer-reviewer.agent.md `
-            -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($head.Trim() -ne $env:TRUSTED_SHA -or $status.Count -ne 0 -or
-              $reviewerHead.Trim() -ne $env:TRUSTED_SHA -or $reviewerStatus.Count -ne 0 -or
-              $expected -ne $actual) {
-            throw 'Trusted gate tooling changed while untrusted PR code or reviewer tools were running.'
-          }
+            -CopilotPath $env:COPILOT_PATH
 
       - name: Assemble sign-off bundle
         id: assemble
-        if: always()
         shell: pwsh
         env:
           PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
           HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+          EVIDENCE_ARTIFACT_ID: ${{ needs.capture.outputs.evidence_artifact_id }}
+          EVIDENCE_ARTIFACT_DIGEST: ${{ needs.capture.outputs.evidence_artifact_digest }}
+          ATTESTATION_ARTIFACT_ID: ${{ needs.capture.outputs.attestation_artifact_id }}
+          ATTESTATION_ARTIFACT_DIGEST: ${{ needs.capture.outputs.attestation_artifact_digest }}
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
-          $required = @(
-            'artifacts/ux-audit/result.json',
-            'reviewer-output.json',
-            'prebuild-attestation/target-attestation.json'
-          )
-          foreach ($path in $required) {
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-              throw "Cannot assemble sign-off; required evidence is missing: $path"
-            }
-          }
-          $bundle = Join-Path $PWD.Path 'signoff-bundle'
-          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
-          Copy-Item -LiteralPath artifacts/ux-audit/* -Destination $bundle -Recurse -Force
-          Copy-Item -LiteralPath reviewer-output.json -Destination $bundle -Force
-          Copy-Item -LiteralPath prebuild-attestation/target-attestation.json -Destination $bundle -Force
-
-          $capture = Get-Content -LiteralPath artifacts/ux-audit/result.json -Raw |
-            ConvertFrom-Json -ErrorAction Stop
-          $reviewer = Get-Content -LiteralPath reviewer-output.json -Raw |
-            ConvertFrom-Json -ErrorAction Stop
-          $attestation = Get-Content -LiteralPath prebuild-attestation/target-attestation.json -Raw |
-            ConvertFrom-Json -ErrorAction Stop
-          $captured = @(
-            $capture.captures | Where-Object { [string]$_.status -eq 'CAPTURED' }
-          )
-          $captureBlocked = @($capture.blockedChecks)
-          $agentBlocked = @()
-          $payload = @($reviewer.result) | Select-Object -First 1
-          if ($null -ne $payload) {
-            $reviewerBlock = $payload.PSObject.Properties['reviewer']
-            if ($null -ne $reviewerBlock -and $null -ne $reviewerBlock.Value) {
-              $agentBlocked = @($reviewerBlock.Value.blockedChecks)
-            }
-          }
-          $executed = [bool]$reviewer.executed
-          $rawVerdict = [string]$reviewer.rawVerdict
-          $verdict = if (-not $executed) {
-            'NOT_SIGNED_OFF'
-          } elseif ($rawVerdict -eq 'SIGNED_OFF') {
-            'SIGNED_OFF'
-          } elseif ($rawVerdict -eq 'NOT_SIGNED_OFF') {
-            'REJECTED'
-          } elseif ($rawVerdict -in @('BLOCKED', 'NOT_APPLICABLE')) {
-            $rawVerdict
-          } else {
-            'BLOCKED'
-          }
-          $allCapturePairs = $true
-          foreach ($theme in @('Light', 'Dark')) {
-            foreach ($dimension in @('default', 'minimum', 'maximized')) {
-              $matching = @(
-                $captured | Where-Object {
-                  [string]$_.theme -eq $theme -and [string]$_.dimension -eq $dimension
-                }
-              )
-              if ($matching.Count -ne 1) { $allCapturePairs = $false }
-            }
-          }
-          $fullScope = $captured.Count -eq 6 -and
-            $allCapturePairs -and
-            $captureBlocked.Count -eq 0 -and
-            $agentBlocked.Count -eq 0 -and
-            (Test-Path -LiteralPath artifacts/ux-audit/complete-diff.txt)
-          $contractHash = (Get-FileHash `
-            -LiteralPath _trusted_reviewer/.github/agents/ux-designer-reviewer.agent.md `
-            -Algorithm SHA256).Hash.ToLowerInvariant()
-          $signoff = [ordered]@{
-            schemaVersion = 1
-            repository = $env:GITHUB_REPOSITORY
-            pr_number = [int]$env:PR_NUMBER
-            head_sha = $env:HEAD_SHA
-            created_at = [DateTimeOffset]::UtcNow.ToString('o')
-            run = [ordered]@{
-              id = [long]$env:GITHUB_RUN_ID
-              url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-            }
-            os = $attestation.os
-            session = $attestation.session
-            target = $attestation.target
-            review = [ordered]@{
-              scope = if ($fullScope) { 'full' } else { 'scoped' }
-              platform_scope = 'windows-preview'
-              independent_reviewer_executed = $executed
-              reviewer_contract_sha256 = $contractHash
-              verdict = $verdict
-              raw_verdict = $rawVerdict
-              blockedChecks = @($captureBlocked) + @($agentBlocked)
-            }
-            evidence = [ordered]@{
-              capture_result = 'result.json'
-              reviewer_output = 'reviewer-output.json'
-              manifest = 'manifest.json'
-              attestation = 'target-attestation.json'
-            }
-          }
-          $signoff | ConvertTo-Json -Depth 12 |
-            Set-Content -LiteralPath "$bundle/ux-signoff.json" -Encoding utf8
-          $manifest = [Collections.Generic.List[object]]::new()
-          Get-ChildItem -LiteralPath $bundle -File -Recurse |
-            Where-Object Name -ne 'manifest.json' |
-            Sort-Object FullName |
-            ForEach-Object {
-              $relative = $_.FullName.Substring($bundle.Length).TrimStart('\', '/').Replace('\', '/')
-              $manifest.Add([ordered]@{
-                path = $relative
-                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-              })
-            }
-          [ordered]@{
-            schemaVersion = 1
-            artifact = "ux-designer-signoff-$env:HEAD_SHA"
-            files = @($manifest)
-          } | ConvertTo-Json -Depth 8 |
-            Set-Content -LiteralPath "$bundle/manifest.json" -Encoding utf8
-          Test-Json -Path "$bundle/ux-signoff.json" `
-            -SchemaFile _trusted_reviewer/.github/schemas/ux-designer-signoff.schema.json
+          $verdict = (& _trusted_gate/.github/hooks/scripts/ux-audit-assemble-signoff.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -PrNumber ([int]$env:PR_NUMBER) `
+            -HeadSha $env:HEAD_SHA `
+            -RunId ([long]$env:GITHUB_RUN_ID) `
+            -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" `
+            -EvidenceRoot (Resolve-Path untrusted-vm-evidence).Path `
+            -ReviewerOutput (Resolve-Path reviewer-output.json).Path `
+            -AttestationPath (Resolve-Path prebuild-attestation/target-attestation.json).Path `
+            -EvidenceArtifactId ([long]$env:EVIDENCE_ARTIFACT_ID) `
+            -EvidenceArtifactDigest $env:EVIDENCE_ARTIFACT_DIGEST `
+            -AttestationArtifactId ([long]$env:ATTESTATION_ARTIFACT_ID) `
+            -AttestationArtifactDigest $env:ATTESTATION_ARTIFACT_DIGEST `
+            -ContractPath (
+              Resolve-Path _trusted_gate/.github/agents/ux-designer-reviewer.agent.md).Path `
+            -SchemaPath (
+              Resolve-Path _trusted_gate/.github/schemas/ux-designer-signoff.schema.json).Path `
+            -OutputBundle (Join-Path $PWD.Path 'signoff-bundle')).Trim()
           "verdict=$verdict" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
       - name: Upload immutable designer sign-off
@@ -585,8 +542,13 @@ jobs:
 
   report:
     name: Report and re-evaluate gate
-    needs: [authorize, review]
-    if: always()
+    needs: [authorize, capture, signoff]
+    if: >-
+      always() &&
+      needs.authorize.result == 'success' &&
+      needs.capture.result != 'cancelled' &&
+      needs.signoff.result != 'skipped' &&
+      needs.signoff.result != 'cancelled'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -598,17 +560,16 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: ux-designer-signoff-${{ inputs.head_sha }}
+          name: ux-designer-signoff-${{ needs.authorize.outputs.head_sha }}
           path: signoff-report
 
       - name: Post review result
-        if: always()
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-          HEAD_SHA: ${{ inputs.head_sha }}
-          REVIEW_RESULT: ${{ needs.review.result }}
+          PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+          SIGNOFF_RESULT: ${{ needs.signoff.result }}
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
@@ -637,6 +598,8 @@ jobs:
 
           **Revision:** ``$env:HEAD_SHA``
 
+          **Review job:** $env:SIGNOFF_RESULT
+
           [Review run]($runUrl)
           "@
           $request = [ordered]@{ body = $body } | ConvertTo-Json -Compress
@@ -646,13 +609,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'PR comment failed.' }
 
       - name: Re-evaluate exact revision
-        if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ needs.authorize.outputs.default_branch || github.event.repository.default_branch }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-          HEAD_SHA: ${{ inputs.head_sha }}
+          DEFAULT_BRANCH: ${{ needs.authorize.outputs.default_branch }}
+          HEAD_SHA: ${{ needs.authorize.outputs.head_sha }}
+          PR_NUMBER: ${{ needs.authorize.outputs.pr_number }}
         run: |
           gh workflow run ux-audit.yml --ref "$DEFAULT_BRANCH" -f "pr_number=$PR_NUMBER"
           latest=$(gh run list --workflow ux-audit.yml --event pull_request --limit 100 \

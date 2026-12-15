@@ -100,7 +100,7 @@ function Get-UxRunProvenance {
         $actorPermission
     } else {
         (Invoke-UxGitHubApi -Repository $Repository `
-            -Endpoint "collaborators/$triggeringActor/permission").permission
+            -Endpoint "collaborators/$triggeringActor/permission").role_name
     }
     $runSha = [string](Get-UxObjectProperty $Run 'head_sha')
     $comparison = if ([string]::IsNullOrWhiteSpace($runSha)) {

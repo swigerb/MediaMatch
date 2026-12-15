@@ -96,7 +96,7 @@ function Assert-UxReviewPreflight {
     if ([bool]$hostSettings.EnableEnhancedSessionMode) {
         Write-Warning 'Enhanced Session Mode is enabled on the host. Use PowerShell Direct and an isolated VM switch.'
     }
-    foreach ($status in @('queued', 'waiting')) {
+    foreach ($status in @('queued', 'waiting', 'pending', 'requested')) {
         $runs = Invoke-UxGhJson -Arguments @(
             'api',
             "repos/$Repository/actions/runs?status=$status&per_page=100"
@@ -263,6 +263,7 @@ function Invoke-UxReviewLifecycle {
         [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
     $taskName = "MediaMatch-Ux-Runner-$($HeadSha.Substring(0, 8))"
     $correlationId = New-UxCorrelationId
+    $runnerLabel = "ux-$($correlationId.Replace('-', ''))"
     $expectedDisplayTitle = "PR #$PrNumber @ $HeadSha [$correlationId]"
     $jitConfiguration = $null
     $runId = 0L
@@ -287,7 +288,8 @@ function Invoke-UxReviewLifecycle {
         }
         & gh workflow run ux-designer-review.yml --ref $DefaultBranch `
             -f "pr_number=$PrNumber" -f "head_sha=$HeadSha" `
-            -f "correlation_id=$correlationId"
+            -f "correlation_id=$correlationId" `
+            -f "runner_label=$runnerLabel"
         if ($LASTEXITCODE -ne 0) { throw 'Workflow dispatch failed.' }
         $deadline = [DateTimeOffset]::UtcNow.AddMinutes(2)
         do {
@@ -347,7 +349,7 @@ function Invoke-UxReviewLifecycle {
         $request = [ordered]@{
             name = $runnerName
             runner_group_id = 1
-            labels = @('self-hosted', 'windows-11', 'hyperv-ephemeral')
+            labels = @('self-hosted', 'windows-11', 'hyperv-ephemeral', $runnerLabel)
             work_folder = '_work'
         } | ConvertTo-Json -Compress
         $jitResponse = $request | & gh api --method POST `
@@ -390,7 +392,23 @@ function Invoke-UxReviewLifecycle {
         }
 
         $timeoutDeadline = [DateTimeOffset]::UtcNow.AddMinutes($TimeoutMinutes)
+        $vmEvidenceCompleted = $false
         do {
+            if (-not $vmEvidenceCompleted) {
+                $jobs = Invoke-UxGhJson -Arguments @(
+                    'api',
+                    "repos/$Repository/actions/runs/$runId/jobs?per_page=100"
+                )
+                $vmJob = @($jobs.jobs | Where-Object name -eq `
+                    'Native Windows 11 independent review') | Select-Object -First 1
+                if ($null -ne $vmJob -and [string]$vmJob.status -eq 'completed') {
+                    Stop-VM -Name $VmName -TurnOff -Force -ErrorAction Stop
+                    Restore-VMSnapshot -VMName $VmName -Name $CheckpointName -Confirm:$false
+                    $vmEvidenceCompleted = $true
+                    Write-Information 'VM evidence job completed; disposable VM has been reverted.' `
+                        -InformationAction Continue
+                }
+            }
             $run = Invoke-UxGhJson -Arguments @('api', "repos/$Repository/actions/runs/$runId")
             if ([string]$run.status -eq 'completed') {
                 if ([string]$run.conclusion -ne 'success') {

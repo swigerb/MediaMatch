@@ -1,3 +1,4 @@
+/.github/ @swigerb
 /.github/workflows/ux-audit*.yml @swigerb
 /.github/workflows/ux-designer-review.yml @swigerb
 /.github/hooks/scripts/ux-audit* @swigerb
