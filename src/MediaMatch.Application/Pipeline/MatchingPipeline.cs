@@ -287,10 +287,14 @@ public sealed class MatchingPipeline :
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
             selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.StableId };
         var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
-        var seriesExternalIds = (
-                selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
-            .Merge(selectedSeries.Info.ExternalIds)
-            .Ids;
+        ExternalIds? seriesExternalIds =
+            selectedSeries.Series.ExternalIds is null &&
+            selectedSeries.Info.ExternalIds is null
+                ? null
+                : (
+                        selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
+                    .Merge(selectedSeries.Info.ExternalIds)
+                    .Ids;
         var seriesIdentity = new MatchIdentity(
             mediaType,
             selectedEpisode.SeriesName,
