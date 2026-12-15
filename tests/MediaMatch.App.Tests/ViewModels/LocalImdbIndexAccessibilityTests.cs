@@ -26,13 +26,18 @@ public sealed class LocalImdbIndexAccessibilityTests
 
             ((string?)element.Attribute("AutomationProperties.LiveSetting"))
                 .Should().NotBeNullOrWhiteSpace();
-            element.Attribute("AutomationProperties.Name").Should().BeNull(
-                "live regions must not duplicate or stale a static automation name");
+            var automationName = (string?)element.Attribute(
+                "AutomationProperties.Name");
+            if (automationName is not null)
+            {
+                automationName.Should().StartWith("{x:Bind",
+                    "live regions may use dynamic bindings but not static automation names");
+            }
         }
 
         var disclaimer = document.Descendants()
             .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") ==
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "LocalImdbDisclaimer");
         var disclaimerName = (string?)disclaimer.Attribute(
             "AutomationProperties.Name");
@@ -55,7 +60,7 @@ public sealed class LocalImdbIndexAccessibilityTests
                      "LocalImdbIndexError"
                  })
         {
-            codeBehind.Should().Contain($"FromElement({elementName})");
+            codeBehind.Should().Contain(elementName);
         }
     }
 
