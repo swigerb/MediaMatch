@@ -45,3 +45,5 @@ Thumbs.db
 .squad/backend/
 .squad/.ux-audit/
 .ux-audit-test-temp/
+# Pester
+testResults.xml

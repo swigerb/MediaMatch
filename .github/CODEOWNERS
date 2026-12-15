@@ -1,0 +1,10 @@
+/.github/ @swigerb
+/.github/workflows/ux-audit*.yml @swigerb
+/.github/workflows/ux-designer-review.yml @swigerb
+/.github/hooks/scripts/ux-audit* @swigerb
+/.github/schemas/ux-designer-signoff.schema.json @swigerb
+/.github/agents/ux-designer-reviewer.agent.md @swigerb
+/.github/ux-reviewer-mcp.json @swigerb
+/.github/actionlint.yaml @swigerb
+/tests/ci/ @swigerb
+/infra/ux-runner/ @swigerb

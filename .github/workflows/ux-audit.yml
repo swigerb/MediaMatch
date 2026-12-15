@@ -10,26 +10,99 @@ on:
       - '**/Styles/**'
       - '**/Resources/**'
       - '.github/hooks/**'
-      - '.github/workflows/ux-audit.yml'
+      - '.github/workflows/ux-audit*.yml'
+      - '.github/workflows/ux-designer-review.yml'
+      - '.github/schemas/ux-designer-signoff.schema.json'
+      - '.github/agents/ux-designer-reviewer.agent.md'
+      - 'infra/ux-runner/**'
+      - 'tests/ci/**'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to re-evaluate
+        required: true
+        type: number
 
 permissions:
   contents: read
 
 concurrency:
-  group: ux-audit-${{ github.event.pull_request.number }}
+  group: ux-audit-${{ github.event_name }}-${{ github.event.pull_request.number || inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
+  context:
+    name: Resolve pull request revision
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr_number: ${{ steps.context.outputs.pr_number }}
+      base_sha: ${{ steps.context.outputs.base_sha }}
+      head_sha: ${{ steps.context.outputs.head_sha }}
+      head_repo: ${{ steps.context.outputs.head_repo }}
+      default_branch: ${{ steps.context.outputs.default_branch }}
+    steps:
+      - name: Resolve event inputs
+        id: context
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          $defaultBranch = $env:EVENT_DEFAULT_BRANCH
+          if ([string]::IsNullOrWhiteSpace($defaultBranch)) {
+            $defaultBranch = gh api "repos/$env:GITHUB_REPOSITORY" --jq .default_branch
+            if ($LASTEXITCODE -ne 0) { throw "Default branch lookup failed." }
+          }
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:GITHUB_REF -ne "refs/heads/$defaultBranch") {
+              throw "workflow_dispatch must run from the default branch '$defaultBranch'."
+            }
+            if ($env:INPUT_PR_NUMBER -notmatch '^\d+$') {
+              throw 'workflow_dispatch requires an integer pr_number.'
+            }
+            $pr = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:INPUT_PR_NUMBER"
+            if ($LASTEXITCODE -ne 0) { throw "PR lookup failed." }
+            $pr = $pr | ConvertFrom-Json
+            if ([string]$pr.state -ne 'open') { throw "PR #$($pr.number) is not open." }
+            $prNumber = [int]$pr.number
+            $baseSha = [string]$pr.base.sha
+            $headSha = [string]$pr.head.sha
+            $headRepo = [string]$pr.head.repo.full_name
+          } else {
+            $prNumber = [int]$env:EVENT_PR_NUMBER
+            $baseSha = $env:EVENT_BASE_SHA
+            $headSha = $env:EVENT_HEAD_SHA
+            $headRepo = $env:EVENT_HEAD_REPO
+          }
+          @(
+            "pr_number=$prNumber"
+            "base_sha=$baseSha"
+            "head_sha=$headSha"
+            "head_repo=$headRepo"
+            "default_branch=$defaultBranch"
+          ) | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+
   ux-capture:
-    name: Deterministic audit and UI capture
+    name: Deterministic audit and UI capture (informational)
+    needs: context
     runs-on: windows-latest
+    continue-on-error: true
     permissions:
       contents: read
     steps:
       - name: Checkout PR head
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ needs.context.outputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -56,8 +129,8 @@ jobs:
       - name: Collect changed UI files
         shell: pwsh
         env:
-          UX_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          UX_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UX_BASE_SHA: ${{ needs.context.outputs.base_sha }}
+          UX_HEAD_SHA: ${{ needs.context.outputs.head_sha }}
         run: |
           New-Item -ItemType Directory -Force -Path artifacts/ux-audit | Out-Null
           $changed = git diff --name-only --diff-filter=d "$env:UX_BASE_SHA...$env:UX_HEAD_SHA"
@@ -94,74 +167,163 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $summary = "## UX audit`n`n"
+          $summary = "## Hosted UX audit`n`n"
           $result = 'artifacts/ux-audit/result.json'
           if (Test-Path -LiteralPath $result) {
             $data = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
-            $summary += "**Overall verdict:** $($data.verdict)`n`n"
+            $summary += "**Hosted verdict:** $($data.verdict)`n`n"
             $summary += "**Deterministic UX audit (no AI):** $($data.deterministic.verdict)`n`n"
-            $summary += "**UX / Designer Reviewer (Opus):** NOT RUN in CI — requires authorized reviewer session.`n"
+            $summary += "**UX / Designer Reviewer:** NOT RUN on windows-latest.`n"
           } else {
-            $summary += "**Overall verdict:** BLOCKED (evidence unavailable)`n"
+            $summary += "**Hosted verdict:** BLOCKED (evidence unavailable)`n"
           }
+          $summary += "`nHosted Windows Server capture is informational and cannot satisfy the Windows 11 sign-off gate.`n"
           Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summary -Encoding utf8
 
       - name: Upload UX evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ux-audit-${{ github.event.pull_request.number }}
+          name: ux-audit-${{ needs.context.outputs.pr_number }}
           path: artifacts/ux-audit/
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Enforce fail-closed UX gate
-        if: always()
+  overall-gate:
+    name: Overall Gate Evaluation
+    needs: context
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      statuses: write
+    steps:
+      - name: Checkout trusted gate from default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.context.outputs.default_branch }}
+          sparse-checkout: |
+            .github
+          path: _trusted_gate
+          persist-credentials: false
+
+      - name: Checkout pull request revision as data
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ needs.context.outputs.pr_number }}/head
+          fetch-depth: 0
+          path: pr_under_test
+          persist-credentials: false
+
+      - name: Run trusted deterministic audit
+        id: static
+        continue-on-error: true
         shell: pwsh
+        env:
+          UX_BASE_SHA: ${{ needs.context.outputs.base_sha }}
+          UX_HEAD_SHA: ${{ needs.context.outputs.head_sha }}
         run: |
-          $result = 'artifacts/ux-audit/result.json'
-          if (-not (Test-Path -LiteralPath $result)) {
-            throw 'UX evidence result.json is unavailable: BLOCKED.'
+          New-Item -ItemType Directory -Force -Path artifacts/ux-audit | Out-Null
+          Push-Location pr_under_test
+          try {
+            $changed = git diff --name-only --diff-filter=d "$env:UX_BASE_SHA...$env:UX_HEAD_SHA"
+            if ($LASTEXITCODE -ne 0) { throw "git diff failed with exit $LASTEXITCODE" }
+          } finally {
+            Pop-Location
           }
-          $verdict = (Get-Content -LiteralPath $result -Raw | ConvertFrom-Json).verdict
-          if ($verdict -ne 'SIGNED_OFF') {
-            throw "UX gate failed closed with verdict: $verdict"
+          $filtered = @($changed | Where-Object {
+            $_ -match '(?i)\.(xaml|xaml\.cs)$|(^|/)(Themes|Styles|Resources)(/)' -or
+            $_ -like 'src/MediaMatch.App/*'
+          })
+          Set-Content -LiteralPath artifacts/ux-audit/changed-files.txt -Value @($filtered) -Encoding utf8
+          & _trusted_gate/.github/hooks/scripts/ux-audit-static.ps1 `
+            -Root (Resolve-Path pr_under_test).Path `
+            -FilesFrom artifacts/ux-audit/changed-files.txt `
+            -OutputJson artifacts/ux-audit/static-result.json | Out-Null
+
+      - name: Overall Gate Evaluation
+        if: always()
+        id: gate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.context.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.context.outputs.head_sha }}
+          DEFAULT_BRANCH: ${{ needs.context.outputs.default_branch }}
+        run: |
+          & _trusted_gate/.github/hooks/scripts/ux-audit-verify-signoff.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -PrNumber $env:PR_NUMBER `
+            -HeadSha $env:HEAD_SHA `
+            -StaticResult artifacts/ux-audit/static-result.json `
+            -SchemaPath _trusted_gate/.github/schemas/ux-designer-signoff.schema.json `
+            -ContractPath _trusted_gate/.github/agents/ux-designer-reviewer.agent.md `
+            -DefaultBranch $env:DEFAULT_BRANCH `
+            -ArtifactDirectory (Join-Path $env:RUNNER_TEMP 'ux-signoff-verification') `
+            -OutputJson artifacts/ux-audit/overall-gate.json
+
+      - name: Publish re-evaluation status
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.context.outputs.head_sha }}
+        run: |
+          $resultPath = 'artifacts/ux-audit/overall-gate.json'
+          $state = 'failure'
+          $description = 'UX gate failed closed'
+          if (Test-Path -LiteralPath $resultPath) {
+            $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
+            if ($result.code -eq 'SIGNED_OFF') {
+              $state = 'success'
+              $description = 'UX gate signed off for exact revision'
+            } else {
+              $description = "UX gate: $($result.code)"
+            }
           }
+          $payload = [ordered]@{
+            state = $state
+            context = 'ux-audit / overall-gate'
+            description = $description.Substring(0, [Math]::Min(140, $description.Length))
+            target_url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          } | ConvertTo-Json -Compress
+          $payload | gh api --method POST `
+            "repos/$env:GITHUB_REPOSITORY/statuses/$env:HEAD_SHA" `
+            --input -
+          if ($LASTEXITCODE -ne 0) { throw 'Commit status publication failed.' }
 
   ux-report:
-    name: Post UX review comment
-    needs: ux-capture
-    if: always()
+    name: Post hosted UX capture comment
+    needs: [context, ux-capture]
+    if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
     steps:
       - name: Note fork evidence policy
-        if: github.event.pull_request.head.repo.full_name != github.repository
+        if: needs.context.outputs.head_repo != github.repository
         shell: bash
         run: |
-          echo "Fork PR: GITHUB_TOKEN is read-only, so the UX review comment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
+          echo "Fork PR: GITHUB_TOKEN is read-only, so the hosted UX review comment is intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download UX evidence
         id: download
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: needs.context.outputs.head_repo == github.repository
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: ux-audit-${{ github.event.pull_request.number }}
+          name: ux-audit-${{ needs.context.outputs.pr_number }}
           path: ux-evidence
 
-      - name: Post one PR review
-        if: github.event.pull_request.head.repo.full_name == github.repository
+      - name: Post one hosted capture comment
+        if: needs.context.outputs.head_repo == github.repository
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ needs.context.outputs.pr_number }}
           DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
         run: |
-          # No PR code is checked out in this job. The pull_request workflow definition may
-          # come from the same-repository PR merge ref, and fork PRs are skipped above.
           $resultPath = 'ux-evidence/result.json'
           $findingsPath = 'ux-evidence/findings.md'
           function Get-AllowedVerdict {
@@ -180,15 +342,11 @@ jobs:
           }
           if ($env:DOWNLOAD_OUTCOME -ne 'success' -or -not (Test-Path -LiteralPath $resultPath)) {
             $body = @"
-          ## UX audit
+          ## Hosted UX capture
 
-          **Evidence unavailable → BLOCKED / not verified.**
+          **Evidence unavailable → BLOCKED / informational.**
 
           The capture artifact could not be downloaded (for example, because Actions storage quota was exhausted).
-
-          **Deterministic UX audit (no AI):** BLOCKED — evidence unavailable
-
-          **UX / Designer Reviewer (Opus) verdict:** NOT RUN in CI — requires an authorized reviewer session.
           "@
           } else {
             $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
@@ -205,19 +363,17 @@ jobs:
             $fenceLength = [Math]::Max(3, ([int]$maxBacktickRun.Maximum) + 1)
             $fence = '`' * $fenceLength
             $body = @"
-          ## UX audit
+          ## Hosted UX capture
 
-          **Overall verdict:** $overallVerdict
+          **Hosted verdict:** $overallVerdict
 
           **Deterministic UX audit (no AI):** $deterministicVerdict
-
-          **UX / Designer Reviewer (Opus) verdict:** NOT RUN in CI — requires an authorized reviewer session.
 
           $fence
           $details
           $fence
 
-          Hosted `windows-latest` capture is not proof of native Windows 11. Missing interactive desktop, resizing, or reviewer evidence remains **BLOCKED / not verified**.
+          This job is informational. Only an exact-SHA artifact from the trusted ``ux-designer-review.yml`` run on an authorized Windows 11 Hyper-V target can satisfy the overall gate.
           "@
             if ($body.Length -gt 60000) {
               $body = $body.Substring(0, 60000) + "`n`n... truncated; inspect the UX audit artifact."

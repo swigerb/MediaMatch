@@ -1,0 +1,28 @@
+{
+  "workflow_runs": [
+    {
+      "id": 90,
+      "name": "UX designer review",
+      "display_title": "PR #96 @ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "path": ".github/workflows/ux-designer-review.yml",
+      "head_branch": "master",
+      "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-14T11:00:00Z",
+      "actor": {
+        "login": "maintainer"
+      },
+      "triggering_actor": {
+        "login": "maintainer"
+      },
+      "repository": {
+        "full_name": "swigerb/MediaMatch"
+      },
+      "head_repository": {
+        "full_name": "swigerb/MediaMatch"
+      }
+    }
+  ]
+}
