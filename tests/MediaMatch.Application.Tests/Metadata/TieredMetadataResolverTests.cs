@@ -213,6 +213,72 @@ public sealed class TieredMetadataResolverTests
             .Which.ExternalIds.Should().Be(ids);
     }
 
+    [Theory]
+    [InlineData("Cowboy.Bebop.-.05.mkv", 5, null, MediaType.Anime)]
+    [InlineData("One Piece - 105-106.mkv", 105, 106, MediaType.Anime)]
+    public async Task MatchingPipeline_AnimeCandidate_ResolvesAbsoluteIdentityAndExternalIds(
+        string fileName,
+        int episodeNumber,
+        int? endEpisode,
+        MediaType mediaType)
+    {
+        var title = episodeNumber == 5 ? "Cowboy Bebop" : "One Piece";
+        var ids = new ExternalIds(AniListId: "1", MalId: "21");
+        var provider = new RecordingProvider(
+            "anilist",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            [])
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "1",
+                    title,
+                    MediaKinds.Anime,
+                    ProviderSeriesId: "1:21:1",
+                    Ids: ids,
+                    ProviderSource: "anilist")
+            ],
+            Episodes = Enumerable
+                .Range(
+                    episodeNumber,
+                    endEpisode.HasValue
+                        ? endEpisode.Value - episodeNumber + 1
+                        : 1)
+                .Select(number => new Episode(
+                    title,
+                    1,
+                    number,
+                    $"Episode {number}",
+                    AbsoluteNumber: number,
+                    SeriesId: "1:21:1",
+                    ExternalIds: ids))
+                .ToList()
+        };
+        var registry = new MediaProviderRegistry([provider]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [],
+            appSettings: new AppSettings { EnableOpportunisticMode = false },
+            providerRegistry: registry,
+            tieredResolver: new TieredMetadataResolver(
+                registry,
+                new RecordingCache(),
+                []));
+
+        var result = await pipeline.ProcessAsync(
+            Path.Combine(@"C:\media", fileName),
+            new MatchingOptions(mediaType));
+
+        result.IsApplyReady.Should().BeTrue();
+        result.Episode!.EpisodeNumber.Should().Be(episodeNumber);
+        result.Episode.AbsoluteNumber.Should().Be(episodeNumber);
+        result.EndEpisode.Should().Be(endEpisode);
+        result.Candidates.Should().ContainSingle()
+            .Which.ExternalIds.Should().Be(ids);
+    }
+
     [Fact]
     public async Task MatchingPipeline_WikidataOriginalTitle_UsesMatchedTitleForApplyReadyIdentity()
     {
@@ -416,6 +482,75 @@ public sealed class TieredMetadataResolverTests
         result.IsSuccess.Should().BeTrue();
         calls.Should().Equal(expectedOrder);
         result.ProviderId.Should().Be(expectedOrder[^1]);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_AniListMiss_AutomaticMode_FallsBackToJikan()
+    {
+        var calls = new List<string>();
+        var anilist = new RecordingProvider(
+            "anilist",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            calls);
+        var jikan = new RecordingProvider(
+            "jikan",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "1",
+                    "Cowboy Bebop",
+                    MediaKinds.Anime,
+                    Ids: new ExternalIds(MalId: "1"),
+                    ProviderSource: "jikan")
+            ]
+        };
+        var resolver = CreateResolver([anilist, jikan], new RecordingCache());
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Cowboy Bebop", MediaKinds.Anime));
+
+        result.IsSuccess.Should().BeTrue();
+        result.ProviderId.Should().Be("jikan");
+        calls.Should().Equal("anilist", "jikan");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_AniListMiss_PinnedMode_DoesNotCallJikan()
+    {
+        var calls = new List<string>();
+        var anilist = new RecordingProvider(
+            "anilist",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            calls);
+        var jikan = new RecordingProvider(
+            "jikan",
+            MediaKinds.Anime,
+            ProviderAuthMode.Keyless,
+            calls)
+        {
+            Results =
+            [
+                new MediaCandidate(
+                    "1",
+                    "Cowboy Bebop",
+                    MediaKinds.Anime,
+                    ProviderSource: "jikan")
+            ]
+        };
+        var resolver = CreateResolver([anilist, jikan], new RecordingCache());
+
+        var result = await resolver.ResolveAsync(
+            new MediaSearchQuery("Cowboy Bebop", MediaKinds.Anime),
+            "anilist");
+
+        result.Status.Should().Be(MetadataResolutionStatus.NoMatch);
+        calls.Should().Equal("anilist");
     }
 
     [Fact]
@@ -825,6 +960,8 @@ public sealed class TieredMetadataResolverTests
     {
         public IReadOnlyList<MediaCandidate> Results { get; set; } = [];
 
+        public IReadOnlyList<Episode> Episodes { get; set; } = [];
+
         public string Id { get; } = id;
 
         public string DisplayName => Id;
@@ -851,7 +988,7 @@ public sealed class TieredMetadataResolverTests
             string providerSeriesId,
             SortOrder order = SortOrder.Airdate,
             CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<Episode>>([]);
+            Task.FromResult(Episodes);
 
         public Task<MediaCandidate?> LookupByExternalIdAsync(
             ExternalIdType idType,

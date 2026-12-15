@@ -140,4 +140,5 @@ public sealed record ProviderSelectionOptions(
     int? TmdbId,
     int? TvdbId,
     int? TvmazeId,
-    int? CandidateIndex);
+    int? CandidateIndex,
+    string? AnimeProvider = null);

@@ -200,6 +200,7 @@ public static class CommandDefaultsMerger
             (explicitSelection.Provider is not null ||
              explicitSelection.MovieProvider is not null ||
              explicitSelection.EpisodeProvider is not null ||
+             explicitSelection.AnimeProvider is not null ||
              explicitSelection.ProviderId is not null ||
              explicitSelection.ImdbId is not null ||
              explicitSelection.TmdbId.HasValue ||
@@ -220,8 +221,14 @@ public static class CommandDefaultsMerger
             null or "auto" or "episode" or "series" or "tv" => defaults.EpisodeApi,
             _ => null
         };
+        var anime = normalizedMediaType switch
+        {
+            null or "auto" or "anime" => defaults.AnimeApi,
+            _ => null
+        };
         if (string.IsNullOrWhiteSpace(movie) &&
-            string.IsNullOrWhiteSpace(episode))
+            string.IsNullOrWhiteSpace(episode) &&
+            string.IsNullOrWhiteSpace(anime))
         {
             return explicitSelection;
         }
@@ -237,13 +244,15 @@ public static class CommandDefaultsMerger
                 TmdbId: null,
                 TvdbId: null,
                 TvmazeId: null,
-                CandidateIndex: null);
+                CandidateIndex: null,
+                AnimeProvider: anime);
         }
 
         return explicitSelection with
         {
             MovieProvider = movie,
-            EpisodeProvider = episode
+            EpisodeProvider = episode,
+            AnimeProvider = anime
         };
     }
 

@@ -13,7 +13,7 @@ namespace MediaMatch.Infrastructure.Caching;
 /// <summary>Thread-safe metadata cache with process-local memory and persistent storage.</summary>
 public sealed class MetadataCache
 {
-    private const int EntryLockCount = 64;
+    private const int DefaultEntryLockCount = 64;
     private readonly IMemoryCache _cache;
     private readonly IMetadataCacheStore _store;
     private readonly TimeSpan _defaultTtl;
@@ -32,9 +32,29 @@ public sealed class MetadataCache
         ILogger<MetadataCache>? logger = null,
         TimeProvider? timeProvider = null,
         IMetadataCacheStore? store = null)
+        : this(
+            cache,
+            defaultTtlMinutes,
+            persistentCacheDirectory,
+            logger,
+            timeProvider,
+            store,
+            DefaultEntryLockCount)
+    {
+    }
+
+    internal MetadataCache(
+        IMemoryCache cache,
+        int defaultTtlMinutes,
+        string? persistentCacheDirectory,
+        ILogger<MetadataCache>? logger,
+        TimeProvider? timeProvider,
+        IMetadataCacheStore? store,
+        int entryLockCount)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentOutOfRangeException.ThrowIfLessThan(defaultTtlMinutes, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(entryLockCount, 1);
 
         _cache = cache;
         _defaultTtl = TimeSpan.FromMinutes(defaultTtlMinutes);
@@ -44,7 +64,7 @@ public sealed class MetadataCache
             persistentCacheDirectory,
             _logger,
             _timeProvider);
-        _entryLocks = Enumerable.Range(0, EntryLockCount)
+        _entryLocks = Enumerable.Range(0, entryLockCount)
             .Select(static _ => new SemaphoreSlim(1, 1))
             .ToArray();
     }

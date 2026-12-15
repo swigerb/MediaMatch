@@ -291,11 +291,18 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial int SelectedFontScaleIndex { get; set; } = 1;
 
+    /// <summary>Selected anime title language: 0=English, 1=Romaji.</summary>
+    [ObservableProperty]
+    public partial int SelectedAnimeTitleLanguageIndex { get; set; }
+
     /// <summary>Gets the available theme mode labels.</summary>
     public string[] ThemeOptions { get; } = ["System", "Light", "Dark"];
 
     /// <summary>Font scale label descriptions for the UI.</summary>
     public string[] FontScaleOptions { get; } = ["Small (12px)", "Medium (14px)", "Large (16px)", "Extra Large (18px)"];
+
+    /// <summary>Gets the available anime title language labels.</summary>
+    public string[] AnimeTitleLanguageOptions { get; } = ["English", "Romaji"];
 
     /// <summary>Preview text showing current font scale.</summary>
     public string FontPreviewText => "The quick brown fox jumps over the lazy dog. Media Match renames your media files automatically.";
@@ -364,6 +371,9 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(FontPreviewSize));
         UpdateDirtyState();
     }
+
+    partial void OnSelectedAnimeTitleLanguageIndexChanged(int value) =>
+        UpdateDirtyState();
 
     /// <summary>Gets a value indicating whether a movie output folder is configured.</summary>
     public bool HasMovieOutputFolder => !string.IsNullOrWhiteSpace(MovieOutputFolder);
@@ -436,6 +446,7 @@ public partial class SettingsViewModel : ViewModelBase
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
+            SelectedAnimeTitleLanguageIndex = (int)settings.AnimeTitleLanguage;
             CaptureSavedDraft();
             HasLoadedSettings = true;
         }
@@ -499,6 +510,8 @@ public partial class SettingsViewModel : ViewModelBase
                     settings.OutputFolders.SeriesRoot = SeriesOutputFolder;
                     settings.ThemeMode = (ThemeMode)SelectedThemeIndex;
                     settings.FontScale = (FontScale)SelectedFontScaleIndex;
+                    settings.AnimeTitleLanguage =
+                        (AnimeTitleLanguage)SelectedAnimeTitleLanguageIndex;
                 });
             }
             catch (SettingsPersistenceException)
@@ -567,6 +580,8 @@ public partial class SettingsViewModel : ViewModelBase
             SeriesOutputFolder = _savedDraft.SeriesOutputFolder;
             SelectedThemeIndex = _savedDraft.SelectedThemeIndex;
             SelectedFontScaleIndex = _savedDraft.SelectedFontScaleIndex;
+            SelectedAnimeTitleLanguageIndex =
+                _savedDraft.SelectedAnimeTitleLanguageIndex;
         }
         finally
         {
@@ -892,7 +907,8 @@ public partial class SettingsViewModel : ViewModelBase
             MovieOutputFolder,
             SeriesOutputFolder,
             SelectedThemeIndex,
-            SelectedFontScaleIndex);
+            SelectedFontScaleIndex,
+            SelectedAnimeTitleLanguageIndex);
         IsDirty = false;
         NotifyClearStateChanged();
     }
@@ -919,7 +935,8 @@ public partial class SettingsViewModel : ViewModelBase
             MovieOutputFolder,
             SeriesOutputFolder,
             SelectedThemeIndex,
-            SelectedFontScaleIndex);
+            SelectedFontScaleIndex,
+            SelectedAnimeTitleLanguageIndex);
         IsDirty = current != _savedDraft;
     }
 
@@ -1049,7 +1066,8 @@ public partial class SettingsViewModel : ViewModelBase
         string MovieOutputFolder,
         string SeriesOutputFolder,
         int SelectedThemeIndex,
-        int SelectedFontScaleIndex);
+        int SelectedFontScaleIndex,
+        int SelectedAnimeTitleLanguageIndex);
 
     /// <summary>
     /// Applies the theme to the root element and updates title bar colors.

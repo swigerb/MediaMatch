@@ -46,6 +46,13 @@ public sealed partial class ReleaseInfoParser
     [GeneratedRegex(@"^\[[^\]]+\].*?(?<separator>\s-\s)(?<episode>\d{1,3})(?:v\d+)?(?=[\s\[\].-]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex FansubEpisodeRegex();
 
+    // Common ungrouped anime convention: "Title - 01" or "Title - 01v2".
+    [GeneratedRegex(@"(?<separator>[\s.]-[\s.])(?<episode>\d{1,2})(?:v\d+)?(?=[\s\[\].-]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex PlainAnimeEpisodeRegex();
+
+    [GeneratedRegex(@"(?<separator>[\s.]-[\s.])(?<episode>\d{1,3})(?:v\d+)?(?=[\s\[\].-]|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex ExplicitAnimeEpisodeRegex();
+
     // ── Quality ─────────────────────────────────────────────────────────
 
     [GeneratedRegex(@"(?:2160[pi]|4[Kk]|UHD)", RegexOptions.Compiled)]
@@ -277,7 +284,32 @@ public sealed partial class ReleaseInfoParser
             return new SeasonEpisodeMatch(Season: 1, Episode: abs, AbsoluteNumber: abs);
         }
 
+        m = PlainAnimeEpisodeRegex().Match(name);
+        if (m.Success)
+        {
+            int abs = int.Parse(m.Groups["episode"].Value);
+            return new SeasonEpisodeMatch(Season: 1, Episode: abs, AbsoluteNumber: abs);
+        }
+
         return null;
+    }
+
+    /// <summary>Parses anime episode numbers, including explicit three-digit absolute numbering.</summary>
+    public SeasonEpisodeMatch? ParseAnimeSeasonEpisode(string fileName)
+    {
+        var parsed = ParseSeasonEpisode(fileName);
+        if (parsed is not null)
+            return parsed;
+
+        var match = ExplicitAnimeEpisodeRegex().Match(StripExtension(fileName));
+        if (!match.Success)
+            return null;
+
+        var absolute = int.Parse(match.Groups["episode"].Value);
+        return new SeasonEpisodeMatch(
+            Season: 1,
+            Episode: absolute,
+            AbsoluteNumber: absolute);
     }
 
     /// <summary>
@@ -409,7 +441,14 @@ public sealed partial class ReleaseInfoParser
     /// </summary>
     /// <param name="fileName">The filename to clean.</param>
     /// <returns>The cleaned title string.</returns>
-    public string CleanTitle(string fileName)
+    public string CleanTitle(string fileName) =>
+        CleanTitle(fileName, allowExtendedAnimeNumber: false);
+
+    /// <summary>Cleans an anime title while preserving safe explicit absolute-number boundaries.</summary>
+    public string CleanAnimeTitle(string fileName) =>
+        CleanTitle(fileName, allowExtendedAnimeNumber: true);
+
+    private string CleanTitle(string fileName, bool allowExtendedAnimeNumber)
     {
         var name = StripExtension(fileName);
         var fansubMatch = FansubEpisodeRegex().Match(name);
@@ -425,6 +464,11 @@ public sealed partial class ReleaseInfoParser
                 fansubMatch.Groups["separator"].Index - releaseGroupMatch.Length,
                 ref boundary);
         }
+        SetFirstBoundary(
+            (allowExtendedAnimeNumber
+                ? ExplicitAnimeEpisodeRegex().Match(name)
+                : PlainAnimeEpisodeRegex().Match(name)),
+            ref boundary);
 
         SetFirstBoundary(SxxExxSxxExxRegex().Match(name), ref boundary);
         SetFirstBoundary(SxxExxRegex().Match(name), ref boundary);

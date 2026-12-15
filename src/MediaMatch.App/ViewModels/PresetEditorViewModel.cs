@@ -151,7 +151,8 @@ public partial class PresetEditorViewModel : ViewModelBase
     /// <summary>Gets the available data source labels.</summary>
     public string[] DatasourceOptions { get; } =
     [
-        "Automatic", "TVmaze", "TheTVDB", "TheMovieDB (TV)", "TheMovieDB (Movies)", "Wikidata"
+        "Automatic", "AniList", "Jikan", "TVmaze", "TheTVDB", "TheMovieDB (TV)",
+        "TheMovieDB (Movies)", "Wikidata"
     ];
 
     /// <summary>Gets the available language labels with flag emoji.</summary>
@@ -236,7 +237,7 @@ public partial class PresetEditorViewModel : ViewModelBase
 
     private static readonly string[] DatasourceValues =
     [
-        "auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"
+        "auto", "anilist", "jikan", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"
     ];
     private static readonly string[] LanguageCodes =
     [

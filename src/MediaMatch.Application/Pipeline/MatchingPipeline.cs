@@ -461,12 +461,34 @@ public sealed class MatchingPipeline :
         }
         else if (requestedMediaType is MediaType.TvSeries or MediaType.Anime)
         {
+            var animeIdentity = requestedMediaType == MediaType.Anime
+                ? _releaseParser.ParseAnimeSeasonEpisode(Path.GetFileName(filePath))
+                : null;
             detection = detection with
             {
                 MediaType = detection.MediaType == MediaType.Anime
                     ? MediaType.Anime
-                    : MediaType.TvSeries
+                    : requestedMediaType == MediaType.Anime
+                        ? MediaType.Anime
+                        : MediaType.TvSeries,
+                ReleaseInfo = animeIdentity is null
+                    ? detection.ReleaseInfo
+                    : detection.ReleaseInfo with
+                    {
+                        CleanTitle = _releaseParser.CleanAnimeTitle(
+                            Path.GetFileName(filePath)),
+                        SeasonEpisode = animeIdentity
+                    }
             };
+            if (animeIdentity is not null)
+            {
+                episodeHint = new EpisodeIdentityHint(
+                    detection.ReleaseInfo.CleanTitle,
+                    animeIdentity.Season,
+                    animeIdentity.Episode,
+                    null,
+                    IsExplicitFilenameIdentity: true);
+            }
         }
         else if (requestedMediaType == MediaType.Music)
         {

@@ -13,6 +13,8 @@ namespace MediaMatch.Infrastructure.Caching;
 [JsonSerializable(typeof(IReadOnlyList<OmdbSeriesMatch>))]
 [JsonSerializable(typeof(IReadOnlyList<Artwork>))]
 [JsonSerializable(typeof(MediaCandidate))]
+[JsonSerializable(typeof(IReadOnlyList<MediaCandidate>))]
+[JsonSerializable(typeof(JikanMetadataProvider.JikanEpisodeFetchResult))]
 [JsonSerializable(typeof(MovieInfo))]
 [JsonSerializable(typeof(SeriesInfo))]
 [JsonSerializable(typeof(Dictionary<int, int>))]
