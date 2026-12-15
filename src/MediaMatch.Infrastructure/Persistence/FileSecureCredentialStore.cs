@@ -11,7 +11,9 @@ namespace MediaMatch.Infrastructure.Persistence;
 /// Stores encrypted credentials in a dedicated credentials.dat file.
 /// The complete payload is encrypted, so neither keys nor values are readable.
 /// </summary>
-public sealed class FileSecureCredentialStore : ISecureCredentialStore
+public sealed class FileSecureCredentialStore :
+    ISecureCredentialStore,
+    ICredentialRecoveryState
 {
     private readonly ISettingsEncryption _encryption;
     private readonly ILogger<FileSecureCredentialStore> _logger;
@@ -19,6 +21,11 @@ public sealed class FileSecureCredentialStore : ISecureCredentialStore
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly string _directory;
     private readonly string _path;
+    private const int ReadRetryCount = 3;
+    private string? _credentialRecoveryArchivePath;
+
+    public string? CredentialRecoveryArchivePath =>
+        Volatile.Read(ref _credentialRecoveryArchivePath);
 
     public FileSecureCredentialStore(
         ISettingsEncryption encryption,
@@ -59,10 +66,9 @@ public sealed class FileSecureCredentialStore : ISecureCredentialStore
             if (!File.Exists(_path))
                 return new Dictionary<string, string>(StringComparer.Ordinal);
 
+            var cipherText = await ReadWithRetryAsync(ct).ConfigureAwait(false);
             try
             {
-                var cipherText = await File.ReadAllTextAsync(_path, Encoding.UTF8, ct)
-                    .ConfigureAwait(false);
                 var json = _encryption.Decrypt(cipherText);
                 return JsonSerializer.Deserialize(
                         json,
@@ -70,14 +76,15 @@ public sealed class FileSecureCredentialStore : ISecureCredentialStore
                     ?? new Dictionary<string, string>(StringComparer.Ordinal);
             }
             catch (Exception ex) when (ex is
-                IOException or
-                UnauthorizedAccessException or
                 JsonException or
                 FormatException or
                 ArgumentException or
                 System.Security.Cryptography.CryptographicException)
             {
                 var archivePath = ArchiveUnreadableFile(ex);
+                Interlocked.Exchange(
+                    ref _credentialRecoveryArchivePath,
+                    archivePath);
                 _logger.LogWarning(
                     "Protected credentials were unreadable ({FailureType}) and preserved at {ArchivePath}; credentials are treated as not configured",
                     ex.GetType().Name,
@@ -90,6 +97,37 @@ public sealed class FileSecureCredentialStore : ISecureCredentialStore
         finally
         {
             _lock.Release();
+        }
+    }
+
+    private async Task<string> ReadWithRetryAsync(CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await File.ReadAllTextAsync(_path, Encoding.UTF8, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (
+                ex is IOException or UnauthorizedAccessException &&
+                attempt < ReadRetryCount)
+            {
+                await Task.Delay(
+                        TimeSpan.FromMilliseconds(25 * attempt),
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (
+                ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(
+                    "Protected credentials could not be read after {Attempts} attempts; the file was not moved",
+                    ReadRetryCount);
+                throw new CredentialStorageException(
+                    "Protected credentials could not be read safely.",
+                    ex);
+            }
         }
     }
 

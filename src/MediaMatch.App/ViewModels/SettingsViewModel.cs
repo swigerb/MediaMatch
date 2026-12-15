@@ -49,6 +49,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestTmdbApiKeyCommand))]
     public partial string TmdbApiKey { get; set; } = string.Empty;
     partial void OnTmdbApiKeyChanged(string value)
     {
@@ -60,6 +61,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets or sets the OMDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestOmdbApiKeyCommand))]
     public partial string OmdbApiKey { get; set; } = string.Empty;
     partial void OnOmdbApiKeyChanged(string value)
     {
@@ -71,6 +73,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets or sets the TVDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestTvdbApiKeyCommand))]
     public partial string TvdbApiKey { get; set; } = string.Empty;
     partial void OnTvdbApiKeyChanged(string value)
     {
@@ -91,6 +94,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestOpenSubtitlesApiKeyCommand))]
     public partial string OpenSubtitlesApiKey { get; set; } = string.Empty;
     partial void OnOpenSubtitlesApiKeyChanged(string value)
     {
@@ -184,6 +188,11 @@ public partial class SettingsViewModel : ViewModelBase
     public bool HasOpenSubtitlesApiKey =>
         !string.IsNullOrWhiteSpace(OpenSubtitlesApiKey);
 
+    public bool CanTestTmdbApiKey => HasTmdbApiKey;
+    public bool CanTestOmdbApiKey => HasOmdbApiKey;
+    public bool CanTestTvdbApiKey => HasTvdbApiKey;
+    public bool CanTestOpenSubtitlesApiKey => HasOpenSubtitlesApiKey;
+
     /// <summary>Gets the display status for TMDB.</summary>
     public string TmdbStatus => HasTmdbApiKey ? "Configured" : "Optional · not configured";
 
@@ -221,6 +230,11 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string OpenSubtitlesTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowCredentialRecoveryNotice { get; set; }
+
+    public string CredentialRecoveryArchivePath { get; private set; } = string.Empty;
 
     /// <summary>Gets a value indicating whether this build supports update checks.</summary>
     public bool CanCheckForUpdates => _updateCheckService?.SupportsUpdateChecks == true;
@@ -376,6 +390,7 @@ public partial class SettingsViewModel : ViewModelBase
         _providerKeyValidator = providerKeyValidator;
         _expressionEngine = expressionEngine ?? new ScribanExpressionEngine();
         BuiltInProviders = CreateBuiltInProviders(providerRegistry);
+        RefreshCredentialRecoveryNotice();
         UpdateRenamePreview();
     }
 
@@ -393,6 +408,7 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             var settings = await _settingsRepository.LoadAsync();
+            RefreshCredentialRecoveryNotice();
 
             TmdbApiKey = settings.ApiKeys.TmdbApiKey;
             OmdbApiKey = settings.ApiKeys.OmdbApiKey;
@@ -571,7 +587,7 @@ public partial class SettingsViewModel : ViewModelBase
         TvdbPin = string.Empty;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanTestTmdbApiKey))]
     private async Task TestTmdbApiKeyAsync() =>
         await TestProviderKeyAsync(
             "tmdb",
@@ -579,7 +595,7 @@ public partial class SettingsViewModel : ViewModelBase
             secondaryCredential: null,
             setResult: result => TmdbTestStatus = result);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanTestOmdbApiKey))]
     private async Task TestOmdbApiKeyAsync() =>
         await TestProviderKeyAsync(
             "omdb",
@@ -587,7 +603,7 @@ public partial class SettingsViewModel : ViewModelBase
             secondaryCredential: null,
             setResult: result => OmdbTestStatus = result);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanTestTvdbApiKey))]
     private async Task TestTvdbApiKeyAsync() =>
         await TestProviderKeyAsync(
             "tvdb",
@@ -595,7 +611,7 @@ public partial class SettingsViewModel : ViewModelBase
             TvdbPin,
             setResult: result => TvdbTestStatus = result);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanTestOpenSubtitlesApiKey))]
     private async Task TestOpenSubtitlesApiKeyAsync() =>
         await TestProviderKeyAsync(
             "opensubtitles",
@@ -920,12 +936,26 @@ public partial class SettingsViewModel : ViewModelBase
             providerId,
             credential,
             secondaryCredential);
-        setResult(result.Status switch
-        {
-            ProviderKeyValidationStatus.Valid => "Valid",
-            ProviderKeyValidationStatus.InvalidKey => "Invalid key",
-            _ => "Couldn't reach provider"
-        });
+        setResult(result.Message ??
+            result.Status switch
+            {
+                ProviderKeyValidationStatus.Valid => "Valid",
+                ProviderKeyValidationStatus.InvalidKey => "Invalid key",
+                _ => "Couldn't reach provider"
+            });
+    }
+
+    private void RefreshCredentialRecoveryNotice()
+    {
+        var archivePath =
+            (_settingsRepository as ICredentialRecoveryState)?
+                .CredentialRecoveryArchivePath;
+        if (string.IsNullOrWhiteSpace(archivePath))
+            return;
+
+        CredentialRecoveryArchivePath = archivePath;
+        ShowCredentialRecoveryNotice = true;
+        OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
     }
 
     private static IReadOnlyList<ProviderReadySettings> CreateBuiltInProviders(

@@ -277,6 +277,73 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
+    public void TestProviderKeyCommands_RequireNonEmptyPrimaryKey()
+    {
+        var viewModel = new SettingsViewModel(Mock.Of<ISettingsRepository>());
+
+        viewModel.TestTmdbApiKeyCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TestOmdbApiKeyCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TestTvdbApiKeyCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TestOpenSubtitlesApiKeyCommand.CanExecute(null).Should().BeFalse();
+
+        viewModel.TmdbApiKey = "tmdb-key";
+        viewModel.OmdbApiKey = "omdb-key";
+        viewModel.TvdbPin = "pin-without-key";
+        viewModel.OpenSubtitlesApiKey = "opensubtitles-key";
+
+        viewModel.TestTmdbApiKeyCommand.CanExecute(null).Should().BeTrue();
+        viewModel.TestOmdbApiKeyCommand.CanExecute(null).Should().BeTrue();
+        viewModel.TestTvdbApiKeyCommand.CanExecute(null).Should().BeFalse();
+        viewModel.TestOpenSubtitlesApiKeyCommand.CanExecute(null).Should().BeTrue();
+
+        viewModel.TvdbApiKey = "tvdb-key";
+        viewModel.TestTvdbApiKeyCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task TestOmdbApiKeyCommand_UsesValidatorMessage()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var validator = new Mock<IProviderKeyValidator>();
+        validator.Setup(service => service.ValidateAsync(
+                "omdb",
+                "typed-key",
+                null,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProviderKeyValidationResult(
+                ProviderKeyValidationStatus.InvalidKey,
+                "Enter a key to test."));
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            providerKeyValidator: validator.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.OmdbApiKey = "typed-key";
+
+        await viewModel.TestOmdbApiKeyCommand.ExecuteAsync(null);
+
+        viewModel.OmdbTestStatus.Should().Be("Enter a key to test.");
+    }
+
+    [Fact]
+    public void CredentialRecoveryState_ShowsDismissibleNoticeAndArchivePath()
+    {
+        const string archivePath = "C:\\profile\\credentials.unreadable-test.dat";
+        var repository = new Mock<ISettingsRepository>();
+        repository.As<ICredentialRecoveryState>()
+            .SetupGet(state => state.CredentialRecoveryArchivePath)
+            .Returns(archivePath);
+
+        var viewModel = new SettingsViewModel(repository.Object);
+
+        viewModel.ShowCredentialRecoveryNotice.Should().BeTrue();
+        viewModel.CredentialRecoveryArchivePath.Should().Be(archivePath);
+        viewModel.ShowCredentialRecoveryNotice = false;
+        viewModel.ShowCredentialRecoveryNotice.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task SaveSettings_OmdbAndTvdbPin_AreIncludedInSharedSettingsUpdate()
     {
         var settings = new AppSettings();

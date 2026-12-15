@@ -123,7 +123,7 @@ public sealed partial class SettingsPage : Page
                 OpenSubtitlesKeyTestResult,
             _ => null
         };
-        if (region is null || string.IsNullOrEmpty(region.Text))
+        if (region is null)
             return;
 
         DispatcherQueue.TryEnqueue(() =>

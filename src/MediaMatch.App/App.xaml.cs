@@ -67,7 +67,12 @@ public partial class App : Microsoft.UI.Xaml.Application
             ApplySavedAppearance(startupSettings.Settings);
 
             var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
-            if (!settingsRepo.SettingsFileExists())
+            if (startupSettings.CredentialRecoveryOccurred)
+            {
+                MainWindow.NavigateToSettings();
+                initialPage = "Settings credential recovery";
+            }
+            else if (!settingsRepo.SettingsFileExists())
             {
                 MainWindow.NavigateToSettings(firstRun: true);
                 initialPage = "First-run Settings";

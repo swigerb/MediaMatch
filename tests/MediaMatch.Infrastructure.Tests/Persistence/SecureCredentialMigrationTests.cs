@@ -272,6 +272,44 @@ public sealed class SecureCredentialMigrationTests
         }
     }
 
+    [Fact]
+    public async Task LoadAsync_LockedCredentialStore_FailsWithoutMovingOriginal()
+    {
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_locked_credentials_").FullName;
+        try
+        {
+            var credentialPath = Path.Combine(directory, "credentials.dat");
+            var original = "locked-valid-ciphertext";
+            await File.WriteAllTextAsync(credentialPath, original);
+            await using var blocker = new FileStream(
+                credentialPath,
+                FileMode.Open,
+                FileAccess.ReadWrite,
+                FileShare.None);
+            var store = new FileSecureCredentialStore(
+                new PassthroughEncryption(),
+                directory);
+
+            var action = () => store.LoadAsync();
+
+            await action.Should().ThrowAsync<CredentialStorageException>();
+            File.Exists(credentialPath).Should().BeTrue();
+            blocker.Position = 0;
+            using var reader = new StreamReader(blocker, leaveOpen: true);
+            (await reader.ReadToEndAsync()).Should().Be(original);
+            Directory.GetFiles(
+                    directory,
+                    "credentials.unreadable-*.dat")
+                .Should()
+                .BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private sealed class PrefixEncryption : ISettingsEncryption
     {
         private const string Prefix = "ENC:";
@@ -290,6 +328,15 @@ public sealed class SecureCredentialMigrationTests
 
         public bool IsEncrypted(string value) =>
             value.StartsWith(Prefix, StringComparison.Ordinal);
+    }
+
+    private sealed class PassthroughEncryption : ISettingsEncryption
+    {
+        public string Encrypt(string plainText) => plainText;
+
+        public string Decrypt(string cipherText) => cipherText;
+
+        public bool IsEncrypted(string value) => false;
     }
 
     private sealed class FailingCredentialStore(

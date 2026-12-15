@@ -11,6 +11,12 @@ public interface ISecureCredentialStore
         CancellationToken ct = default);
 }
 
+/// <summary>Reports recovery performed after an unreadable credential store.</summary>
+public interface ICredentialRecoveryState
+{
+    string? CredentialRecoveryArchivePath { get; }
+}
+
 /// <summary>Stable keys used by the shared credential store.</summary>
 public static class SecureCredentialKeys
 {

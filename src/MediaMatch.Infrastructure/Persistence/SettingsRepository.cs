@@ -16,7 +16,10 @@ namespace MediaMatch.Infrastructure.Persistence;
 /// corrupt or locked settings are never replaced silently.
 /// Credentials are migrated out of readable JSON into <see cref="ISecureCredentialStore"/>.
 /// </summary>
-public sealed class SettingsRepository : ISettingsRepository, IDisposable
+public sealed class SettingsRepository :
+    ISettingsRepository,
+    ICredentialRecoveryState,
+    IDisposable
 {
     private static readonly TimeSpan CrossProcessLockTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CrossProcessLockRetryDelay = TimeSpan.FromMilliseconds(25);
@@ -63,6 +66,10 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
 
     /// <inheritdoc />
     public bool SettingsFileExists() => File.Exists(_settingsPath);
+
+    public string? CredentialRecoveryArchivePath =>
+        (_credentialStore as ICredentialRecoveryState)?
+            .CredentialRecoveryArchivePath;
 
     /// <inheritdoc />
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
