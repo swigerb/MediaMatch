@@ -257,22 +257,11 @@ internal sealed class MatchCommand
             .ToArray() ?? [];
         var resolutionErrors = results
             .Select(result => result.Match)
-            .Where(match => match?.ResolutionStatus is
-                MetadataResolutionStatus.NotConfigured or
-                MetadataResolutionStatus.ProviderUnavailable)
-            .Select(match =>
-            {
-                var provider = match!.ProviderKey ??
-                    match.ResolutionProviderId ??
-                    match.ProviderSource;
-                return match.ResolutionStatus switch
-                {
-                    MetadataResolutionStatus.NotConfigured =>
-                        $"Provider '{provider}' is not configured.",
-                    _ => $"Provider '{provider}' is unavailable."
-                };
-            })
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .OfType<MatchResult>()
+            .Select(match => ProviderFailure.FromResolution(
+                match.ProviderKey ?? match.ResolutionProviderId ?? match.ProviderSource, match.ResolutionStatus))
+            .OfType<ProviderFailure>()
+            .Select(failure => failure.Message);
         var providerErrors = providerFailures
             .Concat(resolutionErrors)
             .Distinct(StringComparer.OrdinalIgnoreCase)

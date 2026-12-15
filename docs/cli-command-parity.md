@@ -47,9 +47,10 @@ contract in these documented ways:
   successful partial results, and exits with code 1 when an error occurred.
 - Native `scan` performs file analysis rather than only name detection.
 - Native provider names are lowercased.
-- Native rename dry-run always returns exit code 0 through the
-  `actionIsDryRun` success path, even when preview items are unresolved. This is
-  a native host difference and is not copied into the terminal CLI.
+- A native rename dry-run can return exit code 0 for an ordinary unresolved
+  preview. An explicit provider that lacks configuration or cannot handle the
+  requested kind is different: both hosts report a configuration error (exit 2)
+  for `match` and `rename`, including dry-runs.
 
 ## mNamer settings mapping
 

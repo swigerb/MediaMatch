@@ -26,6 +26,45 @@ namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task EmbeddedConsole_PinnedEpisodeProviderWithoutKey_ReturnsConfigurationError(string command)
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_unconfigured_console_");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "Example.Show.S01E02.mkv");
+            await File.WriteAllTextAsync(file, "fixture");
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(item => item.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings(), persistentCacheDirectory: directory.FullName);
+            services.AddSingleton(settings.Object);
+            services.AddSingleton(Mock.Of<IFolderPickerService>());
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+            var output = new Mock<IConsoleOutput>();
+            var arguments = new List<string> { command, file, "--episode-api", "omdb", "--json" };
+            if (command == "rename")
+                arguments.Add("--dry-run");
+
+            var exitCode = await provider.GetRequiredService<MediaMatchCommandLine>()
+                .InvokeAsync([.. arguments], output.Object, Mock.Of<ICommandInteraction>(), directory.FullName);
+
+            exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            var result = output.Invocations.Select(call => call.Arguments[0])
+                .OfType<CommandResultEvent>().Single().Result;
+            result.EffectiveErrors.Should().Equal("Provider 'omdb' is not configured.");
+            (await File.ReadAllTextAsync(file)).Should().Be("fixture");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ProductionDi_ProviderConsumersUseStableRegistryIds()
     {
