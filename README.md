@@ -174,12 +174,14 @@ The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata
 1. Start matching with TVMaze for TV episodes or Wikidata for movies; no key is required. Optionally open **Settings** and save a TMDb or TVDb key to use those providers. A valid local NFO/XML sidecar also works without a key.
 2. Open **Home** and add files or a folder. **Match** includes all files until you check individual **Source Files**. Use **Select all files** to include them all again. Clearing an explicit selection disables **Match**.
 3. Leave **Move** selected for a normal rename, then choose **Match**. This creates a preview without changing any files.
-4. In **Matched Names**, review the proposed names, folders and provider IDs. Check only the results you approve, or use the header checkbox to approve all eligible results.
+4. Review each source beside its proposed name, folder and provider ID. **Matched Names** preselects a group only if the file and its companions all have a confirmed identity, at least 85% confidence and no warnings or failures. Uncheck anything you don't want to change. The header checkbox selects or clears all eligible results.
 5. Choose **Apply**. With no output folder set, each file stays in its original folder. For example, `Barry\Season 04\Barry.S04E01.mp4` becomes `Barry\Season 04\Barry - S04E01 - yikes.mp4`.
 
 To organize files into subfolders, choose an output folder in **Settings** or in a preset. The full naming pattern is applied under that folder. To switch back to renaming in place, clear the output folder, save settings, and make sure the active preset doesn't specify another folder. Run **Match** again to review the new destinations. **Copy** explicitly keeps the originals; **Test** makes no file changes.
 
-In the Windows source build after preview.8, **Ctrl+A** selects all rows in the focused pane. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. The installed preview.8 still uses the navigation item and does not include the new selection and in-place rename behavior.
+After **Apply**, use **Undo Batch** to revert that batch. Starting another match or changing the action or data source retires the inline undo button. To revert an earlier batch, select its session in **History**.
+
+In the Windows source build after preview.8, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. The installed preview.8 still uses the navigation item and does not include the new selection and in-place rename behavior.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
