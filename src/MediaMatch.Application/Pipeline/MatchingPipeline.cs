@@ -285,7 +285,7 @@ public sealed class MatchingPipeline :
             return MatchResult.NoMatch(mediaType);
 
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
-            selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.Id.ToString() };
+            selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.StableId };
         var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
         var seriesIdentity = new MatchIdentity(
             mediaType,
@@ -295,13 +295,17 @@ public sealed class MatchingPipeline :
             selectedEpisode.EpisodeNumber,
             selectedEpisode.Title,
             selectedSeries.ProviderName,
-            selectedSeries.Series.Id.ToString(),
+            selectedSeries.Series.StableId,
             endEpisode,
             1f,
             selectedSeries.Info.Network,
             selectedSeries.Info.Country,
             selectedSeries.Info.Overview,
             selectedSeries.Info.PosterUrl,
+            ExternalIds: (
+                    selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
+                .Merge(selectedSeries.Info.ExternalIds)
+                .Ids,
             ProviderKey: selectedSeries.ProviderKey);
         return new MatchResult(
             mediaType,
@@ -742,8 +746,7 @@ public sealed class MatchingPipeline :
                     options.Selection.ProviderName,
                     StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(
-                    episodeContext.Series.Id.ToString(
-                        System.Globalization.CultureInfo.InvariantCulture),
+                    episodeContext.Series.StableId,
                     options.Selection.ProviderId,
                     StringComparison.Ordinal))
             {

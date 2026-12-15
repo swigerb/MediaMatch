@@ -88,12 +88,12 @@ public sealed partial class MatchSelectionDialog : ContentDialog
             SuggestionsList.SelectedItem = null;
     }
 
-    public InputScope CreateProviderIdInputScope(bool usesWikidataQid)
+    public InputScope CreateProviderIdInputScope(bool usesStringProviderId)
     {
         var scope = new InputScope();
         scope.Names.Add(new InputScopeName
         {
-            NameValue = usesWikidataQid
+            NameValue = usesStringProviderId
                 ? InputScopeNameValue.Text
                 : InputScopeNameValue.Number
         });

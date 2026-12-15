@@ -458,7 +458,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
                 _logger.LogWarning(
                     ex,
                     "Unable to load candidate details for {SeriesId}",
-                    result.Id);
+                    result.StableId);
             }
 
             if (!IsCurrentOperation(operationId, cancellationToken))
@@ -521,17 +521,17 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
             _logger.LogWarning(
                 ex,
                 "Unable to load selected series details for {SeriesId}",
-                selected.Id);
+                selected.StableId);
             return new SeriesInfo(
                 selected.Name,
-                selected.Id.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
+                selected.StableId,
                 null,
                 null,
                 null,
                 null,
                 null,
-                []);
+                [],
+                ExternalIds: selected.ExternalIds);
         }
     }
 
