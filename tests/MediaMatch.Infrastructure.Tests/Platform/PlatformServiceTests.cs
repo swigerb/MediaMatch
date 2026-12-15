@@ -48,12 +48,14 @@ public sealed class PlatformServiceTests
     }
 
     [Fact]
-    public void GetSettingsDirectory_UsesLocalAppData_OnWindows()
+    public void GetSettingsDirectory_UsesTestProfileOverride_OnWindows()
     {
         var path = _sut.GetSettingsDirectory();
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var settingsDirectory =
+            Environment.GetEnvironmentVariable("MEDIAMATCH_SETTINGS_DIR");
 
-        path.Should().StartWith(localAppData);
+        settingsDirectory.Should().NotBeNullOrWhiteSpace();
+        path.Should().Be(Path.GetFullPath(settingsDirectory!));
     }
 
     [Fact]

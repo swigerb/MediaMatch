@@ -1,0 +1,8 @@
+<Project>
+  <Import Project="..\Directory.Build.props" />
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared\TestProfileIsolation.cs"
+             Link="Shared\TestProfileIsolation.cs" />
+  </ItemGroup>
+</Project>
