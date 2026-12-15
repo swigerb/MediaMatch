@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
 #if !MEDIAMATH_TESTS
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 #endif
 
@@ -30,6 +32,23 @@ public static class AppVersionFormatter
     }
 }
 
+/// <summary>Builds a privacy-safe environment report for bug reports.</summary>
+public static class AppEnvironmentReport
+{
+    public static string Format(
+        string version,
+        string operatingSystem,
+        Architecture operatingSystemArchitecture,
+        Architecture processArchitecture,
+        string frameworkDescription) =>
+        string.Join(
+            Environment.NewLine,
+            $"Media Match {version}",
+            $"OS: {operatingSystem} ({operatingSystemArchitecture})",
+            $"Process: {processArchitecture}",
+            $".NET: {frameworkDescription}");
+}
+
 #if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the About page — version info, links, and credits.
@@ -43,9 +62,17 @@ public partial class AboutViewModel : ViewModelBase
     public string Version => AppVersionFormatter.GetDisplayVersion(GetType().Assembly);
 
     /// <summary>Gets the application description text.</summary>
-    public string Description => "A modern, open-source media file organizer and renamer. " +
-        "Media Match identifies TV episodes and movies, fetches metadata from online databases, " +
-        "and renames your media files with a consistent, clean naming convention.";
+    public string Description => "An open-source desktop tool for matching TV episodes, movies, " +
+        "and music, reviewing proposed names, and organizing media files with Move, Copy, or Symlink. " +
+        "Preview, validation, and undo keep every change explicit.";
+
+    /// <summary>Gets non-sensitive application and runtime facts for a bug report.</summary>
+    public string EnvironmentSummary => AppEnvironmentReport.Format(
+        Version,
+        RuntimeInformation.OSDescription,
+        RuntimeInformation.OSArchitecture,
+        RuntimeInformation.ProcessArchitecture,
+        RuntimeInformation.FrameworkDescription);
 
     /// <summary>Gets the software license name.</summary>
     public string License => "MIT License";
@@ -60,6 +87,17 @@ public partial class AboutViewModel : ViewModelBase
     private async Task OpenGitHubAsync()
     {
         await Launcher.LaunchUriAsync(new Uri(GitHubUrl));
+    }
+
+    [RelayCommand]
+    private void CopyVersionAndEnvironment()
+    {
+        var package = new DataPackage
+        {
+            RequestedOperation = DataPackageOperation.Copy
+        };
+        package.SetText(EnvironmentSummary);
+        Clipboard.SetContent(package);
     }
 }
 #endif

@@ -139,6 +139,7 @@
                 MinHeight="32"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Toggle command console"
+                AutomationProperties.AcceleratorKey="Control+Shift+C"
                 AutomationProperties.AutomationId="MainNavigationConsole">
                 <FontIcon Glyph="&#xE756;" FontSize="14"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

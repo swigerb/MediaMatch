@@ -495,33 +495,45 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void PageKeyboardAccelerator_Invoked(
+    private async void PageKeyboardAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
         var isTextEntryFocused = IsTextEntryFocused();
-        var preservesTextEditing = isTextEntryFocused &&
-            sender.Modifiers == VirtualKeyModifiers.Control &&
-            sender.Key is VirtualKey.A or VirtualKey.Z;
-        preservesTextEditing |= isTextEntryFocused &&
-            sender.Modifiers == VirtualKeyModifiers.None &&
-            sender.Key == VirtualKey.Delete;
-        if (preservesTextEditing)
+        if (isTextEntryFocused)
             return;
 
-        if (sender.Key == VirtualKey.F1 && sender.Modifiers == VirtualKeyModifiers.None)
+        var isConsoleOpen = App.MainWindow.IsCommandConsoleOpen;
+        var hasOpenDialog = App.MainWindow.HasOpenModalDialog();
+        if (!KeyboardShortcutPolicy.CanUseHomeSurface(
+                isTextEntryFocused,
+                isConsoleOpen,
+                hasOpenDialog))
         {
-            _ = ShowKeyboardShortcutsAsync();
+            return;
+        }
+
+        if (sender.Modifiers == VirtualKeyModifiers.Control &&
+            (int)sender.Key >= (int)VirtualKey.Number1 &&
+            (int)sender.Key <= (int)VirtualKey.Number6)
+        {
+            SelectModeByShortcut((int)sender.Key - (int)VirtualKey.Number1);
             args.Handled = true;
             return;
         }
 
-        if (!IsRenameModeActive)
-            return;
-
+        var canRunRenameCommand = (bool commandEnabled) =>
+            KeyboardShortcutPolicy.CanRunRenameCommand(
+                IsRenameModeActive,
+                commandEnabled,
+                isTextEntryFocused,
+                isConsoleOpen,
+                hasOpenDialog);
         switch (sender.Key)
         {
             case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
+                if (!IsRenameModeActive)
+                    return;
                 if (IsWithinReviewRegion())
                 {
                     if (ViewModel.SelectAllReviewedCommand.CanExecute(null))
@@ -535,26 +547,71 @@ public sealed partial class HomePage : Page
                 break;
 
             case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.None:
-                if (ViewModel.RemoveSelectedCommand.CanExecute(null))
+                if (IsRenameModeActive && ViewModel.RemoveSelectedCommand.CanExecute(null))
                     ViewModel.RemoveSelectedCommand.Execute(null);
                 args.Handled = true;
                 break;
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
-                if (ViewModel.UndoLastCommand.CanExecute(null))
+                if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
                     ViewModel.UndoLastCommand.Execute(null);
-                else
+                else if (IsRenameModeActive)
                     ViewModel.StatusMessage = "Nothing to undo.";
                 args.Handled = true;
                 break;
 
             case VirtualKey.F5 when sender.Modifiers == VirtualKeyModifiers.None:
-                if (ViewModel.RefreshCommand.CanExecute(null))
+                if (IsRenameModeActive && ViewModel.RefreshCommand.CanExecute(null))
                     ViewModel.RefreshCommand.Execute(null);
                 args.Handled = true;
                 break;
 
+            case VirtualKey.O when sender.Modifiers == VirtualKeyModifiers.Control:
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.AddFilesCommand.CanExecute(null)))
+                    await ViewModel.AddFilesCommand.ExecuteAsync(null);
+                break;
+
+            case VirtualKey.M when sender.Modifiers == VirtualKeyModifiers.Control:
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.MatchCommand.CanExecute(null)))
+                    await ViewModel.MatchCommand.ExecuteAsync(null);
+                break;
+
+            case VirtualKey.Enter when sender.Modifiers == VirtualKeyModifiers.Control:
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.RenameCommand.CanExecute(null)))
+                    await ViewModel.RenameCommand.ExecuteAsync(null);
+                break;
+
+            case VirtualKey.T when
+                sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift):
+                args.Handled = true;
+                if (canRunRenameCommand(ViewModel.TestPlanCommand.CanExecute(null)))
+                    await ViewModel.TestPlanCommand.ExecuteAsync(null);
+                break;
+
+            case VirtualKey.P when sender.Modifiers == VirtualKeyModifiers.Control:
+                args.Handled = true;
+                if (canRunRenameCommand(true))
+                    PresetsDropDown.Flyout.ShowAt(PresetsDropDown);
+                break;
         }
+    }
+
+    private void SelectModeByShortcut(int modeIndex)
+    {
+        SelectorBarItem?[] modes =
+        [
+            RenameMode,
+            EpisodesMode,
+            SubtitlesMode,
+            SfvMode,
+            FilterMode,
+            ListMode
+        ];
+        if ((uint)modeIndex < (uint)modes.Length)
+            ModeSelectorBar.SelectedItem = modes[modeIndex];
     }
 
     private bool IsRenameModeActive =>
@@ -686,21 +743,6 @@ public sealed partial class HomePage : Page
         ViewModel.SetReviewedFilesSelected(selectAll);
         if (sender is CheckBox checkBox)
             checkBox.IsChecked = selectAll;
-    }
-
-    // Invoked fire-and-forget from the F1 accelerator, so every failure is caught and logged here
-    // rather than surfacing later as an UnobservedTaskException.
-    private async Task ShowKeyboardShortcutsAsync()
-    {
-        try
-        {
-            await App.GetService<IDialogService>()
-                .ShowAsync(new KeyboardShortcutsDialog());
-        }
-        catch (Exception ex)
-        {
-            App.GetService<ILogger<HomePage>>().LogWarning(ex, "Unable to show the keyboard shortcuts dialog");
-        }
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)

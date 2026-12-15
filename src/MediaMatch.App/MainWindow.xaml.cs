@@ -10,6 +10,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Serilog;
 using Windows.System;
 
@@ -47,13 +48,18 @@ public sealed partial class MainWindow : Window
         Closed += MainWindow_Closed;
         if (Content is UIElement contentElement)
         {
-            var consoleAccelerator = new KeyboardAccelerator
-            {
-                Key = VirtualKey.C,
-                Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift
-            };
-            consoleAccelerator.Invoked += ConsoleAccelerator_Invoked;
-            contentElement.KeyboardAccelerators.Add(consoleAccelerator);
+            AddShellAccelerator(
+                contentElement,
+                VirtualKey.C,
+                VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+            AddShellAccelerator(
+                contentElement,
+                (VirtualKey)188,
+                VirtualKeyModifiers.Control);
+            AddShellAccelerator(
+                contentElement,
+                VirtualKey.F1,
+                VirtualKeyModifiers.None);
         }
         ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility();
         NavView.Loaded += (_, _) =>
@@ -63,6 +69,9 @@ public sealed partial class MainWindow : Window
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
                     settingsItem,
                     "MainNavigationSettings");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAcceleratorKey(
+                    settingsItem,
+                    "Control+,");
             }
         };
 
@@ -155,12 +164,94 @@ public sealed partial class MainWindow : Window
     private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
         ToggleConsoleVisibility();
 
-    private void ConsoleAccelerator_Invoked(
+    public bool IsCommandConsoleOpen => ConsolePane.Visibility == Visibility.Visible;
+
+    public bool HasOpenModalDialog()
+    {
+        if (Content is not FrameworkElement { XamlRoot: { } root })
+            return false;
+
+        return VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+            .Any(popup => popup.Child is ContentDialog);
+    }
+
+    private void AddShellAccelerator(
+        UIElement content,
+        VirtualKey key,
+        VirtualKeyModifiers modifiers)
+    {
+        var accelerator = new KeyboardAccelerator
+        {
+            Key = key,
+            Modifiers = modifiers
+        };
+        accelerator.Invoked += ShellAccelerator_Invoked;
+        content.KeyboardAccelerators.Add(accelerator);
+    }
+
+    private async void ShellAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
-        ToggleConsoleVisibility();
-        args.Handled = true;
+        var hasOpenDialog = HasOpenModalDialog();
+        var hasTextEntryFocus = IsTextEntryFocused();
+
+        if (sender.Key == VirtualKey.C &&
+            sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift) &&
+            KeyboardShortcutPolicy.CanToggleConsole(hasOpenDialog))
+        {
+            ToggleConsoleVisibility();
+            args.Handled = true;
+            return;
+        }
+
+        if (!KeyboardShortcutPolicy.CanRunShellCommand(
+                hasTextEntryFocus,
+                IsCommandConsoleOpen,
+                hasOpenDialog))
+        {
+            return;
+        }
+
+        if (sender.Key == (VirtualKey)188 &&
+            sender.Modifiers == VirtualKeyModifiers.Control)
+        {
+            NavigateToSettings();
+            args.Handled = true;
+            return;
+        }
+
+        if (sender.Key == VirtualKey.F1 &&
+            sender.Modifiers == VirtualKeyModifiers.None)
+        {
+            args.Handled = true;
+            try
+            {
+                await App.GetService<IDialogService>()
+                    .ShowAsync(new KeyboardShortcutsDialog());
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Unable to show the keyboard shortcuts dialog");
+            }
+        }
+    }
+
+    private bool IsTextEntryFocused()
+    {
+        if (Content is not FrameworkElement { XamlRoot: { } root } ||
+            FocusManager.GetFocusedElement(root) is not DependencyObject focused)
+        {
+            return false;
+        }
+
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return true;
+        }
+
+        return false;
     }
 
     private void ToggleConsoleVisibility()

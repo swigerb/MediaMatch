@@ -21,7 +21,7 @@ public static partial class DiagnosticsExportFormatter
         var logSnapshot = logs.ToList();
         var traceSnapshot = traces.ToList();
         var builder = new StringBuilder()
-            .AppendLine("MediaMatch Diagnostics")
+            .AppendLine("Media Match Diagnostics")
             .Append("Generated (UTC): ").AppendLine(generatedAt.ToUniversalTime().ToString("O"))
             .AppendLine()
             .AppendLine("System")

@@ -253,19 +253,12 @@
                         Grid.Column="0"
                         MinHeight="44"
                         Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="Enter a MediaMatch command"
+                        PlaceholderText="Enter a Media Match command"
                         IsSpellCheckEnabled="False"
                         FontFamily="{StaticResource ConsoleMonospaceFontFamily}"
-                        AutomationProperties.Name="MediaMatch command input"
+                        AutomationProperties.Name="Media Match command input"
                         AutomationProperties.AutomationId="CommandConsoleInput"
-                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close.">
-                        <TextBox.KeyboardAccelerators>
-                            <KeyboardAccelerator
-                                Key="C"
-                                Modifiers="Control,Shift"
-                                Invoked="CommandConsoleToggleAccelerator_Invoked" />
-                        </TextBox.KeyboardAccelerators>
-                    </TextBox>
+                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close." />
                     <Button
                         x:Uid="ConsolePane.Run"
                         Grid.Column="1"
@@ -273,7 +266,7 @@
                         MinHeight="44"
                         Style="{ThemeResource AccentButtonStyle}"
                         Command="{x:Bind ViewModel.ExecuteCommand}"
-                        AutomationProperties.Name="Run MediaMatch command"
+                        AutomationProperties.Name="Run Media Match command"
                         AutomationProperties.AutomationId="CommandConsoleRunButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE768;" />

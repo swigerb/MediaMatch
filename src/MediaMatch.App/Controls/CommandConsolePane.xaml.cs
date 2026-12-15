@@ -119,6 +119,7 @@ public sealed partial class CommandConsolePane : UserControl
             }
             else
             {
+                ToggleRequested?.Invoke(this, EventArgs.Empty);
                 ConsoleToggleButton.Focus(FocusState.Programmatic);
             }
         });
@@ -154,14 +155,6 @@ public sealed partial class CommandConsolePane : UserControl
 
         args.Handled = true;
         await ViewModel.ExecuteCommand.ExecuteAsync(null);
-    }
-
-    private void CommandConsoleToggleAccelerator_Invoked(
-        KeyboardAccelerator sender,
-        KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        ToggleRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void MoveCaretToEnd() =>

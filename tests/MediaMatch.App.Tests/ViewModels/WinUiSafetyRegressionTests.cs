@@ -373,10 +373,15 @@ public sealed class WinUiSafetyRegressionTests
             .Be("{x:Bind ViewModel.TestPlanCommand}");
         ((string?)testPlan.Attribute("AutomationProperties.AcceleratorKey")).Should()
             .Be("Control+Shift+T");
-        var accelerator = testPlan.Descendants()
-            .Single(element => element.Name.LocalName == "KeyboardAccelerator");
-        ((string?)accelerator.Attribute("Key")).Should().Be("T");
-        ((string?)accelerator.Attribute("Modifiers")).Should().Be("Control,Shift");
+        var accelerator = XDocument.Parse(xaml).Root!
+            .Elements()
+            .Single(element => element.Name.LocalName == "Page.KeyboardAccelerators")
+            .Elements()
+            .Single(element =>
+                (string?)element.Attribute("Key") == "T" &&
+                (string?)element.Attribute("Modifiers") == "Control,Shift");
+        ((string?)accelerator.Attribute("Invoked")).Should()
+            .Be("PageKeyboardAccelerator_Invoked");
 
         xaml.Should().NotContain("AddIndividualFilesMenuItem")
             .And.NotContain("FetchDataButton")
@@ -388,7 +393,7 @@ public sealed class WinUiSafetyRegressionTests
         var shortcuts = Read(
             "src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
         shortcuts.Should().Contain("Ctrl + Shift + T")
-            .And.Contain("Test the reviewed plan");
+            .And.Contain("Test / dry run the reviewed plan");
     }
 
     [Fact]
@@ -431,16 +436,8 @@ public sealed class WinUiSafetyRegressionTests
     {
         var pane = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml"));
-        var accelerator = pane.Descendants()
-            .Single(element => element.Name.LocalName == "KeyboardAccelerator");
-        ((string?)accelerator.Attribute("Key")).Should().Be("C");
-        ((string?)accelerator.Attribute("Modifiers")).Should().Be("Control,Shift");
-        ((string?)accelerator.Attribute("Invoked")).Should()
-            .Be("CommandConsoleToggleAccelerator_Invoked");
-
-        var paneCode = Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml.cs");
-        paneCode.Should().Contain("ToggleRequested?.Invoke");
-        paneCode.Should().Contain("args.Handled = true");
+        pane.Descendants().Should()
+            .NotContain(element => element.Name.LocalName == "KeyboardAccelerator");
 
         var mainDocument = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -470,6 +467,8 @@ public sealed class WinUiSafetyRegressionTests
         var mainCode = Read("src/MediaMatch.App/MainWindow.xaml.cs");
         mainCode.Should()
             .Contain("ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility()")
+            .And.Contain("VirtualKey.C")
+            .And.Contain("ShellAccelerator_Invoked")
             .And.Contain("private void CommandConsoleButton_Click")
             .And.Contain("DispatcherQueue.TryEnqueue(ConsolePane.FocusInput)")
             .And.NotContain("ConsoleNavigationItem")
@@ -1057,9 +1056,29 @@ public sealed class WinUiSafetyRegressionTests
                 element.Ancestors().Any(ancestor => ancestor.Name.LocalName == "Page.KeyboardAccelerators"))
             .ToList();
 
-        accelerators.Should().HaveCount(5);
+        accelerators.Should().HaveCount(15);
         accelerators.Should().OnlyContain(element =>
             (string?)element.Attribute("Invoked") == "PageKeyboardAccelerator_Invoked");
+        accelerators.Select(element =>
+                ((string?)element.Attribute("Modifiers"), (string?)element.Attribute("Key")))
+            .Should().BeEquivalentTo(
+            [
+                ("Control", "A"),
+                (null, "Delete"),
+                ("Control", "Z"),
+                (null, "F5"),
+                ("Control", "O"),
+                ("Control", "M"),
+                ("Control", "Enter"),
+                ("Control,Shift", "T"),
+                ("Control", "P"),
+                ("Control", "Number1"),
+                ("Control", "Number2"),
+                ("Control", "Number3"),
+                ("Control", "Number4"),
+                ("Control", "Number5"),
+                ("Control", "Number6")
+            ]);
         codeBehind.Should().Contain("PageKeyboardAccelerator_Invoked");
         codeBehind.Should().Contain("IsTextEntryFocused");
         codeBehind.Should().Contain("FocusManager.GetFocusedElement");
@@ -1067,6 +1086,107 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("\"Nothing to undo.\"");
         xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoBatchButton\"");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
+    }
+
+    [Fact]
+    public void ShellShortcutsAndShortcutReferenceShareOneDocumentedCommandPath()
+    {
+        var main = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var home = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var reference = Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
+
+        main.Should().Contain("VirtualKey.F1")
+            .And.Contain("(VirtualKey)188")
+            .And.Contain("VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift")
+            .And.Contain("NavigateToSettings();")
+            .And.Contain("ShowAsync(new KeyboardShortcutsDialog())");
+        main.Should().NotContain("ConsoleAccelerator_Invoked");
+
+        home.Should().Contain("ViewModel.MatchCommand.ExecuteAsync(null)")
+            .And.Contain("ViewModel.RenameCommand.ExecuteAsync(null)")
+            .And.Contain("ViewModel.TestPlanCommand.ExecuteAsync(null)")
+            .And.Contain("PresetsDropDown.Flyout.ShowAt(PresetsDropDown)")
+            .And.Contain("SelectModeByShortcut");
+        home.Should().NotContain("ShowKeyboardShortcutsAsync");
+
+        foreach (var label in new[]
+        {
+            "Ctrl + M",
+            "Ctrl + Enter",
+            "Ctrl + Shift + T",
+            "Ctrl + P",
+            "Ctrl + 1 through 6",
+            "Ctrl + ,",
+            "F1",
+            "Ctrl + Shift + C"
+        })
+        {
+            reference.Should().Contain($"Text=\"{label}\"");
+        }
+        reference.Should().NotContain(">Tab<")
+            .And.Contain("ControlFillColorSecondaryBrush")
+            .And.Contain("ShortcutKeycapStyle")
+            .And.Contain("inactive while typing")
+            .And.Contain("Apply runs only when a reviewed plan is eligible");
+    }
+
+    [Fact]
+    public void AboutPage_ExposesSanitizedCopyEnvironmentContract()
+    {
+        var xaml = XDocument.Parse(Read("src/MediaMatch.App/Pages/AboutPage.xaml"));
+        var code = Read("src/MediaMatch.App/ViewModels/AboutViewModel.cs");
+        var button = xaml.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "CopyVersionEnvironmentButton");
+
+        ((string?)button.Attribute("Content")).Should()
+            .Be("Copy Version & Environment");
+        ((string?)button.Attribute("Command")).Should()
+            .Be("{x:Bind ViewModel.CopyVersionAndEnvironmentCommand}");
+        code.Should().Contain("AppEnvironmentReport.Format")
+            .And.Contain("RuntimeInformation.OSDescription")
+            .And.Contain("package.SetText(EnvironmentSummary)")
+            .And.NotContain("UserProfile")
+            .And.NotContain("MachineName")
+            .And.NotContain("Environment.UserName")
+            .And.NotContain("Settings");
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    [InlineData("MediaMatch.App.Web")]
+    public void XamlUserVisibleBrandStringsUseMediaMatchWithSpace(string project)
+    {
+        var repoRoot = FindRepositoryRoot();
+        var root = Path.Combine(repoRoot, "src", project);
+        var userVisibleAttributes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Title",
+            "Text",
+            "Content",
+            "Label",
+            "PlaceholderText",
+            "AutomationProperties.Name",
+            "AutomationProperties.HelpText",
+            "ToolTipService.ToolTip"
+        };
+
+        foreach (var file in Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories))
+        {
+            var document = XDocument.Load(file);
+            document.Descendants()
+                .SelectMany(element => element.Attributes())
+                .Where(attribute => userVisibleAttributes.Contains(attribute.Name.LocalName) ||
+                    userVisibleAttributes.Contains(attribute.Name.ToString()))
+                .Should().OnlyContain(
+                    attribute => !attribute.Value.Contains(
+                        "MediaMatch",
+                        StringComparison.Ordinal),
+                    $"user-visible XAML in {Path.GetRelativePath(repoRoot, file)} must say Media Match");
+        }
     }
 
     [Fact]
@@ -1278,10 +1398,13 @@ public sealed class WinUiSafetyRegressionTests
             .BeLessThan(service.IndexOf("dialog.ShowAsync()", StringComparison.Ordinal));
         service.Should().Contain("return ContentDialogResult.None;");
 
-        var homePage = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
-        var shortcuts = homePage[homePage.IndexOf("private async Task ShowKeyboardShortcutsAsync()", StringComparison.Ordinal)..];
-        shortcuts = shortcuts[..shortcuts.IndexOf("private async void MediaInfoInspector_Click", StringComparison.Ordinal)];
-        shortcuts.Should().Contain("try").And.Contain("catch (Exception ex)").And.Contain("LogWarning(ex,");
+        var mainWindow = Read("src/MediaMatch.App/MainWindow.xaml.cs");
+        var shortcut = mainWindow[mainWindow.IndexOf(
+            "private async void ShellAccelerator_Invoked",
+            StringComparison.Ordinal)..];
+        shortcut.Should().Contain("try")
+            .And.Contain("catch (Exception ex)")
+            .And.Contain("Log.Warning(ex,");
     }
 
     [Fact]
