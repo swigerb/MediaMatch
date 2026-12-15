@@ -836,6 +836,58 @@ Describe 'ux-audit hosted report workflow' {
     }
 }
 
+Describe 'Hyper-V UX guest initialization' {
+    BeforeAll {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $script:OrchestratorSource = Get-Content -LiteralPath (Join-Path $repoRoot `
+            'infra/ux-runner/hyperv/Invoke-HyperVUxReview.ps1') -Raw
+        $script:GuestInitializationPath = Join-Path $repoRoot `
+            'infra/ux-runner/hyperv/Initialize-UxReviewVmGuest.ps1'
+        $script:GuestInitializationSource = Get-Content -LiteralPath `
+            $script:GuestInitializationPath -Raw
+        $script:GateDocumentation = Get-Content -LiteralPath `
+            (Join-Path $repoRoot 'docs/ux-review-gate.md') -Raw
+    }
+
+    It 'translates Hyper-V group identities with the principal NTAccount type' {
+        $script:OrchestratorSource |
+            Should -Match '\[Security\.Principal\.NTAccount\]'
+        $script:OrchestratorSource |
+            Should -Not -Match '\[Security\.NTAccount\]'
+    }
+
+    It 'reads optional AutoAdminLogon values without value lookup failure' {
+        $script:GuestInitializationSource |
+            Should -Match 'Get-ItemProperty\s+`?\r?\n?\s*-Path.*Winlogon'
+        $script:GuestInitializationSource |
+            Should -Match "PSObject\.Properties\['AutoAdminLogon'\]"
+        $script:GuestInitializationSource |
+            Should -Not -Match 'Get-ItemPropertyValue'
+    }
+
+    It 'fails closed when profile-specific setup is run outside the target user context' {
+        $script:GuestInitializationSource |
+            Should -Match 'Assert-UxGuestUserContext -Name \$UserName'
+        $script:GuestInitializationSource |
+            Should -Match "Run this script from an elevated PowerShell session logged in as"
+        $script:GateDocumentation |
+            Should -Match 'refuses to continue unless the elevated PowerShell process belongs to'
+    }
+
+    It 'joins the final guest preparation message before writing it' {
+        $tokens = $null
+        $parseErrors = $null
+        [System.Management.Automation.Language.Parser]::ParseFile(
+            $script:GuestInitializationPath,
+            [ref]$tokens,
+            [ref]$parseErrors
+        ) | Out-Null
+        $parseErrors | Should -BeNullOrEmpty
+        $script:GuestInitializationSource |
+            Should -Match 'Write-Output\s+\(@\([\s\S]+\)\s+-join\s+"`n"\)'
+    }
+}
+
 BeforeAll {
     $orchestratorRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
     $script:Orchestrator = Join-Path $orchestratorRepoRoot `

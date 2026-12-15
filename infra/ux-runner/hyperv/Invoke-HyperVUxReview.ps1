@@ -22,7 +22,7 @@ function Test-UxAdministrator {
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
     if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { return }
     $groups = @($identity.Groups | ForEach-Object {
-        try { $_.Translate([Security.NTAccount]).Value } catch { '' }
+        try { $_.Translate([Security.Principal.NTAccount]).Value } catch { '' }
     })
     if ($groups -notcontains 'BUILTIN\Hyper-V Administrators') {
         throw 'Run elevated or as a member of BUILTIN\Hyper-V Administrators.'

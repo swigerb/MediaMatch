@@ -21,6 +21,16 @@ function Assert-UxGuestWorkstation {
     }
 }
 
+function Assert-UxGuestUserContext {
+    param([Parameter(Mandatory)][string]$Name)
+    $targetUser = Get-LocalUser -Name $Name -ErrorAction Stop
+    $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if ($currentSid -ne $targetUser.SID.Value) {
+        throw "Run this script from an elevated PowerShell session logged in as '$Name'. " +
+            'HKCU display settings and Copilot plugins must be installed in that user profile.'
+    }
+}
+
 function Install-UxWingetPackage {
     [CmdletBinding(SupportsShouldProcess)]
     param(
@@ -113,11 +123,12 @@ function Install-UxRunnerWrapper {
 }
 
 Assert-UxGuestWorkstation
-if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-    throw 'winget is required to prepare the golden Windows 11 image.'
-}
 if (-not (Get-LocalUser -Name $UserName -ErrorAction SilentlyContinue)) {
     throw "Create the dedicated standard user '$UserName' before preparing the image."
+}
+Assert-UxGuestUserContext -Name $UserName
+if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    throw 'winget is required to prepare the golden Windows 11 image.'
 }
 
 $packages = @(
@@ -157,14 +168,19 @@ if ($PSCmdlet.ShouldProcess('Copilot plugins', "Install WinUI plugins for $UserN
     if ($LASTEXITCODE -ne 0) { throw 'The WinApp CLI Copilot plugin installation failed.' }
 }
 
-if (Get-ItemPropertyValue -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' `
-        -Name AutoAdminLogon -ErrorAction SilentlyContinue) {
+$winlogon = Get-ItemProperty `
+    -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' `
+    -ErrorAction Stop
+$autoAdminLogon = $winlogon.PSObject.Properties['AutoAdminLogon']
+if ($null -eq $autoAdminLogon) {
+    Write-Output 'AutoAdminLogon is not configured; use Sysinternals Autologon as required.'
+} elseif ([string]$autoAdminLogon.Value -eq '1') {
     throw 'Do not store an auto-logon password in Winlogon registry values. Use Sysinternals Autologon.'
 }
 
-Write-Output @(
+Write-Output (@(
     'Golden guest prerequisites are staged without runner registration or tokens.'
     "Configure auto-logon for '$UserName' with Sysinternals Autologon."
     'Install the Hyper-V guest display at 1920x1080, then verify the interactive Session 1 desktop.'
     'Take the Clean-Golden checkpoint only after sign-out, re-logon, and a clean shutdown from uxrunner.'
-) -join "`n"
+) -join "`n")

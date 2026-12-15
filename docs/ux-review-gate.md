@@ -54,7 +54,10 @@ The script validates Windows 11 Workstation (`ProductType 1`, build 22000 or new
 winget package IDs, sets 100% scaling and machine target markers, installs Copilot/WinUI plugins,
 keeps power and screen-lock behavior compatible with an interactive review, and pre-stages an
 unconfigured Actions runner. The runner version and SHA-256 are pinned; a download mismatch stops
-preparation.
+preparation. The script refuses to continue unless the elevated PowerShell process belongs to
+`UserName`, because the display settings and Copilot plugins are profile-specific. Run these steps
+from an elevated PowerShell window in the interactive `uxrunner` session; loading another user's
+registry hive is intentionally not attempted.
 
 The installed runner must have no `.runner` or credential files. The initialization script never
 receives a GitHub token and never registers the runner.
