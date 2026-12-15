@@ -19,36 +19,50 @@ public sealed class MediaMatchPathsTests
     }
 
     [Fact]
-    public void Constructor_AbsoluteOverrides_UsesConfiguredDirectories()
+    public void ResolverRegression_OverridesResolveAllPathsWithoutFileIo()
     {
-        var settingsDirectory = Path.Combine(Path.GetTempPath(), "mediamatch-settings");
-        var logDirectory = Path.Combine(Path.GetTempPath(), "mediamatch-logs");
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            $"mediamatch-resolver-gate-{Guid.NewGuid():N}");
+        var settingsDirectory = Path.Combine(root, "profile");
+        var logDirectory = Path.Combine(root, "logs");
         var paths = CreatePaths(settingsDirectory, logDirectory);
 
         paths.SettingsDirectory.Should().Be(Path.GetFullPath(settingsDirectory));
         paths.LogDirectory.Should().Be(Path.GetFullPath(logDirectory));
+        paths.SettingsFilePath.Should().StartWith(
+            Path.GetFullPath(root) + Path.DirectorySeparatorChar);
+        paths.CacheDirectory.Should().StartWith(
+            Path.GetFullPath(root) + Path.DirectorySeparatorChar);
+        paths.IndexDirectory.Should().StartWith(
+            Path.GetFullPath(root) + Path.DirectorySeparatorChar);
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
-    public void Constructor_EmptyOrWhitespaceSettingsOverride_PreservesCliFailure(string value)
+    [InlineData("\t")]
+    public void Constructor_NullEmptyOrWhitespaceSettingsOverride_UsesDefault(string? value)
     {
-        Action act = () => CreatePaths(value, null);
+        var paths = CreatePaths(value, null);
 
-        act.Should().Throw<ArgumentException>();
+        paths.SettingsDirectory.Should().Be(DefaultSettingsDirectory());
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
-    public void Constructor_EmptyOrWhitespaceLogOverride_PreservesCliFailure(string value)
+    [InlineData("\t")]
+    public void Constructor_NullEmptyOrWhitespaceLogOverride_UsesDefault(string? value)
     {
-        Action act = () => CreatePaths(
+        var paths = CreatePaths(
             Path.Combine(Path.GetTempPath(), "mediamatch-settings"),
             value);
 
-        act.Should().Throw<ArgumentException>();
+        paths.LogDirectory.Should().Be(
+            Path.GetFullPath(Path.Combine(DefaultSettingsDirectory(), "logs")));
     }
 
     [Fact]
@@ -95,4 +109,10 @@ public sealed class MediaMatchPathsTests
             MediaMatchPaths.LogDirectoryVariable => logDirectory,
             _ => null
         });
+
+    private static string DefaultSettingsDirectory() =>
+        Path.GetFullPath(
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MediaMatch"));
 }

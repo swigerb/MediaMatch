@@ -34,6 +34,15 @@ public sealed class DesktopProfileCompositionTests
                 logDirectory);
 
             var paths = new MediaMatchPaths();
+            paths.SettingsDirectory.Should().Be(Path.GetFullPath(profileDirectory));
+            paths.LogDirectory.Should().Be(Path.GetFullPath(logDirectory));
+            paths.SettingsFilePath.Should().Be(
+                Path.Combine(Path.GetFullPath(profileDirectory), "settings.json"));
+            paths.CacheDirectory.Should().Be(
+                Path.Combine(Path.GetFullPath(profileDirectory), "cache"));
+            paths.IndexDirectory.Should().Be(
+                Path.Combine(Path.GetFullPath(profileDirectory), "index"));
+
             Directory.CreateDirectory(paths.IndexDirectory);
             await File.WriteAllBytesAsync(
                 Path.Combine(paths.IndexDirectory, "imdb.db"),
@@ -55,8 +64,6 @@ public sealed class DesktopProfileCompositionTests
             services.AddMediaMatchLocalImdbIndex();
 
             await using var provider = services.BuildServiceProvider();
-            paths.SettingsDirectory.Should().Be(Path.GetFullPath(profileDirectory));
-            paths.LogDirectory.Should().Be(Path.GetFullPath(logDirectory));
             provider.GetRequiredService<ISettingsRepository>()
                 .Should().BeOfType<SettingsRepository>()
                 .Which.SettingsDirectory.Should().Be(paths.SettingsDirectory);

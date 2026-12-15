@@ -108,5 +108,8 @@ public class MediaMatchPaths
             "MediaMatch");
 
     private static string ResolveDirectory(string? configured, string defaultDirectory) =>
-        Path.GetFullPath(configured ?? defaultDirectory);
+        Path.GetFullPath(
+            string.IsNullOrWhiteSpace(configured)
+                ? defaultDirectory
+                : configured);
 }
