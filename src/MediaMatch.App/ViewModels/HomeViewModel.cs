@@ -1226,7 +1226,7 @@ public partial class HomeViewModel : ViewModelBase
         }
 
         var plan = MarkUnitSkipped(_approvedPlan, primary);
-        _approvedPlan = plan;
+        _approvedPlan = plan.Items.All(IsSkipped) ? null : plan;
         RefreshPreviewRows(plan, UnitPaths(plan, primary));
         StatusMessage =
             $"Skipped {Path.GetFileName(primary.OriginalPath)} and its reviewed companion files.";
@@ -1256,8 +1256,9 @@ public partial class HomeViewModel : ViewModelBase
                 : [primary.Identity]);
         var previousStatus = StatusMessage;
         IsProcessing = true;
-        StatusMessage =
-            $"Choose an exact provider ID for {Path.GetFileName(primary.OriginalPath)}...";
+        StatusMessage = providerIdOnly
+            ? $"Choose an exact provider ID for {Path.GetFileName(primary.OriginalPath)}..."
+            : $"Waiting for match selection for {Path.GetFileName(primary.OriginalPath)}...";
 
         try
         {

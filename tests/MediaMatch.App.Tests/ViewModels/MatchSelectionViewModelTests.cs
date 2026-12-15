@@ -7,6 +7,16 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class MatchSelectionViewModelTests
 {
+    [Fact]
+    public void SuggestionName_SameTitleAndScore_AnnouncesDistinctSeriesAndEpisode()
+    {
+        var pilot = new MatchSuggestionItem(new("TVmaze", 0.95, "The Office", 2005, "Pilot", "526"));
+        var other = new MatchSuggestionItem(new("TVmaze", 0.95, "The Office", null, null, "99"));
+
+        pilot.ToString().Should().Be("The Office (2005), TVmaze #526, Pilot");
+        other.ToString().Should().Be("The Office, TVmaze #99");
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not-an-id")]

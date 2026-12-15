@@ -1573,6 +1573,16 @@ public sealed class HomeViewModelProductionTests
             vm.StatusMessage.Should().Contain("no files were changed");
             (await File.ReadAllTextAsync(source)).Should().Be("source");
             (await File.ReadAllTextAsync(destination)).Should().Be("late target");
+
+            var conflict = vm.MatchedFiles[0];
+            vm.SkipReviewedUnitCommand.Execute(conflict);
+            conflict.IsSkipped.Should().BeTrue();
+            conflict.PreviewWarning.Should().BeEmpty();
+            conflict.MatchSelectionAutomationName.Should().Contain("Skipped").And.NotContain("Select match");
+            vm.NeedsReviewCount.Should().Be(0);
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Informational);
+            vm.WorkflowStepTitle.Should().NotBe("No valid matches");
+            vm.CanApplyRenames.Should().BeFalse();
         }
         finally
         {

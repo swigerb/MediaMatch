@@ -401,6 +401,16 @@ public partial class MatchSuggestionItem : ObservableObject
     public string ConfidenceText => $"{ConfidencePercent:F0}%";
     public string Description => Suggestion.MetadataSummary ?? string.Empty;
 
+    public override string ToString()
+    {
+        var provider = string.IsNullOrWhiteSpace(Suggestion.ProviderId)
+            ? ProviderName
+            : $"{ProviderName} #{Suggestion.ProviderId}";
+        return string.IsNullOrWhiteSpace(Description) || Description == Title
+            ? $"{Title}, {provider}"
+            : $"{Title}, {provider}, {Description}";
+    }
+
     /// <summary>
     /// Artwork URL from the provider, if available. Bound to an Image control.
     /// </summary>

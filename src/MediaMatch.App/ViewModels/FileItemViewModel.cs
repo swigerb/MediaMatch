@@ -46,9 +46,10 @@ public partial class FileItemViewModel : ViewModelBase
         ProviderId = identity?.ProviderId ?? string.Empty;
         IsMatched = preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
-        PreviewWarning = string.Join(Environment.NewLine, preview.Warnings);
+        var warning = string.Join(Environment.NewLine, preview.Warnings);
         RetainedCandidates = preview.Candidates ?? [];
-        ReviewState = GetReviewState(preview, PreviewWarning);
+        ReviewState = GetReviewState(preview, warning);
+        PreviewWarning = IsSkipped ? string.Empty : warning;
         if (resetSelection)
             IsSelected = false;
     }
@@ -203,6 +204,10 @@ public partial class FileItemViewModel : ViewModelBase
                     ? $"{OriginalFileName}, {MediaType}, matched, {MatchConfidence:P0} confidence"
                     : $"{OriginalFileName} → {NewFileName}, {MediaType}, {MatchConfidence:P0} confidence";
             }
+            else if (IsSkipped)
+            {
+                name = $"{OriginalFileName}, {MediaType}, skipped";
+            }
             else
             {
                 name = $"{OriginalFileName}, {MediaType}, no match";
@@ -234,7 +239,9 @@ public partial class FileItemViewModel : ViewModelBase
 
     /// <summary>Screen reader name for the Matched Names selection checkbox.</summary>
     public string MatchSelectionAutomationName =>
-        string.IsNullOrWhiteSpace(PreviewDestinationFileName)
+        !IsMatched
+            ? $"{OriginalFileName}, {ReviewStatusLabel}, unavailable for Apply"
+            : string.IsNullOrWhiteSpace(PreviewDestinationFileName)
             ? $"Select match {OriginalFileName}"
             : $"Select match {OriginalFileName} to {PreviewDestinationFileName}";
 
@@ -335,6 +342,7 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnIsMatchedChanged(bool value)
     {
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
         OnPropertyChanged(nameof(CanChooseMatch));
         OnPropertyChanged(nameof(NeedsReview));
         OnPropertyChanged(nameof(AutomationName));
@@ -354,6 +362,8 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnReviewStateChanged(MatchReviewState value)
     {
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
         OnPropertyChanged(nameof(IsConflict));
         OnPropertyChanged(nameof(IsSkipped));
         OnPropertyChanged(nameof(NeedsReview));
