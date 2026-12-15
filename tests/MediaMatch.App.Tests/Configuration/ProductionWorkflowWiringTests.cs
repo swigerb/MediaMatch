@@ -16,6 +16,7 @@ using MediaMatch.Core.Services;
 using MediaMatch.Commands;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -24,6 +25,119 @@ namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Fact]
+    public async Task ProductionDi_ProviderConsumersUseStableRegistryIds()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_provider_identity_di_");
+        try
+        {
+            var settingsRepository = new Mock<ISettingsRepository>();
+            settingsRepository
+                .Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AppSettings());
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0
+                },
+                appSettings: new AppSettings
+                {
+                    ApiKeys = new ApiKeySettings
+                    {
+                        TmdbApiKey = "configured",
+                        TvdbApiKey = "configured"
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton(settingsRepository.Object);
+            services.AddSingleton(Mock.Of<IFolderPickerService>());
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+
+            provider.GetRequiredService<EpisodesPanelViewModel>()
+                .DatasourceOptions.Should().Equal(
+                    "TheMovieDB",
+                    "TheTVDB",
+                    "TVmaze");
+
+            provider.GetRequiredService<AniDbTvdbMappingProvider>()
+                .ResolveTvdbProvider()
+                .Should().BeOfType<TvdbEpisodeProvider>();
+
+            var request = new ConfigCheckRequest(
+                new CommandOutputOptions(CommandOutputFormat.Json));
+            var result = await provider.GetRequiredService<ICommandExecutor>()
+                .ExecuteAsync(
+                    request,
+                    new CommandExecutionContext(
+                        Guid.NewGuid(),
+                        cacheDirectory.FullName,
+                        request.Output,
+                        Mock.Of<IConsoleOutput>(),
+                        Mock.Of<ICommandInteraction>()));
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            result.Items!.Value.EnumerateArray()
+                .Select(item => item.GetProperty("name").GetString())
+                .Should().Equal(
+                    "tmdb",
+                    "omdb",
+                    "tvdb",
+                    "tvmaze",
+                    "wikidata",
+                    "opensubtitles");
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DesktopProductionProviders_AllHaveHttpsAttributionMetadata()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_attribution_cache_");
+        var profileDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_attribution_profile_");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddMediaMatchLocalImdbIndex(profileDirectory.FullName);
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+
+            var providers = provider.GetServices<IMediaMetadataProvider>().ToList();
+
+            providers.Should().NotBeEmpty();
+            foreach (var metadataProvider in providers)
+            {
+                metadataProvider.AttributionText.Should().NotBeNullOrWhiteSpace(
+                    $"{metadataProvider.Id} must credit its metadata source");
+                Uri.TryCreate(
+                    metadataProvider.AttributionUrl,
+                    UriKind.Absolute,
+                    out var attributionUri).Should().BeTrue(
+                    $"{metadataProvider.Id} must have an absolute attribution URL");
+                attributionUri!.Scheme.Should().Be(Uri.UriSchemeHttps);
+            }
+
+            providers.Single(candidate =>
+                candidate.Id.Equals("tvmaze", StringComparison.Ordinal))
+                .DisplayName.Should().Be("TVmaze");
+        }
+        finally
+        {
+            profileDirectory.Delete(recursive: true);
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void DesktopProductionCatalog_RegistryCatalogAndPipelineDatasources_MatchPerKind()
     {
@@ -369,7 +483,7 @@ public sealed class ProductionWorkflowWiringTests
 
             result.Should().ContainSingle();
             result[0].IsMatch.Should().BeTrue();
-            result[0].ProviderSource.Should().Be("TMDb");
+            result[0].ProviderSource.Should().Be("TMDB");
             requests.Should().NotBeEmpty();
             requests.Should().NotContain(
                 request => request.Host.Equals(
@@ -429,8 +543,8 @@ public sealed class ProductionWorkflowWiringTests
 
             var pipeline = serviceProvider.GetRequiredService<IMatchingPipeline>();
             var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
-            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVMaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVMaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVmaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVmaze");
             exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("Wikidata");
 
             var result = await pipeline.ProcessBatchAsync(
@@ -439,7 +553,7 @@ public sealed class ProductionWorkflowWiringTests
 
             result.Should().ContainSingle();
             result[0].IsMatch.Should().BeTrue();
-            result[0].ProviderSource.Should().Be("TVMaze");
+            result[0].ProviderSource.Should().Be("TVmaze");
             requests.Select(request => request.AbsolutePath).Should().Equal(
                 "/search/shows",
                 "/shows/169/episodes",
@@ -466,7 +580,7 @@ public sealed class ProductionWorkflowWiringTests
 
             var tvMaze = provider
                 .GetServices<IEpisodeProvider>()
-                .Single(candidate => candidate.Name == "TVMaze");
+                .Single(candidate => candidate.Name == "TVmaze");
 
             ((IConfiguredMetadataProvider)tvMaze).IsConfigured.Should().BeTrue();
         }

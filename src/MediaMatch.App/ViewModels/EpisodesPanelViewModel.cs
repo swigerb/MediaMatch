@@ -687,25 +687,26 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
         var datasources = new List<EpisodeDatasource>();
         foreach (var provider in providers)
         {
+            var providerId = (provider as IProviderIdentity)?.ProviderId;
             if (!IsProviderConfigured(
                     provider,
                     providerConfiguration,
                     aniDbConfiguration) ||
                 datasources.Any(item =>
                     string.Equals(
-                        item.Provider.Name,
-                        provider.Name,
+                        item.ProviderId,
+                        providerId,
                         StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
-            datasources.Add(new EpisodeDatasource(provider, provider.Name switch
+            datasources.Add(new EpisodeDatasource(provider, providerId!, providerId switch
             {
-                "TMDb" => "TheMovieDB",
-                "TVDb" => "TheTVDB",
-                "TVMaze" => "TVmaze",
-                "AniDB" => "AniDB",
+                "tmdb" => "TheMovieDB",
+                "tvdb" => "TheTVDB",
+                "tvmaze" => "TVmaze",
+                "anidb" => "AniDB",
                 _ => provider.Name
             }));
         }
@@ -717,23 +718,24 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
         IEpisodeProvider provider,
         ILiveProviderConfiguration? providerConfiguration,
         AniDbConfiguration? aniDbConfiguration) =>
-        provider.Name switch
+        (provider as IProviderIdentity)?.ProviderId switch
         {
-            "TMDb" => !string.IsNullOrWhiteSpace(
+            "tmdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TmdbApiKey),
-            "TVDb" => !string.IsNullOrWhiteSpace(
+            "tvdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TvdbApiKey),
-            "TVMaze" => provider is IConfiguredMetadataProvider
+            "tvmaze" => provider is IConfiguredMetadataProvider
             {
                 IsConfigured: true
             },
-            "AniDB" => provider is IAniDbProvider &&
+            "anidb" => provider is IAniDbProvider &&
                 !string.IsNullOrWhiteSpace(aniDbConfiguration?.ClientName),
             _ => false
         };
 
     private sealed record EpisodeDatasource(
         IEpisodeProvider Provider,
+        string ProviderId,
         string Label);
 }
 

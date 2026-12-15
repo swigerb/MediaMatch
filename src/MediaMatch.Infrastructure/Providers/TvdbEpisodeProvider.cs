@@ -18,6 +18,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed partial class TvdbEpisodeProvider :
     IEpisodeProvider,
+    IProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider
 {
@@ -37,7 +38,10 @@ public sealed partial class TvdbEpisodeProvider :
     private readonly SemaphoreSlim _authLock = new(1, 1);
 
     /// <inheritdoc />
-    public string Name => "TVDb";
+    public string Name => "TheTVDB";
+
+    /// <inheritdoc />
+    public string ProviderId => "tvdb";
 
     /// <summary>Initializes a new instance of the <see cref="TvdbEpisodeProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TVDb API requests.</param>

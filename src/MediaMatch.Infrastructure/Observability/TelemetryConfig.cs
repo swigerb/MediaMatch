@@ -42,7 +42,7 @@ public static class TelemetryConfig
     }
 
     /// <summary>Starts an API call span for a given provider.</summary>
-    /// <param name="provider">The provider name (e.g., "TMDb", "TVDb").</param>
+    /// <param name="provider">The provider ID (e.g., "tmdb", "tvdb").</param>
     /// <param name="operation">The operation being performed (e.g., "search", "get_details").</param>
     /// <returns>The started <see cref="Activity"/>, or <see langword="null"/> if tracing is disabled.</returns>
     public static Activity? StartApiCall(string provider, string operation)

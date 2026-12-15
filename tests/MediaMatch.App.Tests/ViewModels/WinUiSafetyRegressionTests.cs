@@ -852,20 +852,50 @@ public sealed class WinUiSafetyRegressionTests
     [InlineData("MediaMatch.App.Linux")]
     [InlineData("MediaMatch.App.macOS")]
     [InlineData("MediaMatch.App.Web")]
-    public void AboutPage_KeylessAttributionLinksRetainTheirVisibleAccessibleNames(string project)
+    public void AboutPage_AttributionLinksHaveDynamicNamesAndStableAutomationIds(string project)
     {
         var document = XDocument.Parse(Read($"src/{project}/Pages/AboutPage.xaml"));
-        foreach (var id in new[] { "TvMazeSourceLink", "TvMazeLicenseLink", "WikidataLicenseLink" })
+        var ids = new[]
+        {
+            "TvMazeSourceLink",
+            "TvMazeLicenseLink",
+            "WikidataSourceLink",
+            "WikidataLicenseLink",
+            "AniListSourceLink",
+            "JikanSourceLink",
+            "MyAnimeListSourceLink",
+            "TmdbSourceLink",
+            "OmdbSourceLink",
+            "TheTvdbSourceLink",
+            "ImdbNonCommercialDatasetsLink"
+        };
+
+        foreach (var id in ids)
         {
             var link = document.Descendants()
                 .Single(element => (string?)element.Attribute("AutomationProperties.AutomationId") == id);
 
             link.Name.LocalName.Should().Be("HyperlinkButton");
-            ((string?)link.Attribute("NavigateUri")).Should().StartWith("https://");
-            ((string?)link.Attribute("Content")).Should().NotBeNullOrWhiteSpace();
-            ((string?)link.Attribute("AutomationProperties.Name")).Should()
-                .Be((string?)link.Attribute("Content"));
+            ((string?)link.Attribute("NavigateUri")).Should().StartWith("{Binding");
+            ((string?)link.Attribute("Content")).Should().StartWith("{Binding");
+            ((string?)link.Attribute("AutomationProperties.Name")).Should().StartWith("{Binding");
         }
+
+        var hardCodedColors = document.Descendants()
+            .SelectMany(element => element.Attributes())
+            .Where(attribute =>
+                attribute.Name.LocalName is "Foreground" or "Background" or "BorderBrush")
+            .Where(attribute =>
+                ((string)attribute).StartsWith('#'))
+            .ToList();
+        hardCodedColors.Should().BeEmpty(
+            "About-page attribution must use theme resources");
+
+        var heading = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (string?)element.Attribute("Text") == "Data sources & attribution");
+        heading.Should().NotBeNull();
     }
 
     [Fact]

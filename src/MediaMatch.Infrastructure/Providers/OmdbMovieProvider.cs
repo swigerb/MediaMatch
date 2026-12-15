@@ -12,6 +12,7 @@ namespace MediaMatch.Infrastructure.Providers;
 
 public partial class OmdbMovieProvider :
     IMovieProvider,
+    IProviderIdentity,
     IProviderStringIdMovieProvider,
     IConfiguredMetadataProvider
 {
@@ -40,6 +41,9 @@ public partial class OmdbMovieProvider :
     }
 
     public string Name => "OMDb";
+
+    /// <inheritdoc />
+    public string ProviderId => "omdb";
 
     public bool IsConfigured
     {

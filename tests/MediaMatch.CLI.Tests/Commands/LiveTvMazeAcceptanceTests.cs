@@ -37,7 +37,7 @@ public sealed class LiveTvMazeAcceptanceTests
         matchItem.GetProperty("season").GetInt32().Should().Be(1);
         matchItem.GetProperty("episode").GetInt32().Should().Be(1);
         matchItem.GetProperty("year").GetInt32().Should().Be(2008);
-        matchItem.GetProperty("provider").GetString().Should().Be("TVMaze");
+        matchItem.GetProperty("provider").GetString().Should().Be("TVmaze");
         matchItem.GetProperty("providerId").GetString().Should().Be("169");
         matchItem.GetProperty("matchIdentity").GetString()
             .Should().Contain("Breaking Bad")
@@ -100,7 +100,7 @@ public sealed class LiveTvMazeAcceptanceTests
         identity.GetProperty("season").GetInt32().Should().Be(1);
         identity.GetProperty("episodeNumber").GetInt32().Should().Be(1);
         identity.GetProperty("episodeTitle").GetString().Should().Be("Pilot");
-        identity.GetProperty("providerSource").GetString().Should().Be("TVMaze");
+        identity.GetProperty("providerSource").GetString().Should().Be("TVmaze");
         identity.GetProperty("providerId").GetString().Should().Be("169");
         planItem.GetProperty("sourceSha256").GetString()
             .Should().Be(Convert.ToHexString(SHA256.HashData(sourceBytes)).ToLowerInvariant());

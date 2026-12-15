@@ -4,7 +4,6 @@ namespace MediaMatch.Core.Services;
 public static class LocalImdbIndexTerms
 {
     public const string Notice =
-        "Uses IMDb Non-Commercial Datasets for personal and non-commercial use only. " +
         "Information courtesy of IMDb (https://www.imdb.com). " +
         "Used with permission for personal/non-commercial use.";
 }

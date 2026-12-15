@@ -62,6 +62,18 @@ the repository's existing warnings-as-errors policy.
 
 ## Metadata attribution
 
+- **TVmaze** — "TV data provided by TVmaze, licensed under CC BY-SA 4.0." ([TVmaze API](https://www.tvmaze.com/api), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
+- **TMDB** — "This product uses the TMDB API but is not endorsed or certified by TMDB." ([TMDB](https://www.themoviedb.org/))
+- **Wikidata** — "Movie data from Wikidata, available under CC0 1.0 (public domain)." ([Wikidata](https://www.wikidata.org/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/))
+- **TheTVDB** — "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB." ([TheTVDB](https://thetvdb.com/))
+- **OMDb** — "Optional BYOK provider: OMDb API." ([OMDb API](https://www.omdbapi.com/))
+- **AniList** — "Anime data provided by the AniList public API." ([AniList](https://anilist.co/))
+- **Jikan (MyAnimeList)** — "Anime episode data provided by Jikan, an unofficial MyAnimeList API." ([Jikan](https://jikan.moe/), [MyAnimeList](https://myanimelist.net/))
+- **IMDb Non-Commercial Datasets (optional)** — "Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use." ([IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/))
+- **NFO** — "Local metadata read from NFO sidecar files." ([MediaMatch](https://github.com/swigerb/MediaMatch))
+- **XML** — "Local metadata read from XML sidecar files." ([MediaMatch](https://github.com/swigerb/MediaMatch))
+- **AniDB** — "Metadata supplied by AniDB." ([AniDB](https://anidb.net/))
+
 MediaMatch uses Wikidata structured data through the public Action API for
 keyless movie identity. Wikidata's structured data is dedicated to the public
 domain under [CC0 1.0](https://www.wikidata.org/wiki/Wikidata:Licensing).

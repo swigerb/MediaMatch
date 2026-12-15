@@ -45,7 +45,10 @@ public sealed class AniDbTvdbMappingProviderTests
         var cache = MetadataCacheTestFactory.Create();
 
         var tvdbProvider = new Mock<IEpisodeProvider>();
-        tvdbProvider.Setup(p => p.Name).Returns("TVDb");
+        tvdbProvider.Setup(p => p.Name).Returns("TheTVDB");
+        tvdbProvider.As<IProviderIdentity>()
+            .Setup(p => p.ProviderId)
+            .Returns("tvdb");
         tvdbProvider
             .Setup(p => p.GetEpisodesAsync(It.IsAny<SearchResult>(), It.IsAny<SortOrder>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Episode>

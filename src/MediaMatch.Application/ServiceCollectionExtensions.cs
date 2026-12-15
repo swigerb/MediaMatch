@@ -27,6 +27,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Services.PostProcessPipeline>();
         services.AddSingleton<IMediaProviderRegistry, Metadata.MediaProviderRegistry>();
         services.AddSingleton<Metadata.TieredMetadataResolver>();
+        services.AddTransient<Metadata.AboutAttributionModel>();
 
         return services;
     }

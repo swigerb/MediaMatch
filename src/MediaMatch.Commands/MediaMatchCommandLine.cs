@@ -1087,9 +1087,9 @@ public sealed partial class MediaMatchCommandLine
         var animeProvider = StringOption("--anime-api", "Registered anime provider.");
         var providerId = StringOption("--provider-id", "Provider-specific ID; bypasses search.");
         var imdbId = StringOption("--id-imdb", "IMDb identifier.");
-        var tmdbId = new Option<int?>("--id-tmdb") { Description = "TMDb numeric identifier." };
+        var tmdbId = new Option<int?>("--id-tmdb") { Description = "TMDB numeric identifier." };
         var tvdbId = new Option<int?>("--id-tvdb") { Description = "TVDB numeric identifier." };
-        var tvmazeId = new Option<int?>("--id-tvmaze") { Description = "TVMaze numeric identifier." };
+        var tvmazeId = new Option<int?>("--id-tvmaze") { Description = "TVmaze numeric identifier." };
         var candidate = new Option<int?>("--candidate")
         {
             Description = "One-based provider search candidate; requires an explicit provider."

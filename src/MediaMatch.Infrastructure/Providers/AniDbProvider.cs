@@ -17,6 +17,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed class AniDbProvider :
     IAniDbProvider,
+    IProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider
 {
@@ -32,6 +33,9 @@ public sealed class AniDbProvider :
 
     /// <inheritdoc />
     public string Name => "AniDB";
+
+    /// <inheritdoc />
+    public string ProviderId => "anidb";
 
     /// <inheritdoc />
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_config.ClientName);

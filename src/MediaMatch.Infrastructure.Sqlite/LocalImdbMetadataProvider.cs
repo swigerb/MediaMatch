@@ -47,7 +47,8 @@ public sealed class LocalImdbMetadataProvider :
     public string AttributionText => LocalImdbIndexTerms.Notice;
 
     /// <inheritdoc />
-    public string AttributionUrl => "https://datasets.imdbws.com/";
+    public string AttributionUrl =>
+        "https://developer.imdb.com/non-commercial-datasets/";
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<MediaCandidate>> SearchAsync(

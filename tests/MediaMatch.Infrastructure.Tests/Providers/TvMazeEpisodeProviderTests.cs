@@ -69,7 +69,7 @@ public sealed class TvMazeEpisodeProviderTests
         var legacy = CreateProvider(handler.Object);
         var adapter = new LegacyMediaMetadataProviderAdapter(
             "tvmaze",
-            "TVMaze",
+            "TVmaze",
             null,
             legacy,
             MediaMatch.Core.Providers.ProviderAuthMode.Keyless,

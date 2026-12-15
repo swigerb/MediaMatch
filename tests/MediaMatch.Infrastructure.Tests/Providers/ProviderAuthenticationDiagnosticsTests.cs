@@ -36,7 +36,7 @@ public sealed class ProviderAuthenticationDiagnosticsTests
         results.Should().BeEmpty();
         scope.Failures.Should().ContainSingle()
             .Which.Message.Should().Be(
-                "TMDb rejected the configured API key (HTTP 401). Update tmdb_api_key.")
+                "TMDB rejected the configured API key (HTTP 401). Update tmdb_api_key.")
             .And.NotContain(SyntheticSecret);
     }
 
@@ -86,7 +86,7 @@ public sealed class ProviderAuthenticationDiagnosticsTests
         results.Should().BeEmpty();
         scope.Failures.Should().ContainSingle()
             .Which.Message.Should().Be(
-                "TVDb rejected the configured API key (HTTP 401). Update tvdb_api_key.")
+                "TheTVDB rejected the configured API key (HTTP 401). Update tvdb_api_key.")
             .And.NotContain(SyntheticSecret);
     }
 

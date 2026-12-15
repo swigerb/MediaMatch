@@ -24,6 +24,16 @@ namespace MediaMatch.App.Services;
 
 public sealed class ApplicationCommandExecutor : ICommandExecutor
 {
+    private static readonly string[] ConfigCheckProviderIds =
+    [
+        "tmdb",
+        "omdb",
+        "tvdb",
+        "tvmaze",
+        "wikidata",
+        "opensubtitles"
+    ];
+
     private readonly IMediaAnalysisService _analysisService;
     private readonly IMatchingPipeline _matchingPipeline;
     private readonly ISettingsRepository _settingsRepository;
@@ -834,21 +844,22 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var providerInstances = _movieProviders.Cast<object>()
             .Concat(_episodeProviders)
             .Concat(_subtitleProviders)
+            .OfType<IProviderIdentity>()
             .ToArray();
         var providers = providerInstances
-            .Select(ProviderName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(name =>
+            .Where(provider => IsConfigCheckProvider(provider.ProviderId))
+            .GroupBy(provider => provider.ProviderId, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
             {
-                var instance = providerInstances.First(candidate =>
-                    ProviderName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
+                var instance = group.First();
                 return new
                 {
-                    name = name.ToLowerInvariant(),
+                    name = instance.ProviderId,
                     configured = instance is not IConfiguredMetadataProvider configured ||
                         configured.IsConfigured
                 };
             })
+            .OrderBy(provider => Array.IndexOf(ConfigCheckProviderIds, provider.name))
             .ToArray();
         if (!request.Output.Quiet)
         {
@@ -862,14 +873,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         }
         return CommandExecutionResult.SuccessWithItems("config check", providers);
 
-        static string ProviderName(object provider) =>
-            provider switch
-            {
-                IMovieProvider movie => movie.Name,
-                IEpisodeProvider episode => episode.Name,
-                ISubtitleProvider subtitle => subtitle.Name,
-                _ => string.Empty
-            };
+        static bool IsConfigCheckProvider(string providerId) =>
+            Array.Exists(
+                ConfigCheckProviderIds,
+                candidate => candidate.Equals(providerId, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<CommandExecutionResult> ExecuteConfigDumpAsync(

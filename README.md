@@ -73,16 +73,22 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 - **Multi-Episode Support** — 6 regex patterns for multi-episode detection with Plex/Jellyfin naming output (`S01E01-E02`)
 - **Confidence Thresholds** — 0.85 strict / 0.60 opportunistic, fully configurable
 
-### Metadata Providers
-- **TVMaze** — Keyless public-API default TV-series and episode metadata; results remain subject to exact title and season/episode identity checks
-- **TMDb** — Movies and TV series with artwork
-- **Wikidata** — Keyless movie identity, release-year disambiguation, and IMDb/TMDb IDs (CC0)
-- **TVDb** — Optional keyed TV series provider with episode-level metadata
-- **AniDB** — Registered-client ID lookup and XML episode/info parsing with bounded retries and a dedicated 1-req/2s rate limiter; title-to-ID search is disabled until a verified title index is available
-- **OpenSubtitles** — Subtitle search and download
-- **MusicBrainz + AcoustID components** — Music metadata and fingerprinting implementations exist; the complete desktop music workflow is not release-qualified
-- **Local NFO/XML (Preview)** — Recognized, validated movie and episode sidecars provide keyless matches with file-local precedence; missing numbering is rejected
-- **AI/LLM components** — OpenAI, Azure OpenAI and Ollama implement `ILlmProvider`; this does not claim a complete end-user AI-renaming workflow
+## Metadata providers and attribution
+
+- **TVmaze** — "TV data provided by TVmaze, licensed under CC BY-SA 4.0." ([TVmaze API](https://www.tvmaze.com/api), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
+- **TMDB** — "This product uses the TMDB API but is not endorsed or certified by TMDB." ([TMDB](https://www.themoviedb.org/))
+- **Wikidata** — "Movie data from Wikidata, available under CC0 1.0 (public domain)." ([Wikidata](https://www.wikidata.org/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/))
+- **TheTVDB** — "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB." ([TheTVDB](https://thetvdb.com/))
+- **OMDb** — "Optional BYOK provider: OMDb API." ([OMDb API](https://www.omdbapi.com/))
+- **AniList** — "Anime data provided by the AniList public API." ([AniList](https://anilist.co/))
+- **Jikan (MyAnimeList)** — "Anime episode data provided by Jikan, an unofficial MyAnimeList API." ([Jikan](https://jikan.moe/), [MyAnimeList](https://myanimelist.net/))
+- **IMDb Non-Commercial Datasets (optional)** — "Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use." ([IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/))
+
+The following local and registered providers also expose attribution metadata:
+
+- **NFO** — "Local metadata read from NFO sidecar files." ([MediaMatch](https://github.com/swigerb/MediaMatch))
+- **XML** — "Local metadata read from XML sidecar files." ([MediaMatch](https://github.com/swigerb/MediaMatch))
+- **AniDB** — "Metadata supplied by AniDB." ([AniDB](https://anidb.net/))
 
 ### Expression Editor
 - **Visual Expression Builder** — Construct rename patterns with syntax highlighting and token insertion
