@@ -8,7 +8,6 @@ internal sealed class LiveRegionAnnouncementObserver : IDisposable
     private readonly string _propertyName;
     private readonly Func<string?> _getText;
     private readonly Action<string> _announce;
-    private readonly LiveRegionAnnouncementPolicy _policy = new();
     private bool _isAttached;
 
     public LiveRegionAnnouncementObserver(
@@ -50,13 +49,10 @@ internal sealed class LiveRegionAnnouncementObserver : IDisposable
 
     private void Source_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != _propertyName ||
-            !_policy.TryGetAnnouncement(_getText(), out var announcement))
-        {
+        if (e.PropertyName != _propertyName)
             return;
-        }
 
-        _announce(announcement);
+        _announce(_getText() ?? string.Empty);
     }
 }
 

@@ -2203,7 +2203,8 @@ public sealed class WinUiSafetyRegressionTests
         {
             if (regionName == "NotificationBar")
             {
-                code.Should().Contain("LiveRegionAnnouncer.Raise(_infoBar, message)");
+                code.Should().NotContain("LiveRegionAnnouncer.Raise(_infoBar, message)",
+                    "InfoBar announces its own live content change when it opens");
                 continue;
             }
 
@@ -2234,6 +2235,26 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("region.DispatcherQueue.TryEnqueue")
             .And.Contain("FrameworkElementAutomationPeer.FromElement(region)")
             .And.Contain("AutomationEvents.LiveRegionChanged");
+
+        Read("src/MediaMatch.App/Services/NotificationService.cs").Should().Contain(
+            "InfoBar owns the accessibility notification when IsOpen and LiveSetting change.");
+    }
+
+    [Fact]
+    public void HomeStatusAnnouncements_AreTransitionGatedWithoutSuppressingVisualUpdates()
+    {
+        var code = Regex.Replace(
+            Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
+            @"\s+",
+            string.Empty);
+
+        code.Should()
+            .Contain("StatusMessageText.Text=provider.ShellStatusMessage;")
+            .And.Contain(
+                "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellStatusMessage,outvarannouncement))")
+            .And.Contain("LiveRegionAnnouncer.Raise(StatusMessageText,announcement);")
+            .And.NotContain(
+                "LiveRegionAnnouncer.Raise(StatusMessageText,provider.ShellStatusMessage);");
     }
 
     // The ContentDialog's built-in ContentScrollViewer did not scroll in preview.7 (Kobayashi r2 B3/B4),

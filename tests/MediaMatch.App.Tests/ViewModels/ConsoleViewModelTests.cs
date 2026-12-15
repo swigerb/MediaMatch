@@ -10,7 +10,9 @@ public sealed class ConsoleViewModelTests
     [Fact]
     public void HistoryNavigation_WithDraft_PreservesAndRestoresDraft()
     {
-        var viewModel = new ConsoleViewModel(new StaticExecutor());
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(),
+            outputRetention: 1);
         AddToHistory(viewModel, "scan first");
         AddToHistory(viewModel, "scan second");
 
@@ -196,7 +198,7 @@ public sealed class ConsoleViewModelTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_AttentionEntry_UpdatesDedicatedLiveRegionWithRetention()
+    public async Task ExecuteAsync_AttentionEntries_LeaveDedicatedLiveRegionForTerminalStatus()
     {
         var viewModel = new ConsoleViewModel(new StaticExecutor(
             new ConsoleEntry(ConsoleEntryKind.Progress, "Matching 1 of 2"),
@@ -212,11 +214,56 @@ public sealed class ConsoleViewModelTests
 
         await viewModel.ExecuteAsync();
 
-        liveChanges.Should().Contain(text =>
-            text.StartsWith("Provider key missing", StringComparison.Ordinal) &&
-            text.Contains("entries shown", StringComparison.Ordinal));
-        liveChanges[^1].Should().Contain("Command completed with exit code 0")
+        liveChanges.Should().ContainSingle()
+            .Which.Should().Contain("Command completed with exit code 0")
             .And.Contain(viewModel.RetentionStatus);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AttentionFlood_AnnouncesOnlyTerminalStatus()
+    {
+        var warnings = Enumerable.Range(0, 500)
+            .Select(index => new ConsoleEntry(ConsoleEntryKind.Warning, $"Warning {index}"))
+            .ToArray();
+        var viewModel = new ConsoleViewModel(new StaticExecutor(warnings));
+        viewModel.InputText = "match library";
+        var liveChanges = new List<string>();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ConsoleViewModel.LiveRegionText))
+                liveChanges.Add(viewModel.LiveRegionText);
+        };
+
+        await viewModel.ExecuteAsync();
+
+        liveChanges.Should().ContainSingle()
+            .Which.Should().Contain("Command completed with exit code 0");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_IdenticalRepeatedCompletion_ClearsBeforeTerminalAnnouncement()
+    {
+        var viewModel = new ConsoleViewModel(new StaticExecutor());
+        var announcements = new List<string>();
+        var policy = new MediaMatch.App.Services.LiveRegionAnnouncementPolicy();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ConsoleViewModel.LiveRegionText) &&
+                policy.TryGetAnnouncement(viewModel.LiveRegionText, out var announcement))
+            {
+                announcements.Add(announcement);
+            }
+        };
+
+        viewModel.InputText = "match library";
+        await viewModel.ExecuteAsync();
+        viewModel.Entries.Clear();
+        viewModel.DiscardedEntryCount = 0;
+        viewModel.InputText = "match library";
+        await viewModel.ExecuteAsync();
+
+        announcements.Should().HaveCount(2)
+            .And.OnlyContain(text => text.Contains("Command completed with exit code 0"));
     }
 
     [Fact]
@@ -231,7 +278,7 @@ public sealed class ConsoleViewModelTests
         viewModel.Entries.Should().BeEmpty();
         viewModel.History.Should().Equal("scan library");
         viewModel.DiscardedEntryCount.Should().Be(0);
-        viewModel.LiveRegionText.Should().Contain("cleared");
+        viewModel.LiveRegionText.Should().BeEmpty();
     }
 
     [Fact]
