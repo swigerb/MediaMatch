@@ -27,6 +27,9 @@ public sealed class FileSecureCredentialStore :
     public string? CredentialRecoveryArchivePath =>
         Volatile.Read(ref _credentialRecoveryArchivePath);
 
+    public void ClearCredentialRecovery() =>
+        Interlocked.Exchange(ref _credentialRecoveryArchivePath, null);
+
     public FileSecureCredentialStore(
         ISettingsEncryption encryption,
         string? directory = null,

@@ -331,9 +331,14 @@ public sealed class SettingsViewModelTests
     {
         const string archivePath = "C:\\profile\\credentials.unreadable-test.dat";
         var repository = new Mock<ISettingsRepository>();
-        repository.As<ICredentialRecoveryState>()
+        string? currentArchivePath = archivePath;
+        var recovery = repository.As<ICredentialRecoveryState>();
+        recovery
             .SetupGet(state => state.CredentialRecoveryArchivePath)
-            .Returns(archivePath);
+            .Returns(() => currentArchivePath);
+        recovery
+            .Setup(state => state.ClearCredentialRecovery())
+            .Callback(() => currentArchivePath = null);
 
         var viewModel = new SettingsViewModel(repository.Object);
 
@@ -341,6 +346,48 @@ public sealed class SettingsViewModelTests
         viewModel.CredentialRecoveryArchivePath.Should().Be(archivePath);
         viewModel.ShowCredentialRecoveryNotice = false;
         viewModel.ShowCredentialRecoveryNotice.Should().BeFalse();
+        viewModel.CredentialRecoveryArchivePath.Should().BeEmpty();
+        recovery.Verify(state => state.ClearCredentialRecovery(), Times.Once);
+
+        new SettingsViewModel(repository.Object)
+            .ShowCredentialRecoveryNotice.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SaveSettings_CredentialRecoveryCompleted_HidesNoticeFromSharedState()
+    {
+        string? currentArchivePath =
+            "C:\\profile\\credentials.unreadable-test.dat";
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        var recovery = repository.As<ICredentialRecoveryState>();
+        recovery
+            .SetupGet(state => state.CredentialRecoveryArchivePath)
+            .Returns(() => currentArchivePath);
+        recovery
+            .Setup(state => state.ClearCredentialRecovery())
+            .Callback(() => currentArchivePath = null);
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>((update, _) =>
+            {
+                update(settings);
+                recovery.Object.ClearCredentialRecovery();
+            })
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.ShowCredentialRecoveryNotice.Should().BeTrue();
+        viewModel.OmdbApiKey = "replacement-key";
+
+        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+
+        viewModel.ShowCredentialRecoveryNotice.Should().BeFalse();
+        viewModel.CredentialRecoveryArchivePath.Should().BeEmpty();
+        recovery.Verify(state => state.ClearCredentialRecovery(), Times.Once);
     }
 
     [Fact]

@@ -71,6 +71,10 @@ public sealed class SettingsRepository :
         (_credentialStore as ICredentialRecoveryState)?
             .CredentialRecoveryArchivePath;
 
+    public void ClearCredentialRecovery() =>
+        (_credentialStore as ICredentialRecoveryState)?
+            .ClearCredentialRecovery();
+
     /// <inheritdoc />
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
     {
@@ -136,6 +140,7 @@ public sealed class SettingsRepository :
             try
             {
                 await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+                ClearCredentialRecovery();
             }
             catch
             {
@@ -194,6 +199,7 @@ public sealed class SettingsRepository :
             try
             {
                 await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+                ClearCredentialRecovery();
             }
             catch
             {

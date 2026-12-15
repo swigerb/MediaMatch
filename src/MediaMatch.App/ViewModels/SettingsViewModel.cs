@@ -46,6 +46,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly IExpressionEngine _expressionEngine;
     private SettingsDraft? _savedDraft;
     private bool _isApplyingSnapshot;
+    private bool _isApplyingCredentialRecoveryState;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
@@ -233,6 +234,16 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool ShowCredentialRecoveryNotice { get; set; }
+    partial void OnShowCredentialRecoveryNoticeChanged(bool value)
+    {
+        if (value || _isApplyingCredentialRecoveryState)
+            return;
+
+        (_settingsRepository as ICredentialRecoveryState)?
+            .ClearCredentialRecovery();
+        CredentialRecoveryArchivePath = string.Empty;
+        OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+    }
 
     public string CredentialRecoveryArchivePath { get; private set; } = string.Empty;
 
@@ -498,6 +509,7 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            RefreshCredentialRecoveryNotice();
             CaptureSavedDraft();
             ShowWelcomeBanner = false;
             if (_liveSettingsService is not null)
@@ -950,12 +962,21 @@ public partial class SettingsViewModel : ViewModelBase
         var archivePath =
             (_settingsRepository as ICredentialRecoveryState)?
                 .CredentialRecoveryArchivePath;
-        if (string.IsNullOrWhiteSpace(archivePath))
-            return;
-
-        CredentialRecoveryArchivePath = archivePath;
-        ShowCredentialRecoveryNotice = true;
-        OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+        _isApplyingCredentialRecoveryState = true;
+        try
+        {
+            CredentialRecoveryArchivePath =
+                string.IsNullOrWhiteSpace(archivePath)
+                    ? string.Empty
+                    : archivePath;
+            ShowCredentialRecoveryNotice =
+                !string.IsNullOrWhiteSpace(archivePath);
+            OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+        }
+        finally
+        {
+            _isApplyingCredentialRecoveryState = false;
+        }
     }
 
     private static IReadOnlyList<ProviderReadySettings> CreateBuiltInProviders(

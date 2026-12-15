@@ -15,6 +15,8 @@ public interface ISecureCredentialStore
 public interface ICredentialRecoveryState
 {
     string? CredentialRecoveryArchivePath { get; }
+
+    void ClearCredentialRecovery();
 }
 
 /// <summary>Stable keys used by the shared credential store.</summary>
