@@ -1,0 +1,13 @@
+{
+  "artifacts": [
+    {
+      "id": 1101,
+      "name": "ux-designer-attestation-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "created_at": "2026-12-14T12:01:00Z",
+      "expired": false,
+      "workflow_run": {
+        "id": 101
+      }
+    }
+  ]
+}

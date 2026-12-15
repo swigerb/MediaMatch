@@ -269,9 +269,9 @@ BeforeAll {
             $Method | Out-Null
             $path = $null
             if ($Endpoint -match '^actions/artifacts\?name=ux-designer-signoff-') {
-                $path = Join-Path $script:UxFixtureRoot "artifacts/$script:UxSignoffArtifactsFixture.json"
+                $path = Join-Path $script:UxFixtureRoot "artifact-lists/$script:UxSignoffArtifactsFixture.json"
             } elseif ($Endpoint -match '^actions/artifacts\?name=ux-designer-attestation-') {
-                $path = Join-Path $script:UxFixtureRoot "artifacts/$script:UxAttestationArtifactsFixture.json"
+                $path = Join-Path $script:UxFixtureRoot "artifact-lists/$script:UxAttestationArtifactsFixture.json"
             } elseif ($Endpoint -eq 'actions/runs/101') {
                 $path = Join-Path $script:UxFixtureRoot "runs/$script:UxRunFixture.json"
             } elseif ($Endpoint -eq 'actions/runs/90') {
