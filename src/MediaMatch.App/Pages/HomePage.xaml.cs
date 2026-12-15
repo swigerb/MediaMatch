@@ -35,8 +35,11 @@ public sealed partial class HomePage : Page
             ViewModel.OriginalFiles.Select(file => file.FilePath).ToArray());
         EpisodesPanel.RenameHandoffRequested += EpisodesPanel_RenameHandoffRequested;
         SubtitlesPanel.SetViewModel(App.GetService<SubtitlePanelViewModel>());
+        SubtitlesPanel.ViewModel.SetLoadedFilesProvider(() =>
+            ViewModel.OriginalFiles.Select(file => file.FilePath).ToArray());
         FilterPanel.SetViewModel(App.GetService<FilterPanelViewModel>());
         ListPanel.SetViewModel(App.GetService<ListPanelViewModel>());
+        ListPanel.RenameHandoffRequested += ListPanel_RenameHandoffRequested;
         FilterPanel.UseLoadedRenameFilesRequested += FilterPanel_UseLoadedRenameFilesRequested;
         FilterPanel.SendFilteredFilesRequested += FilterPanel_SendFilteredFilesRequested;
 
@@ -329,6 +332,8 @@ public sealed partial class HomePage : Page
         UpdateActiveToolContext();
         if (sender.SelectedItem == EpisodesMode)
             EpisodesPanel.NotifyLoadedFilesChanged();
+        if (sender.SelectedItem == SubtitlesMode)
+            SubtitlesPanel.ViewModel.NotifyLoadedFilesChanged();
     }
 
     private async void EpisodesPanel_RenameHandoffRequested(
@@ -357,6 +362,21 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        SendFilesToRename(paths, "filtered");
+    }
+
+    private void ListPanel_RenameHandoffRequested(
+        object? sender,
+        ListRenameHandoffEventArgs e) =>
+        SendFilesToRename(e.FilePaths, "list");
+
+    private void SendFilesToRename(
+        IReadOnlyCollection<string> paths,
+        string source)
+    {
+        if (paths.Count == 0)
+            return;
+
         var previousCount = ViewModel.OriginalFiles.Count;
         ViewModel.AddFiles(paths);
         var addedCount = ViewModel.OriginalFiles.Count - previousCount;
@@ -370,8 +390,8 @@ public sealed partial class HomePage : Page
 
         ModeSelectorBar.SelectedItem = RenameMode;
         ViewModel.StatusMessage = addedCount == 0
-            ? $"Selected {paths.Count} filtered file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
-            : $"Sent {addedCount} filtered file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
+            ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
+            : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
     }
 
     private void PairedReviewList_KeyDown(object sender, KeyRoutedEventArgs args)

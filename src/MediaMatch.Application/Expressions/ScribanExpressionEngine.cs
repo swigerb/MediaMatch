@@ -102,7 +102,8 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             .Matches(expression)
             .Select(match => match.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1])
             .Where(token => token.All(character => character is '_' or '.' ||
-                char.IsLetterOrDigit(character)))
+                char.IsLetterOrDigit(character)) &&
+                token.Any(character => character is '_' or '.' || char.IsLetter(character)))
             .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal));
         var scribanTokens = ScribanVarPattern()
             .Matches(expression)

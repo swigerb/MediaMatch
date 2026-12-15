@@ -70,6 +70,12 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 
     public bool ShellIsBusy => IsVerifying;
 
+    /// <summary>Gets a value indicating whether calculated CRC32 values can be exported.</summary>
+    public bool CanExportSfv =>
+        SelectedAlgorithmIndex == 0 &&
+        !IsVerifying &&
+        Files.Any(IsExportableSfvItem);
+
     /// <summary>Gets a value indicating whether checksum work can start.</summary>
     public bool CanProcess =>
         HasFiles &&
@@ -112,8 +118,10 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
             OnPropertyChanged(nameof(HasFiles));
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(CanProcess));
+            OnPropertyChanged(nameof(CanExportSfv));
             OnPropertyChanged(nameof(VerifyActionLabel));
             VerifyAllCommand.NotifyCanExecuteChanged();
+            ExportSfvCommand.NotifyCanExecuteChanged();
         };
     }
 
@@ -125,7 +133,9 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(CanProcess));
         OnPropertyChanged(nameof(CanClear));
         OnPropertyChanged(nameof(CanModifyFiles));
+        OnPropertyChanged(nameof(CanExportSfv));
         VerifyAllCommand.NotifyCanExecuteChanged();
+        ExportSfvCommand.NotifyCanExecuteChanged();
         ClearCommand.NotifyCanExecuteChanged();
         LoadFilesCommand.NotifyCanExecuteChanged();
         LoadChecksumFileCommand.NotifyCanExecuteChanged();
@@ -134,7 +144,9 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
     partial void OnSelectedAlgorithmIndexChanged(int value)
     {
         OnPropertyChanged(nameof(CanProcess));
+        OnPropertyChanged(nameof(CanExportSfv));
         VerifyAllCommand.NotifyCanExecuteChanged();
+        ExportSfvCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -361,6 +373,8 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
             }
 
             ReportCompletion(files);
+            OnPropertyChanged(nameof(CanExportSfv));
+            ExportSfvCommand.NotifyCanExecuteChanged();
         }
         catch (OperationCanceledException)
         {
@@ -385,6 +399,51 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();
+
+    /// <summary>Formats calculated or verified CRC32 values as an SFV manifest.</summary>
+    public string BuildSfvManifest()
+    {
+        var entries = Files
+            .Where(IsExportableSfvItem)
+            .Select(file => $"{file.FileName} {file.HashValue.ToUpperInvariant()}");
+        return string.Join(Environment.NewLine, entries);
+    }
+
+#if MEDIAMATH_TESTS
+    [RelayCommand(CanExecute = nameof(CanExportSfv))]
+    private Task ExportSfvAsync() => Task.CompletedTask;
+#else
+    [RelayCommand(CanExecute = nameof(CanExportSfv))]
+    private async Task ExportSfvAsync()
+    {
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = "checksums"
+        };
+        picker.FileTypeChoices.Add("Simple File Verification", [".sfv"]);
+
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        var file = await picker.PickSaveFileAsync();
+        if (file is null)
+            return;
+
+        try
+        {
+            await File.WriteAllTextAsync(file.Path, BuildSfvManifest());
+            StatusMessage = $"SFV manifest exported to {file.Name}.";
+            TotalProgressText = StatusMessage;
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "SFV manifest export failed for {ExportPath}", file.Path);
+            StatusMessage = "SFV manifest could not be exported. Try another location.";
+            TotalProgressText = StatusMessage;
+        }
+    }
+#endif
 
     private void ReportCompletion(IReadOnlyList<SfvFileItemViewModel> files)
     {
@@ -415,6 +474,11 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         5 => ChecksumAlgorithm.Sha3,
         _ => ChecksumAlgorithm.Crc32
     };
+
+    private static bool IsExportableSfvItem(SfvFileItemViewModel file) =>
+        !string.IsNullOrWhiteSpace(file.FileName) &&
+        file.HashValue.Length == 8 &&
+        file.HashValue.All(char.IsAsciiHexDigit);
 
     private static (string Expected, string FileName) ParseSfvLine(string line)
     {
