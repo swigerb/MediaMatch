@@ -1162,6 +1162,11 @@ public sealed class WinUiSafetyRegressionTests
     {
         var repoRoot = FindRepositoryRoot();
         var root = Path.Combine(repoRoot, "src", project);
+        var generatedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin",
+            "obj"
+        };
         var userVisibleAttributes = new HashSet<string>(StringComparer.Ordinal)
         {
             "Title",
@@ -1174,7 +1179,12 @@ public sealed class WinUiSafetyRegressionTests
             "ToolTipService.ToolTip"
         };
 
-        foreach (var file in Directory.EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories))
+        var sourceFiles = Directory
+            .EnumerateFiles(root, "*.xaml", SearchOption.AllDirectories)
+            .Where(file => Path.GetRelativePath(root, file)
+                .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .All(segment => !generatedDirectories.Contains(segment)));
+        foreach (var file in sourceFiles)
         {
             var document = XDocument.Load(file);
             document.Descendants()
