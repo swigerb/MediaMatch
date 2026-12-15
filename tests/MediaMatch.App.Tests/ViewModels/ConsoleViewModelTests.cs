@@ -97,6 +97,57 @@ public sealed class ConsoleViewModelTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ProgressFromDifferentOperations_IsNotCoalesced()
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(
+                new ConsoleEntry(ConsoleEntryKind.Progress, "Scan 1", progressKey: "Scan"),
+                new ConsoleEntry(ConsoleEntryKind.Progress, "Scan 2", progressKey: "Scan"),
+                new ConsoleEntry(ConsoleEntryKind.Progress, "Hash 1", progressKey: "Hash")));
+        viewModel.InputText = "scan library";
+
+        await viewModel.ExecuteAsync();
+
+        viewModel.Entries.Select(entry => entry.Text).Should().Equal(
+            "> scan library",
+            "Scan 2",
+            "Hash 1");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BatchLargerThanRetention_TrimsBeforeDispatchAndCountsEveryDiscard()
+    {
+        var viewModel = new ConsoleViewModel(
+            new NumberedExecutor(35),
+            outputRetention: 8);
+        var maximumEntryCount = 0;
+        viewModel.Entries.CollectionChanged += (_, _) =>
+            maximumEntryCount = Math.Max(maximumEntryCount, viewModel.Entries.Count);
+        viewModel.InputText = "scan library";
+
+        await viewModel.ExecuteAsync();
+
+        viewModel.Entries.Select(entry => entry.Text)
+            .Should().Equal(Enumerable.Range(27, 8).Select(index => $"event {index}"));
+        viewModel.DiscardedEntryCount.Should().Be(28);
+        maximumEntryCount.Should().Be(8,
+            "retention below the 32-entry flush threshold exercises pre-dispatch trimming");
+    }
+
+    [Fact]
+    public async Task SelectNextWorkAsync_BothReady_PrioritizesFlushTimer()
+    {
+        var moveNextTask = Task.FromResult(false);
+        var flushTask = Task.CompletedTask;
+
+        var selected = await ConsoleViewModel.SelectNextWorkAsync(
+            moveNextTask,
+            flushTask);
+
+        selected.Should().BeSameAs(flushTask);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ProgressAndAttentionEntries_PreservesLatestOrderAndErrors()
     {
         var viewModel = new ConsoleViewModel(
@@ -157,6 +208,29 @@ public sealed class ConsoleViewModelTests
         viewModel.History.Should().Equal("scan library");
         viewModel.DiscardedEntryCount.Should().Be(0);
         viewModel.LiveRegionText.Should().Contain("cleared");
+    }
+
+    [Fact]
+    public async Task ClearOutput_DuringCommand_KeepsConsumerAliveUntilCompletion()
+    {
+        var dispatcher = new SignalingDispatcher();
+        var executor = new SlowExecutor();
+        var viewModel = new ConsoleViewModel(
+            executor,
+            dispatcher: dispatcher,
+            outputFlushInterval: TimeSpan.FromMilliseconds(20));
+        viewModel.InputText = "scan library";
+
+        var execution = viewModel.ExecuteAsync();
+        await dispatcher.SecondInvocation.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        viewModel.ClearOutput();
+        executor.Release.TrySetResult();
+        await execution.WaitAsync(TimeSpan.FromSeconds(2));
+
+        viewModel.StatusText.Should().Be("Completed (exit 0)");
+        executor.CancellationObserved.Should().BeFalse();
+        viewModel.Entries.Should().BeEmpty(
+            "clearing output is not a consumer stop and no later entries were produced");
     }
 
     [Fact]
@@ -660,6 +734,8 @@ public sealed class ConsoleViewModelTests
 
     private sealed class SlowExecutor : IConsoleCommandExecutor
     {
+        public bool CancellationObserved { get; private set; }
+
         public TaskCompletionSource Release { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -668,7 +744,15 @@ public sealed class ConsoleViewModelTests
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
             yield return new ConsoleEntry(ConsoleEntryKind.Info, "Still working");
-            await Release.Task.WaitAsync(cancellationToken);
+            try
+            {
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                CancellationObserved = true;
+                throw;
+            }
         }
     }
 

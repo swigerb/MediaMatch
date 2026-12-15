@@ -455,11 +455,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             moveNextTask = enumerator.MoveNextAsync().AsTask();
             while (true)
             {
-                var completedTask = flushTask is { IsCompleted: true }
-                    ? flushTask
-                    : flushTask is null
-                        ? await Task.WhenAny(moveNextTask)
-                        : await Task.WhenAny(moveNextTask, flushTask);
+                var completedTask = await SelectNextWorkAsync(moveNextTask, flushTask);
 
                 if (ReferenceEquals(completedTask, moveNextTask))
                 {
@@ -618,6 +614,18 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             ConsoleEntryKind.Warning or
             ConsoleEntryKind.Cancelled or
             ConsoleEntryKind.Error;
+
+    internal static async Task<Task> SelectNextWorkAsync(
+        Task<bool> moveNextTask,
+        Task? flushTask)
+    {
+        if (flushTask?.IsCompleted == true)
+            return flushTask;
+
+        return flushTask is null
+            ? await Task.WhenAny(moveNextTask)
+            : await Task.WhenAny(moveNextTask, flushTask);
+    }
 
     private void ApplyCompletionStatus(int exitCode)
     {

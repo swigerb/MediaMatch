@@ -57,59 +57,84 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
                 AllowSynchronousContinuations = false,
                 FullMode = BoundedChannelFullMode.Wait
             });
-        var output = new ChannelConsoleOutput(channel.Writer);
-        var invocationTask = InvokeAsync(commandLine, output, channel.Writer, cancellationToken);
-        var sawResult = false;
-        var parserMessages = new List<string>();
-        var parserErrors = new List<string>();
+        using var invocationCancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var output = new ChannelConsoleOutput(
+            channel.Writer,
+            invocationCancellation.Token);
+        var invocationTask = InvokeAsync(
+            commandLine,
+            output,
+            channel.Writer,
+            invocationCancellation.Token);
 
-        await foreach (var outputEvent in channel.Reader
-            .ReadAllAsync(cancellationToken)
-            .ConfigureAwait(false))
+        try
         {
-            sawResult |= outputEvent is CommandResultEvent;
-            if (outputEvent is CommandMessageEvent message)
+            var sawResult = false;
+            var parserMessages = new List<string>();
+            var parserErrors = new List<string>();
+
+            await foreach (var outputEvent in channel.Reader
+                .ReadAllAsync(cancellationToken)
+                .ConfigureAwait(false))
             {
-                parserMessages.Add(message.Message);
-                if (message.Severity == CommandMessageSeverity.Error)
-                    parserErrors.Add(message.Message);
+                sawResult |= outputEvent is CommandResultEvent;
+                if (outputEvent is CommandMessageEvent message)
+                {
+                    parserMessages.Add(message.Message);
+                    if (message.Severity == CommandMessageSeverity.Error)
+                        parserErrors.Add(message.Message);
+                }
+                foreach (var entry in Map(
+                    outputEvent,
+                    consoleInvocation,
+                    jsonRequested,
+                    sensitive))
+                {
+                    yield return entry;
+                }
             }
-            foreach (var entry in Map(
-                outputEvent,
-                consoleInvocation,
-                jsonRequested,
-                sensitive))
+
+            var exitCode = await invocationTask.ConfigureAwait(false);
+            if (!sawResult)
             {
-                yield return entry;
+                var result = new CommandExecutionResult(
+                    "mediamatch",
+                    exitCode switch
+                    {
+                        MediaMatchExitCodes.Success => "success",
+                        MediaMatchExitCodes.Cancelled => "cancelled",
+                        _ => "error"
+                    },
+                    exitCode,
+                    Errors: parserErrors,
+                    Message: parserMessages.LastOrDefault(),
+                    HostRendered: true);
+                foreach (var entry in Map(
+                    new CommandResultEvent(
+                        Guid.NewGuid(),
+                        1,
+                        DateTimeOffset.UtcNow,
+                        result),
+                    consoleInvocation,
+                    jsonRequested,
+                    isSensitive: false))
+                {
+                    yield return entry;
+                }
             }
         }
-
-        var exitCode = await invocationTask.ConfigureAwait(false);
-        if (!sawResult)
+        finally
         {
-            var result = new CommandExecutionResult(
-                "mediamatch",
-                exitCode switch
-                {
-                    MediaMatchExitCodes.Success => "success",
-                    MediaMatchExitCodes.Cancelled => "cancelled",
-                    _ => "error"
-                },
-                exitCode,
-                Errors: parserErrors,
-                Message: parserMessages.LastOrDefault(),
-                HostRendered: true);
-            foreach (var entry in Map(
-                new CommandResultEvent(
-                    Guid.NewGuid(),
-                    1,
-                    DateTimeOffset.UtcNow,
-                    result),
-                consoleInvocation,
-                jsonRequested,
-                isSensitive: false))
+            invocationCancellation.Cancel();
+            channel.Writer.TryComplete();
+            try
             {
-                yield return entry;
+                await invocationTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (
+                invocationCancellation.IsCancellationRequested)
+            {
             }
         }
     }
@@ -429,14 +454,26 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         return $"{result.Command}: {result.Status} (exit {result.ExitCode}).";
     }
 
-    private sealed class ChannelConsoleOutput(ChannelWriter<CommandOutputEvent> writer) : IConsoleOutput
+    private sealed class ChannelConsoleOutput(
+        ChannelWriter<CommandOutputEvent> writer,
+        CancellationToken consumerStopped) : IConsoleOutput
     {
         public async ValueTask WriteAsync(
             CommandOutputEvent outputEvent,
             CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(outputEvent);
-            await writer.WriteAsync(outputEvent, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await writer
+                    .WriteAsync(outputEvent, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (ChannelClosedException) when (consumerStopped.IsCancellationRequested)
+            {
+                // The final command result may use CancellationToken.None. Once the
+                // presentation consumer has stopped, allow that path to complete.
+            }
         }
     }
 }
