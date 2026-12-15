@@ -1,6 +1,7 @@
 using MediaMatch.Core.Configuration;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -22,6 +23,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
     private readonly IDialogService _dialogService;
     private readonly IExpressionEngine _expressionEngine;
     private readonly Func<IReadOnlyList<PresetDefinitionSettings>, CancellationToken, Task>? _persistPresets;
+    private readonly IMediaProviderRegistry? _providerRegistry;
     private PresetManagerPendingAction? _pendingAction;
     private bool _transitionInProgress;
 
@@ -32,7 +34,8 @@ public sealed partial class PresetManagerDialog : ContentDialog
         : this(
             presets,
             App.GetService<IDialogService>(),
-            App.GetService<IExpressionEngine>())
+            App.GetService<IExpressionEngine>(),
+            providerRegistry: App.GetService<IMediaProviderRegistry>())
     {
     }
 
@@ -40,7 +43,8 @@ public sealed partial class PresetManagerDialog : ContentDialog
         List<PresetDefinitionSettings> presets,
         IDialogService dialogService,
         IExpressionEngine expressionEngine,
-        Func<IReadOnlyList<PresetDefinitionSettings>, CancellationToken, Task>? persistPresets = null)
+        Func<IReadOnlyList<PresetDefinitionSettings>, CancellationToken, Task>? persistPresets = null,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(dialogService);
         ArgumentNullException.ThrowIfNull(expressionEngine);
@@ -48,6 +52,7 @@ public sealed partial class PresetManagerDialog : ContentDialog
         _dialogService = dialogService;
         _expressionEngine = expressionEngine;
         _persistPresets = persistPresets;
+        _providerRegistry = providerRegistry;
         InitializeComponent();
         RefreshList();
     }
@@ -124,7 +129,8 @@ public sealed partial class PresetManagerDialog : ContentDialog
             existingPreset,
             _presets.Select(candidate => candidate.Name),
             _dialogService,
-            _expressionEngine);
+            _expressionEngine,
+            _providerRegistry);
 
         var result = await editor.ShowManagedAsync(cancellationToken);
         return new PresetEditorSessionResult<PresetDefinitionSettings>(

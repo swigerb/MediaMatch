@@ -10,7 +10,8 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>Unified OMDb movie and television metadata provider.</summary>
 public sealed class OmdbMetadataProvider :
     OmdbMovieProvider,
-    IMediaMetadataProvider
+    IMediaMetadataProvider,
+    IEpisodeProvider
 {
     public OmdbMetadataProvider(
         MediaMatchHttpClient http,
@@ -84,6 +85,52 @@ public sealed class OmdbMetadataProvider :
         CancellationToken ct) =>
         GetEpisodesAsync(providerSeriesId, order, ct);
 
+    async Task<IReadOnlyList<SearchResult>> IEpisodeProvider.SearchAsync(
+        string query,
+        CancellationToken ct)
+    {
+        var matches = await SearchSeriesAsync(query, ct).ConfigureAwait(false);
+        return matches
+            .Select((match, index) => new SearchResult(
+                match.Title,
+                index + 1,
+                ExternalIds: ExternalIds.Create(
+                    ExternalIdType.Imdb,
+                    match.ImdbId)))
+            .ToList()
+            .AsReadOnly();
+    }
+
+    Task<IReadOnlyList<Episode>> IEpisodeProvider.GetEpisodesAsync(
+        SearchResult series,
+        SortOrder sortOrder,
+        CancellationToken ct) =>
+        GetEpisodesAsync(
+            GetSeriesImdbId(series),
+            sortOrder,
+            ct);
+
+    async Task<SeriesInfo> IEpisodeProvider.GetSeriesInfoAsync(
+        SearchResult series,
+        CancellationToken ct)
+    {
+        var info = await GetSeriesInfoAsync(
+                GetSeriesImdbId(series),
+                ct)
+            .ConfigureAwait(false);
+        return info ?? new SeriesInfo(
+            series.Name,
+            series.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            AliasNames: series.AliasNames ?? [],
+            ExternalIds: series.ExternalIds);
+    }
+
     async Task<MediaCandidate?> IMediaMetadataProvider.LookupByExternalIdAsync(
         ExternalIdType idType,
         string externalId,
@@ -106,5 +153,18 @@ public sealed class OmdbMetadataProvider :
                 ExternalIdType.Imdb,
                 info.ImdbId ?? externalId),
             ProviderSource: "omdb");
+    }
+
+    private static string GetSeriesImdbId(SearchResult series)
+    {
+        var imdbId = series.ExternalIds?.ImdbId;
+        if (string.IsNullOrWhiteSpace(imdbId))
+        {
+            throw new ArgumentException(
+                "The OMDb series selection is missing an IMDb identifier.",
+                nameof(series));
+        }
+
+        return imdbId;
     }
 }

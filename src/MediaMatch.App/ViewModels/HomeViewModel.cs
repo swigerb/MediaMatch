@@ -3308,7 +3308,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                         token);
                     await LoadPresetsAsync();
                     _notificationService?.ShowSuccess("Preset saved");
-                });
+                },
+                App.GetService<IMediaProviderRegistry>());
 
             await dialog.ShowManagedAsync(cancellationToken);
         }
