@@ -225,16 +225,54 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ConflictDialog_RenameActionHasMeaningfulAutomationName()
+    public void ConflictDialog_OffersOnlyNoOverwriteRecoveryActions()
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml"));
-        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var rename = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") == "RenameButton");
 
-        ((string?)rename.Attribute("AutomationProperties.Name")).Should()
-            .Be("Rename conflicting file by appending a number");
+        ((string?)document.Root!.Attribute("PrimaryButtonText")).Should().Be("Edit filename");
+        ((string?)document.Root.Attribute("SecondaryButtonText")).Should().Be("Choose another folder");
+        ((string?)document.Root.Attribute("CloseButtonText")).Should().Be("Skip");
+        Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml").Should().NotContain("Overwrite");
+        Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml.cs")
+            .Should().NotContain("ConflictResolution.Overwrite");
+    }
+
+    [Fact]
+    public void HomePage_DatasourceIsRadioSelectorAndReviewActionsHaveStableIds()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var radios = document.Descendants()
+            .Where(element => element.Name.LocalName == "RadioMenuFlyoutItem")
+            .ToList();
+
+        radios.Should().HaveCount(6)
+            .And.OnlyContain(radio =>
+                (string?)radio.Attribute("GroupName") == "RenameDatasource");
+        radios.Should().OnlyContain(radio =>
+            (string?)radio.Attribute("Command") ==
+            "{x:Bind ViewModel.MatchWithDatasourceCommand}");
+        radios.Select(radio =>
+                (string?)radio.Attribute("AutomationProperties.AutomationId"))
+            .Should().OnlyHaveUniqueItems().And.NotContainNulls();
+
+        var reviewIds = document.Descendants()
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Where(id => id is not null)
+            .ToHashSet();
+        reviewIds.Should().Contain([
+            "ChooseMatchButton",
+            "MatchByProviderIdButton",
+            "EditConflictFileNameButton",
+            "ChooseConflictFolderButton",
+            "SkipConflictButton"
+        ]);
+
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        xaml.Should().NotContain("review-only");
+        xaml.Should().Contain("{ThemeResource SystemFillColorCautionBrush}");
+        xaml.Should().Contain("{ThemeResource SystemFillColorSuccessBrush}");
     }
 
     [Fact]
@@ -607,23 +645,21 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Theory]
-    [InlineData("tvmaze", "TV Episodes", "MatchWithTvMazeMenuItem")]
-    [InlineData("wikidata", "Movies", "MatchWithWikidataMenuItem")]
+    [InlineData("tvmaze", "MatchWithTvMazeMenuItem")]
+    [InlineData("wikidata", "MatchWithWikidataMenuItem")]
     public void HomePage_ExposesKeylessProviderForOneOffMatching(
         string datasource,
-        string category,
         string automationId)
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var item = document.Descendants()
-            .Single(element => element.Name.LocalName == "MenuFlyoutItem"
+            .Single(element => element.Name.LocalName == "RadioMenuFlyoutItem"
                 && (string?)element.Attribute("CommandParameter") == datasource);
 
         ((string?)item.Attribute("Command")).Should()
             .Be("{x:Bind ViewModel.MatchWithDatasourceCommand}");
-        ((string?)item.Parent!.Attribute("Text")).Should().Be(category);
         ((string?)item.Attribute("AutomationProperties.Name")).Should()
-            .Be((string?)item.Attribute("Text"));
+            .StartWith((string?)item.Attribute("Text"));
         ((string?)item.Attribute("AutomationProperties.AutomationId")).Should()
             .Be(automationId);
     }

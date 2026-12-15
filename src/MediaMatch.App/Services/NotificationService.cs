@@ -31,6 +31,13 @@ public sealed class NotificationService
     public void ShowInfo(string message)
         => Show(message, InfoBarSeverity.Informational);
 
+    /// <summary>Clears a notification that belongs to a superseded workflow state.</summary>
+    public void Clear()
+    {
+        if (_infoBar is null) return;
+        App.MainWindow.DispatcherQueue.TryEnqueue(() => _infoBar.IsOpen = false);
+    }
+
     private void Show(string message, InfoBarSeverity severity)
     {
         if (_infoBar is null) return;

@@ -52,6 +52,8 @@ public sealed partial class HomePage : Page
         {
             if (e.PropertyName == nameof(HomeViewModel.ActiveMatchMode))
                 UpdateMatchModeVisualState();
+            if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
+                UpdateWorkflowSeverity();
         };
         Loaded += HomePage_Loaded;
         Unloaded += HomePage_Unloaded;
@@ -64,6 +66,7 @@ public sealed partial class HomePage : Page
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
         UpdateMatchModeVisualState();
+        UpdateWorkflowSeverity();
         RebuildPresetsFlyout();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
@@ -143,6 +146,17 @@ public sealed partial class HomePage : Page
         };
         if (!VisualStateManager.GoToState(this, stateName, useTransitions: true))
             App.GetService<ILogger<HomePage>>().LogWarning("Unable to activate match mode visual state {StateName}", stateName);
+    }
+
+    private void UpdateWorkflowSeverity()
+    {
+        WorkflowGuidanceBar.Severity = ViewModel.WorkflowSeverity switch
+        {
+            HomeWorkflowSeverity.Success => InfoBarSeverity.Success,
+            HomeWorkflowSeverity.Warning => InfoBarSeverity.Warning,
+            HomeWorkflowSeverity.Error => InfoBarSeverity.Error,
+            _ => InfoBarSeverity.Informational
+        };
     }
 
     private void RebuildPresetsFlyout()
@@ -360,6 +374,51 @@ public sealed partial class HomePage : Page
             button.Focus(FocusState.Programmatic);
         else
             RenamePreviewList.Focus(FocusState.Programmatic);
+    }
+
+    private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: FileItemViewModel row } button ||
+            !ViewModel.ChooseMatchCommand.CanExecute(row))
+        {
+            return;
+        }
+
+        await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
+        if (button.IsLoaded)
+            button.Focus(FocusState.Programmatic);
+        else
+            RenamePreviewList.Focus(FocusState.Programmatic);
+    }
+
+    private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: FileItemViewModel row } &&
+            ViewModel.EditDestinationFileNameCommand.CanExecute(row))
+        {
+            await ViewModel.EditDestinationFileNameCommand.ExecuteAsync(row);
+            RenamePreviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void ChooseDestinationFolder_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: FileItemViewModel row } &&
+            ViewModel.ChooseDestinationFolderCommand.CanExecute(row))
+        {
+            await ViewModel.ChooseDestinationFolderCommand.ExecuteAsync(row);
+            RenamePreviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void SkipReviewedUnit_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: FileItemViewModel row } &&
+            ViewModel.SkipReviewedUnitCommand.CanExecute(row))
+        {
+            ViewModel.SkipReviewedUnitCommand.Execute(row);
+            RenamePreviewList.Focus(FocusState.Programmatic);
+        }
     }
 
     private void PageKeyboardAccelerator_Invoked(

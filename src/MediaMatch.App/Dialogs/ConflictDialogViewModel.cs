@@ -67,8 +67,7 @@ public partial class ConflictDialogViewModel : ObservableObject
 /// </summary>
 public enum ConflictResolution
 {
-    Overwrite,
     Skip,
-    RenameAppendNumber,
-    CancelAll
+    EditFileName,
+    ChooseAnotherFolder
 }

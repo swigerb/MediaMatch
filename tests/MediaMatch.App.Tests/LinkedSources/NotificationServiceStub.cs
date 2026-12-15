@@ -9,4 +9,6 @@ public sealed class NotificationService
     public void ShowError(string message) { }
 
     public void ShowInfo(string message) { }
+
+    public void Clear() { }
 }

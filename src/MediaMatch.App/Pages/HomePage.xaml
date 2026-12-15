@@ -77,11 +77,11 @@
                 </VisualState>
                 <VisualState x:Name="SmartMatchMode">
                     <VisualState.Setters>
-                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -211,6 +211,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -312,40 +313,68 @@
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchPreviewButton" />
             <AppBarButton
-                Label="Datasource"
+                Label="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
                 ToolTipService.ToolTip="Choose a metadata datasource"
-                AutomationProperties.Name="Choose match datasource"
+                AutomationProperties.Name="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchDatasourceButton">
                 <AppBarButton.Icon>
                     <FontIcon Glyph="&#xE9D5;" />
                 </AppBarButton.Icon>
                 <AppBarButton.Flyout>
                     <MenuFlyout Placement="Bottom">
-                        <MenuFlyoutItem
-                            Text="Automatic (Smart)"
+                        <RadioMenuFlyoutItem
+                            Text="Auto"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsAutomaticDatasource, Mode=OneWay}"
                             Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                             CommandParameter="auto"
-                            AutomationProperties.Name="Automatic (Smart)">
-                            <MenuFlyoutItem.Icon>
+                            AutomationProperties.Name="Auto datasource"
+                            AutomationProperties.AutomationId="DatasourceAutoMenuItem">
+                            <RadioMenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE945;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
+                            </RadioMenuFlyoutItem.Icon>
+                        </RadioMenuFlyoutItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutSubItem Text="TV Episodes" AutomationProperties.Name="TV Episodes">
-                            <MenuFlyoutSubItem.Icon>
-                                <FontIcon Glyph="&#xE7F4;" />
-                            </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" AutomationProperties.Name="TheTVDB" />
-                            <MenuFlyoutItem Text="TheMovieDB (TV)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB (TV)" />
-                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" AutomationProperties.Name="TVmaze" AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
-                        </MenuFlyoutSubItem>
-                        <MenuFlyoutSubItem Text="Movies" AutomationProperties.Name="Movies">
-                            <MenuFlyoutSubItem.Icon>
-                                <FontIcon Glyph="&#xE8B2;" />
-                            </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="TheMovieDB (Movies)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB (Movies)" />
-                            <MenuFlyoutItem Text="Wikidata" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="wikidata" AutomationProperties.Name="Wikidata" AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
-                        </MenuFlyoutSubItem>
+                        <RadioMenuFlyoutItem
+                            Text="TVmaze"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsTvMazeDatasource, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="tvmaze"
+                            AutomationProperties.Name="TVmaze datasource"
+                            AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="TheTVDB"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsTvDbDatasource, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="tvdb"
+                            AutomationProperties.Name="TheTVDB datasource"
+                            AutomationProperties.AutomationId="DatasourceTvDbMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="TheMovieDB (TV)"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsTmdbTvDatasource, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="tmdb_tv"
+                            AutomationProperties.Name="TheMovieDB TV datasource"
+                            AutomationProperties.AutomationId="DatasourceTmdbTvMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="TheMovieDB (Movies)"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsTmdbMovieDatasource, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="tmdb"
+                            AutomationProperties.Name="TheMovieDB movie datasource"
+                            AutomationProperties.AutomationId="DatasourceTmdbMovieMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="Wikidata"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsWikidataDatasource, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                            CommandParameter="wikidata"
+                            AutomationProperties.Name="Wikidata datasource"
+                            AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
@@ -804,7 +833,7 @@
                                          row so the destination text keeps the remaining width at narrow pane sizes. -->
                                     <CheckBox
                                         Grid.Column="0"
-                                        Grid.RowSpan="5"
+                                        Grid.RowSpan="6"
                                         MinWidth="32"
                                         MinHeight="32"
                                         VerticalAlignment="Center"
@@ -846,25 +875,98 @@
                                         TextWrapping="WrapWholeWords"
                                         MaxLines="3"
                                         TextTrimming="CharacterEllipsis" />
-                                    <Border Grid.Column="2" Style="{StaticResource ExtensionBadgeStyle}">
+                                    <StackPanel
+                                        Grid.Column="2"
+                                        Grid.RowSpan="3"
+                                        HorizontalAlignment="Right"
+                                        Spacing="4">
+                                    <Border Style="{StaticResource ExtensionBadgeStyle}">
                                         <TextBlock
                                             Text="{x:Bind FileExtension, Mode=OneWay}"
                                             Style="{ThemeResource CaptionTextBlockStyle}"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </Border>
-                                    <Button
+                                    <Border
+                                        Padding="6,2"
+                                        CornerRadius="4"
+                                        BorderThickness="1"
+                                        BorderBrush="{ThemeResource SystemFillColorSuccessBrush}"
+                                        Visibility="{x:Bind IsMatched, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock
+                                            Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource SystemFillColorSuccessBrush}" />
+                                    </Border>
+                                    <Border
+                                        Padding="6,2"
+                                        CornerRadius="4"
+                                        BorderThickness="1"
+                                        BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
+                                        Visibility="{x:Bind NeedsReview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock
+                                            Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    </Border>
+                                    <Border
+                                        Padding="6,2"
+                                        CornerRadius="4"
+                                        BorderThickness="1"
+                                        BorderBrush="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Visibility="{x:Bind IsSkipped, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock
+                                            Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    </Border>
+                                    </StackPanel>
+                                    <StackPanel
                                         Grid.Column="1"
                                         Grid.Row="4"
                                         Margin="0,4,0,0"
-                                        MinHeight="32"
-                                        HorizontalAlignment="Left"
-                                        Click="MatchByProviderId_Click"
-                                        Content="Match by ID"
-                                        IsEnabled="{x:Bind CanMatchByProviderId, Mode=OneWay}"
-                                        ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
-                                        AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
-                                        AutomationProperties.AutomationId="MatchByProviderIdButton" />
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        HorizontalAlignment="Left">
+                                        <Button
+                                            MinHeight="32"
+                                            Click="ChooseMatch_Click"
+                                            Content="Choose match…"
+                                            IsEnabled="{x:Bind CanChooseMatch, Mode=OneWay}"
+                                            Visibility="{x:Bind CanChooseMatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                            AutomationProperties.Name="{x:Bind ChooseMatchAutomationName, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="ChooseMatchButton" />
+                                        <Button
+                                            MinHeight="32"
+                                            Click="MatchByProviderId_Click"
+                                            Content="Match by ID"
+                                            IsEnabled="{x:Bind CanMatchByProviderId, Mode=OneWay}"
+                                            ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                            AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
+                                            AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="MatchByProviderIdButton" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Grid.Row="5"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                        <Button
+                                            Content="Edit filename"
+                                            Click="EditDestinationFileName_Click"
+                                            AutomationProperties.Name="Edit destination filename"
+                                            AutomationProperties.AutomationId="EditConflictFileNameButton" />
+                                        <Button
+                                            Content="Choose folder"
+                                            Click="ChooseDestinationFolder_Click"
+                                            AutomationProperties.Name="Choose another destination folder"
+                                            AutomationProperties.AutomationId="ChooseConflictFolderButton" />
+                                        <Button
+                                            Content="Skip"
+                                            Click="SkipReviewedUnit_Click"
+                                            AutomationProperties.Name="Skip this reviewed file and companions"
+                                            AutomationProperties.AutomationId="SkipConflictButton" />
+                                    </StackPanel>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
