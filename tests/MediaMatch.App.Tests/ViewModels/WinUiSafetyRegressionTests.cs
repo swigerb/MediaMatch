@@ -708,7 +708,9 @@ public sealed class WinUiSafetyRegressionTests
         history.Should().Contain("Command=\"{x:Bind ViewModel.RevertSelectedCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ClearHistoryCommand}\"");
         history.Should().Contain("AutomationProperties.AutomationId=\"UndoSelectedSessionButton\"")
-            .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"");
+            .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"HistorySearchBox\"")
+            .And.Contain("AutomationProperties.AutomationId=\"RevealHistoryEntryButton\"");
 
         subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
@@ -735,6 +737,9 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("It will not undo, move, copy, delete, or otherwise change any files.");
         viewModel.Should().Contain(
             "Files from other history sessions will not be changed.");
+        viewModel.Should().Contain("SecondaryButtonText = \"Clear\"")
+            .And.Contain("DefaultButton = ContentDialogButton.Close")
+            .And.NotContain("PrimaryButtonText = \"Clear\"");
     }
 
     [Fact]
