@@ -8,10 +8,20 @@
     Title="Edit Preset"
     CloseButtonText="Cancel"
     DefaultButton="Primary"
+    FullSizeDesired="True"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}"
     PrimaryButtonText="Save"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="0" MaxWidth="760" Spacing="16">
+    <ScrollViewer
+        x:Name="PresetEditorScrollViewer"
+        Padding="0,0,0,16"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto"
+        VerticalScrollMode="Auto"
+        AutomationProperties.Name="Preset settings"
+        AutomationProperties.AutomationId="PresetEditorScrollViewer">
+    <StackPanel MinWidth="0" MaxWidth="760" Margin="0,0,16,0" Spacing="16">
 
             <!-- Name -->
             <StackPanel Spacing="4">
@@ -20,9 +30,19 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Name" />
                 <TextBox
+                    x:Name="PresetNameTextBox"
                     Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="e.g., TV Shows → Plex"
-                    AutomationProperties.Name="Preset name" />
+                    AutomationProperties.Name="Preset name"
+                    AutomationProperties.AutomationId="PresetName" />
+                <InfoBar
+                    x:Name="PresetNameValidationInfoBar"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasNameValidationError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
+                    Severity="Warning"
+                    AutomationProperties.Name="{x:Bind ViewModel.NameValidationMessage, Mode=OneWay}"
+                    AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
 
             <!-- Input Folder -->
@@ -40,14 +60,16 @@
                         Grid.Column="0"
                         Text="{x:Bind ViewModel.InputFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         PlaceholderText="Source folder path"
-                        AutomationProperties.Name="Input folder path" />
+                        AutomationProperties.Name="Input folder path"
+                        AutomationProperties.AutomationId="PresetInputFolder" />
                     <Button
                         Grid.Column="1"
                         MinWidth="32"
                         MinHeight="32"
                         Content="Browse"
                         Click="BrowseInputFolder_Click"
-                        AutomationProperties.Name="Browse input folder" />
+                        AutomationProperties.Name="Browse input folder"
+                        AutomationProperties.AutomationId="BrowsePresetInputFolder" />
                 </Grid>
             </StackPanel>
 
@@ -60,7 +82,8 @@
                 <TextBox
                     Text="{x:Bind ViewModel.IncludeFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="*.mkv, *.mp4"
-                    AutomationProperties.Name="Include filter pattern" />
+                    AutomationProperties.Name="Include filter pattern"
+                    AutomationProperties.AutomationId="PresetIncludeFilter" />
             </StackPanel>
 
             <!-- Exclude Directories -->
@@ -72,7 +95,8 @@
                 <TextBox
                     Text="{x:Bind ViewModel.ExcludeDirectories, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="Samples, Extras"
-                    AutomationProperties.Name="Excluded directory names" />
+                    AutomationProperties.Name="Excluded directory names"
+                    AutomationProperties.AutomationId="PresetExcludeDirectories" />
             </StackPanel>
 
             <!-- Expression / Rename Pattern -->
@@ -80,33 +104,70 @@
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Expression / Rename Pattern (Preview)" />
-                <TextBox
-                    Text="{x:Bind ViewModel.RenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    FontFamily="Cascadia Code, Consolas, Courier New"
-                    PlaceholderText="{}{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}"
-                    AutomationProperties.Name="Rename expression pattern" />
+                    Text="Expression / Rename Pattern" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox
+                        x:Name="RenamePatternTextBox"
+                        Grid.Column="0"
+                        Text="{x:Bind ViewModel.RenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        FontFamily="Cascadia Code, Consolas, Courier New"
+                        PlaceholderText="{}{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+                        AutomationProperties.Name="Rename expression pattern"
+                        AutomationProperties.AutomationId="PresetRenamePattern" />
+                    <Button
+                        Grid.Column="1"
+                        Click="EditExpression_Click"
+                        Content="Edit Expression…"
+                        AutomationProperties.Name="Edit rename expression"
+                        AutomationProperties.AutomationId="EditPresetExpression" />
+                </Grid>
+                <TextBlock
+                    x:Name="PresetExpressionValidationMessage"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind ViewModel.RenamePatternValidationMessage, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    AutomationProperties.Name="{x:Bind ViewModel.RenamePatternValidationMessage, Mode=OneWay}"
+                    AutomationProperties.AutomationId="PresetExpressionValidation"
+                    AutomationProperties.LiveSetting="Polite" />
+                <Border
+                    Padding="12,8"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                    <StackPanel Spacing="2">
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="Sample output" />
+                        <TextBlock
+                            FontFamily="Cascadia Code, Consolas, Courier New"
+                            IsTextSelectionEnabled="True"
+                            Text="{x:Bind ViewModel.RenamePatternPreview, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            AutomationProperties.Name="Rename expression sample output"
+                            AutomationProperties.AutomationId="PresetExpressionPreview" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
-
-            <InfoBar
-                HorizontalAlignment="Stretch"
-                IsClosable="False"
-                IsOpen="True"
-                Severity="Warning"
-                Title="Preview feature"
-                Message="Template and output-root edge cases are still being validated. Review every destination before applying a preset." />
 
             <!-- Options Expander -->
             <Expander
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="False"
-                AutomationProperties.Name="Advanced options">
+                AutomationProperties.Name="Advanced options"
+                AutomationProperties.AutomationId="PresetOptionsExpander">
                 <Expander.Header>
                     <TextBlock Text="Options" />
                 </Expander.Header>
                 <Expander.Content>
-                    <StackPanel Spacing="12">
+                    <StackPanel Margin="0,4,0,12" Spacing="12">
 
                         <!-- Datasource -->
                         <StackPanel Spacing="4">
@@ -114,11 +175,17 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Datasource" />
-                            <ComboBox
+                            <Button
+                                x:Name="PresetDatasourceButton"
+                                Content="{x:Bind ViewModel.SelectedDatasourceText, Mode=OneWay}"
                                 HorizontalAlignment="Stretch"
-                                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
-                                SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
-                                AutomationProperties.Name="Datasource" />
+                                HorizontalContentAlignment="Left"
+                                AutomationProperties.Name="Datasource"
+                                AutomationProperties.AutomationId="PresetDatasource">
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="PresetDatasourceFlyout" Placement="Bottom" />
+                                </Button.Flyout>
+                            </Button>
                             <InfoBar
                                 IsClosable="False"
                                 IsOpen="{x:Bind ViewModel.HasDatasourceRecovery, Mode=OneWay}"
@@ -137,7 +204,8 @@
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.LanguageOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedLanguageIndex, Mode=TwoWay}"
-                                AutomationProperties.Name="Language" />
+                                AutomationProperties.Name="Language"
+                                AutomationProperties.AutomationId="PresetLanguage" />
                         </StackPanel>
 
                         <!-- Episode Order -->
@@ -150,7 +218,8 @@
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.EpisodeOrderOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedEpisodeOrderIndex, Mode=TwoWay}"
-                                AutomationProperties.Name="Episode order" />
+                                AutomationProperties.Name="Episode order"
+                                AutomationProperties.AutomationId="PresetEpisodeOrder" />
                         </StackPanel>
 
                         <!-- Match Mode -->
@@ -163,7 +232,8 @@
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.MatchModeOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedMatchModeIndex, Mode=TwoWay}"
-                                AutomationProperties.Name="Match mode" />
+                                AutomationProperties.Name="Match mode"
+                                AutomationProperties.AutomationId="PresetMatchMode" />
                         </StackPanel>
 
                         <!-- Rename Action -->
@@ -176,7 +246,8 @@
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.RenameActionOptions, Mode=OneTime}"
                                 SelectedIndex="{x:Bind ViewModel.SelectedRenameActionIndex, Mode=TwoWay}"
-                                AutomationProperties.Name="Rename action" />
+                                AutomationProperties.Name="Rename action"
+                                AutomationProperties.AutomationId="PresetRenameAction" />
                         </StackPanel>
 
                     </StackPanel>
@@ -193,6 +264,7 @@
                     ItemsSource="{x:Bind ViewModel.KeyboardShortcutOptions, Mode=OneTime}"
                     SelectedIndex="{x:Bind ViewModel.SelectedShortcutIndex, Mode=TwoWay}"
                     AutomationProperties.Name="Keyboard shortcut"
+                    AutomationProperties.AutomationId="PresetKeyboardShortcut"
                     MinWidth="200" />
             </StackPanel>
 
@@ -201,7 +273,7 @@
                 <TextBlock
                     Style="{StaticResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Output Folder (Preview)" />
+                    Text="Output Folder" />
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -211,16 +283,19 @@
                         Grid.Column="0"
                         Text="{x:Bind ViewModel.OutputFolder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         PlaceholderText="Target output folder path"
-                        AutomationProperties.Name="Output folder path" />
+                        AutomationProperties.Name="Output folder path"
+                        AutomationProperties.AutomationId="PresetOutputFolder" />
                     <Button
                         Grid.Column="1"
                         MinWidth="32"
                         MinHeight="32"
                         Content="Browse"
                         Click="BrowseOutputFolder_Click"
-                        AutomationProperties.Name="Browse output folder" />
+                        AutomationProperties.Name="Browse output folder"
+                        AutomationProperties.AutomationId="BrowsePresetOutputFolder" />
                 </Grid>
             </StackPanel>
 
     </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

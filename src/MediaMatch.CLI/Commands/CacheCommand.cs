@@ -42,3 +42,41 @@ internal sealed class CacheClearCommand(MetadataCache cache)
         return exitCode;
     }
 }
+
+internal sealed class CacheStatusCommand(MetadataCache cache)
+{
+    public async Task<int> ExecuteAsync(
+        CacheClearSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var statistics = await cache
+            .GetStatisticsAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase))
+        {
+            CliJsonOutput.Write(
+                "cache status",
+                "success",
+                CliExitCodes.Success,
+                items: statistics);
+        }
+        else
+        {
+            var table = new Table()
+                .AddColumn("Store")
+                .AddColumn("Entries")
+                .AddColumn("Bytes")
+                .AddColumn("Oldest")
+                .AddColumn("Newest");
+            table.AddRow(
+                statistics.Store,
+                statistics.EntryCount.ToString(),
+                statistics.TotalBytes.ToString(),
+                statistics.OldestEntryUtc?.ToString("O") ?? "-",
+                statistics.NewestEntryUtc?.ToString("O") ?? "-");
+            AnsiConsole.Write(table);
+        }
+
+        return CliExitCodes.Success;
+    }
+}

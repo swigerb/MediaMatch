@@ -228,6 +228,7 @@ internal sealed class ConfigListCommand
         ConfigListSettings settings,
         CancellationToken cancellationToken)
     {
+        var reveal = settings.Reveal && !settings.IsDump;
         var values = CliConfigurationKeys.All
             .Select(key => new
             {
@@ -235,7 +236,7 @@ internal sealed class ConfigListCommand
                 Value = ConfigCommandSupport.DisplayValue(
                     key,
                     CliConfigurationKeys.Get(_appSettings, key),
-                    settings.Reveal),
+                    reveal),
                 Secret = CliConfigurationKeys.IsSecret(key)
             })
             .ToArray();
@@ -263,7 +264,7 @@ internal sealed class ConfigListCommand
 
             AnsiConsole.Write(table);
             AnsiConsole.MarkupLine(
-                $"\n[grey]Settings file: {Markup.Escape(Path.Combine(_paths.SettingsDirectory, "settings.json"))}[/]");
+                $"\n[grey]Settings file: {Markup.Escape(_paths.SettingsFilePath)}[/]");
         }
 
         return Task.FromResult(CliExitCodes.Success);

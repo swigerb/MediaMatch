@@ -10,12 +10,15 @@ namespace MediaMatch.Infrastructure.Providers;
 /// Reads Kodi-style .nfo sidecar files for local metadata before querying online APIs.
 /// Supports &lt;movie&gt;, &lt;episodedetails&gt;, and &lt;tvshow&gt; root elements.
 /// </summary>
-public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILocalMetadataProvider
+public sealed class NfoMetadataProvider :
+    IMovieProvider, IEpisodeProvider, ILocalMetadataProvider, IProviderIdentity
 {
     private readonly ILogger<NfoMetadataProvider> _logger;
 
     /// <inheritdoc />
     public string Name => "NFO";
+
+    public string ProviderId => "nfo";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NfoMetadataProvider"/> class.
@@ -81,11 +84,13 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                 if (year is null or <= 0)
                     return Task.FromResult<IReadOnlyList<Movie>>(Array.Empty<Movie>());
 
+                var ids = ExtractExternalIds(root);
                 var movie = new Movie(
                     Name: title,
                     Year: year.Value,
-                    TmdbId: ParseInt(root.Element("tmdbid")?.Value),
-                    ImdbId: ParseImdbId(root.Element("id")?.Value));
+                    TmdbId: ParseInt(ids.TmdbId),
+                    ImdbId: ids.ImdbId,
+                    ExternalIds: ids);
 
                 _logger.LogDebug("NFO movie match: {Title} ({Year}) from {Path}", title, year, nfoPath);
                 return Task.FromResult<IReadOnlyList<Movie>>([movie]);
@@ -128,7 +133,7 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                     Name: title,
                     Year: year.Value,
                     TmdbId: ParseInt(root.Element("tmdbid")?.Value),
-                    ImdbId: root.Element("id")?.Value,
+                    ImdbId: ParseImdbId(root.Element("id")?.Value),
                     Overview: root.Element("plot")?.Value,
                     Tagline: root.Element("tagline")?.Value,
                     PosterUrl: null,
@@ -142,7 +147,8 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                             a.Element("role")?.Value,
                             null))
                         .ToList(),
-                    Crew: []);
+                    Crew: [],
+                    ExternalIds: ExtractExternalIds(root));
 
                 return Task.FromResult<MovieInfo?>(info);
             }
@@ -226,7 +232,8 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                     EpisodeNumber: startEpisode,
                     Title: root.Element("title")?.Value.Trim() ?? string.Empty,
                     AirDate: ParseSimpleDate(root.Element("aired")?.Value),
-                    EndEpisode: endEpisode);
+                    EndEpisode: endEpisode,
+                    ExternalIds: ExtractExternalIds(root));
 
                 _logger.LogDebug("NFO episode match: {Series} S{Season}E{Episode} from {Path}",
                     episode.SeriesName, episode.Season, episode.EpisodeNumber, nfoPath);
@@ -274,7 +281,8 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
                     Rating: ParseDouble(root.Element("rating")?.Value),
                     Runtime: null,
                     Genres: root.Elements("genre").Select(g => g.Value).ToList(),
-                    StartDate: ParseSimpleDate(root.Element("premiered")?.Value));
+                    StartDate: ParseSimpleDate(root.Element("premiered")?.Value),
+                    ExternalIds: ExtractExternalIds(root));
 
                 return Task.FromResult<SeriesInfo?>(info);
             }
@@ -326,7 +334,57 @@ public sealed class NfoMetadataProvider : IMovieProvider, IEpisodeProvider, ILoc
     private static string? ParseImdbId(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
-        return value.StartsWith("tt", StringComparison.OrdinalIgnoreCase) ? value : "tt" + value;
+        return ExternalIds.TryNormalize(ExternalIdType.Imdb, value, out var normalized)
+            ? normalized
+            : null;
+    }
+
+    private static ExternalIds ExtractExternalIds(XElement root)
+    {
+        var ids = ExternalIds.Empty;
+        foreach (var uniqueId in root.DescendantsAndSelf("uniqueid"))
+        {
+            if (TryParseExternalIdType(
+                    uniqueId.Attribute("type")?.Value,
+                    out var type))
+            {
+                ids = ids.Merge(ExternalIds.Create(type, uniqueId.Value)).Ids;
+            }
+        }
+
+        Add(root.Element("imdbid")?.Value, ExternalIdType.Imdb, ref ids);
+        Add(root.Element("tmdbid")?.Value, ExternalIdType.Tmdb, ref ids);
+        Add(root.Element("tvdbid")?.Value, ExternalIdType.Tvdb, ref ids);
+        Add(root.Element("tvmazeid")?.Value, ExternalIdType.TvMaze, ref ids);
+        var legacyId = root.Element("id")?.Value;
+        if (legacyId?.StartsWith("tt", StringComparison.OrdinalIgnoreCase) == true)
+            Add(legacyId, ExternalIdType.Imdb, ref ids);
+        return ids;
+    }
+
+    private static void Add(string? value, ExternalIdType type, ref ExternalIds ids)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            ids = ids.Merge(ExternalIds.Create(type, value)).Ids;
+    }
+
+    private static bool TryParseExternalIdType(string? value, out ExternalIdType type)
+    {
+        var normalized = value?.Trim().ToLowerInvariant();
+        type = normalized switch
+        {
+            "imdb" => ExternalIdType.Imdb,
+            "tmdb" => ExternalIdType.Tmdb,
+            "tvdb" or "thetvdb" => ExternalIdType.Tvdb,
+            "tvmaze" => ExternalIdType.TvMaze,
+            "anilist" => ExternalIdType.AniList,
+            "mal" or "myanimelist" => ExternalIdType.Mal,
+            "wikidata" => ExternalIdType.Wikidata,
+            _ => ExternalIdType.Imdb
+        };
+        return normalized is
+            "imdb" or "tmdb" or "tvdb" or "thetvdb" or "tvmaze" or
+            "anilist" or "mal" or "myanimelist" or "wikidata";
     }
 
     private static double? ParseDouble(string? value)

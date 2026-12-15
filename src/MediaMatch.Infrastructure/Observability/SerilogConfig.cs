@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Http;
 using Serilog;
 using Serilog.Events;
@@ -28,10 +29,7 @@ public static class SerilogConfig
         LogEventLevel minimumLevel = LogEventLevel.Information,
         string? logDirectory = null)
     {
-        logDirectory ??= Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch",
-            "logs");
+        logDirectory ??= new MediaMatchPaths().LogDirectory;
 
         var config = new LoggerConfiguration()
             .MinimumLevel.Is(minimumLevel)

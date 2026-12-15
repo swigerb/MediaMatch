@@ -11,5 +11,6 @@ public sealed partial class AboutPage : Page
     {
         ViewModel = App.GetService<AboutViewModel>();
         InitializeComponent();
+        DataContext = ViewModel;
     }
 }

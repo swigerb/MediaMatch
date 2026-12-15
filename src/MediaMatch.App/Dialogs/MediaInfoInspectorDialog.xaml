@@ -18,6 +18,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -50,9 +51,20 @@
                 AutomationProperties.AutomationId="OpenFileButton" />
         </Grid>
 
+        <TextBlock
+            Grid.Row="1"
+            Margin="0,0,0,12"
+            Text="{x:Bind ViewModel.SummaryText, Mode=OneWay}"
+            Visibility="{x:Bind SummaryVisibility(ViewModel.HasResult, ViewModel.SummaryText), Mode=OneWay}"
+            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+            Style="{ThemeResource BodyStrongTextBlockStyle}"
+            TextWrapping="Wrap"
+            AutomationProperties.Name="Media summary"
+            AutomationProperties.AutomationId="MediaInfoSummary" />
+
         <!-- Loading indicator -->
         <StackPanel
-            Grid.Row="1"
+            Grid.Row="2"
             Orientation="Horizontal"
             Spacing="8"
             Visibility="{x:Bind BoolToVisibility(ViewModel.IsLoading), Mode=OneWay}"
@@ -66,7 +78,7 @@
 
         <!-- Error / ffprobe unavailable message -->
         <InfoBar
-            Grid.Row="1"
+            Grid.Row="2"
             IsOpen="{x:Bind HasError(ViewModel.ErrorMessage), Mode=OneWay}"
             IsClosable="False"
             Severity="Warning"
@@ -76,15 +88,22 @@
             Margin="0,0,0,8" />
 
         <!-- Tabbed stream content -->
-        <Pivot
-            Grid.Row="2"
+        <TabView
+            Grid.Row="3"
+            IsAddTabButtonVisible="False"
+            CanDragTabs="False"
+            TabWidthMode="Equal"
+            AutomationProperties.Name="Media information streams"
             Visibility="{x:Bind BoolToVisibility(ViewModel.HasResult), Mode=OneWay}">
-
-            <!-- General tab -->
-            <PivotItem Header="General">
+            <TabView.TabItems>
+                <TabViewItem
+                    Header="General"
+                    IsClosable="False"
+                    AutomationProperties.AutomationId="MediaInfoGeneralTab">
                 <ListView
                     ItemsSource="{x:Bind ViewModel.GeneralProperties, Mode=OneWay}"
                     SelectionMode="None"
+                    Padding="0,0,0,8"
                     AutomationProperties.Name="General properties">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:PropertyItem">
@@ -108,13 +127,16 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-            </PivotItem>
+                </TabViewItem>
 
-            <!-- Video tab -->
-            <PivotItem Header="Video">
+                <TabViewItem
+                    Header="Video"
+                    IsClosable="False"
+                    AutomationProperties.AutomationId="MediaInfoVideoTab">
                 <ListView
                     ItemsSource="{x:Bind ViewModel.VideoStreams, Mode=OneWay}"
                     SelectionMode="None"
+                    Padding="0,0,0,8"
                     AutomationProperties.Name="Video streams">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:StreamGroup">
@@ -150,13 +172,16 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-            </PivotItem>
+                </TabViewItem>
 
-            <!-- Audio tab -->
-            <PivotItem Header="Audio">
+                <TabViewItem
+                    Header="Audio"
+                    IsClosable="False"
+                    AutomationProperties.AutomationId="MediaInfoAudioTab">
                 <ListView
                     ItemsSource="{x:Bind ViewModel.AudioStreams, Mode=OneWay}"
                     SelectionMode="None"
+                    Padding="0,0,0,8"
                     AutomationProperties.Name="Audio streams">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:StreamGroup">
@@ -192,13 +217,16 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-            </PivotItem>
+                </TabViewItem>
 
-            <!-- Subtitles tab -->
-            <PivotItem Header="Subtitles">
+                <TabViewItem
+                    Header="Subtitles"
+                    IsClosable="False"
+                    AutomationProperties.AutomationId="MediaInfoSubtitlesTab">
                 <ListView
                     ItemsSource="{x:Bind ViewModel.TextStreams, Mode=OneWay}"
                     SelectionMode="None"
+                    Padding="0,0,0,8"
                     AutomationProperties.Name="Subtitle streams">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:StreamGroup">
@@ -234,11 +262,12 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-            </PivotItem>
-        </Pivot>
+                </TabViewItem>
+            </TabView.TabItems>
+        </TabView>
 
         <StackPanel
-            Grid.Row="2"
+            Grid.Row="3"
             MinHeight="120"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
@@ -256,18 +285,28 @@
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
-        <!-- Bottom toolbar: Copy to Clipboard -->
-        <StackPanel
-            Grid.Row="3"
-            Orientation="Horizontal"
-            HorizontalAlignment="Left"
-            Spacing="8"
+        <Grid
+            Grid.Row="4"
+            ColumnSpacing="12"
             Margin="0,12,0,0"
             Visibility="{x:Bind BoolToVisibility(ViewModel.HasResult), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
             <Button
-                Content="📋 Copy to Clipboard"
+                Grid.Column="0"
+                Content="Copy to clipboard"
                 Click="CopyToClipboard_Click"
-                AutomationProperties.Name="Copy media info to clipboard" />
-        </StackPanel>
+                AutomationProperties.AutomationId="CopyMediaInfoButton"
+                AutomationProperties.Name="Copy to clipboard: media information" />
+            <ToggleSwitch
+                Grid.Column="1"
+                IsOn="{x:Bind ViewModel.ShowRawValues, Mode=TwoWay}"
+                Header="Show raw ffprobe tags"
+                HorizontalAlignment="Right"
+                AutomationProperties.Name="Show raw ffprobe tags"
+                AutomationProperties.AutomationId="ShowRawMediaInfoToggle" />
+        </Grid>
     </Grid>
 </ContentDialog>

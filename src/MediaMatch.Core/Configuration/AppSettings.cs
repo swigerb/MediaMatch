@@ -4,7 +4,7 @@ namespace MediaMatch.Core.Configuration;
 
 /// <summary>
 /// Root application settings shared between the App and CLI.
-/// Serialized to settings.json in %LOCALAPPDATA%/MediaMatch.
+/// Serialized to settings.json in the resolved MediaMatch settings directory.
 /// </summary>
 public sealed class AppSettings
 {
@@ -16,6 +16,9 @@ public sealed class AppSettings
 
     /// <summary>Metadata cache duration in minutes.</summary>
     public int CacheDurationMinutes { get; set; } = 60;
+
+    /// <summary>Preferred display language for anime series titles.</summary>
+    public AnimeTitleLanguage AnimeTitleLanguage { get; set; } = AnimeTitleLanguage.English;
 
     /// <summary>Root output folders for organized media.</summary>
     public OutputFolderSettings OutputFolders { get; set; } = new();
@@ -61,8 +64,31 @@ public sealed class AppSettings
     /// <summary>Performance tuning for file scanning and metadata resolution.</summary>
     public PerformanceSettings Performance { get; set; } = new();
 
+    /// <summary>Metadata provider features that require explicit activation.</summary>
+    public MetadataSettings Metadata { get; set; } = new();
+
     /// <summary>Reusable defaults for terminal and native command invocations.</summary>
     public CommandDefaultSettings CommandDefaults { get; set; } = new();
+}
+
+/// <summary>Settings for optional metadata provider features.</summary>
+public sealed class MetadataSettings
+{
+    /// <summary>Opt-in local IMDb non-commercial dataset index settings.</summary>
+    public LocalImdbIndexSettings LocalImdbIndex { get; set; } = new();
+}
+
+/// <summary>Settings for the profile-local IMDb dataset index.</summary>
+public sealed class LocalImdbIndexSettings
+{
+    /// <summary>Whether the local index participates in automatic metadata resolution.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Whether TV series and miniseries titles are included.</summary>
+    public bool IncludeTv { get; set; }
+
+    /// <summary>Whether adult titles are included.</summary>
+    public bool IncludeAdult { get; set; }
 }
 
 /// <summary>Invocation-local defaults shared by terminal and native command hosts.</summary>
@@ -81,6 +107,7 @@ public sealed class CommandDefaultSettings
     public string? Language { get; set; }
     public string? MovieApi { get; set; }
     public string? EpisodeApi { get; set; }
+    public string? AnimeApi { get; set; }
     public bool Lowercase { get; set; }
     public bool Scene { get; set; }
     public bool NoGuess { get; set; }
@@ -156,7 +183,7 @@ public sealed class PresetDefinitionSettings
 
 /// <summary>
 /// API key values for external metadata services.
-/// Values are encrypted at rest via <see cref="ISettingsEncryption"/>.
+/// Values are persisted separately through <see cref="ISecureCredentialStore"/>.
 /// </summary>
 public sealed class ApiKeySettings
 {
@@ -284,4 +311,14 @@ public enum FontScale
 
     /// <summary>Maximum font size for accessibility.</summary>
     ExtraLarge = 3
+}
+
+/// <summary>Preferred title form for anime provider results.</summary>
+public enum AnimeTitleLanguage
+{
+    /// <summary>Use the English title, then Romaji and Native as fallbacks.</summary>
+    English = 0,
+
+    /// <summary>Use the Romaji title, then English and Native as fallbacks.</summary>
+    Romaji = 1
 }

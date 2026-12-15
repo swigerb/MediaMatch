@@ -34,20 +34,25 @@
     <ProjectReference Include="..\..\src\MediaMatch.Application\MediaMatch.Application.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Commands\MediaMatch.Commands.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\MediaMatch.Infrastructure.Sqlite\MediaMatch.Infrastructure.Sqlite.csproj" />
   </ItemGroup>
 
   <!-- Link ViewModel source files for unit testing (App project can't be referenced due to WinUI TFM) -->
   <ItemGroup>
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ViewModelBase.cs" Link="LinkedSources\ViewModelBase.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistoryViewModel.cs" Link="LinkedSources\HistoryViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\IHomePanelStatusProvider.cs" Link="LinkedSources\IHomePanelStatusProvider.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistorySessionViewModel.cs" Link="LinkedSources\HistorySessionViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\HistoryEntryViewModel.cs" Link="LinkedSources\HistoryEntryViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\FileItemViewModel.cs" Link="LinkedSources\FileItemViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\PairedReviewItemViewModel.cs" Link="LinkedSources\PairedReviewItemViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\HomeViewModel.cs" Link="LinkedSources\HomeViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\BatchProgressViewModel.cs" Link="LinkedSources\BatchProgressViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\AboutViewModel.cs" Link="LinkedSources\AboutViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\PresetEditorViewModel.cs" Link="LinkedSources\PresetEditorViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\MediaInfoInspectorViewModel.cs" Link="LinkedSources\MediaInfoInspectorViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ExpressionEditorViewModel.cs" Link="LinkedSources\ExpressionEditorViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\RenamePreviewBindings.cs" Link="LinkedSources\RenamePreviewBindings.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\UpdateViewModel.cs" Link="LinkedSources\UpdateViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\UpdateCheckService.cs" Link="LinkedSources\UpdateCheckService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\TokenInfo.cs" Link="LinkedSources\TokenInfo.cs" />
@@ -56,15 +61,26 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\EpisodesPanelViewModel.cs" Link="LinkedSources\EpisodesPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SubtitlePanelViewModel.cs" Link="LinkedSources\SubtitlePanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\IFolderPickerService.cs" Link="LinkedSources\IFolderPickerService.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\INavigationService.cs" Link="LinkedSources\INavigationService.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SfvPanelViewModel.cs" Link="LinkedSources\SfvPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\ListPanelViewModel.cs" Link="LinkedSources\ListPanelViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsoleOutputFollowState.cs" Link="LinkedSources\ConsoleOutputFollowState.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleHostAdapter.cs" Link="LinkedSources\ConsoleHostAdapter.cs" />
     <Compile Include="..\..\src\Shared\Uno\ApplicationCommandExecutor.cs" Link="LinkedSources\ApplicationCommandExecutor.cs" />
     <Compile Include="..\..\src\Shared\Uno\PortableHomePageCoordinator.cs" Link="LinkedSources\PortableHomePageCoordinator.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="LinkedSources\ConsoleNavigationActivationGate.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\HomePageLayoutMetrics.cs" Link="LinkedSources\HomePageLayoutMetrics.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\PresetManagerSession.cs" Link="LinkedSources\PresetManagerSession.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\KeyboardShortcutPolicy.cs" Link="LinkedSources\KeyboardShortcutPolicy.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\LogViewerEntries.cs" Link="LinkedSources\LogViewerEntries.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\LogViewerViewModel.cs" Link="LinkedSources\LogViewerViewModel.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Dialogs\DiagnosticsExportFormatter.cs" Link="LinkedSources\DiagnosticsExportFormatter.cs" />
   </ItemGroup>
 
 </Project>

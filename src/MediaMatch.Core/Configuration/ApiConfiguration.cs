@@ -35,6 +35,12 @@ public sealed class ApiConfiguration
     /// <summary>Wikidata public API base URL.</summary>
     public string WikidataBaseUrl { get; set; } = "https://www.wikidata.org/w/api.php";
 
+    /// <summary>AniList public GraphQL endpoint.</summary>
+    public string AniListBaseUrl { get; set; } = "https://graphql.anilist.co";
+
+    /// <summary>Jikan public REST API base URL.</summary>
+    public string JikanBaseUrl { get; set; } = "https://api.jikan.moe/v4";
+
     /// <summary>Total metadata HTTP operation timeout, including throttling and retries, in seconds.</summary>
     public int TimeoutSeconds { get; set; } = 30;
 

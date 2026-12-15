@@ -1,5 +1,4 @@
 using MediaMatch.Application.Detection;
-using MediaMatch.Application.Matching.Metrics;
 using MediaMatch.Core.Models;
 
 namespace MediaMatch.Application.Matching;
@@ -7,24 +6,9 @@ namespace MediaMatch.Application.Matching;
 /// <summary>Computes conservative identity evidence from release metadata and provider records.</summary>
 public static class MatchEvidence
 {
-    private static readonly NameSimilarityMetric NameSimilarity = new();
-
     /// <summary>Returns the strongest normalized title similarity across the candidate names.</summary>
-    public static float TitleSimilarity(string expected, params string?[] candidates)
-    {
-        if (string.IsNullOrWhiteSpace(expected))
-            return 0f;
-
-        var expectedName = Normalization.NormalizeName(expected);
-        return candidates
-            .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
-            .Select(candidate => Normalization.NormalizeName(candidate!))
-            .Select(candidate => string.Equals(expectedName, candidate, StringComparison.Ordinal)
-                ? 1f
-                : NameSimilarity.GetSimilarity(expectedName, candidate))
-            .DefaultIfEmpty(0f)
-            .Max();
-    }
+    public static float TitleSimilarity(string expected, params string?[] candidates) =>
+        global::MediaMatch.Core.Matching.TitleSimilarity.Compare(expected, candidates);
 
     /// <summary>Computes movie confidence only when normalized title and supplied year agree.</summary>
     public static float MovieConfidence(ReleaseInfo releaseInfo, Movie movie)

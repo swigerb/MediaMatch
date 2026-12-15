@@ -8,6 +8,8 @@ public sealed partial class SfvPanel : UserControl
 {
     public SfvPanelViewModel ViewModel { get; private set; }
 
+    public event Action<string>? InspectMediaInfoRequested;
+
     public SfvPanel()
     {
         ViewModel = new SfvPanelViewModel();
@@ -46,4 +48,10 @@ public sealed partial class SfvPanel : UserControl
 
     public static Visibility ShowExpectedHash(SfvState state) =>
         state == SfvState.Mismatch ? Visibility.Visible : Visibility.Collapsed;
+
+    private void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })
+            InspectMediaInfoRequested?.Invoke(filePath);
+    }
 }

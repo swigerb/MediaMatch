@@ -3,7 +3,8 @@ namespace MediaMatch.Core.Configuration;
 /// <summary>Immutable provider settings used for a single metadata request.</summary>
 public sealed record ProviderConfiguration(
     ApiConfiguration Api,
-    ApiKeySettings ApiKeys);
+    ApiKeySettings ApiKeys,
+    LocalImdbIndexSettings? LocalImdbIndex = null);
 
 /// <summary>Publishes committed provider settings atomically to live providers.</summary>
 public interface ILiveProviderConfiguration

@@ -1,5 +1,6 @@
 <UserControl
     x:Class="MediaMatch.App.Controls.SubtitlePanel"
+    MinHeight="520"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -15,11 +16,13 @@
                     <VisualState.Setters>
                         <Setter Target="SearchTextBox.(Grid.Row)" Value="0" />
                         <Setter Target="SearchTextBox.(Grid.Column)" Value="0" />
-                        <Setter Target="SearchTextBox.(Grid.ColumnSpan)" Value="3" />
+                        <Setter Target="SearchTextBox.(Grid.ColumnSpan)" Value="4" />
                         <Setter Target="LanguageSelector.(Grid.Row)" Value="1" />
                         <Setter Target="LanguageSelector.(Grid.Column)" Value="0" />
+                        <Setter Target="UseLoadedFilesButton.(Grid.Row)" Value="1" />
+                        <Setter Target="UseLoadedFilesButton.(Grid.Column)" Value="1" />
                         <Setter Target="FindSubtitlesButton.(Grid.Row)" Value="1" />
-                        <Setter Target="FindSubtitlesButton.(Grid.Column)" Value="1" />
+                        <Setter Target="FindSubtitlesButton.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -45,6 +48,7 @@
         <Grid Grid.Row="0" Padding="12,8" ColumnSpacing="8" RowSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -75,9 +79,23 @@
                 MinWidth="140" />
 
             <Button
-                x:Name="FindSubtitlesButton"
+                x:Name="UseLoadedFilesButton"
                 Grid.Row="0"
                 Grid.Column="2"
+                VerticalAlignment="Bottom"
+                Command="{x:Bind ViewModel.UseLoadedFilesCommand}"
+                AutomationProperties.Name="Use files loaded in Rename"
+                AutomationProperties.AutomationId="UseLoadedSubtitleFilesButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                    <TextBlock Text="Use Loaded Files" />
+                </StackPanel>
+            </Button>
+
+            <Button
+                x:Name="FindSubtitlesButton"
+                Grid.Row="0"
+                Grid.Column="3"
                 VerticalAlignment="Bottom"
                 Command="{x:Bind ViewModel.FindCommand}"
                 AutomationProperties.Name="Find subtitles"
@@ -118,8 +136,16 @@
             IsClosable="False"
             Severity="Warning"
             Title="OpenSubtitles API Key Required"
-            Message="Please configure your OpenSubtitles API key in Settings to search and download subtitles."
-            Margin="12,0" />
+            Message="Add an OpenSubtitles API key before searching loaded files or manual queries."
+            Margin="12,0">
+            <InfoBar.ActionButton>
+                <Button
+                    Content="Open API key settings"
+                    Command="{x:Bind ViewModel.OpenSettingsCommand}"
+                    AutomationProperties.Name="Open API key settings"
+                    AutomationProperties.AutomationId="OpenSubtitleApiKeySettingsButton" />
+            </InfoBar.ActionButton>
+        </InfoBar>
 
         <!-- Results list -->
         <Border Grid.Row="3"
@@ -219,7 +245,7 @@
                 Text="{x:Bind ViewModel.DownloadHint, Mode=OneWay}"
                 TextWrapping="Wrap"
                 Visibility="{x:Bind local:SubtitlePanel.ShowDownloadHint(ViewModel.CanDownload), Mode=OneWay}"
-                AutomationProperties.Name="Subtitle download availability"
+                AutomationProperties.Name="{x:Bind ViewModel.DownloadHint, Mode=OneWay}"
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
@@ -229,16 +255,14 @@
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite" />
+                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}" />
             <InfoBar
                 IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"
                 IsClosable="True"
                 Severity="{x:Bind local:SubtitlePanel.GetSummarySeverity(ViewModel.DownloadSummary), Mode=OneWay}"
                 Title="Subtitle download"
                 Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                AutomationProperties.LiveSetting="Polite"
-                AutomationProperties.Name="Subtitle download status" />
+                AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
     </Grid>
 </UserControl>

@@ -146,14 +146,14 @@
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="CommandInput" x:Uid="ConsolePane.Input" Grid.Column="0" MinHeight="44"
                              Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             PlaceholderText="Enter a MediaMatch command" IsSpellCheckEnabled="False"
+                             PlaceholderText="Enter a Media Match command" IsSpellCheckEnabled="False"
                              FontFamily="{StaticResource ConsoleMonospaceFontFamily}"
-                             AutomationProperties.Name="MediaMatch command input"
+                             AutomationProperties.Name="Media Match command input"
                              AutomationProperties.AutomationId="CommandConsoleInput"
                              AutomationProperties.HelpText="Press Enter to run, Up or Down for history, or Escape to cancel." />
                     <Button x:Uid="ConsolePane.Run" Grid.Column="1" MinWidth="44" MinHeight="44"
                             Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.ExecuteCommand}"
-                            AutomationProperties.Name="Run MediaMatch command"
+                            AutomationProperties.Name="Run Media Match command"
                             AutomationProperties.AutomationId="CommandConsoleRunButton">
                         <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE768;" /><TextBlock Text="Run" /></StackPanel>
                     </Button>

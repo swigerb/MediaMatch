@@ -6,21 +6,31 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:config="using:MediaMatch.Core.Configuration"
+    xmlns:dialogs="using:MediaMatch.App.Dialogs"
     Title="Manage Presets"
-    CloseButtonText="Cancel"
-    DefaultButton="Primary"
-    PrimaryButtonText="Save"
+    CloseButtonText="Done"
+    DefaultButton="Close"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="480" Spacing="12">
+    <StackPanel MinWidth="0" MaxWidth="600" Spacing="12">
+        <TextBlock
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Text="Create, edit, or delete presets. Confirmed changes save immediately."
+            TextWrapping="Wrap"
+            AutomationProperties.AutomationId="PresetManagerInstructions" />
         <ListView
             x:Name="PresetList"
             MaxHeight="320"
             SelectionMode="Single"
-            AutomationProperties.Name="Preset list">
+            ContainerContentChanging="PresetList_ContainerContentChanging"
+            AutomationProperties.Name="Preset list"
+            AutomationProperties.AutomationId="PresetList">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="config:PresetDefinitionSettings">
-                    <Grid Padding="4,8" ColumnSpacing="8">
+                    <Grid
+                        Padding="4,8"
+                        ColumnSpacing="8"
+                        AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.PresetDisplayName(Name), Mode=OneTime}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -36,14 +46,16 @@
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             ToolTipService.ToolTip="Edit"
                             Click="EditPreset_Click"
-                            AutomationProperties.Name="Edit preset" />
+                            AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.EditPresetAutomationName(Name), Mode=OneTime}"
+                            AutomationProperties.AutomationId="{x:Bind dialogs:PresetManagerDialog.EditPresetAutomationId(Name), Mode=OneTime}" />
                         <Button
                             Grid.Column="2"
                             Content="&#xE74D;"
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             ToolTipService.ToolTip="Delete"
                             Click="DeletePreset_Click"
-                            AutomationProperties.Name="Delete preset" />
+                            AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.DeletePresetAutomationName(Name), Mode=OneTime}"
+                            AutomationProperties.AutomationId="{x:Bind dialogs:PresetManagerDialog.DeletePresetAutomationId(Name), Mode=OneTime}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -54,12 +66,14 @@
             HorizontalAlignment="Center"
             Foreground="{ThemeResource TextFillColorTertiaryBrush}"
             Text="No presets yet. Click Add to create one."
-            AutomationProperties.Name="No presets" />
+            AutomationProperties.Name="No presets"
+            AutomationProperties.AutomationId="PresetManagerEmptyMessage" />
 
         <Button
             HorizontalAlignment="Left"
             Click="AddPreset_Click"
-            AutomationProperties.Name="Add new preset">
+            AutomationProperties.Name="Add new preset"
+            AutomationProperties.AutomationId="AddPresetButton">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon Glyph="&#xE710;" FontSize="14" />
                 <TextBlock Text="Add Preset" />

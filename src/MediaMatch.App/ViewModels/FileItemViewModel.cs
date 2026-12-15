@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
 namespace MediaMatch.App.ViewModels;
@@ -8,6 +9,8 @@ namespace MediaMatch.App.ViewModels;
 /// </summary>
 public partial class FileItemViewModel : ViewModelBase
 {
+    private string? _completedOriginalPath;
+
     /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
     public static FileItemViewModel FromPreview(
         FileOrganizationResult preview,
@@ -44,9 +47,14 @@ public partial class FileItemViewModel : ViewModelBase
         ProviderSource = identity?.ProviderSource ?? string.Empty;
         MatchIdentity = identity?.DisplayText ?? string.Empty;
         ProviderId = identity?.ProviderId ?? string.Empty;
+        UnitId = preview.UnitId;
         IsMatched = preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
-        PreviewWarning = string.Join(Environment.NewLine, preview.Warnings);
+        var warning = string.Join(Environment.NewLine, preview.Warnings);
+        RetainedCandidates = preview.Candidates ?? [];
+        ReviewState = GetReviewState(preview, warning);
+        PreviewWarning = IsSkipped ? string.Empty : warning;
+        ClearCompletedState(restoreOriginalPath: true);
         if (resetSelection)
             IsSelected = false;
     }
@@ -92,6 +100,9 @@ public partial class FileItemViewModel : ViewModelBase
     {
         get
         {
+            if (string.IsNullOrWhiteSpace(NewFileName))
+                return string.Empty;
+
             var folder = string.IsNullOrWhiteSpace(NewFolder)
                 ? Path.GetDirectoryName(FilePath) ?? string.Empty
                 : NewFolder;
@@ -99,6 +110,21 @@ public partial class FileItemViewModel : ViewModelBase
             return Path.Combine(folder, NewFileName);
         }
     }
+
+    /// <summary>Gets the proposed destination file name without its folder path.</summary>
+    public string PreviewDestinationFileName => Path.GetFileName(PreviewDestination);
+
+    /// <summary>Gets the proposed destination folder without the file name.</summary>
+    public string PreviewDestinationFolder =>
+        Path.GetDirectoryName(PreviewDestination) ?? string.Empty;
+
+    /// <summary>Gets the full destination announced to assistive technology.</summary>
+    public string DestinationAutomationName =>
+        string.IsNullOrEmpty(DisplayDestination)
+            ? "No proposed destination"
+            : IsCompleted
+                ? $"Current path: {DisplayDestination}"
+                : $"Proposed destination: {DisplayDestination}";
 
     /// <summary>Gets or sets the name of the metadata provider that produced the match.</summary>
     [ObservableProperty]
@@ -112,6 +138,10 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ProviderId { get; set; } = string.Empty;
 
+    /// <summary>Gets the atomic companion unit that owns this reviewed row.</summary>
+    [ObservableProperty]
+    public partial Guid UnitId { get; set; }
+
     /// <summary>Gets or sets a value indicating whether this file has been successfully matched.</summary>
     [ObservableProperty]
     public partial bool IsMatched { get; set; }
@@ -124,6 +154,54 @@ public partial class FileItemViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool CanMatchByProviderId { get; set; }
 
+    /// <summary>Gets retained candidates so a cancelled ambiguous selection can be reopened.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<MatchIdentity> RetainedCandidates { get; set; } = [];
+
+    /// <summary>Gets the authoritative review state for this row.</summary>
+    [ObservableProperty]
+    public partial MatchReviewState ReviewState { get; set; }
+
+    /// <summary>Gets whether this row can reopen retained candidate selection.</summary>
+    public bool CanChooseMatch => ShowMatchActions && RetainedCandidates.Count > 0 && !IsMatched;
+
+    public bool ShowMatchActions => !IsCompleted && !IsSkipped && !CanResolveConflict;
+
+    /// <summary>Gets whether this row is blocked by an occupied or unsafe destination.</summary>
+    public bool IsConflict => ReviewState == MatchReviewState.Conflict;
+
+    /// <summary>Gets whether this row represents a completed filesystem mutation.</summary>
+    public bool IsCompleted => ApplicationState == FileApplicationState.Renamed;
+
+    /// <summary>Gets whether this row is still a selectable review preview.</summary>
+    public bool IsPendingPreview => !IsCompleted;
+
+    /// <summary>Gets whether this row is a valid, pending Apply candidate.</summary>
+    public bool IsReadyPreview => IsMatched && IsPendingPreview;
+
+    /// <summary>Gets whether this unit was explicitly skipped by the user.</summary>
+    public bool IsSkipped => ReviewState == MatchReviewState.Skipped;
+
+    /// <summary>Gets whether this row has an unresolved review issue.</summary>
+    public bool NeedsReview => !IsCompleted && !IsMatched && !IsSkipped;
+
+    /// <summary>Gets whether destination recovery actions are available for this row.</summary>
+    public bool CanResolveConflict => !IsCompleted && IsConflict;
+
+    /// <summary>Gets a concise badge label for the row's review state.</summary>
+    public string ReviewStatusLabel => ReviewState switch
+    {
+        _ when IsCompleted => "Renamed",
+        MatchReviewState.Ready => "Ready",
+        MatchReviewState.Ambiguous => "Needs choice",
+        MatchReviewState.Conflict => "Conflict",
+        MatchReviewState.Skipped => "Skipped",
+        _ => "Needs review"
+    };
+
+    /// <summary>Gets the accessible name of the candidate recovery action.</summary>
+    public string ChooseMatchAutomationName => $"Choose match for {OriginalFileName}";
+
     /// <summary>Gets the accessible name of the provider-ID recovery action.</summary>
     public string MatchByProviderIdAutomationName =>
         $"Match {OriginalFileName} by provider ID";
@@ -134,16 +212,172 @@ public partial class FileItemViewModel : ViewModelBase
         : "No configured exact-ID provider is available for this reviewed unit";
 
     /// <summary>
-    /// Screen reader name: filename + status for accessibility.
+    /// Screen reader name for a Matched Names row: filename, status, and any preview warning.
     /// </summary>
-    public string AutomationName => string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
-        ? $"{OriginalFileName}, {MediaType}, no match"
-        : $"{OriginalFileName} → {NewFileName}, {MediaType}, {MatchConfidence:P0} confidence";
+    public string AutomationName
+    {
+        get
+        {
+            string name;
+            if (IsCompleted)
+            {
+                name = $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {DisplayDestination}";
+            }
+            else if (IsMatched)
+            {
+                name = string.IsNullOrEmpty(NewFileName) || NewFileName == OriginalFileName
+                    ? $"{OriginalFileName}, {MediaTypeDisplay}, matched, {MatchConfidence:P0} confidence"
+                    : $"{OriginalFileName} → {NewFileName}, {MediaTypeDisplay}, {MatchConfidence:P0} confidence";
+            }
+            else if (IsSkipped)
+            {
+                name = $"{OriginalFileName}, {MediaTypeDisplay}, skipped";
+            }
+            else
+            {
+                name = $"{OriginalFileName}, {MediaTypeDisplay}, no match";
+            }
+            var warning = SingleLine(PreviewWarning);
+            return warning.Length == 0 ? name : $"{name}, warning: {warning}";
+        }
+    }
 
-    /// <summary>
-    /// Screen reader name for the selection checkbox.
-    /// </summary>
-    public string SelectionAutomationName => $"Select {OriginalFileName}";
+    /// <summary>Gets the review state of a Source Files row, mirrored from its Matched Names row.</summary>
+    [ObservableProperty]
+    public partial SourceMatchStatus SourceStatus { get; set; }
+
+    /// <summary>Gets the confidence of the Matched Names row mirrored onto this source row.</summary>
+    [ObservableProperty]
+    public partial double SourceMatchConfidence { get; set; }
+
+    /// <summary>Screen reader name for a Source Files row, reflecting its actual review state.</summary>
+    public string SourceAutomationName => SourceStatus switch
+    {
+        _ when IsCompleted =>
+            $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {CurrentPath}",
+        SourceMatchStatus.Matched =>
+            $"{OriginalFileName}, {MediaTypeDisplay}, matched, {SourceMatchConfidence:P0} confidence",
+        SourceMatchStatus.NoMatch => $"{OriginalFileName}, {MediaTypeDisplay}, no match",
+        _ => $"{OriginalFileName}, {MediaTypeDisplay}, pending match"
+    };
+
+    /// <summary>Gets the friendly media type used by native UI automation.</summary>
+    public string MediaTypeDisplay => MediaType switch
+    {
+        nameof(Core.Enums.MediaType.TvSeries) => "TV Series",
+        nameof(Core.Enums.MediaType.Unknown) => "Unknown",
+        var value when !string.IsNullOrWhiteSpace(value) => value,
+        _ => "Media file"
+    };
+
+    /// <summary>Screen reader name for the Source Files selection checkbox.</summary>
+    public string SourceSelectionAutomationName => $"Select source file {(IsCompleted ? CurrentFileName : OriginalFileName)}";
+
+    /// <summary>Screen reader name for the Matched Names selection checkbox.</summary>
+    public string MatchSelectionAutomationName =>
+        !IsReadyPreview
+            ? $"{OriginalFileName}, {ReviewStatusLabel}, unavailable for Apply"
+            : string.IsNullOrWhiteSpace(PreviewDestinationFileName)
+            ? $"Select match {OriginalFileName}"
+            : $"Select match {OriginalFileName} to {PreviewDestinationFileName}";
+
+    /// <summary>Gets the current authoritative path represented by this row.</summary>
+    public string CurrentPath =>
+        IsCompleted && !string.IsNullOrWhiteSpace(AppliedPath)
+            ? AppliedPath
+            : FilePath;
+
+    public string ReviewSourcePath => IsCompleted && AppliedAction == RenameAction.Move
+        ? CurrentPath
+        : FilePath;
+
+    /// <summary>Gets the current filename represented by a source row.</summary>
+    public string CurrentFileName => Path.GetFileName(CurrentPath);
+
+    /// <summary>Gets the current folder represented by a source row.</summary>
+    public string CurrentFolder => Path.GetDirectoryName(CurrentPath) ?? string.Empty;
+
+    /// <summary>Gets the authoritative destination shown after apply.</summary>
+    public string DisplayDestination =>
+        IsCompleted && !string.IsNullOrWhiteSpace(AppliedPath)
+            ? AppliedPath
+            : PreviewDestination;
+
+    /// <summary>Gets the authoritative destination filename shown by the preview row.</summary>
+    public string DisplayDestinationFileName => Path.GetFileName(DisplayDestination);
+
+    /// <summary>Gets the authoritative destination folder shown by the preview row.</summary>
+    public string DisplayDestinationFolder =>
+        Path.GetDirectoryName(DisplayDestination) ?? string.Empty;
+
+    /// <summary>Gets or sets the row's filesystem application state.</summary>
+    [ObservableProperty]
+    public partial FileApplicationState ApplicationState { get; set; }
+
+    /// <summary>Gets the path created by the successful apply operation.</summary>
+    [ObservableProperty]
+    public partial string AppliedPath { get; set; } = string.Empty;
+
+    /// <summary>Gets the operation that completed successfully for this row.</summary>
+    [ObservableProperty]
+    public partial RenameAction? AppliedAction { get; set; }
+
+    /// <summary>Marks this row completed with the authoritative current path.</summary>
+    public void MarkCompleted(string currentPath, RenameAction action, bool moveSource)
+    {
+        if (string.IsNullOrWhiteSpace(currentPath))
+            return;
+
+        if (_completedOriginalPath is null)
+            _completedOriginalPath = FilePath;
+        AppliedPath = currentPath;
+        AppliedAction = action;
+        ApplicationState = FileApplicationState.Renamed;
+        IsSelected = false;
+        PreviewWarning = string.Empty;
+        if (moveSource)
+            FilePath = currentPath;
+    }
+
+    /// <summary>Returns a completed row to its preview state, restoring a moved source path.</summary>
+    public void ClearCompletedState(bool restoreOriginalPath)
+    {
+        if (!IsCompleted)
+        {
+            AppliedPath = string.Empty;
+            AppliedAction = null;
+            _completedOriginalPath = null;
+            return;
+        }
+
+        if (restoreOriginalPath &&
+            AppliedAction == RenameAction.Move &&
+            !string.IsNullOrWhiteSpace(_completedOriginalPath))
+        {
+            FilePath = _completedOriginalPath;
+        }
+
+        ApplicationState = FileApplicationState.Preview;
+        AppliedPath = string.Empty;
+        AppliedAction = null;
+        _completedOriginalPath = null;
+    }
+
+    /// <summary>Mirrors the state of this file's Matched Names row onto the source row.</summary>
+    public void ApplySourceMatch(FileItemViewModel? matchedRow)
+    {
+        SourceStatus = matchedRow is null
+            ? SourceMatchStatus.Pending
+            : matchedRow.IsMatched ? SourceMatchStatus.Matched : SourceMatchStatus.NoMatch;
+        SourceMatchConfidence = matchedRow?.IsMatched == true ? matchedRow.MatchConfidence : 0;
+    }
+
+    private static string SingleLine(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : string.Join(' ', value.Split(
+                (char[]?)null,
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>Gets the identity, provider, and identifier shown for explicit review.</summary>
     public string MatchIdentityDisplay
@@ -163,14 +397,48 @@ public partial class FileItemViewModel : ViewModelBase
         }
     }
 
-    partial void OnNewFileNameChanged(string value) =>
+    partial void OnNewFileNameChanged(string value)
+    {
         OnPropertyChanged(nameof(PreviewDestination));
+        OnPropertyChanged(nameof(PreviewDestinationFileName));
+        OnPropertyChanged(nameof(PreviewDestinationFolder));
+        OnPropertyChanged(nameof(DisplayDestination));
+        OnPropertyChanged(nameof(DisplayDestinationFileName));
+        OnPropertyChanged(nameof(DisplayDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+    }
 
-    partial void OnNewFolderChanged(string value) =>
+    partial void OnNewFolderChanged(string value)
+    {
         OnPropertyChanged(nameof(PreviewDestination));
+        OnPropertyChanged(nameof(PreviewDestinationFileName));
+        OnPropertyChanged(nameof(PreviewDestinationFolder));
+        OnPropertyChanged(nameof(DisplayDestination));
+        OnPropertyChanged(nameof(DisplayDestinationFileName));
+        OnPropertyChanged(nameof(DisplayDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+    }
 
-    partial void OnFilePathChanged(string value) =>
+    partial void OnFilePathChanged(string value)
+    {
         OnPropertyChanged(nameof(PreviewDestination));
+        OnPropertyChanged(nameof(PreviewDestinationFileName));
+        OnPropertyChanged(nameof(PreviewDestinationFolder));
+        OnPropertyChanged(nameof(DisplayDestination));
+        OnPropertyChanged(nameof(DisplayDestinationFileName));
+        OnPropertyChanged(nameof(DisplayDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+        OnPropertyChanged(nameof(CurrentPath));
+        OnPropertyChanged(nameof(CurrentFileName));
+        OnPropertyChanged(nameof(CurrentFolder));
+        OnPropertyChanged(nameof(SourceAutomationName));
+    }
 
     partial void OnMatchIdentityChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
@@ -181,9 +449,142 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnProviderIdChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
 
-    partial void OnOriginalFileNameChanged(string value) =>
+    partial void OnOriginalFileNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(ChooseMatchAutomationName));
         OnPropertyChanged(nameof(MatchByProviderIdAutomationName));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(SourceAutomationName));
+        OnPropertyChanged(nameof(SourceSelectionAutomationName));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+    }
+
+    partial void OnMediaTypeChanged(string value)
+    {
+        OnPropertyChanged(nameof(MediaTypeDisplay));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(SourceAutomationName));
+    }
+
+    partial void OnMatchConfidenceChanged(double value) =>
+        OnPropertyChanged(nameof(AutomationName));
+
+    partial void OnPreviewWarningChanged(string value) =>
+        OnPropertyChanged(nameof(AutomationName));
+
+    partial void OnIsMatchedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+        OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(NeedsReview));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(IsReadyPreview));
+    }
+
+    partial void OnSourceStatusChanged(SourceMatchStatus value) =>
+        OnPropertyChanged(nameof(SourceAutomationName));
+
+    partial void OnSourceMatchConfidenceChanged(double value) =>
+        OnPropertyChanged(nameof(SourceAutomationName));
 
     partial void OnCanMatchByProviderIdChanged(bool value) =>
         OnPropertyChanged(nameof(MatchByProviderIdHelpText));
+
+    partial void OnRetainedCandidatesChanged(IReadOnlyList<MatchIdentity> value) =>
+        OnPropertyChanged(nameof(CanChooseMatch));
+
+    partial void OnApplicationStateChanged(FileApplicationState value)
+    {
+        OnPropertyChanged(nameof(IsCompleted));
+        OnPropertyChanged(nameof(ShowMatchActions));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+        OnPropertyChanged(nameof(SourceSelectionAutomationName));
+        OnPropertyChanged(nameof(IsPendingPreview));
+        OnPropertyChanged(nameof(IsReadyPreview));
+        OnPropertyChanged(nameof(NeedsReview));
+        OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(CanResolveConflict));
+        OnPropertyChanged(nameof(ReviewStatusLabel));
+        OnPropertyChanged(nameof(CurrentPath));
+        OnPropertyChanged(nameof(CurrentFileName));
+        OnPropertyChanged(nameof(CurrentFolder));
+        OnPropertyChanged(nameof(DisplayDestination));
+        OnPropertyChanged(nameof(DisplayDestinationFileName));
+        OnPropertyChanged(nameof(DisplayDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(SourceAutomationName));
+    }
+
+    partial void OnAppliedPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(CurrentPath));
+        OnPropertyChanged(nameof(CurrentFileName));
+        OnPropertyChanged(nameof(CurrentFolder));
+        OnPropertyChanged(nameof(DisplayDestination));
+        OnPropertyChanged(nameof(DisplayDestinationFileName));
+        OnPropertyChanged(nameof(DisplayDestinationFolder));
+        OnPropertyChanged(nameof(DestinationAutomationName));
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(SourceAutomationName));
+    }
+
+    partial void OnReviewStateChanged(MatchReviewState value)
+    {
+        OnPropertyChanged(nameof(AutomationName));
+        OnPropertyChanged(nameof(MatchSelectionAutomationName));
+        OnPropertyChanged(nameof(IsConflict));
+        OnPropertyChanged(nameof(IsSkipped));
+        OnPropertyChanged(nameof(NeedsReview));
+        OnPropertyChanged(nameof(CanResolveConflict));
+        OnPropertyChanged(nameof(ShowMatchActions));
+        OnPropertyChanged(nameof(CanChooseMatch));
+        OnPropertyChanged(nameof(ReviewStatusLabel));
+    }
+
+    private static MatchReviewState GetReviewState(
+        FileOrganizationResult preview,
+        string warning)
+    {
+        if (warning.Contains("skipped by user", StringComparison.OrdinalIgnoreCase))
+            return MatchReviewState.Skipped;
+        if (preview.Success && preview.Identity is not null)
+            return MatchReviewState.Ready;
+        if (preview.Identity is not null &&
+            (warning.Contains("destination", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("conflict", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("already exists", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("duplicated", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("outside", StringComparison.OrdinalIgnoreCase) ||
+            warning.Contains("unsafe", StringComparison.OrdinalIgnoreCase)))
+            return MatchReviewState.Conflict;
+        if (preview.Candidates is { Count: > 1 })
+            return MatchReviewState.Ambiguous;
+        return MatchReviewState.Error;
+    }
+}
+
+/// <summary>Review state of a Source Files row relative to the Matched Names list.</summary>
+public enum SourceMatchStatus
+{
+    Pending,
+    Matched,
+    NoMatch
+}
+
+/// <summary>Review state used consistently by counts, badges, actions, and workflow severity.</summary>
+public enum MatchReviewState
+{
+    Ready,
+    Ambiguous,
+    Conflict,
+    Error,
+    Skipped
+}
+
+/// <summary>Filesystem state of a rename preview row.</summary>
+public enum FileApplicationState
+{
+    Preview,
+    Renamed
 }

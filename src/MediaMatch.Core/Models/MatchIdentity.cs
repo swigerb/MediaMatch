@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MediaMatch.Core.Enums;
 
 namespace MediaMatch.Core.Models;
@@ -15,7 +16,15 @@ public sealed record MatchIdentity(
     string ProviderSource,
     string? ProviderId,
     int? EndEpisode = null,
-    float? Confidence = null)
+    float? Confidence = null,
+    [property: JsonIgnore] string? Network = null,
+    [property: JsonIgnore] string? Country = null,
+    [property: JsonIgnore] string? Synopsis = null,
+    [property: JsonIgnore] string? PosterUrl = null,
+    [property: JsonIgnore] int? PremiereYear = null,
+    [property: JsonIgnore] string? Status = null,
+    ExternalIds? ExternalIds = null,
+    string? ProviderKey = null)
 {
     /// <summary>Creates identity evidence from the exact provider match used by preview.</summary>
     public static MatchIdentity From(MatchResult result)
@@ -34,7 +43,12 @@ public sealed record MatchIdentity(
                 null,
                 result.ProviderSource,
                 providerId,
-                Confidence: result.Confidence);
+                Confidence: result.Confidence,
+                Synopsis: result.MovieInfo?.Overview,
+                PosterUrl: result.MovieInfo?.PosterUrl,
+                PremiereYear: result.Movie.Year,
+                ExternalIds: result.MovieInfo?.ExternalIds ?? result.Movie.ExternalIds,
+                ProviderKey: result.ProviderKey);
         }
 
         if (result.Episode is not null)
@@ -49,7 +63,15 @@ public sealed record MatchIdentity(
                 result.ProviderSource,
                 result.Episode.SeriesId,
                 result.EndEpisode ?? result.Episode.EndEpisode,
-                result.Confidence);
+                result.Confidence,
+                result.SeriesInfo?.Network,
+                result.SeriesInfo?.Country,
+                result.SeriesInfo?.Overview,
+                result.SeriesInfo?.PosterUrl,
+                result.SeriesInfo?.StartDate?.Year,
+                result.SeriesInfo?.Status,
+                result.SeriesInfo?.ExternalIds,
+                result.ProviderKey);
         }
 
         return new MatchIdentity(

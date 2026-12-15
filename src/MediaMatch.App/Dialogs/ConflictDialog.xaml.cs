@@ -14,14 +14,11 @@ public sealed partial class ConflictDialog : ContentDialog
         ViewModel = viewModel;
         InitializeComponent();
 
-        PrimaryButtonClick += (_, _) => ViewModel.Resolution = ConflictResolution.Overwrite;
-        SecondaryButtonClick += (_, _) => ViewModel.Resolution = ConflictResolution.Skip;
-        CloseButtonClick += (_, _) => ViewModel.Resolution = ConflictResolution.CancelAll;
-    }
-
-    private void RenameButton_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
-    {
-        ViewModel.Resolution = ConflictResolution.RenameAppendNumber;
-        Hide();
+        PrimaryButtonClick += (_, _) =>
+            ViewModel.Resolution = ConflictResolution.EditFileName;
+        SecondaryButtonClick += (_, _) =>
+            ViewModel.Resolution = ConflictResolution.ChooseAnotherFolder;
+        CloseButtonClick += (_, _) =>
+            ViewModel.Resolution = ConflictResolution.Skip;
     }
 }

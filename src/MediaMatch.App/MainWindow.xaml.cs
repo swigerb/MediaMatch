@@ -1,16 +1,20 @@
 using System.Runtime.InteropServices;
+using MediaMatch.App.Controls;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Pages;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Commands;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Serilog;
 using Windows.System;
+using Windows.UI.Core;
 
 namespace MediaMatch.App;
 
@@ -18,12 +22,16 @@ public sealed partial class MainWindow : Window
 {
     private const double MinimumWidthInEffectivePixels = 520;
     private const double MinimumHeightInEffectivePixels = 640;
+    private const double MinimumConsoleHeight = 220;
+    private const double MaximumConsoleHeight = 520;
+    private const double DefaultConsoleHeight = 240;
 
     private readonly DispatcherTimer _splashTimer;
     private FrameworkElement? _windowContent;
     private DependencyObject? _consoleReturnFocus;
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
+    private double _consoleHeight = DefaultConsoleHeight;
 
     public MainWindow()
     {
@@ -42,14 +50,21 @@ public sealed partial class MainWindow : Window
         Closed += MainWindow_Closed;
         if (Content is UIElement contentElement)
         {
-            var consoleAccelerator = new KeyboardAccelerator
-            {
-                Key = VirtualKey.C,
-                Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift
-            };
-            consoleAccelerator.Invoked += ConsoleAccelerator_Invoked;
-            contentElement.KeyboardAccelerators.Add(consoleAccelerator);
+            contentElement.PreviewKeyDown += Shell_PreviewKeyDown;
+            AddShellAccelerator(
+                contentElement,
+                VirtualKey.C,
+                VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+            AddShellAccelerator(
+                contentElement,
+                (VirtualKey)188,
+                VirtualKeyModifiers.Control);
+            AddShellAccelerator(
+                contentElement,
+                VirtualKey.F1,
+                VirtualKeyModifiers.None);
         }
+        ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility();
         NavView.Loaded += (_, _) =>
         {
             if (NavView.SettingsItem is DependencyObject settingsItem)
@@ -57,6 +72,9 @@ public sealed partial class MainWindow : Window
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
                     settingsItem,
                     "MainNavigationSettings");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAcceleratorKey(
+                    settingsItem,
+                    "Control+,");
             }
         };
 
@@ -67,7 +85,7 @@ public sealed partial class MainWindow : Window
 
         // Wire navigation service to the frame
         var navigationService = App.GetService<NavigationService>();
-        navigationService.SetFrame(NavFrame);
+        navigationService.SetFrame(NavFrame, SelectNavigationItem);
         ConfigureConsole();
 
         // Start splash fade-out timer
@@ -109,8 +127,12 @@ public sealed partial class MainWindow : Window
         ApplyMinimumWindowSize();
     }
 
-    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) =>
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
         ApplyMinimumWindowSize();
+        if (ConsolePane.Visibility == Visibility.Visible)
+            SetConsoleHeight(_consoleHeight);
+    }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
@@ -142,18 +164,122 @@ public sealed partial class MainWindow : Window
         NavFrame.GoBack();
     }
 
-    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    private void CommandConsoleButton_Click(object sender, RoutedEventArgs e) =>
+        ToggleConsoleVisibility();
+
+    public bool IsCommandConsoleOpen => ConsolePane.Visibility == Visibility.Visible;
+
+    internal static bool IsKeyDown(VirtualKey key) =>
+        (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
+
+    private async void Shell_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (ReferenceEquals(args.InvokedItemContainer, ConsoleNavigationItem))
-            ToggleConsoleVisibility();
+        // A focused button consumes Enter before page accelerators, even with Ctrl held.
+        if (args.Key != VirtualKey.Enter || !IsKeyDown(VirtualKey.Control) ||
+            IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu))
+            return;
+
+        if (HasOpenModalDialog())
+            return;
+        if (IsCommandConsoleOpen)
+        {
+            args.Handled = true;
+            return;
+        }
+        if (NavFrame.Content is not HomePage home || IsTextEntryFocused())
+            return;
+
+        args.Handled = true;
+        if (!args.KeyStatus.WasKeyDown)
+            await home.ApplyReviewedShortcutAsync();
     }
 
-    private void ConsoleAccelerator_Invoked(
+    public bool HasOpenModalDialog()
+    {
+        if (Content is not FrameworkElement { XamlRoot: { } root })
+            return false;
+
+        return VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+            .Any(popup => popup.Child is ContentDialog);
+    }
+
+    private void AddShellAccelerator(
+        UIElement content,
+        VirtualKey key,
+        VirtualKeyModifiers modifiers)
+    {
+        var accelerator = new KeyboardAccelerator
+        {
+            Key = key,
+            Modifiers = modifiers
+        };
+        accelerator.Invoked += ShellAccelerator_Invoked;
+        content.KeyboardAccelerators.Add(accelerator);
+    }
+
+    private async void ShellAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
-        ToggleConsoleVisibility();
-        args.Handled = true;
+        var hasOpenDialog = HasOpenModalDialog();
+        var hasTextEntryFocus = IsTextEntryFocused();
+
+        if (sender.Key == VirtualKey.C &&
+            sender.Modifiers == (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift) &&
+            KeyboardShortcutPolicy.CanToggleConsole(hasOpenDialog))
+        {
+            ToggleConsoleVisibility();
+            args.Handled = true;
+            return;
+        }
+
+        if (!KeyboardShortcutPolicy.CanRunShellCommand(
+                hasTextEntryFocus,
+                IsCommandConsoleOpen,
+                hasOpenDialog))
+        {
+            return;
+        }
+
+        if (sender.Key == (VirtualKey)188 &&
+            sender.Modifiers == VirtualKeyModifiers.Control)
+        {
+            NavigateToSettings();
+            args.Handled = true;
+            return;
+        }
+
+        if (sender.Key == VirtualKey.F1 &&
+            sender.Modifiers == VirtualKeyModifiers.None)
+        {
+            args.Handled = true;
+            try
+            {
+                await App.GetService<IDialogService>()
+                    .ShowAsync(new KeyboardShortcutsDialog());
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Unable to show the keyboard shortcuts dialog");
+            }
+        }
+    }
+
+    private bool IsTextEntryFocused()
+    {
+        if (Content is not FrameworkElement { XamlRoot: { } root } ||
+            FocusManager.GetFocusedElement(root) is not DependencyObject focused)
+        {
+            return false;
+        }
+
+        for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return true;
+        }
+
+        return false;
     }
 
     private void ToggleConsoleVisibility()
@@ -163,15 +289,55 @@ public sealed partial class MainWindow : Window
             if (Content is FrameworkElement { XamlRoot: { } xamlRoot })
                 _consoleReturnFocus =
                     FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
+            ConsoleContentRow.MinHeight = MinimumConsoleHeight;
+            SetConsoleHeight(_consoleHeight);
+            ConsoleSplitter.Visibility = Visibility.Visible;
             ConsolePane.Visibility = Visibility.Visible;
             ConsolePane.ViewModel.IsExpanded = true;
             DispatcherQueue.TryEnqueue(ConsolePane.FocusInput);
             return;
         }
 
+        if (ConsoleContentRow.ActualHeight > 0)
+            _consoleHeight = ConsoleContentRow.ActualHeight;
         ConsolePane.Visibility = Visibility.Collapsed;
+        ConsoleSplitter.Visibility = Visibility.Collapsed;
+        ConsoleContentRow.MinHeight = 0;
+        ConsoleContentRow.MaxHeight = 0;
+        ConsoleContentRow.Height = new GridLength(0);
         if (_consoleReturnFocus is Control control)
             control.Focus(FocusState.Programmatic);
+    }
+
+    // A fixed-height console can make the grid's desired size exceed the window on restore.
+    private double AvailableConsoleHeight => Math.Clamp(
+        ConsoleLayoutGrid.XamlRoot.Size.Height - TitleRow.Height.Value - FooterRow.Height.Value
+            - WorkspaceRow.MinHeight - ConsoleSplitter.Height,
+        MinimumConsoleHeight, MaximumConsoleHeight);
+
+    private void ConsoleSplitter_ResizeRequested(
+        object sender,
+        GridSplitterResizeEventArgs e)
+    {
+        if (ConsolePane.Visibility != Visibility.Visible)
+            return;
+
+        var maximum = AvailableConsoleHeight;
+        var requested = e.Target switch
+        {
+            GridSplitterResizeTarget.Minimum => MinimumConsoleHeight,
+            GridSplitterResizeTarget.Maximum => maximum,
+            _ => ConsoleContentRow.ActualHeight + e.HeightDelta
+        };
+        SetConsoleHeight(Math.Clamp(requested, MinimumConsoleHeight, maximum));
+    }
+
+    private void SetConsoleHeight(double height)
+    {
+        _consoleHeight = height;
+        var available = AvailableConsoleHeight;
+        ConsoleContentRow.MaxHeight = available;
+        ConsoleContentRow.Height = new GridLength(Math.Min(height, available));
     }
 
     private void ConfigureConsole()
@@ -183,7 +349,7 @@ public sealed partial class MainWindow : Window
 
         var interaction = new NativeConsoleInteraction(
             DispatcherQueue,
-            () => ConsolePane.XamlRoot);
+            App.GetService<IDialogService>());
         ConsolePane.SetExecutor(new ConsoleCommandExecutorAdapter(
             App.GetService<MediaMatchCommandLine>(),
             interaction,
@@ -199,20 +365,20 @@ public sealed partial class MainWindow : Window
         {
             if (args.IsSettingsSelected)
             {
-                NavFrame.Navigate(typeof(SettingsPage));
+                NavigateToPage(typeof(SettingsPage));
             }
             else if (args.SelectedItem is NavigationViewItem item)
             {
                 switch (item.Tag)
                 {
                     case "home":
-                        NavFrame.Navigate(typeof(HomePage));
+                        NavigateToPage(typeof(HomePage));
                         break;
                     case "history":
-                        NavFrame.Navigate(typeof(HistoryPage));
+                        NavigateToPage(typeof(HistoryPage));
                         break;
                     case "about":
-                        NavFrame.Navigate(typeof(AboutPage));
+                        NavigateToPage(typeof(AboutPage));
                         break;
                     default:
                         Log.Warning("Unknown navigation item tag: {Tag}", item.Tag);
@@ -246,6 +412,14 @@ public sealed partial class MainWindow : Window
         NavFrame.Navigate(typeof(SettingsPage), firstRun ? "first-run" : null);
     }
 
+    // NavigationView re-selects the current page while undoing a suppressed console selection;
+    // re-navigating would rebuild the visible page.
+    private void NavigateToPage(Type pageType)
+    {
+        if (NavFrame.CurrentSourcePageType != pageType)
+            NavFrame.Navigate(pageType);
+    }
+
     private void SetSelectedItem(object item)
     {
         _isProgrammaticSelection = true;
@@ -259,12 +433,31 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void SelectNavigationItem(string pageKey)
+    {
+        object? item = pageKey switch
+        {
+            "home" => HomeNavigationItem,
+            "settings" => NavView.SettingsItem,
+            _ => NavView.MenuItems
+                .OfType<NavigationViewItem>()
+                .FirstOrDefault(candidate =>
+                    string.Equals(
+                        candidate.Tag?.ToString(),
+                        pageKey,
+                        StringComparison.OrdinalIgnoreCase))
+        };
+
+        if (item is not null)
+            SetSelectedItem(item);
+    }
+
     private async void LogViewer_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var dialog = new LogViewerDialog { XamlRoot = Content.XamlRoot };
-            await dialog.ShowThemedAsync();
+            await App.GetService<IDialogService>()
+                .ShowAsync(new LogViewerDialog());
         }
         catch (Exception ex)
         {

@@ -11,9 +11,9 @@ $ErrorActionPreference = 'Stop'
 
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.csproj'
+$BuildPropertiesPath = Join-Path $RepositoryRoot 'Directory.Build.props'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
 $SplashImagePath = Join-Path $RepositoryRoot 'site\assets\media-match-logo.jpg'
-$ReleaseNotesPath = Join-Path $RepositoryRoot 'docs\releases\windows-0.3.0-preview.7.md'
 $NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 
 function Invoke-Checked {
@@ -61,6 +61,23 @@ function Get-StreamHash {
     }
 }
 
+function Assert-NoForbiddenImdbData {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Directory
+    )
+
+    $forbidden = @(Get-ChildItem -LiteralPath $Directory -File -Recurse | Where-Object {
+        $_.Name -like '*.tsv.gz' -or
+        $_.Name -eq 'imdb.db' -or
+        $_.Name -like 'imdb.db.*'
+    })
+    if ($forbidden.Count -ne 0) {
+        throw "Published payload contains forbidden IMDb data: $(
+            ($forbidden | Select-Object -ExpandProperty FullName) -join ', ')"
+    }
+}
+
 foreach ($toolPath in @($DotNetPath, $VpkPath)) {
     if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) {
         throw "Required tool not found: $toolPath"
@@ -72,8 +89,7 @@ if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
 }
 
 foreach ($brandingPath in @(
-    $SplashImagePath,
-    $ReleaseNotesPath
+    $SplashImagePath
 )) {
     if (-not (Test-Path -LiteralPath $brandingPath -PathType Leaf)) {
         throw "Required installer branding file not found: $brandingPath"
@@ -93,15 +109,20 @@ if ($vpkVersionText -ne $expectedVpkVersion.ToString(3)) {
     throw "vpk $vpkVersionText does not match Velopack $($expectedVpkVersion.ToString(3)). Pass a matching -VpkPath."
 }
 
-$versionNodes = @(Select-Xml -LiteralPath $ProjectPath -XPath '/Project/PropertyGroup/Version')
+$versionNodes = @(Select-Xml -LiteralPath $BuildPropertiesPath -XPath '/Project/PropertyGroup/Version')
 if ($versionNodes.Count -ne 1 -or [string]::IsNullOrWhiteSpace($versionNodes[0].Node.InnerText)) {
-    throw "Expected exactly one non-empty Version property in $ProjectPath."
+    throw "Expected exactly one non-empty Version property in $BuildPropertiesPath."
 }
 
 $projectVersion = $versionNodes[0].Node.InnerText.Trim()
 if (-not [string]::IsNullOrWhiteSpace($Version) -and
     -not [string]::Equals($Version, $projectVersion, [StringComparison]::Ordinal)) {
     throw "Requested version '$Version' does not match project Version '$projectVersion'."
+}
+
+$ReleaseNotesPath = Join-Path $RepositoryRoot "docs\releases\windows-$projectVersion.md"
+if (-not (Test-Path -LiteralPath $ReleaseNotesPath -PathType Leaf)) {
+    throw "Required release notes not found for version '$projectVersion': $ReleaseNotesPath"
 }
 
 $releaseLabel = $projectVersion
@@ -223,6 +244,8 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
     Write-Host "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
 }
 
+Assert-NoForbiddenImdbData -Directory $PublishDirectory
+
 Invoke-Checked -Path $VpkPath -Arguments @(
     'pack',
     '--packId',
@@ -263,6 +286,16 @@ if ($fullPackage.Count -ne 1) {
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($fullPackage[0].FullName)
 try {
+    $forbiddenArchiveEntries = @($archive.Entries | Where-Object {
+        $fileName = [System.IO.Path]::GetFileName($_.FullName)
+        $fileName -like '*.tsv.gz' -or
+        $fileName -eq 'imdb.db' -or
+        $fileName -like 'imdb.db.*'
+    })
+    if ($forbiddenArchiveEntries.Count -ne 0) {
+        throw "Velopack payload contains forbidden IMDb data: $(
+            ($forbiddenArchiveEntries | Select-Object -ExpandProperty FullName) -join ', ')"
+    }
     foreach ($relativePath in $brandingAssets.Keys) {
         $expectedSuffix = $relativePath.Replace('\', '/')
         $entry = @($archive.Entries | Where-Object {

@@ -13,17 +13,22 @@ public sealed record MatchingOptions
         MatchSelection? selection = null,
         string? datasource = null,
         ParsedMetadataTransformOptions? parsedMetadata = null,
-        int? maxCandidates = null)
+        int? maxCandidates = null,
+        EpisodeSeriesContext? episodeSeriesContext = null)
     {
         MediaType = mediaType;
         Selection = selection;
         Datasource = datasource;
         ParsedMetadata = parsedMetadata ?? ParsedMetadataTransformOptions.None;
         MaxCandidates = maxCandidates;
+        EpisodeSeriesContext = episodeSeriesContext;
     }
 
     /// <summary>Gets the requested movie or episode lookup domain.</summary>
     public MediaType? MediaType { get; init; }
+
+    /// <summary>The caller resolves destinations and expands companion units across the full batch.</summary>
+    public bool DeferCompanionExpansion { get; init; }
 
     /// <summary>Gets an optional reviewed provider, candidate, or exact ID selection.</summary>
     public MatchSelection? Selection { get; init; }
@@ -36,7 +41,17 @@ public sealed record MatchingOptions
 
     /// <summary>Gets the maximum number of candidates retained for review or output.</summary>
     public int? MaxCandidates { get; init; }
+
+    /// <summary>Gets preloaded provider data for one explicitly reviewed episode-series selection.</summary>
+    public EpisodeSeriesContext? EpisodeSeriesContext { get; init; }
 }
+
+/// <summary>Preloaded episode metadata supplied by an explicit UI review.</summary>
+public sealed record EpisodeSeriesContext(
+    string ProviderName,
+    SearchResult Series,
+    SeriesInfo SeriesInfo,
+    IReadOnlyList<Episode> Episodes);
 
 /// <summary>Matches files through one coherent operation-options contract.</summary>
 public interface IOptionsMatchingPipeline

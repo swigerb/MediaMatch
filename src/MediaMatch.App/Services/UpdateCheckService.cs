@@ -12,6 +12,9 @@ public sealed class UpdateCheckService : IUpdateCheckService
     private readonly ILogger<UpdateCheckService> _logger;
 
     /// <inheritdoc />
+    public bool SupportsUpdateChecks => false;
+
+    /// <inheritdoc />
     public bool IsUpdateAvailable { get; private set; }
 
     /// <inheritdoc />

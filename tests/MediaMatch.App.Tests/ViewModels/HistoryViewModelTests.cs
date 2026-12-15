@@ -52,10 +52,37 @@ public sealed class HistoryViewModelTests
         vm.Sessions.Should().HaveCount(2);
         vm.Sessions[0].SessionId.Should().Be(recentSession);
         vm.Sessions[0].FileCount.Should().Be(3);
+        vm.Sessions[0].AccessibleName.Should().Contain(vm.Sessions[0].FormattedTimestamp)
+            .And.Contain("3 files renamed");
         vm.Sessions[1].SessionId.Should().Be(olderSession);
         vm.Sessions[1].FileCount.Should().Be(2);
         vm.IsEmpty.Should().BeFalse();
         vm.HasHistory.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task LoadHistory_WithEntries_SortsSessionsNewestFirstAndDisplayEntriesNaturally()
+    {
+        var olderSession = Guid.NewGuid();
+        var newerSession = Guid.NewGuid();
+        var baseTime = DateTimeOffset.UtcNow;
+        var entries = new List<UndoEntry>
+        {
+            CreateEntry(baseTime.AddMinutes(-5), "Episode E10", olderSession),
+            CreateEntry(baseTime, "Episode E10", newerSession),
+            CreateEntry(baseTime.AddSeconds(-1), "Episode E2", newerSession)
+        };
+        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync(entries);
+
+        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        vm.Sessions.Select(session => session.SessionId)
+            .Should().Equal(newerSession, olderSession);
+        vm.Sessions[0].Entries.Select(entry => Path.GetFileNameWithoutExtension(entry.NewPath))
+            .Should().Equal("Episode E10", "Episode E2");
+        vm.Sessions[0].DisplayEntries.Select(entry => Path.GetFileNameWithoutExtension(entry.NewFileName))
+            .Should().Equal("Episode E2", "Episode E10");
     }
 
     [Fact]
@@ -114,6 +141,7 @@ public sealed class HistoryViewModelTests
             Times.Never);
         vm.LastUndoResults.Should().HaveCount(2);
         vm.LastUndoResults[1].Should().Contain("Not undone — Destination changed after copy.");
+        vm.LastUndoSummary.Should().Be("Reverted 1 operation; 1 not undone.");
         vm.StatusMessage.Should().Contain("1 not undone");
     }
 
@@ -178,7 +206,10 @@ public sealed class HistoryViewModelTests
             s => s.UndoAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Never);
         vm.Sessions.Should().BeEmpty();
+        vm.FilteredSessions.Should().BeEmpty();
         vm.IsEmpty.Should().BeTrue();
+        vm.HasNoSearchResults.Should().BeFalse();
+        vm.ClearHistoryCommand.CanExecute(null).Should().BeFalse();
         vm.StatusMessage.Should().Be("History cleared.");
     }
 
@@ -254,6 +285,131 @@ public sealed class HistoryViewModelTests
             session.FileCount.Should().Be(1);
             session.SessionId.Should().Be(Guid.Empty);
         });
+    }
+
+    [Fact]
+    public async Task SearchText_FiltersByPathAndUpdatesSelectionAndEmptyState()
+    {
+        var matchingId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        _undoServiceMock.Setup(service => service.GetJournalAsync()).ReturnsAsync(
+        [
+            CreateEntry(DateTimeOffset.UtcNow, "needle", matchingId),
+            CreateEntry(DateTimeOffset.UtcNow.AddMinutes(-1), "other", otherId)
+        ]);
+        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        vm.SearchText = "NEEDLE";
+
+        vm.FilteredSessions.Should().ContainSingle(session => session.SessionId == matchingId);
+        vm.SelectedSession.Should().BeSameAs(vm.FilteredSessions[0]);
+        vm.HasNoSearchResults.Should().BeFalse();
+
+        vm.SearchText = "missing";
+
+        vm.FilteredSessions.Should().BeEmpty();
+        vm.SelectedSession.Should().BeNull();
+        vm.HasNoSearchResults.Should().BeTrue();
+        vm.HasHistory.Should().BeTrue();
+
+        vm.SearchText = string.Empty;
+        vm.FilteredSessions.Should().HaveCount(2);
+        vm.SelectedSession.Should().NotBeNull();
+        vm.HasNoSearchResults.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EmptyHistory_DisablesClearAndRevertCommands()
+    {
+        _undoServiceMock.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync([]);
+        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+
+        vm.ClearHistoryCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+        vm.CanClearHistory.Should().BeFalse();
+        vm.CanExportHistory.Should().BeFalse();
+
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        vm.ClearHistoryCommand.CanExecute(null).Should().BeFalse();
+        vm.RevertSelectedCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RevealEntry_Failure_ReportsActionableStatus()
+    {
+        var vm = new App.ViewModels.HistoryViewModel(
+            _undoServiceMock.Object,
+            revealEntry: _ => Task.FromResult(false));
+        var entry = new App.ViewModels.HistoryEntryViewModel(CreateEntry(DateTimeOffset.UtcNow, "sample"));
+
+        await vm.RevealEntryCommand.ExecuteAsync(entry);
+
+        vm.StatusMessage.Should().Be("Reveal error: Windows could not reveal sample.mkv.");
+    }
+
+    [Fact]
+    public void HistoryEntry_FormatsFileNamesDirectoryTooltipAndMediaType()
+    {
+        var entry = new UndoEntry(
+            @"C:\Media\Incoming\Old E2.mkv",
+            @"C:\Media\Renamed\New E2.mkv",
+            DateTimeOffset.UtcNow,
+            MediaType.TvSeries);
+
+        var viewModel = new App.ViewModels.HistoryEntryViewModel(entry);
+
+        viewModel.OriginalFileName.Should().Be("Old E2.mkv");
+        viewModel.NewFileName.Should().Be("New E2.mkv");
+        viewModel.Directory.Should().Be(@"C:\Media\");
+        viewModel.DirectoryLabel.Should().Be(@"C:\Media\");
+        viewModel.MediaType.Should().Be("TV series");
+        viewModel.FullPathTooltip.Should().Be(
+            $"{entry.OriginalPath}{Environment.NewLine}→{Environment.NewLine}{entry.NewPath}");
+    }
+
+    [Fact]
+    public void FormatHistorySummary_UsesSingularAndPluralLabels()
+    {
+        App.ViewModels.HistoryViewModel.FormatHistorySummary(1, 1)
+            .Should().Be("1 session, 1 total operation");
+        App.ViewModels.HistoryViewModel.FormatHistorySummary(2, 3)
+            .Should().Be("2 sessions, 3 total operations");
+    }
+
+    [Fact]
+    public void FormatUndoSummary_UsesSingularAndPluralLabels()
+    {
+        var entry = CreateEntry(DateTimeOffset.UtcNow);
+        var success = new UndoEntryResult(entry.EntryId, entry.OriginalPath, entry.NewPath, true, "Restored.");
+        var failure = new UndoEntryResult(entry.EntryId, entry.OriginalPath, entry.NewPath, false, "Changed.");
+
+        App.ViewModels.HistoryViewModel.FormatUndoSummary(new UndoSessionResult([success]))
+            .Should().Be("Reverted 1 operation.");
+        App.ViewModels.HistoryViewModel.FormatUndoSummary(new UndoSessionResult([success, failure]))
+            .Should().Be("Reverted 1 operation; 1 not undone.");
+    }
+
+    [Fact]
+    public async Task LoadHistory_AfterHistoryIsCleared_ClearsFilteredSessionsAndSelection()
+    {
+        var calls = 0;
+        var entry = CreateEntry(DateTimeOffset.UtcNow, sessionId: Guid.NewGuid());
+        _undoServiceMock.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync(() => calls++ == 0 ? [entry] : []);
+        var vm = new App.ViewModels.HistoryViewModel(_undoServiceMock.Object);
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+        vm.SearchText = "file";
+
+        await vm.LoadHistoryCommand.ExecuteAsync(null);
+
+        vm.Sessions.Should().BeEmpty();
+        vm.FilteredSessions.Should().BeEmpty();
+        vm.SelectedSession.Should().BeNull();
+        vm.HasNoSearchResults.Should().BeFalse();
+        vm.CanRevertSelected.Should().BeFalse();
     }
 
     [Fact]

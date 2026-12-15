@@ -1,6 +1,8 @@
 using MediaMatch.CLI.Commands;
 using MediaMatch.Commands;
+using ISecureCredentialStore = MediaMatch.Core.Configuration.ISecureCredentialStore;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MediaMatch.CLI.Infrastructure;
@@ -37,8 +39,10 @@ internal sealed class CliCommandExecutor(
             request,
             new RegisteredDataSourceCatalog(
                 services.GetServices<IMovieProvider>(),
-                services.GetServices<IEpisodeProvider>()),
-            context.WorkingDirectory);
+                services.GetServices<IEpisodeProvider>(),
+                services.GetService<IMediaProviderRegistry>()),
+            context.WorkingDirectory,
+            settings: configuration.Settings);
         if (validationErrors.Count > 0)
         {
             return new CommandExecutionResult(
@@ -87,6 +91,20 @@ internal sealed class CliCommandExecutor(
         using var settingsScope = configuration.RequiresInvocationScope
             ? invocationSettingsContext!.BeginSettings(configuration.Settings)
             : null;
+        var indexResult = await ExecuteIndexAsync(
+                request,
+                context,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (indexResult is not null)
+            return indexResult;
+        var providerResult = await ExecuteProviderCommandAsync(
+                request,
+                context,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (providerResult is not null)
+            return providerResult;
         var exitCode = request switch
         {
             ScanRequest scan => await ExecuteMatchAsync(
@@ -114,6 +132,14 @@ internal sealed class CliCommandExecutor(
             CacheClearRequest => await Create<CacheClearCommand>()
                 .ExecuteAsync(
                     null!,
+                    new CacheClearSettings
+                    {
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
+            CacheStatusRequest => await Create<CacheStatusCommand>()
+                .ExecuteAsync(
                     new CacheClearSettings
                     {
                         Format = Format(request.Output)
@@ -199,6 +225,72 @@ internal sealed class CliCommandExecutor(
             },
             exitCode,
             HostRendered: true);
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteProviderCommandAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken ct)
+    {
+        var writer = new CommandEventWriter(context);
+        if (request is ProvidersListRequest list)
+        {
+            return await CreateProviderCommands()
+                .ListAsync(list.Output, writer, ct)
+                .ConfigureAwait(false);
+        }
+        if (request is ProvidersTestRequest test)
+        {
+            return await CreateProviderCommands()
+                .TestAsync(test.ProviderId, test.Output, writer, ct)
+                .ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteIndexAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        var commands = services.GetService<LocalImdbIndexCommandService>();
+        if (request is not (IndexStatusRequest or IndexUpdateRequest or IndexRemoveRequest))
+            return null;
+        if (commands is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "The local IMDb index is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
+        return request switch
+        {
+            IndexStatusRequest => await commands
+                .StatusAsync(cancellationToken)
+                .ConfigureAwait(false),
+            IndexUpdateRequest update => await commands
+                .UpdateAsync(
+                    update.IncludeTv,
+                    update.AcceptTerms,
+                    ct: cancellationToken)
+                .ConfigureAwait(false),
+            IndexRemoveRequest remove when remove.Confirmed => await commands
+                .RemoveAsync(cancellationToken)
+                .ConfigureAwait(false),
+            IndexRemoveRequest => await context.Interaction.ConfirmAsync(
+                    "Remove the local IMDb index? This disables offline IMDb matching.",
+                    defaultValue: false,
+                    cancellationToken)
+                .ConfigureAwait(false)
+                ? await commands.RemoveAsync(cancellationToken).ConfigureAwait(false)
+                : CommandExecutionResult.Failure(
+                    request.Command,
+                    "Index removal cancelled.",
+                    MediaMatchExitCodes.Cancelled),
+            _ => null
+        };
     }
 
     private async Task<int> ExecuteMatchAsync(
@@ -323,6 +415,13 @@ internal sealed class CliCommandExecutor(
 
     private T Create<T>() where T : class =>
         ActivatorUtilities.CreateInstance<T>(services);
+
+    private ProviderCommandHandler CreateProviderCommands() =>
+        new(
+            services.GetRequiredService<IMediaProviderRegistry>(),
+            services.GetService<IProviderCacheStatistics>(),
+            services.GetService<IProviderKeyValidator>(),
+            services.GetService<ISecureCredentialStore>());
 
     private static string[] ResolvePaths(
         IReadOnlyList<string> paths,

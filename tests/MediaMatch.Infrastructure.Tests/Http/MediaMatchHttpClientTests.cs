@@ -123,8 +123,8 @@ public sealed partial class MediaMatchHttpClientTests
             ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 })
             : sut.GetAsync<TestPayload>("https://test.local/api");
 
-        var exception = await act.Should().ThrowAsync<HttpRequestException>();
-        exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        var result = await act();
+        result.Should().BeNull();
         attempts.Should().Be(3);
     }
 
@@ -159,8 +159,8 @@ public sealed partial class MediaMatchHttpClientTests
                 "https://test.local/api",
                 HttpJsonContext.Default.TestPayload);
 
-        var exception = await act.Should().ThrowAsync<HttpRequestException>();
-        exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        var result = await act();
+        result.Should().BeNull();
         attempts.Should().Be(3);
     }
 
@@ -389,9 +389,10 @@ public sealed partial class MediaMatchHttpClientTests
         services.AddSingleton(factory.Object);
         using var provider = services.BuildServiceProvider();
 
-        var act = () => provider.GetRequiredService<MediaMatchHttpClient>().GetAsync<TestPayload>("https://test.local/api");
+        var result = await provider.GetRequiredService<MediaMatchHttpClient>()
+            .GetAsync<TestPayload>("https://test.local/api");
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        result.Should().BeNull();
         attempts.Should().Be(1);
     }
 
@@ -486,7 +487,7 @@ public sealed partial class MediaMatchHttpClientTests
                 ItExpr.IsAny<CancellationToken>())
             .ReturnsAsync(() =>
             {
-                attempts++;
+                Interlocked.Increment(ref attempts);
                 var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
                 response.Headers.RetryAfter =
                     new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
@@ -501,14 +502,16 @@ public sealed partial class MediaMatchHttpClientTests
             TimeSpan.FromSeconds(2));
 
         var operation = sut.GetStreamAsync("https://test.local/file.srt");
-        for (var index = 0; index < 3 && !operation.IsCompleted; index++)
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (Volatile.Read(ref attempts) < 3 &&
+               !operation.IsCompleted &&
+               DateTime.UtcNow < deadline)
         {
             time.Advance(TimeSpan.FromSeconds(1));
-            await Task.Yield();
+            await Task.Delay(TimeSpan.FromMilliseconds(1));
         }
 
-        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await operation.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
         attempts.Should().Be(3);
     }
 

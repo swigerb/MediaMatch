@@ -13,15 +13,28 @@ namespace MediaMatch.App.ViewModels;
 /// <summary>
 /// ViewModel for the Episodes browser panel — search a series and list all episodes.
 /// </summary>
-public partial class EpisodesPanelViewModel : ViewModelBase
+public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
     private readonly IReadOnlyList<EpisodeDatasource> _datasources;
     private readonly ILiveProviderConfiguration? _providerConfiguration;
     private readonly AniDbConfiguration? _aniDbConfiguration;
     private readonly ILogger<EpisodesPanelViewModel> _logger;
+    private Func<IReadOnlyList<string>>? _loadedFilesProvider;
+    private CancellationTokenSource? _searchCancellation;
+    private EpisodeDatasource? _candidateDatasource;
+    private int _operationId;
+    private string? _selectedProviderName;
+    private SearchResult? _selectedSeries;
+    private SeriesInfo? _selectedSeriesInfo;
 
     /// <summary>Gets the collection of episodes returned by search.</summary>
     public ObservableCollection<Episode> Episodes { get; } = [];
+
+    /// <summary>Gets the episodes grouped by season for display.</summary>
+    public ObservableCollection<EpisodeSeasonGroup> EpisodeGroups { get; } = [];
+
+    /// <summary>Gets selectable candidates returned by an ambiguous search.</summary>
+    public ObservableCollection<SeriesCandidate> Candidates { get; } = [];
 
     /// <summary>Gets or sets the series search query text.</summary>
     [ObservableProperty]
@@ -73,6 +86,42 @@ public partial class EpisodesPanelViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether no episodes are loaded and no search is running.</summary>
     public bool HasNoEpisodes => Episodes.Count == 0 && !IsSearching;
 
+    /// <summary>Gets a value indicating whether candidate cards are available.</summary>
+    public bool HasCandidates => Candidates.Count > 0;
+
+    /// <summary>Gets a value indicating whether the default empty state should be shown.</summary>
+    public bool ShowEmptyState =>
+        Episodes.Count == 0 && Candidates.Count == 0 && !IsSearching;
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? Candidates.Count > 0
+                ? "Select a series to load its episodes."
+                : Episodes.Count > 0
+                    ? "Episode list ready."
+                    : "Search for a series to begin."
+            : StatusMessage;
+
+    public string ShellStatusMetrics
+    {
+        get
+        {
+            var datasource = SelectedDatasourceIndex >= 0 &&
+                             SelectedDatasourceIndex < DatasourceOptions.Length
+                ? DatasourceOptions[SelectedDatasourceIndex]
+                : "No datasource";
+            var count = Episodes.Count > 0
+                ? $"{Episodes.Count} episode(s)"
+                : $"{Candidates.Count} candidate(s)";
+            return $"{count} | {datasource}";
+        }
+    }
+
+    public bool ShellIsBusy => IsSearching;
+
+    /// <summary>Occurs when the user explicitly requests the Rename mode handoff.</summary>
+    public event EventHandler<EpisodesRenameHandoffEventArgs>? RenameHandoffRequested;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="EpisodesPanelViewModel"/> class for design-time use.
     /// </summary>
@@ -111,6 +160,15 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         {
             OnPropertyChanged(nameof(HasEpisodes));
             OnPropertyChanged(nameof(HasNoEpisodes));
+            OnPropertyChanged(nameof(ShowEmptyState));
+            CopyEpisodeListCommand.NotifyCanExecuteChanged();
+            SendToRenameCommand.NotifyCanExecuteChanged();
+        };
+        Candidates.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasCandidates));
+            OnPropertyChanged(nameof(HasNoEpisodes));
+            OnPropertyChanged(nameof(ShowEmptyState));
         };
     }
 
@@ -125,7 +183,40 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             services.GetRequiredService<ILogger<EpisodesPanelViewModel>>());
     }
 
-    [RelayCommand]
+    internal EpisodesPanelSelections CaptureSelections() =>
+        new(
+            SelectedDatasourceIndex,
+            SelectedSeasonIndex,
+            SelectedOrderIndex,
+            SelectedLanguageIndex);
+
+    internal void RestoreSelections(EpisodesPanelSelections selections)
+    {
+        SelectedDatasourceIndex = selections.Datasource;
+        SelectedSeasonIndex = selections.Season;
+        SelectedOrderIndex = selections.Order;
+        SelectedLanguageIndex = selections.Language;
+    }
+
+    partial void OnIsSearchingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasNoEpisodes));
+        OnPropertyChanged(nameof(ShowEmptyState));
+    }
+
+    /// <summary>Configures the on-disk file list used to guard the Rename handoff.</summary>
+    public void SetLoadedFilesProvider(Func<IReadOnlyList<string>> provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _loadedFilesProvider = provider;
+        NotifyLoadedFilesChanged();
+    }
+
+    /// <summary>Refreshes command availability after Home's loaded-file collection changes.</summary>
+    public void NotifyLoadedFilesChanged() =>
+        SendToRenameCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task FindAsync()
     {
         if (string.IsNullOrWhiteSpace(SearchQuery)) return;
@@ -144,9 +235,16 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             return;
         }
 
+        var operationId = BeginOperation();
+        var cancellationToken = _searchCancellation!.Token;
+        var query = SearchQuery.Trim();
         IsSearching = true;
         Episodes.Clear();
-        StatusMessage = $"Searching for \"{SearchQuery}\"...";
+        EpisodeGroups.Clear();
+        Candidates.Clear();
+        _candidateDatasource = null;
+        ClearSelectedSeriesContext();
+        StatusMessage = $"Searching for \"{query}\"...";
 
         try
         {
@@ -163,11 +261,14 @@ public partial class EpisodesPanelViewModel : ViewModelBase
 
             if (datasource.Provider is IAniDbProvider aniDbProvider)
             {
-                await FindAniDbAsync(aniDbProvider);
+                await FindAniDbAsync(aniDbProvider, operationId, cancellationToken);
                 return;
             }
 
-            var results = await datasource.Provider.SearchAsync(SearchQuery);
+            var results = await datasource.Provider.SearchAsync(query, cancellationToken);
+            if (!IsCurrentOperation(operationId, cancellationToken))
+                return;
+
             if (results.Count == 0)
             {
                 StatusMessage = "No results found.";
@@ -176,35 +277,128 @@ public partial class EpisodesPanelViewModel : ViewModelBase
 
             if (results.Count > 1)
             {
+                _candidateDatasource = datasource;
+                await PopulateCandidatesAsync(
+                    datasource.Provider,
+                    results,
+                    operationId,
+                    cancellationToken);
+                if (!IsCurrentOperation(operationId, cancellationToken))
+                    return;
+
                 StatusMessage =
-                    $"{results.Count} matching series found. Refine the query; no ambiguous result was selected.";
+                    $"{results.Count} matching series found. Select a series to load its episodes.";
                 return;
             }
 
-            var selected = results[0];
-            BreadcrumbText = $"Search Results > {selected.Name}";
-            var episodes = await datasource.Provider.GetEpisodesAsync(
-                selected,
-                (SortOrder)SelectedOrderIndex);
-            foreach (var ep in episodes)
-            {
-                Episodes.Add(ep);
-            }
-
-            StatusMessage = $"{Episodes.Count} episode(s) found.";
+            await LoadEpisodesAsync(
+                datasource,
+                results[0],
+                info: null,
+                operationId,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (
+            cancellationToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Episode search failed for {Query}", SearchQuery);
+            _logger.LogError(ex, "Episode search failed for {Query}", query);
             StatusMessage = $"Search error: {ex.Message}";
         }
         finally
         {
-            IsSearching = false;
+            if (operationId == _operationId)
+                IsSearching = false;
         }
     }
 
-    private async Task FindAniDbAsync(IAniDbProvider provider)
+    [RelayCommand]
+    private async Task SelectSeriesAsync(SeriesCandidate? candidate)
+    {
+        if (candidate is null || _candidateDatasource is null)
+            return;
+
+        var operationId = BeginOperation();
+        var cancellationToken = _searchCancellation!.Token;
+        IsSearching = true;
+        Episodes.Clear();
+        EpisodeGroups.Clear();
+        Candidates.Clear();
+        StatusMessage = $"Loading episodes for \"{candidate.Title}\"...";
+
+        try
+        {
+            await LoadEpisodesAsync(
+                _candidateDatasource,
+                candidate.Result,
+                candidate.SeriesInfo,
+                operationId,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (
+            cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Episode load failed for {SeriesName}",
+                candidate.Title);
+            StatusMessage = $"Episode load error: {ex.Message}";
+        }
+        finally
+        {
+            if (operationId == _operationId)
+                IsSearching = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasEpisodes))]
+    private void CopyEpisodeList()
+    {
+        if (Episodes.Count == 0)
+            return;
+
+        var text = FormatEpisodeList(EpisodeGroups);
+        CopyTextToClipboard(text);
+        StatusMessage = "Episode list copied to the clipboard.";
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSendToRename))]
+    private void SendToRename()
+    {
+        var loadedFiles = GetRealLoadedFiles();
+        if (loadedFiles.Count == 0)
+        {
+            StatusMessage =
+                "Add an existing media file to Rename before sending the episode results.";
+            return;
+        }
+
+        RenameHandoffRequested?.Invoke(
+            this,
+            new EpisodesRenameHandoffEventArgs(
+                loadedFiles,
+                _selectedProviderName!,
+                _selectedSeries!,
+                _selectedSeriesInfo!,
+                Episodes.ToArray()));
+    }
+
+    private bool CanSendToRename =>
+        _selectedProviderName is not null &&
+        _selectedSeries is not null &&
+        _selectedSeriesInfo is not null &&
+        Episodes.Count > 0 &&
+        GetRealLoadedFiles().Count > 0;
+
+    private async Task FindAniDbAsync(
+        IAniDbProvider provider,
+        int operationId,
+        CancellationToken cancellationToken)
     {
         if (!int.TryParse(SearchQuery.Trim(), out var animeId) || animeId <= 0)
         {
@@ -213,12 +407,276 @@ public partial class EpisodesPanelViewModel : ViewModelBase
             return;
         }
 
-        var episodes = await provider.GetAnimeEpisodesAsync(animeId);
-        foreach (var episode in episodes)
-            Episodes.Add(episode);
+        var episodes = await provider.GetAnimeEpisodesAsync(
+            animeId,
+            cancellationToken);
+        if (!IsCurrentOperation(operationId, cancellationToken))
+            return;
+
+        var info = await GetSeriesInfoAsync(
+            provider,
+            animeId,
+            cancellationToken);
+        if (!IsCurrentOperation(operationId, cancellationToken))
+            return;
 
         BreadcrumbText = $"AniDB > {animeId}";
-        StatusMessage = $"{Episodes.Count} episode(s) found.";
+        PopulateEpisodes(episodes);
+        SetSelectedSeriesContext(
+            provider.Name,
+            new SearchResult(
+                episodes.FirstOrDefault()?.SeriesName ??
+                    info.Name,
+                animeId),
+            info);
+    }
+
+    private async Task PopulateCandidatesAsync(
+        IEpisodeProvider provider,
+        IReadOnlyList<SearchResult> results,
+        int operationId,
+        CancellationToken cancellationToken)
+    {
+        var candidates = new List<SeriesCandidate>(results.Count);
+        foreach (var result in results)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            SeriesInfo? info = null;
+            try
+            {
+                info = await provider.GetSeriesInfoAsync(
+                    result,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (
+                cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Unable to load candidate details for {SeriesId}",
+                    result.StableId);
+            }
+
+            if (!IsCurrentOperation(operationId, cancellationToken))
+                return;
+
+            candidates.Add(new SeriesCandidate(result, info));
+        }
+
+        foreach (var candidate in candidates)
+            Candidates.Add(candidate);
+    }
+
+    private async Task LoadEpisodesAsync(
+        EpisodeDatasource datasource,
+        SearchResult selected,
+        SeriesInfo? info,
+        int operationId,
+        CancellationToken cancellationToken)
+    {
+        var episodes = await datasource.Provider.GetEpisodesAsync(
+            selected,
+            (SortOrder)SelectedOrderIndex,
+            cancellationToken);
+        if (!IsCurrentOperation(operationId, cancellationToken))
+            return;
+
+        info ??= await GetSeriesInfoAsync(
+            datasource.Provider,
+            selected,
+            cancellationToken);
+        if (!IsCurrentOperation(operationId, cancellationToken))
+            return;
+
+        BreadcrumbText = $"Search Results > {selected.Name}";
+        PopulateEpisodes(episodes);
+        SetSelectedSeriesContext(
+            datasource.Provider.Name,
+            selected,
+            info);
+    }
+
+    private async Task<SeriesInfo> GetSeriesInfoAsync(
+        IEpisodeProvider provider,
+        SearchResult selected,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await provider.GetSeriesInfoAsync(
+                selected,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (
+            cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to load selected series details for {SeriesId}",
+                selected.StableId);
+            return new SeriesInfo(
+                selected.Name,
+                selected.StableId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                ExternalIds: selected.ExternalIds);
+        }
+    }
+
+    private async Task<SeriesInfo> GetSeriesInfoAsync(
+        IAniDbProvider provider,
+        int animeId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await provider.GetAnimeInfoAsync(
+                animeId,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (
+            cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Unable to load selected AniDB series details for {AnimeId}",
+                animeId);
+            return new SeriesInfo(
+                $"AniDB {animeId}",
+                animeId.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                null,
+                null,
+                null,
+                null,
+                null,
+                []);
+        }
+    }
+
+    private void PopulateEpisodes(IEnumerable<Episode> episodes)
+    {
+        var filtered = episodes.Where(IsInSelectedSeason).ToList();
+        EpisodeGroups.Clear();
+        foreach (var group in filtered.GroupBy(episode => episode.Season)
+                     .OrderBy(group => group.Key))
+        {
+            EpisodeGroups.Add(new EpisodeSeasonGroup(
+                group.Key == 0 ? "Specials" : $"Season {group.Key}",
+                group.Select(episode => new EpisodeListItem(episode))
+                    .ToList()
+                    .AsReadOnly()));
+        }
+
+        foreach (var episode in filtered)
+            Episodes.Add(episode);
+
+        StatusMessage = filtered.Count == 0
+            ? "No episodes found for the selected season."
+            : $"{filtered.Count} episode(s) found.";
+    }
+
+    private bool IsInSelectedSeason(Episode episode) =>
+        SelectedSeasonIndex switch
+        {
+            0 => true,
+            1 => episode.Season == 1,
+            2 => episode.Season == 2,
+            3 => episode.Season == 3,
+            4 => episode.Season == 0,
+            _ => false
+        };
+
+    private int BeginOperation()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = new CancellationTokenSource();
+        return Interlocked.Increment(ref _operationId);
+    }
+
+    private bool IsCurrentOperation(
+        int operationId,
+        CancellationToken cancellationToken) =>
+        operationId == _operationId && !cancellationToken.IsCancellationRequested;
+
+    protected void SetSelectedSeriesContext(
+        string providerName,
+        SearchResult series,
+        SeriesInfo seriesInfo)
+    {
+        _selectedProviderName = providerName;
+        _selectedSeries = series;
+        _selectedSeriesInfo = seriesInfo;
+        SendToRenameCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ClearSelectedSeriesContext()
+    {
+        _selectedProviderName = null;
+        _selectedSeries = null;
+        _selectedSeriesInfo = null;
+    }
+
+    private IReadOnlyList<string> GetRealLoadedFiles()
+    {
+        var loadedFiles = _loadedFilesProvider?.Invoke() ?? [];
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        return loadedFiles
+            .Where(path =>
+                !string.IsNullOrWhiteSpace(path) &&
+                File.Exists(path))
+            .Distinct(comparer)
+            .ToArray();
+    }
+
+    internal static string FormatEpisodeList(
+        IEnumerable<EpisodeSeasonGroup> groups)
+    {
+        var lines = new List<string>();
+        foreach (var group in groups)
+        {
+            if (lines.Count > 0)
+                lines.Add(string.Empty);
+            lines.Add(group.Title);
+            lines.AddRange(group.Episodes.Select(episode =>
+            {
+                var parts = new List<string> { episode.Code, episode.Episode.Title };
+                if (!string.IsNullOrWhiteSpace(episode.AirDateText))
+                    parts.Add(episode.AirDateText);
+                return string.Join(" - ", parts);
+            }));
+        }
+
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>Copies episode text using the platform clipboard.</summary>
+    internal virtual void CopyTextToClipboard(string text)
+    {
+#if !MEDIAMATH_TESTS
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(text);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+#endif
     }
 
     private static IReadOnlyList<EpisodeDatasource> BuildDatasources(
@@ -229,25 +687,26 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         var datasources = new List<EpisodeDatasource>();
         foreach (var provider in providers)
         {
+            var providerId = (provider as IProviderIdentity)?.ProviderId;
             if (!IsProviderConfigured(
                     provider,
                     providerConfiguration,
                     aniDbConfiguration) ||
                 datasources.Any(item =>
                     string.Equals(
-                        item.Provider.Name,
-                        provider.Name,
+                        item.ProviderId,
+                        providerId,
                         StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
 
-            datasources.Add(new EpisodeDatasource(provider, provider.Name switch
+            datasources.Add(new EpisodeDatasource(provider, providerId!, providerId switch
             {
-                "TMDb" => "TheMovieDB",
-                "TVDb" => "TheTVDB",
-                "TVMaze" => "TVmaze",
-                "AniDB" => "AniDB",
+                "tmdb" => "TheMovieDB",
+                "tvdb" => "TheTVDB",
+                "tvmaze" => "TVmaze",
+                "anidb" => "AniDB",
                 _ => provider.Name
             }));
         }
@@ -259,22 +718,150 @@ public partial class EpisodesPanelViewModel : ViewModelBase
         IEpisodeProvider provider,
         ILiveProviderConfiguration? providerConfiguration,
         AniDbConfiguration? aniDbConfiguration) =>
-        provider.Name switch
+        (provider as IProviderIdentity)?.ProviderId switch
         {
-            "TMDb" => !string.IsNullOrWhiteSpace(
+            "tmdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TmdbApiKey),
-            "TVDb" => !string.IsNullOrWhiteSpace(
+            "tvdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TvdbApiKey),
-            "TVMaze" => provider is IConfiguredMetadataProvider
+            "omdb" => provider is IConfiguredMetadataProvider
             {
                 IsConfigured: true
             },
-            "AniDB" => provider is IAniDbProvider &&
+            "tvmaze" => provider is IConfiguredMetadataProvider
+            {
+                IsConfigured: true
+            },
+            "anidb" => provider is IAniDbProvider &&
                 !string.IsNullOrWhiteSpace(aniDbConfiguration?.ClientName),
             _ => false
         };
 
     private sealed record EpisodeDatasource(
         IEpisodeProvider Provider,
+        string ProviderId,
         string Label);
+}
+
+internal readonly record struct EpisodesPanelSelections(
+    int Datasource,
+    int Season,
+    int Order,
+    int Language);
+
+/// <summary>Provider-backed candidate card data.</summary>
+public sealed class SeriesCandidate
+{
+    internal SeriesCandidate(SearchResult result, SeriesInfo? info)
+    {
+        Result = result;
+        SeriesInfo = info;
+        Title = info?.Name ?? result.Name;
+        PremiereYear = info?.StartDate?.Year.ToString(
+            System.Globalization.CultureInfo.InvariantCulture);
+        Network = info?.Network;
+        Country = info?.Country;
+        Status = info?.Status;
+        EpisodeCount = info?.EpisodeCount;
+    }
+
+    internal SearchResult Result { get; }
+    internal SeriesInfo? SeriesInfo { get; }
+
+    public string Title { get; }
+    public string? PremiereYear { get; }
+    public string? Network { get; }
+    public string? Country { get; }
+    public string? Status { get; }
+    public int? EpisodeCount { get; }
+
+    public string MetadataSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(PremiereYear))
+                parts.Add(PremiereYear);
+            if (!string.IsNullOrWhiteSpace(Network))
+                parts.Add(Network);
+            if (!string.IsNullOrWhiteSpace(Country))
+                parts.Add(Country);
+            if (!string.IsNullOrWhiteSpace(Status))
+                parts.Add(Status);
+            if (EpisodeCount is > 0)
+                parts.Add($"{EpisodeCount} episode(s)");
+            return string.Join(" | ", parts);
+        }
+    }
+
+    public string AutomationName =>
+        $"Load episodes for {Title}" +
+        (string.IsNullOrWhiteSpace(MetadataSummary)
+            ? string.Empty
+            : $", {MetadataSummary}");
+
+    public string AutomationId
+    {
+        get
+        {
+            var identity = string.IsNullOrWhiteSpace(Result.StableId)
+                ? Result.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : Result.StableId;
+            var sanitizedIdentity = new string(identity
+                .Select(character =>
+                    char.IsLetterOrDigit(character) ? character : '_')
+                .ToArray());
+            return $"SeriesCandidate{sanitizedIdentity}";
+        }
+    }
+}
+
+/// <summary>A season heading and its ordered episodes.</summary>
+public sealed record EpisodeSeasonGroup(
+    string Title,
+    IReadOnlyList<EpisodeListItem> Episodes);
+
+/// <summary>An episode formatted for the grouped list.</summary>
+public sealed class EpisodeListItem
+{
+    public EpisodeListItem(Episode episode)
+    {
+        Episode = episode;
+        Code = $"S{episode.Season:D2}E{episode.EpisodeNumber:D2}";
+        if (episode.EndEpisode is int endEpisode &&
+            endEpisode != episode.EpisodeNumber)
+        {
+            Code += $"-E{endEpisode:D2}";
+        }
+
+        AirDateText = episode.AirDate?.ToString() ?? string.Empty;
+    }
+
+    public Episode Episode { get; }
+    public string Code { get; }
+    public string AirDateText { get; }
+}
+
+/// <summary>Details for an explicit handoff to the Rename mode.</summary>
+public sealed class EpisodesRenameHandoffEventArgs : EventArgs
+{
+    public EpisodesRenameHandoffEventArgs(
+        IReadOnlyList<string> loadedFiles,
+        string providerName,
+        SearchResult series,
+        SeriesInfo seriesInfo,
+        IReadOnlyList<Episode> episodes)
+    {
+        LoadedFiles = loadedFiles;
+        ProviderName = providerName;
+        Series = series;
+        SeriesInfo = seriesInfo;
+        Episodes = episodes;
+    }
+
+    public IReadOnlyList<string> LoadedFiles { get; }
+    public string ProviderName { get; }
+    public SearchResult Series { get; }
+    public SeriesInfo SeriesInfo { get; }
+    public IReadOnlyList<Episode> Episodes { get; }
 }

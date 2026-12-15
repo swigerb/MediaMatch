@@ -4,6 +4,10 @@ The terminal executable and native command pane use the same `MediaMatch.Command
 System.CommandLine tree. The CLI remains a standalone Spectre.Console host; the
 pane supplies its own structured output and interaction adapters.
 
+Interactive `rename --plan` asks you to confirm the plan filename, action, file
+count and a sample change. Declining leaves the files unchanged and returns
+exit code 130 (cancelled). Batch mode still requires explicit `--yes`.
+
 ## Revision provenance
 
 | Revision | Role | Evidence boundary |
@@ -43,9 +47,10 @@ contract in these documented ways:
   successful partial results, and exits with code 1 when an error occurred.
 - Native `scan` performs file analysis rather than only name detection.
 - Native provider names are lowercased.
-- Native rename dry-run always returns exit code 0 through the
-  `actionIsDryRun` success path, even when preview items are unresolved. This is
-  a native host difference and is not copied into the terminal CLI.
+- A native rename dry-run can return exit code 0 for an ordinary unresolved
+  preview. An explicit provider that lacks configuration or cannot handle the
+  requested kind is different: both hosts report a configuration error (exit 2)
+  for `match` and `rename`, including dry-runs.
 
 ## mNamer settings mapping
 
@@ -183,6 +188,39 @@ unimplemented non-safety capabilities:
   post-action design.
 - Cache bypass and explicit `cache clear` are separate operations. `--no-cache`
   never deletes shared persistent entries.
+
+## Reviewed rename plans and in-place parity
+
+`--save-plan` and `--plan` are real `rename` options only. A command such as
+`match --save-plan plan.json` or `match --plan plan.json` is rejected rather
+than being reinterpreted as a rename. The supported save flow is:
+
+```console
+mediamatch rename <paths> --dry-run --save-plan reviewed-plan.json
+mediamatch rename --plan reviewed-plan.json
+mediamatch rename --plan reviewed-plan.json --yes
+```
+
+`--dry-run` is recommended while inspecting a save, but `--save-plan` itself is
+always non-mutating. Plan application still requires confirmation or `--yes`
+outside interactive mutation, and it uses the exact saved source and
+destination paths after source checksums and destination occupancy are
+revalidated. Preview options are not merged into a reviewed plan at apply
+time.
+
+When no output root is configured or passed, terminal `rename`, GUI rename and
+the native Command Console all use in-place planning: template directories are
+ignored and the evaluated filename stays beside each source file. Files in
+several parent folders produce one contained plan rooted at their common
+source root; companion files retain the same parent. An explicit `--output`,
+movie/episode directory or preset output folder remains authoritative and
+preserves the generated directory structure. Supplying an explicit root is
+therefore the way to request organization into folders.
+
+Default native console match output is formatted for reading, for example
+`[MATCHED] old.mkv -> Title (2026) (TMDb #123)`. JSON remains available only
+when `--json` or `--format json` is requested and retains the documented
+machine contract.
 
 ## Unapproved preview restrictions
 
@@ -384,6 +422,14 @@ smoke is hosted evidence. Win/Linux ARM64 and osx-x64 remain cross-publish-only.
 [UX run `49173415136`](https://github.com/swigerb/MediaMatch/actions/runs/49173415136)
 failed at the fail-closed gate and remains BLOCKED, not
 approval of native human acceptance.
+
+For isolated CLI and desktop testing, set `MEDIAMATCH_SETTINGS_DIR` and
+`MEDIAMATCH_LOG_DIR` to disposable absolute directories before launching the
+process. The settings override covers shared persistent data, including the
+metadata cache, local IMDb index, protected credentials, and undo journal.
+The log override selects the directory used by rolling logs. Relative paths
+remain working-directory-relative for CLI compatibility. Null, empty, and
+whitespace-only values use the normal platform defaults.
 
 Historical run `49170234252` at `dbb837b` was also fully successful and
 directly confirmed native Linux GTK and macOS AppKit file and folder

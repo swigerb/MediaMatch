@@ -5,6 +5,9 @@ namespace MediaMatch.Core.Services;
 /// </summary>
 public interface IUpdateCheckService
 {
+    /// <summary>Gets a value indicating whether this build can check for updates.</summary>
+    bool SupportsUpdateChecks { get; }
+
     /// <summary>Whether an update is available after the last check.</summary>
     bool IsUpdateAvailable { get; }
 

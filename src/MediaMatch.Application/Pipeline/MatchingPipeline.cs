@@ -6,9 +6,11 @@ using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Application.Services;
+using MediaMatch.Application.Metadata;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -25,8 +27,6 @@ public sealed class MatchingPipeline :
     IParsedMetadataMatchingPipeline,
     IOptionsMatchingPipeline
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
-
     private readonly MediaDetector _detector;
     private readonly ReleaseInfoParser _releaseParser;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
@@ -34,6 +34,8 @@ public sealed class MatchingPipeline :
     private readonly OpportunisticMatcher _opportunisticMatcher;
     private readonly bool _enableOpportunisticMode;
     private readonly AppSettings? _appSettings;
+    private readonly IMediaProviderRegistry? _providerRegistry;
+    private readonly TieredMetadataResolver? _tieredResolver;
     private readonly ILogger<MatchingPipeline> _logger;
 
     /// <summary>Confidence threshold above which we short-circuit and stop searching.</summary>
@@ -53,7 +55,9 @@ public sealed class MatchingPipeline :
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<IMovieProvider> movieProviders,
         ILogger<MatchingPipeline>? logger = null,
-        AppSettings? appSettings = null)
+        AppSettings? appSettings = null,
+        IMediaProviderRegistry? providerRegistry = null,
+        TieredMetadataResolver? tieredResolver = null)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
         ArgumentNullException.ThrowIfNull(movieProviders);
@@ -65,6 +69,8 @@ public sealed class MatchingPipeline :
         _logger = logger ?? NullLogger<MatchingPipeline>.Instance;
         _enableOpportunisticMode = appSettings?.EnableOpportunisticMode ?? true;
         _appSettings = appSettings;
+        _providerRegistry = providerRegistry;
+        _tieredResolver = tieredResolver;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
 
@@ -147,10 +153,13 @@ public sealed class MatchingPipeline :
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(options);
         ValidateOptions(options);
-        var (episodeProviders, movieProviders) = options.Datasource is null
-            ? (_episodeProviders, _movieProviders)
-            : SelectProviders(options.Datasource);
         var selection = options.Selection;
+        var resolverPin = GetResolverProviderPin(options, selection);
+        var (episodeProviders, movieProviders) =
+            resolverPin is not null && _tieredResolver is not null ||
+            options.Datasource is null
+                ? (_episodeProviders, _movieProviders)
+                : SelectProviders(options.Datasource);
         var requestedMediaType = GetRequestedMediaType(options);
         if (requestedMediaType is MediaType.Movie)
         {
@@ -163,21 +172,20 @@ public sealed class MatchingPipeline :
 
         if (selection is { IsProviderOnly: true })
         {
-            movieProviders = movieProviders
-                .Where(provider =>
-                    requestedMediaType != MediaType.TvSeries &&
-                    requestedMediaType != MediaType.Anime &&
-                    provider.Name.Equals(
-                        selection.ProviderName,
-                        StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            episodeProviders = episodeProviders
-                .Where(provider =>
-                    requestedMediaType != MediaType.Movie &&
-                    provider.Name.Equals(
-                        selection.ProviderName,
-                        StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            if (resolverPin is null || _tieredResolver is null)
+            {
+                movieProviders = movieProviders
+                    .Where(provider =>
+                        requestedMediaType != MediaType.TvSeries &&
+                        requestedMediaType != MediaType.Anime &&
+                        ProviderMatchesId(provider, selection.ProviderName))
+                    .ToArray();
+                episodeProviders = episodeProviders
+                    .Where(provider =>
+                        requestedMediaType != MediaType.Movie &&
+                        ProviderMatchesId(provider, selection.ProviderName))
+                    .ToArray();
+            }
             selection = null;
         }
 
@@ -194,6 +202,7 @@ public sealed class MatchingPipeline :
                     movieProviders,
                     opportunisticMatcher,
                     options,
+                    resolverPin,
                     ct)
                 .ConfigureAwait(false);
         }
@@ -227,14 +236,18 @@ public sealed class MatchingPipeline :
                 selected.Movie.ProviderId ??
                     selected.Movie.TmdbId?.ToString() ??
                     selected.Movie.ImdbId,
-                Confidence: 1f);
+                Confidence: 1f,
+                Synopsis: selected.Info?.Overview,
+                PosterUrl: selected.Info?.PosterUrl,
+                ProviderKey: selected.ProviderKey);
             return new MatchResult(
                 MediaType.Movie,
                 1f,
                 selected.ProviderName,
                 Movie: selected.Movie,
                 MovieInfo: selected.Info,
-                Candidates: [movieIdentity]);
+                Candidates: [movieIdentity],
+                ProviderKey: selected.ProviderKey);
         }
 
         var fileIdentity = releaseInfo.SeasonEpisode;
@@ -244,9 +257,22 @@ public sealed class MatchingPipeline :
             return MatchResult.NoMatch(mediaType);
         }
 
-        var selectedSeries = await selectionService
-            .SelectSeriesAsync(query, selection, ct)
-            .ConfigureAwait(false);
+        SelectedSeries? selectedSeries;
+        if (options.EpisodeSeriesContext is { } context)
+        {
+            selectedSeries = new SelectedSeries(
+                context.ProviderName,
+                context.Series,
+                context.SeriesInfo,
+                context.Episodes,
+                MediaProviderCatalog.Canonicalize(selection.ProviderName));
+        }
+        else
+        {
+            selectedSeries = await selectionService
+                .SelectSeriesAsync(query, selection, ct)
+                .ConfigureAwait(false);
+        }
         if (selectedSeries is null)
             return MatchResult.NoMatch(mediaType);
 
@@ -259,27 +285,45 @@ public sealed class MatchingPipeline :
             return MatchResult.NoMatch(mediaType);
 
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
-            selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.Id.ToString() };
+            selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.StableId };
         var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
+        var mergedSeriesIds = (selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
+            .Merge(selectedSeries.Info.ExternalIds)
+            .Ids;
+        var mergedSeriesInfo =
+            selectedSeries.Series.ExternalIds is null &&
+            selectedSeries.Info.ExternalIds is null
+                ? selectedSeries.Info
+                : selectedSeries.Info with
+                {
+                    ExternalIds = mergedSeriesIds
+                };
         var seriesIdentity = new MatchIdentity(
             mediaType,
             selectedEpisode.SeriesName,
-            selectedSeries.Info.StartDate?.Year,
+            mergedSeriesInfo.StartDate?.Year,
             selectedEpisode.Season,
             selectedEpisode.EpisodeNumber,
             selectedEpisode.Title,
             selectedSeries.ProviderName,
-            selectedSeries.Series.Id.ToString(),
+            selectedSeries.Series.StableId,
             endEpisode,
-            1f);
+            1f,
+            mergedSeriesInfo.Network,
+            mergedSeriesInfo.Country,
+            mergedSeriesInfo.Overview,
+            mergedSeriesInfo.PosterUrl,
+            ExternalIds: mergedSeriesInfo.ExternalIds,
+            ProviderKey: selectedSeries.ProviderKey);
         return new MatchResult(
             mediaType,
             1f,
             selectedSeries.ProviderName,
             Episode: selectedEpisode,
-            SeriesInfo: selectedSeries.Info,
+            SeriesInfo: mergedSeriesInfo,
             EndEpisode: endEpisode,
-            Candidates: [seriesIdentity]);
+            Candidates: [seriesIdentity],
+            ProviderKey: selectedSeries.ProviderKey);
     }
 
     /// <inheritdoc/>
@@ -289,14 +333,40 @@ public sealed class MatchingPipeline :
         {
             MediaType.Movie => _movieProviders
                 .Where(CanResolveExactId)
-                .Select(provider => provider.Name),
+                .Select(GetProviderId)
+                .Where(id => id is not null)
+                .Select(id => id!),
             MediaType.TvSeries or MediaType.Anime => _episodeProviders
                 .Where(CanResolveExactId)
-                .Select(provider => provider.Name),
+                .Select(GetProviderId)
+                .Where(id => id is not null)
+                .Select(id => id!),
             _ => []
         };
 
         return providers
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    /// <summary>Gets the unified provider IDs addressable by automatic datasource selection.</summary>
+    public IReadOnlyList<string> GetDatasourceProviderIds(MediaKinds kind)
+    {
+        if (_providerRegistry is not null)
+        {
+            return new MediaProviderCatalog(_providerRegistry)
+                .GetProviders(kind)
+                .Select(provider => provider.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+
+        return ((kind & MediaKinds.Movie) != 0
+                ? _movieProviders.Select(GetProviderId).OfType<string>()
+                : [])
+            .Concat((kind & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0
+                ? _episodeProviders.Select(GetProviderId).OfType<string>()
+                : [])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -307,26 +377,34 @@ public sealed class MatchingPipeline :
         IReadOnlyList<IMovieProvider> movieProviders,
         OpportunisticMatcher opportunisticMatcher,
         MatchingOptions options,
+        string? resolverPin,
         CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        using var activity = Activity.StartActivity("mediamatch.match");
-        activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.match");
 
         // Stage 1: Detect media type
         var (detection, episodeHint) = DetectWithEpisodeIdentity(filePath, options);
 
-        activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
+        MediaMatchTelemetry.SetTag(
+            activity,
+            "media.kind",
+            detection.MediaType.ToString().ToLowerInvariant());
         _logger.LogDebug("Detected {MediaType} for {FileName} (confidence={Confidence:F2})",
             detection.MediaType, Path.GetFileName(filePath), detection.Confidence);
+
+        if (!DatasourceSupportsMediaType(options.Datasource, detection.MediaType))
+            return MatchResult.NoMatch(detection.MediaType);
 
         // Stage 2: Match against providers based on detected type
         var providerChain = new MetadataProviderChain(
             movieProviders,
             episodeProviders,
             _appSettings,
-            logger: null);
+            logger: null,
+            tieredResolver: _tieredResolver,
+            pinnedProviderId: resolverPin);
         var result = detection.MediaType switch
         {
             MediaType.TvSeries or MediaType.Anime =>
@@ -347,8 +425,10 @@ public sealed class MatchingPipeline :
                 MatchResult.NoMatch(detection.MediaType)
         };
 
-        activity?.SetTag("mediamatch.confidence", result.Confidence);
-        activity?.SetTag("mediamatch.provider", result.ProviderSource);
+        MediaMatchTelemetry.SetTag(
+            activity,
+            "provider.id",
+            result.ProviderSource?.ToLowerInvariant());
 
         if (result.IsAmbiguous)
         {
@@ -359,11 +439,17 @@ public sealed class MatchingPipeline :
                     candidate.Title,
                     candidate.Year,
                     candidate.DisplayText,
-                    candidate.ProviderId))
+                    candidate.ProviderId,
+                    candidate.Network,
+                    candidate.Country,
+                    candidate.Synopsis,
+                    candidate.PosterUrl,
+                    candidate.ProviderKey))
                 .ToList();
-            activity?.SetTag("mediamatch.ambiguous_candidates", LastSuggestions.Count);
+            MediaMatchTelemetry.SetTag(activity, "result.count", LastSuggestions.Count);
         }
         else if (result.Confidence < HighConfidenceThreshold &&
+                 resolverPin is null &&
                  _enableOpportunisticMode &&
                  (GetRequestedMediaType(options) is not (MediaType.TvSeries or MediaType.Anime) ||
                   detection.ReleaseInfo.SeasonEpisode is not null ||
@@ -375,7 +461,7 @@ public sealed class MatchingPipeline :
             LastSuggestions = await opportunisticMatcher
                 .SuggestAsync(filePath, detection, ct)
                 .ConfigureAwait(false);
-            activity?.SetTag("mediamatch.opportunistic_suggestions", LastSuggestions.Count);
+            MediaMatchTelemetry.SetTag(activity, "result.count", LastSuggestions.Count);
         }
         else
         {
@@ -383,6 +469,24 @@ public sealed class MatchingPipeline :
         }
 
         return result;
+    }
+
+    private static bool DatasourceSupportsMediaType(
+        string? datasource,
+        MediaType mediaType)
+    {
+        var selection = DatasourceSelectionCatalog.Find(datasource);
+        if (selection is null)
+            return true;
+
+        return mediaType switch
+        {
+            MediaType.Movie => (selection.RequiredKind & MediaKinds.Movie) != 0,
+            MediaType.TvSeries =>
+                (selection.RequiredKind & MediaKinds.TvEpisode) != 0,
+            MediaType.Anime => (selection.RequiredKind & MediaKinds.Anime) != 0,
+            _ => true
+        };
     }
 
     private (DetectionResult Detection, EpisodeIdentityHint EpisodeHint)
@@ -399,12 +503,34 @@ public sealed class MatchingPipeline :
         }
         else if (requestedMediaType is MediaType.TvSeries or MediaType.Anime)
         {
+            var animeIdentity = requestedMediaType == MediaType.Anime
+                ? _releaseParser.ParseAnimeSeasonEpisode(Path.GetFileName(filePath))
+                : null;
             detection = detection with
             {
                 MediaType = detection.MediaType == MediaType.Anime
                     ? MediaType.Anime
-                    : MediaType.TvSeries
+                    : requestedMediaType == MediaType.Anime
+                        ? MediaType.Anime
+                        : MediaType.TvSeries,
+                ReleaseInfo = animeIdentity is null
+                    ? detection.ReleaseInfo
+                    : detection.ReleaseInfo with
+                    {
+                        CleanTitle = _releaseParser.CleanAnimeTitle(
+                            Path.GetFileName(filePath)),
+                        SeasonEpisode = animeIdentity
+                    }
             };
+            if (animeIdentity is not null)
+            {
+                episodeHint = new EpisodeIdentityHint(
+                    detection.ReleaseInfo.CleanTitle,
+                    animeIdentity.Season,
+                    animeIdentity.Episode,
+                    null,
+                    IsExplicitFilenameIdentity: true);
+            }
         }
         else if (requestedMediaType == MediaType.Music)
         {
@@ -486,56 +612,123 @@ public sealed class MatchingPipeline :
             string.Equals(datasource, "auto", StringComparison.OrdinalIgnoreCase))
             return (_episodeProviders, _movieProviders);
 
-        var normalized = datasource
-            .Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Replace("::", "_", StringComparison.Ordinal)
-            .ToLowerInvariant();
-        (string ProviderName, bool UseMovies, bool UseEpisodes)? selection = normalized switch
+        var selection = DatasourceSelectionCatalog.Find(datasource);
+        var providerId = selection?.ProviderId ??
+            MediaProviderCatalog.Canonicalize(datasource);
+        var requestedKinds = selection?.RequiredKind;
+        if (providerId.Equals("anidb", StringComparison.OrdinalIgnoreCase))
         {
-            "tvmaze" => ("TVMaze", UseMovies: false, UseEpisodes: true),
-            "tvdb" or "thetvdb" => ("TVDb", UseMovies: false, UseEpisodes: true),
-            "tmdb_tv" or "tmdbtv" or "themoviedb_tv" or "themoviedbtv" =>
-                ("TMDb", UseMovies: false, UseEpisodes: true),
-            "tmdb" or "themoviedb" => ("TMDb", UseMovies: true, UseEpisodes: false),
-            "wikidata" => ("Wikidata", UseMovies: true, UseEpisodes: false),
-            "anidb" => throw new NotSupportedException(
-                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel."),
-            _ => null
-        };
-        if (!selection.HasValue)
+            throw new NotSupportedException(
+                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel.");
+        }
+
+        if (_providerRegistry is not null)
+        {
+            var registeredProvider = _providerRegistry.Find(providerId);
+            var supportedKinds = requestedKinds.HasValue
+                ? registeredProvider?.SupportedKinds & requestedKinds.Value
+                : registeredProvider?.SupportedKinds;
+            var useMovies = registeredProvider is not null &&
+                (supportedKinds & MediaKinds.Movie) != 0;
+            var useEpisodes = registeredProvider is not null &&
+                (supportedKinds &
+                    (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0;
+            if (registeredProvider is null ||
+                (!useMovies && !useEpisodes))
+            {
+                throw new NotSupportedException(
+                    $"Datasource '{datasource}' is not supported by automatic matching.");
+            }
+
+            var registeredEpisodes = useEpisodes
+                ? _episodeProviders
+                    .Where(provider =>
+                        ProviderMatchesId(provider, registeredProvider.Id))
+                    .Where(IsConfigured)
+                    .ToList()
+                : [];
+            var registeredMovies = useMovies
+                ? _movieProviders
+                    .Where(provider =>
+                        ProviderMatchesId(provider, registeredProvider.Id))
+                    .Where(IsConfigured)
+                    .ToList()
+                : [];
+            if (registeredEpisodes.Count == 0 && registeredMovies.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"Datasource '{registeredProvider.DisplayName}' is not configured for this media type.");
+            }
+
+            return (registeredEpisodes, registeredMovies);
+        }
+
+        var useMoviesWithoutRegistry = !requestedKinds.HasValue ||
+            (requestedKinds.Value & MediaKinds.Movie) != 0;
+        var useEpisodesWithoutRegistry = !requestedKinds.HasValue ||
+            (requestedKinds.Value & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0;
+        var matchingEpisodeProviders = _episodeProviders
+            .Where(provider => useEpisodesWithoutRegistry &&
+                ProviderMatchesId(provider, providerId))
+            .ToList();
+        var matchingMovieProviders = _movieProviders
+            .Where(provider => useMoviesWithoutRegistry &&
+                ProviderMatchesId(provider, providerId))
+            .ToList();
+        if (matchingEpisodeProviders.Count == 0 && matchingMovieProviders.Count == 0)
+        {
             throw new NotSupportedException(
                 $"Datasource '{datasource}' is not supported by automatic matching.");
+        }
 
-        var providerSelection = selection.Value;
-        var providerName = providerSelection.ProviderName;
-        var episodeProviders = providerSelection.UseEpisodes
-            ? _episodeProviders
-                .Where(provider => string.Equals(
-                    provider.Name,
-                    providerName,
-                    StringComparison.OrdinalIgnoreCase))
-                .Where(IsConfigured)
-                .ToList()
-            : [];
-        var movieProviders = providerSelection.UseMovies
-            ? _movieProviders
-                .Where(provider => string.Equals(
-                    provider.Name,
-                    providerName,
-                    StringComparison.OrdinalIgnoreCase))
-                .Where(IsConfigured)
-                .ToList()
-            : [];
-
+        var episodeProviders = matchingEpisodeProviders.Where(IsConfigured).ToList();
+        var movieProviders = matchingMovieProviders.Where(IsConfigured).ToList();
         if (episodeProviders.Count == 0 && movieProviders.Count == 0)
         {
             throw new InvalidOperationException(
-                $"Datasource '{providerName}' is not configured for this media type.");
+                $"Datasource '{datasource}' is not configured for this media type.");
         }
 
         return (
             episodeProviders,
             movieProviders);
+    }
+
+    private static bool ProviderMatchesId(object provider, string providerId) =>
+        provider is IProviderIdentity identity &&
+        MediaProviderCatalog.Canonicalize(identity.ProviderId).Equals(
+            MediaProviderCatalog.Canonicalize(providerId),
+            StringComparison.OrdinalIgnoreCase);
+
+    private static string? GetProviderId(object provider) =>
+        provider is IProviderIdentity identity
+            ? identity.ProviderId
+            : null;
+
+    private string? GetResolverProviderPin(
+        MatchingOptions options,
+        MatchSelection? selection)
+    {
+        if (selection is { IsProviderOnly: true })
+            return _providerRegistry?.Find(selection.ProviderName)?.Id;
+
+        if (string.IsNullOrWhiteSpace(options.Datasource) ||
+            options.Datasource.Equals("auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (MediaProviderCatalog.Canonicalize(options.Datasource)
+            .Equals("anidb", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotSupportedException(
+                "AniDB title matching is unavailable; select a verified AniDB anime ID in the Episodes panel.");
+        }
+
+        var id = _providerRegistry?.Find(options.Datasource)?.Id;
+        return id is not null && _providerRegistry?.Find(id) is not null
+            ? id
+            : null;
     }
 
     private static void ValidateOptions(MatchingOptions options)
@@ -545,6 +738,30 @@ public sealed class MatchingPipeline :
             throw new ArgumentException(
                 "An explicit provider selection cannot be combined with a datasource restriction.",
                 nameof(options));
+        }
+
+        if (options.EpisodeSeriesContext is { } episodeContext)
+        {
+            if (options.Selection is null)
+            {
+                throw new ArgumentException(
+                    "Preloaded episode metadata requires an explicit provider selection.",
+                    nameof(options));
+            }
+
+            if (!string.Equals(
+                    episodeContext.ProviderName,
+                    options.Selection.ProviderName,
+                    StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(
+                    episodeContext.Series.StableId,
+                    options.Selection.ProviderId,
+                    StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "The preloaded episode metadata does not match the explicit provider selection.",
+                    nameof(options));
+            }
         }
 
         if (options.MediaType is not null and not MediaType.Unknown &&

@@ -1242,5 +1242,452 @@
         "sha256": "DD07EB178E00C6BBA4148457FC00FF77CD4887EB521D504186FE59C9EC8BBE62"
       }
     ]
+  },
+  {
+    "id": "Microsoft.Data.Sqlite",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B",
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Data.Sqlite.Core",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "Microsoft.Extensions.Caching.Memory-11.0.1-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B",
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.AmbientMetadata.Application",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Compliance.Abstractions",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Compliance.Redaction",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.DependencyInjection.AutoActivation",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Diagnostics.ExceptionSummarization",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Http.Diagnostics",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Http.Resilience",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Resilience",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Telemetry",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Microsoft.Extensions.Telemetry.Abstractions",
+    "version": "11.1.0",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/extensions",
+    "commit": "ec513f282588f3913b27da41b51bca01c333b3a7",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "07F3E74329ED32AC9229A75AE994B98B30AADB1D9947EEE926EED3D3FC4CF0C6",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT at declared commit",
+        "file": "dotnet-extensions-11.1.0-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "47F0AD8BA753EAE5DE6178291CD8F38BBB42D2368B177F8E11714AD17C701275",
+        "sourceFile": "LICENSE at declared commit",
+        "file": "dotnet-extensions-11.1.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Polly.Core",
+    "version": "8.7.0",
+    "license": "BSD-3-Clause",
+    "licenseType": "expression",
+    "copyright": "Copyright (c) 2015-2026, App vNext",
+    "repository": "https://github.com/App-vNext/Polly",
+    "commit": "a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0",
+    "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+    "files": [
+      {
+        "sha256": "EAE3CCEE9064911010C23FE3D3C9FCA687A6631F8452BFB11B939AFBC89BA5A0",
+        "sourceFile": "LICENSE",
+        "file": "Polly-8.7.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Polly.Extensions",
+    "version": "8.7.0",
+    "license": "BSD-3-Clause",
+    "licenseType": "expression",
+    "copyright": "Copyright (c) 2015-2026, App vNext",
+    "repository": "https://github.com/App-vNext/Polly",
+    "commit": "a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0",
+    "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+    "files": [
+      {
+        "sha256": "EAE3CCEE9064911010C23FE3D3C9FCA687A6631F8452BFB11B939AFBC89BA5A0",
+        "sourceFile": "LICENSE",
+        "file": "Polly-8.7.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "Polly.RateLimiting",
+    "version": "8.7.0",
+    "license": "BSD-3-Clause",
+    "licenseType": "expression",
+    "copyright": "Copyright (c) 2015-2026, App vNext",
+    "repository": "https://github.com/App-vNext/Polly",
+    "commit": "a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0",
+    "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+    "files": [
+      {
+        "sha256": "EAE3CCEE9064911010C23FE3D3C9FCA687A6631F8452BFB11B939AFBC89BA5A0",
+        "sourceFile": "LICENSE",
+        "file": "Polly-8.7.0-LICENSE"
+      }
+    ]
+  },
+  {
+    "id": "SQLite",
+    "version": "3.53.4",
+    "license": "Public Domain",
+    "licenseType": "file",
+    "copyright": "SQLite is in the public domain",
+    "repository": "https://sqlite.org/",
+    "commit": "package 3.53.4",
+    "licenseUrl": "https://sqlite.org/copyright.html",
+    "files": [
+      {
+        "sha256": "99464C3A88DF7B708CE59E462CDCB85F72DFC9B1335B4FCC68BE56131B634B95",
+        "sourceFile": "LICENSE.txt",
+        "file": "SQLite-3.53.4-LICENSE.txt"
+      }
+    ]
+  },
+  {
+    "id": "SQLitePCLRaw.bundle_e_sqlite3",
+    "version": "3.0.5",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright 2014-2026 SourceGear, LLC",
+    "repository": "https://github.com/ericsink/SQLitePCL.raw",
+    "commit": "ed046114d5a30534e13294d94d78eb73de896ad4",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
+        "sourceFile": "LICENSE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-LICENSE.TXT"
+      },
+      {
+        "sha256": "5A1AB2F670F86DD2F8D42E40A8459CC278CA6D5225A7E2A5FA3EA0184396A6D9",
+        "sourceFile": "NOTICE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-NOTICE.TXT"
+      },
+      {
+        "sha256": "99464C3A88DF7B708CE59E462CDCB85F72DFC9B1335B4FCC68BE56131B634B95",
+        "sourceFile": "bundled SQLite license",
+        "file": "SQLite-3.53.4-LICENSE.txt"
+      }
+    ]
+  },
+  {
+    "id": "SQLitePCLRaw.config.e_sqlite3",
+    "version": "3.0.5",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright 2014-2026 SourceGear, LLC",
+    "repository": "https://github.com/ericsink/SQLitePCL.raw",
+    "commit": "ed046114d5a30534e13294d94d78eb73de896ad4",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
+        "sourceFile": "LICENSE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-LICENSE.TXT"
+      },
+      {
+        "sha256": "5A1AB2F670F86DD2F8D42E40A8459CC278CA6D5225A7E2A5FA3EA0184396A6D9",
+        "sourceFile": "NOTICE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-NOTICE.TXT"
+      }
+    ]
+  },
+  {
+    "id": "SQLitePCLRaw.core",
+    "version": "3.0.5",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright 2014-2026 SourceGear, LLC",
+    "repository": "https://github.com/ericsink/SQLitePCL.raw",
+    "commit": "ed046114d5a30534e13294d94d78eb73de896ad4",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
+        "sourceFile": "LICENSE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-LICENSE.TXT"
+      },
+      {
+        "sha256": "5A1AB2F670F86DD2F8D42E40A8459CC278CA6D5225A7E2A5FA3EA0184396A6D9",
+        "sourceFile": "NOTICE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-NOTICE.TXT"
+      }
+    ]
+  },
+  {
+    "id": "SQLitePCLRaw.provider.e_sqlite3",
+    "version": "3.0.5",
+    "license": "Apache-2.0",
+    "licenseType": "expression",
+    "copyright": "Copyright 2014-2026 SourceGear, LLC",
+    "repository": "https://github.com/ericsink/SQLitePCL.raw",
+    "commit": "ed046114d5a30534e13294d94d78eb73de896ad4",
+    "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+    "files": [
+      {
+        "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
+        "sourceFile": "LICENSE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-LICENSE.TXT"
+      },
+      {
+        "sha256": "5A1AB2F670F86DD2F8D42E40A8459CC278CA6D5225A7E2A5FA3EA0184396A6D9",
+        "sourceFile": "NOTICE.TXT at declared commit",
+        "file": "SQLitePCLRaw-3.0.5-NOTICE.TXT"
+      }
+    ]
+  },
+  {
+    "id": "System.Threading.RateLimiting",
+    "version": "11.0.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "repository": "https://github.com/dotnet/dotnet",
+    "commit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sha256": "51FE2CC0347F36B3A22952FC7490E7CED90A557D5CE71344C1692F027285E66D",
+        "sourceFile": "THIRD-PARTY-NOTICES.TXT",
+        "file": "System.Threading.RateLimiting-11.0.1-THIRD-PARTY-NOTICES.TXT"
+      },
+      {
+        "sha256": "AE48DF11A335DC1A615F4F938B69CBA73BCF4485C4F97AF49B38EFB0F216353B",
+        "sourceFile": "repository license at declared commit",
+        "file": "dotnet-11.0.1-LICENSE.TXT"
+      }
+    ]
   }
 ]

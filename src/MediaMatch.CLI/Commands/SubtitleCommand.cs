@@ -49,11 +49,15 @@ internal sealed class SubtitleSettings
 internal sealed class SubtitleCommand
 {
     private readonly IReadOnlyList<ISubtitleProvider> _providers;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     /// <summary>Initializes the command with registered subtitle providers.</summary>
-    public SubtitleCommand(IEnumerable<ISubtitleProvider> providers)
+    public SubtitleCommand(
+        IEnumerable<ISubtitleProvider> providers,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _providers = providers.ToList();
+        _failureDiagnostics = failureDiagnostics;
     }
 
     public async Task<int> ExecuteAsync(
@@ -61,6 +65,7 @@ internal sealed class SubtitleCommand
         SubtitleSettings settings,
         CancellationToken cancellationToken)
     {
+        using var failureScope = _failureDiagnostics?.BeginScope();
         var isJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase);
         var configuredProviders = _providers
             .Where(IsAvailable)
@@ -103,6 +108,15 @@ internal sealed class SubtitleCommand
                 .ConfigureAwait(false);
         }
 
+        var providerErrors = failureScope?.Failures
+            .Select(failure => failure.Message)
+            .ToArray() ?? [];
+        foreach (var providerError in providerErrors)
+        {
+            if (!errors.Contains(providerError, StringComparer.Ordinal))
+                errors.Add(providerError);
+        }
+
         if (isJson)
         {
             var items = allResults
@@ -115,7 +129,11 @@ internal sealed class SubtitleCommand
             CliJsonOutput.Write(
                 "subtitle",
                 status,
-                errors.Count == 0 ? CliExitCodes.Success : CliExitCodes.Failure,
+                providerErrors.Length > 0
+                    ? CliExitCodes.UsageOrConfiguration
+                    : errors.Count == 0
+                        ? CliExitCodes.Success
+                        : CliExitCodes.Failure,
                 items,
                 errors);
         }
@@ -136,7 +154,11 @@ internal sealed class SubtitleCommand
                 Console.Error.WriteLine($"Error: {error}");
         }
 
-        return errors.Count == 0 ? CliExitCodes.Success : CliExitCodes.Failure;
+        return providerErrors.Length > 0
+            ? CliExitCodes.UsageOrConfiguration
+            : errors.Count == 0
+                ? CliExitCodes.Success
+                : CliExitCodes.Failure;
     }
 
     internal static bool IsAvailable(ISubtitleProvider provider) => provider.IsAvailable;

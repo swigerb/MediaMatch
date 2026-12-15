@@ -15,7 +15,7 @@ public sealed record CommandLineConfigurationParseResult(
     IReadOnlyList<string> Errors,
     CommandOptionPresence ExplicitOptions);
 
-public sealed class MediaMatchCommandLine
+public sealed partial class MediaMatchCommandLine
 {
     private readonly ICommandExecutor _executor;
     private readonly IDataSourceCatalog _dataSources;
@@ -63,10 +63,16 @@ public sealed class MediaMatchCommandLine
         var parseResult = root.Parse(
             arguments,
             CreateParserConfiguration(invocationDirectory));
-        if (parseResult.Errors.Count > 0)
+        var unrecognizedOptionErrors = FindUnrecognizedOptions(arguments, parseResult);
+        if (parseResult.Errors.Count > 0 || unrecognizedOptionErrors.Count > 0)
         {
             return await WriteParseErrorsAsync(
-                parseResult,
+                GetCommandName(parseResult),
+                parseResult.Errors
+                    .Select(error => error.Message)
+                    .Concat(unrecognizedOptionErrors)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray(),
                 output,
                 operationId,
                 cancellationToken).ConfigureAwait(false);
@@ -153,6 +159,7 @@ public sealed class MediaMatchCommandLine
         var errors = parseResult.Errors
             .Select(error => error.Message)
             .ToList();
+        errors.AddRange(FindUnrecognizedOptions(arguments, parseResult));
         var configurationError = CommandConfigurationResolver.Validate(
             parsedOutput.ConfigurationPath,
             parsedOutput.IgnoreConfiguration,
@@ -206,6 +213,8 @@ public sealed class MediaMatchCommandLine
         root.Add(CreateConfigCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateSubtitleCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateCacheCommand(common, operationId, workingDirectory, output, interaction));
+        root.Add(CreateIndexCommand(common, operationId, workingDirectory, output, interaction));
+        root.Add(CreateProvidersCommand(common, operationId, workingDirectory, output, interaction));
 
         root.SetAction(
             async (parseResult, cancellationToken) =>
@@ -749,6 +758,85 @@ public sealed class MediaMatchCommandLine
                     interaction,
                     cancellationToken));
         command.Add(clear);
+        var status = new Command("status", "Show persistent metadata cache statistics.");
+        status.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new CacheStatusRequest(CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(status);
+        return command;
+    }
+
+    private Command CreateIndexCommand(
+        CommonOptions common,
+        Guid operationId,
+        string workingDirectory,
+        IConsoleOutput output,
+        ICommandInteraction interaction)
+    {
+        var command = new Command("index", "Manage the local IMDb offline index.");
+        var status = new Command("status", "Show local IMDb index status.");
+        status.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new IndexStatusRequest(CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(status);
+
+        var includeTv = new Option<bool>("--include-tv")
+        {
+            Description = "Include TV series and miniseries titles."
+        };
+        var acceptTerms = new Option<bool>("--accept-terms")
+        {
+            Description = "Accept the IMDb non-commercial dataset terms."
+        };
+        var update = new Command(
+            "update",
+            "Download and atomically install the local IMDb index.");
+        update.Add(includeTv);
+        update.Add(acceptTerms);
+        update.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new IndexUpdateRequest(
+                        parseResult.GetValue(includeTv),
+                        parseResult.GetValue(acceptTerms),
+                        CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(update);
+
+        var yes = new Option<bool>("--yes", "-y")
+        {
+            Description = "Remove the local IMDb index without confirmation."
+        };
+        var remove = new Command("remove", "Remove the local IMDb index.");
+        remove.Add(yes);
+        remove.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new IndexRemoveRequest(
+                        parseResult.GetValue(yes),
+                        CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(remove);
         return command;
     }
 
@@ -993,14 +1081,29 @@ public sealed class MediaMatchCommandLine
 
     private ProviderSelectionOptionSet CreateProviderSelectionOptions()
     {
-        var provider = StringOption("--provider", "Explicit registered provider for an exact identity.");
-        var movieProvider = StringOption("--movie-api", "Registered movie provider.");
-        var episodeProvider = StringOption("--episode-api", "Registered episode provider.");
+        var provider = StringOption(
+            "--provider",
+            "Explicit registered provider for an exact identity. Valid IDs: " +
+            string.Join(
+                ", ",
+                _dataSources.MovieProviders
+                    .Concat(_dataSources.EpisodeProviders)
+                    .Concat(_dataSources.AnimeProviders)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)));
+        var movieProvider = StringOption(
+            "--movie-api",
+            $"Registered movie provider. Valid IDs: {string.Join(", ", _dataSources.MovieProviders)}.");
+        var episodeProvider = StringOption(
+            "--episode-api",
+            $"Registered TV episode provider. Valid IDs: {string.Join(", ", _dataSources.EpisodeProviders)}.");
+        var animeProvider = StringOption(
+            "--anime-api",
+            $"Registered anime provider. Valid IDs: {string.Join(", ", _dataSources.AnimeProviders)}.");
         var providerId = StringOption("--provider-id", "Provider-specific ID; bypasses search.");
         var imdbId = StringOption("--id-imdb", "IMDb identifier.");
-        var tmdbId = new Option<int?>("--id-tmdb") { Description = "TMDb numeric identifier." };
+        var tmdbId = new Option<int?>("--id-tmdb") { Description = "TMDB numeric identifier." };
         var tvdbId = new Option<int?>("--id-tvdb") { Description = "TVDB numeric identifier." };
-        var tvmazeId = new Option<int?>("--id-tvmaze") { Description = "TVMaze numeric identifier." };
+        var tvmazeId = new Option<int?>("--id-tvmaze") { Description = "TVmaze numeric identifier." };
         var candidate = new Option<int?>("--candidate")
         {
             Description = "One-based provider search candidate; requires an explicit provider."
@@ -1011,6 +1114,7 @@ public sealed class MediaMatchCommandLine
             provider,
             movieProvider,
             episodeProvider,
+            animeProvider,
             providerId,
             imdbId,
             tmdbId,
@@ -1155,6 +1259,86 @@ public sealed class MediaMatchCommandLine
             var command => command
         };
 
+    private static IReadOnlyList<string> FindUnrecognizedOptions(
+        IReadOnlyList<string> arguments,
+        ParseResult parseResult)
+    {
+        var options = new Dictionary<string, Option>(StringComparer.Ordinal);
+        for (Command? command = parseResult.CommandResult.Command;
+             command is not null;
+             command = command.Parents.OfType<Command>().FirstOrDefault())
+        {
+            foreach (var option in command.Options)
+            {
+                options.TryAdd(option.Name, option);
+                foreach (var alias in option.Aliases)
+                    options.TryAdd(alias, option);
+            }
+        }
+
+        var builtIns = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "--help",
+            "-h",
+            "-?",
+            "/?",
+            "--version"
+        };
+        var errors = new List<string>();
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var token = arguments[index];
+            if (token == "--")
+                break;
+            if (!token.StartsWith('-') || token == "-" || IsNegativeNumber(token))
+                continue;
+
+            var separator = token.IndexOfAny(['=', ':']);
+            var optionName = separator >= 0 ? token[..separator] : token;
+            if (builtIns.Contains(optionName))
+                continue;
+            if (!options.TryGetValue(optionName, out var option))
+            {
+                var suggestion = optionName.ToLowerInvariant() switch
+                {
+                    "--tmdb-id" => " Use '--id-tmdb' instead.",
+                    "--tvdb-id" => " Use '--id-tvdb' instead.",
+                    "--tvmaze-id" => " Use '--id-tvmaze' instead.",
+                    "--imdb-id" => " Use '--id-imdb' instead.",
+                    _ => string.Empty
+                };
+                errors.Add($"Unrecognized option '{optionName}'.{suggestion}");
+                continue;
+            }
+
+            if (separator >= 0 || option.Arity.MinimumNumberOfValues == 0)
+                continue;
+            for (var valueIndex = 0;
+                 valueIndex < option.Arity.MinimumNumberOfValues &&
+                 index + 1 < arguments.Count;
+                 valueIndex++)
+            {
+                var nextName = arguments[index + 1];
+                var nextSeparator = nextName.IndexOfAny(['=', ':']);
+                var normalizedNext = nextSeparator >= 0 ? nextName[..nextSeparator] : nextName;
+                if (options.ContainsKey(normalizedNext) || builtIns.Contains(normalizedNext))
+                    break;
+                index++;
+            }
+        }
+
+        return errors;
+    }
+
+    private static bool IsNegativeNumber(string token) =>
+        token.Length > 1 &&
+        token[0] == '-' &&
+        double.TryParse(
+            token,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out _);
+
     private static string DescribeInvocation(
         CommandRequest request,
         string workingDirectory)
@@ -1215,6 +1399,7 @@ public sealed class MediaMatchCommandLine
         private readonly Option<string> _provider;
         private readonly Option<string> _movieProvider;
         private readonly Option<string> _episodeProvider;
+        private readonly Option<string> _animeProvider;
         private readonly Option<string> _providerId;
         private readonly Option<string> _imdbId;
         private readonly Option<int?> _tmdbId;
@@ -1228,6 +1413,7 @@ public sealed class MediaMatchCommandLine
             Option<string> provider,
             Option<string> movieProvider,
             Option<string> episodeProvider,
+            Option<string> animeProvider,
             Option<string> providerId,
             Option<string> imdbId,
             Option<int?> tmdbId,
@@ -1240,6 +1426,7 @@ public sealed class MediaMatchCommandLine
             _provider = provider;
             _movieProvider = movieProvider;
             _episodeProvider = episodeProvider;
+            _animeProvider = animeProvider;
             _providerId = providerId;
             _imdbId = imdbId;
             _tmdbId = tmdbId;
@@ -1253,6 +1440,7 @@ public sealed class MediaMatchCommandLine
             command.Add(_provider);
             command.Add(_movieProvider);
             command.Add(_episodeProvider);
+            command.Add(_animeProvider);
             command.Add(_providerId);
             command.Add(_imdbId);
             command.Add(_tmdbId);
@@ -1273,12 +1461,14 @@ public sealed class MediaMatchCommandLine
                 parseResult.GetValue(_tmdbId),
                 parseResult.GetValue(_tvdbId),
                 parseResult.GetValue(_tvmazeId),
-                parseResult.GetValue(_candidate));
+                parseResult.GetValue(_candidate),
+                parseResult.GetValue(_animeProvider));
             return values is
             {
                 Provider: null,
                 MovieProvider: null,
                 EpisodeProvider: null,
+                AnimeProvider: null,
                 ProviderId: null,
                 ImdbId: null,
                 TmdbId: null,
@@ -1295,6 +1485,7 @@ public sealed class MediaMatchCommandLine
             var provider = result.GetValue(_provider);
             var movieProvider = result.GetValue(_movieProvider);
             var episodeProvider = result.GetValue(_episodeProvider);
+            var animeProvider = result.GetValue(_animeProvider);
             var providerId = result.GetValue(_providerId);
             var imdbId = result.GetValue(_imdbId);
             var tmdbId = result.GetValue(_tmdbId);
@@ -1316,17 +1507,27 @@ public sealed class MediaMatchCommandLine
             }
             if (_validateProviderRegistration &&
                 !string.IsNullOrWhiteSpace(episodeProvider) &&
-                !_catalog.TryResolveEpisode(episodeProvider, out _))
+                !_catalog.TryResolveEpisode(episodeProvider, out _) &&
+                !_catalog.TryResolveAnime(episodeProvider, out _))
             {
                 result.AddError(
                     $"Episode provider '{episodeProvider}' is not registered. Available: " +
-                    $"{string.Join(", ", _catalog.EpisodeProviders)}.");
+                    $"{string.Join(", ", _catalog.EpisodeProviders.Concat(_catalog.AnimeProviders).Distinct())}.");
+            }
+            if (_validateProviderRegistration &&
+                !string.IsNullOrWhiteSpace(animeProvider) &&
+                !_catalog.TryResolveAnime(animeProvider, out _))
+            {
+                result.AddError(
+                    $"Anime provider '{animeProvider}' is not registered. Available: " +
+                    $"{string.Join(", ", _catalog.AnimeProviders)}.");
             }
 
-            var providerCount = new[] { provider, movieProvider, episodeProvider }
+            var providerCount = new[] { provider, movieProvider, episodeProvider, animeProvider }
                 .Count(value => !string.IsNullOrWhiteSpace(value));
             if (providerCount > 1)
-                result.AddError("Use only one of --provider, --movie-api, or --episode-api.");
+                result.AddError(
+                    "Use only one of --provider, --movie-api, --episode-api, or --anime-api.");
 
             var idCount = new[] { providerId, imdbId }
                 .Count(value => !string.IsNullOrWhiteSpace(value)) +
@@ -1337,7 +1538,8 @@ public sealed class MediaMatchCommandLine
                 providerCount == 0 &&
                 !string.IsNullOrWhiteSpace(providerId))
             {
-                result.AddError("An explicit ID requires --provider, --movie-api, or --episode-api.");
+                result.AddError(
+                    "An explicit ID requires --provider, --movie-api, --episode-api, or --anime-api.");
             }
             if (candidate < 1)
                 result.AddError("--candidate must be at least 1.");
@@ -1350,6 +1552,7 @@ public sealed class MediaMatchCommandLine
                 ", ",
                 catalog.MovieProviders
                     .Concat(catalog.EpisodeProviders)
+                    .Concat(catalog.AnimeProviders)
                     .Distinct(StringComparer.OrdinalIgnoreCase));
     }
 

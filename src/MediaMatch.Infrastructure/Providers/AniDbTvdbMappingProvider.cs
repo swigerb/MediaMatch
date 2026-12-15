@@ -80,7 +80,7 @@ public sealed class AniDbTvdbMappingProvider
             return Array.Empty<Episode>();
         }
 
-        var tvdbProvider = _episodeProviders.FirstOrDefault(p => p.Name == "TVDb");
+        var tvdbProvider = ResolveTvdbProvider();
         if (tvdbProvider is null)
         {
             _logger.LogWarning("TVDb provider not available for fallback");
@@ -103,13 +103,18 @@ public sealed class AniDbTvdbMappingProvider
         if (tvdbId is null)
             return null;
 
-        var tvdbProvider = _episodeProviders.FirstOrDefault(p => p.Name == "TVDb");
+        var tvdbProvider = ResolveTvdbProvider();
         if (tvdbProvider is null)
             return null;
 
         var searchResult = new SearchResult(seriesName, tvdbId.Value);
         return await tvdbProvider.GetSeriesInfoAsync(searchResult, ct).ConfigureAwait(false);
     }
+
+    internal IEpisodeProvider? ResolveTvdbProvider() =>
+        _episodeProviders.FirstOrDefault(provider =>
+            provider is IProviderIdentity identity &&
+            identity.ProviderId.Equals("tvdb", StringComparison.OrdinalIgnoreCase));
 
     // ── Mapping file management ──────────────────────────────────
 

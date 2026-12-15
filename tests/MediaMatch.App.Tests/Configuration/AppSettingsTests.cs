@@ -11,6 +11,8 @@ public sealed class AppSettingsTests
         var settings = new AppSettings();
 
         settings.CacheDurationMinutes.Should().Be(60);
+        settings.AnimeTitleLanguage.Should().Be(AnimeTitleLanguage.English);
+        settings.CommandDefaults.AnimeApi.Should().BeNull();
         settings.ApiKeys.Should().NotBeNull();
         settings.RenamePatterns.Should().NotBeNull();
         settings.OutputFolders.Should().NotBeNull();

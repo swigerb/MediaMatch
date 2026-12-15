@@ -1,0 +1,102 @@
+using FluentAssertions;
+using MediaMatch.Application.Metadata;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
+using Moq;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class AboutAttributionModelTests
+{
+    private const string TmdbAttribution =
+        "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+    private const string ImdbAttribution =
+        "Information courtesy of IMDb (https://www.imdb.com). " +
+        "Used with permission for personal/non-commercial use.";
+
+    [Fact]
+    public void AboutViewModel_ConfiguredImdbIndex_ContainsExactTmdbAndImdbAttribution()
+    {
+        var registry = CreateRegistry(includeConfiguredImdb: true);
+
+        var viewModel = new AboutViewModel(new AboutAttributionModel(registry));
+
+        viewModel.Attributions.Tmdb.AttributionText.Should().Be(TmdbAttribution);
+        viewModel.Attributions.Imdb.Should().NotBeNull();
+        viewModel.Attributions.Imdb!.AttributionText.Should().Be(ImdbAttribution);
+    }
+
+    [Fact]
+    public void AboutAttributionModel_UnconfiguredImdbIndex_OmitsOptionalCredit()
+    {
+        var registry = CreateRegistry(includeConfiguredImdb: false);
+
+        var model = new AboutAttributionModel(registry);
+
+        model.Imdb.Should().BeNull();
+        model.OptionalSources.Should().BeEmpty();
+    }
+
+    private static IMediaProviderRegistry CreateRegistry(bool includeConfiguredImdb)
+    {
+        var providers = new[]
+        {
+            CreateProvider(
+                "tvmaze",
+                "TV data provided by TVmaze, licensed under CC BY-SA 4.0.",
+                "https://www.tvmaze.com/api"),
+            CreateProvider(
+                "wikidata",
+                "Movie data from Wikidata, available under CC0 1.0 (public domain).",
+                "https://www.wikidata.org/"),
+            CreateProvider(
+                "anilist",
+                "Anime data provided by the AniList public API.",
+                "https://anilist.co/"),
+            CreateProvider(
+                "jikan",
+                "Anime episode data provided by Jikan, an unofficial MyAnimeList API.",
+                "https://jikan.moe/"),
+            CreateProvider("tmdb", TmdbAttribution, "https://www.themoviedb.org/"),
+            CreateProvider(
+                "omdb",
+                "Optional BYOK provider: OMDb API.",
+                "https://www.omdbapi.com/"),
+            CreateProvider(
+                "tvdb",
+                "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB.",
+                "https://thetvdb.com/"),
+            CreateProvider(
+                "imdb-local",
+                ImdbAttribution,
+                "https://developer.imdb.com/non-commercial-datasets/",
+                includeConfiguredImdb)
+        };
+        var registry = new Mock<IMediaProviderRegistry>();
+        foreach (var provider in providers)
+        {
+            registry
+                .Setup(candidate => candidate.Find(provider.Id))
+                .Returns(provider);
+        }
+
+        return registry.Object;
+    }
+
+    private static IMediaMetadataProvider CreateProvider(
+        string id,
+        string attributionText,
+        string attributionUrl,
+        bool isConfigured = false)
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(candidate => candidate.Id).Returns(id);
+        provider.SetupGet(candidate => candidate.DisplayName).Returns(id);
+        provider.SetupGet(candidate => candidate.AttributionText).Returns(attributionText);
+        provider.SetupGet(candidate => candidate.AttributionUrl).Returns(attributionUrl);
+        provider.SetupGet(candidate => candidate.IsConfigured).Returns(isConfigured);
+        return provider.Object;
+    }
+}

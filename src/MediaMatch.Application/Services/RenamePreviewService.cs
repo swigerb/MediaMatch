@@ -96,6 +96,8 @@ public sealed class RenamePreviewService :
             Path.GetFullPath(outputRoot),
             action,
             results);
+        if (options.DeferCompanionExpansion)
+            return plan;
         return CompanionPlanBuilder.Expand(
             plan,
             includeSubtitles: true,
@@ -406,6 +408,12 @@ public sealed class RenamePreviewService :
         {
             var reason = matchResult.IsAmbiguous
                 ? "Ambiguous match requires explicit manual selection"
+                : matchResult.ResolutionStatus ==
+                    Core.Models.MetadataResolutionStatus.NotConfigured
+                    ? $"Datasource '{matchResult.ResolutionProviderId}' is not configured. Configure it in Settings."
+                : matchResult.ResolutionStatus ==
+                    Core.Models.MetadataResolutionStatus.ProviderUnavailable
+                    ? $"Datasource '{matchResult.ResolutionProviderId}' is unavailable for this media type."
                 : matchResult.IsMatch
                     ? "Low confidence or incomplete match requires explicit manual approval"
                     : "No match found from any provider";
@@ -513,6 +521,11 @@ public sealed class RenamePreviewService :
         string renamePattern,
         List<string> warnings) : IMediaBindings
     {
+        private ExpressionMediaKind MediaKind =>
+            inner.HasBinding("artist") ? ExpressionMediaKind.Music
+            : inner.HasBinding("s00e00") ? ExpressionMediaKind.Episode
+            : ExpressionMediaKind.Movie;
+
         public object? GetValue(string name) => Sanitize(
             name,
             inner.GetValue(name));
@@ -540,8 +553,9 @@ public sealed class RenamePreviewService :
                 out var changedPathSemantics);
             if (changedPathSemantics && IsReferenced(token))
             {
+                var field = ExpressionTokenDisplayNames.Resolve(token, MediaKind);
                 var warning =
-                    $"Metadata for {{{token}}} was sanitized: '{text}' -> '{sanitized}'";
+                    $"{field} was adjusted for safe file naming: '{text}' became '{sanitized}'";
                 if (!warnings.Contains(warning, StringComparer.Ordinal))
                     warnings.Add(warning);
             }

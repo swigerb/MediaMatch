@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Expressions;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -24,6 +25,76 @@ public sealed class PresetEditorViewModelTests
         vm.SelectedEpisodeOrderIndex.Should().Be(0);
         vm.SelectedMatchModeIndex.Should().Be(0);
         vm.SelectedRenameActionIndex.Should().Be(0);
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Be("Enter a preset name.");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void CanSave_BlankName_IsFalse(string name)
+    {
+        var vm = new PresetEditorViewModel { Name = name };
+
+        vm.CanSave.Should().BeFalse();
+        vm.HasNameValidationError.Should().BeTrue();
+    }
+
+    [Fact]
+    public void CanSave_DuplicateName_IsFalseIgnoringCase()
+    {
+        var vm = new PresetEditorViewModel(["TV Shows"]) { Name = " tv shows " };
+
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Contain("already exists");
+    }
+
+    [Fact]
+    public void CanSave_EditingOriginalName_IsTrue()
+    {
+        var vm = new PresetEditorViewModel(["TV Shows"], "TV Shows")
+        {
+            Name = "TV Shows"
+        };
+
+        vm.CanSave.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("Movies", "Movies")]
+    [InlineData("Movies", " movies ")]
+    [InlineData(" movies ", "Movies")]
+    [InlineData(" movies ", " movies ")]
+    public void CanSave_OriginalNameWithWhitespace_IsAllowed(
+        string existingName,
+        string originalName)
+    {
+        var vm = new PresetEditorViewModel([existingName], originalName)
+        {
+            Name = originalName
+        };
+
+        vm.CanSave.Should().BeTrue();
+    }
+
+    [Fact]
+    public void NameChanges_RaiseValidationPropertyNotifications()
+    {
+        var vm = new PresetEditorViewModel(["Movies"]);
+        var changedProperties = new HashSet<string>();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+                changedProperties.Add(args.PropertyName);
+        };
+
+        vm.Name = " movies ";
+
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.CanSave));
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.HasNameValidationError));
+        changedProperties.Should().Contain(nameof(PresetEditorViewModel.NameValidationMessage));
+        vm.CanSave.Should().BeFalse();
+        vm.NameValidationMessage.Should().Contain("already exists");
     }
 
     [Fact]
@@ -32,12 +103,17 @@ public sealed class PresetEditorViewModelTests
         var vm = new PresetEditorViewModel();
 
         vm.DatasourceOptions.Should().Equal(
-            "Automatic",
-            "TVmaze",
-            "TheTVDB",
-            "TheMovieDB (TV)",
-            "TheMovieDB (Movies)",
-            "Wikidata");
+            "Automatic (Smart)",
+            "OMDb - TV (API Key)",
+            "TheTVDB (PIN/Key)",
+            "TMDB - TV (API Key)",
+            "TVmaze (Free)",
+            "Local IMDb Index (Offline)",
+            "OMDb - Movies (API Key)",
+            "TMDB - Movies (API Key)",
+            "Wikidata (Free)",
+            "AniList (Free)",
+            "Jikan (Free)");
     }
 
     [Fact]
@@ -88,7 +164,7 @@ public sealed class PresetEditorViewModelTests
             RenamePattern = "{SeriesName} - {Episode}",
             OutputFolder = @"D:\Anime",
             SelectedShortcutIndex = 2, // Ctrl+2
-            SelectedDatasourceIndex = 3,  // TMDb TV
+            SelectedDatasourceIndex = 7,  // TMDB Movies
             SelectedLanguageIndex = 8,    // Japanese
             SelectedEpisodeOrderIndex = 2, // Absolute
             SelectedMatchModeIndex = 0,    // Opportunistic
@@ -104,11 +180,76 @@ public sealed class PresetEditorViewModelTests
         preset.RenamePattern.Should().Be("{SeriesName} - {Episode}");
         preset.OutputFolder.Should().Be(@"D:\Anime");
         preset.KeyboardShortcut.Should().Be("Ctrl+2");
-        preset.Datasource.Should().Be("tmdb_tv");
+        preset.Datasource.Should().Be("tmdb");
         preset.Language.Should().Be("ja");
         preset.EpisodeOrder.Should().Be("absolute");
         preset.MatchMode.Should().Be("opportunistic");
         preset.RenameActionType.Should().Be(RenameAction.Copy);
+    }
+
+    [Fact]
+    public void ToPreset_TrimsPresetName()
+    {
+        var vm = new PresetEditorViewModel { Name = "  TV Shows  " };
+
+        vm.ToPreset().Name.Should().Be("TV Shows");
+    }
+
+    [Fact]
+    public void RenamePattern_WithSupportedTokens_UsesRealEnginePreview()
+    {
+        var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+        {
+            Name = "TV",
+            RenamePattern = "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}"
+        };
+
+        vm.CanSave.Should().BeTrue();
+        vm.IsRenamePatternValid.Should().BeTrue();
+        vm.RenamePatternValidationMessage.Should().Be("Valid expression");
+        vm.RenamePatternPreview.Should()
+            .Be("Breaking Bad/Season 01/Breaking Bad - S01E01 - Pilot.mkv");
+    }
+
+    [Fact]
+    public void RenamePattern_InvalidExpression_DisablesSave()
+    {
+        var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+        {
+            Name = "TV",
+            RenamePattern = "{n}/{unknown}"
+        };
+
+        vm.IsRenamePatternValid.Should().BeFalse();
+        vm.CanSave.Should().BeFalse();
+        vm.RenamePatternValidationMessage.Should().NotBeEmpty();
+        vm.RenamePatternPreview.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void RenamePattern_Empty_UsesDefaultWithoutBlockingSave()
+    {
+        var vm = new PresetEditorViewModel(new ScribanExpressionEngine())
+        {
+            Name = "TV"
+        };
+
+        vm.CanSave.Should().BeTrue();
+        vm.RenamePatternValidationMessage.Should()
+            .Be("The expression is optional for this preset.");
+        vm.RenamePatternPreview.Should()
+            .Be("The default rename pattern will be used.");
+    }
+
+    [Fact]
+    public void LanguageOptions_UseFriendlyLocaleNamesAndCodes()
+    {
+        var vm = new PresetEditorViewModel();
+
+        vm.LanguageOptions[0].Should().Be("English (en)");
+        vm.LanguageOptions[5].Should().Be("Russian (ru)");
+        vm.LanguageOptions.Should().OnlyContain(label =>
+            label.Contains('(') && label.EndsWith(')'));
     }
 
     [Fact]
@@ -123,6 +264,29 @@ public sealed class PresetEditorViewModelTests
             preset.Datasource.Should().NotBeNullOrEmpty(
                 $"index {i} ({vm.DatasourceOptions[i]}) should map to a datasource string");
         }
+    }
+
+    [Theory]
+    [InlineData("tmdb", "tmdb")]
+    [InlineData("themoviedb", "tmdb")]
+    [InlineData("tmdb_tv", "tmdb_tv")]
+    [InlineData("tvdb", "tvdb")]
+    [InlineData("tvmaze", "tvmaze")]
+    [InlineData("wikidata", "wikidata")]
+    public void LoadFromPreset_LegacyDatasource_MapsToRegisteredProvider(
+        string legacy,
+        string expected)
+    {
+        var vm = new PresetEditorViewModel();
+
+        vm.LoadFromPreset(new PresetDefinitionSettings
+        {
+            Name = "Legacy",
+            Datasource = legacy
+        });
+
+        vm.HasDatasourceRecovery.Should().BeFalse();
+        vm.ToPreset().Datasource.Should().Be(expected);
     }
 
     [Fact]

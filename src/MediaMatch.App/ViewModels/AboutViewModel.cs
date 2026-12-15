@@ -1,7 +1,10 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
+using MediaMatch.Application.Metadata;
 #if !MEDIAMATH_TESTS
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 #endif
 
@@ -30,12 +33,37 @@ public static class AppVersionFormatter
     }
 }
 
-#if !MEDIAMATH_TESTS
+/// <summary>Builds a privacy-safe environment report for bug reports.</summary>
+public static class AppEnvironmentReport
+{
+    public static string Format(
+        string version,
+        string operatingSystem,
+        Architecture operatingSystemArchitecture,
+        Architecture processArchitecture,
+        string frameworkDescription) =>
+        string.Join(
+            Environment.NewLine,
+            $"Media Match {version}",
+            $"OS: {operatingSystem} ({operatingSystemArchitecture})",
+            $"Process: {processArchitecture}",
+            $".NET: {frameworkDescription}");
+}
+
 /// <summary>
 /// ViewModel for the About page — version info, links, and credits.
 /// </summary>
 public partial class AboutViewModel : ViewModelBase
 {
+    public AboutViewModel(AboutAttributionModel attributions)
+    {
+        ArgumentNullException.ThrowIfNull(attributions);
+        Attributions = attributions;
+    }
+
+    /// <summary>Gets registry-backed metadata attribution for the About page.</summary>
+    public AboutAttributionModel Attributions { get; }
+
     /// <summary>Gets the application name.</summary>
     public string AppName => "Media Match";
 
@@ -43,9 +71,17 @@ public partial class AboutViewModel : ViewModelBase
     public string Version => AppVersionFormatter.GetDisplayVersion(GetType().Assembly);
 
     /// <summary>Gets the application description text.</summary>
-    public string Description => "A modern, open-source media file organizer and renamer. " +
-        "Media Match identifies TV episodes and movies, fetches metadata from online databases, " +
-        "and renames your media files with a consistent, clean naming convention.";
+    public string Description => "An open-source desktop tool for matching TV episodes, movies, " +
+        "and music, reviewing proposed names, and organizing media files with Move, Copy, or Symlink. " +
+        "Preview, validation, and undo keep every change explicit.";
+
+    /// <summary>Gets non-sensitive application and runtime facts for a bug report.</summary>
+    public string EnvironmentSummary => AppEnvironmentReport.Format(
+        Version,
+        RuntimeInformation.OSDescription,
+        RuntimeInformation.OSArchitecture,
+        RuntimeInformation.ProcessArchitecture,
+        RuntimeInformation.FrameworkDescription);
 
     /// <summary>Gets the software license name.</summary>
     public string License => "MIT License";
@@ -56,10 +92,33 @@ public partial class AboutViewModel : ViewModelBase
     /// <summary>Gets the GitHub repository URL.</summary>
     public string GitHubUrl => "https://github.com/swigerb/MediaMatch";
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task OpenGitHubAsync()
     {
         await Launcher.LaunchUriAsync(new Uri(GitHubUrl));
     }
-}
+
+    [ObservableProperty]
+    public partial string CopyStatus { get; set; } = string.Empty;
+
+    [RelayCommand]
+    private void CopyVersionAndEnvironment()
+    {
+        var package = new DataPackage
+        {
+            RequestedOperation = DataPackageOperation.Copy
+        };
+        package.SetText(EnvironmentSummary);
+        try
+        {
+            Clipboard.SetContent(package);
+            CopyStatus = "Version and environment copied.";
+        }
+        catch (COMException)
+        {
+            CopyStatus = "Could not copy version and environment. Check the clipboard and try again.";
+        }
+    }
 #endif
+}

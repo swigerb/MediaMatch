@@ -1,3 +1,4 @@
+using System.Net;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,6 +16,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed partial class TmdbMovieProvider :
     IMovieProvider,
+    IProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider
 {
@@ -24,9 +26,13 @@ public sealed partial class TmdbMovieProvider :
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TmdbMovieProvider> _logger;
     private readonly IMetadataRequestContext? _requestContext;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     /// <inheritdoc />
-    public string Name => "TMDb";
+    public string Name => "TMDB";
+
+    /// <inheritdoc />
+    public string ProviderId => "tmdb";
 
     /// <summary>Initializes a new instance of the <see cref="TmdbMovieProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TMDb API requests.</param>
@@ -39,7 +45,8 @@ public sealed partial class TmdbMovieProvider :
         ApiConfiguration config,
         ILogger<TmdbMovieProvider> logger,
         ILiveProviderConfiguration? liveConfiguration = null,
-        IMetadataRequestContext? requestContext = null)
+        IMetadataRequestContext? requestContext = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _http = http;
         _cache = cache;
@@ -47,6 +54,7 @@ public sealed partial class TmdbMovieProvider :
         _liveConfiguration = liveConfiguration;
         _logger = logger;
         _requestContext = requestContext;
+        _failureDiagnostics = failureDiagnostics;
     }
 
     /// <summary>Gets a value indicating whether a TMDb API key has been configured.</summary>
@@ -69,34 +77,45 @@ public sealed partial class TmdbMovieProvider :
             MetadataCacheKey.SerializeIdentity(query, year),
             language,
             "1");
-        return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(cacheKey, async token =>
+        try
         {
-            var url = $"{config.TmdbBaseUrl}/search/movie?api_key={config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={language}";
-            if (year.HasValue)
-                url += $"&year={year.Value}";
+            return await _cache.GetOrCreateAsync<IReadOnlyList<Movie>>(cacheKey, async token =>
+            {
+                var url = $"{config.TmdbBaseUrl}/search/movie?api_key={config.TmdbApiKey}&query={Uri.EscapeDataString(query)}&language={language}";
+                if (year.HasValue)
+                    url += $"&year={year.Value}";
 
-            _logger.LogDebug("TMDb movie search: {Query} year={Year}", query, year);
+                _logger.LogDebug("TMDb movie search: {Query} year={Year}", query, year);
 
-            var response = await _http.GetAsync(
-                url,
-                TmdbMovieJsonContext.Default.TmdbSearchResponse,
-                token).ConfigureAwait(false);
-            if (response?.Results is null)
-                return Array.Empty<Movie>();
+                var response = await _http.GetAsync(
+                    url,
+                    TmdbMovieJsonContext.Default.TmdbSearchResponse,
+                    token).ConfigureAwait(false);
+                if (response?.Results is null)
+                    return Array.Empty<Movie>();
 
-            return response.Results
-                .Select(r => new Movie(
-                    Name: r.Title ?? r.OriginalTitle ?? string.Empty,
-                    Year: ParseYear(r.ReleaseDate),
-                    TmdbId: r.Id,
-                    Language: r.OriginalLanguage))
-                .ToList()
-                .AsReadOnly();
-        },
-        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
-        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-        ct: ct,
-        isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+                return response.Results
+                    .Select(r => new Movie(
+                        Name: r.Title ?? r.OriginalTitle ?? string.Empty,
+                        Year: ParseYear(r.ReleaseDate),
+                        TmdbId: r.Id,
+                        Language: r.OriginalLanguage,
+                        ExternalIds: ExternalIds.Create(
+                            ExternalIdType.Tmdb,
+                            r.Id.ToString(CultureInfo.InvariantCulture))))
+                    .ToList()
+                    .AsReadOnly();
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Movie>>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (IsAuthenticationFailure(ex.StatusCode))
+        {
+            RecordAuthenticationFailure(ex.StatusCode!.Value);
+            return [];
+        }
     }
 
     /// <inheritdoc />
@@ -122,75 +141,113 @@ public sealed partial class TmdbMovieProvider :
             MetadataCacheKey.SerializeIdentity(movie.TmdbId, movie.Name),
             language,
             "1");
-        return await _cache.GetOrCreateAsync<MovieInfo>(cacheKey, async token =>
+        try
         {
-            var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={language}&append_to_response=credits,release_dates";
+            return await _cache.GetOrCreateAsync<MovieInfo>(cacheKey, async token =>
+            {
+                var url = $"{config.TmdbBaseUrl}/movie/{movie.TmdbId}?api_key={config.TmdbApiKey}&language={language}&append_to_response=credits,release_dates";
 
-            _logger.LogDebug("TMDb movie details: {TmdbId}", movie.TmdbId);
+                _logger.LogDebug("TMDb movie details: {TmdbId}", movie.TmdbId);
 
-            var detail = await _http.GetAsync(
-                url,
-                TmdbMovieJsonContext.Default.TmdbMovieDetail,
-                token).ConfigureAwait(false)
-                ?? throw new InvalidOperationException($"TMDb returned no data for movie {movie.TmdbId}");
+                var detail = await _http.GetAsync(
+                    url,
+                    TmdbMovieJsonContext.Default.TmdbMovieDetail,
+                    token).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"TMDb returned no data for movie {movie.TmdbId}");
 
-            var cast = detail.Credits?.Cast?
-                .OrderBy(c => c.Order)
-                .Select(c => new Person(
-                    Name: c.Name ?? string.Empty,
-                    Character: c.Character,
-                    TmdbId: c.Id,
-                    ProfileUrl: c.ProfilePath is not null ? $"{config.TmdbImageBaseUrl}{c.ProfilePath}" : null,
-                    Order: c.Order))
-                .ToList() ?? [];
+                var cast = detail.Credits?.Cast?
+                    .OrderBy(c => c.Order)
+                    .Select(c => new Person(
+                        Name: c.Name ?? string.Empty,
+                        Character: c.Character,
+                        TmdbId: c.Id,
+                        ProfileUrl: c.ProfilePath is not null ? $"{config.TmdbImageBaseUrl}{c.ProfilePath}" : null,
+                        Order: c.Order))
+                    .ToList() ?? [];
 
-            var crew = detail.Credits?.Crew?
-                .Select(c => new Person(
-                    Name: c.Name ?? string.Empty,
-                    Department: c.Department,
-                    Job: c.Job,
-                    TmdbId: c.Id,
-                    ProfileUrl: c.ProfilePath is not null ? $"{config.TmdbImageBaseUrl}{c.ProfilePath}" : null))
-                .ToList() ?? [];
+                var crew = detail.Credits?.Crew?
+                    .Select(c => new Person(
+                        Name: c.Name ?? string.Empty,
+                        Department: c.Department,
+                        Job: c.Job,
+                        TmdbId: c.Id,
+                        ProfileUrl: c.ProfilePath is not null ? $"{config.TmdbImageBaseUrl}{c.ProfilePath}" : null))
+                    .ToList() ?? [];
 
-            var certification = ExtractCertification(detail.ReleaseDates);
+                var certification = ExtractCertification(detail.ReleaseDates);
 
-            var posterUrl = detail.PosterPath is not null
-                ? $"{config.TmdbImageBaseUrl}{detail.PosterPath}"
-                : null;
+                var posterUrl = detail.PosterPath is not null
+                    ? $"{config.TmdbImageBaseUrl}{detail.PosterPath}"
+                    : null;
 
+                return new MovieInfo(
+                    Name: detail.Title ?? movie.Name,
+                    Year: ParseYear(detail.ReleaseDate),
+                    TmdbId: detail.Id,
+                    ImdbId: detail.ImdbId,
+                    Overview: detail.Overview,
+                    Tagline: detail.Tagline,
+                    PosterUrl: posterUrl,
+                    Rating: detail.VoteAverage,
+                    Runtime: detail.Runtime,
+                    Certification: certification,
+                    Genres: detail.Genres?.Select(g => g.Name ?? string.Empty).ToList() ?? [],
+                    Cast: cast,
+                    Crew: crew,
+                    OriginalLanguage: detail.OriginalLanguage,
+                    OriginalTitle: detail.OriginalTitle,
+                    Revenue: detail.Revenue,
+                    Budget: detail.Budget,
+                    Collection: detail.BelongsToCollection?.Name,
+                    ExternalIds: new ExternalIds(
+                        ImdbId: detail.ImdbId,
+                        TmdbId: detail.Id.ToString(CultureInfo.InvariantCulture)));
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static info =>
+                info.TmdbId is not null &&
+                !string.IsNullOrWhiteSpace(info.Name)).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (IsAuthenticationFailure(ex.StatusCode))
+        {
+            RecordAuthenticationFailure(ex.StatusCode!.Value);
             return new MovieInfo(
-                Name: detail.Title ?? movie.Name,
-                Year: ParseYear(detail.ReleaseDate),
-                TmdbId: detail.Id,
-                ImdbId: detail.ImdbId,
-                Overview: detail.Overview,
-                Tagline: detail.Tagline,
-                PosterUrl: posterUrl,
-                Rating: detail.VoteAverage,
-                Runtime: detail.Runtime,
-                Certification: certification,
-                Genres: detail.Genres?.Select(g => g.Name ?? string.Empty).ToList() ?? [],
-                Cast: cast,
-                Crew: crew,
-                OriginalLanguage: detail.OriginalLanguage,
-                OriginalTitle: detail.OriginalTitle,
-                Revenue: detail.Revenue,
-                Budget: detail.Budget,
-                Collection: detail.BelongsToCollection?.Name);
-        },
-        MetadataCacheJsonSerializerContext.GetTypeInfo<MovieInfo>(),
-        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-        ct: ct,
-        isCacheable: static info =>
-            info.TmdbId is not null &&
-            !string.IsNullOrWhiteSpace(info.Name)).ConfigureAwait(false);
+                movie.Name,
+                movie.Year,
+                movie.TmdbId,
+                movie.ImdbId,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [],
+                []);
+        }
     }
 
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     private string GetLanguage(ApiConfiguration config) =>
         _requestContext?.Language ?? config.Language;
+
+    private static bool IsAuthenticationFailure(HttpStatusCode? statusCode) =>
+        statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+
+    private void RecordAuthenticationFailure(HttpStatusCode statusCode)
+    {
+        _failureDiagnostics?.RecordAuthenticationFailure(
+            Name,
+            statusCode,
+            "tmdb_api_key");
+        _logger.LogWarning(
+            "TMDb authentication failed with HTTP {StatusCode}",
+            (int)statusCode);
+    }
 
     private static int ParseYear(string? dateStr)
     {

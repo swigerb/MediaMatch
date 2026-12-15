@@ -9,6 +9,12 @@ namespace MediaMatch.Application.Tests.Workflow;
 
 public sealed class ProviderSelectionServiceTests
 {
+    private static void SetProviderId<T>(Mock<T> provider, string providerId)
+        where T : class =>
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns(providerId);
+
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
@@ -44,6 +50,7 @@ public sealed class ProviderSelectionServiceTests
         var second = new Movie("Second", 2001, 2);
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider
             .Setup(candidate => candidate.SearchAsync(
                 "Query",
@@ -80,6 +87,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider
             .Setup(candidate => candidate.GetMovieInfoAsync(
                 It.Is<Movie>(movie => movie.TmdbId == 42 && movie.Name == "Direct"),
@@ -90,7 +98,7 @@ public sealed class ProviderSelectionServiceTests
         var selected = await service.SelectMovieAsync(
             "ignored query",
             null,
-            new MatchSelection("tmdb", providerId: "42", title: "Direct"));
+            new MatchSelection("themoviedb", providerId: "42", title: "Direct"));
 
         selected!.Movie.Name.Should().Be("Resolved");
         provider.Verify(
@@ -111,6 +119,7 @@ public sealed class ProviderSelectionServiceTests
                 "Direct", null, "Q83495", out movieFromId))
             .Returns(true);
         provider.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        SetProviderId(provider, "wikidata");
         provider
             .Setup(candidate => candidate.GetMovieInfoAsync(
                 It.Is<Movie>(movie =>
@@ -159,6 +168,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var wikidata = new Mock<IMovieProvider>(MockBehavior.Strict);
         wikidata.SetupGet(candidate => candidate.Name).Returns("Wikidata");
+        SetProviderId(wikidata, "wikidata");
         var rejectedMovie = new Movie("Rejected", 0);
         wikidata.As<IProviderStringIdMovieProvider>()
             .Setup(resolver => resolver.TryCreateMovieFromId(
@@ -170,6 +180,7 @@ public sealed class ProviderSelectionServiceTests
 
         var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         tmdb.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(tmdb, "tmdb");
         var service = new ProviderSelectionService(
             [wikidata.Object, tmdb.Object],
             []);
@@ -204,6 +215,7 @@ public sealed class ProviderSelectionServiceTests
     {
         var provider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TVDb");
+        SetProviderId(provider, "tvdb");
         provider
             .Setup(candidate => candidate.GetEpisodesAsync(
                 It.Is<SearchResult>(series => series.Id == 7),
@@ -230,10 +242,81 @@ public sealed class ProviderSelectionServiceTests
     }
 
     [Fact]
+    public async Task SelectSeriesAsync_StringProviderId_PreservesExactIdentityWithoutSearchOrFallback()
+    {
+        var expected = new SearchResult(
+            "Breaking Bad",
+            0,
+            ExternalIds: ExternalIds.Create(
+                ExternalIdType.Imdb,
+                "tt0903747"),
+            ProviderId: "tt0903747");
+        var omdb = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        omdb.SetupGet(candidate => candidate.Name).Returns("OMDb");
+        SetProviderId(omdb, "omdb");
+        omdb.As<IProviderStringIdEpisodeProvider>()
+            .Setup(resolver => resolver.TryCreateSeriesFromId(
+                "Breaking Bad",
+                "tt0903747",
+                out expected))
+            .Returns(true);
+        omdb
+            .Setup(candidate => candidate.GetEpisodesAsync(
+                It.Is<SearchResult>(series => series.ProviderId == "tt0903747"),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new Episode(
+                    "Breaking Bad",
+                    1,
+                    1,
+                    "Pilot",
+                    SeriesId: "tt0903747")
+            ]);
+        omdb
+            .Setup(candidate => candidate.GetSeriesInfoAsync(
+                It.Is<SearchResult>(series => series.ProviderId == "tt0903747"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SeriesInfo("Breaking Bad", "tt0903747"));
+        var fallback = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+        fallback.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(fallback, "tmdb");
+        var service = new ProviderSelectionService([], [omdb.Object, fallback.Object]);
+
+        var selected = await service.SelectSeriesAsync(
+            "Breaking Bad",
+            new MatchSelection(
+                "omdb",
+                "tt0903747",
+                title: "Breaking Bad",
+                mediaType: MediaType.TvSeries));
+
+        selected!.ProviderName.Should().Be("OMDb");
+        selected.ProviderKey.Should().Be("omdb");
+        selected.Series.StableId.Should().Be("tt0903747");
+        selected.Series.ExternalIds!.ImdbId.Should().Be("tt0903747");
+        selected.Episodes.Should().ContainSingle()
+            .Which.SeriesId.Should().Be("tt0903747");
+        omdb.Verify(
+            candidate => candidate.SearchAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        fallback.Verify(
+            candidate => candidate.GetEpisodesAsync(
+                It.IsAny<SearchResult>(),
+                It.IsAny<SortOrder>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task SelectMovieAsync_CandidateIndexOutOfRange_ReturnsNoSelection()
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        SetProviderId(provider, "tmdb");
         provider
             .Setup(candidate => candidate.SearchAsync(
                 It.IsAny<string>(),

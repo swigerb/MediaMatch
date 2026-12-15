@@ -1,9 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.App.Services;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
-using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Configuration;
@@ -40,19 +41,69 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly MetadataCache? _metadataCache;
     private readonly IUpdateCheckService? _updateCheckService;
     private readonly ILiveSettingsService? _liveSettingsService;
+    private readonly INavigationService? _navigationService;
+    private readonly IProviderKeyValidator? _providerKeyValidator;
     private readonly IExpressionEngine _expressionEngine;
+    private SettingsDraft? _savedDraft;
+    private bool _isApplyingSnapshot;
+    private bool _isApplyingCredentialRecoveryState;
 
     /// <summary>Gets or sets the TMDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestTmdbApiKeyCommand))]
     public partial string TmdbApiKey { get; set; } = string.Empty;
+    partial void OnTmdbApiKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasTmdbApiKey));
+        OnPropertyChanged(nameof(TmdbStatus));
+        TmdbTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
+
+    /// <summary>Gets or sets the OMDb API key.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestOmdbApiKeyCommand))]
+    public partial string OmdbApiKey { get; set; } = string.Empty;
+    partial void OnOmdbApiKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasOmdbApiKey));
+        OnPropertyChanged(nameof(OmdbStatus));
+        OmdbTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
 
     /// <summary>Gets or sets the TVDb API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestTvdbApiKeyCommand))]
     public partial string TvdbApiKey { get; set; } = string.Empty;
+    partial void OnTvdbApiKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasTvdbApiKey));
+        OnPropertyChanged(nameof(TvdbStatus));
+        TvdbTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
+
+    /// <summary>Gets or sets the optional TVDB subscriber PIN.</summary>
+    [ObservableProperty]
+    public partial string TvdbPin { get; set; } = string.Empty;
+    partial void OnTvdbPinChanged(string value)
+    {
+        TvdbTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
 
     /// <summary>Gets or sets the OpenSubtitles API key.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestOpenSubtitlesApiKeyCommand))]
     public partial string OpenSubtitlesApiKey { get; set; } = string.Empty;
+    partial void OnOpenSubtitlesApiKeyChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasOpenSubtitlesApiKey));
+        OnPropertyChanged(nameof(OpenSubtitlesStatus));
+        OpenSubtitlesTestStatus = string.Empty;
+        UpdateDirtyState();
+    }
 
     /// <summary>Gets or sets the movie rename pattern template.</summary>
     [ObservableProperty]
@@ -85,25 +136,125 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
     [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyPropertyChangedFor(nameof(CanDiscardSettings))]
     [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DiscardSettingsCommand))]
     public partial bool IsSaving { get; set; }
 
     /// <summary>Gets or sets a value indicating whether settings are being loaded.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
     [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyPropertyChangedFor(nameof(CanDiscardSettings))]
     [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DiscardSettingsCommand))]
     public partial bool IsLoading { get; set; }
 
     /// <summary>Gets or sets a value indicating whether persisted settings loaded successfully.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSaveSettings))]
     [NotifyPropertyChangedFor(nameof(NeedsSettingsLoadRetry))]
+    [NotifyPropertyChangedFor(nameof(CanDiscardSettings))]
     [NotifyCanExecuteChangedFor(nameof(SaveSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DiscardSettingsCommand))]
     public partial bool HasLoadedSettings { get; set; }
 
     /// <summary>Gets a value indicating whether settings can be safely saved.</summary>
     public bool CanSaveSettings => HasLoadedSettings && !IsLoading && !IsSaving;
+
+    /// <summary>Gets a value indicating whether the loaded settings have unsaved edits.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDiscardSettings))]
+    [NotifyCanExecuteChangedFor(nameof(DiscardSettingsCommand))]
+    public partial bool IsDirty { get; set; }
+
+    /// <summary>Gets a value indicating whether edits can be discarded.</summary>
+    public bool CanDiscardSettings =>
+        HasLoadedSettings &&
+        !IsLoading &&
+        !IsSaving &&
+        IsDirty &&
+        _savedDraft is not null;
+
+    /// <summary>Gets a value indicating whether the TMDB key is configured.</summary>
+    public bool HasTmdbApiKey => !string.IsNullOrWhiteSpace(TmdbApiKey);
+
+    /// <summary>Gets a value indicating whether the OMDb key is configured.</summary>
+    public bool HasOmdbApiKey => !string.IsNullOrWhiteSpace(OmdbApiKey);
+
+    /// <summary>Gets a value indicating whether the TVDB key is configured.</summary>
+    public bool HasTvdbApiKey => !string.IsNullOrWhiteSpace(TvdbApiKey);
+
+    /// <summary>Gets a value indicating whether the OpenSubtitles key is configured.</summary>
+    public bool HasOpenSubtitlesApiKey =>
+        !string.IsNullOrWhiteSpace(OpenSubtitlesApiKey);
+
+    public bool CanTestTmdbApiKey => HasTmdbApiKey;
+    public bool CanTestOmdbApiKey => HasOmdbApiKey;
+    public bool CanTestTvdbApiKey => HasTvdbApiKey;
+    public bool CanTestOpenSubtitlesApiKey => HasOpenSubtitlesApiKey;
+
+    /// <summary>Gets the display status for TMDB.</summary>
+    public string TmdbStatus => HasTmdbApiKey ? "Configured" : "Optional · not configured";
+
+    /// <summary>Gets the display status for OMDb.</summary>
+    public string OmdbStatus => HasOmdbApiKey ? "Configured" : "Optional · not configured";
+
+    /// <summary>Gets the display status for TVDB.</summary>
+    public string TvdbStatus => HasTvdbApiKey ? "Configured" : "Optional · not configured";
+
+    /// <summary>Gets the display status for OpenSubtitles.</summary>
+    public string OpenSubtitlesStatus =>
+        HasOpenSubtitlesApiKey ? "Configured" : "Optional · not configured";
+
+    public bool CanClearTmdbApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.TmdbApiKey);
+    public bool CanClearOmdbApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.OmdbApiKey);
+    public bool CanClearTvdbApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.TvdbApiKey) ||
+        !string.IsNullOrWhiteSpace(_savedDraft?.TvdbPin);
+    public bool CanClearOpenSubtitlesApiKey =>
+        !string.IsNullOrWhiteSpace(_savedDraft?.OpenSubtitlesApiKey);
+
+    /// <summary>Providers that are ready without user-supplied credentials.</summary>
+    public IReadOnlyList<ProviderReadySettings> BuiltInProviders { get; }
+
+    [ObservableProperty]
+    public partial string TmdbTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OmdbTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TvdbTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string OpenSubtitlesTestStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ShowCredentialRecoveryNotice { get; set; }
+    partial void OnShowCredentialRecoveryNoticeChanged(bool value)
+    {
+        if (value || _isApplyingCredentialRecoveryState)
+            return;
+
+        (_settingsRepository as ICredentialRecoveryState)?
+            .ClearCredentialRecovery();
+        CredentialRecoveryArchivePath = string.Empty;
+        OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+    }
+
+    public string CredentialRecoveryArchivePath { get; private set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether this build supports update checks.</summary>
+    public bool CanCheckForUpdates => _updateCheckService?.SupportsUpdateChecks == true;
+
+    /// <summary>Gets the reason update checks are unavailable.</summary>
+    public string UpdateAvailabilityText =>
+        CanCheckForUpdates
+            ? "Check for an application update."
+            : "Unavailable in portable/preview build";
 
     /// <summary>Gets a value indicating whether a failed settings load can be retried.</summary>
     public bool NeedsSettingsLoadRetry =>
@@ -140,11 +291,18 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial int SelectedFontScaleIndex { get; set; } = 1;
 
+    /// <summary>Selected anime title language: 0=English, 1=Romaji.</summary>
+    [ObservableProperty]
+    public partial int SelectedAnimeTitleLanguageIndex { get; set; }
+
     /// <summary>Gets the available theme mode labels.</summary>
     public string[] ThemeOptions { get; } = ["System", "Light", "Dark"];
 
     /// <summary>Font scale label descriptions for the UI.</summary>
     public string[] FontScaleOptions { get; } = ["Small (12px)", "Medium (14px)", "Large (16px)", "Extra Large (18px)"];
+
+    /// <summary>Gets the available anime title language labels.</summary>
+    public string[] AnimeTitleLanguageOptions { get; } = ["English", "Romaji"];
 
     /// <summary>Preview text showing current font scale.</summary>
     public string FontPreviewText => "The quick brown fox jumps over the lazy dog. Media Match renames your media files automatically.";
@@ -168,17 +326,60 @@ public partial class SettingsViewModel : ViewModelBase
         _ => "Medium — 14px base size"
     };
 
-    partial void OnMovieRenamePatternChanged(string value) => UpdateRenamePreview();
-    partial void OnSeriesRenamePatternChanged(string value) => UpdateRenamePreview();
-    partial void OnAnimeRenamePatternChanged(string value) => UpdateRenamePreview();
+    partial void OnMovieRenamePatternChanged(string value)
+    {
+        UpdateRenamePreview();
+        UpdateDirtyState();
+    }
 
-    partial void OnSelectedThemeIndexChanged(int value) => ApplyTheme((ThemeMode)value);
+    partial void OnSeriesRenamePatternChanged(string value)
+    {
+        UpdateRenamePreview();
+        UpdateDirtyState();
+    }
+
+    partial void OnAnimeRenamePatternChanged(string value)
+    {
+        UpdateRenamePreview();
+        UpdateDirtyState();
+    }
+
+    partial void OnMovieOutputFolderChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasMovieOutputFolder));
+        UpdateRenamePreview();
+        UpdateDirtyState();
+    }
+
+    partial void OnSeriesOutputFolderChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSeriesOutputFolder));
+        UpdateRenamePreview();
+        UpdateDirtyState();
+    }
+
+    partial void OnSelectedThemeIndexChanged(int value)
+    {
+        ApplyTheme((ThemeMode)value);
+        UpdateDirtyState();
+    }
+
     partial void OnSelectedFontScaleIndexChanged(int value)
     {
         ApplyFontScale((FontScale)value);
         OnPropertyChanged(nameof(FontPreviewCaption));
         OnPropertyChanged(nameof(FontPreviewSize));
+        UpdateDirtyState();
     }
+
+    partial void OnSelectedAnimeTitleLanguageIndexChanged(int value) =>
+        UpdateDirtyState();
+
+    /// <summary>Gets a value indicating whether a movie output folder is configured.</summary>
+    public bool HasMovieOutputFolder => !string.IsNullOrWhiteSpace(MovieOutputFolder);
+
+    /// <summary>Gets a value indicating whether a series output folder is configured.</summary>
+    public bool HasSeriesOutputFolder => !string.IsNullOrWhiteSpace(SeriesOutputFolder);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SettingsViewModel"/> class.
@@ -189,20 +390,28 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="liveSettingsService">Applies successfully persisted settings to live providers.</param>
     /// <param name="metadataCache">Persistent metadata cache to clear.</param>
     /// <param name="expressionEngine">Expression engine used to validate rename patterns.</param>
+    /// <param name="navigationService">Navigation service used by the first-run action.</param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
         IUpdateCheckService? updateCheckService = null,
         ILiveSettingsService? liveSettingsService = null,
         MetadataCache? metadataCache = null,
-        IExpressionEngine? expressionEngine = null)
+        IExpressionEngine? expressionEngine = null,
+        INavigationService? navigationService = null,
+        IProviderKeyValidator? providerKeyValidator = null,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
         _updateCheckService = updateCheckService;
         _liveSettingsService = liveSettingsService;
         _metadataCache = metadataCache;
+        _navigationService = navigationService;
+        _providerKeyValidator = providerKeyValidator;
         _expressionEngine = expressionEngine ?? new ScribanExpressionEngine();
+        BuiltInProviders = CreateBuiltInProviders(providerRegistry);
+        RefreshCredentialRecoveryNotice();
         UpdateRenamePreview();
     }
 
@@ -220,9 +429,12 @@ public partial class SettingsViewModel : ViewModelBase
         try
         {
             var settings = await _settingsRepository.LoadAsync();
+            RefreshCredentialRecoveryNotice();
 
             TmdbApiKey = settings.ApiKeys.TmdbApiKey;
+            OmdbApiKey = settings.ApiKeys.OmdbApiKey;
             TvdbApiKey = settings.ApiKeys.TvdbApiKey;
+            TvdbPin = settings.ApiKeys.TvdbPin;
             OpenSubtitlesApiKey = settings.ApiKeys.OpenSubtitlesApiKey;
 
             MovieRenamePattern = settings.RenamePatterns.MoviePattern;
@@ -234,6 +446,8 @@ public partial class SettingsViewModel : ViewModelBase
 
             SelectedThemeIndex = (int)settings.ThemeMode;
             SelectedFontScaleIndex = (int)settings.FontScale;
+            SelectedAnimeTitleLanguageIndex = (int)settings.AnimeTitleLanguage;
+            CaptureSavedDraft();
             HasLoadedSettings = true;
         }
         catch
@@ -274,12 +488,20 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
+            TmdbApiKey = TmdbApiKey.Trim();
+            OmdbApiKey = OmdbApiKey.Trim();
+            TvdbApiKey = TvdbApiKey.Trim();
+            TvdbPin = TvdbPin.Trim();
+            OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
+
             try
             {
                 await _settingsRepository.UpdateAsync(settings =>
                 {
                     settings.ApiKeys.TmdbApiKey = TmdbApiKey.Trim();
+                    settings.ApiKeys.OmdbApiKey = OmdbApiKey.Trim();
                     settings.ApiKeys.TvdbApiKey = TvdbApiKey.Trim();
+                    settings.ApiKeys.TvdbPin = TvdbPin.Trim();
                     settings.ApiKeys.OpenSubtitlesApiKey = OpenSubtitlesApiKey.Trim();
                     settings.RenamePatterns.MoviePattern = MovieRenamePattern;
                     settings.RenamePatterns.SeriesPattern = SeriesRenamePattern;
@@ -288,6 +510,8 @@ public partial class SettingsViewModel : ViewModelBase
                     settings.OutputFolders.SeriesRoot = SeriesOutputFolder;
                     settings.ThemeMode = (ThemeMode)SelectedThemeIndex;
                     settings.FontScale = (FontScale)SelectedFontScaleIndex;
+                    settings.AnimeTitleLanguage =
+                        (AnimeTitleLanguage)SelectedAnimeTitleLanguageIndex;
                 });
             }
             catch (SettingsPersistenceException)
@@ -298,6 +522,8 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
+            RefreshCredentialRecoveryNotice();
+            CaptureSavedDraft();
             ShowWelcomeBanner = false;
             if (_liveSettingsService is not null)
             {
@@ -333,6 +559,42 @@ public partial class SettingsViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand(CanExecute = nameof(CanDiscardSettings))]
+    private void DiscardSettings()
+    {
+        if (_savedDraft is null)
+            return;
+
+        _isApplyingSnapshot = true;
+        try
+        {
+            TmdbApiKey = _savedDraft.TmdbApiKey;
+            OmdbApiKey = _savedDraft.OmdbApiKey;
+            TvdbApiKey = _savedDraft.TvdbApiKey;
+            TvdbPin = _savedDraft.TvdbPin;
+            OpenSubtitlesApiKey = _savedDraft.OpenSubtitlesApiKey;
+            MovieRenamePattern = _savedDraft.MovieRenamePattern;
+            SeriesRenamePattern = _savedDraft.SeriesRenamePattern;
+            AnimeRenamePattern = _savedDraft.AnimeRenamePattern;
+            MovieOutputFolder = _savedDraft.MovieOutputFolder;
+            SeriesOutputFolder = _savedDraft.SeriesOutputFolder;
+            SelectedThemeIndex = _savedDraft.SelectedThemeIndex;
+            SelectedFontScaleIndex = _savedDraft.SelectedFontScaleIndex;
+            SelectedAnimeTitleLanguageIndex =
+                _savedDraft.SelectedAnimeTitleLanguageIndex;
+        }
+        finally
+        {
+            _isApplyingSnapshot = false;
+        }
+
+        UpdateDirtyState();
+        SetStatus("Unsaved changes discarded.", SettingsStatusSeverity.Informational);
+    }
+
+    [RelayCommand]
+    private void NavigateToHome() => _navigationService?.NavigateTo("home");
+
     [RelayCommand]
     private void ClearTmdbApiKey()
     {
@@ -340,10 +602,49 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void ClearOmdbApiKey()
+    {
+        OmdbApiKey = string.Empty;
+    }
+
+    [RelayCommand]
     private void ClearTvdbApiKey()
     {
         TvdbApiKey = string.Empty;
+        TvdbPin = string.Empty;
     }
+
+    [RelayCommand(CanExecute = nameof(CanTestTmdbApiKey))]
+    private async Task TestTmdbApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "tmdb",
+            TmdbApiKey,
+            secondaryCredential: null,
+            setResult: result => TmdbTestStatus = result);
+
+    [RelayCommand(CanExecute = nameof(CanTestOmdbApiKey))]
+    private async Task TestOmdbApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "omdb",
+            OmdbApiKey,
+            secondaryCredential: null,
+            setResult: result => OmdbTestStatus = result);
+
+    [RelayCommand(CanExecute = nameof(CanTestTvdbApiKey))]
+    private async Task TestTvdbApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "tvdb",
+            TvdbApiKey,
+            TvdbPin,
+            setResult: result => TvdbTestStatus = result);
+
+    [RelayCommand(CanExecute = nameof(CanTestOpenSubtitlesApiKey))]
+    private async Task TestOpenSubtitlesApiKeyAsync() =>
+        await TestProviderKeyAsync(
+            "opensubtitles",
+            OpenSubtitlesApiKey,
+            secondaryCredential: null,
+            setResult: result => OpenSubtitlesTestStatus = result);
 
     [RelayCommand]
     private void ClearOpenSubtitlesApiKey()
@@ -378,7 +679,7 @@ public partial class SettingsViewModel : ViewModelBase
                 : Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
     private async Task CheckForUpdatesAsync()
     {
         if (_updateCheckService is null)
@@ -418,6 +719,12 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void ClearMovieOutputFolder() => MovieOutputFolder = string.Empty;
+
+    [RelayCommand]
+    private void ClearSeriesOutputFolder() => SeriesOutputFolder = string.Empty;
+
+    [RelayCommand]
     private async Task BrowseMovieOutputFolderAsync()
     {
         var path = await PickFolderAsync();
@@ -441,9 +748,19 @@ public partial class SettingsViewModel : ViewModelBase
             SetStatus("TMDB API key contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
+        if (!IsValidApiKey(OmdbApiKey))
+        {
+            SetStatus("OMDb API key contains invalid characters.", SettingsStatusSeverity.Error);
+            return false;
+        }
         if (!IsValidApiKey(TvdbApiKey))
         {
             SetStatus("TVDB API key contains invalid characters.", SettingsStatusSeverity.Error);
+            return false;
+        }
+        if (!IsValidApiKey(TvdbPin))
+        {
+            SetStatus("TVDB subscriber PIN contains invalid characters.", SettingsStatusSeverity.Error);
             return false;
         }
         if (!IsValidApiKey(OpenSubtitlesApiKey))
@@ -482,22 +799,34 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void UpdateRenamePreview()
     {
-        var bindings = CreateRenamePreviewBindings();
+        var bindings = RenamePreviewBindings.Create();
         RenamePreview = string.Join(
             '\n',
-            FormatRenamePreview("Movie", MovieRenamePattern, bindings.Movie),
-            FormatRenamePreview("Series", SeriesRenamePattern, bindings.Episode),
-            FormatRenamePreview("Anime", AnimeRenamePattern, bindings.Episode));
+            FormatRenamePreview(
+                "Movie",
+                MovieRenamePattern,
+                bindings.Movie,
+                MovieOutputFolder),
+            FormatRenamePreview(
+                "Series",
+                SeriesRenamePattern,
+                bindings.Series,
+                SeriesOutputFolder),
+            FormatRenamePreview(
+                "Anime",
+                AnimeRenamePattern,
+                bindings.Anime,
+                SeriesOutputFolder));
     }
 
     private bool TryValidateRenamePatterns(out string? error)
     {
-        var bindings = CreateRenamePreviewBindings();
+        var bindings = RenamePreviewBindings.Create();
         foreach (var candidate in new[]
         {
             ("Movie", MovieRenamePattern, bindings.Movie),
-            ("Series", SeriesRenamePattern, bindings.Episode),
-            ("Anime", AnimeRenamePattern, bindings.Episode)
+            ("Series", SeriesRenamePattern, bindings.Series),
+            ("Anime", AnimeRenamePattern, bindings.Anime)
         })
         {
             if (!TryRenderRenamePattern(
@@ -517,10 +846,20 @@ public partial class SettingsViewModel : ViewModelBase
     private string FormatRenamePreview(
         string label,
         string pattern,
-        IMediaBindings bindings) =>
+        IMediaBindings bindings,
+        string outputFolder) =>
         TryRenderRenamePattern(label, pattern, bindings, out var preview, out var error)
-            ? $"{label}: {preview}"
+            ? $"{label} ({(string.IsNullOrWhiteSpace(outputFolder) ? "in place" : "organized")}): " +
+                FormatPreviewPath(preview, outputFolder)
             : $"{label}: Error — {error}";
+
+    private static string FormatPreviewPath(string renderedPath, string outputFolder) =>
+        string.IsNullOrWhiteSpace(outputFolder)
+            ? Path.GetFileName(renderedPath)
+            : Path.Combine(
+                [outputFolder, .. renderedPath.Split(
+                    ['/', '\\'],
+                    StringSplitOptions.RemoveEmptyEntries)]);
 
     private bool TryRenderRenamePattern(
         string label,
@@ -538,22 +877,164 @@ public partial class SettingsViewModel : ViewModelBase
 
         preview = _expressionEngine.Evaluate(pattern, bindings);
         if (!string.IsNullOrWhiteSpace(preview))
+        {
+            var extension = bindings.GetValue("extension")?.ToString();
+            if (!string.IsNullOrEmpty(extension) &&
+                !preview.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                preview += extension;
+            }
+
             return true;
+        }
 
         error = $"{label} pattern produced an empty result.";
         preview = string.Empty;
         return false;
     }
 
-    private static (IMediaBindings Movie, IMediaBindings Episode) CreateRenamePreviewBindings()
+    private void CaptureSavedDraft()
     {
-        var movie = MediaBindings.ForMovie(
-            new Movie("Inception", 2010),
-            filePath: "Inception.2010.mkv");
-        var episode = MediaBindings.ForEpisode(
-            new Episode("Breaking Bad", 1, 1, "Pilot"),
-            filePath: "Breaking.Bad.S01E01.mkv");
-        return (movie, episode);
+        _savedDraft = new SettingsDraft(
+            TmdbApiKey,
+            OmdbApiKey,
+            TvdbApiKey,
+            TvdbPin,
+            OpenSubtitlesApiKey,
+            MovieRenamePattern,
+            SeriesRenamePattern,
+            AnimeRenamePattern,
+            MovieOutputFolder,
+            SeriesOutputFolder,
+            SelectedThemeIndex,
+            SelectedFontScaleIndex,
+            SelectedAnimeTitleLanguageIndex);
+        IsDirty = false;
+        NotifyClearStateChanged();
+    }
+
+    private void UpdateDirtyState()
+    {
+        if (_isApplyingSnapshot ||
+            IsLoading ||
+            IsSaving ||
+            _savedDraft is null)
+        {
+            return;
+        }
+
+        var current = new SettingsDraft(
+            TmdbApiKey,
+            OmdbApiKey,
+            TvdbApiKey,
+            TvdbPin,
+            OpenSubtitlesApiKey,
+            MovieRenamePattern,
+            SeriesRenamePattern,
+            AnimeRenamePattern,
+            MovieOutputFolder,
+            SeriesOutputFolder,
+            SelectedThemeIndex,
+            SelectedFontScaleIndex,
+            SelectedAnimeTitleLanguageIndex);
+        IsDirty = current != _savedDraft;
+    }
+
+    private void NotifyClearStateChanged()
+    {
+        OnPropertyChanged(nameof(CanClearTmdbApiKey));
+        OnPropertyChanged(nameof(CanClearOmdbApiKey));
+        OnPropertyChanged(nameof(CanClearTvdbApiKey));
+        OnPropertyChanged(nameof(CanClearOpenSubtitlesApiKey));
+    }
+
+    private async Task TestProviderKeyAsync(
+        string providerId,
+        string credential,
+        string? secondaryCredential,
+        Action<string> setResult)
+    {
+        if (_providerKeyValidator is null)
+        {
+            setResult("Couldn't reach provider");
+            return;
+        }
+
+        setResult("Testing…");
+        var result = await _providerKeyValidator.ValidateAsync(
+            providerId,
+            credential,
+            secondaryCredential);
+        setResult(result.Message ??
+            result.Status switch
+            {
+                ProviderKeyValidationStatus.Valid => "Valid",
+                ProviderKeyValidationStatus.InvalidKey => "Invalid key",
+                _ => "Couldn't reach provider"
+            });
+    }
+
+    private void RefreshCredentialRecoveryNotice()
+    {
+        var archivePath =
+            (_settingsRepository as ICredentialRecoveryState)?
+                .CredentialRecoveryArchivePath;
+        _isApplyingCredentialRecoveryState = true;
+        try
+        {
+            CredentialRecoveryArchivePath =
+                string.IsNullOrWhiteSpace(archivePath)
+                    ? string.Empty
+                    : archivePath;
+            ShowCredentialRecoveryNotice =
+                !string.IsNullOrWhiteSpace(archivePath);
+            OnPropertyChanged(nameof(CredentialRecoveryArchivePath));
+        }
+        finally
+        {
+            _isApplyingCredentialRecoveryState = false;
+        }
+    }
+
+    private static IReadOnlyList<ProviderReadySettings> CreateBuiltInProviders(
+        IMediaProviderRegistry? registry)
+    {
+        if (registry is null)
+        {
+            return new ProviderReadySettings[]
+            {
+                new("tvmaze", "TVmaze", "TV show matching", "SettingsTvmazeReady", "TVmaze ready without configuration", true),
+                new("wikidata", "Wikidata", "Movie matching", "SettingsWikidataReady", "Wikidata ready without configuration", true)
+            };
+        }
+
+        var providers = registry.Providers
+            // Local-index providers report live status through their own settings card;
+            // this list is built once and would go stale after an index install or removal.
+            .Where(provider => provider.AuthMode == ProviderAuthMode.Keyless)
+            .Where(provider =>
+                !provider.Id.Equals("nfo", StringComparison.OrdinalIgnoreCase) &&
+                !provider.Id.Equals("xml", StringComparison.OrdinalIgnoreCase))
+            .Where(provider => provider.IsConfigured)
+            .Select(provider => new ProviderReadySettings(
+                provider.Id,
+                provider.DisplayName,
+                provider.SupportedKinds switch
+                {
+                    var kinds when (kinds & MediaKinds.Movie) != 0 &&
+                                   (kinds & (MediaKinds.TvEpisode | MediaKinds.Anime)) != 0 =>
+                        "Movie and TV metadata",
+                    var kinds when (kinds & MediaKinds.Movie) != 0 =>
+                        "Movie matching",
+                    _ => "TV show matching"
+                },
+                $"Settings{new string(provider.Id.Where(char.IsLetterOrDigit).ToArray())}Ready",
+                $"{provider.DisplayName} ready without configuration",
+                provider.IsConfigured))
+            .OrderBy(provider => provider.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return providers;
     }
 
     private void SetStatus(string message, SettingsStatusSeverity severity =
@@ -572,6 +1053,21 @@ public partial class SettingsViewModel : ViewModelBase
             Microsoft.UI.Xaml.Controls.InfoBarSeverity.Error => SettingsStatusSeverity.Error,
             _ => SettingsStatusSeverity.Informational
         });
+
+    private sealed record SettingsDraft(
+        string TmdbApiKey,
+        string OmdbApiKey,
+        string TvdbApiKey,
+        string TvdbPin,
+        string OpenSubtitlesApiKey,
+        string MovieRenamePattern,
+        string SeriesRenamePattern,
+        string AnimeRenamePattern,
+        string MovieOutputFolder,
+        string SeriesOutputFolder,
+        int SelectedThemeIndex,
+        int SelectedFontScaleIndex,
+        int SelectedAnimeTitleLanguageIndex);
 
     /// <summary>
     /// Applies the theme to the root element and updates title bar colors.
@@ -663,4 +1159,31 @@ public partial class SettingsViewModel : ViewModelBase
         titleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
     }
 #endif
+}
+
+/// <summary>Read-only settings row for a provider that requires no API key.</summary>
+public sealed class ProviderReadySettings
+{
+    public ProviderReadySettings(
+        string id,
+        string displayName,
+        string description,
+        string automationId,
+        string automationName,
+        bool isReady)
+    {
+        Id = id;
+        DisplayName = displayName;
+        Description = description;
+        AutomationId = automationId;
+        AutomationName = automationName;
+        IsReady = isReady;
+    }
+
+    public string Id { get; }
+    public string DisplayName { get; }
+    public string Description { get; }
+    public string AutomationId { get; }
+    public string AutomationName { get; }
+    public bool IsReady { get; }
 }

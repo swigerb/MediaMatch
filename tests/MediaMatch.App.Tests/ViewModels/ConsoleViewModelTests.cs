@@ -58,8 +58,8 @@ public sealed class ConsoleViewModelTests
         viewModel.Entries.Select(entry => entry.Text)
             .Should().Equal(Enumerable.Range(9_872, 128).Select(index => $"event {index}"));
         viewModel.DiscardedEntryCount.Should().Be(9_873);
-        viewModel.StatusText.Should().Be("Completed");
-        viewModel.LiveRegionText.Should().Contain("Command completed");
+        viewModel.StatusText.Should().Be("Completed (exit 0)");
+        viewModel.LiveRegionText.Should().Contain("exit code 0");
     }
 
     [Fact]
@@ -170,10 +170,11 @@ public sealed class ConsoleViewModelTests
 
         executor.CancellationObserved.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();
-        viewModel.StatusText.Should().Be("Canceled");
+        viewModel.StatusText.Should().Be("Cancelled (exit 130)");
+        viewModel.Entries.Last().Text.Should().Be("Exit code: 130.");
         viewModel.Entries.Should().Contain(entry =>
-            entry.Kind == ConsoleEntryKind.Warning &&
-            entry.Text == "Command canceled.");
+            entry.Kind == ConsoleEntryKind.Cancelled &&
+            entry.Text == "Command cancelled.");
     }
 
     [Fact]
@@ -189,7 +190,7 @@ public sealed class ConsoleViewModelTests
         await execution;
 
         executor.CancellationObserved.Task.IsCompletedSuccessfully.Should().BeTrue();
-        viewModel.StatusText.Should().Be("Canceled");
+        viewModel.StatusText.Should().Be("Cancelled (exit 130)");
     }
 
     [Fact]
@@ -208,9 +209,9 @@ public sealed class ConsoleViewModelTests
         dispatcher.ReleaseFinalFlush.TrySetResult();
         await execution;
 
-        viewModel.StatusText.Should().Be("Completed");
+        viewModel.StatusText.Should().Be("Completed (exit 0)");
         viewModel.Entries.Should().Contain(entry => entry.Text == "Finished");
-        viewModel.Entries.Should().NotContain(entry => entry.Text == "Command canceled.");
+        viewModel.Entries.Should().NotContain(entry => entry.Text == "Command cancelled.");
     }
 
     [Fact]
@@ -242,10 +243,10 @@ public sealed class ConsoleViewModelTests
 
         executor.Stopped.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();
-        viewModel.StatusText.Should().Be("Canceled");
+        viewModel.StatusText.Should().Be("Cancelled (exit 130)");
         viewModel.Entries.Should().Contain(entry =>
-            entry.Kind == ConsoleEntryKind.Warning &&
-            entry.Text == "Command canceled.");
+            entry.Kind == ConsoleEntryKind.Cancelled &&
+            entry.Text == "Command cancelled.");
     }
 
     [Fact]
@@ -277,7 +278,111 @@ public sealed class ConsoleViewModelTests
 
         executor.Stopped.Task.IsCompletedSuccessfully.Should().BeTrue();
         viewModel.IsBusy.Should().BeFalse();
-        viewModel.StatusText.Should().Be("Canceled");
+        viewModel.StatusText.Should().Be("Cancelled (exit 130)");
+    }
+
+    [Theory]
+    [InlineData(0, "Completed (exit 0)")]
+    [InlineData(1, "Failed (exit 1)")]
+    [InlineData(2, "Usage error (exit 2)")]
+    [InlineData(130, "Cancelled (exit 130)")]
+    public async Task ExecuteAsync_ResultExitCode_ControlsStatus(
+        int exitCode,
+        string expectedStatus)
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(new ConsoleEntry(
+                ConsoleEntryKind.Info,
+                "Result",
+                exitCode: exitCode)));
+        viewModel.InputText = "match library";
+
+        await viewModel.ExecuteAsync();
+
+        viewModel.StatusText.Should().Be(expectedStatus);
+    }
+
+    [Fact]
+    public async Task BuildCopyText_JsonEnvelope_RemainsContiguousWithinCommandFraming()
+    {
+        var json = "{\"command\":\"scan\",\"exitCode\":0}";
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(
+                new ConsoleEntry(
+                    ConsoleEntryKind.Success,
+                    json,
+                    severityLabel: "JSON",
+                    copyAsRaw: true,
+                    exitCode: 0),
+                new ConsoleEntry(
+                    ConsoleEntryKind.Success,
+                    "Exit code: 0.",
+                    exitCode: 0)));
+        viewModel.InputText = "scan sample.mkv --json";
+
+        await viewModel.ExecuteAsync();
+
+        var copy = viewModel.BuildCopyText();
+        var lines = copy.Split(Environment.NewLine);
+        lines[0].Should().MatchRegex(@"^\d{2}:\d{2}:\d{2} \[INFO\] > scan sample\.mkv --json$");
+        lines[1].Should().Be(json);
+        lines[2].Should().MatchRegex(@"^\d{2}:\d{2}:\d{2} \[OK\] Exit code: 0\.$");
+    }
+
+    [Fact]
+    public void Sanitize_ProseAndCredentialValues_OnlyRedactsCredentials()
+    {
+        var prose = "Dump effective non-secret configuration.";
+        ConsoleTextSanitizer.Sanitize(prose).Should().Be(prose);
+        ConsoleTextSanitizer.Sanitize(
+                "--api-key MEDIAMATCH_SYNTHETIC_SECRET_MARKER")
+            .Should().Be("--api-key <redacted>");
+        ConsoleTextSanitizer.Sanitize(
+                """{"tmdb_api_key":"MEDIAMATCH_SYNTHETIC_SECRET_MARKER"}""")
+            .Should().Be("""{"tmdb_api_key":"<redacted>"}""");
+    }
+
+    [Theory]
+    [InlineData("--pattern: Invalid pattern: Unknown or unavailable token: \\u003Cinput\\u003E(1,9) : error : The variable or function \\u0060bogus_token\\u0060 was not found")]
+    [InlineData("--pattern: Invalid pattern: Unknown or unavailable token: <input>(1,9) : error : The variable or function `bogus_token` was not found")]
+    public void Sanitize_TemplateDiagnosticLocation_IsNotRedacted(string diagnostic)
+    {
+        var envelope = $$"""{"errors":["{{diagnostic.Replace("\"", "\\\"")}}"]}""";
+
+        ConsoleTextSanitizer.Sanitize(diagnostic).Should().Be(diagnostic);
+        ConsoleTextSanitizer.Sanitize(envelope).Should().Be(envelope);
+    }
+
+    [Theory]
+    [InlineData("token: MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    [InlineData("api_key=MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "api_key=<redacted>")]
+    [InlineData("""{"plex_token": "MEDIAMATCH_SYNTHETIC_SECRET_MARKER"}""", """{"plex_token": "<redacted>"}""")]
+    [InlineData("token: <input>MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    [InlineData("token: <input>(1,9)MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    [InlineData("token: \\u003Cinput\\u003E(1,9)MEDIAMATCH_SYNTHETIC_SECRET_MARKER", "token: <redacted>")]
+    public void Sanitize_CredentialValuesNearTemplateDiagnosticFix_RemainRedacted(string input, string expected) =>
+        ConsoleTextSanitizer.Sanitize(input).Should().Be(expected);
+
+    [Fact]
+    public void Sanitize_JsonEnvelopeWithNonStringCredentialValues_RemainsParseable()
+    {
+        var json = """
+            {
+              "tmdb_api_key": null,
+              "plexTokenConfigured": true,
+              "secretCount": 2,
+              "items": [{ "apiKey": "MEDIAMATCH_SYNTHETIC_SECRET_MARKER" }],
+              "exitCode": 0
+            }
+            """;
+
+        var sanitized = ConsoleTextSanitizer.Sanitize(json);
+
+        sanitized.Should().NotContain("MEDIAMATCH_SYNTHETIC_SECRET_MARKER");
+        using var document = System.Text.Json.JsonDocument.Parse(sanitized);
+        document.RootElement.GetProperty("exitCode").GetInt32().Should().Be(0);
+        document.RootElement.GetProperty("items")[0].GetProperty("apiKey").GetString()
+            .Should().Be("<redacted>");
     }
 
     [Fact]

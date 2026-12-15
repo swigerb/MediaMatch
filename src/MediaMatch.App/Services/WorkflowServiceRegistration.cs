@@ -36,6 +36,11 @@ internal static class WorkflowServiceRegistration
         services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
         services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
         services.AddSingleton<MediaMatchCommandLine>();
+        if (services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ILocalImdbIndexService)))
+        {
+            services.AddSingleton<LocalImdbIndexCommandService>();
+        }
 
         services.AddSingleton<HomeViewModel>(sp => new HomeViewModel(
             sp.GetRequiredService<IBatchOperationService>(),
@@ -45,16 +50,37 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISettingsRepository>(),
             sp.GetRequiredService<IRenamePreviewService>(),
             sp.GetRequiredService<MediaFileDiscovery>(),
-            sp.GetRequiredService<ProductionWorkflowSettings>()));
+            sp.GetRequiredService<ProductionWorkflowSettings>(),
+            providerRegistry: sp.GetRequiredService<IMediaProviderRegistry>(),
+            navigationService: sp.GetService<INavigationService>()
+#if !MEDIAMATH_TESTS
+            , dialogService: sp.GetRequiredService<IDialogService>()
+#endif
+            ));
         services.AddTransient<SettingsViewModel>();
+        if (services.Any(descriptor =>
+                descriptor.ServiceType == typeof(ILocalImdbIndexService)))
+        {
+            services.AddTransient<LocalImdbIndexViewModel>();
+        }
+#if !MEDIAMATH_TESTS
+        services.AddTransient<HistoryViewModel>(sp => new HistoryViewModel(
+            sp.GetRequiredService<IUndoService>(),
+            dialogService: sp.GetRequiredService<IDialogService>()));
+#else
         services.AddTransient<HistoryViewModel>();
+#endif
         services.AddTransient<ExpressionEditorViewModel>();
-        services.AddTransient<PresetEditorViewModel>();
+        services.AddTransient<PresetEditorViewModel>(sp =>
+            new PresetEditorViewModel(
+                sp.GetRequiredService<IExpressionEngine>(),
+                sp.GetRequiredService<IMediaProviderRegistry>()));
         services.AddTransient<EpisodesPanelViewModel>(EpisodesPanelViewModel.Create);
         services.AddTransient<SubtitlePanelViewModel>(sp => new SubtitlePanelViewModel(
             sp.GetService<ISubtitleProvider>(),
             sp.GetRequiredService<ISubtitleDownloadService>(),
             sp.GetRequiredService<IFolderPickerService>(),
+            sp.GetService<INavigationService>(),
             sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
         services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
             sp.GetRequiredService<IChecksumService>(),

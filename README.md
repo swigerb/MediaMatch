@@ -61,10 +61,10 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 - **Drag-and-drop import** — Files and folders share a serialized import path; the reported Explorer folder-drop failure still needs confirmation on the new installed candidate ([#39](https://github.com/swigerb/MediaMatch/issues/39))
 - **6 Operating Modes** — Switch instantly via SelectorBar:
   - **Rename** — Match and rename movies, TV, anime
-  - **Episodes** — Episode-focused matching with season/episode detection
+  - **Episodes** — Search for a series using a configured provider. The first search defaults to All Seasons, Airdate and English.
   - **Subtitles (Preview/gated)** — Search/download contracts are covered; native panel acceptance remains open
   - **SFV (Preview/gated)** — Checksum verification behavior is gated
-  - **Filter** — MediaInfo-powered filtering and inspection
+  - **Filter** — Select a file to inspect its type, filesystem attributes and MediaInfo. Archive contents and multipart inspection are not available.
   - **List** — Pattern-based export for file lists
 
 ### Smart Matching
@@ -73,16 +73,22 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 - **Multi-Episode Support** — 6 regex patterns for multi-episode detection with Plex/Jellyfin naming output (`S01E01-E02`)
 - **Confidence Thresholds** — 0.85 strict / 0.60 opportunistic, fully configurable
 
-### Metadata Providers
-- **TVMaze** — Keyless public-API default TV-series and episode metadata; results remain subject to exact title and season/episode identity checks
-- **TMDb** — Movies and TV series with artwork
-- **Wikidata** — Keyless movie identity, release-year disambiguation, and IMDb/TMDb IDs (CC0)
-- **TVDb** — Optional keyed TV series provider with episode-level metadata
-- **AniDB** — Registered-client ID lookup and XML episode/info parsing with bounded retries and a dedicated 1-req/2s rate limiter; title-to-ID search is disabled until a verified title index is available
-- **OpenSubtitles** — Subtitle search and download
-- **MusicBrainz + AcoustID components** — Music metadata and fingerprinting implementations exist; the complete desktop music workflow is not release-qualified
-- **Local NFO/XML (Preview)** — Recognized, validated movie and episode sidecars provide keyless matches with file-local precedence; missing numbering is rejected
-- **AI/LLM components** — OpenAI, Azure OpenAI and Ollama implement `ILlmProvider`; this does not claim a complete end-user AI-renaming workflow
+## Metadata providers and attribution
+
+- **TVmaze** — "TV data provided by TVmaze, licensed under CC BY-SA 4.0." ([TVmaze API](https://www.tvmaze.com/api), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/))
+- **TMDB** — "This product uses the TMDB API but is not endorsed or certified by TMDB." ([TMDB](https://www.themoviedb.org/))
+- **Wikidata** — "Movie data from Wikidata, available under CC0 1.0 (public domain)." ([Wikidata](https://www.wikidata.org/), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/))
+- **TheTVDB** — "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB." ([TheTVDB](https://thetvdb.com/))
+- **OMDb** — "Optional BYOK provider: OMDb API." ([OMDb API](https://www.omdbapi.com/))
+- **AniList** — "Anime data provided by the AniList public API." ([AniList](https://anilist.co/))
+- **Jikan (MyAnimeList)** — "Anime episode data provided by Jikan, an unofficial MyAnimeList API." ([Jikan](https://jikan.moe/), [MyAnimeList](https://myanimelist.net/))
+- **IMDb Non-Commercial Datasets (optional)** — "Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use." ([IMDb Non-Commercial Datasets](https://developer.imdb.com/non-commercial-datasets/))
+
+The following local and registered providers also expose attribution metadata:
+
+- **NFO** — "Local metadata read from NFO sidecar files." ([MediaMatch](https://github.com/swigerb/MediaMatch))
+- **XML** — "Local metadata read from XML sidecar files." ([MediaMatch](https://github.com/swigerb/MediaMatch))
+- **AniDB** — "Metadata supplied by AniDB." ([AniDB](https://anidb.net/))
 
 ### Expression Editor
 - **Visual Expression Builder** — Construct rename patterns with syntax highlighting and token insertion
@@ -172,10 +178,16 @@ The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata
 **First run**
 
 1. Start matching with TVMaze for TV episodes or Wikidata for movies; no key is required. Optionally open **Settings** and save a TMDb or TVDb key to use those providers. A valid local NFO/XML sidecar also works without a key.
-2. Open **Home**, add files, and start Match/Preview.
-3. Review each matched title/year or season/episode and provider ID.
-4. Tick only the reviewed rows you want to apply.
-5. Choose Move, Copy, Symlink, or Test, then Apply.
+2. Open **Home** and add files or a folder. **Match** includes all files until you check individual **Source Files**. Use **Select all files** to include them all again. Clearing an explicit selection disables **Match**.
+3. Leave **Move** selected for a normal rename, then choose **Match**. This creates a preview without changing any files.
+4. Review each source beside its proposed name, folder and provider ID. **Matched Names** preselects a group only if the file and its companions all have a confirmed identity, at least 85% confidence and no warnings or failures. Uncheck anything you don't want to change. The header checkbox selects or clears all eligible results.
+5. Choose **Apply**. With no output folder set, each file stays in its original folder. For example, `Barry\Season 04\Barry.S04E01.mp4` becomes `Barry\Season 04\Barry - S04E01 - yikes.mp4`.
+
+To organize files into subfolders, choose an output folder in **Settings** or in a preset. The full naming pattern is applied under that folder. To switch back to renaming in place, clear the output folder, save settings, and make sure the active preset doesn't specify another folder. Run **Match** again to review the new destinations. **Copy** explicitly keeps the originals; **Test** makes no file changes.
+
+After **Apply**, use **Undo Batch** to revert that batch. Starting another match or changing the action or data source retires the inline undo button. To revert an earlier batch, select its session in **History**.
+
+In the Windows source build after preview.8, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. The installed preview.8 still uses the navigation item and does not include the new selection and in-place rename behavior.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
@@ -204,6 +216,15 @@ dotnet build src\MediaMatch.CLI
 # Run tests
 dotnet test
 ```
+
+### Isolated settings and logs
+
+The CLI and desktop apps honor `MEDIAMATCH_SETTINGS_DIR` for persistent
+settings, credentials, cache, indexes, and undo data, and
+`MEDIAMATCH_LOG_DIR` for rolling logs. These variables are intended for tests
+and isolated/disposable profiles; use absolute paths. Relative values retain
+the CLI's existing behavior of resolving against the process working
+directory; null, empty, and whitespace-only values use the normal defaults.
 
 ### Live TVMaze acceptance test
 
@@ -352,12 +373,22 @@ silently uses an input file's parent as a library destination.
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+O` | Add folder |
+| `Ctrl+O` | Add files |
 | `Ctrl+A` | Select all files |
 | `Delete` | Remove selected files |
-| `Ctrl+Z` | Undo last rename |
+| `Ctrl+Z` | Undo the completed batch |
 | `F5` | Refresh / re-scan folder |
-| `F1` | Open keyboard shortcuts reference dialog |
+| `Ctrl+M` | Match and build a reviewable plan |
+| `Ctrl+Enter` | Apply the reviewed plan |
+| `Ctrl+Shift+T` | Test / dry run the reviewed plan |
+| `Ctrl+P` | Open Presets |
+| `Ctrl+1` through `Ctrl+6` | Select Home tabs in order: Rename, Episodes, Subtitles, SFV, Filter, List |
+| `Ctrl+,` | Open Settings |
+| `F1` | Open the keyboard shortcuts reference |
+| `Ctrl+Shift+C` | Show or hide the command console |
+
+Workflow shortcuts are inactive while typing, while the command console is open, or while a dialog is open.
+Apply runs only when a reviewed plan is eligible, and its exact reviewed selections and action are used.
 
 ---
 

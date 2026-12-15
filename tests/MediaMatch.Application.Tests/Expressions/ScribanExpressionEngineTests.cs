@@ -149,6 +149,57 @@ public sealed class ScribanExpressionEngineTests
         error.Should().NotBeNullOrEmpty();
     }
 
+    [Fact]
+    public void Validate_UnknownToken_ReturnsActionableMessageWithoutCompilerPrefix()
+    {
+        var isValid = _engine.Validate("{unknown_token}", out var error);
+
+        isValid.Should().BeFalse();
+        error.Should().Be(
+            "Unknown token 'unknown_token'. Choose a token from the current category.");
+        error.Should().NotContain("<input>").And.NotContain(" : error : ");
+    }
+
+    [Fact]
+    public void Validate_UnknownTokenWithBindings_ReturnsActionableMessage()
+    {
+        var bindings = MediaBindings.ForMovie(new Movie("Movie", 2026));
+
+        var isValid = _engine.Validate(
+            "{missing_movie_token}",
+            bindings,
+            out var error);
+
+        isValid.Should().BeFalse();
+        error.Should().Be(
+            "Unknown token 'missing_movie_token'. Choose a token from the current category.");
+    }
+
+    [Theory]
+    [InlineData("{n", "position 1")]
+    [InlineData("n}", "position 2")]
+    [InlineData("{n}{", "position 4")]
+    [InlineData("{{n}", "position 1")]
+    [InlineData("{n}{y", "position 4")]
+    public void Validate_UnbalancedBraces_ReturnsActionableError(
+        string expression,
+        string expected)
+    {
+        var isValid = _engine.Validate(expression, out var error);
+
+        isValid.Should().BeFalse();
+        error.Should().Contain(expected).And.Contain("Unbalanced");
+    }
+
+    [Fact]
+    public void Evaluate_UnbalancedBrace_ReturnsEmpty()
+    {
+        _engine
+            .Evaluate("{n", MediaBindings.ForMovie(new Movie("Movie", 2026)))
+            .Should()
+            .BeEmpty();
+    }
+
     // ── Complex real-world expressions ──────────────────────────────────
 
     [Fact]

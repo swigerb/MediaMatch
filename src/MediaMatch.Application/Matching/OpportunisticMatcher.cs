@@ -3,6 +3,7 @@ using MediaMatch.Application.Detection;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Providers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,8 +16,6 @@ namespace MediaMatch.Application.Matching;
 /// </summary>
 public sealed class OpportunisticMatcher
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
-
     private const float OpportunisticThreshold = 0.60f;
     private const int MaxSuggestions = 5;
 
@@ -51,9 +50,11 @@ public sealed class OpportunisticMatcher
         DetectionResult detection,
         CancellationToken ct = default)
     {
-        using var activity = Activity.StartActivity("mediamatch.match.opportunistic");
-        activity?.SetTag("mediamatch.file_name", Path.GetFileName(filePath));
-        activity?.SetTag("mediamatch.media_type", detection.MediaType.ToString());
+        using var activity = MediaMatchTelemetry.Source.StartActivity("mediamatch.match.opportunistic");
+        MediaMatchTelemetry.SetTag(
+            activity,
+            "media.kind",
+            detection.MediaType.ToString().ToLowerInvariant());
 
         _logger.LogInformation("Opportunistic matching for {FileName} (type={MediaType})",
             Path.GetFileName(filePath), detection.MediaType);
@@ -67,7 +68,7 @@ public sealed class OpportunisticMatcher
             _ => Array.Empty<MatchSuggestion>()
         };
 
-        activity?.SetTag("mediamatch.suggestion_count", suggestions.Count);
+        MediaMatchTelemetry.SetTag(activity, "result.count", suggestions.Count);
         return suggestions;
     }
 
@@ -120,7 +121,12 @@ public sealed class OpportunisticMatcher
                                 Title: series.Name,
                                 Year: seriesInfo?.StartDate?.Year,
                                 MetadataSummary: summary,
-                                ProviderId: series.Id.ToString()));
+                                ProviderId: series.StableId,
+                                Network: seriesInfo?.Network,
+                                Country: seriesInfo?.Country,
+                                Synopsis: seriesInfo?.Overview,
+                                PosterUrl: seriesInfo?.PosterUrl,
+                                ProviderKey: GetProviderKey(provider)));
                         }
                     }
                 }
@@ -186,8 +192,12 @@ public sealed class OpportunisticMatcher
                             MetadataSummary: summary,
                             ProviderId: movie.ProviderId ??
                                 movie.TmdbId?.ToString() ??
-                                movie.ImdbId));
+                                movie.ImdbId,
+                            Synopsis: movieInfo?.Overview,
+                            PosterUrl: movieInfo?.PosterUrl,
+                            ProviderKey: GetProviderKey(provider)));
                     }
+
                 }
             }
             catch (Exception ex)
@@ -204,6 +214,11 @@ public sealed class OpportunisticMatcher
             .AsReadOnly();
     }
 
+    private static string? GetProviderKey(object provider) =>
+        provider is IProviderIdentity identity
+            ? identity.ProviderId
+            : null;
+
     private static string BuildEpisodeSummary(Episode ep, SeriesInfo? info)
     {
         var parts = new List<string>
@@ -214,6 +229,12 @@ public sealed class OpportunisticMatcher
 
         if (info?.Genres.Count > 0)
             parts.Add(string.Join(", ", info.Genres.Take(3)));
+
+        if (!string.IsNullOrWhiteSpace(info?.Network))
+            parts.Add(info.Network);
+
+        if (!string.IsNullOrWhiteSpace(info?.Country))
+            parts.Add(info.Country);
 
         if (info?.Rating.HasValue == true)
             parts.Add($"Rating: {info.Rating:F1}");

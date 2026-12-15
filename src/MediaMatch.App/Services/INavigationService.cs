@@ -5,7 +5,7 @@ namespace MediaMatch.App.Services;
 /// </summary>
 public interface INavigationService
 {
-    void NavigateTo(string pageKey);
+    void NavigateTo(string pageKey, string? section = null);
     bool CanGoBack { get; }
     void GoBack();
 }

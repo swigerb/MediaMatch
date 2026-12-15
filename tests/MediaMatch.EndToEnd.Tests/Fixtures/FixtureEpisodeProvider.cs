@@ -7,11 +7,13 @@ namespace MediaMatch.EndToEnd.Tests.Fixtures;
 public sealed class FixtureEpisodeProvider(
     string seriesName,
     int seriesId,
-    IReadOnlyList<Episode> episodes) : IEpisodeProvider
+    IReadOnlyList<Episode> episodes) : IEpisodeProvider, IProviderIdentity
 {
     private readonly List<string> _queries = [];
 
     public string Name => "Fixture TV";
+
+    public string ProviderId => "fixture-tv";
 
     public IReadOnlyList<string> SearchQueries => _queries;
 

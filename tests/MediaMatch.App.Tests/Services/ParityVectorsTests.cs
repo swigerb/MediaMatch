@@ -137,6 +137,7 @@ public sealed class ParityVectorsTests
         yield return Vector("ParityVectors.Rename_ActionTest", ["rename", "--path", "{source}", "--action", "test", "--no-guess", "--format", "json"]);
         yield return Vector("ParityVectors.Subtitle", ["subtitle", "--path", "{source}", "--language", "en", "--format", "json"]);
         yield return Vector("ParityVectors.CacheClear", ["cache", "clear", "--format", "json"]);
+        yield return Vector("ParityVectors.CacheStatus", ["cache", "status", "--json"]);
         yield return Vector("ParityVectors.ConfigDump", ["--config-dump", "--format", "json"]);
         yield return Vector("ParityVectors.ConfigGet", ["config", "get", "tmdb_api_key", "--reveal", "--format", "json"]);
         yield return Vector("ParityVectors.ConfigList", ["config", "list", "--format", "json"]);
@@ -147,6 +148,8 @@ public sealed class ParityVectorsTests
         yield return Vector("ParityVectors.OutputCommonOptions", ["scan", "--path", "{source}", "--batch", "--no-style", "--quiet", "--verbose", "--format", "json"]);
 
         yield return Vector("ParityVectors.Rejected_DetectOnlyProvider", ["match", "--path", "{source}", "--detect-only", "--provider", "tmdb", "--provider-id", "438631", "--format", "json"], 2);
+        yield return Vector("ParityVectors.Rejected_MatchSavePlan", ["match", "--path", "{source}", "--save-plan", "{root}/plan.json", "--format", "json"], 2);
+        yield return Vector("ParityVectors.Rejected_MatchPlan", ["match", "--path", "{source}", "--plan", "{root}/plan.json", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_RenameHitsZero", ["rename", "--path", "{source}", "--hits", "0", "--dry-run", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_NoGuessUnselected", ["rename", "--path", "{source}", "--no-guess", "--dry-run=false", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_UnknownProvider", ["match", "--path", "{source}", "--provider", "not-registered", "--provider-id", "1", "--format", "json"], 2);
@@ -333,6 +336,7 @@ public sealed class ParityVectorsTests
                 rename.PlanPath,
             SubtitleRequest subtitle => "subtitle|" + subtitle.Path + "|" + subtitle.Language,
             CacheClearRequest => "cache-clear",
+            CacheStatusRequest => "cache-status",
             ConfigSetRequest set => "config-set|" + set.Key,
             ConfigGetRequest get => "config-get|" + get.Key + "|" + get.Reveal,
             ConfigListRequest list => "config-list|" + list.Reveal,
@@ -381,6 +385,7 @@ public sealed class ParityVectorsTests
     {
         var tmdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         tmdb.SetupGet(provider => provider.Name).Returns("TMDb");
+        tmdb.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("tmdb");
         tmdb.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<int?>(),
@@ -405,6 +410,7 @@ public sealed class ParityVectorsTests
                 Crew: []));
         var omdb = new Mock<IMovieProvider>(MockBehavior.Strict);
         omdb.SetupGet(provider => provider.Name).Returns("OMDb");
+        omdb.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("omdb");
         var imdbMovie = new Movie("The Movie", 2020, ProviderId: "tt0133093");
         omdb.As<IProviderStringIdMovieProvider>()
             .Setup(resolver => resolver.TryCreateMovieFromId(
@@ -437,6 +443,7 @@ public sealed class ParityVectorsTests
                 Crew: []));
         var tvmaze = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvmaze.SetupGet(provider => provider.Name).Returns("TVMaze");
+        tvmaze.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("tvmaze");
         tvmaze.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
@@ -452,6 +459,7 @@ public sealed class ParityVectorsTests
             .ReturnsAsync(new SeriesInfo("The Series", "82", null, null, null, null, null, []));
         var tvdb = new Mock<IEpisodeProvider>(MockBehavior.Strict);
         tvdb.SetupGet(provider => provider.Name).Returns("TVDb");
+        tvdb.As<IProviderIdentity>().SetupGet(provider => provider.ProviderId).Returns("tvdb");
         tvdb.Setup(provider => provider.SearchAsync(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))

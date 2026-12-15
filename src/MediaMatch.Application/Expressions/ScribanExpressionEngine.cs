@@ -48,6 +48,9 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     /// <inheritdoc />
     public string Evaluate(string expression, IMediaBindings bindings)
     {
+        if (!TryValidateBraceStructure(expression, out _))
+            return string.Empty;
+
         var scribanExpr = ConvertFromFileBotSyntax(expression);
         var template = Template.Parse(scribanExpr);
 
@@ -61,12 +64,18 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     /// <inheritdoc />
     public bool Validate(string expression, out string? error)
     {
+        if (!TryValidateBraceStructure(expression, out error))
+            return false;
+
         var scribanExpr = ConvertFromFileBotSyntax(expression);
         var template = Template.Parse(scribanExpr);
 
         if (template.HasErrors)
         {
-            error = string.Join("; ", template.Messages.Select(m => m.Message));
+            error = string.Join(
+                "; ",
+                template.Messages.Select(
+                    message => ExpressionValidationFormatter.Format(message.Message)));
             return false;
         }
 
@@ -78,7 +87,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         }
         catch (ScriptRuntimeException ex)
         {
-            error = $"Unknown or unavailable token: {ex.Message}";
+            error = ExpressionValidationFormatter.Format(ex.Message);
             return false;
         }
     }
@@ -96,7 +105,8 @@ public partial class ScribanExpressionEngine : IExpressionEngine
             .Matches(expression)
             .Select(match => match.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1])
             .Where(token => token.All(character => character is '_' or '.' ||
-                char.IsLetterOrDigit(character)))
+                char.IsLetterOrDigit(character)) &&
+                token.Any(character => character is '_' or '.' || char.IsLetter(character)))
             .Where(token => !token.StartsWith("mm.", StringComparison.Ordinal));
         var scribanTokens = ScribanVarPattern()
             .Matches(expression)
@@ -129,7 +139,7 @@ public partial class ScribanExpressionEngine : IExpressionEngine
         }
         catch (ScriptRuntimeException ex)
         {
-            error = $"Unknown or unavailable token: {ex.Message}";
+            error = ExpressionValidationFormatter.Format(ex.Message);
             return false;
         }
     }
@@ -141,6 +151,59 @@ public partial class ScribanExpressionEngine : IExpressionEngine
     /// </summary>
     public static string ConvertFromFileBotSyntax(string fileBotExpression) =>
         FileBotVarPattern().Replace(fileBotExpression, "{{$1}}");
+
+    private static bool TryValidateBraceStructure(string expression, out string? error)
+    {
+        for (var index = 0; index < expression.Length; index++)
+        {
+            if (expression[index] == '{')
+            {
+                var delimiterLength = index + 1 < expression.Length &&
+                    expression[index + 1] == '{'
+                    ? 2
+                    : 1;
+                var closingDelimiter = delimiterLength == 2
+                    ? "}}"
+                    : "}";
+                var closingIndex = expression.IndexOf(
+                    closingDelimiter,
+                    index + delimiterLength,
+                    StringComparison.Ordinal);
+                if (closingIndex < 0)
+                {
+                    var opening = delimiterLength == 2 ? "{{" : "{";
+                    error = delimiterLength == 2
+                        ? $"Unbalanced '{opening}' at position {index + 1}; close the template with '}}'."
+                        : $"Unbalanced '{opening}' at position {index + 1}; close the token with '}}'.";
+                    return false;
+                }
+
+                var nestedOpening = expression.IndexOf(
+                    '{',
+                    index + delimiterLength,
+                    closingIndex - index - delimiterLength);
+                if (nestedOpening >= 0)
+                {
+                    error =
+                        $"Unbalanced '{{' at position {nestedOpening + 1}; nested template tokens are not supported.";
+                    return false;
+                }
+
+                index = closingIndex + delimiterLength - 1;
+                continue;
+            }
+
+            if (expression[index] == '}')
+            {
+                error =
+                    $"Unbalanced '}}' at position {index + 1}; remove it or add a matching '{{'.";
+                return false;
+            }
+        }
+
+        error = null;
+        return true;
+    }
 
     private static bool IsMissingValue(string token, object? value) =>
         value is null ||

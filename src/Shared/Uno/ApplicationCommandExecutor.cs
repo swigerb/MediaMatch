@@ -24,6 +24,16 @@ namespace MediaMatch.App.Services;
 
 public sealed class ApplicationCommandExecutor : ICommandExecutor
 {
+    private static readonly string[] ConfigCheckProviderIds =
+    [
+        "tmdb",
+        "omdb",
+        "tvdb",
+        "tvmaze",
+        "wikidata",
+        "opensubtitles"
+    ];
+
     private readonly IMediaAnalysisService _analysisService;
     private readonly IMatchingPipeline _matchingPipeline;
     private readonly ISettingsRepository _settingsRepository;
@@ -40,6 +50,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly IReadOnlyList<IMovieProvider> _movieProviders;
     private readonly IReadOnlyList<IEpisodeProvider> _episodeProviders;
     private readonly IReadOnlyList<ISubtitleProvider> _subtitleProviders;
+    private readonly IProviderFailureDiagnostics? _providerFailureDiagnostics;
+    private readonly IMediaProviderRegistry? _providerRegistry;
+    private readonly IProviderKeyValidator? _providerKeyValidator;
+    private readonly ISecureCredentialStore? _credentialStore;
+    private readonly IProviderCacheStatistics? _providerCacheStatistics;
+    private readonly LocalImdbIndexCommandService? _localImdbCommands;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -57,7 +73,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<ISubtitleProvider> subtitleProviders,
         IMetadataRequestContext metadataRequestContext,
-        IEnumerable<IPostProcessAction>? postActions = null)
+        IEnumerable<IPostProcessAction>? postActions = null,
+        IProviderFailureDiagnostics? providerFailureDiagnostics = null,
+        IMediaProviderRegistry? providerRegistry = null,
+        LocalImdbIndexCommandService? localImdbCommands = null,
+        IProviderKeyValidator? providerKeyValidator = null,
+        ISecureCredentialStore? credentialStore = null,
+        IProviderCacheStatistics? providerCacheStatistics = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -75,6 +97,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _movieProviders = movieProviders.ToArray();
         _episodeProviders = episodeProviders.ToArray();
         _subtitleProviders = subtitleProviders.ToArray();
+        _providerFailureDiagnostics = providerFailureDiagnostics;
+        _providerRegistry = providerRegistry;
+        _providerKeyValidator = providerKeyValidator;
+        _credentialStore = credentialStore;
+        _providerCacheStatistics = providerCacheStatistics;
+        _localImdbCommands = localImdbCommands;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -112,8 +140,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request,
                 new RegisteredDataSourceCatalog(
                     _movieProviders,
-                    _episodeProviders),
-                context.WorkingDirectory);
+                    _episodeProviders,
+                    _providerRegistry),
+                context.WorkingDirectory,
+                settings: invocationSettings);
             if (validationErrors.Count > 0)
             {
                 return new CommandExecutionResult(
@@ -130,7 +160,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 _metadataRequestContext as IInvocationSettingsContext;
             var requiresInvocationScope = configuration?.RequiresInvocationScope == true &&
                 request is ScanRequest or MatchRequest or RenameRequest or
-                    SubtitleRequest or CacheClearRequest or ConfigCheckRequest;
+                    SubtitleRequest or CacheClearRequest or CacheStatusRequest or ConfigCheckRequest;
             if (requiresInvocationScope &&
                 invocationContext is null &&
                 invocationSettings is not null)
@@ -160,7 +190,15 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             using var languageScope = language is null
                 ? null
                 : _metadataRequestContext.BeginLanguage(language);
-            return request switch
+            using var failureScope = _providerFailureDiagnostics?.BeginScope();
+            var indexResult = await ExecuteIndexAsync(
+                    request,
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (indexResult is not null)
+                return ApplyProviderFailures(indexResult, failureScope);
+            var result = request switch
             {
                 ScanRequest scan => await ExecuteScanAsync(
                     scan,
@@ -182,6 +220,17 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     cancellationToken),
                 SubtitleRequest subtitle => await ExecuteSubtitleAsync(subtitle, context, writer, cancellationToken),
                 CacheClearRequest cache => await ExecuteCacheClearAsync(cache, writer, cancellationToken),
+                CacheStatusRequest cache => await ExecuteCacheStatusAsync(cache, writer, cancellationToken),
+                ProvidersListRequest list when _providerRegistry is not null =>
+                    await CreateProviderCommands()
+                        .ListAsync(list.Output, writer, cancellationToken),
+                ProvidersTestRequest test when _providerRegistry is not null =>
+                    await CreateProviderCommands()
+                        .TestAsync(
+                            test.ProviderId,
+                            test.Output,
+                            writer,
+                            cancellationToken),
                 ConfigSetRequest set => await ExecuteConfigSetAsync(
                     set,
                     writer,
@@ -212,6 +261,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     $"Unsupported command request '{request.GetType().Name}'.",
                     MediaMatchExitCodes.UsageOrConfiguration)
             };
+            return ApplyProviderFailures(result, failureScope);
         }
         catch (OperationCanceledException)
         {
@@ -236,6 +286,46 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request.Command,
                 SensitiveDataRedactor.RedactText(ex.Message));
         }
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteIndexAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken ct)
+    {
+        if (request is not (IndexStatusRequest or IndexUpdateRequest or IndexRemoveRequest))
+            return null;
+        if (_localImdbCommands is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "The local IMDb index is unavailable on this host.",
+                MediaMatchExitCodes.UsageOrConfiguration);
+        }
+
+        return request switch
+        {
+            IndexStatusRequest => await _localImdbCommands
+                .StatusAsync(ct)
+                .ConfigureAwait(false),
+            IndexUpdateRequest update => await _localImdbCommands
+                .UpdateAsync(update.IncludeTv, update.AcceptTerms, ct: ct)
+                .ConfigureAwait(false),
+            IndexRemoveRequest remove when remove.Confirmed => await _localImdbCommands
+                .RemoveAsync(ct)
+                .ConfigureAwait(false),
+            IndexRemoveRequest => await context.Interaction.ConfirmAsync(
+                    "Remove the local IMDb index? This disables offline IMDb matching.",
+                    defaultValue: false,
+                    ct)
+                .ConfigureAwait(false)
+                ? await _localImdbCommands.RemoveAsync(ct).ConfigureAwait(false)
+                : CommandExecutionResult.Failure(
+                    request.Command,
+                    "Index removal cancelled.",
+                    MediaMatchExitCodes.Cancelled),
+            _ => null
+        };
     }
 
     private async Task<CommandExecutionResult> ExecuteScanAsync(
@@ -354,17 +444,19 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                     files[index],
                     match.Candidates!,
                     ct);
-                if (selectedCandidate is not null)
-                {
-                    var candidateSelection = selectedCandidate.ToSelection();
-                    match = await MatchAsync(
-                            files[index],
-                            request.MediaType,
-                            candidateSelection,
-                            RequireExactPipeline(),
-                            ct)
-                        .ConfigureAwait(false);
-                }
+                if (selectedCandidate is null)
+                    return CommandExecutionResult.Failure(
+                        request.Command,
+                        "Match cancelled. No candidate was selected.",
+                        MediaMatchExitCodes.Cancelled);
+
+                match = await MatchAsync(
+                        files[index],
+                        request.MediaType,
+                        selectedCandidate.ToSelection(),
+                        RequireExactPipeline(),
+                        ct)
+                    .ConfigureAwait(false);
             }
             var state = request.DetectOnly
                 ? CommandItemState.Succeeded
@@ -507,14 +599,18 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
 
             var approved = await context.Interaction
                 .ConfirmAsync(
-                    $"Apply reviewed plan {plan.Id:N} to {plan.Items.Count} item(s)?",
+                    ReviewedPlanConfirmation.Prompt(
+                        planPath,
+                        plan.Action,
+                        plan.Items),
                     defaultValue: false,
                     ct)
                 .ConfigureAwait(false);
             if (!approved)
                 return CommandExecutionResult.Failure(
                     request.Command,
-                    "Reviewed plan was not applied.");
+                    "Cancelled. The reviewed plan was not applied.",
+                    MediaMatchExitCodes.Cancelled);
         }
 
         var results = await _reviewedPlans
@@ -623,6 +719,35 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             message);
     }
 
+    private async Task<CommandExecutionResult> ExecuteCacheStatusAsync(
+        CacheStatusRequest request,
+        CommandEventWriter writer,
+        CancellationToken ct)
+    {
+        var statistics = await _cache.GetStatisticsAsync(ct).ConfigureAwait(false);
+        if (!request.Output.Quiet)
+        {
+            await writer.WriteMessageAsync(
+                $"{statistics.Store}: {statistics.EntryCount} entries, {statistics.TotalBytes} bytes.",
+                cancellationToken: ct);
+        }
+
+        return new CommandExecutionResult(
+            "cache status",
+            "success",
+            MediaMatchExitCodes.Success,
+            JsonSerializer.SerializeToElement(
+                statistics,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
+    private ProviderCommandHandler CreateProviderCommands() =>
+        new(
+            _providerRegistry!,
+            _providerCacheStatistics,
+            _providerKeyValidator,
+            _credentialStore);
+
     private async Task<CommandExecutionResult> ExecuteConfigSetAsync(
         ConfigSetRequest request,
         CommandEventWriter writer,
@@ -719,21 +844,22 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var providerInstances = _movieProviders.Cast<object>()
             .Concat(_episodeProviders)
             .Concat(_subtitleProviders)
+            .OfType<IProviderIdentity>()
             .ToArray();
         var providers = providerInstances
-            .Select(ProviderName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(name =>
+            .Where(provider => IsConfigCheckProvider(provider.ProviderId))
+            .GroupBy(provider => provider.ProviderId, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
             {
-                var instance = providerInstances.First(candidate =>
-                    ProviderName(candidate).Equals(name, StringComparison.OrdinalIgnoreCase));
+                var instance = group.First();
                 return new
                 {
-                    name = name.ToLowerInvariant(),
+                    name = instance.ProviderId,
                     configured = instance is not IConfiguredMetadataProvider configured ||
                         configured.IsConfigured
                 };
             })
+            .OrderBy(provider => Array.IndexOf(ConfigCheckProviderIds, provider.name))
             .ToArray();
         if (!request.Output.Quiet)
         {
@@ -747,14 +873,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         }
         return CommandExecutionResult.SuccessWithItems("config check", providers);
 
-        static string ProviderName(object provider) =>
-            provider switch
-            {
-                IMovieProvider movie => movie.Name,
-                IEpisodeProvider episode => episode.Name,
-                ISubtitleProvider subtitle => subtitle.Name,
-                _ => string.Empty
-            };
+        static bool IsConfigCheckProvider(string providerId) =>
+            Array.Exists(
+                ConfigCheckProviderIds,
+                candidate => candidate.Equals(providerId, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<CommandExecutionResult> ExecuteConfigDumpAsync(
@@ -833,10 +955,22 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     {
         var groups = files
             .GroupBy(
-                file => new PreviewGroup(
-                    GetOutputRoot(request, settings, file, context.WorkingDirectory),
-                    SelectPattern(request, settings, file)))
+                file =>
+                {
+                    var destination = GetOutputRoot(
+                        request,
+                        settings,
+                        file,
+                        context.WorkingDirectory);
+                    return new PreviewGroup(
+                        destination.OutputRoot,
+                        SelectPattern(request, settings, file),
+                        destination.InPlace);
+                })
             .ToArray();
+        if (groups.Length == 0)
+            return Array.Empty<FileOrganizationPlan>();
+
         var plans = new List<FileOrganizationPlan>(groups.Length);
         foreach (var group in groups)
         {
@@ -949,23 +1083,38 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 }
             }
 
-            var plan = new FileOrganizationPlan(
-                Guid.NewGuid(),
-                group.Key.OutputRoot,
-                request.Action,
-                CompanionPlanBuilder.Expand(
-                    results,
-                    includeSubtitles: true,
-                    includeSidecars: true));
-            plans.Add(RenamePathTransformer.Apply(
+            var plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(
+                new FileOrganizationPlan(Guid.NewGuid(), group.Key.OutputRoot, request.Action, results),
+                group.Key.InPlace);
+            var transformed = RenamePathTransformer.Apply(
                 plan,
                 new RenamePathTransformOptions(
                     request.Lowercase,
                     request.Scene,
-                    request.ReplacementsAfter)));
+                    request.ReplacementsAfter));
+            plans.Add(RenamePlanDestinationNormalizer.Normalize(
+                transformed,
+                group.Key.InPlace));
         }
 
-        return plans;
+        if (!groups.All(group => group.Key.InPlace))
+            return plans;
+
+        string commonRoot;
+        try
+        {
+            commonRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new ReviewedPlanValidationException(
+                $"{ex.Message} Specify --output to authorize one explicit destination root.", ex);
+        }
+        return new[]
+        {
+            new FileOrganizationPlan(
+                Guid.NewGuid(), commonRoot, request.Action, plans.SelectMany(plan => plan.Items).ToArray())
+        };
     }
 
     private string SelectPattern(
@@ -996,10 +1145,10 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             selection,
             parsedMetadata: new ParsedMetadataTransformOptions(
                 request.ReplacementsBefore),
-            maxCandidates: request.Hits);
+            maxCandidates: request.Hits) { DeferCompanionExpansion = true };
     }
 
-    private string GetOutputRoot(
+    private PreviewRoot GetOutputRoot(
         RenameRequest request,
         AppSettings settings,
         string file,
@@ -1009,14 +1158,21 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         var configured = mediaType == MediaType.Movie
             ? request.MovieOutputRoot
             : request.EpisodeOutputRoot;
-        var root = request.OutputRoot ??
+        var configuredRoot = request.OutputRoot ??
             configured ??
             (mediaType == MediaType.Movie
                 ? settings.OutputFolders.MoviesRoot
                 : settings.OutputFolders.SeriesRoot);
-        if (string.IsNullOrWhiteSpace(root))
-            root = Path.GetDirectoryName(file) ?? workingDirectory;
-        return Resolve(workingDirectory, root);
+        if (string.IsNullOrWhiteSpace(configuredRoot))
+        {
+            return new PreviewRoot(
+                Resolve(
+                    workingDirectory,
+                    Path.GetDirectoryName(file) ?? workingDirectory),
+                InPlace: true);
+        }
+
+        return new PreviewRoot(Resolve(workingDirectory, configuredRoot), InPlace: false);
     }
 
     private async Task WritePlanAsync(
@@ -1144,10 +1300,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             .SelectAsync(
                 $"Select the exact match for {Path.GetFileName(filePath)}.",
                 candidates
-                    .Select((candidate, index) => new CommandSelectionOption(
-                        index.ToString(CultureInfo.InvariantCulture),
-                        candidate.DisplayText,
-                        candidate.ProviderSource))
+                    .Select((candidate, index) =>
+                        CommandCandidatePresentation.Create(index, candidate))
                     .ToArray(),
                 ct)
             .ConfigureAwait(false);
@@ -1167,6 +1321,29 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _matchingPipeline as MatchingPipeline
             ?? throw new InvalidOperationException(
                 "Exact provider selection is unavailable.");
+
+    private static CommandExecutionResult ApplyProviderFailures(
+        CommandExecutionResult result,
+        IProviderFailureScope? failureScope)
+    {
+        if (failureScope is null || failureScope.Failures.Count == 0)
+            return result;
+
+        var providerErrors = failureScope.Failures
+            .Select(failure => failure.Message)
+            .ToArray();
+        var errors = result.EffectiveErrors
+            .Concat(providerErrors)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return result with
+        {
+            Status = "error",
+            ExitCode = MediaMatchExitCodes.UsageOrConfiguration,
+            Errors = errors,
+            Message = providerErrors[0]
+        };
+    }
 
     private static CommandExecutionResult? ValidateNativeOptions(CommandRequest request)
     {
@@ -1228,7 +1405,12 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private static bool IsNativeApplyEnabled => true;
 #endif
 
-    private sealed record PreviewGroup(string OutputRoot, string Pattern);
+    private sealed record PreviewGroup(
+        string OutputRoot,
+        string Pattern,
+        bool InPlace);
+
+    private sealed record PreviewRoot(string OutputRoot, bool InPlace);
 
     private sealed record SelectedCandidate(MatchIdentity Identity, int CandidateIndex)
     {

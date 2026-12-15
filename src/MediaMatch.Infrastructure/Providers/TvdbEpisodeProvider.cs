@@ -1,4 +1,7 @@
+using System.Net;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -15,6 +18,7 @@ namespace MediaMatch.Infrastructure.Providers;
 /// </summary>
 public sealed partial class TvdbEpisodeProvider :
     IEpisodeProvider,
+    IProviderIdentity,
     IConfiguredMetadataProvider,
     IExactIdMetadataProvider
 {
@@ -24,14 +28,20 @@ public sealed partial class TvdbEpisodeProvider :
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<TvdbEpisodeProvider> _logger;
     private readonly IMetadataRequestContext? _requestContext;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private readonly TimeProvider _timeProvider;
 
     private string? _bearerToken;
     private string? _authenticatedApiKey;
     private string? _authenticatedPin;
+    private DateTimeOffset _tokenExpiresAt;
     private readonly SemaphoreSlim _authLock = new(1, 1);
 
     /// <inheritdoc />
-    public string Name => "TVDb";
+    public string Name => "TheTVDB";
+
+    /// <inheritdoc />
+    public string ProviderId => "tvdb";
 
     /// <summary>Initializes a new instance of the <see cref="TvdbEpisodeProvider"/> class.</summary>
     /// <param name="http">The HTTP client used for TVDb API requests.</param>
@@ -44,7 +54,9 @@ public sealed partial class TvdbEpisodeProvider :
         ApiConfiguration config,
         ILogger<TvdbEpisodeProvider> logger,
         ILiveProviderConfiguration? liveConfiguration = null,
-        IMetadataRequestContext? requestContext = null)
+        IMetadataRequestContext? requestContext = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null,
+        TimeProvider? timeProvider = null)
     {
         _http = http;
         _cache = cache;
@@ -52,6 +64,8 @@ public sealed partial class TvdbEpisodeProvider :
         _liveConfiguration = liveConfiguration;
         _logger = logger;
         _requestContext = requestContext;
+        _failureDiagnostics = failureDiagnostics;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>Gets a value indicating whether a TVDb API key has been configured.</summary>
@@ -73,35 +87,49 @@ public sealed partial class TvdbEpisodeProvider :
             query,
             GetLanguage(config),
             "1");
-        return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async token =>
+        try
         {
-            await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
+            return await _cache.GetOrCreateAsync<IReadOnlyList<SearchResult>>(cacheKey, async token =>
+            {
+                var url = $"{config.TvdbBaseUrl}/search?query={Uri.EscapeDataString(query)}&type=series";
 
-            var url = $"{config.TvdbBaseUrl}/search?query={Uri.EscapeDataString(query)}&type=series";
+                _logger.LogDebug("TVDb series search: {Query}", query);
 
-            _logger.LogDebug("TVDb series search: {Query}", query);
+                var response = await GetAuthenticatedAsync(
+                    url,
+                    config,
+                    TvdbEpisodeJsonContext.Default.TvdbResponseListTvdbSearchResult,
+                    token).ConfigureAwait(false);
+                if (response?.Data is null)
+                    return Array.Empty<SearchResult>();
 
-            var response = await _http.GetAsync(
-                url,
-                AuthHeaders(),
-                TvdbEpisodeJsonContext.Default.TvdbResponseListTvdbSearchResult,
-                token).ConfigureAwait(false);
-            if (response?.Data is null)
-                return Array.Empty<SearchResult>();
-
-            return response.Data
-                .Where(r => int.TryParse(r.TvdbId, out _))
-                .Select(r => new SearchResult(
-                    Name: r.Name ?? string.Empty,
-                    Id: int.Parse(r.TvdbId!, CultureInfo.InvariantCulture),
-                    AliasNames: r.Aliases))
-                .ToList()
-                .AsReadOnly();
-        },
-        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
-        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-        ct: ct,
-        isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+                return response.Data
+                    .Where(r => int.TryParse(r.TvdbId, out _))
+                    .Select(r => new SearchResult(
+                        Name: r.Name ?? string.Empty,
+                        Id: int.Parse(r.TvdbId!, CultureInfo.InvariantCulture),
+                        AliasNames: r.Aliases,
+                        Status: r.Status))
+                    .ToList()
+                    .AsReadOnly();
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<SearchResult>>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (
+            ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            _failureDiagnostics?.RecordAuthenticationFailure(
+                Name,
+                ex.StatusCode!.Value,
+                "tvdb_api_key");
+            _logger.LogWarning(
+                "TVDb authentication failed with HTTP {StatusCode}",
+                (int)ex.StatusCode.Value);
+            return [];
+        }
     }
 
     /// <inheritdoc />
@@ -117,13 +145,13 @@ public sealed partial class TvdbEpisodeProvider :
         var cacheKey = new MetadataCacheKey(
             "tvdb",
             "episodes",
-            MetadataCacheKey.SerializeIdentity(series.Id, series.Name, sortOrder),
+            MetadataCacheKey.SerializeEpisodeIdentity(series.Id, sortOrder),
             GetLanguage(config),
             "1");
-        return await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
+        try
         {
-            await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
-
+            var cachedEpisodes = await _cache.GetOrCreateAsync<IReadOnlyList<Episode>>(cacheKey, async token =>
+            {
             var seasonType = sortOrder switch
             {
                 SortOrder.DvdOrder => "dvd",
@@ -139,9 +167,9 @@ public sealed partial class TvdbEpisodeProvider :
             while (true)
             {
                 var url = $"{config.TvdbBaseUrl}/series/{series.Id}/episodes/{seasonType}?page={page}";
-                var response = await _http.GetAsync(
+                var response = await GetAuthenticatedAsync(
                     url,
-                    AuthHeaders(),
+                    config,
                     TvdbEpisodeJsonContext.Default.TvdbResponseTvdbEpisodesData,
                     token).ConfigureAwait(false);
 
@@ -169,17 +197,31 @@ public sealed partial class TvdbEpisodeProvider :
                 page++;
             }
 
-            return sortOrder switch
-            {
-                SortOrder.AbsoluteNumber => episodes.OrderBy(e => e.AbsoluteNumber ?? int.MaxValue).ToList().AsReadOnly(),
-                SortOrder.DvdOrder => episodes.OrderBy(e => e.Season).ThenBy(e => e.EpisodeNumber).ToList().AsReadOnly(),
-                _ => episodes.OrderBy(e => e.AirDate).ToList().AsReadOnly()
-            };
-        },
-        MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
-        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-        ct: ct,
-        isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+                return sortOrder switch
+                {
+                    SortOrder.AbsoluteNumber => episodes.OrderBy(e => e.AbsoluteNumber ?? int.MaxValue).ToList().AsReadOnly(),
+                    SortOrder.DvdOrder => episodes.OrderBy(e => e.Season).ThenBy(e => e.EpisodeNumber).ToList().AsReadOnly(),
+                    _ => episodes.OrderBy(e => e.AirDate).ToList().AsReadOnly()
+                };
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static results => results.Count > 0,
+            ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
+                series.Status,
+                TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
+            return cachedEpisodes
+                .Select(episode => episode with { SeriesName = series.Name })
+                .ToList()
+                .AsReadOnly();
+        }
+        catch (HttpRequestException ex) when (
+            ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            RecordAuthenticationFailure(ex.StatusCode!.Value);
+            return [];
+        }
     }
 
     /// <inheritdoc />
@@ -201,17 +243,17 @@ public sealed partial class TvdbEpisodeProvider :
             MetadataCacheKey.SerializeIdentity(series.Id, series.Name),
             GetLanguage(config),
             "1");
-        return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
+        try
         {
-            await EnsureAuthenticatedAsync(config, token).ConfigureAwait(false);
-
+            return await _cache.GetOrCreateAsync<SeriesInfo>(cacheKey, async token =>
+            {
             var url = $"{config.TvdbBaseUrl}/series/{series.Id}/extended";
 
             _logger.LogDebug("TVDb series info: {SeriesId}", series.Id);
 
-            var response = await _http.GetAsync(
+            var response = await GetAuthenticatedAsync(
                 url,
-                AuthHeaders(),
+                config,
                 TvdbEpisodeJsonContext.Default.TvdbResponseTvdbSeriesDetail,
                 token).ConfigureAwait(false)
                 ?? throw new InvalidOperationException($"TVDb returned no data for series {series.Id}");
@@ -221,24 +263,42 @@ public sealed partial class TvdbEpisodeProvider :
 
             var posterUrl = detail.Image;
 
+                return new SeriesInfo(
+                    Name: detail.Name ?? series.Name,
+                    Id: series.Id.ToString(CultureInfo.InvariantCulture),
+                    Overview: detail.Overview,
+                    Network: detail.OriginalNetwork?.Name,
+                    Status: detail.Status?.Name,
+                    Rating: detail.Score,
+                    Runtime: detail.AverageRuntime,
+                    Genres: detail.Genres?.Select(g => g.Name ?? string.Empty).ToList() ?? [],
+                    PosterUrl: posterUrl,
+                    StartDate: SimpleDate.TryParse(detail.FirstAired),
+                    Language: detail.OriginalLanguage,
+                    AliasNames: detail.Aliases?.Select(a => a.Name ?? string.Empty).ToList(),
+                    ExternalIds: ExternalIds.Create(
+                        ExternalIdType.Tvdb,
+                        series.Id.ToString(CultureInfo.InvariantCulture)));
+            },
+            MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
+            ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
+            ct: ct,
+            isCacheable: static info => !string.IsNullOrWhiteSpace(info.Id)).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (
+            ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            RecordAuthenticationFailure(ex.StatusCode!.Value);
             return new SeriesInfo(
-                Name: detail.Name ?? series.Name,
-                Id: series.Id.ToString(CultureInfo.InvariantCulture),
-                Overview: detail.Overview,
-                Network: detail.OriginalNetwork?.Name,
-                Status: detail.Status?.Name,
-                Rating: detail.Score,
-                Runtime: detail.AverageRuntime,
-                Genres: detail.Genres?.Select(g => g.Name ?? string.Empty).ToList() ?? [],
-                PosterUrl: posterUrl,
-                StartDate: SimpleDate.TryParse(detail.FirstAired),
-                Language: detail.OriginalLanguage,
-                AliasNames: detail.Aliases?.Select(a => a.Name ?? string.Empty).ToList());
-        },
-        MetadataCacheJsonSerializerContext.GetTypeInfo<SeriesInfo>(),
-        ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
-        ct: ct,
-        isCacheable: static info => !string.IsNullOrWhiteSpace(info.Id)).ConfigureAwait(false);
+                series.Name,
+                series.Id.ToString(CultureInfo.InvariantCulture),
+                null,
+                null,
+                null,
+                null,
+                null,
+                []);
+        }
     }
 
     /// <summary>
@@ -249,17 +309,13 @@ public sealed partial class TvdbEpisodeProvider :
         ApiConfiguration config,
         CancellationToken ct)
     {
-        if (_bearerToken is not null &&
-            string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
-            string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal))
+        if (HasCurrentToken(config))
             return;
 
         await _authLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (_bearerToken is not null &&
-                string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
-                string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal))
+            if (HasCurrentToken(config))
                 return;
 
             _bearerToken = null;
@@ -279,6 +335,8 @@ public sealed partial class TvdbEpisodeProvider :
                 ?? throw new InvalidOperationException("Failed to authenticate with TVDb API");
             _authenticatedApiKey = config.TvdbApiKey;
             _authenticatedPin = config.TvdbPin;
+            _tokenExpiresAt = ReadTokenExpiry(_bearerToken) ??
+                _timeProvider.GetUtcNow().AddMinutes(50);
 
             _logger.LogInformation("TVDb authentication successful");
         }
@@ -288,10 +346,105 @@ public sealed partial class TvdbEpisodeProvider :
         }
     }
 
+    private async Task<T?> GetAuthenticatedAsync<T>(
+        string url,
+        ApiConfiguration config,
+        JsonTypeInfo<T> jsonTypeInfo,
+        CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await EnsureAuthenticatedAsync(config, ct).ConfigureAwait(false);
+            var rejectedToken = _bearerToken;
+            try
+            {
+                return await _http.GetAsync(
+                        url,
+                        AuthHeaders(),
+                        jsonTypeInfo,
+                        ct)
+                    .ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex) when (
+                attempt == 0 &&
+                ex.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                await InvalidateTokenAsync(rejectedToken, ct).ConfigureAwait(false);
+            }
+        }
+
+        throw new InvalidOperationException("TVDb authentication retry failed.");
+    }
+
+    private async Task InvalidateTokenAsync(
+        string? rejectedToken,
+        CancellationToken ct)
+    {
+        await _authLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!string.IsNullOrEmpty(rejectedToken) &&
+                string.Equals(_bearerToken, rejectedToken, StringComparison.Ordinal))
+            {
+                _bearerToken = null;
+                _tokenExpiresAt = default;
+            }
+        }
+        finally
+        {
+            _authLock.Release();
+        }
+    }
+
+    private bool HasCurrentToken(ApiConfiguration config) =>
+        !string.IsNullOrEmpty(_bearerToken) &&
+        string.Equals(_authenticatedApiKey, config.TvdbApiKey, StringComparison.Ordinal) &&
+        string.Equals(_authenticatedPin, config.TvdbPin, StringComparison.Ordinal) &&
+        _tokenExpiresAt > _timeProvider.GetUtcNow().AddMinutes(1);
+
+    private static DateTimeOffset? ReadTokenExpiry(string token)
+    {
+        var parts = token.Split('.');
+        if (parts.Length < 2)
+            return null;
+
+        try
+        {
+            var payload = parts[1]
+                .Replace('-', '+')
+                .Replace('_', '/');
+            payload += new string('=', (4 - payload.Length % 4) % 4);
+            using var document = JsonDocument.Parse(
+                Convert.FromBase64String(payload));
+            return document.RootElement.TryGetProperty("exp", out var expiry) &&
+                   expiry.TryGetInt64(out var seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : null;
+        }
+        catch (Exception ex) when (ex is
+            FormatException or
+            JsonException or
+            ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
     private ApiConfiguration GetConfiguration() => _liveConfiguration?.Current.Api ?? _config;
 
     private string GetLanguage(ApiConfiguration config) =>
         _requestContext?.Language ?? config.Language;
+
+    private void RecordAuthenticationFailure(HttpStatusCode statusCode)
+    {
+        _failureDiagnostics?.RecordAuthenticationFailure(
+            Name,
+            statusCode,
+            "tvdb_api_key");
+        _logger.LogWarning(
+            "TVDb authentication failed with HTTP {StatusCode}",
+            (int)statusCode);
+    }
 
     /// <summary>
     /// Builds the Authorization header dictionary used for every TVDb API call after login.
@@ -334,6 +487,7 @@ public sealed partial class TvdbEpisodeProvider :
         public string? TvdbId { get; set; }
         public string? Name { get; set; }
         public List<string>? Aliases { get; set; }
+        public string? Status { get; set; }
     }
 
     private sealed class TvdbEpisodesData

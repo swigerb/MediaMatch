@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Core.Expressions;
@@ -11,25 +12,30 @@ using Windows.Storage.Pickers;
 namespace MediaMatch.App.ViewModels;
 
 /// <summary>
-/// ViewModel for the List export panel — pattern-based file listing with sequence numbering.
+/// ViewModel for the List export panel, including real-file and generated sequences.
 /// </summary>
-public partial class ListPanelViewModel : ViewModelBase
+public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvider
 {
+    private const int MaxGeneratedItems = 10_000;
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ILogger<ListPanelViewModel> _logger;
 
-    /// <summary>Gets the collection of files for pattern-based listing.</summary>
+    /// <summary>Gets the collection of generated or real file list entries.</summary>
     public ObservableCollection<ListFileItemViewModel> Files { get; } = [];
 
-    /// <summary>Gets or sets the rename pattern template.</summary>
+    /// <summary>Gets or sets the list pattern template.</summary>
     [ObservableProperty]
-    public partial string Pattern { get; set; } = "Sequence - {i.pad(2)}";
+    public partial string Pattern { get; set; } = "Sequence - {mm.pad i 2}";
 
     /// <summary>Gets or sets the starting sequence number.</summary>
     [ObservableProperty]
-    public partial int FromNumber { get; set; } = 1;
+    public partial int StartNumber { get; set; } = 1;
 
-    /// <summary>Gets or sets the ending sequence number.</summary>
+    /// <summary>Gets or sets the sequence step.</summary>
+    [ObservableProperty]
+    public partial int StepNumber { get; set; } = 1;
+
+    /// <summary>Gets or sets the inclusive end for generated sequences.</summary>
     [ObservableProperty]
     public partial int ToNumber { get; set; } = 20;
 
@@ -37,8 +43,93 @@ public partial class ListPanelViewModel : ViewModelBase
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
 
-    /// <summary>Gets a value indicating whether any files are loaded.</summary>
+    /// <summary>Raised when real files should be handed to Rename.</summary>
+    public event EventHandler<ListRenameHandoffEventArgs>? RenameHandoffRequested;
+
+    /// <summary>Gets a value indicating whether any list entries exist.</summary>
     public bool HasFiles => Files.Count > 0;
+
+    /// <summary>Gets a value indicating whether the collection contains existing files.</summary>
+    public bool HasRealFiles => Files.Any(file => !file.IsGenerated && File.Exists(file.FilePath));
+
+    /// <summary>Gets a value indicating whether the collection contains generated entries.</summary>
+    public bool IsGeneratedList => Files.Count > 0 && !HasRealFiles;
+
+    /// <summary>Gets a value indicating whether the inclusive end applies.</summary>
+    public bool ShowToNumber => !HasRealFiles;
+
+    /// <summary>Gets a value indicating whether the current pattern passes validation.</summary>
+    public bool IsPatternValid
+    {
+        get
+        {
+            if (_expressionEngine is null)
+                return false;
+
+            return TryValidate(
+                Pattern,
+                CreateBindings(
+                    "episode.mkv",
+                    "episode",
+                    ".mkv",
+                    "Folder",
+                    StartNumber),
+                out _);
+        }
+    }
+
+    /// <summary>Gets the current pattern validation or generation message.</summary>
+    public string PatternValidationMessage
+    {
+        get
+        {
+            if (_expressionEngine is null)
+                return "Expression validation is unavailable.";
+
+            if (string.IsNullOrWhiteSpace(Pattern))
+                return "Enter a pattern.";
+
+            if (!TryValidate(
+                    Pattern,
+                    CreateBindings(
+                        "episode.mkv",
+                        "episode",
+                        ".mkv",
+                        "Folder",
+                        StartNumber),
+                    out var error))
+                return error ?? "Invalid pattern.";
+
+            return GetSequenceValidationMessage();
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the sequence can be generated.</summary>
+    public bool CanGenerate =>
+        IsPatternValid &&
+        string.IsNullOrEmpty(GetSequenceValidationMessage());
+
+    /// <summary>Gets a value indicating whether real files can be sent to Rename.</summary>
+    public bool CanSendToRename => GetRealFilePaths().Count > 0;
+
+    /// <summary>Gets a value indicating whether list output can be exported.</summary>
+    public bool CanExport =>
+        Files.Count > 0 &&
+        Files.All(file => !string.IsNullOrWhiteSpace(file.Output));
+
+    public string ShellStatusMessage =>
+        string.IsNullOrWhiteSpace(StatusMessage)
+            ? "Load files, or generate a sequence to export."
+            : StatusMessage;
+
+    public string ShellStatusMetrics =>
+        HasRealFiles
+            ? $"{Files.Count} file(s) | Start {StartNumber} | Step {StepNumber}"
+            : IsGeneratedList
+                ? $"{Files.Count} generated item(s) | {StartNumber}-{ToNumber}"
+                : $"Sequence | Start {StartNumber} | Step {StepNumber}";
+
+    public bool ShellIsBusy => false;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListPanelViewModel"/> class for design-time use.
@@ -48,64 +139,138 @@ public partial class ListPanelViewModel : ViewModelBase
     /// <summary>
     /// Initializes a new instance of the <see cref="ListPanelViewModel"/> class.
     /// </summary>
-    /// <param name="expressionEngine">The expression evaluation engine.</param>
-    /// <param name="logger">The logger instance.</param>
-    public ListPanelViewModel(IExpressionEngine? expressionEngine, ILogger<ListPanelViewModel>? logger)
+    public ListPanelViewModel(
+        IExpressionEngine? expressionEngine,
+        ILogger<ListPanelViewModel>? logger)
     {
         _expressionEngine = expressionEngine;
         _logger = logger ?? NullLogger<ListPanelViewModel>.Instance;
 
-        Files.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasFiles));
+        Files.CollectionChanged += (_, _) => NotifyListStateChanged();
     }
 
-    /// <summary>
-    /// Adds files from the specified paths to the panel.
-    /// </summary>
-    /// <param name="filePaths">The file paths to add.</param>
+    partial void OnPatternChanged(string value) => NotifyValidationChanged();
+
+    partial void OnStartNumberChanged(int value) => NotifyValidationChanged();
+
+    partial void OnStepNumberChanged(int value) => NotifyValidationChanged();
+
+    partial void OnToNumberChanged(int value) => NotifyValidationChanged();
+
+    /// <summary>Adds existing files and removes generated placeholders.</summary>
     public void AddFiles(IEnumerable<string> filePaths)
     {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var addedPaths = new HashSet<string>(comparer);
+        var addedFiles = new List<ListFileItemViewModel>();
+
         foreach (var path in filePaths)
         {
-            var fi = new FileInfo(path);
-            if (!fi.Exists) continue;
+            var file = new FileInfo(path);
+            if (!file.Exists || !addedPaths.Add(file.FullName))
+                continue;
 
-            Files.Add(new ListFileItemViewModel
+            addedFiles.Add(new ListFileItemViewModel
             {
-                FileName = fi.Name,
-                FilePath = fi.FullName,
-                FolderName = fi.Directory?.Name ?? string.Empty,
-                Output = fi.Name
+                FileName = file.Name,
+                FilePath = file.FullName,
+                FolderName = file.Directory?.Name ?? string.Empty,
+                Output = file.Name
             });
         }
+
+        if (addedFiles.Count == 0)
+            return;
+
+        if (IsGeneratedList)
+            Files.Clear();
+
+        var existing = Files
+            .Where(file => !file.IsGenerated)
+            .Select(file => file.FilePath)
+            .ToHashSet(comparer);
+        foreach (var file in addedFiles)
+        {
+            if (existing.Add(file.FilePath))
+                Files.Add(file);
+        }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanGenerate))]
     private void ApplyPattern()
     {
-        if (_expressionEngine is null || Files.Count == 0) return;
-
-        var seq = FromNumber;
-        foreach (var file in Files)
+        if (!CanGenerate)
         {
-            try
-            {
-                var output = Pattern
-                    .Replace("{fn}", Path.GetFileNameWithoutExtension(file.FilePath))
-                    .Replace("{ext}", Path.GetExtension(file.FilePath))
-                    .Replace("{i}", seq.ToString())
-                    .Replace("{folder}", file.FolderName);
-                file.Output = output;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Pattern error for {File}", file.FileName);
-                file.Output = file.FileName;
-            }
-            seq++;
+            StatusMessage = PatternValidationMessage;
+            return;
         }
 
-        StatusMessage = $"Applied pattern to {Files.Count} file(s).";
+        if (_expressionEngine is null)
+            return;
+
+        try
+        {
+            if (HasRealFiles)
+            {
+                var output = Files
+                    .Where(file => !file.IsGenerated)
+                    .Select((file, index) => (
+                        File: file,
+                        Output: Render(
+                            file,
+                            checked(StartNumber + index * StepNumber))))
+                    .ToArray();
+                foreach (var item in output)
+                    item.File.Output = item.Output;
+            }
+            else
+            {
+                var output = GetSequenceValues()
+                    .Select(value => new ListFileItemViewModel
+                    {
+                        FileName = $"Item {value}",
+                        Output = RenderGenerated(value),
+                        IsGenerated = true
+                    })
+                    .ToArray();
+                Files.Clear();
+                foreach (var item in output)
+                    Files.Add(item);
+            }
+
+            StatusMessage = IsGeneratedList
+                ? $"Generated {Files.Count} list item(s)."
+                : $"Applied pattern to {Files.Count} file(s).";
+        }
+        catch (Exception ex) when (
+            ex is ArgumentException or InvalidOperationException or OverflowException)
+        {
+            _logger.LogWarning(ex, "List pattern could not be applied");
+            StatusMessage = ex.Message;
+        }
     }
+
+    [RelayCommand(CanExecute = nameof(CanSendToRename))]
+    private void SendToRename()
+    {
+        var paths = GetRealFilePaths();
+        if (paths.Count == 0)
+        {
+            StatusMessage = "Generate entries can be exported but not sent to Rename.";
+            return;
+        }
+
+        RenameHandoffRequested?.Invoke(
+            this,
+            new ListRenameHandoffEventArgs(paths));
+        StatusMessage = $"Sent {paths.Count} file(s) to Rename.";
+    }
+
+    /// <summary>Formats list output without modifying the collection.</summary>
+    public string FormatList() =>
+        string.Join(Environment.NewLine, Files.Select(file => file.Output));
 
     [RelayCommand]
     private void Clear()
@@ -126,9 +291,8 @@ public partial class ListPanelViewModel : ViewModelBase
         WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
         var files = await picker.PickMultipleFilesAsync();
-        if (files is null || files.Count == 0) return;
-
-        AddFiles(files.Select(f => f.Path));
+        if (files is not null && files.Count > 0)
+            AddFiles(files.Select(file => file.Path));
     }
 
     [RelayCommand]
@@ -142,36 +306,231 @@ public partial class ListPanelViewModel : ViewModelBase
         WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
         var folder = await picker.PickSingleFolderAsync();
-        if (folder is null) return;
+        if (folder is null)
+            return;
 
-        var dirInfo = new DirectoryInfo(folder.Path);
-        if (!dirInfo.Exists) return;
+        var directory = new DirectoryInfo(folder.Path);
+        if (directory.Exists)
+            AddFiles(directory.EnumerateFiles("*", SearchOption.AllDirectories)
+                .Select(file => file.FullName));
+    }
 
-        var filePaths = dirInfo.EnumerateFiles("*", SearchOption.AllDirectories)
-            .Select(f => f.FullName);
-        AddFiles(filePaths);
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private async Task ExportAsync()
+    {
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+            SuggestedFileName = "MediaMatch_List"
+        };
+        picker.FileTypeChoices.Add("Text file", [".txt"]);
+
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+        var file = await picker.PickSaveFileAsync();
+        if (file is null)
+            return;
+
+        try
+        {
+            await File.WriteAllTextAsync(file.Path, FormatList());
+            StatusMessage = $"List exported to {file.Name}.";
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "List export failed for {ExportPath}", file.Path);
+            StatusMessage = "List could not be exported. Try another location.";
+        }
     }
 #endif
+
+    private string Render(ListFileItemViewModel file, int sequence) =>
+        Evaluate(Pattern, CreateBindings(
+            file.FileName,
+            Path.GetFileNameWithoutExtension(file.FilePath),
+            Path.GetExtension(file.FilePath),
+            file.FolderName,
+            sequence));
+
+    private string RenderGenerated(int sequence) =>
+        Evaluate(Pattern, CreateBindings(
+            $"Item {sequence}",
+            $"Item {sequence}",
+            string.Empty,
+            string.Empty,
+            sequence));
+
+    private string Evaluate(string pattern, IMediaBindings bindings)
+    {
+        string? error = null;
+        if (_expressionEngine is not { } expressionEngine ||
+            !TryValidate(pattern, bindings, out error))
+        {
+            throw new InvalidOperationException(error ?? "Invalid pattern.");
+        }
+
+        var rendered = expressionEngine.Evaluate(pattern, bindings);
+        if (string.IsNullOrWhiteSpace(rendered))
+            throw new InvalidOperationException("The pattern produced an empty list item.");
+
+        return rendered;
+    }
+
+    private IReadOnlyList<int> GetSequenceValues()
+    {
+        if (HasRealFiles)
+            return Array.Empty<int>();
+
+        var count = ((long)ToNumber - StartNumber) / StepNumber + 1;
+        if (count < 1 || count > MaxGeneratedItems)
+            return Array.Empty<int>();
+
+        var values = new List<int>((int)count);
+        for (long value = StartNumber; value <= ToNumber; value += StepNumber)
+            values.Add(checked((int)value));
+        return values;
+    }
+
+    private string GetSequenceValidationMessage()
+    {
+        if (StepNumber <= 0)
+            return "Step must be greater than zero.";
+        if (HasRealFiles)
+            return string.Empty;
+        if (ToNumber < StartNumber)
+            return "To must be greater than or equal to Start.";
+
+        var count = ((long)ToNumber - StartNumber) / StepNumber + 1;
+        return count > MaxGeneratedItems
+            ? $"A generated list can contain at most {MaxGeneratedItems:N0} items."
+            : string.Empty;
+    }
+
+    private IReadOnlyList<string> GetRealFilePaths() =>
+        Files
+            .Where(file => !file.IsGenerated && File.Exists(file.FilePath))
+            .Select(file => file.FilePath)
+            .ToArray();
+
+    private void NotifyValidationChanged()
+    {
+        OnPropertyChanged(nameof(IsPatternValid));
+        OnPropertyChanged(nameof(PatternValidationMessage));
+        OnPropertyChanged(nameof(CanGenerate));
+        ApplyPatternCommand.NotifyCanExecuteChanged();
+    }
+
+    private void NotifyListStateChanged()
+    {
+        OnPropertyChanged(nameof(HasFiles));
+        OnPropertyChanged(nameof(HasRealFiles));
+        OnPropertyChanged(nameof(IsGeneratedList));
+        OnPropertyChanged(nameof(ShowToNumber));
+        OnPropertyChanged(nameof(CanSendToRename));
+        OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(ShellStatusMetrics));
+        OnPropertyChanged(nameof(PatternValidationMessage));
+        OnPropertyChanged(nameof(CanGenerate));
+        ApplyPatternCommand.NotifyCanExecuteChanged();
+        SendToRenameCommand.NotifyCanExecuteChanged();
+#if WINDOWS
+        ExportCommand.NotifyCanExecuteChanged();
+#endif
+    }
+
+    private bool TryValidate(
+        string pattern,
+        IMediaBindings bindings,
+        out string? error)
+    {
+        if (_expressionEngine is null)
+        {
+            error = "Expression validation is unavailable.";
+            return false;
+        }
+
+        var validationBindings = new Dictionary<string, object?>(
+            bindings.GetAllBindings(),
+            StringComparer.OrdinalIgnoreCase)
+        {
+            ["e"] = bindings.GetValue("i")
+        };
+        return _expressionEngine.Validate(
+            NormalizeListTokens(pattern),
+            new ListBindings(validationBindings),
+            out error);
+    }
+
+    private static string NormalizeListTokens(string pattern) =>
+        Regex.Replace(
+            pattern,
+            @"\{[^{}]*\}",
+            match => Regex.Replace(
+                Regex.Replace(
+                    match.Value,
+                    @"(?<![\w.])folder(?![\w.])",
+                    "fn"),
+                @"(?<![\w.])i(?![\w.])",
+                "e"));
+
+    private static IMediaBindings CreateBindings(
+        string fileName,
+        string name,
+        string extension,
+        string folder,
+        int sequence) =>
+        new ListBindings(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["i"] = sequence,
+            ["fn"] = name,
+            ["ext"] = extension,
+            ["file"] = fileName,
+            ["folder"] = folder
+        });
+
+    private sealed class ListBindings(IReadOnlyDictionary<string, object?> values)
+        : IMediaBindings
+    {
+        public object? GetValue(string name) =>
+            values.TryGetValue(name, out var value) ? value : null;
+
+        public IReadOnlyDictionary<string, object?> GetAllBindings() => values;
+
+        public bool HasBinding(string name) => values.ContainsKey(name);
+    }
 }
 
-/// <summary>
-/// A file item in the List panel with evaluated output text.
-/// </summary>
+/// <summary>A file or generated item in the List panel.</summary>
 public partial class ListFileItemViewModel : ViewModelBase
 {
-    /// <summary>Gets or sets the file name.</summary>
+    /// <summary>Gets or sets the source display name.</summary>
     [ObservableProperty]
     public partial string FileName { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the full file path.</summary>
+    /// <summary>Gets or sets the source full path; generated items leave this empty.</summary>
     [ObservableProperty]
     public partial string FilePath { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the parent folder name.</summary>
+    /// <summary>Gets or sets the source parent folder name.</summary>
     [ObservableProperty]
     public partial string FolderName { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the evaluated output text after pattern application.</summary>
+    /// <summary>Gets or sets the formatted list output.</summary>
     [ObservableProperty]
     public partial string Output { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets whether this entry has no source file.</summary>
+    public bool IsGenerated { get; init; }
+
+    public override string ToString() => string.IsNullOrWhiteSpace(Output) || Output == FileName
+        ? FileName
+        : $"{FileName} → {Output}";
+}
+
+/// <summary>Describes a non-mutating List-to-Rename handoff.</summary>
+public sealed class ListRenameHandoffEventArgs(IReadOnlyList<string> filePaths) : EventArgs
+{
+    /// <summary>Gets the real files to add to Rename.</summary>
+    public IReadOnlyList<string> FilePaths { get; } = filePaths;
 }

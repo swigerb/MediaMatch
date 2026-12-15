@@ -58,6 +58,92 @@ public sealed class SubtitlePanelViewModelTests
     }
 
     [Fact]
+    public async Task FindAsync_ProviderUnavailable_ShowsSingleActionableNoticeState()
+    {
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(false);
+        var vm = new SubtitlePanelViewModel(
+            provider.Object,
+            NullLogger<SubtitlePanelViewModel>.Instance)
+        {
+            SearchQuery = "Episode",
+            StatusMessage = "Previous search status"
+        };
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.NeedsLogin.Should().BeTrue();
+        vm.StatusMessage.Should().BeEmpty();
+        vm.ShellStatusMessage.Should().Be("Search for subtitles to begin.");
+    }
+
+    [Fact]
+    public void OpenSettings_WhenRequested_NavigatesToSettings()
+    {
+        var navigation = new Mock<App.Services.INavigationService>();
+        var vm = new SubtitlePanelViewModel(
+            null,
+            null,
+            null,
+            navigation.Object,
+            NullLogger<SubtitlePanelViewModel>.Instance);
+
+        vm.OpenSettingsCommand.Execute(null);
+
+        navigation.Verify(service => service.NavigateTo("settings", "opensubtitles"), Times.Once);
+    }
+
+    [Fact]
+    public async Task UseLoadedFiles_MultipleQueries_DeduplicatesProviderResults()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subtitles_").FullName;
+        try
+        {
+            var first = Path.Combine(root, "Show.S01E01.mkv");
+            var duplicate = Path.Combine(root, "Show.S01E02.mkv");
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(duplicate, "duplicate");
+            var shared = new SubtitleDescriptor(
+                "Shared subtitle",
+                "en",
+                SubtitleFormat.SubRip,
+                "OpenSubtitles",
+                Hash: "same-hash");
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchAsync(
+                    It.IsAny<string>(),
+                    "en",
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([shared]);
+            var vm = new SubtitlePanelViewModel(
+                provider.Object,
+                NullLogger<SubtitlePanelViewModel>.Instance)
+            {
+                SelectedLanguageIndex = 1
+            };
+            vm.SetLoadedFilesProvider(() => [first, duplicate, first]);
+
+            await vm.UseLoadedFilesCommand.ExecuteAsync(null);
+
+            provider.Verify(service => service.SearchAsync(
+                "Show.S01E01",
+                "en",
+                It.IsAny<CancellationToken>()), Times.Once);
+            provider.Verify(service => service.SearchAsync(
+                "Show.S01E02",
+                "en",
+                It.IsAny<CancellationToken>()), Times.Once);
+            vm.Results.Should().ContainSingle();
+            vm.StatusMessage.Should().Be("1 subtitle(s) found.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ChooseDestination_FolderPickerThrows_ReportsFailureAndPreservesDestination()
     {
         var picker = new Mock<App.Services.IFolderPickerService>();

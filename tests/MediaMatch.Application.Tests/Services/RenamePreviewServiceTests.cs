@@ -612,6 +612,9 @@ public sealed class RenamePreviewServiceTests
             await File.WriteAllTextAsync(input, "source");
             var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
             provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider.As<IProviderIdentity>()
+                .SetupGet(candidate => candidate.ProviderId)
+                .Returns("tmdb");
             provider
                 .Setup(candidate => candidate.GetMovieInfoAsync(
                     It.Is<Movie>(movie =>
@@ -748,6 +751,65 @@ public sealed class RenamePreviewServiceTests
     }
 
     [Fact]
+    public async Task PreviewPlanAsync_SanitizedEpisodeTitle_WarnsWithFieldNameNotTokenSyntax()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_sanitize_warning_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            await File.WriteAllTextAsync(source, "original");
+            _pipeline
+                .Setup(p => p.ProcessAsync(source, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MatchResult(
+                    MediaType.TvSeries,
+                    0.95f,
+                    "Fixture",
+                    Episode: new Episode("Breaking Bad", 1, 2, "Cat's in the Bag...")));
+
+            var plan = await CreateService().PreviewPlanAsync(
+                [source],
+                "{n} - {s00e00} - {t} - {{t}}",
+                root,
+                RenameAction.Move);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].Warnings.Should().ContainSingle().Which.Should().Be(
+                "Episode title was adjusted for safe file naming: " +
+                "'Cat's in the Bag...' became 'Cat's in the Bag'");
+            plan.Items[0].Warnings.Should().OnlyContain(
+                warning => !warning.Contains('{') && !warning.Contains('}'));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SanitizedBindings_UnknownToken_WarnsWithGenericPhrasingWithoutBraces()
+    {
+        var wrapperType = typeof(RenamePreviewService).Assembly
+            .GetType("MediaMatch.Application.Services.RenamePreviewService+SanitizedMediaBindings");
+        wrapperType.Should().NotBeNull();
+        var inner = new Mock<IMediaBindings>();
+        inner.Setup(b => b.HasBinding(It.IsAny<string>())).Returns(false);
+        inner.Setup(b => b.GetValue("customField")).Returns("AC/DC");
+        var warnings = new List<string>();
+        var bindings = (IMediaBindings)Activator.CreateInstance(
+            wrapperType!,
+            inner.Object,
+            "{customField}",
+            warnings)!;
+
+        bindings.GetValue("customField").Should().Be("AC-DC");
+        bindings.GetValue("customField");
+
+        warnings.Should().ContainSingle().Which.Should().Be(
+            "A metadata value was adjusted for safe file naming: 'AC/DC' became 'AC-DC'");
+    }
+
+    [Fact]
     public async Task PreviewPlanAsync_MetadataPathSyntax_IsSanitizedWithinOutputRoot()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_preview_").FullName;
@@ -781,8 +843,10 @@ public sealed class RenamePreviewServiceTests
         }
     }
 
-    [Fact]
-    public async Task PreviewPlanAsync_ReviewedVideo_ExpandsCompanionDestinations()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PreviewPlanAsync_ReviewedVideo_ExpandsCompanionDestinations(bool inPlace)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_companion_preview_").FullName;
         try
@@ -806,11 +870,22 @@ public sealed class RenamePreviewServiceTests
 
             var plan = await CreateService().PreviewPlanAsync(
                 [source],
-                "{n} ({y})",
-                outputRoot,
-                RenameAction.Move);
+                inPlace ? "library/{n} ({y})" : "{n} ({y})",
+                inPlace ? root : outputRoot,
+                RenameAction.Move,
+                new MatchingOptions { DeferCompanionExpansion = inPlace });
+
+            if (inPlace)
+            {
+                plan.Items.Should().ContainSingle().Which.NewPath.Should().Be(
+                    Path.Combine(outputRoot, "Inception (2010).mkv"));
+                plan = RenamePlanDestinationNormalizer.ExpandReviewedUnits(plan, inPlace: true);
+                outputRoot = root;
+            }
 
             plan.Items.Should().HaveCount(4);
+            plan.Items.Select(item => item.UnitId).Distinct().Should().ContainSingle()
+                .Which.Should().NotBe(Guid.Empty);
             plan.Items.Single(item => item.OriginalPath == source).NewPath.Should().Be(
                 Path.Combine(outputRoot, "Inception (2010).mkv"));
             plan.Items.Single(item => item.OriginalPath == subtitle).NewPath.Should().Be(

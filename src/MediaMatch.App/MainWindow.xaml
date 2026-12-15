@@ -16,9 +16,9 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition x:Name="TitleRow" Height="48" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="28" />
+            <RowDefinition x:Name="FooterRow" Height="40" />
         </Grid.RowDefinitions>
 
         <TitleBar
@@ -35,10 +35,11 @@
             </TitleBar.IconSource>
         </TitleBar>
 
-        <Grid Grid.Row="1">
+        <Grid x:Name="ConsoleLayoutGrid" Grid.Row="1">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
+                <RowDefinition x:Name="WorkspaceRow" Height="*" MinHeight="300" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition x:Name="ConsoleContentRow" Height="0" />
             </Grid.RowDefinitions>
 
             <NavigationView
@@ -50,8 +51,7 @@
                 PaneDisplayMode="Auto"
                 CompactModeThresholdWidth="720"
                 ExpandedModeThresholdWidth="1800"
-                OpenPaneLength="180"
-                ItemInvoked="NavView_ItemInvoked"
+                OpenPaneLength="260"
                 SelectionChanged="NavView_SelectionChanged"
                 AutomationProperties.Name="Main navigation">
                 <NavigationView.MenuItems>
@@ -83,25 +83,37 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
-                <NavigationView.FooterMenuItems>
-                    <NavigationViewItem
-                        x:Name="ConsoleNavigationItem"
-                        Content="Command console"
-                        SelectsOnInvoked="False"
-                        ToolTipService.ToolTip="Show or hide command console (Ctrl+Shift+C)"
-                        AutomationProperties.Name="Toggle command console"
-                        AutomationProperties.AutomationId="MainNavigationConsole">
-                        <NavigationViewItem.Icon>
-                            <FontIcon Glyph="&#xE756;" />
-                        </NavigationViewItem.Icon>
-                    </NavigationViewItem>
-                </NavigationView.FooterMenuItems>
                 <Frame x:Name="NavFrame" AutomationProperties.Name="Page content" />
             </NavigationView>
 
+            <controls:GridSplitter
+                x:Name="ConsoleSplitter"
+                Grid.Row="1"
+                ResizeRequested="ConsoleSplitter_ResizeRequested"
+                Height="8"
+                MinHeight="8"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                Visibility="Collapsed"
+                ToolTipService.ToolTip="Resize command console. Use Up and Down arrows when focused."
+                AutomationProperties.Name="Resize command console"
+                AutomationProperties.HelpText="Drag, or use Up and Down to resize. Home minimizes and End maximizes."
+                AutomationProperties.AutomationId="CommandConsoleSplitter"
+                AccessKey="R">
+                <controls:GridSplitter.Template>
+                    <ControlTemplate TargetType="controls:GridSplitter">
+                        <Border
+                            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            CornerRadius="2"
+                            MinHeight="4"
+                            Margin="0,2" />
+                    </ControlTemplate>
+                </controls:GridSplitter.Template>
+            </controls:GridSplitter>
+
             <controls:CommandConsolePane
                 x:Name="ConsolePane"
-                Grid.Row="1"
+                Grid.Row="2"
                 Visibility="Collapsed" />
         </Grid>
 
@@ -111,13 +123,30 @@
               BorderThickness="0,1,0,0"
               Padding="8,0">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Button
+                x:Name="ConsoleFooterButton"
+                Grid.Column="0"
+                Click="CommandConsoleButton_Click"
+                ToolTipService.ToolTip="Show or hide command console (Ctrl+Shift+C)"
+                Background="Transparent"
+                BorderThickness="0"
+                Padding="6,2"
+                MinWidth="32"
+                MinHeight="32"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Toggle command console"
+                AutomationProperties.AcceleratorKey="Control+Shift+C"
+                AutomationProperties.AutomationId="MainNavigationConsole">
+                <FontIcon Glyph="&#xE756;" FontSize="14"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Button>
             <TextBlock
                 x:Name="VersionText"
-                Grid.Column="0"
+                Grid.Column="1"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 FontSize="12"
@@ -130,6 +159,8 @@
                 Background="Transparent"
                 BorderThickness="0"
                 Padding="6,2"
+                MinWidth="32"
+                MinHeight="32"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Open log viewer"
                 AutomationProperties.AutomationId="LogViewerButton">

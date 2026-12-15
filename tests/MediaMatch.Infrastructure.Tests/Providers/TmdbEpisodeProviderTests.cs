@@ -147,6 +147,62 @@ public sealed class TmdbEpisodeProviderTests
     }
 
     [Fact]
+    public async Task GetEpisodesAsync_SharedId_PreservesCallerNameAndOneFetch()
+    {
+        const string detailJson =
+            """{"id":1396,"name":"Breaking Bad","status":"Ended","seasons":[{"season_number":1}]}""";
+        const string seasonJson =
+            """{"episodes":[{"episode_number":1,"name":"Pilot","air_date":"2008-01-20"}]}""";
+        var detailRequests = 0;
+        var seasonRequests = 0;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                if (request.RequestUri!.PathAndQuery.Contains(
+                    "/season/1",
+                    StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref seasonRequests);
+                    return JsonResponse(seasonJson);
+                }
+
+                Interlocked.Increment(ref detailRequests);
+                return JsonResponse(detailJson);
+            });
+        var provider = CreateProvider(handler.Object);
+        var adapter = new LegacyMediaMetadataProviderAdapter(
+            "tmdb",
+            "TMDb",
+            null,
+            provider,
+            MediaMatch.Core.Providers.ProviderAuthMode.ApiKey,
+            episodeNativeIdType: MediaMatch.Core.Providers.ExternalIdType.Tmdb);
+
+        var legacy = await provider.GetEpisodesAsync(
+            new SearchResult("Legacy display title", 1396, Status: "Ended"));
+        var unified = await adapter.GetEpisodesAsync(
+            new MediaCandidate(
+                "1396",
+                "Breaking Bad",
+                MediaMatch.Core.Providers.MediaKinds.TvEpisode,
+                ProviderSeriesId: "1396",
+                Status: "Ended",
+                ProviderSource: "tmdb"));
+
+        legacy.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("Legacy display title");
+        unified.Should().ContainSingle()
+            .Which.SeriesName.Should().Be("Breaking Bad");
+        detailRequests.Should().Be(1);
+        seasonRequests.Should().Be(1);
+    }
+
+    [Fact]
     public async Task GetSeriesInfoAsync_ValidSeries_ReturnsInfo()
     {
         const string json = """
@@ -236,4 +292,10 @@ public sealed class TmdbEpisodeProviderTests
         info.Name.Should().Be("Test Show");
         info.Id.Should().Be("42");
     }
+
+    private static HttpResponseMessage JsonResponse(string json) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
 }

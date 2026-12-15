@@ -15,7 +15,7 @@
         <TextBlock
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
-            Text="Use these keyboard shortcuts to work faster in MediaMatch." />
+            Text="Use these keyboard shortcuts to work faster in Media Match." />
 
         <!-- File Operations -->
         <StackPanel Spacing="4">

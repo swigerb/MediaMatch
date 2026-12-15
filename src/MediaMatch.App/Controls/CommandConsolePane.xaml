@@ -11,10 +11,11 @@
         BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="0,1,0,0"
         Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <!-- MainWindow sizes this pane through a clamped, keyboard-accessible splitter. -->
         <Grid RowSpacing="8" Padding="12,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -91,7 +92,7 @@
 
             <Grid Grid.Row="1" Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -101,8 +102,7 @@
                     ItemsSource="{x:Bind ViewModel.Entries, Mode=OneWay}"
                     SelectionMode="None"
                     IsItemClickEnabled="False"
-                    MaxHeight="260"
-                    MinHeight="96"
+                    MinHeight="48"
                     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                     BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
                     BorderThickness="1"
@@ -131,7 +131,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="24" />
                                     <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="72" />
+                                    <ColumnDefinition Width="Auto" MinWidth="88" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
@@ -152,6 +152,10 @@
                                         Glyph="{Binding SeverityIcon}"
                                         Visibility="{Binding IsWarning}"
                                         Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    <FontIcon
+                                        Glyph="{Binding SeverityIcon}"
+                                        Visibility="{Binding IsCancelled}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <FontIcon
                                         Glyph="{Binding SeverityIcon}"
                                         Visibility="{Binding IsError}"
@@ -219,6 +223,13 @@
                                         Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                     <TextBlock
                                         Text="{Binding Text}"
+                                        Visibility="{Binding IsCancelled}"
+                                        Style="{ThemeResource ConsoleMonospaceTextStyle}"
+                                        TextWrapping="Wrap"
+                                        IsTextSelectionEnabled="True"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock
+                                        Text="{Binding Text}"
                                         Visibility="{Binding IsError}"
                                         Style="{ThemeResource ConsoleMonospaceTextStyle}"
                                         TextWrapping="Wrap"
@@ -242,12 +253,17 @@
                         Grid.Column="0"
                         MinHeight="44"
                         Text="{x:Bind ViewModel.InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="Enter a MediaMatch command"
+                        PlaceholderText="Enter a Media Match command"
                         IsSpellCheckEnabled="False"
                         FontFamily="{StaticResource ConsoleMonospaceFontFamily}"
-                        AutomationProperties.Name="MediaMatch command input"
+                        AutomationProperties.Name="Media Match command input"
                         AutomationProperties.AutomationId="CommandConsoleInput"
-                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, or Escape to cancel." />
+                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close.">
+                        <TextBox.KeyboardAccelerators>
+                            <KeyboardAccelerator Key="C" Modifiers="Control,Shift"
+                                                 Invoked="CommandConsoleToggleAccelerator_Invoked" />
+                        </TextBox.KeyboardAccelerators>
+                    </TextBox>
                     <Button
                         x:Uid="ConsolePane.Run"
                         Grid.Column="1"
@@ -255,7 +271,7 @@
                         MinHeight="44"
                         Style="{ThemeResource AccentButtonStyle}"
                         Command="{x:Bind ViewModel.ExecuteCommand}"
-                        AutomationProperties.Name="Run MediaMatch command"
+                        AutomationProperties.Name="Run Media Match command"
                         AutomationProperties.AutomationId="CommandConsoleRunButton">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="&#xE768;" />
@@ -292,7 +308,6 @@
                 Opacity="0"
                 IsHitTestVisible="False"
                 Text="{x:Bind ViewModel.LiveRegionText, Mode=OneWay}"
-                AutomationProperties.Name="Command console announcements"
                 AutomationProperties.AutomationId="CommandConsoleLiveRegion"
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>

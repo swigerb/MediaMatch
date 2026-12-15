@@ -2,6 +2,7 @@ using MediaMatch.CLI.Infrastructure;
 using MediaMatch.Commands;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
+using MediaMatch.Core.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -60,7 +61,8 @@ try
         AnsiConsole.Profile.Capabilities.Ansi = false;
     var dataSources = new RegisteredDataSourceCatalog(
         provider.GetServices<IMovieProvider>(),
-        provider.GetServices<IEpisodeProvider>());
+        provider.GetServices<IEpisodeProvider>(),
+        provider.GetRequiredService<IMediaProviderRegistry>());
     var commandLine = new MediaMatchCommandLine(
         new CliCommandExecutor(provider, parsedCommand.Configuration),
         dataSources,

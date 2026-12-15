@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:MediaMatch.App.Pages"
+    xmlns:metadata="using:MediaMatch.Application.Metadata"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
     AutomationProperties.Name="About Media Match">
@@ -36,6 +37,18 @@
                 Text="{x:Bind ViewModel.Description, Mode=OneTime}"
                 TextWrapping="WrapWholeWords" />
 
+            <Button
+                Content="Copy Version &amp; Environment"
+                Command="{x:Bind ViewModel.CopyVersionAndEnvironmentCommand}"
+                HorizontalAlignment="Left"
+                AutomationProperties.Name="Copy Version &amp; Environment for a bug report"
+                AutomationProperties.HelpText="Copies non-sensitive application and runtime details"
+                AutomationProperties.AutomationId="CopyVersionEnvironmentButton" />
+            <TextBlock Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}" TextWrapping="Wrap"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="CopyVersionEnvironmentStatus" />
+
             <!-- Links -->
             <StackPanel Spacing="8">
                 <TextBlock
@@ -46,6 +59,7 @@
                     TabIndex="1"
                     Command="{x:Bind ViewModel.OpenGitHubCommand}"
                     Content="GitHub Repository"
+                    AutomationProperties.AutomationId="AboutGitHubLink"
                     AutomationProperties.Name="Open GitHub repository in browser" />
             </StackPanel>
 
@@ -77,25 +91,118 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Built for independent media matching and file organization."
                     TextWrapping="WrapWholeWords" />
+            </StackPanel>
+
+            <!-- Data sources & attribution -->
+            <StackPanel Spacing="12">
                 <TextBlock
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Text="Metadata powered by TVmaze, TMDB, TVDB, and Wikidata."
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="Data sources &amp; attribution"
+                    AutomationProperties.HeadingLevel="Level2" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.TvMaze.AttributionText}"
                     TextWrapping="WrapWholeWords" />
                 <HyperlinkButton
-                    Content="TVmaze"
-                    NavigateUri="https://www.tvmaze.com/"
-                    AutomationProperties.Name="TVmaze"
+                    Content="{Binding Attributions.TvMaze.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.TvMaze.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.TvMaze.PrimaryLink.AutomationName}"
                     AutomationProperties.AutomationId="TvMazeSourceLink" />
                 <HyperlinkButton
-                    Content="TVmaze API data · CC BY-SA 4.0"
-                    NavigateUri="https://creativecommons.org/licenses/by-sa/4.0/"
-                    AutomationProperties.Name="TVmaze API data · CC BY-SA 4.0"
+                    Content="{Binding Attributions.TvMaze.Secondary.Text}"
+                    NavigateUri="{Binding Attributions.TvMaze.Secondary.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.TvMaze.Secondary.AutomationName}"
                     AutomationProperties.AutomationId="TvMazeLicenseLink" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.Wikidata.AttributionText}"
+                    TextWrapping="WrapWholeWords" />
                 <HyperlinkButton
-                    Content="Wikidata data · CC0 1.0"
-                    NavigateUri="https://www.wikidata.org/wiki/Wikidata:Licensing"
-                    AutomationProperties.Name="Wikidata data · CC0 1.0"
+                    Content="{Binding Attributions.Wikidata.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.Wikidata.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.Wikidata.PrimaryLink.AutomationName}"
+                    AutomationProperties.AutomationId="WikidataSourceLink" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.Wikidata.Secondary.Text}"
+                    NavigateUri="{Binding Attributions.Wikidata.Secondary.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.Wikidata.Secondary.AutomationName}"
                     AutomationProperties.AutomationId="WikidataLicenseLink" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.AniList.AttributionText}"
+                    TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.AniList.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.AniList.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.AniList.PrimaryLink.AutomationName}"
+                    AutomationProperties.AutomationId="AniListSourceLink" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.Jikan.AttributionText}"
+                    TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.Jikan.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.Jikan.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.Jikan.PrimaryLink.AutomationName}"
+                    AutomationProperties.AutomationId="JikanSourceLink" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.Jikan.Secondary.Text}"
+                    NavigateUri="{Binding Attributions.Jikan.Secondary.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.Jikan.Secondary.AutomationName}"
+                    AutomationProperties.AutomationId="MyAnimeListSourceLink" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.Tmdb.AttributionText}"
+                    TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.Tmdb.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.Tmdb.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.Tmdb.PrimaryLink.AutomationName}"
+                    AutomationProperties.AutomationId="TmdbSourceLink" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.Omdb.AttributionText}"
+                    TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.Omdb.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.Omdb.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.Omdb.PrimaryLink.AutomationName}"
+                    AutomationProperties.AutomationId="OmdbSourceLink" />
+
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                    Text="{Binding Attributions.TheTvdb.AttributionText}"
+                    TextWrapping="WrapWholeWords" />
+                <HyperlinkButton
+                    Content="{Binding Attributions.TheTvdb.PrimaryLink.Text}"
+                    NavigateUri="{Binding Attributions.TheTvdb.PrimaryLink.Uri}"
+                    AutomationProperties.Name="{Binding Attributions.TheTvdb.PrimaryLink.AutomationName}"
+                    AutomationProperties.AutomationId="TheTvdbSourceLink" />
+
+                <ItemsControl
+                    ItemsSource="{Binding Attributions.OptionalSources}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="metadata:ProviderAttribution">
+                            <StackPanel Spacing="4">
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                    Text="{Binding AttributionText}"
+                                    TextWrapping="WrapWholeWords" />
+                                <HyperlinkButton
+                                    Content="{Binding PrimaryLink.Text}"
+                                    NavigateUri="{Binding PrimaryLink.Uri}"
+                                    AutomationProperties.Name="{Binding PrimaryLink.AutomationName}"
+                                    AutomationProperties.AutomationId="ImdbNonCommercialDatasetsLink" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

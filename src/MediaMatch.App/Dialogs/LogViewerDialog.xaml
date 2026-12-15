@@ -5,20 +5,56 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:MediaMatch.App.Dialogs"
     mc:Ignorable="d"
     Title="Logs &amp; Diagnostics"
     CloseButtonText="Close"
     FullSizeDesired="True">
 
-    <Grid MinHeight="500" RowSpacing="8">
+    <ContentDialog.Resources>
+        <ResourceDictionary>
+            <!-- Level badge colors resolve per theme and re-resolve when the theme changes.
+                 Light/Dark pair semantic background fills with primary text (>= 4.5:1);
+                 HighContrast uses system Window/WindowText colors with a WindowText outline. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="LogBadgeNeutralBackgroundBrush" Color="{ThemeResource SystemFillColorNeutralBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeAttentionBackgroundBrush" Color="{ThemeResource SystemFillColorAttentionBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeCautionBackgroundBrush" Color="{ThemeResource SystemFillColorCautionBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeCriticalBackgroundBrush" Color="{ThemeResource SystemFillColorCriticalBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeForegroundBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                    <SolidColorBrush x:Key="LogBadgeBorderBrush" Color="{ThemeResource ControlStrokeColorDefault}" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="LogBadgeNeutralBackgroundBrush" Color="{ThemeResource SystemFillColorNeutralBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeAttentionBackgroundBrush" Color="{ThemeResource SystemFillColorAttentionBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeCautionBackgroundBrush" Color="{ThemeResource SystemFillColorCautionBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeCriticalBackgroundBrush" Color="{ThemeResource SystemFillColorCriticalBackground}" />
+                    <SolidColorBrush x:Key="LogBadgeForegroundBrush" Color="{ThemeResource TextFillColorPrimary}" />
+                    <SolidColorBrush x:Key="LogBadgeBorderBrush" Color="{ThemeResource ControlStrokeColorDefault}" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="LogBadgeNeutralBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LogBadgeAttentionBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LogBadgeCautionBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LogBadgeCriticalBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LogBadgeForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="LogBadgeBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </ContentDialog.Resources>
+
+    <Grid MinWidth="440" MinHeight="360" RowSpacing="8">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Tab selector + actions in same row -->
+        <!-- Keep destructive clear separate from refresh and export. -->
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -26,40 +62,55 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <SelectorBar x:Name="TabSelector" Grid.Column="0" SelectionChanged="TabSelector_SelectionChanged">
+            <SelectorBar x:Name="TabSelector" Grid.Column="0" AutomationProperties.AutomationId="DiagnosticsTabs">
                 <SelectorBarItem Text="Logs" IsSelected="True" Tag="logs"
+                                 AutomationProperties.AutomationId="DiagnosticsLogsTab"
                                  AutomationProperties.Name="Logs tab" />
                 <SelectorBarItem Text="Traces" Tag="traces"
+                                 AutomationProperties.AutomationId="DiagnosticsTracesTab"
                                  AutomationProperties.Name="Traces tab" />
             </SelectorBar>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                <Button
-                    ToolTipService.ToolTip="Clear all logs"
-                    Click="ClearLogs_Click"
-                    Style="{ThemeResource SubtleButtonStyle}"
-                    AutomationProperties.Name="Clear logs">
+            <Button
+                x:Name="ClearButton"
+                Grid.Column="2"
+                Click="Clear_Click"
+                AutomationProperties.Name="Clear logs"
+                AutomationProperties.AutomationId="DiagnosticsClearButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                </Button>
+                    <TextBlock x:Name="ClearButtonLabel" Text="Clear logs" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <StackPanel
+                HorizontalAlignment="Right"
+                Orientation="Horizontal"
+                Spacing="8">
                 <Button
-                    ToolTipService.ToolTip="Refresh"
+                    x:Name="RefreshButton"
+                    Content="Refresh"
                     Click="RefreshLogs_Click"
-                    Style="{ThemeResource SubtleButtonStyle}"
-                    AutomationProperties.Name="Refresh logs">
-                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                </Button>
+                    AutomationProperties.Name="Refresh logs"
+                    AutomationProperties.AutomationId="DiagnosticsRefreshButton" />
                 <Button
-                    ToolTipService.ToolTip="Open logs folder"
+                    x:Name="OpenLogsFolderButton"
+                    Content="Open logs folder"
                     Click="OpenLogsFolder_Click"
-                    Style="{ThemeResource SubtleButtonStyle}"
-                    AutomationProperties.Name="Open logs folder">
-                    <FontIcon Glyph="&#xED25;" FontSize="14" />
-                </Button>
+                    AutomationProperties.Name="Open logs folder"
+                    AutomationProperties.AutomationId="DiagnosticsOpenFolderButton" />
+                <Button
+                    Content="Export diagnostics..."
+                    Click="ExportDiagnostics_Click"
+                    AutomationProperties.Name="Export diagnostics"
+                    AutomationProperties.AutomationId="DiagnosticsExportButton" />
             </StackPanel>
         </Grid>
 
         <!-- Search + Filter row -->
-        <Grid Grid.Row="1" ColumnSpacing="8">
+        <Grid Grid.Row="2" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -69,7 +120,7 @@
                 x:Name="SearchBox"
                 Grid.Column="0"
                 PlaceholderText="Search logs..."
-                TextChanged="SearchBox_TextChanged"
+                AutomationProperties.AutomationId="DiagnosticsSearch"
                 AutomationProperties.Name="Search logs" />
 
             <ComboBox
@@ -77,7 +128,7 @@
                 Grid.Column="1"
                 MinWidth="150"
                 SelectedIndex="0"
-                SelectionChanged="LevelFilter_SelectionChanged"
+                AutomationProperties.AutomationId="DiagnosticsLevelFilter"
                 AutomationProperties.Name="Log level filter">
                 <ComboBoxItem Content="All Levels" />
                 <ComboBoxItem Content="🔘 Verbose" />
@@ -92,7 +143,7 @@
         <!-- Logs list -->
         <Border
             x:Name="LogsPanel"
-            Grid.Row="2"
+            Grid.Row="3"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="4"
@@ -100,9 +151,10 @@
             <ListView
                 x:Name="LogListView"
                 SelectionMode="None"
+                ContainerContentChanging="LogListView_ContainerContentChanging"
                 AutomationProperties.Name="Log entries">
                 <ListView.ItemTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="local:LogEntryViewModel">
                         <Grid Padding="8,4" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="62" />
@@ -111,32 +163,73 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
-                                Text="{Binding Timestamp}"
+                                Text="{x:Bind Timestamp, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                 VerticalAlignment="Top" />
-                            <Border
-                                Grid.Column="1"
-                                CornerRadius="3"
-                                Padding="4,1"
-                                Background="{Binding LevelBrush}"
-                                VerticalAlignment="Top"
-                                HorizontalAlignment="Center"
-                                Tapped="LevelBadge_Tapped"
-                                Tag="{Binding LevelFilterIndex}"
-                                ToolTipService.ToolTip="Click to filter by this level">
-                                <TextBlock
-                                    Text="{Binding Level}"
-                                    FontSize="10"
-                                    FontWeight="SemiBold"
-                                    Foreground="White"
-                                    HorizontalAlignment="Center"
-                                    IsHitTestVisible="False" />
-                            </Border>
+                            <!-- Level badge: informational only; filter with the "Log level filter" combo box. -->
+                            <Grid Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Center">
+                                <Border
+                                    Visibility="{x:Bind IsNeutral, Mode=OneTime}"
+                                    Background="{ThemeResource LogBadgeNeutralBackgroundBrush}"
+                                    BorderBrush="{ThemeResource LogBadgeBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="4,1">
+                                    <TextBlock
+                                        Text="{x:Bind Level, Mode=OneTime}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource LogBadgeForegroundBrush}"
+                                        HorizontalAlignment="Center" />
+                                </Border>
+                                <Border
+                                    Visibility="{x:Bind IsAttention, Mode=OneTime}"
+                                    Background="{ThemeResource LogBadgeAttentionBackgroundBrush}"
+                                    BorderBrush="{ThemeResource LogBadgeBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="4,1">
+                                    <TextBlock
+                                        Text="{x:Bind Level, Mode=OneTime}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource LogBadgeForegroundBrush}"
+                                        HorizontalAlignment="Center" />
+                                </Border>
+                                <Border
+                                    Visibility="{x:Bind IsCaution, Mode=OneTime}"
+                                    Background="{ThemeResource LogBadgeCautionBackgroundBrush}"
+                                    BorderBrush="{ThemeResource LogBadgeBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="4,1">
+                                    <TextBlock
+                                        Text="{x:Bind Level, Mode=OneTime}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource LogBadgeForegroundBrush}"
+                                        HorizontalAlignment="Center" />
+                                </Border>
+                                <Border
+                                    Visibility="{x:Bind IsCritical, Mode=OneTime}"
+                                    Background="{ThemeResource LogBadgeCriticalBackgroundBrush}"
+                                    BorderBrush="{ThemeResource LogBadgeBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="4,1">
+                                    <TextBlock
+                                        Text="{x:Bind Level, Mode=OneTime}"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource LogBadgeForegroundBrush}"
+                                        HorizontalAlignment="Center" />
+                                </Border>
+                            </Grid>
                             <TextBlock
                                 Grid.Column="2"
-                                Text="{Binding Message}"
+                                Text="{x:Bind Message, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="12"
                                 TextWrapping="Wrap"
@@ -148,10 +241,20 @@
             </ListView>
         </Border>
 
+        <TextBlock
+            x:Name="EmptyTraceMessage"
+            Grid.Row="3"
+            Margin="16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            TextWrapping="Wrap"
+            Visibility="Collapsed"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
         <!-- Traces panel (hidden by default) -->
         <Border
             x:Name="TracesPanel"
-            Grid.Row="2"
+            Grid.Row="3"
             Visibility="Collapsed"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
@@ -160,42 +263,43 @@
             <ListView
                 x:Name="TraceListView"
                 SelectionMode="None"
+                ContainerContentChanging="TraceListView_ContainerContentChanging"
                 AutomationProperties.Name="Trace entries">
                 <ListView.ItemTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="local:TraceEntryViewModel">
                         <Grid Padding="8,4" ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="62" />
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="60" />
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
-                                Text="{Binding Timestamp}"
+                                Text="{x:Bind Timestamp, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                             <TextBlock
                                 Grid.Column="1"
-                                Text="{Binding OperationName}"
+                                Text="{x:Bind OperationName, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                TextTrimming="CharacterEllipsis" />
+                                TextWrapping="Wrap" />
                             <TextBlock
                                 Grid.Column="2"
-                                Text="{Binding Duration}"
+                                Text="{x:Bind Duration, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
                                 Grid.Column="3"
-                                Text="{Binding Tags}"
+                                Text="{x:Bind Tags, Mode=OneTime}"
                                 FontFamily="Cascadia Mono,Consolas"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                TextTrimming="CharacterEllipsis" />
+                                TextWrapping="Wrap" />
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
@@ -203,11 +307,26 @@
         </Border>
 
         <!-- Footer status bar -->
-        <TextBlock
-            x:Name="LogCountText"
-            Grid.Row="3"
-            FontSize="11"
-            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-            Style="{ThemeResource CaptionTextBlockStyle}" />
+        <Grid Grid.Row="4" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                x:Name="LogCountText"
+                Grid.Column="0"
+                FontSize="11"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{ThemeResource CaptionTextBlockStyle}" />
+            <TextBlock
+                x:Name="ExportStatusText"
+                Grid.Column="1"
+                FontSize="11"
+                TextAlignment="Right"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                AutomationProperties.LiveSetting="Polite"
+                TextWrapping="Wrap" />
+        </Grid>
     </Grid>
 </ContentDialog>

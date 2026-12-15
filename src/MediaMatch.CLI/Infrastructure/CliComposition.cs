@@ -1,4 +1,5 @@
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Commands;
@@ -7,6 +8,7 @@ using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
@@ -38,10 +40,17 @@ internal static class CliComposition
         }
         else
         {
-            encryption = new AesFileEncryption(Path.Combine(paths.SettingsDirectory, ".encryption-key"));
+            encryption = new AesFileEncryption(paths.EncryptionKeyPath);
         }
 
-        var repository = new SettingsRepository(encryption, paths.SettingsDirectory);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            paths.SettingsDirectory,
+            warning => Serilog.Log.Warning("{CredentialStoreRecovery}", warning));
+        var repository = new SettingsRepository(
+            encryption,
+            paths.SettingsDirectory,
+            credentialStore: credentialStore);
         var invocationDirectory = Path.GetFullPath(
             workingDirectory ?? Directory.GetCurrentDirectory());
         var configuration = await CommandConfigurationResolver
@@ -68,6 +77,7 @@ internal static class CliComposition
         var services = new ServiceCollection();
         services.AddLogging(builder => builder.AddSerilog(dispose: true));
         services.AddSingleton<ISettingsEncryption>(encryption);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(repository);
         services.AddSingleton(configuration);
         services.AddOpenTelemetry()
@@ -79,7 +89,13 @@ internal static class CliComposition
         services.AddMediaMatchInfrastructure(
             llmConfig: settings.LlmSettings,
             appSettings: settings,
-            persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
+            persistentCacheDirectory: paths.CacheDirectory);
+        services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
+        services.AddSingleton<TieredMetadataResolver>();
+        services.AddMediaMatchSqliteCache(
+            paths.CacheDirectory);
+        services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
+        services.AddSingleton<LocalImdbIndexCommandService>();
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();
@@ -96,7 +112,7 @@ internal static class CliComposition
             new UndoService(
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetService<Microsoft.Extensions.Logging.ILogger<UndoService>>(),
-                Path.Combine(paths.SettingsDirectory, "undo.json")));
+                paths.UndoJournalPath));
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(

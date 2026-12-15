@@ -14,8 +14,13 @@ namespace MediaMatch.App.Services;
 public sealed class NativeConsoleInteraction : ICommandInteraction
 {
     private readonly DispatcherQueue _dispatcher;
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
     private readonly Func<XamlRoot?> _getXamlRoot;
+#else
+    private readonly IDialogService _dialogService;
+#endif
 
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
     public NativeConsoleInteraction(
         DispatcherQueue dispatcher,
         Func<XamlRoot?> getXamlRoot)
@@ -25,6 +30,25 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
         _dispatcher = dispatcher;
         _getXamlRoot = getXamlRoot;
     }
+#else
+    public NativeConsoleInteraction(
+        DispatcherQueue dispatcher,
+        IDialogService dialogService)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(dialogService);
+        _dispatcher = dispatcher;
+        _dialogService = dialogService;
+    }
+
+    public NativeConsoleInteraction(
+        DispatcherQueue dispatcher,
+        Func<XamlRoot?> getXamlRoot)
+        : this(dispatcher, App.GetService<IDialogService>())
+    {
+        ArgumentNullException.ThrowIfNull(getXamlRoot);
+    }
+#endif
 
     public Task<bool> ConfirmAsync(
         string prompt,
@@ -40,7 +64,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                     : ContentDialogButton.Close;
                 using var cancellation = cancellationToken.Register(
                     () => _dispatcher.TryEnqueue(dialog.Hide));
-                var result = await dialog.ShowAsync();
+                var result = await ShowDialogAsync(dialog);
                 cancellationToken.ThrowIfCancellationRequested();
                 return result == ContentDialogResult.Primary;
             },
@@ -59,9 +83,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
             async () =>
             {
                 var choices = options
-                    .Select(option => string.IsNullOrWhiteSpace(option.Detail)
-                        ? option.Label
-                        : $"{option.Label} - {option.Detail}")
+                    .Select(CommandCandidatePresentation.Display)
                     .ToArray();
                 var list = new ListView
                 {
@@ -85,7 +107,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                 dialog.DefaultButton = ContentDialogButton.Primary;
                 using var cancellation = cancellationToken.Register(
                     () => _dispatcher.TryEnqueue(dialog.Hide));
-                var result = await dialog.ShowAsync();
+                var result = await ShowDialogAsync(dialog);
                 cancellationToken.ThrowIfCancellationRequested();
                 return result == ContentDialogResult.Primary && list.SelectedIndex >= 0
                     ? options[list.SelectedIndex].Value
@@ -94,22 +116,33 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
             cancellationToken);
     }
 
+    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
+        return await dialog.ShowAsync();
+#else
+        return await _dialogService.ShowAsync(dialog);
+#endif
+    }
+
     private ContentDialog CreateDialog(
         string prompt,
         string closeButtonText,
         object? content = null)
     {
-        var xamlRoot = _getXamlRoot()
-            ?? throw new InvalidOperationException(
-                "The command console cannot show an interaction without an active window.");
-        return new ContentDialog
+        var dialog = new ContentDialog
         {
-            XamlRoot = xamlRoot,
-            Title = "MediaMatch command",
+            Title = "Media Match command",
             Content = content ?? prompt,
             CloseButtonText = closeButtonText,
             IsPrimaryButtonEnabled = true
         };
+#if MEDIAMATCH_UNO_LINUX || MEDIAMATCH_UNO_MACOS
+        dialog.XamlRoot = _getXamlRoot()
+            ?? throw new InvalidOperationException(
+                "The command console cannot show an interaction without an active window.");
+#endif
+        return dialog;
     }
 
     private Task<T> InvokeAsync<T>(

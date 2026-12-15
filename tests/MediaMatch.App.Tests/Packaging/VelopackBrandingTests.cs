@@ -8,15 +8,21 @@ public sealed class VelopackBrandingTests
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Fact]
-    public void ProjectMetadata_UsesFriendlyMediaMatchNameAndPreview7()
+    public void ProjectMetadata_UsesSharedPreview8VersionAndFriendlyMediaMatchName()
     {
+        var buildProperties = XDocument.Load(
+            Path.Combine(RepositoryRoot, "Directory.Build.props"));
+        var versionProperties = buildProperties.Root!.Element("PropertyGroup")!;
         var project = XDocument.Load(
             Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "MediaMatch.App.csproj"));
         var properties = project.Root!.Element("PropertyGroup")!;
 
-        properties.Element("Version")!.Value.Should().Be("0.3.0-preview.7");
-        properties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.7");
-        properties.Element("FileVersion")!.Value.Should().Be("0.3.0.7");
+        versionProperties.Element("Version")!.Value.Should().Be("0.3.0-preview.8");
+        versionProperties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.8");
+        versionProperties.Element("FileVersion")!.Value.Should().Be("0.3.0.8");
+        properties.Element("Version").Should().BeNull();
+        properties.Element("AssemblyVersion").Should().BeNull();
+        properties.Element("FileVersion").Should().BeNull();
         properties.Element("AssemblyTitle")!.Value.Should().Be("Media Match");
         properties.Element("Product")!.Value.Should().Be("Media Match");
         properties.Element("ApplicationIcon")!.Value.Should().Be(@"Assets\AppIcon.ico");
@@ -49,6 +55,76 @@ public sealed class VelopackBrandingTests
         script.Should().NotContain("'--instConclusion'");
         script.Should().Contain(@"site\assets\media-match-logo.jpg");
         script.Should().Contain("'Assets\\StoreLogo.png' = Join-Path");
+        script.Should().Contain("Directory.Build.props");
+        script.Should().Contain("docs\\releases\\windows-$projectVersion.md");
+        script.Should().NotContain("windows-0.3.0-preview.7.md");
+
+        var storeScript = File.ReadAllText(
+            Path.Combine(RepositoryRoot, "scripts", "release", "pack-store.ps1"));
+        storeScript.Should().Contain("Directory.Build.props");
+        storeScript.Should().Contain("$projectNumericPrefix");
+    }
+
+    [Fact]
+    public void ImdbData_IsIgnoredAndRejectedFromWindowsPackages()
+    {
+        var gitignore = File.ReadAllText(
+            Path.Combine(RepositoryRoot, ".gitignore"));
+        var script = File.ReadAllText(
+            Path.Combine(RepositoryRoot, "scripts", "release", "pack-windows.ps1"));
+        gitignore.Should().Contain("*.tsv.gz").And.Contain("imdb.db");
+        script.Should().Contain("Assert-NoForbiddenImdbData");
+        script.Should().Contain("$_.Name -like '*.tsv.gz'");
+        script.Should().Contain("$_.Name -eq 'imdb.db'");
+        script.Should().Contain("$fileName -like 'imdb.db.*'");
+
+        var excludedRoots = new[] { ".git", "bin", "obj", "artifacts" };
+        var forbiddenFiles = Directory
+            .EnumerateFiles(RepositoryRoot, "*", SearchOption.AllDirectories)
+            .Where(path =>
+                excludedRoots.All(root =>
+                    !path.Contains(
+                        $"{Path.DirectorySeparatorChar}{root}{Path.DirectorySeparatorChar}",
+                        StringComparison.OrdinalIgnoreCase)))
+            .Where(path =>
+                path.EndsWith(".tsv.gz", StringComparison.OrdinalIgnoreCase) ||
+                Path.GetFileName(path).Equals("imdb.db", StringComparison.OrdinalIgnoreCase));
+        forbiddenFiles.Should().BeEmpty(
+            "IMDb data must never be redistributed with MediaMatch");
+    }
+
+    [Fact]
+    public void LocalImdbSettingsCard_ExposesAccessibleOptInControls()
+    {
+        var xaml = File.ReadAllText(Path.Combine(
+            RepositoryRoot,
+            "src",
+            "MediaMatch.App",
+            "Controls",
+            "LocalImdbIndexControl.xaml"));
+        var controlCode = File.ReadAllText(Path.Combine(
+            RepositoryRoot,
+            "src",
+            "MediaMatch.App",
+            "Controls",
+            "LocalImdbIndexControl.xaml.cs"));
+
+        foreach (var automationId in new[]
+        {
+            "LocalImdbIndexCard",
+            "LocalImdbIndexStatus",
+            "LocalImdbIncludeTvToggle",
+            "LocalImdbDownloadButton",
+            "LocalImdbCancelButton",
+            "LocalImdbRemoveButton",
+            "LocalImdbIndexProgress",
+            "LocalImdbDisclaimer"
+        })
+        {
+            xaml.Should().Contain(automationId);
+        }
+        controlCode.Should().Contain("DefaultButton = ContentDialogButton.Close");
+        controlCode.Should().Contain("LocalImdbIndexTerms.Notice");
     }
 
     [Fact]

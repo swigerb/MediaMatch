@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using MediaMatch.Core.Models;
 
 namespace MediaMatch.Infrastructure.Caching;
 
@@ -46,7 +47,8 @@ public sealed record MetadataCacheKey
     /// <summary>Gets the persisted value schema version.</summary>
     public string SchemaVersion { get; }
 
-    internal string GetFileName()
+    /// <summary>Gets the stable hashed persistence key for this entry.</summary>
+    public string GetStorageKey()
     {
         var keyMaterial = SerializeIdentity(
             Provider,
@@ -55,8 +57,17 @@ public sealed record MetadataCacheKey
             Language,
             SchemaVersion);
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(keyMaterial));
-        return $"{Convert.ToHexString(hash)}.json";
+        return Convert.ToHexString(hash);
     }
+
+    internal string GetFileName() => $"{GetStorageKey()}.json";
+
+    internal static string SerializeEpisodeIdentity(
+        int seriesId,
+        SortOrder? sortOrder = null) =>
+        sortOrder.HasValue
+            ? SerializeIdentity(seriesId, sortOrder.Value)
+            : seriesId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     internal static string SerializeIdentity(params object?[] values)
     {
@@ -99,7 +110,8 @@ public sealed record MetadataCacheKey
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    internal static bool IsOwnedEntryFileName(string fileName)
+    /// <summary>Determines whether a file name belongs to this cache format.</summary>
+    public static bool IsOwnedEntryFileName(string fileName)
     {
         if (fileName.Length != 69 ||
             !fileName.EndsWith(".json", StringComparison.Ordinal))

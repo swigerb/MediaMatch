@@ -11,70 +11,138 @@
     mc:Ignorable="d"
     AutomationProperties.Name="Keyboard shortcuts reference">
 
-    <StackPanel MinWidth="400" Spacing="16">
-        <TextBlock
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            Style="{StaticResource BodyTextBlockStyle}"
-            Text="Use these keyboard shortcuts to work faster in MediaMatch." />
+    <ContentDialog.Resources>
+        <Style x:Key="ShortcutKeycapStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="7,3" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </ContentDialog.Resources>
 
-        <!-- File Operations -->
-        <StackPanel Spacing="4">
+    <ScrollViewer x:Name="ShortcutScrollViewer" MaxHeight="690" VerticalScrollBarVisibility="Auto"
+                  AutomationProperties.Name="Keyboard shortcut list"
+                  AutomationProperties.AutomationId="ShortcutScrollViewer">
+        <StackPanel MinWidth="440" Spacing="16">
             <TextBlock
-                FontWeight="SemiBold"
-                Style="{StaticResource BodyStrongTextBlockStyle}"
-                Text="File Operations" />
-            <Grid ColumnSpacing="16" RowSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="140" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Text="Use these keyboard shortcuts to work faster in Media Match."
+                TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="0" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + O" />
-                <TextBlock Grid.Row="0" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Open / Add folder" />
+            <StackPanel Spacing="8">
+                <TextBlock
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="File workflow" />
+                <Grid ColumnSpacing="16" RowSpacing="7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="1" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + A" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Select all files" />
+                    <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + O" />
+                    </Border>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Add files" VerticalAlignment="Center" />
 
-                <TextBlock Grid.Row="2" Grid.Column="0" FontFamily="Consolas" Text="Delete" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Remove selected files" />
+                    <Border Grid.Row="1" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + A" />
+                    </Border>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="Select all files in the current review region" VerticalAlignment="Center" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="3" Grid.Column="0" FontFamily="Consolas" Text="Ctrl + Z" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Undo latest apply session" />
+                    <Border Grid.Row="2" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Delete" />
+                    </Border>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove selected files" VerticalAlignment="Center" />
 
-                <TextBlock Grid.Row="4" Grid.Column="0" FontFamily="Consolas" Text="F5" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Refresh file list" />
-            </Grid>
-        </StackPanel>
+                    <Border Grid.Row="3" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + Z" />
+                    </Border>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="Undo the completed batch" VerticalAlignment="Center" />
 
-        <!-- Navigation -->
-        <StackPanel Spacing="4">
+                    <Border Grid.Row="4" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="F5" />
+                    </Border>
+                    <TextBlock Grid.Row="4" Grid.Column="1" Text="Refresh the file list" VerticalAlignment="Center" />
+
+                    <Border Grid.Row="5" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + M" />
+                    </Border>
+                    <TextBlock Grid.Row="5" Grid.Column="1" Text="Match and build a reviewable plan" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="6" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + Enter" />
+                    </Border>
+                    <TextBlock Grid.Row="6" Grid.Column="1" Text="Apply the reviewed plan" VerticalAlignment="Center" />
+
+                    <Border Grid.Row="7" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + Shift + T" />
+                    </Border>
+                    <TextBlock Grid.Row="7" Grid.Column="1" Text="Test / dry run the reviewed plan" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="8" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + P" />
+                    </Border>
+                    <TextBlock Grid.Row="8" Grid.Column="1" Text="Open Presets" VerticalAlignment="Center" />
+                </Grid>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBlock
+                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                    Text="Navigation and tools" />
+                <Grid ColumnSpacing="16" RowSpacing="7">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + 1 through 6" />
+                    </Border>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Switch Home tabs: Rename, Episodes, Subtitles, SFV, Filter, or List" VerticalAlignment="Center" TextWrapping="Wrap" />
+
+                    <Border Grid.Row="1" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + ," />
+                    </Border>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="Open Settings" VerticalAlignment="Center" />
+
+                    <Border Grid.Row="2" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="F1" />
+                    </Border>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Show keyboard shortcuts" VerticalAlignment="Center" />
+
+                    <Border Grid.Row="3" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + Shift + C" />
+                    </Border>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="Show or hide the command console" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </Grid>
+            </StackPanel>
+
             <TextBlock
-                FontWeight="SemiBold"
-                Style="{StaticResource BodyStrongTextBlockStyle}"
-                Text="Navigation" />
-            <Grid ColumnSpacing="16" RowSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="140" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Grid.Column="0" FontFamily="Consolas" Text="F1" />
-                <TextBlock Grid.Row="0" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Show this help overlay" />
-
-                <TextBlock Grid.Row="1" Grid.Column="0" FontFamily="Consolas" Text="Tab" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Move focus to next control" />
-            </Grid>
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="Workflow shortcuts are inactive while typing, while the console is open, or while a dialog is open. Apply runs only when a reviewed plan is eligible."
+                TextWrapping="Wrap" />
         </StackPanel>
-    </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

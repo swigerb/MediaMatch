@@ -1,0 +1,86 @@
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
+
+namespace MediaMatch.App.ViewModels;
+
+/// <summary>Provides display-friendly details for one rename history entry.</summary>
+public sealed class HistoryEntryViewModel
+{
+    /// <summary>Gets the original file name.</summary>
+    public string OriginalFileName { get; }
+
+    /// <summary>Gets the current file name.</summary>
+    public string NewFileName { get; }
+
+    /// <summary>Gets the original full path.</summary>
+    public string OriginalPath { get; }
+
+    /// <summary>Gets the current full path.</summary>
+    public string NewPath { get; }
+
+    /// <summary>Gets the shared directory for paths in the entry.</summary>
+    public string Directory { get; }
+
+    /// <summary>Gets a display label for the entry directory.</summary>
+    public string DirectoryLabel => string.IsNullOrEmpty(Directory) ? "Different folders" : Directory;
+
+    /// <summary>Gets a friendly media type label.</summary>
+    public string MediaType { get; }
+
+    /// <summary>Gets the complete original and current paths for a tooltip.</summary>
+    public string FullPathTooltip => $"{OriginalPath}{Environment.NewLine}→{Environment.NewLine}{NewPath}";
+
+    /// <summary>Initializes display details for an undo entry.</summary>
+    public HistoryEntryViewModel(UndoEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        OriginalPath = entry.OriginalPath;
+        NewPath = entry.NewPath;
+        OriginalFileName = Path.GetFileName(entry.OriginalPath);
+        NewFileName = Path.GetFileName(entry.NewPath);
+        Directory = GetSharedDirectory(entry.OriginalPath, entry.NewPath);
+        MediaType = FormatMediaType(entry.MediaType);
+    }
+
+    internal static string FormatMediaType(MediaType mediaType) =>
+        mediaType switch
+        {
+            MediaMatch.Core.Enums.MediaType.Movie => "Movie",
+            MediaMatch.Core.Enums.MediaType.TvSeries => "TV series",
+            MediaMatch.Core.Enums.MediaType.Anime => "Anime",
+            MediaMatch.Core.Enums.MediaType.Music => "Music",
+            MediaMatch.Core.Enums.MediaType.Subtitle => "Subtitle",
+            _ => "Unknown"
+        };
+
+    internal static string GetSharedDirectory(string originalPath, string newPath)
+    {
+        var originalDirectory = Path.GetDirectoryName(originalPath) ?? string.Empty;
+        var newDirectory = Path.GetDirectoryName(newPath) ?? string.Empty;
+        if (originalDirectory.Equals(newDirectory, StringComparison.OrdinalIgnoreCase))
+            return originalDirectory;
+
+        var originalParts = originalDirectory.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        var newParts = newDirectory.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        var count = Math.Min(originalParts.Length, newParts.Length);
+        var sharedCount = 0;
+        while (sharedCount < count
+            && originalParts[sharedCount].Equals(newParts[sharedCount], StringComparison.OrdinalIgnoreCase))
+        {
+            sharedCount++;
+        }
+
+        if (sharedCount == 0)
+            return string.Empty;
+
+        var prefix = string.Join(Path.DirectorySeparatorChar, originalParts.Take(sharedCount));
+        return Path.IsPathRooted(originalDirectory)
+            ? $@"{prefix}{Path.DirectorySeparatorChar}"
+            : prefix;
+    }
+}

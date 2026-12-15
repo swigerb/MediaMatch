@@ -474,8 +474,10 @@ public sealed class ReviewedPlanService
                         "episodeNumber",
                         "episodeTitle",
                         "providerId",
+                        "providerKey",
                         "endEpisode",
-                        "confidence"
+                        "confidence",
+                        "externalIds"
                     ]);
                 RequireNonNull(identity, identityPath, "mediaType");
                 RequireNonNull(identity, identityPath, "title");

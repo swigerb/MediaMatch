@@ -1,11 +1,12 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
+using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
+using Serilog;
 using Serilog.Events;
-using Windows.UI;
+using Windows.Storage.Pickers;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -14,22 +15,23 @@ namespace MediaMatch.App.Dialogs;
 /// </summary>
 public sealed partial class LogViewerDialog : ContentDialog
 {
-    private readonly ObservableCollection<LogEntryViewModel> _allLogs = [];
-    private readonly ObservableCollection<LogEntryViewModel> _filteredLogs = [];
-    private readonly ObservableCollection<TraceEntryViewModel> _traces = [];
     private readonly ActivityListener _activityListener;
+
+    public LogViewerViewModel ViewModel { get; }
 
     public LogViewerDialog()
     {
+        ViewModel = new LogViewerViewModel();
         InitializeComponent();
-        LogListView.ItemsSource = _filteredLogs;
-        TraceListView.ItemsSource = _traces;
+        LogListView.ItemsSource = ViewModel.LogEntries;
+        TraceListView.ItemsSource = ViewModel.TraceEntries;
 
-        // Load existing logs
+        // Initial XAML selections fire before the lists and footer exist.
+        TabSelector.SelectionChanged += TabSelector_SelectionChanged;
+        LevelFilter.SelectionChanged += LevelFilter_SelectionChanged;
+        SearchBox.TextChanged += SearchBox_TextChanged;
         LoadLogs();
-        LoadTraces();
 
-        // Listen for new trace activities
         _activityListener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == ActivityNames.SourceName,
@@ -38,7 +40,8 @@ public sealed partial class LogViewerDialog : ContentDialog
                 if (DispatcherQueue is null) return;
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    _traces.Insert(0, TraceEntryViewModel.FromActivity(activity));
+                    ViewModel.AddTrace(TraceEntryViewModel.FromActivity(activity));
+                    ApplyViewState();
                 });
             },
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
@@ -51,29 +54,49 @@ public sealed partial class LogViewerDialog : ContentDialog
 
     private void LoadLogs()
     {
-        _allLogs.Clear();
-        foreach (var evt in InMemoryLogSink.Instance.GetEvents())
-        {
-            _allLogs.Add(LogEntryViewModel.FromLogEvent(evt));
-        }
-
-        ApplyFilter();
+        ViewModel.LoadLogs(InMemoryLogSink.Instance.GetEvents()
+            .Select(LogEntryViewModel.FromLogEvent));
+        ApplyViewState();
     }
 
-    private void LoadTraces()
+    private void ApplyViewState()
     {
-        _traces.Clear();
-        // Traces are captured live via ActivityListener — no historical buffer
+        LogsPanel.Visibility = ViewModel.IsTraceDataset
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        TracesPanel.Visibility = ViewModel.IsTraceDataset && ViewModel.TraceEntries.Count > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        EmptyTraceMessage.Text = ViewModel.EmptyTraceMessage;
+        EmptyTraceMessage.Visibility = ViewModel.EmptyTraceMessage.Length > 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        LevelFilter.Visibility = ViewModel.IsTraceDataset
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        RefreshButton.Visibility = ViewModel.IsTraceDataset
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        OpenLogsFolderButton.Visibility = ViewModel.IsTraceDataset
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        SearchBox.PlaceholderText = ViewModel.SearchPlaceholder;
+        AutomationProperties.SetName(SearchBox, ViewModel.SearchAutomationName);
+        ClearButtonLabel.Text = ViewModel.ClearButtonText;
+        AutomationProperties.SetName(ClearButton, ViewModel.ClearButtonText);
+        ToolTipService.SetToolTip(ClearButton, ViewModel.ClearButtonText);
+        LogCountText.Text = ViewModel.FooterText;
     }
 
-    private void ApplyFilter()
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        _filteredLogs.Clear();
+        ViewModel.SetSearchText(SearchBox.Text);
+        ApplyViewState();
+    }
 
-        var searchText = SearchBox?.Text?.Trim() ?? string.Empty;
-        var levelIndex = LevelFilter?.SelectedIndex ?? 0;
-
-        LogEventLevel? minLevel = levelIndex switch
+    private void LevelFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ViewModel.SetLogLevelFilter(LevelFilter.SelectedIndex switch
         {
             1 => LogEventLevel.Verbose,
             2 => LogEventLevel.Debug,
@@ -82,53 +105,39 @@ public sealed partial class LogViewerDialog : ContentDialog
             5 => LogEventLevel.Error,
             6 => LogEventLevel.Fatal,
             _ => null
-        };
-
-        foreach (var entry in _allLogs)
-        {
-            if (minLevel.HasValue && entry.RawLevel != minLevel.Value)
-                continue;
-
-            if (!string.IsNullOrEmpty(searchText) &&
-                !entry.Message.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            _filteredLogs.Add(entry);
-        }
-
-        if (LogCountText is not null)
-            LogCountText.Text = $"{_filteredLogs.Count} of {_allLogs.Count} log entries";
+        });
+        ApplyViewState();
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
-    private void LevelFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter();
-
-    private void LevelBadge_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    private void LogListView_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
     {
-        if (sender is FrameworkElement { Tag: int index })
-        {
-            LevelFilter.SelectedIndex = index;
-        }
+        if (args.ItemContainer is not null && args.Item is LogEntryViewModel entry)
+            AutomationProperties.SetName(args.ItemContainer, entry.AutomationName);
     }
 
-    private void ClearLogs_Click(object sender, RoutedEventArgs e)
+    private void TraceListView_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args)
     {
-        InMemoryLogSink.Instance.Clear();
-        _allLogs.Clear();
-        _filteredLogs.Clear();
-        _traces.Clear();
-        if (LogCountText is not null)
-            LogCountText.Text = "0 log entries";
+        if (args.ItemContainer is not null && args.Item is TraceEntryViewModel entry)
+            AutomationProperties.SetName(args.ItemContainer, entry.AutomationName);
+    }
+
+    private void Clear_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.IsTraceDataset)
+            InMemoryLogSink.Instance.Clear();
+        ViewModel.ClearSelected();
+        ApplyViewState();
     }
 
     private void RefreshLogs_Click(object sender, RoutedEventArgs e) => LoadLogs();
 
     private async void OpenLogsFolder_Click(object sender, RoutedEventArgs e)
     {
-        var logDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch",
-            "logs");
+        var logDir = new MediaMatchPaths().LogDirectory;
 
         if (!Directory.Exists(logDir))
             Directory.CreateDirectory(logDir);
@@ -136,85 +145,63 @@ public sealed partial class LogViewerDialog : ContentDialog
         await Windows.System.Launcher.LaunchFolderPathAsync(logDir);
     }
 
+    private async void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        ExportStatusText.Text = string.Empty;
+        var result = await ViewModel.ExportAsync(
+            new FileSavePickerDiagnosticsExportTarget(),
+            DiagnosticsSystemInfo.Create());
+
+        switch (result.Status)
+        {
+            case DiagnosticsExportStatus.Succeeded:
+                ExportStatusText.Text =
+                    $"Exported to {Path.GetFileName(result.Path)}";
+                break;
+            case DiagnosticsExportStatus.Failed:
+                Log.Warning(
+                    result.Exception,
+                    "Failed to export diagnostics");
+                ExportStatusText.Text = "Export failed";
+                break;
+            case DiagnosticsExportStatus.Cancelled:
+                break;
+        }
+    }
+
     private void TabSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         var selected = sender.SelectedItem?.Tag?.ToString();
-        if (selected == "traces")
-        {
-            LogsPanel.Visibility = Visibility.Collapsed;
-            TracesPanel.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            LogsPanel.Visibility = Visibility.Visible;
-            TracesPanel.Visibility = Visibility.Collapsed;
-        }
+        ViewModel.SelectDataset(
+            selected == "traces" ? LogViewerDataset.Traces : LogViewerDataset.Logs);
+        SearchBox.Text = ViewModel.SearchText;
+        ApplyViewState();
     }
-}
 
-/// <summary>View model for a single log entry row.</summary>
-public sealed class LogEntryViewModel
-{
-    public string Timestamp { get; init; } = string.Empty;
-    public string Level { get; init; } = string.Empty;
-    public string Message { get; init; } = string.Empty;
-    public LogEventLevel RawLevel { get; init; }
-    public int LevelFilterIndex { get; init; }
-    public SolidColorBrush LevelBrush { get; init; } = new(Color.FromArgb(255, 128, 128, 128));
-
-    public static LogEntryViewModel FromLogEvent(LogEvent evt) => new()
+    private sealed class FileSavePickerDiagnosticsExportTarget : IDiagnosticsExportTarget
     {
-        Timestamp = evt.Timestamp.ToString("HH:mm:ss"),
-        Level = evt.Level switch
+        public async Task<string?> PickSavePathAsync(
+            CancellationToken cancellationToken = default)
         {
-            LogEventLevel.Verbose     => "VRB",
-            LogEventLevel.Debug       => "DBG",
-            LogEventLevel.Information => "INF",
-            LogEventLevel.Warning     => "WRN",
-            LogEventLevel.Error       => "ERR",
-            LogEventLevel.Fatal       => "FTL",
-            _                         => "???"
-        },
-        Message = evt.RenderMessage(),
-        RawLevel = evt.Level,
-        LevelFilterIndex = evt.Level switch
-        {
-            LogEventLevel.Verbose     => 1,
-            LogEventLevel.Debug       => 2,
-            LogEventLevel.Information => 3,
-            LogEventLevel.Warning     => 4,
-            LogEventLevel.Error       => 5,
-            LogEventLevel.Fatal       => 6,
-            _                         => 0
-        },
-        LevelBrush = evt.Level switch
-        {
-            LogEventLevel.Verbose     => new SolidColorBrush(Color.FromArgb(255, 128, 128, 128)),
-            LogEventLevel.Debug       => new SolidColorBrush(Color.FromArgb(255, 100, 149, 237)),
-            LogEventLevel.Information => new SolidColorBrush(Color.FromArgb(255, 0, 120, 212)),
-            LogEventLevel.Warning     => new SolidColorBrush(Color.FromArgb(255, 255, 185, 0)),
-            LogEventLevel.Error       => new SolidColorBrush(Color.FromArgb(255, 231, 72, 86)),
-            LogEventLevel.Fatal       => new SolidColorBrush(Color.FromArgb(255, 196, 43, 28)),
-            _                         => new SolidColorBrush(Color.FromArgb(255, 128, 128, 128))
+            cancellationToken.ThrowIfCancellationRequested();
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName =
+                    $"MediaMatch_Diagnostics_{DateTimeOffset.Now:yyyyMMdd_HHmmss}"
+            };
+            picker.FileTypeChoices.Add("Text document", [".txt"]);
+
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var file = await picker.PickSaveFileAsync();
+            return file?.Path;
         }
-    };
-}
 
-/// <summary>View model for a single trace/activity row.</summary>
-public sealed class TraceEntryViewModel
-{
-    public string Timestamp { get; init; } = string.Empty;
-    public string OperationName { get; init; } = string.Empty;
-    public string Duration { get; init; } = string.Empty;
-    public string Tags { get; init; } = string.Empty;
-
-    public static TraceEntryViewModel FromActivity(Activity activity) => new()
-    {
-        Timestamp = activity.StartTimeUtc.ToLocalTime().ToString("HH:mm:ss"),
-        OperationName = activity.OperationName,
-        Duration = activity.Duration.TotalMilliseconds < 1000
-            ? $"{activity.Duration.TotalMilliseconds:F0}ms"
-            : $"{activity.Duration.TotalSeconds:F1}s",
-        Tags = string.Join(", ", activity.Tags.Select(t => $"{t.Key}={t.Value}"))
-    };
+        public Task WriteAllTextAsync(
+            string path,
+            string content,
+            CancellationToken cancellationToken = default) =>
+            File.WriteAllTextAsync(path, content, cancellationToken);
+    }
 }

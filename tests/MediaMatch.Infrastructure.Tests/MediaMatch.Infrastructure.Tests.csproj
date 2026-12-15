@@ -31,7 +31,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\MediaMatch.Application\MediaMatch.Application.csproj" />
     <ProjectReference Include="..\..\src\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\MediaMatch.Infrastructure.Sqlite\MediaMatch.Infrastructure.Sqlite.csproj" />
     <ProjectReference Include="..\MediaMatch.SettingsWriterProbe\MediaMatch.SettingsWriterProbe.csproj"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>

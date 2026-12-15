@@ -10,7 +10,8 @@ public static class CommandRequestValidator
         CommandRequest request,
         IDataSourceCatalog dataSources,
         string workingDirectory,
-        bool deferProviderDefaults = false)
+        bool deferProviderDefaults = false,
+        AppSettings? settings = null)
     {
         var errors = new List<string>();
         var configurationError = CommandConfigurationResolver.Validate(
@@ -60,7 +61,8 @@ public static class CommandRequestValidator
                     dataSources,
                     workingDirectory,
                     errors,
-                    deferProviderDefaults);
+                    deferProviderDefaults,
+                    settings);
                 break;
             case SubtitleRequest subtitle:
                 ValidateSinglePath(subtitle.Path, workingDirectory, mustBeFile: true, errors);
@@ -77,7 +79,8 @@ public static class CommandRequestValidator
         IDataSourceCatalog dataSources,
         string workingDirectory,
         ICollection<string> errors,
-        bool deferProviderDefaults)
+        bool deferProviderDefaults,
+        AppSettings? settings)
     {
         if (request.PlanPath is not null)
         {
@@ -112,6 +115,15 @@ public static class CommandRequestValidator
             if (!request.DryRun && !request.Confirmed && request.Output.Batch)
                 errors.Add("--batch requires --yes when applying a reviewed plan.");
             return;
+        }
+
+        foreach (var patternError in CommandRenamePatternValidator.Validate(
+                     settings,
+                     request.Pattern,
+                     request.MovieFormat,
+                     request.EpisodeFormat))
+        {
+            errors.Add(patternError);
         }
 
         ValidatePaths(request.Paths, workingDirectory, errors);
@@ -242,10 +254,11 @@ public static class CommandRequestValidator
         }
 
         if (mediaType is not null &&
-            !new[] { "auto", "movie", "episode", "tv", "series", "music" }
+            !new[] { "auto", "movie", "episode", "tv", "series", "anime", "music" }
                 .Contains(mediaType, StringComparer.OrdinalIgnoreCase))
         {
-            errors.Add("--media must be one of auto, movie, episode, series, tv, or music.");
+            errors.Add(
+                "--media must be one of auto, movie, episode, series, tv, anime, or music.");
         }
     }
 
@@ -267,9 +280,14 @@ public static class CommandRequestValidator
             errors.Add($"Movie provider '{selection.MovieProvider}' is not registered.");
         }
         if (selection.EpisodeProvider is not null &&
-            !dataSources.TryResolveEpisode(selection.EpisodeProvider, out _))
+            !TryResolveEpisodeOrAnime(dataSources, selection.EpisodeProvider))
         {
             errors.Add($"Episode provider '{selection.EpisodeProvider}' is not registered.");
+        }
+        if (selection.AnimeProvider is not null &&
+            !dataSources.TryResolveAnime(selection.AnimeProvider, out _))
+        {
+            errors.Add($"Anime provider '{selection.AnimeProvider}' is not registered.");
         }
 
         var provider = selection.Provider
@@ -279,21 +297,24 @@ public static class CommandRequestValidator
                     : selection.MovieProvider is null &&
                         selection.EpisodeProvider is not null
                             ? selection.EpisodeProvider
-                            : null)
+                            : selection.AnimeProvider
+                    )
             ?? ProviderSelectionConverter.InferProvider(selection);
         var explicitProviderCount = new[]
             {
                 selection.Provider,
                 selection.MovieProvider,
-                selection.EpisodeProvider
+                selection.EpisodeProvider,
+                selection.AnimeProvider
             }
             .Count(value => !string.IsNullOrWhiteSpace(value));
         var hasPerMediaProviders =
-            selection.MovieProvider is not null &&
-            selection.EpisodeProvider is not null;
+            selection.Provider is null &&
+            explicitProviderCount > 1;
         if (explicitProviderCount > 1 &&
             (selection.Provider is not null || !hasPerMediaProviders))
-            errors.Add("Use only one of --provider, --movie-api, or --episode-api.");
+            errors.Add(
+                "Use only one of --provider, --movie-api, --episode-api, or --anime-api.");
         var providerDomainConflict = false;
         var hasRequestedMediaType = ProviderSelectionConverter.TryParseMediaType(
             requestedMediaType,
@@ -316,9 +337,10 @@ public static class CommandRequestValidator
                 {
                     MediaMatch.Core.Enums.MediaType.Movie =>
                         dataSources.TryResolveMovie(selection.Provider, out _),
-                    MediaMatch.Core.Enums.MediaType.TvSeries or
-                        MediaMatch.Core.Enums.MediaType.Anime =>
+                    MediaMatch.Core.Enums.MediaType.TvSeries =>
                         dataSources.TryResolveEpisode(selection.Provider, out _),
+                    MediaMatch.Core.Enums.MediaType.Anime =>
+                        dataSources.TryResolveAnime(selection.Provider, out _),
                     _ => true
                 };
                 if (!registeredInDomain)
@@ -396,18 +418,20 @@ public static class CommandRequestValidator
                     {
                         MediaMatch.Core.Enums.MediaType.Movie =>
                             dataSources.TryResolveMovie(provider, out _),
-                        MediaMatch.Core.Enums.MediaType.TvSeries or
-                            MediaMatch.Core.Enums.MediaType.Anime =>
+                        MediaMatch.Core.Enums.MediaType.TvSeries =>
                             dataSources.TryResolveEpisode(provider, out _),
+                        MediaMatch.Core.Enums.MediaType.Anime =>
+                            dataSources.TryResolveAnime(provider, out _),
                         _ => false
                     }
                     : dataSources.TryResolve(provider, out _)
                 : provider.Equals("omdb", StringComparison.OrdinalIgnoreCase)
                     ? dataSources.TryResolveMovie(provider, out _)
-                    : dataSources.TryResolveEpisode(provider, out _);
+                    : TryResolveEpisodeOrAnime(dataSources, provider);
             if (!registered)
                 errors.Add($"Inferred provider '{provider}' is not registered.");
         }
+
         if (missingCandidateProvider)
         {
             return;
@@ -440,6 +464,12 @@ public static class CommandRequestValidator
             errors.Add(ex.Message);
         }
     }
+
+    private static bool TryResolveEpisodeOrAnime(
+        IDataSourceCatalog dataSources,
+        string provider) =>
+        dataSources.TryResolveEpisode(provider, out _) ||
+        dataSources.TryResolveAnime(provider, out _);
 
     private static void ValidateProviderNamespace(
         string? provider,

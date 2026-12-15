@@ -258,6 +258,33 @@ public sealed class ConfigurationFoundationProcessTests
         afterText.Should().NotBe(beforeText);
     }
 
+    [Theory]
+    [InlineData("movie_pattern")]
+    [InlineData("series_pattern")]
+    public async Task ConfigSet_MalformedPattern_ReturnsUsageEnvelopeAndDoesNotPersist(
+        string key)
+    {
+        using var fixture = new ConfigurationProcessFixture();
+        var settings = Path.Combine(fixture.SettingsDirectory, "settings.json");
+        await File.WriteAllTextAsync(settings,
+            """{"RenamePatterns":{"MoviePattern":"VALID-{n}","SeriesPattern":"VALID-{n}"}}""");
+        var before = await File.ReadAllTextAsync(settings);
+
+        var result = await fixture.RunAsync(
+            fixture.Root,
+            "config", "set", key, "{n",
+            "--format", "json");
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("status").GetString().Should().Be("error");
+        document.RootElement.GetProperty("errors").EnumerateArray()
+            .Select(element => element.GetString())
+            .Should().ContainSingle()
+            .Which.Should().Contain("Invalid pattern").And.Contain("Unbalanced");
+        (await File.ReadAllTextAsync(settings)).Should().Be(before);
+    }
+
     [Fact]
     public async Task LookbehindObject_SetGetDumpRoundTripsAndReloads()
     {

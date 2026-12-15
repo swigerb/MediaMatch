@@ -26,6 +26,17 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="HorizontalAlignment" Value="Right" />
         </Style>
+        <Style x:Key="CompletedStatusBadgeStyle" TargetType="Border">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+            <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+        </Style>
+        <Style x:Key="CompletedActionButtonStyle" TargetType="Button">
+            <Setter Property="MinWidth" Value="92" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
     </Page.Resources>
 
     <Page.KeyboardAccelerators>
@@ -33,13 +44,19 @@
         <KeyboardAccelerator Key="Delete" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="F5" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="F1" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
+        <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
     </Page.KeyboardAccelerators>
 
-    <Grid
-        x:Name="HomeLayoutRoot"
-        Padding="16,12,16,12"
-        RowSpacing="8">
+    <Grid x:Name="HomeLayoutRoot">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="MatchModeVisualStates">
                 <VisualState x:Name="InactiveMatchMode">
@@ -47,8 +64,7 @@
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                        <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="EpisodeMatchMode">
@@ -56,8 +72,7 @@
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="MovieMatchMode">
@@ -65,8 +80,7 @@
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCautionBrush}" />
-                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                        <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource SystemFillColorCautionBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="MusicMatchMode">
@@ -74,31 +88,24 @@
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="SmartMatchMode">
                     <VisualState.Setters>
-                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
-                        <Setter Target="SourceFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="PreviewFilesBorder.BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
             <VisualStateGroup x:Name="PageLayoutStates">
                 <VisualState x:Name="NarrowPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="FileMatchingCommandBar.DefaultLabelPosition" Value="Collapsed" />
-                        <Setter Target="SourcePane.(Grid.RowSpan)" Value="1" />
-                        <Setter Target="SourcePane.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="PreviewPane.(Grid.Row)" Value="1" />
-                        <Setter Target="PreviewPane.(Grid.Column)" Value="0" />
-                        <Setter Target="PreviewPane.(Grid.RowSpan)" Value="1" />
-                        <Setter Target="PreviewPane.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
+                        <Setter Target="SfvMode.Text" Value="SFV" />
                         <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
                         <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
@@ -108,24 +115,64 @@
                         <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
                         <Setter Target="StatusMessageText.TextTrimming" Value="None" />
                         <Setter Target="StatusMessageText.MaxLines" Value="3" />
+                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
+                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
+                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
+                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
+                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
                     </VisualState.StateTriggers>
                 </VisualState>
+                <VisualState x:Name="MinimumPageLayout">
+                    <VisualState.Setters>
+                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
+                        <Setter Target="SfvMode.Text" Value="SFV" />
+                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
+                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
+                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
+                        <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
+                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
+                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
+                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
+                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
+                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
+                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
+                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
+                    </VisualState.Setters>
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="520" />
+                    </VisualState.StateTriggers>
+                </VisualState>
                 <VisualState x:Name="WidePageLayout">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="1000" />
+                        <AdaptiveTrigger MinWindowWidth="900" />
                     </VisualState.StateTriggers>
                 </VisualState>
             </VisualStateGroup>
             <VisualStateGroup x:Name="PageHeightStates">
                 <VisualState x:Name="ShortPageHeight">
                     <VisualState.Setters>
-                        <Setter Target="HomeLayoutRoot.RowSpacing" Value="4" />
+                        <Setter Target="HomeContentGrid.RowSpacing" Value="4" />
                         <Setter Target="RenamePanel.RowSpacing" Value="4" />
                         <Setter Target="WorkflowGuidanceBar.Visibility" Value="Collapsed" />
                         <Setter Target="CompactWorkflowGuidanceBorder.Visibility" Value="Visible" />
+                        <Setter Target="CompactWorkflowGuidanceBorder.Padding" Value="8,6" />
+                        <Setter Target="CompactWorkflowGuidanceTitle.TextWrapping" Value="Wrap" />
+                        <Setter Target="CompactWorkflowGuidanceText.TextWrapping" Value="Wrap" />
+                        <Setter Target="CompactWorkflowGuidanceText.TextTrimming" Value="None" />
+                        <Setter Target="CompactWorkflowGuidanceText.MaxLines" Value="3" />
+                        <Setter Target="MatchModeBannerBackground.Visibility" Value="Collapsed" />
+                        <Setter Target="MatchModeIndicatorGrid.Visibility" Value="Collapsed" />
                         <Setter Target="MatchModeBannerBackground.Padding" Value="8,4" />
                         <Setter Target="MatchModeIndicatorGrid.Padding" Value="8,4" />
                         <Setter Target="EmptyStateContent.Spacing" Value="2" />
@@ -142,6 +189,25 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
+
+        <!-- HomePage.xaml.cs sizes HomeContentGrid to the viewport, or to the fixed rows plus the
+             list-pane minimums when the viewport is shorter (for example, console open at 520x640).
+             The explicit Height keeps the star row finite so the review lists stay virtualized;
+             it starts at 0 so the first measure never realizes every list item. -->
+        <ScrollViewer
+            x:Name="HomePageScrollViewer"
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            VerticalScrollMode="Auto"
+            ZoomMode="Disabled"
+            AutomationProperties.AutomationId="HomePageScrollViewer">
+        <Grid
+            x:Name="HomeContentGrid"
+            Height="0"
+            Padding="16,12,16,12"
+            RowSpacing="8"
+            VerticalAlignment="Top">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -160,11 +226,12 @@
             IsClosable="True"
             IsOpen="False"
             AutomationProperties.LiveSetting="Assertive"
-            AutomationProperties.Name="Notification" />
+            AutomationProperties.AutomationId="HomeNotificationBar" />
 
         <!-- Mode SelectorBar + Presets -->
         <Grid Grid.Row="1">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -176,26 +243,47 @@
             <ScrollViewer
                 x:Name="SelectorBarScrollViewer"
                 Grid.Column="0"
+                MinWidth="0"
                 HorizontalScrollBarVisibility="Auto"
-                HorizontalScrollMode="Auto"
+                HorizontalScrollMode="Enabled"
+                IsHorizontalRailEnabled="True"
                 VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled">
+                VerticalScrollMode="Disabled"
+                ZoomMode="Disabled">
                 <SelectorBar
                     x:Name="ModeSelectorBar"
+                    MinWidth="0"
                     SelectionChanged="ModeSelectorBar_SelectionChanged"
-                    AutomationProperties.Name="Mode selector">
+                    AutomationProperties.Name="Modes"
+                    AutomationProperties.AutomationId="HomeModeSelector">
                     <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
-                                     AutomationProperties.Name="Rename mode" />
+                                     AutomationProperties.Name="Rename mode"
+                                     AutomationProperties.AcceleratorKey="Control+1"
+                                     AutomationProperties.AutomationId="HomeModeRename" />
                     <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
-                                     AutomationProperties.Name="Episodes mode" />
+                                     AutomationProperties.Name="Episodes mode"
+                                     AutomationProperties.AcceleratorKey="Control+2"
+                                     AutomationProperties.AutomationId="HomeModeEpisodes" />
                     <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
-                                     AutomationProperties.Name="Subtitles mode" />
+                                     ToolTipService.ToolTip="Subtitles (Preview)"
+                                     AutomationProperties.Name="Subtitles mode"
+                                     AutomationProperties.AcceleratorKey="Control+3"
+                                     AutomationProperties.AutomationId="HomeModeSubtitles"
+                                     AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
-                                     AutomationProperties.Name="SFV verification mode" />
+                                     ToolTipService.ToolTip="SFV verification (Preview)"
+                                     AutomationProperties.Name="SFV verification mode"
+                                     AutomationProperties.AcceleratorKey="Control+4"
+                                     AutomationProperties.AutomationId="HomeModeSfv"
+                                     AutomationProperties.HelpText="Preview feature" />
                     <SelectorBarItem x:Name="FilterMode" Text="Filter"
-                                     AutomationProperties.Name="Filter mode" />
+                                     AutomationProperties.Name="Filter mode"
+                                     AutomationProperties.AcceleratorKey="Control+5"
+                                     AutomationProperties.AutomationId="HomeModeFilter" />
                     <SelectorBarItem x:Name="ListMode" Text="List"
-                                     AutomationProperties.Name="List mode" />
+                                     AutomationProperties.Name="List mode"
+                                     AutomationProperties.AcceleratorKey="Control+6"
+                                     AutomationProperties.AutomationId="HomeModeList" />
                 </SelectorBar>
             </ScrollViewer>
 
@@ -208,7 +296,9 @@
                 <DropDownButton
                     x:Name="PresetsDropDown"
                     AutomationProperties.Name="Presets"
-                    ToolTipService.ToolTip="Apply a saved preset">
+                    AutomationProperties.AutomationId="HomeRenamePresets"
+                    AutomationProperties.AcceleratorKey="Control+P"
+                    ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE762;" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
@@ -225,9 +315,45 @@
             Grid.Row="2"
             Background="Transparent"
             DefaultLabelPosition="Right"
+            IsDynamicOverflowEnabled="True"
+            OverflowButtonVisibility="Auto"
             IsOpen="False"
             AutomationProperties.Name="File matching commands"
             AutomationProperties.AutomationId="FileMatchingCommandBar">
+            <AppBarButton
+                Icon="Play"
+                Label="Match"
+                IsCompact="False"
+                Command="{x:Bind ViewModel.MatchCommand}"
+                ToolTipService.ToolTip="Preview selected files or all by default"
+                ToolTipService.Placement="Right"
+                AutomationProperties.Name="Match and preview files"
+                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AcceleratorKey="Control+M"
+                AutomationProperties.AutomationId="MatchPreviewButton" />
+            <AppBarButton
+                Icon="Accept"
+                Label="Apply"
+                IsCompact="False"
+                Command="{x:Bind ViewModel.RenameCommand}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.Name="Apply reviewed rename preview"
+                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AcceleratorKey="Control+Enter"
+                AutomationProperties.AutomationId="RenameApplyButton" />
+            <AppBarButton
+                Label="Test Plan"
+                Command="{x:Bind ViewModel.TestPlanCommand}"
+                ToolTipService.ToolTip="Test the reviewed plan without changing files (Ctrl+Shift+T)"
+                AutomationProperties.Name="Test reviewed plan without changing files"
+                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                AutomationProperties.AcceleratorKey="Control+Shift+T"
+                AutomationProperties.AutomationId="TestPlanButton">
+                <AppBarButton.Icon>
+                    <FontIcon Glyph="&#xE8C3;" />
+                </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarSeparator />
             <AppBarButton
                 x:Name="AddFilesButton"
                 Icon="Add"
@@ -235,11 +361,8 @@
                 Command="{x:Bind ViewModel.AddFilesCommand}"
                 ToolTipService.ToolTip="Add individual media files"
                 AutomationProperties.Name="Add files"
-                AutomationProperties.AutomationId="AddFilesButton">
-                <AppBarButton.KeyboardAccelerators>
-                    <KeyboardAccelerator Key="O" Modifiers="Control" />
-                </AppBarButton.KeyboardAccelerators>
-            </AppBarButton>
+                AutomationProperties.AcceleratorKey="Control+O"
+                AutomationProperties.AutomationId="AddFilesButton" />
             <AppBarButton
                 Label="Add folder"
                 Command="{x:Bind ViewModel.AddFolderCommand}"
@@ -252,47 +375,135 @@
             </AppBarButton>
             <AppBarSeparator />
             <AppBarButton
-                Icon="Play"
-                Label="Match"
-                Command="{x:Bind ViewModel.MatchCommand}"
-                ToolTipService.ToolTip="Generate a rename preview"
-                AutomationProperties.Name="Match and preview files"
-                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.AutomationId="MatchPreviewButton" />
-            <AppBarButton
-                Label="Datasource"
+                Label="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
                 ToolTipService.ToolTip="Choose a metadata datasource"
-                AutomationProperties.Name="Choose match datasource"
+                AutomationProperties.Name="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchDatasourceButton">
                 <AppBarButton.Icon>
                     <FontIcon Glyph="&#xE9D5;" />
                 </AppBarButton.Icon>
                 <AppBarButton.Flyout>
                     <MenuFlyout Placement="Bottom">
-                        <MenuFlyoutItem
-                            Text="Automatic (Smart)"
+                        <RadioMenuFlyoutItem
+                            Text="{x:Bind ViewModel.AutomaticDatasourceText, Mode=OneTime}"
+                            GroupName="RenameDatasource"
+                            IsChecked="{x:Bind ViewModel.IsAutomaticDatasource, Mode=OneWay}"
                             Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
                             CommandParameter="auto"
-                            AutomationProperties.Name="Automatic (Smart)">
-                            <MenuFlyoutItem.Icon>
+                            AutomationProperties.Name="Auto datasource"
+                            AutomationProperties.AutomationId="DatasourceAutoMenuItem">
+                            <RadioMenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE945;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
+                            </RadioMenuFlyoutItem.Icon>
+                        </RadioMenuFlyoutItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutSubItem Text="TV Episodes" AutomationProperties.Name="TV Episodes">
-                            <MenuFlyoutSubItem.Icon>
-                                <FontIcon Glyph="&#xE7F4;" />
-                            </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="TheTVDB" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvdb" AutomationProperties.Name="TheTVDB" />
-                            <MenuFlyoutItem Text="TheMovieDB (TV)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb_tv" AutomationProperties.Name="TheMovieDB (TV)" />
-                            <MenuFlyoutItem Text="TVmaze" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tvmaze" AutomationProperties.Name="TVmaze" AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
+                        <MenuFlyoutSubItem
+                            x:Name="DatasourceTvEpisodesCategoryItem"
+                            Text="TV Episodes"
+                            AutomationProperties.Name="TV Episodes"
+                            AutomationProperties.AutomationId="DatasourceTvEpisodesCategory">
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTvMazeMenuItemControl"
+                                Text="{x:Bind ViewModel.TvMazeDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTvMazeDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tvmaze"
+                                AutomationProperties.Name="{x:Bind ViewModel.TvMazeDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="MatchWithTvMazeMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTmdbTvMenuItemControl"
+                                Text="{x:Bind ViewModel.TmdbTvDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTmdbTvDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tmdb_tv"
+                                AutomationProperties.Name="{x:Bind ViewModel.TmdbTvDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceTmdbTvMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTvDbMenuItemControl"
+                                Text="{x:Bind ViewModel.TvDbDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTvDbDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tvdb"
+                                AutomationProperties.Name="{x:Bind ViewModel.TvDbDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceTvDbMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceOmdbTvMenuItemControl"
+                                Text="{x:Bind ViewModel.OmdbTvDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsOmdbTvDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="omdb_tv"
+                                AutomationProperties.Name="{x:Bind ViewModel.OmdbTvDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceOmdbTvMenuItem" />
                         </MenuFlyoutSubItem>
-                        <MenuFlyoutSubItem Text="Movies" AutomationProperties.Name="Movies">
-                            <MenuFlyoutSubItem.Icon>
-                                <FontIcon Glyph="&#xE8B2;" />
-                            </MenuFlyoutSubItem.Icon>
-                            <MenuFlyoutItem Text="TheMovieDB (Movies)" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="tmdb" AutomationProperties.Name="TheMovieDB (Movies)" />
-                            <MenuFlyoutItem Text="Wikidata" Command="{x:Bind ViewModel.MatchWithDatasourceCommand}" CommandParameter="wikidata" AutomationProperties.Name="Wikidata" AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
+                        <MenuFlyoutSubItem
+                            x:Name="DatasourceMoviesCategoryItem"
+                            Text="Movies"
+                            AutomationProperties.Name="Movies"
+                            AutomationProperties.AutomationId="DatasourceMoviesCategory">
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceImdbLocalMenuItemControl"
+                                Text="{x:Bind ViewModel.ImdbLocalDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsImdbLocalDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="imdb-local"
+                                AutomationProperties.Name="{x:Bind ViewModel.ImdbLocalDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceImdbLocalMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceWikidataMenuItemControl"
+                                Text="{x:Bind ViewModel.WikidataDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsWikidataDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="wikidata"
+                                AutomationProperties.Name="{x:Bind ViewModel.WikidataDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="MatchWithWikidataMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceTmdbMovieMenuItemControl"
+                                Text="{x:Bind ViewModel.TmdbMovieDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsTmdbMovieDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="tmdb"
+                                AutomationProperties.Name="{x:Bind ViewModel.TmdbMovieDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceTmdbMovieMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceOmdbMovieMenuItemControl"
+                                Text="{x:Bind ViewModel.OmdbMovieDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsOmdbMovieDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="omdb"
+                                AutomationProperties.Name="{x:Bind ViewModel.OmdbMovieDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceOmdbMovieMenuItem" />
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutSubItem
+                            x:Name="DatasourceAnimeCategoryItem"
+                            Text="Anime"
+                            AutomationProperties.Name="Anime"
+                            AutomationProperties.AutomationId="DatasourceAnimeCategory">
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceAniListMenuItemControl"
+                                Text="{x:Bind ViewModel.AniListDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsAniListDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="anilist"
+                                AutomationProperties.Name="{x:Bind ViewModel.AniListDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceAniListMenuItem" />
+                            <RadioMenuFlyoutItem
+                                x:Name="DatasourceJikanMenuItemControl"
+                                Text="{x:Bind ViewModel.JikanDatasourceText, Mode=OneTime}"
+                                GroupName="RenameDatasource"
+                                IsChecked="{x:Bind ViewModel.IsJikanDatasource, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.MatchWithDatasourceCommand}"
+                                CommandParameter="jikan"
+                                AutomationProperties.Name="{x:Bind ViewModel.JikanDatasourceText, Mode=OneTime}"
+                                AutomationProperties.AutomationId="DatasourceJikanMenuItem" />
                         </MenuFlyoutSubItem>
                     </MenuFlyout>
                 </AppBarButton.Flyout>
@@ -307,56 +518,35 @@
                     <FontIcon Glyph="&#xE8B8;" />
                 </AppBarButton.Icon>
                 <AppBarButton.Flyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Text="Move" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Move" AutomationProperties.Name="Move" />
-                        <MenuFlyoutItem Text="Copy" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Copy" AutomationProperties.Name="Copy" />
-                        <MenuFlyoutItem
-                            Text="Hard Link (not available yet)"
-                            IsEnabled="False"
-                            AutomationProperties.Name="Hard Link (not available yet)"
-                            ToolTipService.ToolTip="Hard links are not available in this release. Choose Move, Copy, Symlink, or Test." />
-                        <MenuFlyoutItem Text="Symlink" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Symlink" AutomationProperties.Name="Symlink" />
-                        <MenuFlyoutItem
-                            Text="ReFS Clone (not available yet)"
-                            IsEnabled="False"
-                            AutomationProperties.Name="ReFS Clone (not available yet)"
-                            ToolTipService.ToolTip="ReFS clones are not available in this release. Choose Move, Copy, Symlink, or Test." />
-                        <MenuFlyoutItem
-                            Text="Auto Clone (not available yet)"
-                            IsEnabled="False"
-                            AutomationProperties.Name="Auto Clone (not available yet)"
-                            ToolTipService.ToolTip="Automatic cloning is not available in this release. Choose Move, Copy, Symlink, or Test." />
-                        <MenuFlyoutItem Text="Test" Command="{x:Bind ViewModel.SelectRenameActionCommand}" CommandParameter="Test" AutomationProperties.Name="Test" />
+                    <MenuFlyout Placement="Bottom">
+                        <RadioMenuFlyoutItem
+                            Text="Move"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsMoveRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Move"
+                            AutomationProperties.Name="Move files"
+                            AutomationProperties.AutomationId="RenameActionMoveMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="Copy"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsCopyRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Copy"
+                            AutomationProperties.Name="Copy files"
+                            AutomationProperties.AutomationId="RenameActionCopyMenuItem" />
+                        <RadioMenuFlyoutItem
+                            Text="Symlink"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsSymlinkRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Symlink"
+                            AutomationProperties.Name="Create symbolic links"
+                            AutomationProperties.AutomationId="RenameActionSymlinkMenuItem" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
-            <AppBarButton
-                Icon="Accept"
-                Label="Apply"
-                Command="{x:Bind ViewModel.RenameCommand}"
-                ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.Name="Apply reviewed rename preview"
-                AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                AutomationProperties.AutomationId="RenameApplyButton" />
-
             <CommandBar.SecondaryCommands>
-                <AppBarButton
-                    Icon="Undo"
-                    Label="Undo last apply"
-                    Command="{x:Bind ViewModel.UndoLastCommand}"
-                    ToolTipService.ToolTip="Undo the latest applied session (Ctrl+Z)"
-                    AutomationProperties.Name="Undo last apply"
-                    AutomationProperties.AcceleratorKey="Control+Z"
-                    AutomationProperties.AutomationId="UndoLastApplyButton" />
-                <AppBarButton
-                    Label="Add individual files…"
-                    Command="{x:Bind ViewModel.AddFilesCommand}"
-                    AutomationProperties.Name="Add individual files"
-                    AutomationProperties.AutomationId="AddIndividualFilesMenuItem">
-                    <AppBarButton.Icon>
-                        <FontIcon Glyph="&#xE8E5;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
                 <AppBarButton
                     Icon="Sort"
                     Label="Sort source files"
@@ -377,9 +567,9 @@
                     AutomationProperties.AutomationId="RefreshFilesButton" />
                 <AppBarButton
                     Icon="Edit"
-                    Label="Edit format"
+                    Label="Expression sandbox"
                     Command="{x:Bind ViewModel.EditFormatCommand}"
-                    AutomationProperties.Name="Edit naming format"
+                    AutomationProperties.Name="Open expression sandbox"
                     AutomationProperties.AutomationId="EditFormatButton" />
                 <AppBarButton
                     Label="MediaInfo inspector"
@@ -403,22 +593,14 @@
                     Command="{x:Bind ViewModel.ClearMatchesCommand}"
                     AutomationProperties.Name="Clear matched preview"
                     AutomationProperties.AutomationId="ClearMatchesButton" />
-                <AppBarButton
-                    Icon="Download"
-                    Label="Fetch data"
-                    Command="{x:Bind ViewModel.FetchDataCommand}"
-                    AutomationProperties.Name="Fetch metadata again"
-                    AutomationProperties.AutomationId="FetchDataButton" />
             </CommandBar.SecondaryCommands>
         </CommandBar>
 
         <!-- Batch Progress Bar -->
+        <Grid x:Name="RenameBatchProgressArea" Grid.Row="3">
         <StackPanel
-            Grid.Row="3"
             Spacing="4"
-            Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}"
-            AutomationProperties.Name="Batch progress"
-            AutomationProperties.LiveSetting="Polite">
+            Visibility="{x:Bind ViewModel.BatchProgress.IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
             <ProgressBar
                 Maximum="100"
                 Value="{x:Bind ViewModel.BatchProgress.ProgressPercent, Mode=OneWay, FallbackValue=0}" />
@@ -434,8 +616,11 @@
                     TextTrimming="CharacterEllipsis" />
             </Grid>
         </StackPanel>
+        </Grid>
 
-        <StackPanel Grid.Row="4">
+        <StackPanel
+            x:Name="WorkflowGuidanceArea"
+            Grid.Row="4">
             <InfoBar
                 x:Name="WorkflowGuidanceBar"
                 IsOpen="True"
@@ -451,20 +636,70 @@
                 CornerRadius="4"
                 Background="{ThemeResource LayerFillColorDefaultBrush}"
                 Visibility="Collapsed"
-                AutomationProperties.Name="Workflow guidance">
-                <TextBlock
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis"
-                    MaxLines="1"
-                    AutomationProperties.Name="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}" />
+                AutomationProperties.Name="Workflow guidance"
+                AutomationProperties.AutomationId="CompactWorkflowGuidance">
+                <StackPanel Spacing="2">
+                    <TextBlock
+                        x:Name="CompactWorkflowGuidanceTitle"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                        FontWeight="SemiBold"
+                        Text="{x:Bind ViewModel.CompactWorkflowTitle, Mode=OneWay}"
+                        AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock
+                        x:Name="CompactWorkflowGuidanceText"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        MaxLines="1"
+                        AutomationProperties.Name="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}" />
+                </StackPanel>
             </Border>
         </StackPanel>
 
         <!-- Match Mode Indicator Banner -->
+        <Grid x:Name="RenameModeSummary" Grid.Row="5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border
+            x:Name="CompletedBatchActionStrip"
+            Grid.Row="1"
+            Padding="8"
+            CornerRadius="4"
+            Background="{ThemeResource LayerFillColorDefaultBrush}"
+            Visibility="{x:Bind ViewModel.HasCompletedBatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+            AutomationProperties.AutomationId="CompletedBatchActionStrip"
+            AutomationProperties.LiveSetting="Polite">
+            <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="{x:Bind ViewModel.CompletedBatchSummary, Mode=OneWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        Content="Undo Batch"
+                        Style="{StaticResource CompletedActionButtonStyle}"
+                        Command="{x:Bind ViewModel.UndoLastCommand}"
+                        ToolTipService.ToolTip="Undo only this completed batch (Ctrl+Z)"
+                        AutomationProperties.Name="Undo this completed batch"
+                        AutomationProperties.AutomationId="UndoBatchButton"
+                        AutomationProperties.AcceleratorKey="Control+Z" />
+                    <Button
+                        Content="Open Folder"
+                        Style="{StaticResource CompletedActionButtonStyle}"
+                        Command="{x:Bind ViewModel.OpenCompletedFolderCommand}"
+                        AutomationProperties.Name="Open completed output folder"
+                        AutomationProperties.AutomationId="OpenCompletedFolderButton" />
+                    <Button
+                        Content="Clear Completed"
+                        Style="{StaticResource CompletedActionButtonStyle}"
+                        Command="{x:Bind ViewModel.ClearCompletedCommand}"
+                        ToolTipService.ToolTip="Clear only completed rows; pending previews stay"
+                        AutomationProperties.Name="Clear completed rows"
+                        AutomationProperties.AutomationId="ClearCompletedButton" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
         <Border
             x:Name="MatchModeBannerBackground"
-            Grid.Row="5"
             Padding="12,8"
             CornerRadius="4"
             Background="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -472,7 +707,6 @@
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
         <Grid
             x:Name="MatchModeIndicatorGrid"
-            Grid.Row="5"
             Padding="12,8"
             Visibility="{x:Bind ViewModel.HasActiveMatchMode, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
             AutomationProperties.Name="Active match mode indicator">
@@ -490,54 +724,87 @@
                     Text="{x:Bind ViewModel.ActiveMatchModeDisplay, Mode=OneWay}" />
             </StackPanel>
         </Grid>
+        </Grid>
 
-        <!-- Main Content Area (Rename Mode = Dual Pane) -->
+        <!-- Rename mode uses one virtualized source/review row collection and one scroll owner. -->
         <Grid
             Grid.Row="6"
             x:Name="RenamePanel"
-            RowSpacing="12"
-            ColumnSpacing="12">
+            RowSpacing="4">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <!-- LEFT PANE: Source Files -->
+
             <Grid
-                x:Name="SourcePane"
-                Grid.Row="0"
-                Grid.Column="0"
-                Grid.RowSpan="2"
-                RowSpacing="4">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+                x:Name="PairedReviewHeader"
+                Padding="8,0"
+                ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                <!-- Header -->
-                <TextBlock
-                    Grid.Row="0"
-                    Text="Source Files"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Padding="8,4" />
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Text="Source Files"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <CheckBox
+                        Grid.Column="1"
+                        Content="Select all files"
+                        MinWidth="0"
+                        MinHeight="32"
+                        IsThreeState="True"
+                        IsChecked="{x:Bind ViewModel.AreAllOriginalFilesSelected, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.HasFiles, Mode=OneWay}"
+                        Click="SelectAllSourceFiles_Click"
+                        AutomationProperties.Name="Select all source files"
+                        AutomationProperties.AutomationId="SelectAllSourceFilesCheckBox" />
+                </Grid>
 
-                <!-- File list or empty state — entire area is a drop target -->
-                <Border x:Name="SourceFilesBorder"
-                        Grid.Row="1"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="4"
-                        AllowDrop="True"
-                        DragOver="SourceFiles_DragOver"
-                        Drop="SourceFiles_Drop"
-                        AutomationProperties.AutomationId="SourceFilesDropArea"
-                        AutomationProperties.Name="Source files drop area. Drop files or folders here, or use Add files.">
-                    <Grid>
-                    <!-- Empty state -->
+                <Grid Grid.Column="1" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Text="Matched Names"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource BodyStrongTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <CheckBox
+                        Grid.Column="1"
+                        Content="Select all for Apply"
+                        MinWidth="0"
+                        MinHeight="32"
+                        IsThreeState="True"
+                        IsChecked="{x:Bind ViewModel.AreAllReviewedFilesSelected, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.HasSelectableReviewedFiles, Mode=OneWay}"
+                        Click="SelectAllReviewedFiles_Click"
+                        AutomationProperties.Name="Select all matched files for Apply"
+                        AutomationProperties.HelpText="Check only the reviewed rows that Apply should use."
+                        AutomationProperties.AutomationId="SelectAllReviewedFilesCheckBox" />
+                </Grid>
+            </Grid>
+
+            <Border
+                x:Name="PairedReviewBorder"
+                Grid.Row="1"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="4"
+                AllowDrop="True"
+                DragOver="SourceFiles_DragOver"
+                Drop="SourceFiles_Drop"
+                AutomationProperties.AutomationId="PairedReviewDropArea"
+                AutomationProperties.Name="Paired source and matched files. Drop files or folders here, or use Add files.">
+                <Grid>
                     <Grid
                         x:Name="EmptyStateArea"
                         Background="Transparent"
@@ -550,7 +817,6 @@
                             Spacing="12">
                             <FontIcon
                                 x:Name="EmptyStateIcon"
-                                HorizontalAlignment="Center"
                                 FontSize="36"
                                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                 Glyph="&#xE8B7;" />
@@ -561,10 +827,7 @@
                                 TextAlignment="Center"
                                 TextWrapping="Wrap"
                                 MaxWidth="420" />
-                            <StackPanel
-                                HorizontalAlignment="Center"
-                                Orientation="Horizontal"
-                                Spacing="8">
+                            <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
                                 <Button
                                     Content="Add files"
                                     Command="{x:Bind ViewModel.AddFilesCommand}"
@@ -580,7 +843,6 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- Scanning -->
                     <StackPanel
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -588,173 +850,229 @@
                         Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                         <ProgressRing Width="36" Height="36" IsActive="{x:Bind ViewModel.IsScanning, Mode=OneWay}" />
                         <TextBlock
-                            HorizontalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Text="Scanning…" />
                     </StackPanel>
 
-                    <!-- Original files list -->
                     <ListView
-                        x:Name="SourceFilesListView"
-                        ItemsSource="{x:Bind ViewModel.OriginalFiles, Mode=OneWay}"
+                        x:Name="PairedReviewList"
+                        ItemsSource="{x:Bind ViewModel.PairedReviewRows, Mode=OneWay}"
                         SelectionMode="None"
-                        KeyDown="SourceFilesListView_KeyDown"
+                        KeyDown="PairedReviewList_KeyDown"
                         Visibility="{x:Bind ViewModel.HasFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                        AutomationProperties.Name="Original files list">
+                        AutomationProperties.Name="Paired source and reviewed rename rows"
+                        AutomationProperties.AutomationId="PairedReviewList">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="MinHeight" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0" />
                                 <Setter Property="UseSystemFocusVisuals" Value="True" />
                             </Style>
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:FileItemViewModel">
-                                <Grid Padding="8,4" ColumnSpacing="8"
-                                      AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
+                            <DataTemplate x:DataType="vm:PairedReviewItemViewModel">
+                                <Grid
+                                    MinHeight="56"
+                                    Padding="8,4"
+                                    ColumnSpacing="12"
+                                    Background="Transparent"
+                                    AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="PairedReviewRow">
+                                    <Grid.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuFlyoutItem
+                                                Text="Inspect MediaInfo"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                Click="InspectMediaInfo_Click"
+                                                AutomationProperties.Name="Inspect MediaInfo"
+                                                AutomationProperties.AutomationId="InspectRenameFileMediaInfo">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE946;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </Grid.ContextFlyout>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <CheckBox
-                                        Grid.Column="0"
-                                        MinHeight="32"
-                                        VerticalAlignment="Center"
-                                        IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        Text="{x:Bind OriginalFileName, Mode=OneWay}"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <Border Grid.Column="2" Style="{StaticResource ExtensionBadgeStyle}">
-                                        <TextBlock
-                                            Text="{x:Bind FileExtension, Mode=OneWay}"
-                                            Style="{ThemeResource CaptionTextBlockStyle}"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Border>
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                    </Grid>
-                </Border>
-
-            </Grid>
-
-            <!-- RIGHT PANE: Matched Names -->
-            <Grid
-                x:Name="PreviewPane"
-                Grid.Row="0"
-                Grid.Column="1"
-                Grid.RowSpan="2"
-                RowSpacing="4">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <!-- Header -->
-                <TextBlock
-                    Grid.Row="0"
-                    Text="Matched Names"
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Padding="8,4" />
-
-                <!-- Matched files list or placeholder -->
-                <Border x:Name="PreviewFilesBorder"
-                        Grid.Row="1"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="4">
-                <Grid>
-                    <TextBlock
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                        Text="Add files and choose Match to generate a reviewed preview"
-                        TextAlignment="Center"
-                        TextWrapping="Wrap"
-                        MaxWidth="420"
-                        Visibility="{x:Bind ViewModel.HasNoMatchedFiles, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-
-                    <ListView
-                        x:Name="RenamePreviewList"
-                        ItemsSource="{x:Bind ViewModel.MatchedFiles, Mode=OneWay}"
-                        SelectionMode="None"
-                        AutomationProperties.Name="Reviewed rename preview"
-                        AutomationProperties.AutomationId="RenamePreviewList">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:FileItemViewModel">
-                                <Grid Padding="8,4" ColumnSpacing="8"
-                                      AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <CheckBox
-                                        Grid.Column="0"
-                                        Grid.RowSpan="3"
-                                        MinHeight="32"
-                                        VerticalAlignment="Center"
-                                        IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                                        IsEnabled="{x:Bind IsMatched, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind SelectionAutomationName, Mode=OneWay}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        Text="{x:Bind PreviewDestination, Mode=OneWay}"
-                                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        Grid.Row="1"
-                                        Text="{x:Bind MatchIdentityDisplay, Mode=OneWay}"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{ThemeResource CaptionTextBlockStyle}"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        Grid.Row="2"
-                                        Text="{x:Bind PreviewWarning, Mode=OneWay}"
-                                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                        Style="{ThemeResource CaptionTextBlockStyle}"
-                                        TextWrapping="Wrap"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <Border Grid.Column="2" Style="{StaticResource ExtensionBadgeStyle}">
+
+                                    <Grid
+                                        Tag="source"
+                                        ColumnSpacing="8"
+                                        AutomationProperties.Name="{x:Bind SourceAutomationName, Mode=OneWay}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <CheckBox
+                                            Grid.RowSpan="2"
+                                            MinWidth="32"
+                                            MinHeight="32"
+                                            VerticalAlignment="Center"
+                                            IsChecked="{x:Bind IsSourceSelected, Mode=TwoWay}"
+                                            AutomationProperties.Name="{x:Bind SourceSelectionAutomationName, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="PairedSourceSelectionCheckBox" />
                                         <TextBlock
-                                            Text="{x:Bind FileExtension, Mode=OneWay}"
+                                            Grid.Column="1"
+                                            FontWeight="SemiBold"
+                                            Text="{x:Bind CurrentFileName, Mode=OneWay}"
+                                            ToolTipService.ToolTip="{x:Bind SourceAutomationName, Mode=OneWay}"
+                                            TextWrapping="NoWrap"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Grid.Row="1"
+                                            Text="{x:Bind SourceStatusDisplay, Mode=OneWay}"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{ThemeResource CaptionTextBlockStyle}"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Border>
-                                    <Button
-                                        Grid.Column="3"
-                                        Grid.RowSpan="3"
-                                        MinHeight="32"
-                                        VerticalAlignment="Center"
-                                        Click="MatchByProviderId_Click"
-                                        Content="Match by ID"
-                                        IsEnabled="{x:Bind CanMatchByProviderId, Mode=OneWay}"
-                                        ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
-                                        AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
-                                        AutomationProperties.AutomationId="MatchByProviderIdButton" />
+                                            TextWrapping="NoWrap"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+
+                                    <Grid
+                                        Grid.Column="1"
+                                        Tag="review"
+                                        ColumnSpacing="8"
+                                        AutomationProperties.Name="{x:Bind ReviewAutomationName, Mode=OneWay}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <CheckBox
+                                            Grid.RowSpan="2"
+                                            MinWidth="32"
+                                            MinHeight="32"
+                                            VerticalAlignment="Center"
+                                            IsChecked="{x:Bind IsReviewSelected, Mode=TwoWay}"
+                                            IsEnabled="{x:Bind IsReviewMatched, Mode=OneWay}"
+                                            Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                            AutomationProperties.Name="{x:Bind MatchSelectionAutomationName, Mode=OneWay}"
+                                            AutomationProperties.AutomationId="PairedMatchSelectionCheckBox" />
+                                        <Grid Grid.Column="1" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind DisplayDestinationFileName, Mode=OneWay}"
+                                                TextWrapping="NoWrap"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind PreviewDestination, Mode=OneWay}"
+                                                AutomationProperties.Name="{x:Bind DestinationAutomationName, Mode=OneWay}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Text="{x:Bind ReviewStatusLabel, Mode=OneWay}"
+                                                Visibility="{x:Bind IsPendingPreview, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}" />
+                                            <Border
+                                                Grid.Column="1"
+                                                Style="{StaticResource CompletedStatusBadgeStyle}"
+                                                Visibility="{x:Bind IsCompleted, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="Renamed" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Grid.Row="1"
+                                            Text="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            TextWrapping="NoWrap"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTipService.ToolTip="{x:Bind DestinationSecondaryDisplay, Mode=OneWay}" />
+                                        <StackPanel
+                                            Grid.Column="2"
+                                            Grid.RowSpan="2"
+                                            VerticalAlignment="Center"
+                                            Visibility="{x:Bind ShowMatchActions, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Button
+                                                Width="32"
+                                                Height="32"
+                                                Padding="0"
+                                                Click="ChooseMatch_Click"
+                                                Visibility="{x:Bind CanChooseMatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTipService.ToolTip="Choose match"
+                                                AutomationProperties.Name="{x:Bind ChooseMatchAutomationName, Mode=OneWay}"
+                                                AutomationProperties.AutomationId="ChooseMatchButton">
+                                                <FontIcon Glyph="&#xE8F2;" FontSize="14" />
+                                            </Button>
+                                            <Button
+                                                Width="32"
+                                                Height="32"
+                                                Padding="0"
+                                                Click="MatchByProviderId_Click"
+                                                Visibility="{x:Bind CanMatchByProviderId, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                                                ToolTipService.ToolTip="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                                AutomationProperties.Name="{x:Bind MatchByProviderIdAutomationName, Mode=OneWay}"
+                                                AutomationProperties.HelpText="{x:Bind MatchByProviderIdHelpText, Mode=OneWay}"
+                                                AutomationProperties.AutomationId="MatchByProviderIdButton">
+                                                <FontIcon Glyph="&#xE8EC;" FontSize="14" />
+                                            </Button>
+                                        </StackPanel>
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Grid.ColumnSpan="2"
+                                            Grid.Row="2"
+                                            Text="{x:Bind PreviewWarning, Mode=OneWay}"
+                                            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            TextWrapping="WrapWholeWords"
+                                            MaxLines="2"
+                                            TextTrimming="CharacterEllipsis"
+                                            Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            Grid.ColumnSpan="2"
+                                            Grid.Row="3"
+                                            Margin="0,2,0,0"
+                                            Orientation="Horizontal"
+                                            Spacing="4"
+                                            Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Button
+                                                MinHeight="28"
+                                                Padding="6,2"
+                                                Content="Edit filename"
+                                                Click="EditDestinationFileName_Click"
+                                                AutomationProperties.Name="Edit destination filename"
+                                                AutomationProperties.AutomationId="EditConflictFileNameButton" />
+                                            <Button
+                                                MinHeight="28"
+                                                Padding="6,2"
+                                                Content="Choose folder"
+                                                Click="ChooseDestinationFolder_Click"
+                                                AutomationProperties.Name="Choose another destination folder"
+                                                AutomationProperties.AutomationId="ChooseConflictFolderButton" />
+                                            <Button
+                                                MinHeight="28"
+                                                Padding="6,2"
+                                                Content="Skip"
+                                                Click="SkipReviewedUnit_Click"
+                                                AutomationProperties.Name="Skip this reviewed file and companions"
+                                                AutomationProperties.AutomationId="SkipConflictButton" />
+                                        </StackPanel>
+                                    </Grid>
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
                 </Grid>
-                </Border>
-
-            </Grid>
+            </Border>
         </Grid>
 
         <!-- Mode Panels -->
@@ -771,8 +1089,7 @@
             Padding="12,8"
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4"
-            AutomationProperties.Name="Status bar"
-            AutomationProperties.LiveSetting="Polite">
+            AutomationProperties.AutomationId="HomeStatusBar">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -786,23 +1103,29 @@
                 x:Name="StatusMessageText"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                Text="Rename status"
                 AutomationProperties.LiveSetting="Polite"
                 TextTrimming="CharacterEllipsis"
                 TextWrapping="NoWrap" />
             <TextBlock
-                x:Name="FileCountText"
+                x:Name="StatusMetricsText"
                 Grid.Column="1"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                 Margin="16,0"
-                Text="{x:Bind ViewModel.FileCountDisplay, Mode=OneWay}" />
+                Text="No files loaded"
+                TextWrapping="Wrap"
+                AutomationProperties.AutomationId="HomeStatusMetrics" />
             <ProgressRing
+                x:Name="StatusBusyRing"
                 Grid.Column="2"
                 Width="20"
                 Height="20"
-                IsActive="{x:Bind ViewModel.IsProcessing, Mode=OneWay}"
-                AutomationProperties.Name="Processing" />
+                IsActive="False"
+                AutomationProperties.Name="Processing"
+                AutomationProperties.AutomationId="HomeStatusBusy" />
         </Grid>
+        </Grid>
+        </ScrollViewer>
     </Grid>
 </Page>

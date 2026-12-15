@@ -1,11 +1,13 @@
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Observability;
 using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
@@ -66,7 +68,12 @@ public partial class App : Microsoft.UI.Xaml.Application
             ApplySavedAppearance(startupSettings.Settings);
 
             var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
-            if (!settingsRepo.SettingsFileExists())
+            if (startupSettings.CredentialRecoveryOccurred)
+            {
+                MainWindow.NavigateToSettings();
+                initialPage = "Settings credential recovery";
+            }
+            else if (!settingsRepo.SettingsFileExists())
             {
                 MainWindow.NavigateToSettings(firstRun: true);
                 initialPage = "First-run Settings";
@@ -120,6 +127,8 @@ public partial class App : Microsoft.UI.Xaml.Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
+        var paths = new MediaMatchPaths();
+        services.AddSingleton(paths);
 
         // Serilog as the ILoggerFactory backend
         services.AddLogging(builder =>
@@ -130,7 +139,15 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Load persisted settings so API keys flow into provider singletons
         var encryption = new SettingsEncryption();
-        var settingsRepo = new SettingsRepository(encryption);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            paths.SettingsDirectory,
+            onRecoveryWarning: warning =>
+                Log.Warning("{CredentialStoreRecovery}", warning));
+        var settingsRepo = new SettingsRepository(
+            encryption,
+            paths.SettingsDirectory,
+            credentialStore: credentialStore);
         var startupSettings = SettingsStartupLoader.Load(settingsRepo);
         var savedSettings = startupSettings.Settings;
         if (startupSettings.LoadError is not null)
@@ -141,15 +158,23 @@ public partial class App : Microsoft.UI.Xaml.Application
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
             OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            TvdbPin = savedSettings.ApiKeys.TvdbPin,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
         // Navigation
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
+        services.AddSingleton<IDialogService>(new DialogService(
+            () => MainWindow?.Content as FrameworkElement));
 
         // Infrastructure (HTTP clients, caching, metadata providers)
-        services.AddMediaMatchInfrastructure(config: apiConfig, appSettings: savedSettings);
+        services.AddMediaMatchInfrastructure(
+            config: apiConfig,
+            appSettings: savedSettings,
+            persistentCacheDirectory: paths.CacheDirectory);
+        services.AddMediaMatchSqliteCache(paths.CacheDirectory);
+        services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
 
         services.AddDesktopWorkflows();
         services.AddSingleton<IFolderPickerService, FolderPickerService>();
@@ -163,6 +188,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Settings persistence (re-register the instances we already created)
         services.AddSingleton<ISettingsEncryption>(encryption);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
         services.AddSingleton(startupSettings);
 

@@ -5,9 +5,11 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Paths;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Unix;
 using Microsoft.Extensions.DependencyInjection;
@@ -119,15 +121,15 @@ public partial class App : Microsoft.UI.Xaml.Application
     private static IServiceProvider ConfigureServices()
     {
         var services = new ServiceCollection();
+        var paths = new MediaMatchPaths();
+        services.AddSingleton(paths);
 
         // Logging via Serilog
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
             .WriteTo.Console()
             .WriteTo.File(
-                Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "MediaMatch", "logs", "mediamatch-.log"),
+                Path.Combine(paths.LogDirectory, "mediamatch-.log"),
                 rollingInterval: RollingInterval.Day)
             .CreateLogger();
 
@@ -142,7 +144,16 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         // Settings persistence (uses AesFileEncryption via DI)
         var encryption = services.BuildServiceProvider().GetRequiredService<ISettingsEncryption>();
-        var settingsRepo = new SettingsRepository(encryption);
+        var credentialStore = new FileSecureCredentialStore(
+            encryption,
+            paths.SettingsDirectory,
+            onRecoveryWarning: warning =>
+                Log.Warning("{CredentialStoreRecovery}", warning));
+        var settingsRepo = new SettingsRepository(
+            encryption,
+            paths.SettingsDirectory,
+            credentialStore: credentialStore);
+        services.AddSingleton<ISecureCredentialStore>(credentialStore);
         services.AddSingleton<ISettingsRepository>(settingsRepo);
 
         // Load persisted settings
@@ -155,12 +166,18 @@ public partial class App : Microsoft.UI.Xaml.Application
             TmdbApiKey = savedSettings.ApiKeys.TmdbApiKey,
             OmdbApiKey = savedSettings.ApiKeys.OmdbApiKey,
             TvdbApiKey = savedSettings.ApiKeys.TvdbApiKey,
+            TvdbPin = savedSettings.ApiKeys.TvdbPin,
             CacheTtlMinutes = savedSettings.CacheDurationMinutes
         };
 
         // Register shared infrastructure services, then restore the Unix
         // implementations so platform services are not shadowed by the Windows defaults.
-        services.AddMediaMatchInfrastructure(apiConfig, appSettings: savedSettings);
+        services.AddMediaMatchInfrastructure(
+            apiConfig,
+            appSettings: savedSettings,
+            persistentCacheDirectory: paths.CacheDirectory);
+        services.AddMediaMatchSqliteCache(paths.CacheDirectory);
+        services.AddMediaMatchLocalImdbIndex(paths.SettingsDirectory);
         services.AddUnixInfrastructure();
 
         // Application-layer services
@@ -181,6 +198,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<ISubtitleDownloadService, SubtitleDownloadService>();
         services.AddSingleton<IDataSourceCatalog, RegisteredDataSourceCatalog>();
+        services.AddSingleton<LocalImdbIndexCommandService>();
         services.AddSingleton<ICommandExecutor, ApplicationCommandExecutor>();
         services.AddSingleton<MediaMatchCommandLine>();
 

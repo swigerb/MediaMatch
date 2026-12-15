@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading.Channels;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Observability;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,8 +16,6 @@ namespace MediaMatch.Application.Services;
 /// </summary>
 public sealed class ParallelFileScanner : IParallelFileScanner
 {
-    private static readonly ActivitySource Activity = new("MediaMatch", "0.1.0");
-
     private readonly PerformanceSettings _settings;
     private readonly INetworkPathDetector _networkDetector;
     private readonly ILogger<ParallelFileScanner> _logger;
@@ -96,11 +95,8 @@ public sealed class ParallelFileScanner : IParallelFileScanner
         bool isNetwork = _networkDetector.IsNetworkPath(rootPath);
         int concurrency = isNetwork ? _settings.NetworkConcurrency : _settings.MaxScanThreads;
 
-        using var activity = Activity.StartActivity(
+        using var activity = MediaMatchTelemetry.Source.StartActivity(
             isNetwork ? "mediamatch.scan.network" : "mediamatch.scan.parallel");
-        activity?.SetTag("mediamatch.scan.root", rootPath);
-        activity?.SetTag("mediamatch.scan.concurrency", concurrency);
-        activity?.SetTag("mediamatch.scan.is_network", isNetwork);
 
         if (isNetwork)
         {
@@ -139,7 +135,7 @@ public sealed class ParallelFileScanner : IParallelFileScanner
                     Interlocked.Increment(ref filesProcessed);
                 }).ConfigureAwait(false);
 
-            activity?.SetTag("mediamatch.scan.files_found", filesFound);
+            MediaMatchTelemetry.SetTag(activity, "result.count", filesFound);
             _logger.LogInformation(
                 "Scan complete: {FilesFound} files in {ElapsedMs}ms", filesFound, sw.ElapsedMilliseconds);
         }

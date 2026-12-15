@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Paths;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -10,13 +11,16 @@ namespace MediaMatch.Infrastructure.Persistence;
 
 /// <summary>
 /// Reads and writes <see cref="AppSettings"/> to a JSON file at
-/// %LOCALAPPDATA%/MediaMatch/settings.json.
+/// the shared MediaMatch settings directory's settings.json.
 /// Thread-safe via a <see cref="SemaphoreSlim"/> and process-safe via an
 /// exclusive lock file. Read and decrypt failures are surfaced to callers so
 /// corrupt or locked settings are never replaced silently.
-/// API key values are encrypted/decrypted on save/load via <see cref="ISettingsEncryption"/>.
+/// Credentials are migrated out of readable JSON into <see cref="ISecureCredentialStore"/>.
 /// </summary>
-public sealed class SettingsRepository : ISettingsRepository, IDisposable
+public sealed class SettingsRepository :
+    ISettingsRepository,
+    ICredentialRecoveryState,
+    IDisposable
 {
     private static readonly TimeSpan CrossProcessLockTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan CrossProcessLockRetryDelay = TimeSpan.FromMilliseconds(25);
@@ -24,11 +28,9 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         "{Name} ({Year})/{Name} ({Year}){extension}";
     private const string LegacyEpisodePattern =
         "{SeriesName}/Season {Season}/{SeriesName} - S{Season:D2}E{Episode:D2} - {Title}{extension}";
-    private static readonly string DefaultSettingsDir =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MediaMatch");
-
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly ISettingsEncryption _encryption;
+    private readonly ISecureCredentialStore _credentialStore;
     private readonly ILogger<SettingsRepository> _logger;
     private readonly string _settingsDir;
     private readonly string _settingsPath;
@@ -40,23 +42,38 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
     /// <param name="encryption">The encryption service used to protect API key values.</param>
     /// <param name="settingsDirectory">
     /// Optional override for the directory containing settings.json. Defaults to
-    /// %LOCALAPPDATA%/MediaMatch. Used by tests to isolate file I/O.
+    /// the shared settings path resolver. Used by tests to isolate file I/O.
     /// </param>
     /// <param name="logger">Optional logger for diagnostics; defaults to <see cref="NullLogger{T}"/>.</param>
     public SettingsRepository(
         ISettingsEncryption encryption,
         string? settingsDirectory = null,
-        ILogger<SettingsRepository>? logger = null)
+        ILogger<SettingsRepository>? logger = null,
+        ISecureCredentialStore? credentialStore = null)
     {
         _encryption = encryption;
-        _settingsDir = settingsDirectory ?? DefaultSettingsDir;
+        _settingsDir = settingsDirectory ?? new MediaMatchPaths().SettingsDirectory;
         _settingsPath = Path.Combine(_settingsDir, "settings.json");
         _settingsLockPath = Path.Combine(_settingsDir, "settings.lock");
         _logger = logger ?? NullLogger<SettingsRepository>.Instance;
+        _credentialStore = credentialStore ??
+            new FileSecureCredentialStore(
+                encryption,
+                _settingsDir);
     }
 
     /// <inheritdoc />
     public bool SettingsFileExists() => File.Exists(_settingsPath);
+
+    public string? CredentialRecoveryArchivePath =>
+        (_credentialStore as ICredentialRecoveryState)?
+            .CredentialRecoveryArchivePath;
+
+    internal string SettingsDirectory => _settingsDir;
+
+    public void ClearCredentialRecovery() =>
+        (_credentialStore as ICredentialRecoveryState)?
+            .ClearCredentialRecovery();
 
     /// <inheritdoc />
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
@@ -66,7 +83,22 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         {
             await using var processLock = await AcquireCrossProcessLockAsync(ct).ConfigureAwait(false);
             if (!File.Exists(_settingsPath))
-                return new AppSettings();
+            {
+                var emptySettings = new AppSettings();
+                try
+                {
+                    ApplyCredentialValues(
+                        emptySettings,
+                        await _credentialStore.LoadAsync(ct).ConfigureAwait(false));
+                    return emptySettings;
+                }
+                catch (CredentialStorageException ex)
+                {
+                    throw new SettingsPersistenceException(
+                        "Protected credentials could not be loaded safely.",
+                        ex);
+                }
+            }
 
             var (document, settings, migrated) =
                 await LoadDocumentAsync(ct).ConfigureAwait(false);
@@ -94,7 +126,9 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                 (existingDocument, _, _) = await LoadDocumentAsync(ct).ConfigureAwait(false);
 
             var clone = CloneSettings(settings);
-            EncryptApiKeys(clone);
+            var previousCredentials = await PersistCredentialsAsync(clone, ct)
+                .ConfigureAwait(false);
+            ClearCredentialValues(clone);
             var document = JsonSerializer.SerializeToNode(
                     clone,
                     SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
@@ -103,7 +137,17 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
             if (existingDocument is not null)
                 PreserveUnknownProperties(existingDocument, document);
 
-            await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+            try
+            {
+                await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+                ClearCredentialRecovery();
+            }
+            catch
+            {
+                await TryRestoreCredentialsAsync(previousCredentials, ct)
+                    .ConfigureAwait(false);
+                throw;
+            }
         }
         finally
         {
@@ -141,16 +185,28 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                     SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Could not serialize updated settings.");
 
-            var encrypted = CloneSettings(updated);
-            EncryptApiKeys(encrypted);
-            var encryptedNode = JsonSerializer.SerializeToNode(
-                    encrypted,
+            var persisted = CloneSettings(updated);
+            var previousCredentials = await PersistCredentialsAsync(persisted, ct)
+                .ConfigureAwait(false);
+            ClearCredentialValues(persisted);
+            var persistedNode = JsonSerializer.SerializeToNode(
+                    persisted,
                     SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Could not serialize encrypted settings.");
 
             var document = existingDocument ?? new JsonObject();
-            ApplyChangedProperties(document, beforeNode, updatedNode, encryptedNode);
-            await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+            ApplyChangedProperties(document, beforeNode, updatedNode, persistedNode);
+            try
+            {
+                await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
+                ClearCredentialRecovery();
+            }
+            catch
+            {
+                await TryRestoreCredentialsAsync(previousCredentials, ct)
+                    .ConfigureAwait(false);
+                throw;
+            }
         }
         finally
         {
@@ -158,59 +214,75 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
         }
     }
 
-    private void EncryptApiKeys(AppSettings settings)
+    private async Task<IReadOnlyDictionary<string, string>> PersistCredentialsAsync(
+        AppSettings settings,
+        CancellationToken ct)
     {
+        IReadOnlyDictionary<string, string> previous;
         try
         {
-            var keys = settings.ApiKeys;
-            keys.TmdbApiKey = _encryption.Encrypt(keys.TmdbApiKey);
-            keys.OmdbApiKey = _encryption.Encrypt(keys.OmdbApiKey);
-            keys.TvdbApiKey = _encryption.Encrypt(keys.TvdbApiKey);
-            keys.TvdbPin = _encryption.Encrypt(keys.TvdbPin);
-            keys.OpenSubtitlesApiKey = _encryption.Encrypt(keys.OpenSubtitlesApiKey);
-            keys.AcoustIdApiKey = _encryption.Encrypt(keys.AcoustIdApiKey);
-
-            settings.Plex.Token = _encryption.Encrypt(settings.Plex.Token);
-            settings.Jellyfin.ApiKey = _encryption.Encrypt(settings.Jellyfin.ApiKey);
-
-            var llm = settings.LlmSettings;
-            llm.OpenAiApiKey = _encryption.Encrypt(llm.OpenAiApiKey);
-            llm.AzureOpenAiApiKey = _encryption.Encrypt(llm.AzureOpenAiApiKey);
+            previous = await _credentialStore.LoadAsync(ct).ConfigureAwait(false);
+            var current = ExtractCredentialValues(settings);
+            await _credentialStore.SaveAsync(current, ct).ConfigureAwait(false);
+            var verified = await _credentialStore.LoadAsync(ct).ConfigureAwait(false);
+            if (!CredentialDictionariesEqual(current, verified))
+                throw new CredentialStorageException(
+                    "Protected credentials could not be verified after writing.");
+            return previous;
         }
-        catch (Exception ex) when (ex is
-            System.Security.Cryptography.CryptographicException or
-            FormatException)
+        catch (CredentialStorageException ex)
         {
-            _logger.LogError(ex, "Settings credentials could not be encrypted");
+            _logger.LogError(ex, "Settings credentials could not be persisted safely");
             throw new SettingsPersistenceException(
-                "Settings credentials could not be encrypted safely.",
+                "Settings credentials could not be persisted safely.",
                 ex);
         }
     }
 
-    private void DecryptApiKeys(AppSettings settings)
+    private async Task TryRestoreCredentialsAsync(
+        IReadOnlyDictionary<string, string> previous,
+        CancellationToken ct)
     {
-        var keys = settings.ApiKeys;
-        keys.TmdbApiKey = SafeDecrypt(keys.TmdbApiKey, nameof(keys.TmdbApiKey));
-        keys.OmdbApiKey = SafeDecrypt(keys.OmdbApiKey, nameof(keys.OmdbApiKey));
-        keys.TvdbApiKey = SafeDecrypt(keys.TvdbApiKey, nameof(keys.TvdbApiKey));
-        keys.TvdbPin = SafeDecrypt(keys.TvdbPin, nameof(keys.TvdbPin));
-        keys.OpenSubtitlesApiKey = SafeDecrypt(keys.OpenSubtitlesApiKey, nameof(keys.OpenSubtitlesApiKey));
-        keys.AcoustIdApiKey = SafeDecrypt(keys.AcoustIdApiKey, nameof(keys.AcoustIdApiKey));
+        try
+        {
+            await _credentialStore.SaveAsync(previous, ct).ConfigureAwait(false);
+        }
+        catch (CredentialStorageException ex)
+        {
+            _logger.LogError(ex, "Credential rollback failed after a settings save error");
+        }
+    }
 
+    private void DecryptLegacyCredentials(AppSettings settings)
+    {
+        settings.ApiKeys.TmdbApiKey = SafeDecrypt(settings.ApiKeys.TmdbApiKey, nameof(settings.ApiKeys.TmdbApiKey));
+        settings.ApiKeys.OmdbApiKey = SafeDecrypt(settings.ApiKeys.OmdbApiKey, nameof(settings.ApiKeys.OmdbApiKey));
+        settings.ApiKeys.TvdbApiKey = SafeDecrypt(settings.ApiKeys.TvdbApiKey, nameof(settings.ApiKeys.TvdbApiKey));
+        settings.ApiKeys.TvdbPin = SafeDecrypt(settings.ApiKeys.TvdbPin, nameof(settings.ApiKeys.TvdbPin));
+        settings.ApiKeys.OpenSubtitlesApiKey = SafeDecrypt(settings.ApiKeys.OpenSubtitlesApiKey, nameof(settings.ApiKeys.OpenSubtitlesApiKey));
+        settings.ApiKeys.AcoustIdApiKey = SafeDecrypt(settings.ApiKeys.AcoustIdApiKey, nameof(settings.ApiKeys.AcoustIdApiKey));
         settings.Plex.Token = SafeDecrypt(settings.Plex.Token, "Plex.Token");
         settings.Jellyfin.ApiKey = SafeDecrypt(settings.Jellyfin.ApiKey, "Jellyfin.ApiKey");
-
-        var llm = settings.LlmSettings;
-        llm.OpenAiApiKey = SafeDecrypt(llm.OpenAiApiKey, nameof(llm.OpenAiApiKey));
-        llm.AzureOpenAiApiKey = SafeDecrypt(llm.AzureOpenAiApiKey, nameof(llm.AzureOpenAiApiKey));
+        settings.LlmSettings.OpenAiApiKey = SafeDecrypt(
+            settings.LlmSettings.OpenAiApiKey,
+            nameof(settings.LlmSettings.OpenAiApiKey));
+        settings.LlmSettings.AzureOpenAiApiKey = SafeDecrypt(
+            settings.LlmSettings.AzureOpenAiApiKey,
+            nameof(settings.LlmSettings.AzureOpenAiApiKey));
     }
 
     private string SafeDecrypt(string cipherText, string fieldName)
     {
         try
         {
-            return _encryption.Decrypt(cipherText);
+            var decrypted = _encryption.Decrypt(cipherText);
+            if (_encryption.IsEncrypted(cipherText) &&
+                string.Equals(cipherText, decrypted, StringComparison.Ordinal))
+            {
+                throw new System.Security.Cryptography.CryptographicException(
+                    "Encrypted value could not be decrypted.");
+            }
+            return decrypted;
         }
         catch (Exception ex) when (ex is
             FormatException or
@@ -243,8 +315,15 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                         SettingsJsonSerializerContext.Default.AppSettings)
                     ?? throw new JsonException("Settings document could not be deserialized.");
 
-                DecryptApiKeys(settings);
-                var migrated = MigrateLegacyRenamePatterns(document, settings);
+                DecryptLegacyCredentials(settings);
+                var credentialResolution = await ResolveStoredCredentialsAsync(
+                        document,
+                        settings,
+                        ct)
+                    .ConfigureAwait(false);
+                var migrated = credentialResolution == CredentialResolution.Migrated;
+                if (credentialResolution != CredentialResolution.LegacyPreserved)
+                    migrated |= MigrateLegacyRenamePatterns(document, settings);
                 return (document, settings, migrated);
             }
         }
@@ -265,6 +344,165 @@ public sealed class SettingsRepository : ISettingsRepository, IDisposable
                 $"Settings could not be read safely from '{_settingsPath}'.",
                 ex);
         }
+    }
+
+    private async Task<CredentialResolution> ResolveStoredCredentialsAsync(
+        JsonObject document,
+        AppSettings settings,
+        CancellationToken ct)
+    {
+        var legacy = ExtractCredentialValues(settings);
+        try
+        {
+            var stored = await _credentialStore.LoadAsync(ct).ConfigureAwait(false);
+            if (legacy.Count == 0)
+            {
+                ApplyCredentialValues(settings, stored);
+                return CredentialResolution.Unchanged;
+            }
+
+            var merged = new Dictionary<string, string>(
+                stored,
+                StringComparer.Ordinal);
+            foreach (var (key, value) in legacy)
+                merged[key] = value;
+
+            await _credentialStore.SaveAsync(merged, ct).ConfigureAwait(false);
+            var verified = await _credentialStore.LoadAsync(ct).ConfigureAwait(false);
+            if (!CredentialDictionariesEqual(merged, verified))
+                throw new CredentialStorageException(
+                    "Migrated credentials could not be verified after writing.");
+
+            ClearCredentialValues(settings);
+            ClearCredentialNodes(document);
+            ApplyCredentialValues(settings, verified);
+            return CredentialResolution.Migrated;
+        }
+        catch (CredentialStorageException ex) when (legacy.Count > 0)
+        {
+            _logger.LogWarning(
+                ex,
+                "Credentials could not be migrated to protected storage; legacy settings were preserved");
+            ApplyCredentialValues(settings, legacy);
+            return CredentialResolution.LegacyPreserved;
+        }
+        catch (CredentialStorageException ex)
+        {
+            throw new SettingsPersistenceException(
+                "Protected credentials could not be loaded safely.",
+                ex);
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string> ExtractCredentialValues(
+        AppSettings settings)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        AddCredential(values, SecureCredentialKeys.TmdbApiKey, settings.ApiKeys.TmdbApiKey);
+        AddCredential(values, SecureCredentialKeys.OmdbApiKey, settings.ApiKeys.OmdbApiKey);
+        AddCredential(values, SecureCredentialKeys.TvdbApiKey, settings.ApiKeys.TvdbApiKey);
+        AddCredential(values, SecureCredentialKeys.TvdbPin, settings.ApiKeys.TvdbPin);
+        AddCredential(values, SecureCredentialKeys.OpenSubtitlesApiKey, settings.ApiKeys.OpenSubtitlesApiKey);
+        AddCredential(values, SecureCredentialKeys.AcoustIdApiKey, settings.ApiKeys.AcoustIdApiKey);
+        AddCredential(values, SecureCredentialKeys.PlexToken, settings.Plex.Token);
+        AddCredential(values, SecureCredentialKeys.JellyfinApiKey, settings.Jellyfin.ApiKey);
+        AddCredential(values, SecureCredentialKeys.OpenAiApiKey, settings.LlmSettings.OpenAiApiKey);
+        AddCredential(
+            values,
+            SecureCredentialKeys.AzureOpenAiApiKey,
+            settings.LlmSettings.AzureOpenAiApiKey);
+        return values;
+    }
+
+    private static void AddCredential(
+        IDictionary<string, string> values,
+        string key,
+        string value)
+    {
+        if (!string.IsNullOrEmpty(value))
+            values[key] = value;
+    }
+
+    private static void ApplyCredentialValues(
+        AppSettings settings,
+        IReadOnlyDictionary<string, string> values)
+    {
+        settings.ApiKeys.TmdbApiKey = GetCredential(values, SecureCredentialKeys.TmdbApiKey);
+        settings.ApiKeys.OmdbApiKey = GetCredential(values, SecureCredentialKeys.OmdbApiKey);
+        settings.ApiKeys.TvdbApiKey = GetCredential(values, SecureCredentialKeys.TvdbApiKey);
+        settings.ApiKeys.TvdbPin = GetCredential(values, SecureCredentialKeys.TvdbPin);
+        settings.ApiKeys.OpenSubtitlesApiKey = GetCredential(
+            values,
+            SecureCredentialKeys.OpenSubtitlesApiKey);
+        settings.ApiKeys.AcoustIdApiKey = GetCredential(
+            values,
+            SecureCredentialKeys.AcoustIdApiKey);
+        settings.Plex.Token = GetCredential(values, SecureCredentialKeys.PlexToken);
+        settings.Jellyfin.ApiKey = GetCredential(values, SecureCredentialKeys.JellyfinApiKey);
+        settings.LlmSettings.OpenAiApiKey = GetCredential(
+            values,
+            SecureCredentialKeys.OpenAiApiKey);
+        settings.LlmSettings.AzureOpenAiApiKey = GetCredential(
+            values,
+            SecureCredentialKeys.AzureOpenAiApiKey);
+    }
+
+    private static string GetCredential(
+        IReadOnlyDictionary<string, string> values,
+        string key) =>
+        values.TryGetValue(key, out var value) ? value : string.Empty;
+
+    private static void ClearCredentialValues(AppSettings settings) =>
+        ApplyCredentialValues(
+            settings,
+            new Dictionary<string, string>(StringComparer.Ordinal));
+
+    private static void ClearCredentialNodes(JsonObject document)
+    {
+        SetCredentialNode(document, "apiKeys", "tmdbApiKey");
+        SetCredentialNode(document, "apiKeys", "omdbApiKey");
+        SetCredentialNode(document, "apiKeys", "tvdbApiKey");
+        SetCredentialNode(document, "apiKeys", "tvdbPin");
+        SetCredentialNode(document, "apiKeys", "openSubtitlesApiKey");
+        SetCredentialNode(document, "apiKeys", "acoustIdApiKey");
+        SetCredentialNode(document, "plex", "token");
+        SetCredentialNode(document, "jellyfin", "apiKey");
+        SetCredentialNode(document, "llmSettings", "openAiApiKey");
+        SetCredentialNode(document, "llmSettings", "azureOpenAiApiKey");
+    }
+
+    private static void SetCredentialNode(
+        JsonObject document,
+        string groupName,
+        string propertyName)
+    {
+        if (!TryGetPropertyValueIgnoreCase(document, groupName, out var groupNode) ||
+            groupNode is not JsonObject group)
+        {
+            return;
+        }
+
+        if (TryGetPropertyValueIgnoreCase(group, propertyName, out _))
+            SetCanonicalProperty(group, propertyName, string.Empty);
+    }
+
+    private static bool CredentialDictionariesEqual(
+        IReadOnlyDictionary<string, string> expected,
+        IReadOnlyDictionary<string, string> actual)
+    {
+        if (expected.Count != actual.Count)
+            return false;
+
+        return expected.All(entry =>
+            actual.TryGetValue(entry.Key, out var value) &&
+            string.Equals(entry.Value, value, StringComparison.Ordinal));
+    }
+
+    private enum CredentialResolution
+    {
+        Unchanged,
+        Migrated,
+        LegacyPreserved
     }
 
     private static bool MigrateLegacyRenamePatterns(

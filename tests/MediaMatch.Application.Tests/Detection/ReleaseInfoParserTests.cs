@@ -43,6 +43,31 @@ public sealed class ReleaseInfoParserTests
         result!.AbsoluteNumber.Should().Be(42);
     }
 
+    [Theory]
+    [InlineData("Cowboy Bebop - 05.mkv", 5)]
+    [InlineData("[Group] Cowboy Bebop - 01v2.mkv", 1)]
+    [InlineData("Cowboy Bebop E105.mkv", 105)]
+    public void ParseSeasonEpisode_AnimeAbsoluteConventions_ExtractNumber(
+        string fileName,
+        int expected)
+    {
+        var result = _parser.ParseSeasonEpisode(fileName);
+
+        result.Should().NotBeNull();
+        result!.AbsoluteNumber.Should().Be(expected);
+        _parser.CleanTitle(fileName).Should().Be("Cowboy Bebop");
+    }
+
+    [Fact]
+    public void ParseSeasonEpisode_AnimeAbsoluteRange_PreservesEndEpisode()
+    {
+        var result = _parser.ParseSeasonEpisode("One Piece - 105-106.mkv");
+
+        result.Should().NotBeNull();
+        result!.AbsoluteNumber.Should().Be(105);
+        result.EndEpisode.Should().Be(106);
+    }
+
     [Fact]
     public void ParseSeasonEpisode_MultiEpisode_SetsEndEpisode()
     {
@@ -74,6 +99,34 @@ public sealed class ReleaseInfoParserTests
         result.Should().NotBeNull();
         result!.Season.Should().Be(1);
         result.Episode.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("Attack on Titan Season 2 - 05.mkv", 2, 5)]
+    [InlineData("Attack on Titan S02 - 05.mkv", 2, 5)]
+    [InlineData("Attack on Titan Season 2 Episode 5.mkv", 2, 5)]
+    public void ParseSeasonEpisode_SeasonForms_ExtractIdentityAndCleanTitle(
+        string fileName,
+        int expectedSeason,
+        int expectedEpisode)
+    {
+        var result = _parser.ParseSeasonEpisode(fileName);
+
+        result.Should().NotBeNull();
+        result!.Season.Should().Be(expectedSeason);
+        result.Episode.Should().Be(expectedEpisode);
+        result.AbsoluteNumber.Should().BeNull();
+        _parser.CleanTitle(fileName).Should().Be("Attack on Titan");
+    }
+
+    [Fact]
+    public void ParseSeasonEpisode_WordPrefixedDashNumber_DoesNotParseSeasonForm()
+    {
+        var result = _parser.ParseSeasonEpisode("Kids2 - 05.mkv");
+
+        result.Should().NotBeNull();
+        result!.Season.Should().NotBe(2);
+        result.AbsoluteNumber.Should().Be(5);
     }
 
     // ── Year parsing ────────────────────────────────────────────────────

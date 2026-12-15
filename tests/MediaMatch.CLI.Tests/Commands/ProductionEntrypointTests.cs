@@ -9,6 +9,7 @@ using FluentAssertions;
 using MediaMatch.Commands;
 using MediaMatch.Application.Services;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.CLI.Commands;
@@ -25,14 +26,130 @@ using MediaMatch.Infrastructure.Providers;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Moq.Protected;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
+[Collection("MediaMatch console output")]
 public sealed class ProductionEntrypointTests
 {
+    [Fact]
+    public async Task IndexUpdate_WithoutTermsAcceptance_ExitsTwoWithoutDownloading()
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var index = new Mock<ILocalImdbIndexService>();
+        services.Replace(ServiceDescriptor.Singleton(index.Object));
+        using var provider = services.BuildServiceProvider();
+        var app = CreateCommandLine(provider);
+
+        var exitCode = await app.InvokeAsync(
+            ["index", "update", "--include-tv", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        index.Verify(
+            service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                It.IsAny<bool>(),
+                It.IsAny<IProgress<LocalImdbIndexProgress>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task IndexCommands_StatusUpdateAndRemoveUseSharedEngineAndSettings()
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        var index = new Mock<ILocalImdbIndexService>();
+        var installed = new LocalImdbIndexStatus(
+            true,
+            12,
+            new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+            2048,
+            true,
+            false,
+            1);
+        index.Setup(service => service.GetStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(installed);
+        index.Setup(service => service.UpdateAsync(
+                It.IsAny<LocalImdbIndexOptions>(),
+                true,
+                It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(installed);
+        index.Setup(service => service.RemoveAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        services.Replace(ServiceDescriptor.Singleton(index.Object));
+        using var provider = services.BuildServiceProvider();
+        var app = CreateCommandLine(provider);
+
+        (await app.InvokeAsync(
+            ["index", "status", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+        (await app.InvokeAsync(
+            ["index", "update", "--include-tv", "--accept-terms", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+        (await app.InvokeAsync(
+            ["index", "remove", "--yes", "--format", "json"],
+            new CliConsoleOutput(json: true),
+            new CliCommandInteraction(),
+            fixture.Root)).Should().Be(0);
+
+        index.Verify(service => service.UpdateAsync(
+            new LocalImdbIndexOptions(true, false),
+            true,
+            It.IsAny<IProgress<LocalImdbIndexProgress>?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+        index.Verify(
+            service => service.RemoveAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+        var settings = await provider.GetRequiredService<ISettingsRepository>().LoadAsync();
+        settings.Metadata.LocalImdbIndex.Enabled.Should().BeFalse();
+        settings.Metadata.LocalImdbIndex.IncludeTv.Should().BeTrue();
+    }
+
+    private static MediaMatchCommandLine CreateCommandLine(IServiceProvider provider) =>
+        new(
+            new CliCommandExecutor(provider),
+            new RegisteredDataSourceCatalog(
+                provider.GetServices<IMovieProvider>(),
+                provider.GetServices<IEpisodeProvider>(),
+                provider.GetRequiredService<IMediaProviderRegistry>()),
+            NullLogger<MediaMatchCommandLine>.Instance);
+
+    [Fact]
+    public async Task ProductionCatalog_RegistryCliAndPipelineDatasources_MatchPerKind()
+    {
+        using var fixture = new CliProcessFixture();
+        var services = await CliComposition.BuildServicesAsync(
+            new CliPaths(fixture.SettingsDirectory, fixture.LogDirectory));
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IMediaProviderRegistry>();
+        var pipeline = provider.GetRequiredService<IMatchingPipeline>()
+            .Should().BeOfType<MatchingPipeline>().Subject;
+        var catalog = new RegisteredDataSourceCatalog(
+            provider.GetServices<IMovieProvider>(),
+            provider.GetServices<IEpisodeProvider>(),
+            registry);
+
+        AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Movie);
+        AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.TvEpisode);
+        AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Anime);
+    }
+
     [Theory]
     [InlineData("match", false)]
     [InlineData("match", true)]
@@ -52,6 +169,9 @@ public sealed class ProductionEntrypointTests
         string? observed = null;
         var movieProvider = new Mock<IMovieProvider>();
         movieProvider.SetupGet(value => value.Name).Returns("fixture");
+        movieProvider.As<IProviderIdentity>()
+            .SetupGet(value => value.ProviderId)
+            .Returns("fixture");
         movieProvider.Setup(value => value.GetMovieInfoAsync(It.IsAny<Movie>(), It.IsAny<CancellationToken>()))
             .Returns(async (Movie movie, CancellationToken ct) =>
             {
@@ -98,6 +218,31 @@ public sealed class ProductionEntrypointTests
             .Should().Be("cached");
         File.ReadAllText(media).Should().Be("synthetic media");
         Directory.EnumerateFiles(outputRoot).Should().BeEmpty();
+    }
+
+    private static void AssertCatalogMatches(
+        IMediaProviderRegistry registry,
+        MatchingPipeline pipeline,
+        RegisteredDataSourceCatalog catalog,
+        MediaKinds kind)
+    {
+        var expected = new MediaProviderCatalog(registry)
+            .GetProviders(kind)
+            .Select(candidate => candidate.Id)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var pipelineIds = pipeline.GetDatasourceProviderIds(kind)
+            .Order(StringComparer.OrdinalIgnoreCase);
+        var catalogIds = kind switch
+        {
+            MediaKinds.Movie => catalog.MovieProviders,
+            MediaKinds.TvEpisode => catalog.EpisodeProviders,
+            MediaKinds.Anime => catalog.AnimeProviders,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+
+        pipelineIds.Should().Equal(expected);
+        catalogIds.Should().Equal(expected);
     }
 
     [Theory]
@@ -331,6 +476,19 @@ public sealed class ProductionEntrypointTests
         document.RootElement.GetProperty("items").GetProperty("cleared").GetBoolean().Should().BeFalse();
         document.RootElement.GetProperty("errors")[0].GetString().Should().Contain("could not be completely cleared");
         File.ReadAllText(blocker).Should().Be("unrelated data");
+    }
+
+    [Fact]
+    public async Task CacheStatus_ProductionEntryPoint_ReportsSqliteStatistics()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync("cache", "status", "--json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("command").GetString().Should().Be("cache status");
+        document.RootElement.GetProperty("items").GetProperty("store").GetString()
+            .Should().Be("sqlite");
     }
 
     [Fact]
@@ -775,13 +933,22 @@ public sealed class ProductionEntrypointTests
             "--format",
             "json");
         var dump = await fixture.RunAsync("config", "dump", "--format", "json");
+        var revealedDump = await fixture.RunAsync(
+            "config",
+            "dump",
+            "--reveal",
+            "--format",
+            "json");
 
         set.ExitCode.Should().Be(CliExitCodes.Success);
         get.ExitCode.Should().Be(CliExitCodes.Success);
         dump.ExitCode.Should().Be(CliExitCodes.Success);
+        revealedDump.ExitCode.Should().Be(CliExitCodes.Success);
 
         var settingsJson = await File.ReadAllTextAsync(
             Path.Combine(fixture.SettingsDirectory, "settings.json"));
+        var credentialStore = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "credentials.dat"));
         var captured = string.Join(
             Environment.NewLine,
             set.StandardOutput,
@@ -790,13 +957,37 @@ public sealed class ProductionEntrypointTests
             get.StandardError,
             dump.StandardOutput,
             dump.StandardError,
+            revealedDump.StandardOutput,
+            revealedDump.StandardError,
             settingsJson,
+            credentialStore,
             fixture.ReadAllLogs());
 
         captured.Should().NotContain(marker);
         using var getDocument = JsonDocument.Parse(get.StandardOutput);
         getDocument.RootElement.GetProperty("items").GetProperty("value")
             .GetString().Should().Be("****");
+    }
+
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task PinnedEpisodeProvider_WithoutKey_ReturnsConfigurationError(string command)
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Example.Show.S01E02.mkv");
+        await File.WriteAllTextAsync(media, "fixture");
+        var arguments = new List<string> { command, media, "--episode-api", "omdb", "--json" };
+        if (command == "rename")
+            arguments.Add("--dry-run");
+
+        var result = await fixture.RunAsync([.. arguments]);
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors").EnumerateArray().Should().ContainSingle()
+            .Which.GetString().Should().Be("Provider 'omdb' is not configured.");
+        (await File.ReadAllTextAsync(media)).Should().Be("fixture");
     }
 
     [Fact]
@@ -1058,7 +1249,9 @@ public sealed class ProductionEntrypointTests
         settingsJson.Should().NotContain(marker);
         using var profileDocument = JsonDocument.Parse(settingsJson);
         profileDocument.RootElement.GetProperty("apiKeys").GetProperty("tmdbApiKey").GetString()
-            .Should().StartWith("ENC:");
+            .Should().BeEmpty();
+        var credentialStore = await File.ReadAllTextAsync(
+            Path.Combine(fixture.SettingsDirectory, "credentials.dat"));
         string.Join(
                 Environment.NewLine,
                 set.StandardOutput,
@@ -1066,6 +1259,7 @@ public sealed class ProductionEntrypointTests
                 check.StandardOutput,
                 check.StandardError,
                 settingsJson,
+                credentialStore,
                 fixture.ReadAllLogs())
             .Should()
             .NotContain(marker);
@@ -1095,7 +1289,13 @@ public sealed class ProductionEntrypointTests
             new HttpClient(handler.Object),
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        services.AddSingleton(http);
+        var providerClientFactory = new Mock<IProviderHttpClientFactory>();
+        providerClientFactory
+            .Setup(factory => factory.Create(
+                It.IsAny<string>(),
+                It.IsAny<int>()))
+            .Returns(http);
+        services.AddSingleton(providerClientFactory.Object);
 
         using var provider = services.BuildServiceProvider();
         var tmdb = provider.GetServices<IMovieProvider>()
@@ -1713,6 +1913,58 @@ public sealed class ProductionEntrypointTests
         applied.ExitCode.Should().Be(CliExitCodes.Success, applied.StandardError);
         (await File.ReadAllTextAsync(destination!)).Should().Be("reviewed source");
         File.Exists(movie).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RenameInPlaceSavePlan_UsesNonNestedSourceFoldersLikeGui()
+    {
+        using var fixture = new CliProcessFixture();
+        await fixture.WriteSettingsAsync(new AppSettings());
+        var incoming = Path.Combine(fixture.Root, "incoming");
+        var firstDirectory = Directory.CreateDirectory(
+            Path.Combine(incoming, "A")).FullName;
+        var secondDirectory = Directory.CreateDirectory(
+            Path.Combine(incoming, "B")).FullName;
+        var first = Path.Combine(firstDirectory, "Sample.Movie.2020.mkv");
+        var second = Path.Combine(secondDirectory, "Another.Film.2021.mkv");
+        await File.WriteAllTextAsync(first, "first");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(first, ".nfo"),
+            "<movie><title>Sample Movie</title><year>2020</year></movie>");
+        await File.WriteAllTextAsync(second, "second");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(second, ".nfo"),
+            "<movie><title>Another Film</title><year>2021</year></movie>");
+        var planPath = Path.Combine(fixture.Root, "plans", "in-place.json");
+
+        var saved = await fixture.RunAsync(
+            "rename",
+            "--path",
+            incoming,
+            "--recursive",
+            "--pattern",
+            "{n}/{n} ({y})",
+            "--save-plan",
+            planPath,
+            "--format",
+            "json");
+
+        saved.ExitCode.Should().Be(CliExitCodes.Success,
+            saved.StandardOutput + saved.StandardError);
+        using var document = JsonDocument.Parse(saved.StandardOutput);
+        var payload = document.RootElement.GetProperty("items");
+        payload.GetProperty("outputRoot").GetString().Should().Be(incoming);
+        payload.GetProperty("items")
+            .EnumerateArray()
+            .Select(item => item.GetProperty("newPath").GetString())
+            .Should()
+            .BeEquivalentTo(
+                Path.Combine(firstDirectory, "Sample Movie (2020).mkv"),
+                Path.Combine(firstDirectory, "Sample Movie (2020).nfo"),
+                Path.Combine(secondDirectory, "Another Film (2021).mkv"),
+                Path.Combine(secondDirectory, "Another Film (2021).nfo"));
+        File.Exists(first).Should().BeTrue();
+        File.Exists(second).Should().BeTrue();
     }
 
     [Fact]

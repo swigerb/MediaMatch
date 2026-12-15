@@ -6,17 +6,17 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     Title="File Conflict"
-    CloseButtonText="Cancel All"
+    CloseButtonText="Skip"
     DefaultButton="Close"
-    PrimaryButtonText="Overwrite"
-    SecondaryButtonText="Skip"
+    PrimaryButtonText="Edit filename"
+    SecondaryButtonText="Choose another folder"
     mc:Ignorable="d">
 
     <StackPanel MinWidth="480" Spacing="16">
         <InfoBar
             IsClosable="False"
             IsOpen="True"
-            Message="The target file already exists. Choose how to proceed."
+            Message="The target file already exists and will never be overwritten. Choose a safe destination or skip."
             Severity="Warning" />
 
         <!-- Source file info -->
@@ -63,12 +63,5 @@
             </StackPanel>
         </StackPanel>
 
-        <!-- Rename option -->
-        <Button
-            x:Name="RenameButton"
-            HorizontalAlignment="Stretch"
-            Click="RenameButton_Click"
-            Content="Rename (append number)"
-            Style="{StaticResource DefaultButtonStyle}" />
     </StackPanel>
 </ContentDialog>

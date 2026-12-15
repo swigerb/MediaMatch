@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -10,7 +11,10 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>
 /// Subtitle provider backed by the OpenSubtitles REST API v1.
 /// </summary>
-public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
+public sealed partial class OpenSubtitlesProvider :
+    ISubtitleProvider,
+    IProviderIdentity,
+    IConfiguredMetadataProvider
 {
     private const string BaseUrl = "https://api.opensubtitles.com/api/v1";
 
@@ -19,9 +23,13 @@ public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
     private readonly ApiKeySettings _apiKeys;
     private readonly ILiveProviderConfiguration? _liveConfiguration;
     private readonly ILogger<OpenSubtitlesProvider> _logger;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
 
     /// <inheritdoc />
     public string Name => "OpenSubtitles";
+
+    /// <inheritdoc />
+    public string ProviderId => "opensubtitles";
 
     /// <summary>Returns true if an OpenSubtitles API key has been configured.</summary>
     public bool IsConfigured => !string.IsNullOrWhiteSpace(GetApiKey());
@@ -41,13 +49,15 @@ public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
         ApiConfiguration config,
         ApiKeySettings apiKeys,
         ILogger<OpenSubtitlesProvider> logger,
-        ILiveProviderConfiguration? liveConfiguration = null)
+        ILiveProviderConfiguration? liveConfiguration = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _http = http;
         _config = config;
         _apiKeys = apiKeys;
         _liveConfiguration = liveConfiguration;
         _logger = logger;
+        _failureDiagnostics = failureDiagnostics;
     }
 
     /// <inheritdoc />
@@ -165,6 +175,13 @@ public sealed partial class OpenSubtitlesProvider : ISubtitleProvider
         }
         catch (HttpRequestException ex)
         {
+            if (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                _failureDiagnostics?.RecordAuthenticationFailure(
+                    Name,
+                    ex.StatusCode.Value,
+                    "opensubtitles_api_key");
+            }
             _logger.LogWarning(
                 "OpenSubtitles search failed for {Url}: {Error}",
                 SensitiveDataRedactor.RedactUrl(url),
