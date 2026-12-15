@@ -29,10 +29,10 @@
             </StackPanel>
 
             <TextBlock
+                x:Name="LocalImdbIndexStatus"
                 Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                 AutomationProperties.AutomationId="LocalImdbIndexStatus"
-                AutomationProperties.LiveSetting="Polite"
-                AutomationProperties.Name="Local IMDb index status" />
+                AutomationProperties.LiveSetting="Polite" />
 
             <ToggleSwitch
                 Header="Include TV series"
@@ -73,29 +73,29 @@
                     AutomationProperties.AutomationId="LocalImdbIndexProgress"
                     AutomationProperties.Name="Local IMDb index update progress" />
                 <TextBlock
+                    x:Name="LocalImdbIndexProgressText"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.ProgressText, Mode=OneWay}"
                     TextWrapping="Wrap"
                     AutomationProperties.AutomationId="LocalImdbIndexProgressText"
-                    AutomationProperties.LiveSetting="Polite"
-                    AutomationProperties.Name="Local IMDb index progress message" />
+                    AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
 
             <InfoBar
+                x:Name="LocalImdbIndexError"
                 IsClosable="False"
                 IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                 Message="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
                 Severity="Error"
                 AutomationProperties.AutomationId="LocalImdbIndexError"
                 AutomationProperties.LiveSetting="Assertive"
-                AutomationProperties.Name="Local IMDb index error" />
+                AutomationProperties.Name="{x:Bind ViewModel.ErrorText, Mode=OneWay}" />
 
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="Uses IMDb Non-Commercial Datasets for personal and non-commercial use only. Information courtesy of IMDb (https://www.imdb.com). Used with permission for personal/non-commercial use."
                 TextWrapping="Wrap"
-                AutomationProperties.AutomationId="LocalImdbDisclaimer"
-                AutomationProperties.Name="IMDb non-commercial use disclaimer" />
+                AutomationProperties.AutomationId="LocalImdbDisclaimer" />
         </StackPanel>
     </Border>
 </UserControl>
