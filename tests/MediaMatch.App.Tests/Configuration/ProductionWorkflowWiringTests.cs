@@ -436,6 +436,8 @@ public sealed class ProductionWorkflowWiringTests
                 .Should().BeAssignableTo<IExactMatchingPipeline>().Subject;
             exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
                 .Should().Contain("omdb");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie)
+                .Should().Contain("omdb");
 
             var releaseInfo = new ReleaseInfo(
                 "Breaking.Bad.S01E01.mkv",
@@ -480,6 +482,9 @@ public sealed class ProductionWorkflowWiringTests
             result.ProviderSource.Should().Be("OMDb");
             result.ProviderKey.Should().Be("omdb");
             result.Episode!.SeriesId.Should().Be("tt0903747");
+            result.SeriesInfo!.ExternalIds!.ImdbId.Should().Be("tt0903747");
+            MatchIdentity.From(result).ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
             result.Candidates.Should().ContainSingle()
                 .Which.ProviderId.Should().Be("tt0903747");
             result.Candidates![0].ExternalIds!.ImdbId.Should().Be("tt0903747");
@@ -511,6 +516,10 @@ public sealed class ProductionWorkflowWiringTests
             preloadedResult.Candidates.Should().ContainSingle()
                 .Which.ProviderId.Should().Be("tt0903747");
             preloadedResult.Candidates[0]!.ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+            preloadedResult.SeriesInfo!.ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+            MatchIdentity.From(preloadedResult).ExternalIds!.ImdbId
                 .Should().Be("tt0903747");
 
             var requestCount = requests.Count;

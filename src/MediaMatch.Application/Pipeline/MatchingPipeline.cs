@@ -287,10 +287,21 @@ public sealed class MatchingPipeline :
         if (string.IsNullOrWhiteSpace(selectedEpisode.SeriesId))
             selectedEpisode = selectedEpisode with { SeriesId = selectedSeries.Series.StableId };
         var endEpisode = fileIdentity?.EndEpisode ?? selectedEpisode.EndEpisode;
+        var mergedSeriesIds = (selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
+            .Merge(selectedSeries.Info.ExternalIds)
+            .Ids;
+        var mergedSeriesInfo =
+            selectedSeries.Series.ExternalIds is null &&
+            selectedSeries.Info.ExternalIds is null
+                ? selectedSeries.Info
+                : selectedSeries.Info with
+                {
+                    ExternalIds = mergedSeriesIds
+                };
         var seriesIdentity = new MatchIdentity(
             mediaType,
             selectedEpisode.SeriesName,
-            selectedSeries.Info.StartDate?.Year,
+            mergedSeriesInfo.StartDate?.Year,
             selectedEpisode.Season,
             selectedEpisode.EpisodeNumber,
             selectedEpisode.Title,
@@ -298,21 +309,18 @@ public sealed class MatchingPipeline :
             selectedSeries.Series.StableId,
             endEpisode,
             1f,
-            selectedSeries.Info.Network,
-            selectedSeries.Info.Country,
-            selectedSeries.Info.Overview,
-            selectedSeries.Info.PosterUrl,
-            ExternalIds: (
-                    selectedSeries.Series.ExternalIds ?? ExternalIds.Empty)
-                .Merge(selectedSeries.Info.ExternalIds)
-                .Ids,
+            mergedSeriesInfo.Network,
+            mergedSeriesInfo.Country,
+            mergedSeriesInfo.Overview,
+            mergedSeriesInfo.PosterUrl,
+            ExternalIds: mergedSeriesInfo.ExternalIds,
             ProviderKey: selectedSeries.ProviderKey);
         return new MatchResult(
             mediaType,
             1f,
             selectedSeries.ProviderName,
             Episode: selectedEpisode,
-            SeriesInfo: selectedSeries.Info,
+            SeriesInfo: mergedSeriesInfo,
             EndEpisode: endEpisode,
             Candidates: [seriesIdentity],
             ProviderKey: selectedSeries.ProviderKey);
