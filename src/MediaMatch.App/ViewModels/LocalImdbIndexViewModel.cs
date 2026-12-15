@@ -73,11 +73,11 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         try
         {
             ClearError();
-            var settings = await _settingsRepository.LoadAsync().ConfigureAwait(false);
+            var settings = await _settingsRepository.LoadAsync();
             IncludeTv = settings.Metadata.LocalImdbIndex.IncludeTv;
-            await RefreshStatusAsync().ConfigureAwait(false);
+            await RefreshStatusAsync();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             SetError($"The local index status could not be read: {ex.Message}");
         }
@@ -86,13 +86,16 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanDownload))]
     public async Task DownloadIndexAsync()
     {
-        if (IsBusy || !await ConfirmTermsAsync().ConfigureAwait(false))
+        if (IsBusy)
             return;
 
-        IsBusy = true;
-        _operationCancellation = new CancellationTokenSource();
         try
         {
+            if (!await ConfirmTermsAsync())
+                return;
+
+            IsBusy = true;
+            _operationCancellation = new CancellationTokenSource();
             ClearError();
             ProgressText = "Preparing index download...";
             var progress = new Progress<LocalImdbIndexProgress>(
@@ -102,8 +105,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
                     IncludeTv,
                     acceptTerms: true,
                     progress,
-                    _operationCancellation.Token)
-                .ConfigureAwait(false);
+                    _operationCancellation.Token);
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
                 SetError(result.Message ?? "The local IMDb index could not be updated.");
@@ -111,17 +113,17 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             }
 
             ProgressText = string.Empty;
-            await RefreshStatusAsync().ConfigureAwait(false);
+            await RefreshStatusAsync();
         }
         catch (OperationCanceledException)
         {
             ProgressText = "Index update cancelled. The previous index was preserved.";
-            await RefreshStatusAsync().ConfigureAwait(false);
+            await RefreshStatusAfterFailureAsync();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             SetError($"The local index update failed: {ex.Message}");
-            await RefreshStatusAsync().ConfigureAwait(false);
+            await RefreshStatusAfterFailureAsync();
         }
         finally
         {
@@ -138,23 +140,26 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanRemove))]
     public async Task RemoveIndexAsync()
     {
-        if (IsBusy || !await ConfirmRemoveAsync().ConfigureAwait(false))
+        if (IsBusy)
             return;
 
-        IsBusy = true;
         try
         {
+            if (!await ConfirmRemoveAsync())
+                return;
+
+            IsBusy = true;
             ClearError();
-            var result = await _commands.RemoveAsync().ConfigureAwait(false);
+            var result = await _commands.RemoveAsync();
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
                 SetError(result.Message ?? "The local IMDb index could not be removed.");
                 return;
             }
             ProgressText = string.Empty;
-            await RefreshStatusAsync().ConfigureAwait(false);
+            await RefreshStatusAsync();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             SetError($"The local index could not be removed: {ex.Message}");
         }
@@ -166,11 +171,23 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
 
     private async Task RefreshStatusAsync()
     {
-        var status = await _index.GetStatusAsync().ConfigureAwait(false);
+        var status = await _index.GetStatusAsync();
         IsInstalled = status.IsInstalled;
         StatusText = status.IsInstalled
             ? $"Installed: {status.TitleCount:N0} titles · {status.LastUpdatedUtc:yyyy-MM-dd} · {FormatBytes(status.SizeBytes)}"
             : "Not installed";
+    }
+
+    private async Task RefreshStatusAfterFailureAsync()
+    {
+        try
+        {
+            await RefreshStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            SetError($"{ErrorText} The local index status could not be refreshed: {ex.Message}");
+        }
     }
 
     private void ClearError()
@@ -179,7 +196,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         ErrorText = string.Empty;
     }
 
-    private void SetError(string message)
+    internal void SetError(string message)
     {
         HasError = true;
         ErrorText = message;

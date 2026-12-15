@@ -88,6 +88,35 @@ public sealed class LocalImdbMetadataProviderTests
         candidate.ExternalIds.ImdbId.Should().Be("tt9400002");
     }
 
+    [Fact]
+    public async Task SearchAsync_OriginalTitleMatch_EmitsMatchedTitle()
+    {
+        var title = new LocalImdbTitle(
+            "tt9400003",
+            "movie",
+            "Synthetic Primary Title",
+            "Le Titre Synthétique",
+            2024,
+            120);
+        var index = new Mock<ILocalImdbIndexService>();
+        index.SetupGet(service => service.IsInstalled).Returns(true);
+        index.Setup(service => service.SearchAsync(
+                "Le Titre Synthétique",
+                2024,
+                10,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([title]);
+        var provider = CreateProvider(index.Object, enabled: true, includeTv: false);
+
+        var candidates = await provider.SearchAsync(
+            new("Le Titre Synthétique", MediaKinds.Movie, 2024));
+
+        candidates.Should().ContainSingle();
+        candidates[0].Title.Should().Be("Le Titre Synthétique");
+        candidates[0].Aliases.Should().Equal("Synthetic Primary Title");
+        candidates[0].ConfidenceScore.Should().Be(0.97f);
+    }
+
     private static LocalImdbMetadataProvider CreateProvider(
         ILocalImdbIndexService index,
         bool enabled,

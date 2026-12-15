@@ -63,7 +63,8 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             Header +
             Row("tt9100001", "movie", "Synthetic Signal", "Synthetic Signal", "2001", 0) +
             Row("tt9100002", "movie", "Synthetic Signal Returns", "Synthetic Signal Returns", "2002", 0) +
-            Row("tt9100003", "movie", "Another Synthetic Signal", "Another Synthetic Signal", "2001", 0))));
+            Row("tt9100003", "movie", "Another Synthetic Signal", "Another Synthetic Signal", "2001", 0) +
+            Row("tt9100004", "movie", "Synthetic Primary", "Le Signal Synthétique", "2003", 0))));
         await service.UpdateAsync(new(false), acceptTerms: true);
 
         var exact = await service.SearchAsync("synthetic signal", 2001);
@@ -75,6 +76,8 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
 
         (await service.LookupAsync("tt9100002"))!.PrimaryTitle
             .Should().Be("Synthetic Signal Returns");
+        (await service.SearchAsync("Le Signal Synthétique", 2003))
+            .Should().ContainSingle(item => item.ImdbId == "tt9100004");
     }
 
     [Fact]
@@ -173,6 +176,42 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             .Should().ContainSingle(item => item.ImdbId == "tt9300001");
     }
 
+    [Fact]
+    public async Task SearchAsync_DuringStalledRefresh_UsesInstalledIndexPromptly()
+    {
+        using (var initial = CreateService(new ResponseHandler(Compress(
+                   Header +
+                   Row(
+                       "tt9350001",
+                       "movie",
+                       "Synthetic Installed",
+                       "Synthetic Installed",
+                       "2024",
+                       0)))))
+        {
+            await initial.UpdateAsync(new(false), acceptTerms: true);
+        }
+
+        var handler = new BlockingResponseHandler();
+        using var refreshing = CreateService(handler);
+        using var cancellation = new CancellationTokenSource();
+        var update = refreshing.UpdateAsync(
+            new(false),
+            acceptTerms: true,
+            ct: cancellation.Token);
+        await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var search = refreshing.SearchAsync("Synthetic Installed", 2024);
+        var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(2)));
+
+        completed.Should().BeSameAs(search);
+        (await search).Should().ContainSingle(item => item.ImdbId == "tt9350001");
+        update.IsCompleted.Should().BeFalse();
+        cancellation.Cancel();
+        await update.Invoking(async task => await task)
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
     private LocalImdbIndexService CreateService(HttpMessageHandler handler) =>
         new(new HttpClient(handler), _directory);
 
@@ -256,6 +295,21 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
     {
         public void Report(LocalImdbIndexProgress value) =>
             values.Add(value);
+    }
+
+    private sealed class BlockingResponseHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource RequestStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            RequestStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("Unreachable.");
+        }
     }
 
     private sealed class StreamHttpContent(

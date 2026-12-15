@@ -23,7 +23,14 @@ public sealed partial class LocalImdbIndexControl : UserControl
         Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         Loaded -= LocalImdbIndexControl_Loaded;
-        await ViewModel.LoadAsync();
+        try
+        {
+            await ViewModel.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.SetError($"The local index status could not be read: {ex.Message}");
+        }
     }
 
     private async Task<bool> ConfirmTermsAsync()

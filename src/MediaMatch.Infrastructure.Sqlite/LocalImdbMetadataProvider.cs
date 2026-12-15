@@ -65,15 +65,19 @@ public sealed class LocalImdbMetadataProvider :
             .Where(title => query.Kind == MediaKinds.Movie
                 ? IsMovieType(title.TitleType)
                 : IsTvType(title.TitleType))
-            .Select(title => ToCandidate(
-                title,
-                query,
-                title.PrimaryTitle.Equals(query.Title, StringComparison.OrdinalIgnoreCase) ||
-                LocalImdbIndexService.NormalizeTitle(title.PrimaryTitle).Equals(
-                    LocalImdbIndexService.NormalizeTitle(query.Title),
-                    StringComparison.Ordinal)
-                    ? 0.97f
-                    : 0.85f))
+            .Select(title =>
+            {
+                var primaryMatches = TitlesEqual(title.PrimaryTitle, query.Title);
+                var originalMatches = TitlesEqual(title.OriginalTitle, query.Title);
+                var matchedTitle = originalMatches && !primaryMatches
+                    ? title.OriginalTitle
+                    : title.PrimaryTitle;
+                return ToCandidate(
+                    title,
+                    query,
+                    matchedTitle,
+                    primaryMatches || originalMatches ? 0.97f : 0.85f);
+            })
             .ToList();
     }
 
@@ -106,21 +110,27 @@ public sealed class LocalImdbMetadataProvider :
         return ToCandidate(
             title,
             new(title.PrimaryTitle, kind, title.StartYear),
+            title.PrimaryTitle,
             1.0f);
     }
 
     private static MediaCandidate ToCandidate(
         LocalImdbTitle title,
         MediaSearchQuery query,
+        string matchedTitle,
         float confidence) =>
         new(
             title.ImdbId,
-            title.PrimaryTitle,
+            matchedTitle,
             query.Kind,
             ProviderSeriesId: query.Kind == MediaKinds.TvEpisode ? title.ImdbId : null,
             PremiereYear: title.StartYear,
             ConfidenceScore: confidence,
             Ids: new ExternalIds(ImdbId: title.ImdbId),
+            Aliases: new[] { title.PrimaryTitle, title.OriginalTitle }
+                .Where(alias => !alias.Equals(matchedTitle, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
             ProviderSource: ProviderId);
 
     private LocalImdbIndexSettings GetSettings() =>
@@ -131,4 +141,9 @@ public sealed class LocalImdbMetadataProvider :
 
     private static bool IsTvType(string type) =>
         type is "tvSeries" or "tvMiniSeries";
+
+    private static bool TitlesEqual(string left, string right) =>
+        LocalImdbIndexService.NormalizeTitle(left).Equals(
+            LocalImdbIndexService.NormalizeTitle(right),
+            StringComparison.Ordinal);
 }

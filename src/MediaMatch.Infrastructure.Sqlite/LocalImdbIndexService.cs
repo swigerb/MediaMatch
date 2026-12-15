@@ -25,7 +25,8 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<LocalImdbIndexService> _logger;
-    private readonly SemaphoreSlim _operationLock = new(1, 1);
+    private readonly SemaphoreSlim _readLock = new(1, 1);
+    private readonly SemaphoreSlim _updateLock = new(1, 1);
     private readonly string _indexRoot;
     private SqliteConnection? _readConnection;
     private SqliteCommand? _exactWithYearCommand;
@@ -64,14 +65,14 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
     public async Task<LocalImdbIndexStatus> GetStatusAsync(
         CancellationToken ct = default)
     {
-        await _operationLock.WaitAsync(ct).ConfigureAwait(false);
+        await _readLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             return await GetStatusCoreAsync(ct).ConfigureAwait(false);
         }
         finally
         {
-            _operationLock.Release();
+            _readLock.Release();
         }
     }
 
@@ -86,10 +87,9 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         if (!acceptTerms)
             throw new LocalImdbTermsNotAcceptedException();
 
-        await _operationLock.WaitAsync(ct).ConfigureAwait(false);
+        await _updateLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await CloseReadConnectionAsync().ConfigureAwait(false);
             Directory.CreateDirectory(_indexRoot);
             DeleteTemporaryFiles();
             progress?.Report(new(
@@ -126,9 +126,19 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
                 rowCount,
                 rowCount,
                 "Finalizing index...");
-            SqliteConnection.ClearAllPools();
-            File.Move(TemporaryDatabasePath, DatabasePath, overwrite: true);
-            var status = await GetStatusCoreAsync(CancellationToken.None)
+            await _readLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await CloseReadConnectionAsync().ConfigureAwait(false);
+                SqliteConnection.ClearAllPools();
+                File.Move(TemporaryDatabasePath, DatabasePath, overwrite: true);
+            }
+            finally
+            {
+                _readLock.Release();
+            }
+
+            var status = await GetStatusAsync(CancellationToken.None)
                 .ConfigureAwait(false);
             progress?.Report(new(
                 "Complete",
@@ -139,35 +149,42 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         }
         catch
         {
-            await CloseReadConnectionAsync().ConfigureAwait(false);
             SqliteConnection.ClearAllPools();
             DeleteTemporaryFiles();
             throw;
         }
         finally
         {
-            _operationLock.Release();
+            _updateLock.Release();
         }
     }
 
     /// <inheritdoc />
     public async Task RemoveAsync(CancellationToken ct = default)
     {
-        await _operationLock.WaitAsync(ct).ConfigureAwait(false);
+        await _updateLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             ct.ThrowIfCancellationRequested();
-            await CloseReadConnectionAsync().ConfigureAwait(false);
-            SqliteConnection.ClearAllPools();
-            DeleteIfExists(DatabasePath);
-            DeleteIfExists(DatabasePath + "-journal");
-            DeleteIfExists(DatabasePath + "-wal");
-            DeleteIfExists(DatabasePath + "-shm");
-            DeleteTemporaryFiles();
+            await _readLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                await CloseReadConnectionAsync().ConfigureAwait(false);
+                SqliteConnection.ClearAllPools();
+                DeleteIfExists(DatabasePath);
+                DeleteIfExists(DatabasePath + "-journal");
+                DeleteIfExists(DatabasePath + "-wal");
+                DeleteIfExists(DatabasePath + "-shm");
+                DeleteTemporaryFiles();
+            }
+            finally
+            {
+                _readLock.Release();
+            }
         }
         finally
         {
-            _operationLock.Release();
+            _updateLock.Release();
         }
     }
 
@@ -181,7 +198,7 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 100);
-        await _operationLock.WaitAsync(ct).ConfigureAwait(false);
+        await _readLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (!IsInstalled)
@@ -212,7 +229,7 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         }
         finally
         {
-            _operationLock.Release();
+            _readLock.Release();
         }
     }
 
@@ -221,7 +238,7 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         string imdbId,
         CancellationToken ct = default)
     {
-        await _operationLock.WaitAsync(ct).ConfigureAwait(false);
+        await _readLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (string.IsNullOrWhiteSpace(imdbId) || !IsInstalled)
@@ -239,7 +256,7 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         }
         finally
         {
-            _operationLock.Release();
+            _readLock.Release();
         }
     }
 
@@ -251,7 +268,8 @@ public sealed class LocalImdbIndexService : ILocalImdbIndexService, IDisposable
         _ftsCommand?.Dispose();
         _lookupCommand?.Dispose();
         _readConnection?.Dispose();
-        _operationLock.Dispose();
+        _readLock.Dispose();
+        _updateLock.Dispose();
     }
 
     private async Task<long> BuildDatabaseAsync(
