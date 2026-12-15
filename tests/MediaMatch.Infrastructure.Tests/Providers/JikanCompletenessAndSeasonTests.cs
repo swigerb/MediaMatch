@@ -53,7 +53,7 @@ public sealed class JikanCompletenessAndSeasonTests
 
             return Json(
                 HttpStatusCode.OK,
-                """{"pagination":{"has_next_page":true,"last_visible_page":3},"data":[{"mal_id":1,"title":"Episode 1"},{"mal_id":2,"title":"Episode 2"}]}""");
+                EpisodePageJson(1, 100, hasNextPage: true, lastVisiblePage: 3));
         });
         var provider = CreateJikan(handler.Object, cache);
 
@@ -62,8 +62,8 @@ public sealed class JikanCompletenessAndSeasonTests
             var first = await provider.GetEpisodesAsync("21@1");
             var second = await provider.GetEpisodesAsync("21@1");
 
-            first.Should().HaveCount(2);
-            second.Should().HaveCount(2);
+            first.Should().HaveCount(100);
+            second.Should().HaveCount(100);
             detailsRequests.Should().Be(1);
             episodePageRequests.Should().Be(4);
         }
@@ -105,12 +105,12 @@ public sealed class JikanCompletenessAndSeasonTests
             {
                 return Json(
                     HttpStatusCode.OK,
-                    """{"pagination":{"has_next_page":false,"last_visible_page":2},"data":[{"mal_id":101,"title":"Episode 101"},{"mal_id":102,"title":"Episode 102"}]}""");
+                    EpisodePageJson(101, 250, hasNextPage: false, lastVisiblePage: 3));
             }
 
             return Json(
                 HttpStatusCode.OK,
-                """{"pagination":{"has_next_page":true,"last_visible_page":2},"data":[{"mal_id":1,"title":"Episode 1"},{"mal_id":2,"title":"Episode 2"}]}""");
+                EpisodePageJson(1, 100, hasNextPage: true, lastVisiblePage: 3));
         });
         var provider = CreateJikan(handler.Object, cache);
 
@@ -119,8 +119,8 @@ public sealed class JikanCompletenessAndSeasonTests
             var first = await provider.GetEpisodesAsync("21@1");
             var second = await provider.GetEpisodesAsync("21@1");
 
-            first.Should().HaveCount(4);
-            second.Should().HaveCount(4);
+            first.Should().HaveCount(250);
+            second.Should().HaveCount(250);
             detailsRequests.Should().Be(1);
             episodePageRequests.Should().Be(2);
         }
@@ -162,4 +162,17 @@ public sealed class JikanCompletenessAndSeasonTests
         {
             Content = new StringContent(content, Encoding.UTF8, "application/json")
         };
+
+    private static string EpisodePageJson(
+        int start,
+        int end,
+        bool hasNextPage,
+        int lastVisiblePage)
+    {
+        var rows = Enumerable.Range(start, end - start + 1)
+            .Select(number => $$"""{"mal_id":{{number}},"title":"Episode {{number}}"}""");
+        return $$"""
+        {"pagination":{"has_next_page":{{hasNextPage.ToString().ToLowerInvariant()}},"last_visible_page":{{lastVisiblePage}}},"data":[{{string.Join(",", rows)}}]}
+        """;
+    }
 }
