@@ -180,6 +180,71 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void PresetEditor_UsesScrollableLivePreviewAndExplicitAutomationContracts()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml");
+        var document = XDocument.Parse(xaml);
+
+        document.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "ScrollViewer" &&
+                (string?)element.Attribute("VerticalScrollBarVisibility") == "Auto" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                    "PresetEditorScrollViewer");
+        document.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "TextBox" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                    "PresetRenamePattern" &&
+                (string?)element.Attribute("PlaceholderText") != null &&
+                ((string)element.Attribute("PlaceholderText")!).Contains(
+                    "{n}/Season {s00}/{n} - {s00e00} - {t}{extension}",
+                    StringComparison.Ordinal) == true);
+        document.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Button" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                    "EditPresetExpression" &&
+                (string?)element.Attribute("Click") == "EditExpression_Click");
+        xaml.Should().Contain("PresetExpressionPreview");
+        xaml.Should().Contain("PresetOptionsExpander");
+        xaml.Should().NotContain("Preview feature");
+    }
+
+    [Fact]
+    public void PresetManager_UsesCloseOnlyAndPersistsWithinSession()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/PresetManagerDialog.xaml"));
+        var dialog = document.Root!;
+
+        ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Done");
+        dialog.Attribute("PrimaryButtonText").Should().BeNull();
+
+        var codeBehind = Read(
+            "src/MediaMatch.App/Dialogs/PresetManagerDialog.xaml.cs");
+        codeBehind.Should().Contain("_persistPresets");
+        codeBehind.Should().Contain("PresetManagerPendingAction.Delete(index)");
+
+        var home = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
+        home.Should().Contain("PresetManagerSession.SavePresetsAsync");
+        home.Should().Contain("await dialog.ShowManagedAsync(cancellationToken)");
+    }
+
+    [Fact]
+    public void PresetMenu_HintsExplainFolderProviderAndShortcut()
+    {
+        var home = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        home.Should().Contain("AutomationProperties.SetHelpText(item, hint)");
+        home.Should().Contain("ToolTipService.SetToolTip(item, hint)");
+        home.Should().Contain("KeyboardAcceleratorTextOverride = preset.KeyboardShortcut");
+        home.Should().Contain("Folder: {inputFolder}");
+        home.Should().Contain("Provider: {provider}");
+        home.Should().Contain("Shortcut: {shortcut}");
+    }
+
+    [Fact]
     public void EpisodesPanel_ProductionInjectionPreservesSelectorChoices()
     {
         var codeBehind = Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml.cs");
@@ -974,7 +1039,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ExpressionEditor_IsTestOnlyToolWithoutPrimaryApplyAction()
+    public void ExpressionEditor_DefaultsToTestOnlyWithOptInApplyMode()
     {
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var dialog = XDocument.Parse(
@@ -994,7 +1059,14 @@ public sealed class WinUiSafetyRegressionTests
             .Contain("Presets > Edit Presets").And.Contain("Settings");
 
         var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
-        codeBehind.Should().NotContain("public string Expression");
+        codeBehind.Should().Contain("bool applyMode = false");
+        codeBehind.Should().Contain("PrimaryButtonText = \"Apply\"");
+        codeBehind.Should().Contain("public string Expression => ViewModel.Expression");
+
+        var presetEditor = Read(
+            "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
+        presetEditor.Should().Contain("applyMode: true");
+        presetEditor.Should().Contain("ViewModel.RenamePattern = expressionDialog.Expression");
 
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
         var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);

@@ -1,10 +1,26 @@
+using MediaMatch.Core.Configuration;
+
 namespace MediaMatch.App.Services;
 
-public readonly record struct PresetManagerPendingAction(int? EditIndex)
+public readonly record struct PresetManagerPendingAction(
+    PresetManagerActionKind Kind,
+    int? PresetIndex)
 {
-    public static PresetManagerPendingAction Add => new(null);
+    public static PresetManagerPendingAction Add =>
+        new(PresetManagerActionKind.Add, null);
 
-    public static PresetManagerPendingAction Edit(int index) => new(index);
+    public static PresetManagerPendingAction Edit(int index) =>
+        new(PresetManagerActionKind.Edit, index);
+
+    public static PresetManagerPendingAction Delete(int index) =>
+        new(PresetManagerActionKind.Delete, index);
+}
+
+public enum PresetManagerActionKind
+{
+    Add,
+    Edit,
+    Delete
 }
 
 public sealed record PresetEditorSessionResult<TPreset>(
@@ -19,38 +35,86 @@ public static class PresetManagerSession
         Func<PresetManagerPendingAction?> takePendingAction,
         Func<PresetManagerPendingAction, Task<PresetEditorSessionResult<TPreset>>> runEditor,
         Func<TPreset, string?> getPresetName,
-        Action? presetsChanged = null)
+        Func<IReadOnlyList<TPreset>, CancellationToken, Task>? persistPresets = null,
+        Action? presetsChanged = null,
+        CancellationToken cancellationToken = default)
         where TPreset : class
     {
         while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var managerResult = await showManager();
             var pendingAction = takePendingAction();
             if (pendingAction is null)
                 return managerResult;
 
-            var editorResult = await runEditor(pendingAction.Value);
-            if (!editorResult.Accepted ||
-                editorResult.Preset is null ||
-                string.IsNullOrWhiteSpace(getPresetName(editorResult.Preset)))
-            {
-                continue;
-            }
+            var action = pendingAction.Value;
+            var proposed = presets.ToList();
 
-            if (pendingAction.Value.EditIndex is int editIndex)
+            if (action.Kind == PresetManagerActionKind.Delete)
             {
-                if (editIndex < 0 || editIndex >= presets.Count)
+                if (action.PresetIndex is not int deleteIndex ||
+                    deleteIndex < 0 ||
+                    deleteIndex >= proposed.Count)
+                {
                     throw new InvalidOperationException(
-                        $"Cannot edit preset at index {editIndex} because the list has changed.");
+                        $"Cannot delete preset at index {action.PresetIndex} because the list has changed.");
+                }
 
-                presets[editIndex] = editorResult.Preset;
+                proposed.RemoveAt(deleteIndex);
             }
             else
             {
-                presets.Add(editorResult.Preset);
+                var editorResult = await runEditor(action);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!editorResult.Accepted ||
+                    editorResult.Preset is null ||
+                    string.IsNullOrWhiteSpace(getPresetName(editorResult.Preset)))
+                {
+                    continue;
+                }
+
+                if (action.Kind == PresetManagerActionKind.Edit)
+                {
+                    if (action.PresetIndex is not int editIndex ||
+                        editIndex < 0 ||
+                        editIndex >= proposed.Count)
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot edit preset at index {action.PresetIndex} because the list has changed.");
+                    }
+
+                    proposed[editIndex] = editorResult.Preset;
+                }
+                else
+                {
+                    proposed.Add(editorResult.Preset);
+                }
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (persistPresets is not null)
+                await persistPresets(proposed, cancellationToken);
+
+            presets.Clear();
+            foreach (var preset in proposed)
+                presets.Add(preset);
 
             presetsChanged?.Invoke();
         }
+    }
+
+    public static Task SavePresetsAsync(
+        ISettingsRepository settingsRepository,
+        IReadOnlyList<PresetDefinitionSettings> presets,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settingsRepository);
+        ArgumentNullException.ThrowIfNull(presets);
+
+        var updatedPresets = presets.ToList();
+        return settingsRepository.UpdateAsync(
+            current => current.Presets = updatedPresets,
+            cancellationToken);
     }
 }

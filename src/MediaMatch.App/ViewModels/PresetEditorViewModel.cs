@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Expressions;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -11,9 +12,16 @@ namespace MediaMatch.App.ViewModels;
 public partial class PresetEditorViewModel : ViewModelBase
 {
     private readonly HashSet<string> _reservedNames;
+    private readonly ExpressionEditorViewModel? _expressionPreview;
 
     /// <summary>Creates a preset editor with optional names reserved by other presets.</summary>
-    public PresetEditorViewModel() : this(null, null)
+    public PresetEditorViewModel() : this(null, null, null)
+    {
+    }
+
+    /// <summary>Creates a preset editor with live expression preview.</summary>
+    public PresetEditorViewModel(IExpressionEngine expressionEngine)
+        : this(null, null, expressionEngine)
     {
     }
 
@@ -21,7 +29,19 @@ public partial class PresetEditorViewModel : ViewModelBase
     public PresetEditorViewModel(
         IEnumerable<string>? existingPresetNames = null,
         string? originalName = null)
+        : this(existingPresetNames, originalName, null)
     {
+    }
+
+    /// <summary>Creates a preset editor with live expression preview.</summary>
+    public PresetEditorViewModel(
+        IEnumerable<string>? existingPresetNames,
+        string? originalName,
+        IExpressionEngine? expressionEngine)
+    {
+        _expressionPreview = expressionEngine is null
+            ? null
+            : new ExpressionEditorViewModel(expressionEngine);
         _reservedNames = new HashSet<string>(
             existingPresetNames?
                 .Where(name => !string.IsNullOrWhiteSpace(name))
@@ -88,7 +108,9 @@ public partial class PresetEditorViewModel : ViewModelBase
     public bool HasDatasourceRecovery => !string.IsNullOrEmpty(DatasourceRecoveryMessage);
 
     /// <summary>Gets whether the preset can be saved.</summary>
-    public bool CanSave => string.IsNullOrEmpty(NameValidationMessage);
+    public bool CanSave =>
+        string.IsNullOrEmpty(NameValidationMessage) &&
+        IsRenamePatternValid;
 
     /// <summary>Gets whether the name field currently has a validation error.</summary>
     public bool HasNameValidationError => !CanSave;
@@ -108,6 +130,24 @@ public partial class PresetEditorViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Gets whether the optional rename pattern is valid.</summary>
+    public bool IsRenamePatternValid =>
+        _expressionPreview is null ||
+        string.IsNullOrWhiteSpace(RenamePattern) ||
+        _expressionPreview.IsValid;
+
+    /// <summary>Gets the live rename expression preview.</summary>
+    public string RenamePatternPreview =>
+        string.IsNullOrWhiteSpace(RenamePattern)
+            ? "The default rename pattern will be used."
+            : _expressionPreview?.Preview ?? string.Empty;
+
+    /// <summary>Gets the validation result for the rename expression.</summary>
+    public string RenamePatternValidationMessage =>
+        string.IsNullOrWhiteSpace(RenamePattern)
+            ? "The expression is optional for this preset."
+            : _expressionPreview?.ValidationMessage ?? string.Empty;
+
     /// <summary>Gets the available data source labels.</summary>
     public string[] DatasourceOptions { get; } =
     [
@@ -117,55 +157,55 @@ public partial class PresetEditorViewModel : ViewModelBase
     /// <summary>Gets the available language labels with flag emoji.</summary>
     public string[] LanguageOptions { get; } =
     [
-        "🇬🇧 English",
-        "🇩🇪 German",
-        "🇫🇷 French",
-        "🇪🇸 Spanish",
-        "🇧🇷 Brazilian Portuguese",
-        "🇷🇺 Russian",
-        "🇨🇳 Chinese",
-        "🇹🇼 Taiwanese Chinese",
-        "🇯🇵 Japanese",
-        "🇯🇵 Romanized Japanese",
-        "🇿🇦 Afrikaans",
-        "🇦🇱 Albanian",
-        "🇸🇦 Arabic",
-        "🇦🇲 Armenian",
-        "🇧🇬 Bulgarian",
-        "🇪🇸 Catalan",
-        "🇭🇷 Croatian",
-        "🇨🇿 Czech",
-        "🇩🇰 Danish",
-        "🇳🇱 Dutch",
-        "🇫🇮 Finnish",
-        "🇨🇦 Canadian French",
-        "🇬🇷 Greek",
-        "🇮🇱 Hebrew",
-        "🇮🇳 Hindi",
-        "🇭🇺 Hungarian",
-        "🇮🇸 Icelandic",
-        "🇮🇩 Indonesian",
-        "🇮🇹 Italian",
-        "🇰🇷 Korean",
-        "🇱🇻 Latvian",
-        "🇱🇹 Lithuanian",
-        "🇲🇰 Macedonian",
-        "🇲🇾 Malay",
-        "🇭🇰 Cantonese",
-        "🇳🇴 Norwegian",
-        "🇮🇷 Persian",
-        "🇵🇱 Polish",
-        "🇵🇹 Portuguese",
-        "🇷🇴 Romanian",
-        "🇷🇸 Serbian",
-        "🇸🇰 Slovak",
-        "🇸🇮 Slovenian",
-        "🇲🇽 Mexican Spanish",
-        "🇸🇪 Swedish",
-        "🇹🇭 Thai",
-        "🇹🇷 Turkish",
-        "🇺🇦 Ukrainian",
-        "🇻🇳 Vietnamese"
+        "English (en)",
+        "German (de)",
+        "French (fr)",
+        "Spanish (es)",
+        "Brazilian Portuguese (pt-BR)",
+        "Russian (ru)",
+        "Chinese (zh)",
+        "Taiwanese Chinese (zh-TW)",
+        "Japanese (ja)",
+        "Romanized Japanese (ja-Latn)",
+        "Afrikaans (af)",
+        "Albanian (sq)",
+        "Arabic (ar)",
+        "Armenian (hy)",
+        "Bulgarian (bg)",
+        "Catalan (ca)",
+        "Croatian (hr)",
+        "Czech (cs)",
+        "Danish (da)",
+        "Dutch (nl)",
+        "Finnish (fi)",
+        "Canadian French (fr-CA)",
+        "Greek (el)",
+        "Hebrew (he)",
+        "Hindi (hi)",
+        "Hungarian (hu)",
+        "Icelandic (is)",
+        "Indonesian (id)",
+        "Italian (it)",
+        "Korean (ko)",
+        "Latvian (lv)",
+        "Lithuanian (lt)",
+        "Macedonian (mk)",
+        "Malay (ms)",
+        "Cantonese (yue)",
+        "Norwegian (no)",
+        "Persian (fa)",
+        "Polish (pl)",
+        "Portuguese (pt)",
+        "Romanian (ro)",
+        "Serbian (sr)",
+        "Slovak (sk)",
+        "Slovenian (sl)",
+        "Mexican Spanish (es-MX)",
+        "Swedish (sv)",
+        "Thai (th)",
+        "Turkish (tr)",
+        "Ukrainian (uk)",
+        "Vietnamese (vi)"
     ];
 
     /// <summary>Gets the available episode ordering labels.</summary>
@@ -277,5 +317,16 @@ public partial class PresetEditorViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanSave));
         OnPropertyChanged(nameof(HasNameValidationError));
         OnPropertyChanged(nameof(NameValidationMessage));
+    }
+
+    partial void OnRenamePatternChanged(string value)
+    {
+        if (_expressionPreview is not null)
+            _expressionPreview.Expression = value;
+
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(IsRenamePatternValid));
+        OnPropertyChanged(nameof(RenamePatternPreview));
+        OnPropertyChanged(nameof(RenamePatternValidationMessage));
     }
 }

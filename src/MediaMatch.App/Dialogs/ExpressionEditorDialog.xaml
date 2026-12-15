@@ -60,7 +60,8 @@
                     FontSize="14"
                     IsTextSelectionEnabled="True"
                     Text="{x:Bind ViewModel.Preview, Mode=OneWay}"
-                    TextWrapping="Wrap" />
+                        TextWrapping="Wrap"
+                        AutomationProperties.AutomationId="ExpressionPreview" />
             </StackPanel>
         </Border>
 
@@ -78,7 +79,8 @@
                 Text="{x:Bind ViewModel.Expression, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 TextWrapping="Wrap"
                 SelectionChanged="ExpressionTextBox_SelectionChanged"
-                AutomationProperties.Name="Expression input" />
+                AutomationProperties.Name="Expression input"
+                AutomationProperties.AutomationId="ExpressionInput" />
             <Grid ColumnSpacing="8" Margin="0,2,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -96,13 +98,14 @@
                     Text="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
                     TextWrapping="Wrap"
                     AutomationProperties.Name="{x:Bind ViewModel.ValidationMessage, Mode=OneWay}"
+                    AutomationProperties.AutomationId="ExpressionValidationMessage"
                     AutomationProperties.LiveSetting="Polite" />
             </Grid>
             <TextBlock
                 Margin="0,2,0,0"
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                Text="Syntax: {} expression, n name, s season, e episode, t title, y year, ext file extension" />
+                Text="Tokens: {n} name, {s00} season, {s00e00} episode, {t} title, {extension} file extension. Select a token below to insert it." />
         </StackPanel>
 
         <!-- Category selector -->

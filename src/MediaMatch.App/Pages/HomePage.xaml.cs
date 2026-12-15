@@ -184,6 +184,11 @@ public sealed partial class HomePage : Page
                 Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" }
             };
             AutomationProperties.SetName(item, item.Text);
+            var hint = PresetMenuHint(preset);
+            AutomationProperties.SetHelpText(item, hint);
+            ToolTipService.SetToolTip(item, hint);
+            if (!string.IsNullOrWhiteSpace(preset.KeyboardShortcut))
+                item.KeyboardAcceleratorTextOverride = preset.KeyboardShortcut;
             if (isActive)
                 item.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             item.Click += (s, _) =>
@@ -226,6 +231,27 @@ public sealed partial class HomePage : Page
         };
         AutomationProperties.SetName(editItem, editItem.Text);
         PresetsFlyout.Items.Add(editItem);
+    }
+
+    private static string PresetMenuHint(Core.Configuration.PresetDefinitionSettings preset)
+    {
+        var inputFolder = string.IsNullOrWhiteSpace(preset.InputFolder)
+            ? "current folder"
+            : preset.InputFolder;
+        var provider = preset.Datasource switch
+        {
+            "auto" => "Automatic",
+            "tvmaze" => "TVmaze",
+            "tvdb" => "TheTVDB",
+            "tmdb_tv" => "TheMovieDB (TV)",
+            "tmdb" => "TheMovieDB (Movies)",
+            "wikidata" => "Wikidata",
+            _ => preset.Datasource
+        };
+        var shortcut = string.IsNullOrWhiteSpace(preset.KeyboardShortcut)
+            ? "none"
+            : preset.KeyboardShortcut;
+        return $"Folder: {inputFolder} · Provider: {provider} · Shortcut: {shortcut}";
     }
 
     private void Page_DragOver(object sender, DragEventArgs e)
