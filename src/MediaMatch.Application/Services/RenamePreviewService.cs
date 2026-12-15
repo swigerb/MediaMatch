@@ -408,6 +408,12 @@ public sealed class RenamePreviewService :
         {
             var reason = matchResult.IsAmbiguous
                 ? "Ambiguous match requires explicit manual selection"
+                : matchResult.ResolutionStatus ==
+                    Core.Models.MetadataResolutionStatus.NotConfigured
+                    ? $"Datasource '{matchResult.ResolutionProviderId}' is not configured. Configure it in Settings."
+                : matchResult.ResolutionStatus ==
+                    Core.Models.MetadataResolutionStatus.ProviderUnavailable
+                    ? $"Datasource '{matchResult.ResolutionProviderId}' is unavailable for this media type."
                 : matchResult.IsMatch
                     ? "Low confidence or incomplete match requires explicit manual approval"
                     : "No match found from any provider";

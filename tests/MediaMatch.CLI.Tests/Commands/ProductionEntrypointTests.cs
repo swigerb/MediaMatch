@@ -9,6 +9,7 @@ using FluentAssertions;
 using MediaMatch.Commands;
 using MediaMatch.Application.Services;
 using MediaMatch.Application.Expressions;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.CLI.Commands;
@@ -32,6 +33,7 @@ using Moq.Protected;
 
 namespace MediaMatch.CLI.Tests.Commands;
 
+[Collection("MediaMatch console output")]
 public sealed class ProductionEntrypointTests
 {
     [Fact]
@@ -167,6 +169,9 @@ public sealed class ProductionEntrypointTests
         string? observed = null;
         var movieProvider = new Mock<IMovieProvider>();
         movieProvider.SetupGet(value => value.Name).Returns("fixture");
+        movieProvider.As<IProviderIdentity>()
+            .SetupGet(value => value.ProviderId)
+            .Returns("fixture");
         movieProvider.Setup(value => value.GetMovieInfoAsync(It.IsAny<Movie>(), It.IsAny<CancellationToken>()))
             .Returns(async (Movie movie, CancellationToken ct) =>
             {
@@ -221,14 +226,14 @@ public sealed class ProductionEntrypointTests
         RegisteredDataSourceCatalog catalog,
         MediaKinds kind)
     {
-        var expected = registry.GetProviders(kind)
-            .Select(candidate => candidate.DisplayName)
+        var expected = new MediaProviderCatalog(registry)
+            .GetProviders(kind)
+            .Select(candidate => candidate.Id)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var pipelineNames = pipeline.GetDatasourceProviderIds(kind)
-            .Select(id => registry.Find(id)!.DisplayName)
+        var pipelineIds = pipeline.GetDatasourceProviderIds(kind)
             .Order(StringComparer.OrdinalIgnoreCase);
-        var catalogNames = kind switch
+        var catalogIds = kind switch
         {
             MediaKinds.Movie => catalog.MovieProviders,
             MediaKinds.TvEpisode => catalog.EpisodeProviders,
@@ -236,8 +241,8 @@ public sealed class ProductionEntrypointTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
-        pipelineNames.Should().Equal(expected);
-        catalogNames.Should().Equal(expected);
+        pipelineIds.Should().Equal(expected);
+        catalogIds.Should().Equal(expected);
     }
 
     [Theory]
@@ -962,6 +967,27 @@ public sealed class ProductionEntrypointTests
         using var getDocument = JsonDocument.Parse(get.StandardOutput);
         getDocument.RootElement.GetProperty("items").GetProperty("value")
             .GetString().Should().Be("****");
+    }
+
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task PinnedEpisodeProvider_WithoutKey_ReturnsConfigurationError(string command)
+    {
+        using var fixture = new CliProcessFixture();
+        var media = Path.Combine(fixture.Root, "Example.Show.S01E02.mkv");
+        await File.WriteAllTextAsync(media, "fixture");
+        var arguments = new List<string> { command, media, "--episode-api", "omdb", "--json" };
+        if (command == "rename")
+            arguments.Add("--dry-run");
+
+        var result = await fixture.RunAsync([.. arguments]);
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("errors").EnumerateArray().Should().ContainSingle()
+            .Which.GetString().Should().Be("Provider 'omdb' is not configured.");
+        (await File.ReadAllTextAsync(media)).Should().Be("fixture");
     }
 
     [Fact]

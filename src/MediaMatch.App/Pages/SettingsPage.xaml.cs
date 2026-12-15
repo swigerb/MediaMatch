@@ -69,26 +69,50 @@ public sealed partial class SettingsPage : Page
         }
         else if (e.Parameter is "opensubtitles")
         {
-            ProvidersGroup.IsExpanded = true;
-            if (OpenSubtitlesKey.IsLoaded)
-                FocusSubtitleKey();
-            else
-                OpenSubtitlesKey.Loaded += OpenSubtitlesKey_Loaded;
+            FocusProviderControl(OpenSubtitlesKey);
+        }
+        else if (e.Parameter is "tmdb")
+        {
+            FocusProviderControl(TmdbApiKeyBox);
+        }
+        else if (e.Parameter is "omdb")
+        {
+            FocusProviderControl(OmdbApiKeyBox);
+        }
+        else if (e.Parameter is "tvdb")
+        {
+            FocusProviderControl(TvdbApiKeyBox);
+        }
+        else if (e.Parameter is "imdb-local")
+        {
+            FocusProviderControl(LocalImdbSettingsCard);
         }
     }
 
-    private void OpenSubtitlesKey_Loaded(object sender, RoutedEventArgs e)
+    private void FocusProviderControl(FrameworkElement control)
     {
-        OpenSubtitlesKey.Loaded -= OpenSubtitlesKey_Loaded;
-        FocusSubtitleKey();
+        ProvidersGroup.IsExpanded = true;
+        if (control.IsLoaded)
+            FocusSettingsControl(control);
+        else
+            control.Loaded += ProviderControl_Loaded;
     }
 
-    private void FocusSubtitleKey()
+    private void ProviderControl_Loaded(object sender, RoutedEventArgs e)
     {
-        var position = OpenSubtitlesKey.TransformToVisual(SettingsScrollViewer).TransformPoint(default);
+        if (sender is not FrameworkElement control)
+            return;
+
+        control.Loaded -= ProviderControl_Loaded;
+        FocusSettingsControl(control);
+    }
+
+    private void FocusSettingsControl(FrameworkElement control)
+    {
+        var position = control.TransformToVisual(SettingsScrollViewer).TransformPoint(default);
         var offset = SettingsScrollViewer.VerticalOffset + position.Y - SettingsScrollViewer.ViewportHeight / 2;
         SettingsScrollViewer.ChangeView(null, Math.Max(0, offset), null, disableAnimation: true);
-        OpenSubtitlesKey.Focus(FocusState.Programmatic);
+        control.Focus(FocusState.Programmatic);
     }
 
     private void ShowNotification(string message, SettingsStatusSeverity severity)

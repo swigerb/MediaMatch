@@ -3,8 +3,10 @@ using MediaMatch.Core.Models;
 namespace MediaMatch.Core.Providers;
 
 /// <summary>Unified metadata-provider contract shared by all application hosts.</summary>
-public interface IMediaMetadataProvider
+public interface IMediaMetadataProvider : IProviderIdentity
 {
+    string IProviderIdentity.ProviderId => Id;
+
     string Id { get; }
 
     string DisplayName { get; }

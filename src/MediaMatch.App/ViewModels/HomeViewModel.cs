@@ -4,6 +4,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaMatch.Application.Detection;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
@@ -153,6 +154,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private readonly IMatchingPipeline? _matchingPipeline;
     private readonly IRenamePreviewService? _previewService;
     private readonly ISettingsRepository? _settingsRepository;
+    private readonly INavigationService? _navigationService;
+    private readonly DatasourceMenuCatalog _datasourceCatalog;
     private readonly MediaFileDiscovery _mediaFileDiscovery;
     private readonly ProductionWorkflowSettings _workflowSettings;
     private readonly ILogger<HomeViewModel> _logger;
@@ -332,6 +335,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         OnPropertyChanged(nameof(IsTmdbTvDatasource));
         OnPropertyChanged(nameof(IsTmdbMovieDatasource));
         OnPropertyChanged(nameof(IsWikidataDatasource));
+        OnPropertyChanged(nameof(IsOmdbTvDatasource));
+        OnPropertyChanged(nameof(IsImdbLocalDatasource));
+        OnPropertyChanged(nameof(IsOmdbMovieDatasource));
+        OnPropertyChanged(nameof(IsAniListDatasource));
+        OnPropertyChanged(nameof(IsJikanDatasource));
     }
 
     /// <summary>Saved presets loaded from settings.</summary>
@@ -422,6 +430,40 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public bool IsTmdbTvDatasource => ActiveDatasource == "tmdb_tv";
     public bool IsTmdbMovieDatasource => ActiveDatasource == "tmdb";
     public bool IsWikidataDatasource => ActiveDatasource == "wikidata";
+    public bool IsOmdbTvDatasource => ActiveDatasource == "omdb_tv";
+    public bool IsImdbLocalDatasource => ActiveDatasource == "imdb-local";
+    public bool IsOmdbMovieDatasource => ActiveDatasource == "omdb";
+    public bool IsAniListDatasource => ActiveDatasource == "anilist";
+    public bool IsJikanDatasource => ActiveDatasource == "jikan";
+
+    public DatasourceMenuItem AutomaticDatasource => _datasourceCatalog.Automatic;
+    public DatasourceMenuItem TvMazeDatasource => _datasourceCatalog.Get("tvmaze");
+    public DatasourceMenuItem TvDbDatasource => _datasourceCatalog.Get("tvdb");
+    public DatasourceMenuItem TmdbTvDatasource => _datasourceCatalog.Get("tmdb_tv");
+    public DatasourceMenuItem OmdbTvDatasource => _datasourceCatalog.Get("omdb_tv");
+    public DatasourceMenuItem ImdbLocalDatasource => _datasourceCatalog.Get("imdb-local");
+    public DatasourceMenuItem WikidataDatasource => _datasourceCatalog.Get("wikidata");
+    public DatasourceMenuItem TmdbMovieDatasource => _datasourceCatalog.Get("tmdb");
+    public DatasourceMenuItem OmdbMovieDatasource => _datasourceCatalog.Get("omdb");
+    public DatasourceMenuItem AniListDatasource => _datasourceCatalog.Get("anilist");
+    public DatasourceMenuItem JikanDatasource => _datasourceCatalog.Get("jikan");
+
+    public string AutomaticDatasourceText => AutomaticDatasource.Text;
+    public string TvMazeDatasourceText => TvMazeDatasource.Text;
+    public string TvDbDatasourceText => TvDbDatasource.Text;
+    public string TmdbTvDatasourceText => TmdbTvDatasource.Text;
+    public string OmdbTvDatasourceText => OmdbTvDatasource.Text;
+    public string ImdbLocalDatasourceText => ImdbLocalDatasource.Text;
+    public string WikidataDatasourceText => WikidataDatasource.Text;
+    public string TmdbMovieDatasourceText => TmdbMovieDatasource.Text;
+    public string OmdbMovieDatasourceText => OmdbMovieDatasource.Text;
+    public string AniListDatasourceText => AniListDatasource.Text;
+    public string JikanDatasourceText => JikanDatasource.Text;
+
+    /// <summary>Provider IDs exposed by the registry-backed Home datasource model.</summary>
+    public IReadOnlyList<string> DatasourceProviderIds => _datasourceCatalog.CanonicalIds;
+    public IReadOnlyList<MediaMatch.Application.Metadata.MediaProviderCatalogEntry>
+        DatasourceProviders => _datasourceCatalog.ProviderEntries;
 
     /// <summary>Gets the supported transfer modes exposed by the Home page.</summary>
     public string[] RenameActionOptions { get; } =
@@ -541,7 +583,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IRenamePreviewService? previewService = null,
         MediaFileDiscovery? mediaFileDiscovery = null,
         ProductionWorkflowSettings? workflowSettings = null,
-        Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null
+        Func<HistorySessionViewModel, Task<bool>>? confirmUndoSession = null,
+        IMediaProviderRegistry? providerRegistry = null,
+        INavigationService? navigationService = null
 #if !MEDIAMATH_TESTS
         , IDialogService? dialogService = null
 #endif
@@ -551,6 +595,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _undoService = undoService;
         _matchingPipeline = matchingPipeline;
         _settingsRepository = settingsRepository;
+        _navigationService = navigationService;
+        _datasourceCatalog = new DatasourceMenuCatalog(providerRegistry);
         _previewService = previewService;
         _mediaFileDiscovery = mediaFileDiscovery ??
             new MediaFileDiscovery(new MediaPathFilter());
@@ -1117,8 +1163,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 : MediaType.TvSeries;
             var selection = new MatchSelection(
                 handoff.ProviderName,
-                handoff.Series.Id.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
+                handoff.Series.StableId,
                 title: handoff.Series.Name,
                 year: handoff.SeriesInfo.StartDate?.Year,
                 mediaType: mediaType);
@@ -1300,7 +1345,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     identity.Network,
                     identity.Country,
                     identity.Synopsis,
-                    identity.PosterUrl))
+                    identity.PosterUrl,
+                    identity.ProviderKey))
                 .ToList();
             return await ShowMatchSelectionDialogAsync(
                 Path.GetFileName(filePath),
@@ -1952,6 +1998,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private Task MatchWithDatasourceAsync(string? datasource)
     {
         var originalDatasource = datasource ?? "auto";
+        var menuItem = _datasourceCatalog.Get(originalDatasource);
+        if (menuItem.SelectionValue != "auto" && !menuItem.IsConfigured)
+        {
+            StatusMessage = menuItem.Text;
+            _notificationService?.ShowWarning(StatusMessage);
+            if (menuItem.SettingsSection is not null)
+                _navigationService?.NavigateTo("settings", menuItem.SettingsSection);
+            return Task.CompletedTask;
+        }
+
         var normalizedDatasource = NormalizeDatasource(originalDatasource);
         PresetDatasourceWarning = string.Empty;
         if (!IsSupportedDatasource(originalDatasource))
@@ -3067,8 +3123,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     // ── Preset support ──────────────────────────────────────────────
 
     private static readonly string[] MatchModeValues = ["opportunistic", "strict"];
-    private static readonly string[] SupportedDatasourceValues =
-        ["auto", "anilist", "jikan", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"];
     private static readonly RenameAction[] RenameActionValues =
         [RenameAction.Move, RenameAction.Copy, RenameAction.Hardlink, RenameAction.Symlink,
             RenameAction.Reflink, RenameAction.Clone, RenameAction.Test];
@@ -3185,7 +3239,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         var originalDatasource = preset.Datasource;
         var normalizedDatasource = NormalizeDatasource(originalDatasource);
-        preset.Datasource = normalizedDatasource;
         PresetDatasourceWarning = string.Empty;
         if (!IsSupportedDatasource(originalDatasource))
         {
@@ -3254,7 +3307,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                         token);
                     await LoadPresetsAsync();
                     _notificationService?.ShowSuccess("Preset saved");
-                });
+                },
+                App.GetService<IMediaProviderRegistry>());
 
             await dialog.ShowManagedAsync(cancellationToken);
         }
@@ -3277,16 +3331,33 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>
     /// Maps a datasource string to its mode category and display label.
     /// </summary>
-    private static (string Category, string Label) CategorizeDatasource(string datasource) => datasource switch
+    private (string Category, string Label) CategorizeDatasource(string datasource)
     {
-        "tvmaze"   => ("episode", "TVmaze"),
-        "tvdb"     => ("episode", "TheTVDB"),
-        "tmdb_tv"  => ("episode", "TheMovieDB (TV)"),
-        "tmdb"     => ("movie", "TheMovieDB (Movies)"),
-        "wikidata" => ("movie", "Wikidata"),
-        "auto"     => ("smart", "Auto"),
-        _          => ("smart", datasource)
-    };
+        var category = datasource switch
+        {
+            "tvmaze" or "tvdb" or "tmdb_tv" or "omdb_tv" => "episode",
+            "imdb-local" or "omdb" or "tmdb" or "wikidata" => "movie",
+            _ => "smart"
+        };
+        return (category, GetDatasourceDisplayName(datasource));
+    }
+
+    public string GetDatasourceDisplayName(string datasource)
+    {
+        if (datasource.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return "Auto";
+
+        var registered = _datasourceCatalog.FindProvider(datasource);
+        if (registered is not null)
+            return registered.DisplayName;
+
+        var fallback = _datasourceCatalog.Get(datasource);
+        if (fallback.SelectionValue == "auto")
+            return datasource;
+
+        var suffix = fallback.Label.IndexOf(" (", StringComparison.Ordinal);
+        return suffix < 0 ? fallback.Label : fallback.Label[..suffix];
+    }
 
     private bool HasExactIdProvider(MediaType mediaType)
     {
@@ -3317,23 +3388,26 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         };
     }
 
-    private static bool IsSupportedDatasource(string? datasource) =>
-        !string.IsNullOrWhiteSpace(datasource) &&
-        SupportedDatasourceValues.Contains(
-            datasource.Trim(),
-            StringComparer.OrdinalIgnoreCase);
+    private bool IsSupportedDatasource(string? datasource)
+    {
+        if (string.IsNullOrWhiteSpace(datasource))
+            return false;
+        if (datasource.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return _datasourceCatalog.Get(datasource).SelectionValue != "auto" ||
+            _datasourceCatalog.FindProvider(datasource) is not null;
+    }
 
-    private static string NormalizeDatasource(string? datasource)
+    private string NormalizeDatasource(string? datasource)
     {
         if (string.IsNullOrWhiteSpace(datasource))
             return "auto";
 
-        return SupportedDatasourceValues.FirstOrDefault(
-            supported => string.Equals(
-                supported,
-                datasource.Trim(),
-                StringComparison.OrdinalIgnoreCase))
-            ?? "auto";
+        var menuItem = _datasourceCatalog.Get(datasource.Trim());
+        if (menuItem.SelectionValue != "auto")
+            return menuItem.SelectionValue;
+
+        return _datasourceCatalog.FindProvider(datasource)?.Id ?? "auto";
     }
 
     private static void Enqueue(Action action)

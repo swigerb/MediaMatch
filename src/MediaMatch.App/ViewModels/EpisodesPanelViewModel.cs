@@ -458,7 +458,7 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
                 _logger.LogWarning(
                     ex,
                     "Unable to load candidate details for {SeriesId}",
-                    result.Id);
+                    result.StableId);
             }
 
             if (!IsCurrentOperation(operationId, cancellationToken))
@@ -521,17 +521,17 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
             _logger.LogWarning(
                 ex,
                 "Unable to load selected series details for {SeriesId}",
-                selected.Id);
+                selected.StableId);
             return new SeriesInfo(
                 selected.Name,
-                selected.Id.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
+                selected.StableId,
                 null,
                 null,
                 null,
                 null,
                 null,
-                []);
+                [],
+                ExternalIds: selected.ExternalIds);
         }
     }
 
@@ -724,6 +724,10 @@ public partial class EpisodesPanelViewModel : ViewModelBase, IHomePanelStatusPro
                 providerConfiguration?.Current.ApiKeys.TmdbApiKey),
             "tvdb" => !string.IsNullOrWhiteSpace(
                 providerConfiguration?.Current.ApiKeys.TvdbApiKey),
+            "omdb" => provider is IConfiguredMetadataProvider
+            {
+                IsConfigured: true
+            },
             "tvmaze" => provider is IConfiguredMetadataProvider
             {
                 IsConfigured: true
@@ -796,7 +800,20 @@ public sealed class SeriesCandidate
             ? string.Empty
             : $", {MetadataSummary}");
 
-    public string AutomationId => $"SeriesCandidate{Result.Id}";
+    public string AutomationId
+    {
+        get
+        {
+            var identity = string.IsNullOrWhiteSpace(Result.StableId)
+                ? Result.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : Result.StableId;
+            var sanitizedIdentity = new string(identity
+                .Select(character =>
+                    char.IsLetterOrDigit(character) ? character : '_')
+                .ToArray());
+            return $"SeriesCandidate{sanitizedIdentity}";
+        }
+    }
 }
 
 /// <summary>A season heading and its ordered episodes.</summary>

@@ -12,6 +12,44 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class EpisodesPanelProductionTests
 {
+    [Fact]
+    public void SeriesCandidate_AutomationIds_AreUniqueAndStableAcrossProviderKinds()
+    {
+        var results = new[]
+        {
+            new SearchResult("TMDb series", 101),
+            new SearchResult("TVDb series", 202),
+            new SearchResult("TVmaze series", 303),
+            new SearchResult(
+                "First OMDb series",
+                0,
+                ExternalIds: ExternalIds.Create(
+                    ExternalIdType.Imdb,
+                    "tt0903747"),
+                ProviderId: "tt0903747"),
+            new SearchResult(
+                "Second OMDb series",
+                0,
+                ExternalIds: ExternalIds.Create(
+                    ExternalIdType.Imdb,
+                    "tt0944947"),
+                ProviderId: "tt0944947"),
+            new SearchResult("Fallback series", 404, ProviderId: string.Empty)
+        };
+
+        var candidates = results
+            .Select(result => new SeriesCandidate(result, null))
+            .ToArray();
+
+        candidates.Select(candidate => candidate.AutomationId)
+            .Should().OnlyHaveUniqueItems();
+        candidates[^1].AutomationId.Should().Be("SeriesCandidate404");
+        candidates.Select(candidate => candidate.AutomationId)
+            .Should().OnlyContain(id =>
+                id.All(character =>
+                    char.IsLetterOrDigit(character) || character == '_'));
+    }
+
     [Theory]
     [InlineData("tmdb", 0)]
     [InlineData("tvdb", 1)]
@@ -87,6 +125,26 @@ public sealed class EpisodesPanelProductionTests
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void ProductionFactory_OmdbConfiguration_ControlsDatasourceAvailability(
+        bool isConfigured,
+        int expectedCount)
+    {
+        var omdb = CreateProvider("omdb", "OMDb");
+        omdb.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(isConfigured);
+        using var services = CreateServices([omdb.Object]);
+
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+
+        vm.DatasourceOptions.Should().HaveCount(expectedCount);
+        if (isConfigured)
+            vm.DatasourceOptions.Should().ContainSingle().Which.Should().Be("OMDb");
     }
 
     [Fact]

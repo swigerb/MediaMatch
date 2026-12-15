@@ -229,11 +229,12 @@ public partial class OmdbMovieProvider :
         string providerId,
         out Movie movie)
     {
-        if (providerId.StartsWith("tt", StringComparison.OrdinalIgnoreCase) &&
-            providerId.Length >= 9 &&
-            providerId[2..].All(char.IsDigit))
+        if (ImdbProviderId.IsWellFormed(providerId))
         {
-            movie = new Movie(query, year ?? 0, ImdbId: providerId);
+            movie = new Movie(
+                query,
+                year ?? 0,
+                ImdbId: ImdbProviderId.Normalize(providerId));
             return true;
         }
 
@@ -305,6 +306,9 @@ public partial class OmdbMovieProvider :
         int season,
         CancellationToken ct = default)
     {
+        if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
+            return [];
+
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(season);
         var config = GetConfiguration();
         if (string.IsNullOrWhiteSpace(config.OmdbApiKey))
@@ -371,6 +375,9 @@ public partial class OmdbMovieProvider :
         SortOrder sortOrder = SortOrder.Airdate,
         CancellationToken ct = default)
     {
+        if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
+            return [];
+
         var detail = await GetSeriesDetailAsync(seriesImdbId, ct).ConfigureAwait(false);
         var totalSeasons = ParsePositiveInt(detail?.TotalSeasons, 0);
         if (detail is null || totalSeasons <= 0)
@@ -449,6 +456,9 @@ public partial class OmdbMovieProvider :
         string seriesImdbId,
         CancellationToken ct = default)
     {
+        if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
+            return null;
+
         var detail = await GetSeriesDetailAsync(seriesImdbId, ct).ConfigureAwait(false);
         return detail is null
             ? null
@@ -473,6 +483,9 @@ public partial class OmdbMovieProvider :
         string seriesImdbId,
         CancellationToken ct)
     {
+        if (!TryNormalizeSeriesImdbId(seriesImdbId, out seriesImdbId))
+            return null;
+
         var config = GetConfiguration();
         if (string.IsNullOrWhiteSpace(config.OmdbApiKey))
             return null;
@@ -505,6 +518,20 @@ public partial class OmdbMovieProvider :
 
     private ApiConfiguration GetConfiguration() =>
         _liveConfiguration?.Current.Api ?? _config;
+
+    private static bool TryNormalizeSeriesImdbId(
+        string? value,
+        out string seriesImdbId)
+    {
+        if (!ImdbProviderId.IsWellFormed(value))
+        {
+            seriesImdbId = string.Empty;
+            return false;
+        }
+
+        seriesImdbId = ImdbProviderId.Normalize(value!);
+        return true;
+    }
 
     private static bool IsSuccess(string? value) =>
         string.Equals(value, "True", StringComparison.OrdinalIgnoreCase);

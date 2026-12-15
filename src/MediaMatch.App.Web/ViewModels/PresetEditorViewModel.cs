@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.App.Web.ViewModels;
 
@@ -10,6 +12,19 @@ namespace MediaMatch.App.Web.ViewModels;
 /// </summary>
 public partial class PresetEditorViewModel : ViewModelBase
 {
+    private readonly DatasourceMenuCatalog _datasourceCatalog;
+    private readonly string[] _datasourceValues;
+
+    public PresetEditorViewModel(IMediaProviderRegistry? providerRegistry = null)
+    {
+        _datasourceCatalog = new DatasourceMenuCatalog(providerRegistry);
+        var options = new[] { _datasourceCatalog.Automatic }
+            .Concat(_datasourceCatalog.PresetItems)
+            .ToArray();
+        DatasourceOptions = options.Select(option => option.Text).ToArray();
+        _datasourceValues = options.Select(option => option.SelectionValue).ToArray();
+    }
+
     /// <summary>Gets or sets the preset display name.</summary>
     [ObservableProperty]
     private string _name = string.Empty;
@@ -61,10 +76,7 @@ public partial class PresetEditorViewModel : ViewModelBase
     public bool HasDatasourceRecovery => !string.IsNullOrEmpty(DatasourceRecoveryMessage);
 
     /// <summary>Gets the available data source labels.</summary>
-    public string[] DatasourceOptions { get; } =
-    [
-        "Automatic", "TVmaze", "TheTVDB", "TheMovieDB (TV)", "TheMovieDB (Movies)", "Wikidata"
-    ];
+    public string[] DatasourceOptions { get; }
 
     /// <summary>Gets the available language labels with flag emoji.</summary>
     public string[] LanguageOptions { get; } =
@@ -146,11 +158,6 @@ public partial class PresetEditorViewModel : ViewModelBase
         "Ctrl+NumPad6", "Ctrl+NumPad7", "Ctrl+NumPad8", "Ctrl+NumPad9"
     ];
 
-    private static readonly string[] DatasourceValues =
-    [
-        "auto", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"
-    ];
-
     private static readonly string[] LanguageCodes =
     [
         "en", "de", "fr", "es", "pt-BR", "ru", "zh", "zh-TW", "ja", "ja-Latn",
@@ -177,10 +184,10 @@ public partial class PresetEditorViewModel : ViewModelBase
         OutputFolder = preset.OutputFolder;
 
         SelectedDatasourceIndex = Array.FindIndex(
-            DatasourceValues,
+            _datasourceValues,
             datasource => string.Equals(
                 datasource,
-                preset.Datasource,
+                _datasourceCatalog.Get(preset.Datasource).SelectionValue,
                 StringComparison.OrdinalIgnoreCase));
         if (SelectedDatasourceIndex < 0)
         {
@@ -211,7 +218,7 @@ public partial class PresetEditorViewModel : ViewModelBase
         RenamePattern = RenamePattern,
         OutputFolder = OutputFolder,
         KeyboardShortcut = ShortcutValues[SelectedShortcutIndex],
-        Datasource = DatasourceValues[SelectedDatasourceIndex],
+        Datasource = _datasourceValues[SelectedDatasourceIndex],
         Language = LanguageCodes[SelectedLanguageIndex],
         EpisodeOrder = EpisodeOrderValues[SelectedEpisodeOrderIndex],
         MatchMode = MatchModeValues[SelectedMatchModeIndex],

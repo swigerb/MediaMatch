@@ -10,7 +10,10 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>Unified OMDb movie and television metadata provider.</summary>
 public sealed class OmdbMetadataProvider :
     OmdbMovieProvider,
-    IMediaMetadataProvider
+    IMediaMetadataProvider,
+    IEpisodeProvider,
+    IExactIdMetadataProvider,
+    IProviderStringIdEpisodeProvider
 {
     public OmdbMetadataProvider(
         MediaMatchHttpClient http,
@@ -84,6 +87,79 @@ public sealed class OmdbMetadataProvider :
         CancellationToken ct) =>
         GetEpisodesAsync(providerSeriesId, order, ct);
 
+    async Task<IReadOnlyList<SearchResult>> IEpisodeProvider.SearchAsync(
+        string query,
+        CancellationToken ct)
+    {
+        var matches = await SearchSeriesAsync(query, ct).ConfigureAwait(false);
+        return matches
+            .Select(match => new SearchResult(
+                match.Title,
+                0,
+                ExternalIds: ExternalIds.Create(
+                    ExternalIdType.Imdb,
+                    match.ImdbId),
+                ProviderId: match.ImdbId))
+            .ToList()
+            .AsReadOnly();
+    }
+
+    async Task<IReadOnlyList<Episode>> IEpisodeProvider.GetEpisodesAsync(
+        SearchResult series,
+        SortOrder sortOrder,
+        CancellationToken ct)
+    {
+        if (!TryGetSeriesImdbId(series, out var imdbId))
+            return [];
+
+        return await GetEpisodesAsync(imdbId, sortOrder, ct).ConfigureAwait(false);
+    }
+
+    async Task<SeriesInfo> IEpisodeProvider.GetSeriesInfoAsync(
+        SearchResult series,
+        CancellationToken ct)
+    {
+        var imdbId = TryGetSeriesImdbId(series, out var resolvedId)
+            ? resolvedId
+            : string.Empty;
+        var info = string.IsNullOrEmpty(imdbId)
+            ? null
+            : await GetSeriesInfoAsync(imdbId, ct).ConfigureAwait(false);
+        return info ?? new SeriesInfo(
+            series.Name,
+            imdbId,
+            null,
+            null,
+            null,
+            null,
+            null,
+            [],
+            AliasNames: series.AliasNames ?? [],
+            ExternalIds: series.ExternalIds);
+    }
+
+    public bool TryCreateSeriesFromId(
+        string query,
+        string providerId,
+        out SearchResult series)
+    {
+        if (!ImdbProviderId.IsWellFormed(providerId))
+        {
+            series = null!;
+            return false;
+        }
+
+        var canonicalId = ImdbProviderId.Normalize(providerId);
+        series = new SearchResult(
+            query,
+            0,
+            ExternalIds: ExternalIds.Create(
+                ExternalIdType.Imdb,
+                canonicalId),
+            ProviderId: canonicalId);
+        return true;
+    }
+
     async Task<MediaCandidate?> IMediaMetadataProvider.LookupByExternalIdAsync(
         ExternalIdType idType,
         string externalId,
@@ -106,5 +182,20 @@ public sealed class OmdbMetadataProvider :
                 ExternalIdType.Imdb,
                 info.ImdbId ?? externalId),
             ProviderSource: "omdb");
+    }
+
+    private static bool TryGetSeriesImdbId(
+        SearchResult series,
+        out string imdbId)
+    {
+        imdbId = series.ProviderId ?? series.ExternalIds?.ImdbId ?? string.Empty;
+        if (!ImdbProviderId.IsWellFormed(imdbId))
+        {
+            imdbId = string.Empty;
+            return false;
+        }
+
+        imdbId = ImdbProviderId.Normalize(imdbId);
+        return true;
     }
 }

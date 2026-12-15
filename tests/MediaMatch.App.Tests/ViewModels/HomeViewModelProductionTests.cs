@@ -3,8 +3,10 @@ using System.Security.Cryptography;
 using FluentAssertions;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -434,6 +436,9 @@ public sealed class HomeViewModelProductionTests
 
             var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
             episodeProvider.SetupGet(provider => provider.Name).Returns("fixture-tv");
+            episodeProvider.As<IProviderIdentity>()
+                .SetupGet(provider => provider.ProviderId)
+                .Returns("fixture-tv");
             episodeProvider.Setup(provider => provider.SearchAsync(
                     It.IsAny<string>(),
                     It.IsAny<CancellationToken>()))
@@ -910,7 +915,7 @@ public sealed class HomeViewModelProductionTests
                     It.IsAny<CancellationToken>()),
                 Times.Never);
             vm.ActiveMatchMode.Should().Be("episode");
-            vm.ActiveDatasourceLabel.Should().Be("TheMovieDB (TV)");
+            vm.ActiveDatasourceLabel.Should().Be("TMDB - TV");
         }
         finally
         {
@@ -990,6 +995,43 @@ public sealed class HomeViewModelProductionTests
         }
     }
 
+    [Theory]
+    [InlineData("tmdb", ProviderAuthMode.ApiKey, "tmdb", "(Configure key in Settings)")]
+    [InlineData("imdb-local", ProviderAuthMode.LocalIndex, "imdb-local", "(Download index in Settings)")]
+    public async Task MatchWithDatasourceCommand_UnconfiguredProvider_NavigatesToSettings(
+        string providerId,
+        ProviderAuthMode authMode,
+        string settingsSection,
+        string recoveryText)
+    {
+        var provider = new Mock<IMediaMetadataProvider>();
+        provider.SetupGet(candidate => candidate.Id).Returns(providerId);
+        provider.SetupGet(candidate => candidate.DisplayName).Returns(
+            providerId == "tmdb" ? "TMDb" : "Local IMDb");
+        provider.SetupGet(candidate => candidate.SupportedKinds).Returns(MediaKinds.Movie);
+        provider.SetupGet(candidate => candidate.AuthMode).Returns(authMode);
+        provider.SetupGet(candidate => candidate.IsConfigured).Returns(false);
+        var navigation = new Mock<INavigationService>();
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+        var vm = new HomeViewModel(
+            null,
+            null,
+            null,
+            null,
+            previewService: preview.Object,
+            providerRegistry: new MediaProviderRegistry([provider.Object]),
+            navigationService: navigation.Object);
+
+        await vm.MatchWithDatasourceCommand.ExecuteAsync(providerId);
+
+        vm.ActiveDatasource.Should().Be("auto");
+        vm.StatusMessage.Should().Contain(recoveryText);
+        navigation.Verify(
+            service => service.NavigateTo("settings", settingsSection),
+            Times.Once);
+        preview.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task MatchWithDatasourceCommand_AfterReview_RemovesStalePlanWithoutMatching()
     {
@@ -1032,8 +1074,8 @@ public sealed class HomeViewModelProductionTests
     [InlineData("auto", "Auto")]
     [InlineData("tvmaze", "TVmaze")]
     [InlineData("tvdb", "TheTVDB")]
-    [InlineData("tmdb_tv", "TheMovieDB (TV)")]
-    [InlineData("tmdb", "TheMovieDB (Movies)")]
+    [InlineData("tmdb_tv", "TMDB - TV")]
+    [InlineData("tmdb", "TMDB - Movies")]
     [InlineData("wikidata", "Wikidata")]
     public async Task MatchWithDatasourceCommand_EverySupportedValueOnlyUpdatesSelector(
         string datasource,
@@ -1107,7 +1149,7 @@ public sealed class HomeViewModelProductionTests
             vm.AddFiles([source]);
             await vm.MatchCommand.ExecuteAsync(null);
 
-            legacyPreset.Datasource.Should().Be("auto");
+            legacyPreset.Datasource.Should().Be("anidb");
             vm.PresetDatasourceWarning.Should()
                 .Contain("anidb")
                 .And.Contain("no longer available")
@@ -1401,6 +1443,9 @@ public sealed class HomeViewModelProductionTests
             var second = new Movie("Dune", 2021, TmdbId: 2);
             var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
             provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider.As<IProviderIdentity>()
+                .SetupGet(candidate => candidate.ProviderId)
+                .Returns("tmdb");
             provider
                 .Setup(candidate => candidate.SearchAsync(
                     "Dune",
@@ -2603,7 +2648,8 @@ public sealed class HomeViewModelProductionTests
                     index + 1,
                     $"Episode {index + 1}",
                     "fixture",
-                    $"episode-{index + 1}"))).ToList());
+                    $"episode-{index + 1}",
+                    ProviderKey: "fixture"))).ToList());
 
     private static HomeViewModel CreateProductionSelectionViewModel(
         IRenamePreviewService preview,
@@ -2642,6 +2688,9 @@ public sealed class HomeViewModelProductionTests
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns("tmdb");
         provider.As<IExactIdMetadataProvider>();
         provider
             .Setup(candidate => candidate.GetMovieInfoAsync(
@@ -2695,6 +2744,9 @@ public sealed class HomeViewModelProductionTests
     {
         var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
         provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns("tmdb");
         provider
             .Setup(candidate => candidate.SearchAsync(
                 "Dune",

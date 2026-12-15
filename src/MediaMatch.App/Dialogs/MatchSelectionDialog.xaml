@@ -150,7 +150,7 @@
                 <TextBox
                     x:Name="ProviderIdInput"
                     Header="Provider ID"
-                    InputScope="{x:Bind CreateProviderIdInputScope(ViewModel.UsesWikidataQid), Mode=OneWay}"
+                    InputScope="{x:Bind CreateProviderIdInputScope(ViewModel.UsesStringProviderId), Mode=OneWay}"
                     IsEnabled="{x:Bind ViewModel.HasProviderNames, Mode=OneWay}"
                     PlaceholderText="{x:Bind ViewModel.ProviderIdPlaceholder, Mode=OneWay}"
                     Text="{x:Bind ViewModel.ProviderId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"

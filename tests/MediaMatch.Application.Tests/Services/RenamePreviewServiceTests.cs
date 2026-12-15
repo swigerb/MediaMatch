@@ -612,6 +612,9 @@ public sealed class RenamePreviewServiceTests
             await File.WriteAllTextAsync(input, "source");
             var provider = new Mock<IMovieProvider>(MockBehavior.Strict);
             provider.SetupGet(candidate => candidate.Name).Returns("TMDb");
+            provider.As<IProviderIdentity>()
+                .SetupGet(candidate => candidate.ProviderId)
+                .Returns("tmdb");
             provider
                 .Setup(candidate => candidate.GetMovieInfoAsync(
                     It.Is<Movie>(movie =>

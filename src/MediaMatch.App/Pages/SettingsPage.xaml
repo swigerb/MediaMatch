@@ -211,7 +211,7 @@
                                 AutomationProperties.HelpText="Choose English or Romaji anime titles. Missing titles use the next available language."
                                 AutomationProperties.Name="Anime title language selector" />
 
-                            <controls:LocalImdbIndexControl />
+                            <controls:LocalImdbIndexControl x:Name="LocalImdbSettingsCard" />
 
                             <TextBlock
                                 Margin="0,4,0,0"
@@ -221,6 +221,7 @@
                             <StackPanel Spacing="16">
                                 <StackPanel Spacing="6">
                                     <PasswordBox
+                                        x:Name="TmdbApiKeyBox"
                                         Header="TMDB API key"
                                         Password="{x:Bind ViewModel.TmdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PlaceholderText="Optional"
@@ -258,6 +259,7 @@
 
                                 <StackPanel Spacing="6">
                                     <PasswordBox
+                                        x:Name="OmdbApiKeyBox"
                                         Header="OMDb API key"
                                         Password="{x:Bind ViewModel.OmdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PlaceholderText="Optional"
@@ -295,6 +297,7 @@
 
                                 <StackPanel Spacing="6">
                                     <PasswordBox
+                                        x:Name="TvdbApiKeyBox"
                                         Header="TVDB API key"
                                         Password="{x:Bind ViewModel.TvdbApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         PlaceholderText="Optional"

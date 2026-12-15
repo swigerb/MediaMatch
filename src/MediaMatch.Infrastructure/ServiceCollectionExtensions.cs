@@ -130,6 +130,8 @@ public static class ServiceCollectionExtensions
                 sp.GetService<IProviderFailureDiagnostics>()));
         services.AddSingleton<IMovieProvider>(sp =>
             sp.GetRequiredService<OmdbMetadataProvider>());
+        services.AddSingleton<IEpisodeProvider>(sp =>
+            sp.GetRequiredService<OmdbMetadataProvider>());
         services.AddSingleton<IMovieProvider, WikidataMovieProvider>(sp =>
         {
             return new WikidataMovieProvider(

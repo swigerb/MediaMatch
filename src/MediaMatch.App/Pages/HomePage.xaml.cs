@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using MediaMatch.Application.Metadata;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
@@ -46,6 +47,7 @@ public sealed partial class HomePage : Page
         SfvPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         ListPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         HomeContentGrid.ContextRequested += HomeContentGrid_ContextRequested;
+        UpdateDatasourceMenuAvailability();
 
         // Wire the notification InfoBar to the NotificationService
         var notificationService = App.GetService<NotificationService>();
@@ -93,6 +95,46 @@ public sealed partial class HomePage : Page
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
+
+    private void UpdateDatasourceMenuAvailability()
+    {
+        var television = new[]
+        {
+            (DatasourceTvMazeMenuItemControl, ViewModel.TvMazeDatasource),
+            (DatasourceTmdbTvMenuItemControl, ViewModel.TmdbTvDatasource),
+            (DatasourceTvDbMenuItemControl, ViewModel.TvDbDatasource),
+            (DatasourceOmdbTvMenuItemControl, ViewModel.OmdbTvDatasource)
+        };
+        var movies = new[]
+        {
+            (DatasourceImdbLocalMenuItemControl, ViewModel.ImdbLocalDatasource),
+            (DatasourceWikidataMenuItemControl, ViewModel.WikidataDatasource),
+            (DatasourceTmdbMovieMenuItemControl, ViewModel.TmdbMovieDatasource),
+            (DatasourceOmdbMovieMenuItemControl, ViewModel.OmdbMovieDatasource)
+        };
+        var anime = new[]
+        {
+            (DatasourceAniListMenuItemControl, ViewModel.AniListDatasource),
+            (DatasourceJikanMenuItemControl, ViewModel.JikanDatasource)
+        };
+
+        UpdateCategoryAvailability(DatasourceTvEpisodesCategoryItem, television);
+        UpdateCategoryAvailability(DatasourceMoviesCategoryItem, movies);
+        UpdateCategoryAvailability(DatasourceAnimeCategoryItem, anime);
+    }
+
+    private static void UpdateCategoryAvailability(
+        MenuFlyoutSubItem category,
+        IEnumerable<(RadioMenuFlyoutItem Item, DatasourceMenuItem Model)> items)
+    {
+        var hasAvailableItem = false;
+        foreach (var (item, model) in items)
+        {
+            item.Visibility = model.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+            hasAvailableItem |= model.IsAvailable;
+        }
+        category.Visibility = hasAvailableItem ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     // The page content sits in a vertical ScrollViewer so the review lists keep their minimum height when
     // the console shrinks the page (520x640 DIP). An explicit Height keeps the star row finite so the lists
@@ -179,7 +221,7 @@ public sealed partial class HomePage : Page
                 Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" }
             };
             AutomationProperties.SetName(item, item.Text);
-            var hint = PresetMenuHint(preset);
+            var hint = PresetMenuHint(preset, ViewModel.GetDatasourceDisplayName);
             AutomationProperties.SetHelpText(item, hint);
             ToolTipService.SetToolTip(item, hint);
             if (!string.IsNullOrWhiteSpace(preset.KeyboardShortcut))
@@ -228,21 +270,14 @@ public sealed partial class HomePage : Page
         PresetsFlyout.Items.Add(editItem);
     }
 
-    private static string PresetMenuHint(Core.Configuration.PresetDefinitionSettings preset)
+    private static string PresetMenuHint(
+        Core.Configuration.PresetDefinitionSettings preset,
+        Func<string, string> getDatasourceDisplayName)
     {
         var inputFolder = string.IsNullOrWhiteSpace(preset.InputFolder)
             ? "current folder"
             : preset.InputFolder;
-        var provider = preset.Datasource switch
-        {
-            "auto" => "Automatic",
-            "tvmaze" => "TVmaze",
-            "tvdb" => "TheTVDB",
-            "tmdb_tv" => "TheMovieDB (TV)",
-            "tmdb" => "TheMovieDB (Movies)",
-            "wikidata" => "Wikidata",
-            _ => preset.Datasource
-        };
+        var provider = getDatasourceDisplayName(preset.Datasource);
         var shortcut = string.IsNullOrWhiteSpace(preset.KeyboardShortcut)
             ? "none"
             : preset.KeyboardShortcut;

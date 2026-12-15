@@ -79,6 +79,42 @@ public sealed class MatchSelectionViewModelTests
     }
 
     [Fact]
+    public void TryCreateSelection_CanonicalOmdbImdbId_PreservesRawSeriesIdentity()
+    {
+        var sut = CreateProviderIdViewModel(MediaType.TvSeries);
+        sut.SelectedProviderName = "omdb";
+        sut.ProviderId = " tt0903747 ";
+
+        sut.TryCreateSelection(out var selection).Should().BeTrue();
+
+        selection.Should().NotBeNull();
+        selection!.ProviderName.Should().Be("omdb");
+        selection.ProviderId.Should().Be("tt0903747");
+        selection.MediaType.Should().Be(MediaType.TvSeries);
+        sut.UsesOmdbImdbId.Should().BeTrue();
+        sut.UsesStringProviderId.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("TT0903747")]
+    [InlineData("tt123")]
+    [InlineData("tt090374x")]
+    public void TryCreateSelection_InvalidOmdbImdbId_ReturnsProviderSpecificValidation(
+        string providerId)
+    {
+        var sut = CreateProviderIdViewModel(MediaType.TvSeries);
+        sut.SelectedProviderName = "omdb";
+        sut.ProviderId = providerId;
+
+        sut.TryCreateSelection(out var selection).Should().BeFalse();
+
+        selection.Should().BeNull();
+        sut.ValidationMessage.Should().Contain("IMDb title ID");
+        sut.ValidationMessage.Should().Contain("tt0903747");
+    }
+
+    [Fact]
     public void SelectedProvider_ChangesAccessibleInputGuidance()
     {
         var sut = CreateProviderIdViewModel(MediaType.Movie);
@@ -488,7 +524,7 @@ public sealed class MatchSelectionViewModelTests
             new Dictionary<MediaType, IReadOnlyList<string>>
             {
                 [MediaType.Movie] = ["TMDb", "Wikidata"],
-                [MediaType.TvSeries] = ["TMDb", "TVDb"]
+                [MediaType.TvSeries] = ["TMDb", "TVDb", "omdb"]
             },
             providerIdOnly: true);
         return sut;

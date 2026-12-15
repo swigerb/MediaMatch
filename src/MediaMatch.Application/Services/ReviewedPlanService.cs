@@ -474,6 +474,7 @@ public sealed class ReviewedPlanService
                         "episodeNumber",
                         "episodeTitle",
                         "providerId",
+                        "providerKey",
                         "endEpisode",
                         "confidence",
                         "externalIds"

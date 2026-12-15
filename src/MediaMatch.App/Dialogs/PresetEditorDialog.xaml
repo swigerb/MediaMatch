@@ -175,12 +175,17 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Text="Datasource" />
-                            <ComboBox
+                            <Button
+                                x:Name="PresetDatasourceButton"
+                                Content="{x:Bind ViewModel.SelectedDatasourceText, Mode=OneWay}"
                                 HorizontalAlignment="Stretch"
-                                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
-                                SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
+                                HorizontalContentAlignment="Left"
                                 AutomationProperties.Name="Datasource"
-                                AutomationProperties.AutomationId="PresetDatasource" />
+                                AutomationProperties.AutomationId="PresetDatasource">
+                                <Button.Flyout>
+                                    <MenuFlyout x:Name="PresetDatasourceFlyout" Placement="Bottom" />
+                                </Button.Flyout>
+                            </Button>
                             <InfoBar
                                 IsClosable="False"
                                 IsOpen="{x:Bind ViewModel.HasDatasourceRecovery, Mode=OneWay}"

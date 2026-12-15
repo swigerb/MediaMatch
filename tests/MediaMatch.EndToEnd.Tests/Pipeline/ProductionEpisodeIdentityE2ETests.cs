@@ -570,7 +570,7 @@ public sealed class ProductionEpisodeIdentityE2ETests
     }
 
     private static MatchSelection ExactSelection(string title) =>
-        new("Fixture TV", providerId: "42", title: title);
+        new("fixture-tv", providerId: "42", title: title);
 
     private static FixtureEpisodeProvider CreateSameDateTwoPartProvider() =>
         new(

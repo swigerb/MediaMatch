@@ -3,6 +3,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using MediaMatch.Application;
+using MediaMatch.Application.Detection;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Application.Matching;
 using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
@@ -11,6 +13,7 @@ using MediaMatch.App.Services;
 using MediaMatch.App.Dialogs;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Commands;
@@ -25,6 +28,45 @@ namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Theory]
+    [InlineData("match")]
+    [InlineData("rename")]
+    public async Task EmbeddedConsole_PinnedEpisodeProviderWithoutKey_ReturnsConfigurationError(string command)
+    {
+        var directory = Directory.CreateTempSubdirectory("mediamatch_unconfigured_console_");
+        try
+        {
+            var file = Path.Combine(directory.FullName, "Example.Show.S01E02.mkv");
+            await File.WriteAllTextAsync(file, "fixture");
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(item => item.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings(), persistentCacheDirectory: directory.FullName);
+            services.AddSingleton(settings.Object);
+            services.AddSingleton(Mock.Of<IFolderPickerService>());
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+            var output = new Mock<IConsoleOutput>();
+            var arguments = new List<string> { command, file, "--episode-api", "omdb", "--json" };
+            if (command == "rename")
+                arguments.Add("--dry-run");
+
+            var exitCode = await provider.GetRequiredService<MediaMatchCommandLine>()
+                .InvokeAsync([.. arguments], output.Object, Mock.Of<ICommandInteraction>(), directory.FullName);
+
+            exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            var result = output.Invocations.Select(call => call.Arguments[0])
+                .OfType<CommandResultEvent>().Single().Result;
+            result.EffectiveErrors.Should().Equal("Provider 'omdb' is not configured.");
+            (await File.ReadAllTextAsync(file)).Should().Be("fixture");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ProductionDi_ProviderConsumersUseStableRegistryIds()
     {
@@ -139,7 +181,7 @@ public sealed class ProductionWorkflowWiringTests
     }
 
     [Fact]
-    public void DesktopProductionCatalog_RegistryCatalogAndPipelineDatasources_MatchPerKind()
+    public async Task DesktopProductionCatalog_RegistryCatalogAndPipelineDatasources_MatchPerKind()
     {
         var cacheDirectory =
             Directory.CreateTempSubdirectory("mediamatch_catalog_di_");
@@ -150,6 +192,11 @@ public sealed class ProductionWorkflowWiringTests
                 new ApiConfiguration { MaxRetries = 0 },
                 appSettings: new AppSettings(),
                 persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddMediaMatchLocalImdbIndex(cacheDirectory.FullName);
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(item => item.LoadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new AppSettings());
+            services.AddSingleton(settings.Object);
+            services.AddSingleton(Mock.Of<IFolderPickerService>());
             services.AddDesktopWorkflows();
             using var provider = services.BuildServiceProvider();
             var registry = provider.GetRequiredService<IMediaProviderRegistry>();
@@ -160,6 +207,78 @@ public sealed class ProductionWorkflowWiringTests
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Movie);
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.TvEpisode);
             AssertCatalogMatches(registry, pipeline, catalog, MediaKinds.Anime);
+
+            var sharedCatalog = new MediaProviderCatalog(registry);
+            var home = new HomeViewModel(
+                null,
+                null,
+                pipeline,
+                null,
+                providerRegistry: registry);
+            var preset = new PresetEditorViewModel(
+                provider.GetRequiredService<Core.Expressions.IExpressionEngine>(),
+                registry);
+            var expectedIds = sharedCatalog.Entries
+                .Select(entry => entry.Id)
+                .Order(StringComparer.OrdinalIgnoreCase);
+
+            home.DatasourceProviderIds.Should().Equal(expectedIds);
+            preset.DatasourceProviderIds.Should().Equal(expectedIds);
+            catalog.Providers.Select(entry => entry.Id).Order(StringComparer.OrdinalIgnoreCase)
+                .Should().Equal(expectedIds);
+            home.DatasourceProviders
+                .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
+                .Should().Equal(preset.DatasourceProviders
+                    .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                    .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase));
+            catalog.Providers
+                .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase)
+                .Should().Equal(sharedCatalog.Entries
+                    .Select(entry => (entry.Id, entry.SupportedKinds, entry.IsConfigured))
+                    .OrderBy(entry => entry.Id, StringComparer.OrdinalIgnoreCase));
+
+            var output = new CommandOutputOptions(CommandOutputFormat.Json);
+            var result = await provider.GetRequiredService<ICommandExecutor>().ExecuteAsync(
+                new ProvidersListRequest(output),
+                new CommandExecutionContext(Guid.NewGuid(), cacheDirectory.FullName, output,
+                    Mock.Of<IConsoleOutput>(), Mock.Of<ICommandInteraction>()));
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            var rows = result.Items!.Value.EnumerateArray()
+                .ToDictionary(row => row.GetProperty("id").GetString()!, StringComparer.Ordinal);
+            rows.Keys.Should().BeEquivalentTo(registry.Providers.Select(item => item.Id));
+            var homeOptions = new[] {
+                home.TvMazeDatasource, home.TmdbTvDatasource, home.TvDbDatasource, home.OmdbTvDatasource,
+                home.ImdbLocalDatasource, home.WikidataDatasource, home.TmdbMovieDatasource, home.OmdbMovieDatasource,
+                home.AniListDatasource, home.JikanDatasource
+            };
+            foreach (var option in homeOptions)
+            {
+                var row = rows[option.ProviderId];
+                var kind = option.RequiredKind switch
+                {
+                    MediaKinds.Movie => "movie",
+                    MediaKinds.TvEpisode => "tv",
+                    MediaKinds.Anime => "anime",
+                    _ => throw new InvalidOperationException($"Unexpected menu kind: {option.RequiredKind}.")
+                };
+                row.GetProperty("supportedKinds").EnumerateArray().Select(value => value.GetString())
+                    .Should().Contain(kind, option.SelectionValue);
+                option.IsConfigured.Should().Be(row.GetProperty("configured").GetBoolean(), option.SelectionValue);
+                preset.LoadFromPreset(new PresetDefinitionSettings { Datasource = option.SelectionValue });
+                preset.ToPreset().Datasource.Should().Be(option.SelectionValue, "editing a preset must preserve its media kind");
+            }
+            foreach (var entry in home.DatasourceProviders)
+            {
+                var row = rows[entry.Id];
+                row.GetProperty("configured").GetBoolean().Should().Be(entry.IsConfigured, entry.Id);
+                var kinds = row.GetProperty("supportedKinds").EnumerateArray()
+                    .Select(value => value.GetString()).ToArray();
+                kinds.Contains("movie").Should().Be(entry.SupportedKinds.HasFlag(MediaKinds.Movie), entry.Id);
+                kinds.Contains("tv").Should().Be(entry.SupportedKinds.HasFlag(MediaKinds.TvEpisode), entry.Id);
+                kinds.Contains("anime").Should().Be(entry.SupportedKinds.HasFlag(MediaKinds.Anime), entry.Id);
+            }
         }
         finally
         {
@@ -218,6 +337,198 @@ public sealed class ProductionWorkflowWiringTests
                 "tvdb");
             await unconfigured.Should().ThrowAsync<InvalidOperationException>();
             requests.Should().ContainSingle();
+        }
+        finally
+        {
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProductionDi_OmdbSuggestionAndExactReselectionPreserveStableImdbIdentity()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_omdb_identity_di_");
+        try
+        {
+            var requests = new List<Uri>();
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration
+                {
+                    MaxRetries = 0,
+                    OmdbBaseUrl = "https://omdb.test"
+                },
+                appSettings: new AppSettings
+                {
+                    EnableOpportunisticMode = false,
+                    ApiKeys = new ApiKeySettings
+                    {
+                        OmdbApiKey = "configured"
+                    }
+                },
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddSingleton<IHttpClientFactory>(
+                new RecordingHttpClientFactory(request =>
+                {
+                    requests.Add(request.RequestUri!);
+                    request.RequestUri!.Host.Should().Be("omdb.test");
+                    var query = request.RequestUri.Query;
+                    var json = query.Contains("s=", StringComparison.Ordinal)
+                        ? """
+                          {
+                            "Search": [{
+                              "Title": "Breaking Bad",
+                              "Year": "2008-2013",
+                              "imdbID": "tt0903747"
+                            }],
+                            "Response": "True"
+                          }
+                          """
+                        : query.Contains("Season=", StringComparison.Ordinal)
+                            ? """
+                              {
+                                "Title": "Breaking Bad",
+                                "Season": "1",
+                                "Episodes": [{
+                                  "Title": "Pilot",
+                                  "Released": "2008-01-20",
+                                  "Episode": "1",
+                                  "imdbID": "tt0959621"
+                                }],
+                                "Response": "True"
+                              }
+                              """
+                            : """
+                              {
+                                "Title": "Breaking Bad",
+                                "imdbID": "tt0903747",
+                                "Genre": "Crime, Drama",
+                                "Plot": "A chemistry teacher turns to crime.",
+                                "ImdbRating": "9.5",
+                                "TotalSeasons": "1",
+                                "Response": "True"
+                              }
+                              """;
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            json,
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }));
+            services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+            using var serviceProvider = services.BuildServiceProvider();
+
+            var omdb = serviceProvider
+                .GetServices<IEpisodeProvider>()
+                .OfType<OmdbMetadataProvider>()
+                .Should()
+                .ContainSingle()
+                .Subject;
+            serviceProvider.GetServices<IMediaMetadataProvider>()
+                .Should()
+                .Contain(provider => ReferenceEquals(provider, omdb));
+            var productionPipeline = serviceProvider.GetRequiredService<IMatchingPipeline>()
+                .Should().BeOfType<MatchingPipeline>().Subject;
+            var exactPipeline = productionPipeline
+                .Should().BeAssignableTo<IExactMatchingPipeline>().Subject;
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
+                .Should().Contain("omdb");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie)
+                .Should().Contain("omdb");
+
+            var releaseInfo = new ReleaseInfo(
+                "Breaking.Bad.S01E01.mkv",
+                "Breaking Bad",
+                new SeasonEpisodeMatch(1, 1),
+                null,
+                VideoQuality.HD1080p,
+                null,
+                null,
+                null,
+                null,
+                null);
+            var matcher = new OpportunisticMatcher([omdb], []);
+            var suggestions = await matcher.SuggestAsync(
+                "Breaking.Bad.S01E01.mkv",
+                new DetectionResult(
+                    "Breaking.Bad.S01E01.mkv",
+                    MediaType.TvSeries,
+                    releaseInfo,
+                    0.9f));
+
+            suggestions.Should().ContainSingle();
+            suggestions[0].ProviderName.Should().Be("OMDb");
+            suggestions[0].ProviderKey.Should().Be("omdb");
+            suggestions[0].ProviderId.Should().Be("tt0903747");
+
+            var identity = new MatchIdentity(
+                MediaType.TvSeries,
+                suggestions[0].Title,
+                suggestions[0].Year,
+                1,
+                1,
+                "Pilot",
+                suggestions[0].ProviderName,
+                suggestions[0].ProviderId,
+                ProviderKey: suggestions[0].ProviderKey);
+            var result = await exactPipeline.ProcessAsync(
+                "Breaking.Bad.S01E01.mkv",
+                MatchSelection.FromIdentity(identity));
+
+            result.IsMatch.Should().BeTrue();
+            result.ProviderSource.Should().Be("OMDb");
+            result.ProviderKey.Should().Be("omdb");
+            result.Episode!.SeriesId.Should().Be("tt0903747");
+            result.SeriesInfo!.ExternalIds!.ImdbId.Should().Be("tt0903747");
+            MatchIdentity.From(result).ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+            result.Candidates.Should().ContainSingle()
+                .Which.ProviderId.Should().Be("tt0903747");
+            result.Candidates![0].ExternalIds!.ImdbId.Should().Be("tt0903747");
+            requests.Should().NotBeEmpty();
+            requests.Should().OnlyContain(request => request.Host == "omdb.test");
+            requests.Should().NotContain(request =>
+                request.Query.Contains("i=0", StringComparison.Ordinal));
+
+            var preloadedSeries = new SearchResult(
+                "Breaking Bad",
+                0,
+                ExternalIds: ExternalIds.Create(
+                    ExternalIdType.Imdb,
+                    "tt0903747"),
+                ProviderId: "tt0903747");
+            var preloadedResult = await productionPipeline.ProcessAsync(
+                "Breaking.Bad.S01E01.mkv",
+                new MatchingOptions(
+                    mediaType: MediaType.TvSeries,
+                    selection: MatchSelection.FromIdentity(identity),
+                    episodeSeriesContext: new EpisodeSeriesContext(
+                        "OMDb",
+                        preloadedSeries,
+                        result.SeriesInfo! with { ExternalIds = null },
+                        [result.Episode!])));
+
+            preloadedResult.IsMatch.Should().BeTrue();
+            preloadedResult.ProviderKey.Should().Be("omdb");
+            preloadedResult.Candidates.Should().ContainSingle()
+                .Which.ProviderId.Should().Be("tt0903747");
+            preloadedResult.Candidates[0]!.ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+            preloadedResult.SeriesInfo!.ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+            MatchIdentity.From(preloadedResult).ExternalIds!.ImdbId
+                .Should().Be("tt0903747");
+
+            var requestCount = requests.Count;
+            await ((IEpisodeProvider)omdb)
+                .GetEpisodesAsync(new SearchResult("Missing ID", 1));
+            var missingInfo = await ((IEpisodeProvider)omdb)
+                .GetSeriesInfoAsync(new SearchResult("Missing ID", 1));
+            requests.Should().HaveCount(requestCount);
+            missingInfo.Id.Should().BeEmpty();
         }
         finally
         {
@@ -353,7 +664,7 @@ public sealed class ProductionWorkflowWiringTests
             var exactPipeline = provider.GetRequiredService<IMatchingPipeline>()
                 .Should().BeAssignableTo<IExactMatchingPipeline>().Which;
             exactPipeline.GetExactIdProviderNames(MediaType.Movie)
-                .Should().ContainSingle().Which.Should().Be("Wikidata");
+                .Should().ContainSingle().Which.Should().Be("wikidata");
             exactPipeline.GetExactIdProviderNames(MediaType.TvSeries)
                 .Should().NotContain("Wikidata");
 
@@ -382,7 +693,7 @@ public sealed class ProductionWorkflowWiringTests
             viewModel.ProviderId = " Q83495 ";
             viewModel.TryCreateSelection(out var selection).Should().BeTrue();
             selection.Should().NotBeNull();
-            selection!.ProviderName.Should().Be("Wikidata");
+            selection!.ProviderName.Should().Be("wikidata");
             selection.ProviderId.Should().Be("Q83495");
             selection.MediaType.Should().Be(MediaType.Movie);
 
@@ -543,9 +854,9 @@ public sealed class ProductionWorkflowWiringTests
 
             var pipeline = serviceProvider.GetRequiredService<IMatchingPipeline>();
             var exactPipeline = pipeline.Should().BeAssignableTo<IExactMatchingPipeline>().Which;
-            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("TVmaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("TVmaze");
-            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("Wikidata");
+            exactPipeline.GetExactIdProviderNames(MediaType.TvSeries).Should().Contain("tvmaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().NotContain("tvmaze");
+            exactPipeline.GetExactIdProviderNames(MediaType.Movie).Should().Contain("wikidata");
 
             var result = await pipeline.ProcessBatchAsync(
                 ["Breaking.Bad.S01E01.1080p.mkv"],
@@ -760,14 +1071,14 @@ public sealed class ProductionWorkflowWiringTests
         IDataSourceCatalog catalog,
         MediaKinds kind)
     {
-        var expected = registry.GetProviders(kind)
-            .Select(candidate => candidate.DisplayName)
+        var expected = new MediaProviderCatalog(registry)
+            .GetProviders(kind)
+            .Select(candidate => candidate.Id)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        var pipelineNames = pipeline.GetDatasourceProviderIds(kind)
-            .Select(id => registry.Find(id)!.DisplayName)
+        var pipelineIds = pipeline.GetDatasourceProviderIds(kind)
             .Order(StringComparer.OrdinalIgnoreCase);
-        var catalogNames = kind switch
+        var catalogIds = kind switch
         {
             MediaKinds.Movie => catalog.MovieProviders,
             MediaKinds.TvEpisode => catalog.EpisodeProviders,
@@ -775,8 +1086,8 @@ public sealed class ProductionWorkflowWiringTests
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
-        pipelineNames.Should().Equal(expected);
-        catalogNames.Should().Equal(expected);
+        pipelineIds.Should().Equal(expected);
+        catalogIds.Should().Equal(expected);
     }
 
     private sealed class RecordingHttpClientFactory(

@@ -79,6 +79,41 @@ public sealed class OpportunisticMatcherTests
     }
 
     [Fact]
+    public async Task SuggestAsync_StringSeriesIdentity_UsesStableProviderId()
+    {
+        var series = new SearchResult(
+            "Breaking Bad",
+            0,
+            ExternalIds: ExternalIds.Create(
+                ExternalIdType.Imdb,
+                "tt0903747"),
+            ProviderId: "tt0903747");
+        var provider = CreateEpisodeProvider(
+            "OMDb",
+            [series],
+            [new Episode(
+                "Breaking Bad",
+                1,
+                1,
+                "Pilot",
+                SeriesId: "tt0903747")],
+            new SeriesInfo("Breaking Bad", "tt0903747", null, null, null, null, null, []));
+        provider.As<IProviderIdentity>()
+            .SetupGet(candidate => candidate.ProviderId)
+            .Returns("omdb");
+        var matcher = new OpportunisticMatcher([provider.Object], []);
+
+        var suggestions = await matcher.SuggestAsync(
+            "Breaking.Bad.S01E01.mkv",
+            CreateDetection(cleanTitle: "Breaking Bad"));
+
+        suggestions.Should().ContainSingle();
+        suggestions[0].ProviderName.Should().Be("OMDb");
+        suggestions[0].ProviderId.Should().Be("tt0903747");
+        suggestions[0].ProviderKey.Should().Be("omdb");
+    }
+
+    [Fact]
     public async Task SuggestAsync_Movie_ReturnsSuggestions()
     {
         var movieDetection = new DetectionResult("movie.mkv", MediaType.Movie,

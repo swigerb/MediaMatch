@@ -69,15 +69,21 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     public string ProviderIdPlaceholder => UsesWikidataQid
         ? "Q83495"
-        : "11538";
+        : UsesOmdbImdbId
+            ? "tt0903747"
+            : "11538";
 
     public string ProviderIdLocationHelp => UsesWikidataQid
         ? "Enter the film's canonical Wikidata QID: uppercase Q followed by a positive whole number, for example Q83495."
-        : "Find the positive whole-number ID in the datasource title URL or item details. For example, 11538.";
+        : UsesOmdbImdbId
+            ? "Enter the canonical IMDb title ID: lowercase tt followed by digits, for example tt0903747."
+            : "Find the positive whole-number ID in the datasource title URL or item details. For example, 11538.";
 
     public string ProviderIdAccessibleName => UsesWikidataQid
         ? "Provider ID (Wikidata QID)"
-        : "Provider ID (positive whole number)";
+        : UsesOmdbImdbId
+            ? "Provider ID (IMDb title ID)"
+            : "Provider ID (positive whole number)";
 
     public string ProviderIdAccessibleHelp =>
         string.IsNullOrWhiteSpace(ValidationMessage)
@@ -110,6 +116,18 @@ public partial class MatchSelectionViewModel : ObservableObject
             SelectedProviderName,
             "Wikidata",
             StringComparison.OrdinalIgnoreCase);
+
+    public bool UsesOmdbImdbId =>
+        string.Equals(
+            SelectedProviderName,
+            "OMDb",
+            StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(
+            SelectedProviderName,
+            "omdb",
+            StringComparison.OrdinalIgnoreCase);
+
+    public bool UsesStringProviderId => UsesWikidataQid || UsesOmdbImdbId;
 
     private MediaType DetectedMediaType { get; set; }
 
@@ -257,6 +275,23 @@ public partial class MatchSelectionViewModel : ObservableObject
                 return true;
             }
 
+            if (UsesOmdbImdbId)
+            {
+                if (!ImdbProviderId.IsCanonical(enteredProviderId))
+                {
+                    ValidationMessage =
+                        "Enter an IMDb title ID with lowercase tt followed by digits, for example tt0903747.";
+                    return false;
+                }
+
+                selection = new MatchSelection(
+                    SelectedProviderName,
+                    enteredProviderId,
+                    mediaType: mediaType);
+                SelectedSelection = selection;
+                return true;
+            }
+
             if (!int.TryParse(
                     enteredProviderId,
                     NumberStyles.None,
@@ -280,7 +315,9 @@ public partial class MatchSelectionViewModel : ObservableObject
         {
             ValidationMessage = UsesWikidataQid
                 ? "Enter a Wikidata QID, for example Q83495."
-                : "Enter a positive whole-number provider ID.";
+                : UsesOmdbImdbId
+                    ? "Enter an IMDb title ID, for example tt0903747."
+                    : "Enter a positive whole-number provider ID.";
             return false;
         }
 
@@ -305,7 +342,8 @@ public partial class MatchSelectionViewModel : ObservableObject
             null,
             null,
             SelectedMatch.ProviderName,
-            SelectedMatch.ProviderId);
+            SelectedMatch.ProviderId,
+            ProviderKey: SelectedMatch.ProviderKey);
         selection = MatchSelection.FromIdentity(identity);
         SelectedSelection = selection;
         return true;
@@ -328,6 +366,8 @@ public partial class MatchSelectionViewModel : ObservableObject
         ValidationMessage = string.Empty;
         SelectedSelection = null;
         OnPropertyChanged(nameof(UsesWikidataQid));
+        OnPropertyChanged(nameof(UsesOmdbImdbId));
+        OnPropertyChanged(nameof(UsesStringProviderId));
         OnPropertyChanged(nameof(ProviderIdPlaceholder));
         OnPropertyChanged(nameof(ProviderIdLocationHelp));
         OnPropertyChanged(nameof(ProviderIdAccessibleName));
@@ -413,12 +453,14 @@ public partial class MatchSelectionViewModel : ObservableObject
             var providerId = ProviderId.Trim();
             return UsesWikidataQid
                 ? WikidataProviderId.IsCanonical(providerId)
-                : int.TryParse(
-                      providerId,
-                      NumberStyles.None,
-                      CultureInfo.InvariantCulture,
-                      out var numericId) &&
-                  numericId > 0;
+                : UsesOmdbImdbId
+                    ? ImdbProviderId.IsCanonical(providerId)
+                    : int.TryParse(
+                          providerId,
+                          NumberStyles.None,
+                          CultureInfo.InvariantCulture,
+                          out var numericId) &&
+                      numericId > 0;
         }
     }
 

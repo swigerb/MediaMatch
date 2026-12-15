@@ -1,7 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Application.Metadata;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
+using MediaMatch.Core.Services;
 
 namespace MediaMatch.App.ViewModels;
 
@@ -13,15 +16,25 @@ public partial class PresetEditorViewModel : ViewModelBase
 {
     private readonly HashSet<string> _reservedNames;
     private readonly ExpressionEditorViewModel? _expressionPreview;
+    private readonly DatasourceMenuCatalog _datasourceCatalog;
+    private readonly string[] _datasourceValues;
 
     /// <summary>Creates a preset editor with optional names reserved by other presets.</summary>
-    public PresetEditorViewModel() : this(null, null, null)
+    public PresetEditorViewModel() : this(null, null, null, null)
     {
     }
 
     /// <summary>Creates a preset editor with live expression preview.</summary>
     public PresetEditorViewModel(IExpressionEngine expressionEngine)
-        : this(null, null, expressionEngine)
+        : this(null, null, expressionEngine, null)
+    {
+    }
+
+    /// <summary>Creates a preset editor with live expression preview and registry-backed datasources.</summary>
+    public PresetEditorViewModel(
+        IExpressionEngine expressionEngine,
+        IMediaProviderRegistry providerRegistry)
+        : this(null, null, expressionEngine, providerRegistry)
     {
     }
 
@@ -29,7 +42,7 @@ public partial class PresetEditorViewModel : ViewModelBase
     public PresetEditorViewModel(
         IEnumerable<string>? existingPresetNames = null,
         string? originalName = null)
-        : this(existingPresetNames, originalName, null)
+        : this(existingPresetNames, originalName, null, null)
     {
     }
 
@@ -37,7 +50,8 @@ public partial class PresetEditorViewModel : ViewModelBase
     public PresetEditorViewModel(
         IEnumerable<string>? existingPresetNames,
         string? originalName,
-        IExpressionEngine? expressionEngine)
+        IExpressionEngine? expressionEngine,
+        IMediaProviderRegistry? providerRegistry = null)
     {
         _expressionPreview = expressionEngine is null
             ? null
@@ -50,6 +64,14 @@ public partial class PresetEditorViewModel : ViewModelBase
             StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(originalName))
             _reservedNames.Remove(originalName.Trim());
+        _datasourceCatalog = new DatasourceMenuCatalog(providerRegistry);
+        var options = new[] { _datasourceCatalog.Automatic }
+            .Concat(_datasourceCatalog.PresetItems)
+            .ToArray();
+        DatasourceOptions = options.Select(option => option.Text).ToArray();
+        _datasourceValues = options
+            .Select(option => option.SelectionValue)
+            .ToArray();
     }
 
     /// <summary>Gets or sets the preset display name.</summary>
@@ -149,11 +171,60 @@ public partial class PresetEditorViewModel : ViewModelBase
             : _expressionPreview?.ValidationMessage ?? string.Empty;
 
     /// <summary>Gets the available data source labels.</summary>
-    public string[] DatasourceOptions { get; } =
-    [
-        "Automatic", "AniList", "Jikan", "TVmaze", "TheTVDB", "TheMovieDB (TV)",
-        "TheMovieDB (Movies)", "Wikidata"
-    ];
+    public string[] DatasourceOptions { get; }
+
+    public IReadOnlyList<DatasourceMenuItem> DatasourcePresetItems =>
+        _datasourceCatalog.PresetItems;
+
+    /// <summary>Gets the label for the selected datasource.</summary>
+    public string SelectedDatasourceText =>
+        SelectedDatasourceIndex >= 0 &&
+        SelectedDatasourceIndex < DatasourceOptions.Length
+            ? DatasourceOptions[SelectedDatasourceIndex]
+            : _datasourceCatalog.Automatic.Text;
+
+    public bool IsAutomaticDatasource => IsSelectedDatasource("auto");
+    public bool IsTvMazeDatasource => IsSelectedDatasource("tvmaze");
+    public bool IsTmdbTvDatasource => IsSelectedDatasource("tmdb_tv");
+    public bool IsTvDbDatasource => IsSelectedDatasource("tvdb");
+    public bool IsOmdbTvDatasource => IsSelectedDatasource("omdb_tv");
+    public bool IsImdbLocalDatasource => IsSelectedDatasource("imdb-local");
+    public bool IsWikidataDatasource => IsSelectedDatasource("wikidata");
+    public bool IsTmdbMovieDatasource => IsSelectedDatasource("tmdb");
+    public bool IsOmdbMovieDatasource => IsSelectedDatasource("omdb");
+    public bool IsAniListDatasource => IsSelectedDatasource("anilist");
+    public bool IsJikanDatasource => IsSelectedDatasource("jikan");
+
+    public DatasourceMenuItem AutomaticDatasource => _datasourceCatalog.Automatic;
+    public DatasourceMenuItem TvMazeDatasource => _datasourceCatalog.Get("tvmaze");
+    public DatasourceMenuItem TmdbTvDatasource => _datasourceCatalog.Get("tmdb_tv");
+    public DatasourceMenuItem TvDbDatasource => _datasourceCatalog.Get("tvdb");
+    public DatasourceMenuItem OmdbTvDatasource => _datasourceCatalog.Get("omdb_tv");
+    public DatasourceMenuItem ImdbLocalDatasource => _datasourceCatalog.Get("imdb-local");
+    public DatasourceMenuItem WikidataDatasource => _datasourceCatalog.Get("wikidata");
+    public DatasourceMenuItem TmdbMovieDatasource => _datasourceCatalog.Get("tmdb");
+    public DatasourceMenuItem OmdbMovieDatasource => _datasourceCatalog.Get("omdb");
+    public DatasourceMenuItem AniListDatasource => _datasourceCatalog.Get("anilist");
+    public DatasourceMenuItem JikanDatasource => _datasourceCatalog.Get("jikan");
+
+    [RelayCommand]
+    private void SelectDatasource(string? datasource)
+    {
+        var selection = _datasourceCatalog.Get(datasource ?? "auto");
+        var index = Array.FindIndex(
+            _datasourceValues,
+            value => value.Equals(
+                selection.SelectionValue,
+                StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+            SelectedDatasourceIndex = index;
+    }
+
+    /// <summary>Canonical datasource IDs exposed by the preset catalog.</summary>
+    public IReadOnlyList<string> DatasourceProviderIds =>
+        _datasourceCatalog.CanonicalIds;
+    public IReadOnlyList<MediaProviderCatalogEntry> DatasourceProviders =>
+        _datasourceCatalog.ProviderEntries;
 
     /// <summary>Gets the available language labels with flag emoji.</summary>
     public string[] LanguageOptions { get; } =
@@ -235,10 +306,6 @@ public partial class PresetEditorViewModel : ViewModelBase
         "Ctrl+NumPad6", "Ctrl+NumPad7", "Ctrl+NumPad8", "Ctrl+NumPad9"
     ];
 
-    private static readonly string[] DatasourceValues =
-    [
-        "auto", "anilist", "jikan", "tvmaze", "tvdb", "tmdb_tv", "tmdb", "wikidata"
-    ];
     private static readonly string[] LanguageCodes =
     [
         "en", "de", "fr", "es", "pt-BR", "ru", "zh", "zh-TW", "ja", "ja-Latn",
@@ -263,13 +330,19 @@ public partial class PresetEditorViewModel : ViewModelBase
         RenamePattern = preset.RenamePattern;
         OutputFolder = preset.OutputFolder;
 
+        var originalDatasource = preset.Datasource;
+        var normalizedDatasource = NormalizeDatasource(originalDatasource);
         SelectedDatasourceIndex = Array.FindIndex(
-            DatasourceValues,
+            _datasourceValues,
             datasource => string.Equals(
                 datasource,
-                preset.Datasource,
+                normalizedDatasource,
                 StringComparison.OrdinalIgnoreCase));
-        if (SelectedDatasourceIndex < 0)
+        var isUnknown = !originalDatasource.Equals(
+            "auto",
+            StringComparison.OrdinalIgnoreCase) &&
+            normalizedDatasource == "auto";
+        if (SelectedDatasourceIndex < 0 || isUnknown)
         {
             SelectedDatasourceIndex = 0;
             DatasourceRecoveryMessage =
@@ -298,12 +371,49 @@ public partial class PresetEditorViewModel : ViewModelBase
         RenamePattern = RenamePattern,
         OutputFolder = OutputFolder,
         KeyboardShortcut = ShortcutValues[SelectedShortcutIndex],
-        Datasource = DatasourceValues[SelectedDatasourceIndex],
+        Datasource = _datasourceValues[SelectedDatasourceIndex],
         Language = LanguageCodes[SelectedLanguageIndex],
         EpisodeOrder = EpisodeOrderValues[SelectedEpisodeOrderIndex],
         MatchMode = MatchModeValues[SelectedMatchModeIndex],
         RenameActionType = RenameActionValues[SelectedRenameActionIndex],
     };
+
+    private string NormalizeDatasource(string? datasource)
+    {
+        if (string.IsNullOrWhiteSpace(datasource))
+            return "auto";
+
+        var selection = _datasourceCatalog.Get(datasource);
+        return selection.SelectionValue != "auto"
+            ? selection.SelectionValue
+            : _datasourceCatalog.FindProvider(datasource)?.Id ?? "auto";
+    }
+
+    private bool IsSelectedDatasource(string selectionValue) =>
+        SelectedDatasourceIndex >= 0 &&
+        SelectedDatasourceIndex < _datasourceValues.Length &&
+        _datasourceValues[SelectedDatasourceIndex].Equals(
+            selectionValue,
+            StringComparison.OrdinalIgnoreCase);
+
+    public bool IsDatasourceSelected(string selectionValue) =>
+        IsSelectedDatasource(selectionValue);
+
+    partial void OnSelectedDatasourceIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedDatasourceText));
+        OnPropertyChanged(nameof(IsAutomaticDatasource));
+        OnPropertyChanged(nameof(IsTvMazeDatasource));
+        OnPropertyChanged(nameof(IsTmdbTvDatasource));
+        OnPropertyChanged(nameof(IsTvDbDatasource));
+        OnPropertyChanged(nameof(IsOmdbTvDatasource));
+        OnPropertyChanged(nameof(IsImdbLocalDatasource));
+        OnPropertyChanged(nameof(IsWikidataDatasource));
+        OnPropertyChanged(nameof(IsTmdbMovieDatasource));
+        OnPropertyChanged(nameof(IsOmdbMovieDatasource));
+        OnPropertyChanged(nameof(IsAniListDatasource));
+        OnPropertyChanged(nameof(IsJikanDatasource));
+    }
 
     private static List<string> ParseDelimitedList(string value) =>
         string.IsNullOrEmpty(value)

@@ -18,12 +18,14 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
         return new Scope(this, previous, current);
     }
 
+    public void Record(ProviderFailure failure) => _current.Value?.Add(failure);
+
     public void RecordAuthenticationFailure(
         string providerName,
         HttpStatusCode statusCode,
         string configurationKey)
     {
-        _current.Value?.Add(new ProviderFailure(
+        Record(new ProviderFailure(
             providerName,
             ProviderFailureKind.Authentication,
             statusCode,

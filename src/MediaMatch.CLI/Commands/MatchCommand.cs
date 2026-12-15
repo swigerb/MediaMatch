@@ -252,9 +252,20 @@ internal sealed class MatchCommand
                 }).ConfigureAwait(false);
         }
 
-        var providerErrors = failureScope?.Failures
+        var providerFailures = failureScope?.Failures
             .Select(failure => failure.Message)
             .ToArray() ?? [];
+        var resolutionErrors = results
+            .Select(result => result.Match)
+            .OfType<MatchResult>()
+            .Select(match => ProviderFailure.FromResolution(
+                match.ProviderKey ?? match.ResolutionProviderId ?? match.ProviderSource, match.ResolutionStatus))
+            .OfType<ProviderFailure>()
+            .Select(failure => failure.Message);
+        var providerErrors = providerFailures
+            .Concat(resolutionErrors)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         if (isJson)
             WriteJson(
                 results,
