@@ -17,9 +17,9 @@ public sealed class VelopackBrandingTests
             Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "MediaMatch.App.csproj"));
         var properties = project.Root!.Element("PropertyGroup")!;
 
-        versionProperties.Element("Version")!.Value.Should().Be("0.3.0-preview.8");
-        versionProperties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.8");
-        versionProperties.Element("FileVersion")!.Value.Should().Be("0.3.0.8");
+        versionProperties.Element("Version")!.Value.Should().Be("0.3.0-preview.9");
+        versionProperties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.9");
+        versionProperties.Element("FileVersion")!.Value.Should().Be("0.3.0.9");
         properties.Element("Version").Should().BeNull();
         properties.Element("AssemblyVersion").Should().BeNull();
         properties.Element("FileVersion").Should().BeNull();
