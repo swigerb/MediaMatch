@@ -174,6 +174,19 @@ public sealed partial class MainWindow : Window
 
     private async void Shell_PreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (KeyboardShortcutPolicy.IsConsoleToggleChord(
+                args.Key == VirtualKey.C,
+                IsKeyDown(VirtualKey.Control),
+                IsKeyDown(VirtualKey.Shift),
+                IsKeyDown(VirtualKey.Menu)) &&
+            KeyboardShortcutPolicy.CanToggleConsole(HasOpenModalDialog()))
+        {
+            args.Handled = true;
+            if (!args.KeyStatus.WasKeyDown)
+                ToggleConsoleVisibility();
+            return;
+        }
+
         // A focused button consumes Enter before page accelerators, even with Ctrl held.
         if (args.Key != VirtualKey.Enter || !IsKeyDown(VirtualKey.Control) ||
             IsKeyDown(VirtualKey.Shift) || IsKeyDown(VirtualKey.Menu))

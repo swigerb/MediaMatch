@@ -503,6 +503,35 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("ConsoleNavigationItem")
             .And.NotContain("_consoleNavigationGate")
             .And.NotContain("_lastPageNavigationSelection");
+        var previewStart = mainCode.IndexOf(
+            "private async void Shell_PreviewKeyDown",
+            StringComparison.Ordinal);
+        previewStart.Should().BeGreaterThan(-1);
+        var previewEnd = mainCode.IndexOf(
+            "public bool HasOpenModalDialog()",
+            previewStart,
+            StringComparison.Ordinal);
+        previewEnd.Should().BeGreaterThan(previewStart);
+        var previewHandler = mainCode[previewStart..previewEnd];
+        previewHandler.Should()
+            .Contain("KeyboardShortcutPolicy.IsConsoleToggleChord")
+            .And.Contain("args.Key == VirtualKey.C")
+            .And.Contain("KeyboardShortcutPolicy.CanToggleConsole(HasOpenModalDialog())")
+            .And.Contain("args.Handled = true;")
+            .And.Contain("if (!args.KeyStatus.WasKeyDown)")
+            .And.Contain("ToggleConsoleVisibility();")
+            .And.Contain("return;");
+        var toggleRouteEnd = previewHandler.IndexOf(
+            "// A focused button",
+            StringComparison.Ordinal);
+        toggleRouteEnd.Should().BeGreaterThan(0);
+        previewHandler[..toggleRouteEnd].Should().NotContain("IsTextEntryFocused");
+        previewHandler.Split("ToggleConsoleVisibility();").Length.Should().Be(2);
+        previewHandler.IndexOf("args.Handled = true;", StringComparison.Ordinal)
+            .Should().BeLessThan(
+                previewHandler.IndexOf(
+                    "ToggleConsoleVisibility();",
+                    StringComparison.Ordinal));
         Read("src/MediaMatch.App/MediaMatch.App.csproj").Should()
             .NotContain(@"..\Shared\Uno\ConsoleNavigationActivationGate.cs");
 

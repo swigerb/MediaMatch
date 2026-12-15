@@ -64,6 +64,27 @@ public sealed class KeyboardShortcutPolicyTests
         KeyboardShortcutPolicy.CanToggleConsole(hasOpenDialog: true).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(false, true, true, false, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(true, true, true, true, false)]
+    public void IsConsoleToggleChord_RequiresExactModifiers(
+        bool isCKey,
+        bool isControlPressed,
+        bool isShiftPressed,
+        bool isAltPressed,
+        bool expected)
+    {
+        KeyboardShortcutPolicy.IsConsoleToggleChord(
+                isCKey,
+                isControlPressed,
+                isShiftPressed,
+                isAltPressed)
+            .Should().Be(expected);
+    }
+
     [Fact]
     public void EnvironmentReport_ContainsOnlySuppliedNonSensitiveFacts()
     {
