@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -100,4 +102,18 @@ public sealed partial class MatchSelectionDialog : ContentDialog
 
     public bool HasValidationMessage(string message) =>
         !string.IsNullOrWhiteSpace(message);
+
+    public static Visibility BoolToVisibility(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility BoolToVisibilityInverse(bool value) =>
+        value ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility HasProviderSearch(Uri? uri) =>
+        BoolToVisibility(uri is not null);
+
+    public static ImageSource? CreateImageSource(string? artworkUrl) =>
+        Uri.TryCreate(artworkUrl, UriKind.Absolute, out var artworkUri)
+            ? new BitmapImage(artworkUri)
+            : null;
 }

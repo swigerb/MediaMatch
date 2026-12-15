@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MediaMatch.Application.Matching;
 using MediaMatch.Core.Enums;
@@ -39,8 +40,10 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     public bool HasProviderNames => ProviderNames.Count > 0;
 
-    public bool CanUsePrimaryButton =>
-        !IsProviderIdOnly || HasProviderNames;
+    public bool CanUsePrimaryButton => HasValidProviderId ||
+        (!IsProviderIdOnly &&
+         SelectedMatch is not null &&
+         !string.IsNullOrWhiteSpace(SelectedMatch.ProviderId));
 
     public string DialogTitle => IsProviderIdOnly
         ? "Match by provider ID"
@@ -64,11 +67,11 @@ public partial class MatchSelectionViewModel : ObservableObject
 
     public string ProviderIdPlaceholder => UsesWikidataQid
         ? "Q83495"
-        : "Positive whole-number ID";
+        : "11538";
 
     public string ProviderIdLocationHelp => UsesWikidataQid
         ? "Enter the film's canonical Wikidata QID: uppercase Q followed by a positive whole number, for example Q83495."
-        : "Find the positive whole-number ID in the datasource title URL or item details.";
+        : "Find the positive whole-number ID in the datasource title URL or item details. For example, 11538.";
 
     public string ProviderIdAccessibleName => UsesWikidataQid
         ? "Provider ID (Wikidata QID)"
@@ -90,6 +93,15 @@ public partial class MatchSelectionViewModel : ObservableObject
     public ObservableCollection<string> ProviderNames { get; } = [];
 
     public MatchSelection? SelectedSelection { get; private set; }
+
+    public Uri? ProviderSearchUri => CreateProviderSearchUri();
+
+    public string ProviderSearchLinkText => string.IsNullOrWhiteSpace(SelectedProviderName)
+        ? "Search datasource"
+        : $"Search {SelectedProviderName}";
+
+    public string ProviderSearchAccessibleName =>
+        $"{ProviderSearchLinkText} for a provider ID";
 
     public bool UsesWikidataQid =>
         string.Equals(
@@ -127,9 +139,17 @@ public partial class MatchSelectionViewModel : ObservableObject
             ValidationMessage = string.Empty;
             SelectedSelection = null;
 
-            foreach (var suggestion in suggestions)
+            var loadedSuggestions = suggestions.ToList();
+            var confidenceCounts = loadedSuggestions
+                .GroupBy(suggestion => Math.Round(suggestion.Confidence, 6))
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Count());
+            foreach (var suggestion in loadedSuggestions)
             {
-                Suggestions.Add(new MatchSuggestionItem(suggestion));
+                Suggestions.Add(new MatchSuggestionItem(
+                    suggestion,
+                    confidenceCounts[Math.Round(suggestion.Confidence, 6)] == 1));
             }
 
             if (exactProviderNames is not null)
@@ -168,6 +188,8 @@ public partial class MatchSelectionViewModel : ObservableObject
         {
             ValidationMessage = "No configured exact-ID providers are available for this file.";
         }
+
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
     }
 
     /// <summary>Selects a ranked candidate instead of the direct-ID override.</summary>
@@ -177,7 +199,9 @@ public partial class MatchSelectionViewModel : ObservableObject
         SelectedMatch = suggestion;
         SelectedProviderName = suggestion.ProviderName;
         ProviderId = string.Empty;
-        ValidationMessage = string.Empty;
+        ValidationMessage = string.IsNullOrWhiteSpace(suggestion.ProviderId)
+            ? $"The selected {suggestion.ProviderName} candidate has no provider ID. Enter an ID instead."
+            : string.Empty;
         SelectedSelection = null;
     }
 
@@ -291,6 +315,7 @@ public partial class MatchSelectionViewModel : ObservableObject
         SelectedSelection = null;
         if (!string.IsNullOrWhiteSpace(value))
             SelectedMatch = null;
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
     }
 
     partial void OnValidationMessageChanged(string value) =>
@@ -305,6 +330,10 @@ public partial class MatchSelectionViewModel : ObservableObject
         OnPropertyChanged(nameof(ProviderIdLocationHelp));
         OnPropertyChanged(nameof(ProviderIdAccessibleName));
         OnPropertyChanged(nameof(ProviderIdAccessibleHelp));
+        OnPropertyChanged(nameof(ProviderSearchUri));
+        OnPropertyChanged(nameof(ProviderSearchLinkText));
+        OnPropertyChanged(nameof(ProviderSearchAccessibleName));
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
         if (SelectedMatch is not null &&
             !string.Equals(
                 SelectedMatch.ProviderName,
@@ -348,7 +377,12 @@ public partial class MatchSelectionViewModel : ObservableObject
             ValidationMessage =
                 $"No configured exact-ID providers are available for {value}.";
         }
+
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
     }
+
+    partial void OnSelectedMatchChanged(MatchSuggestion? value) =>
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
 
     private MediaType GetEffectiveMediaType() =>
         DetectedMediaType != MediaType.Unknown
@@ -359,6 +393,55 @@ public partial class MatchSelectionViewModel : ObservableObject
                 "TV" => MediaType.TvSeries,
                 _ => MediaType.Unknown
             };
+
+    private bool HasValidProviderId
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ProviderId) ||
+                GetEffectiveMediaType() == MediaType.Unknown ||
+                string.IsNullOrWhiteSpace(SelectedProviderName) ||
+                !ProviderNames.Contains(
+                    SelectedProviderName,
+                    StringComparer.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var providerId = ProviderId.Trim();
+            return UsesWikidataQid
+                ? WikidataProviderId.IsCanonical(providerId)
+                : int.TryParse(
+                      providerId,
+                      NumberStyles.None,
+                      CultureInfo.InvariantCulture,
+                      out var numericId) &&
+                  numericId > 0;
+        }
+    }
+
+    private Uri? CreateProviderSearchUri()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedProviderName))
+            return null;
+
+        var searchUrl = SelectedProviderName.ToUpperInvariant() switch
+        {
+            "ANIDB" => "https://anidb.net/search/anime/?adb.search=",
+            "TMDB" => "https://www.themoviedb.org/search?query=",
+            "TVDB" => "https://thetvdb.com/search?query=",
+            "TVMAZE" => "https://www.tvmaze.com/search?q=",
+            "WIKIDATA" => "https://www.wikidata.org/w/index.php?search=",
+            _ => null
+        };
+        if (searchUrl is null)
+            return null;
+
+        var query = Path.GetFileNameWithoutExtension(FileName);
+        return new Uri(
+            searchUrl + Uri.EscapeDataString(query),
+            UriKind.Absolute);
+    }
 
     private void RebuildProviderNames(MediaType mediaType)
     {
@@ -392,32 +475,105 @@ public partial class MatchSuggestionItem : ObservableObject
 {
     public MatchSuggestion Suggestion { get; }
 
-    public string Title => Suggestion.Year.HasValue
-        ? $"{Suggestion.Title} ({Suggestion.Year})"
-        : Suggestion.Title;
+    public bool ShowConfidence { get; }
+
+    public string Title => Suggestion.Title;
 
     public string ProviderName => Suggestion.ProviderName;
     public double ConfidencePercent => Suggestion.Confidence * 100;
     public string ConfidenceText => $"{ConfidencePercent:F0}%";
-    public string Description => Suggestion.MetadataSummary ?? string.Empty;
+
+    public string DetailsText
+    {
+        get
+        {
+            var details = new[]
+            {
+                Suggestion.Country,
+                Suggestion.Network,
+                Suggestion.Year.HasValue
+                    ? $"Premiered {Suggestion.Year.Value}"
+                    : null
+            };
+            return string.Join(
+                " · ",
+                details.Where(detail => !string.IsNullOrWhiteSpace(detail)));
+        }
+    }
+
+    public bool HasDetails => !string.IsNullOrWhiteSpace(DetailsText);
+
+    public string Description
+    {
+        get
+        {
+            var description = new[]
+            {
+                Suggestion.MetadataSummary,
+                Suggestion.Synopsis
+            }
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var combined = string.Join(" — ", description);
+            return combined.Length <= 180
+                ? combined
+                : $"{combined[..177]}…";
+        }
+    }
+
+    public string? ArtworkUrl => Suggestion.PosterUrl;
+
+    public Uri? ArtworkUri =>
+        Uri.TryCreate(ArtworkUrl, UriKind.Absolute, out var artworkUri)
+            ? artworkUri
+            : null;
+
+    public bool HasArtwork => ArtworkUri is not null;
+
+    public string AccessibleName
+    {
+        get
+        {
+            var provider = string.IsNullOrWhiteSpace(Suggestion.ProviderId)
+                ? ProviderName
+                : $"{ProviderName} ID {Suggestion.ProviderId}";
+            return string.Join(
+                ", ",
+                new[]
+                {
+                    Title,
+                    DetailsText,
+                    Description,
+                    provider
+                }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        }
+    }
+
+    public string AutomationId =>
+        $"MatchSuggestion_{SanitizeId(ProviderName)}_{SanitizeId(Suggestion.ProviderId ?? Title)}";
 
     public override string ToString()
     {
         var provider = string.IsNullOrWhiteSpace(Suggestion.ProviderId)
             ? ProviderName
             : $"{ProviderName} #{Suggestion.ProviderId}";
+        var title = Suggestion.Year.HasValue
+            ? $"{Title} ({Suggestion.Year.Value})"
+            : Title;
         return string.IsNullOrWhiteSpace(Description) || Description == Title
-            ? $"{Title}, {provider}"
-            : $"{Title}, {provider}, {Description}";
+            ? $"{title}, {provider}"
+            : $"{title}, {provider}, {Description}";
     }
 
-    /// <summary>
-    /// Artwork URL from the provider, if available. Bound to an Image control.
-    /// </summary>
-    public string? ArtworkUrl { get; set; }
-
-    public MatchSuggestionItem(MatchSuggestion suggestion)
+    public MatchSuggestionItem(MatchSuggestion suggestion, bool showConfidence = true)
     {
         Suggestion = suggestion;
+        ShowConfidence = showConfidence;
     }
+
+    private static string SanitizeId(string value) =>
+        new(value.Select(character =>
+                char.IsLetterOrDigit(character) ? character : '_')
+            .ToArray());
 }

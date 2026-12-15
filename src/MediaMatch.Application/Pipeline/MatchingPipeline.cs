@@ -227,7 +227,9 @@ public sealed class MatchingPipeline :
                 selected.Movie.ProviderId ??
                     selected.Movie.TmdbId?.ToString() ??
                     selected.Movie.ImdbId,
-                Confidence: 1f);
+                Confidence: 1f,
+                Synopsis: selected.Info?.Overview,
+                PosterUrl: selected.Info?.PosterUrl);
             return new MatchResult(
                 MediaType.Movie,
                 1f,
@@ -285,7 +287,9 @@ public sealed class MatchingPipeline :
             endEpisode,
             1f,
             selectedSeries.Info.Network,
-            selectedSeries.Info.Country);
+            selectedSeries.Info.Country,
+            selectedSeries.Info.Overview,
+            selectedSeries.Info.PosterUrl);
         return new MatchResult(
             mediaType,
             1f,
@@ -373,7 +377,11 @@ public sealed class MatchingPipeline :
                     candidate.Title,
                     candidate.Year,
                     candidate.DisplayText,
-                    candidate.ProviderId))
+                    candidate.ProviderId,
+                    candidate.Network,
+                    candidate.Country,
+                    candidate.Synopsis,
+                    candidate.PosterUrl))
                 .ToList();
             activity?.SetTag("mediamatch.ambiguous_candidates", LastSuggestions.Count);
         }

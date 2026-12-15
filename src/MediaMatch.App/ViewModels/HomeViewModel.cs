@@ -1245,38 +1245,52 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         bool providerIdOnly = false)
     {
         ct.ThrowIfCancellationRequested();
-        if (MatchSelectionSelector is not null)
+        var previousStatus = StatusMessage;
+        StatusMessage =
+            $"Waiting for match selection for {Path.GetFileName(filePath)}...";
+        try
         {
-            return await MatchSelectionSelector(filePath, candidates, mediaType)
-                .ConfigureAwait(false);
-        }
+            if (MatchSelectionSelector is not null)
+            {
+                return await MatchSelectionSelector(filePath, candidates, mediaType)
+                    .ConfigureAwait(false);
+            }
 
-        if (MatchCandidateSelector is not null)
-        {
-            var candidate = await MatchCandidateSelector(filePath, candidates)
-                .ConfigureAwait(false);
-            return candidate is null ? null : MatchSelection.FromIdentity(candidate);
-        }
+            if (MatchCandidateSelector is not null)
+            {
+                var candidate = await MatchCandidateSelector(filePath, candidates)
+                    .ConfigureAwait(false);
+                return candidate is null ? null : MatchSelection.FromIdentity(candidate);
+            }
 
 #if !MEDIAMATH_TESTS
-        var suggestions = candidates
-            .Select(identity => new MatchSuggestion(
-                identity.ProviderSource,
-                identity.Confidence ?? 0,
-                identity.Title,
-                identity.Year,
-                identity.DisplayText,
-                identity.ProviderId))
-            .ToList();
-        return await ShowMatchSelectionDialogAsync(
-                Path.GetFileName(filePath),
-                suggestions,
-                mediaType,
-                providerIdOnly)
-            .ConfigureAwait(false);
+            var suggestions = candidates
+                .Select(identity => new MatchSuggestion(
+                    identity.ProviderSource,
+                    identity.Confidence ?? 0,
+                    identity.Title,
+                    identity.Year,
+                    identity.DisplayText,
+                    identity.ProviderId,
+                    identity.Network,
+                    identity.Country,
+                    identity.Synopsis,
+                    identity.PosterUrl))
+                .ToList();
+            return await ShowMatchSelectionDialogAsync(
+                    Path.GetFileName(filePath),
+                    suggestions,
+                    mediaType,
+                    providerIdOnly)
+                .ConfigureAwait(false);
 #else
-        return await Task.FromResult<MatchSelection?>(null);
+            return await Task.FromResult<MatchSelection?>(null);
 #endif
+        }
+        finally
+        {
+            StatusMessage = previousStatus;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanChooseMatch))]
@@ -1350,9 +1364,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 : [primary.Identity]);
         var previousStatus = StatusMessage;
         IsProcessing = true;
-        StatusMessage = providerIdOnly
-            ? $"Choose an exact provider ID for {Path.GetFileName(primary.OriginalPath)}..."
-            : $"Waiting for match selection for {Path.GetFileName(primary.OriginalPath)}...";
 
         try
         {

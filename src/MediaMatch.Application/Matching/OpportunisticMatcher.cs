@@ -120,7 +120,11 @@ public sealed class OpportunisticMatcher
                                 Title: series.Name,
                                 Year: seriesInfo?.StartDate?.Year,
                                 MetadataSummary: summary,
-                                ProviderId: series.Id.ToString()));
+                                ProviderId: series.Id.ToString(),
+                                Network: seriesInfo?.Network,
+                                Country: seriesInfo?.Country,
+                                Synopsis: seriesInfo?.Overview,
+                                PosterUrl: seriesInfo?.PosterUrl));
                         }
                     }
                 }
@@ -186,7 +190,9 @@ public sealed class OpportunisticMatcher
                             MetadataSummary: summary,
                             ProviderId: movie.ProviderId ??
                                 movie.TmdbId?.ToString() ??
-                                movie.ImdbId));
+                                movie.ImdbId,
+                            Synopsis: movieInfo?.Overview,
+                            PosterUrl: movieInfo?.PosterUrl));
                     }
                 }
             }

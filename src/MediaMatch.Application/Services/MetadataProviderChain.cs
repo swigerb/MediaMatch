@@ -129,7 +129,9 @@ public sealed class MetadataProviderChain
                             movie.ProviderId ??
                                 movie.TmdbId?.ToString() ??
                                 movie.ImdbId,
-                            Confidence: candidate.Confidence),
+                            Confidence: candidate.Confidence,
+                            Synopsis: movieInfo?.Overview,
+                            PosterUrl: movieInfo?.PosterUrl),
                         candidate.Confidence,
                         provider.Name,
                         movie,
@@ -253,7 +255,9 @@ public sealed class MetadataProviderChain
                             fileIdentity?.EndEpisode ?? match.EndEpisode,
                             confidence,
                             seriesInfo?.Network,
-                            seriesInfo?.Country),
+                            seriesInfo?.Country,
+                            seriesInfo?.Overview,
+                            seriesInfo?.PosterUrl),
                         confidence,
                         provider.Name,
                         match,
