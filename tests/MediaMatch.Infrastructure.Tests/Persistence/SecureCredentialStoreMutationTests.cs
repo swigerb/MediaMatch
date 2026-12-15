@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
@@ -154,6 +156,107 @@ public sealed class SecureCredentialStoreMutationTests
 
             await action.Should().ThrowAsync<SettingsPersistenceException>();
             (await File.ReadAllBytesAsync(settingsPath)).Should().Equal(original);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_ReadDeniedButMoveAllowed_PreservesOriginalAndThrows()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_secure_read_acl_").FullName;
+        var credentialsPath = Path.Combine(directory, "credentials.dat");
+        FileSecurity? originalSecurity = null;
+        try
+        {
+            var encryption = new PrefixEncryption();
+            var store = new FileSecureCredentialStore(encryption, directory);
+            await store.SaveAsync(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [SecureCredentialKeys.OmdbApiKey] = "ACL-READ-DENIED"
+                });
+
+            var originalHash = await Sha256Async(credentialsPath);
+            var credentialFile = new FileInfo(credentialsPath);
+            originalSecurity = credentialFile.GetAccessControl(
+                AccessControlSections.Owner |
+                AccessControlSections.Group |
+                AccessControlSections.Access);
+            var identity = WindowsIdentity.GetCurrent().User
+                ?? throw new InvalidOperationException(
+                    "Could not resolve the current Windows identity.");
+            var deniedSecurity = new FileSecurity(
+                credentialsPath,
+                AccessControlSections.Access);
+            var denyRule = new FileSystemAccessRule(
+                identity,
+                FileSystemRights.ReadData,
+                InheritanceFlags.None,
+                PropagationFlags.None,
+                AccessControlType.Deny);
+            deniedSecurity.AddAccessRule(denyRule);
+            credentialFile.SetAccessControl(deniedSecurity);
+
+            var action = () => store.LoadAsync();
+
+            await action.Should().ThrowAsync<CredentialStorageException>();
+            var restoredSecurity = credentialFile.GetAccessControl(
+                AccessControlSections.Owner |
+                AccessControlSections.Group |
+                AccessControlSections.Access);
+            restoredSecurity.RemoveAccessRuleSpecific(denyRule);
+            credentialFile.SetAccessControl(restoredSecurity);
+            originalSecurity = null;
+            File.Exists(credentialsPath).Should().BeTrue();
+            (await Sha256Async(credentialsPath)).Should().Equal(originalHash);
+            Directory.GetFiles(directory, "credentials.unreadable-*.dat")
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            if (originalSecurity is not null && File.Exists(credentialsPath))
+                new FileInfo(credentialsPath).SetAccessControl(originalSecurity);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_FileReleasedDuringBackoff_RetriesAndSucceeds()
+    {
+        var directory = Directory.CreateTempSubdirectory(
+            "mediamatch_secure_retry_").FullName;
+        var credentialsPath = Path.Combine(directory, "credentials.dat");
+        try
+        {
+            var encryption = new PrefixEncryption();
+            var store = new FileSecureCredentialStore(encryption, directory);
+            await store.SaveAsync(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [SecureCredentialKeys.OmdbApiKey] = "RETRY-SUCCESS"
+                });
+
+            using var holder = new FileStream(
+                credentialsPath,
+                FileMode.Open,
+                FileAccess.ReadWrite,
+                FileShare.None);
+            var loadTask = store.LoadAsync();
+            await Task.Delay(TimeSpan.FromMilliseconds(40));
+            holder.Close();
+
+            var loaded = await loadTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+            loaded[SecureCredentialKeys.OmdbApiKey].Should().Be("RETRY-SUCCESS");
+            Directory.GetFiles(directory, "credentials.unreadable-*.dat")
+                .Should().BeEmpty();
         }
         finally
         {
