@@ -756,6 +756,17 @@ public sealed class MediaMatchCommandLine
                     interaction,
                     cancellationToken));
         command.Add(clear);
+        var status = new Command("status", "Show persistent metadata cache statistics.");
+        status.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new CacheStatusRequest(CreateOutputOptions(parseResult, common)),
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        command.Add(status);
         return command;
     }
 

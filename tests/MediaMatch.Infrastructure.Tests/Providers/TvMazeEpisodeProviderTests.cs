@@ -106,7 +106,7 @@ public sealed class TvMazeEpisodeProviderTests
         var episodes = await provider.GetEpisodesAsync(
             new SearchResult("Breaking Bad", 169));
 
-        episodes.Should().HaveCount(2);
+        episodes.Should().HaveCount(3);
         episodes[0].Should().Be(new Episode(
             "Breaking Bad",
             1,
@@ -116,12 +116,35 @@ public sealed class TvMazeEpisodeProviderTests
             SeriesId: "169",
             SortOrder: SortOrder.Airdate));
         episodes[1].EpisodeNumber.Should().Be(2);
+        episodes[2].Season.Should().Be(0);
+        episodes[2].EpisodeNumber.Should().Be(1);
+        episodes[2].Special.Should().Be(1);
         handler.Protected().Verify(
             "SendAsync",
             Times.Once(),
             ItExpr.Is<HttpRequestMessage>(request =>
-                request.RequestUri!.PathAndQuery == "/shows/169/episodes"),
+                request.RequestUri!.PathAndQuery == "/shows/169/episodes?specials=1"),
             ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetEpisodesAsync_NumberedAndUnnumberedSpecials_AssignsUniqueSeasonZeroNumbers()
+    {
+        const string json = """
+            [
+              {"id":1,"season":0,"number":3,"name":"Numbered special","airdate":"2020-01-01"},
+              {"id":2,"season":0,"number":null,"name":"Unnumbered special","airdate":"2020-01-02"},
+              {"id":3,"season":0,"number":null,"name":"Another special","airdate":"2020-01-03"}
+            ]
+            """;
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, json));
+
+        var episodes = await provider.GetEpisodesAsync(
+            new SearchResult("Specials", 42));
+
+        episodes.Select(episode => episode.Season).Should().OnlyContain(season => season == 0);
+        episodes.Select(episode => episode.EpisodeNumber).Should().Equal(3, 4, 5);
+        episodes.Select(episode => episode.Special).Should().Equal(3, 4, 5);
     }
 
     [Theory]

@@ -5,6 +5,7 @@ using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
 using MediaMatch.Infrastructure.Http;
+using MediaMatch.Infrastructure.Observability;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Providers;
@@ -45,6 +46,9 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        using var activity = TelemetryConfig.Source.StartActivity(ActivityNames.ProviderSearch);
+        activity?.SetTag("provider.id", "tvmaze");
+        activity?.SetTag("media.kind", "tv");
         var config = GetConfiguration();
         var cacheKey = new MetadataCacheKey(
             "tvmaze",
@@ -73,7 +77,8 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
                         !string.IsNullOrWhiteSpace(result.Show.Name))
                     .Select(result => new SearchResult(
                         result.Show!.Name!,
-                        result.Show.Id))
+                        result.Show.Id,
+                        Status: result.Show.Status))
                     .ToList()
                     .AsReadOnly();
             },
@@ -90,6 +95,9 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(series);
+        using var activity = TelemetryConfig.Source.StartActivity(ActivityNames.ProviderEpisodes);
+        activity?.SetTag("provider.id", "tvmaze");
+        activity?.SetTag("media.kind", "tv");
         ValidateSeriesId(series.Id);
         if (sortOrder != SortOrder.Airdate)
         {
@@ -112,7 +120,7 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
             async token =>
             {
                 var url =
-                    $"{config.TvMazeBaseUrl.TrimEnd('/')}/shows/{series.Id}/episodes";
+                    $"{config.TvMazeBaseUrl.TrimEnd('/')}/shows/{series.Id}/episodes?specials=1";
                 _logger.LogDebug(
                     "TVmaze fetching episodes for {SeriesId}",
                     series.Id);
@@ -122,23 +130,42 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
                 if (response is null)
                     return Array.Empty<Episode>();
 
-                return response
+                var validRows = response
                     .Where(episode =>
+                        !string.IsNullOrWhiteSpace(episode.Name) &&
                         episode.Season.HasValue &&
                         episode.Season.Value >= 0 &&
-                        episode.Number.HasValue &&
-                        episode.Number.Value > 0 &&
-                        !string.IsNullOrWhiteSpace(episode.Name))
-                    .Select(episode => new Episode(
-                        SeriesName: series.Name,
-                        Season: episode.Season.GetValueOrDefault(),
-                        EpisodeNumber: episode.Number.GetValueOrDefault(),
-                        Title: episode.Name!,
-                        AbsoluteNumber: null,
-                        Special: episode.Season == 0 ? episode.Number : null,
-                        AirDate: SimpleDate.TryParse(episode.Airdate),
-                        SeriesId: series.Id.ToString(CultureInfo.InvariantCulture),
-                        SortOrder: SortOrder.Airdate))
+                        (episode.Number is > 0 || episode.Number is null))
+                    .OrderBy(episode => episode.Airdate ?? "9999-12-31")
+                    .ThenBy(episode => episode.Id ?? 0)
+                    .ToList();
+                var nextSpecial = validRows
+                    .Where(episode =>
+                        episode.Season == 0 &&
+                        episode.Number is > 0)
+                    .Select(episode => episode.Number!.Value)
+                    .DefaultIfEmpty()
+                    .Max() + 1;
+                return validRows
+                    .Select(episode =>
+                    {
+                        var isSpecial =
+                            episode.Season == 0 ||
+                            episode.Number is null;
+                        var episodeNumber = isSpecial
+                            ? episode.Number ?? nextSpecial++
+                            : episode.Number.GetValueOrDefault();
+                        return new Episode(
+                            SeriesName: series.Name,
+                            Season: isSpecial ? 0 : episode.Season.GetValueOrDefault(),
+                            EpisodeNumber: episodeNumber,
+                            Title: episode.Name!,
+                            AbsoluteNumber: null,
+                            Special: isSpecial ? episodeNumber : null,
+                            AirDate: SimpleDate.TryParse(episode.Airdate),
+                            SeriesId: series.Id.ToString(CultureInfo.InvariantCulture),
+                            SortOrder: SortOrder.Airdate);
+                    })
                     .OrderBy(episode => episode.AirDate ?? new SimpleDate(9999, 12, 31))
                     .ThenBy(episode => episode.Season)
                     .ThenBy(episode => episode.EpisodeNumber)
@@ -148,7 +175,10 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
             MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
             ct: ct,
-            isCacheable: static episodes => episodes.Count > 0).ConfigureAwait(false);
+            isCacheable: static episodes => episodes.Count > 0,
+            ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
+                series.Status,
+                TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -252,6 +282,7 @@ public sealed partial class TvMazeEpisodeProvider : IEpisodeProvider, IConfigure
 
     private sealed class TvMazeEpisode
     {
+        public int? Id { get; set; }
         public int? Season { get; set; }
         public int? Number { get; set; }
         public string? Name { get; set; }

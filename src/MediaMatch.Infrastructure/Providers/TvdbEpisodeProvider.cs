@@ -100,7 +100,8 @@ public sealed partial class TvdbEpisodeProvider :
                     .Select(r => new SearchResult(
                         Name: r.Name ?? string.Empty,
                         Id: int.Parse(r.TvdbId!, CultureInfo.InvariantCulture),
-                        AliasNames: r.Aliases))
+                        AliasNames: r.Aliases,
+                        Status: r.Status))
                     .ToList()
                     .AsReadOnly();
             },
@@ -200,7 +201,10 @@ public sealed partial class TvdbEpisodeProvider :
             MetadataCacheJsonSerializerContext.GetTypeInfo<IReadOnlyList<Episode>>(),
             ttl: TimeSpan.FromMinutes(config.CacheTtlMinutes),
             ct: ct,
-            isCacheable: static results => results.Count > 0).ConfigureAwait(false);
+            isCacheable: static results => results.Count > 0,
+            ttlSelector: _ => MetadataCachePolicy.GetSeriesTtl(
+                series.Status,
+                TimeSpan.FromMinutes(config.CacheTtlMinutes))).ConfigureAwait(false);
         }
         catch (HttpRequestException ex) when (
             ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
@@ -393,6 +397,7 @@ public sealed partial class TvdbEpisodeProvider :
         public string? TvdbId { get; set; }
         public string? Name { get; set; }
         public List<string>? Aliases { get; set; }
+        public string? Status { get; set; }
     }
 
     private sealed class TvdbEpisodesData

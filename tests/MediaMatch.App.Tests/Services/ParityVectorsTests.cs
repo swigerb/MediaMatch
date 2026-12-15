@@ -137,6 +137,7 @@ public sealed class ParityVectorsTests
         yield return Vector("ParityVectors.Rename_ActionTest", ["rename", "--path", "{source}", "--action", "test", "--no-guess", "--format", "json"]);
         yield return Vector("ParityVectors.Subtitle", ["subtitle", "--path", "{source}", "--language", "en", "--format", "json"]);
         yield return Vector("ParityVectors.CacheClear", ["cache", "clear", "--format", "json"]);
+        yield return Vector("ParityVectors.CacheStatus", ["cache", "status", "--json"]);
         yield return Vector("ParityVectors.ConfigDump", ["--config-dump", "--format", "json"]);
         yield return Vector("ParityVectors.ConfigGet", ["config", "get", "tmdb_api_key", "--reveal", "--format", "json"]);
         yield return Vector("ParityVectors.ConfigList", ["config", "list", "--format", "json"]);
@@ -335,6 +336,7 @@ public sealed class ParityVectorsTests
                 rename.PlanPath,
             SubtitleRequest subtitle => "subtitle|" + subtitle.Path + "|" + subtitle.Language,
             CacheClearRequest => "cache-clear",
+            CacheStatusRequest => "cache-status",
             ConfigSetRequest set => "config-set|" + set.Key,
             ConfigGetRequest get => "config-get|" + get.Key + "|" + get.Reveal,
             ConfigListRequest list => "config-list|" + list.Reveal,

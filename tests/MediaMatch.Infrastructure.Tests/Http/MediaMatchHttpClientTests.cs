@@ -123,8 +123,8 @@ public sealed partial class MediaMatchHttpClientTests
             ? sut.PostAsync<object, TestPayload>("https://test.local/api", new { value = 1 })
             : sut.GetAsync<TestPayload>("https://test.local/api");
 
-        var exception = await act.Should().ThrowAsync<HttpRequestException>();
-        exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        var result = await act();
+        result.Should().BeNull();
         attempts.Should().Be(3);
     }
 
@@ -159,8 +159,8 @@ public sealed partial class MediaMatchHttpClientTests
                 "https://test.local/api",
                 HttpJsonContext.Default.TestPayload);
 
-        var exception = await act.Should().ThrowAsync<HttpRequestException>();
-        exception.Which.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        var result = await act();
+        result.Should().BeNull();
         attempts.Should().Be(3);
     }
 
@@ -389,9 +389,10 @@ public sealed partial class MediaMatchHttpClientTests
         services.AddSingleton(factory.Object);
         using var provider = services.BuildServiceProvider();
 
-        var act = () => provider.GetRequiredService<MediaMatchHttpClient>().GetAsync<TestPayload>("https://test.local/api");
+        var result = await provider.GetRequiredService<MediaMatchHttpClient>()
+            .GetAsync<TestPayload>("https://test.local/api");
 
-        await act.Should().ThrowAsync<HttpRequestException>();
+        result.Should().BeNull();
         attempts.Should().Be(1);
     }
 
@@ -507,8 +508,7 @@ public sealed partial class MediaMatchHttpClientTests
             await Task.Yield();
         }
 
-        var act = () => operation.WaitAsync(TimeSpan.FromSeconds(5));
-        await act.Should().ThrowAsync<HttpRequestException>();
+        (await operation.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeNull();
         attempts.Should().Be(3);
     }
 

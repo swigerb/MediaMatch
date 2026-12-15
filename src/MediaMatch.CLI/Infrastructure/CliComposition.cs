@@ -8,6 +8,7 @@ using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Persistence;
+using MediaMatch.Infrastructure.Sqlite;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
@@ -83,6 +84,8 @@ internal static class CliComposition
             persistentCacheDirectory: Path.Combine(paths.SettingsDirectory, "cache"));
         services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
         services.AddSingleton<TieredMetadataResolver>();
+        services.AddMediaMatchSqliteCache(
+            Path.Combine(paths.SettingsDirectory, "cache"));
 
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();

@@ -114,6 +114,7 @@
     <ProjectReference Include="..\MediaMatch.Application\MediaMatch.Application.csproj" />
     <ProjectReference Include="..\MediaMatch.Commands\MediaMatch.Commands.csproj" />
     <ProjectReference Include="..\MediaMatch.Infrastructure\MediaMatch.Infrastructure.csproj" />
+    <ProjectReference Include="..\MediaMatch.Infrastructure.Sqlite\MediaMatch.Infrastructure.Sqlite.csproj" />
   </ItemGroup>
 
   <ItemGroup>

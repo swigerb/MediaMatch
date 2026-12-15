@@ -123,6 +123,14 @@ internal sealed class CliCommandExecutor(
                     },
                     cancellationToken)
                 .ConfigureAwait(false),
+            CacheStatusRequest => await Create<CacheStatusCommand>()
+                .ExecuteAsync(
+                    new CacheClearSettings
+                    {
+                        Format = Format(request.Output)
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false),
             ConfigSetRequest set => await Create<ConfigSetCommand>()
                 .ExecuteAsync(
                     null!,

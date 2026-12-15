@@ -379,6 +379,19 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task CacheStatus_ProductionEntryPoint_ReportsSqliteStatistics()
+    {
+        using var fixture = new CliProcessFixture();
+        var result = await fixture.RunAsync("cache", "status", "--json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("command").GetString().Should().Be("cache status");
+        document.RootElement.GetProperty("items").GetProperty("store").GetString()
+            .Should().Be("sqlite");
+    }
+
+    [Fact]
     public async Task MatchJson_EmptyDirectory_ReturnsValidSuccessEnvelope()
     {
         using var fixture = new CliProcessFixture();
@@ -1140,7 +1153,13 @@ public sealed class ProductionEntrypointTests
             new HttpClient(handler.Object),
             NullLogger<MediaMatchHttpClient>.Instance,
             maxRetries: 0);
-        services.AddSingleton(http);
+        var providerClientFactory = new Mock<IProviderHttpClientFactory>();
+        providerClientFactory
+            .Setup(factory => factory.Create(
+                It.IsAny<string>(),
+                It.IsAny<int>()))
+            .Returns(http);
+        services.AddSingleton(providerClientFactory.Object);
 
         using var provider = services.BuildServiceProvider();
         var tmdb = provider.GetServices<IMovieProvider>()

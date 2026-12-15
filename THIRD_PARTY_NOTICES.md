@@ -9,9 +9,10 @@ assets. Keep upstream license, copyright, and NOTICE files intact.
 The files in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) preserve the upstream
 texts, not rewritten summaries of MIT, BSD, Apache, or platform terms.
 [The machine-readable inventory](THIRD_PARTY_LICENSES/package-inventory.json)
-records 62 package/version entries from the Windows App, Commands, and CLI dependency
+records 83 package/version entries from the Windows App, Commands, and CLI dependency
 graphs originally captured at upgrade commit
-`02cd5ee50173e589516a5de4cb6cb50a931a1dad`, including the self-contained
+`02cd5ee50173e589516a5de4cb6cb50a931a1dad` and expanded for the META-02
+resilience and SQLite dependencies, including the self-contained
 Windows x64 runtime and Windows SDK reference pack. The runtime entry was
 refreshed from a .NET 11.0.101 self-contained publish to 11.0.1. The inventory
 includes direct, transitive, and build-only packages; inclusion does not imply
@@ -31,7 +32,9 @@ third-party, tooling and file-licensed packages. It is a review record, not a
 claim that every package is redistributed or independently supported.
 
 The inventory covers Windows App SDK 2.7.0, .NET runtime 11.0.1,
-Microsoft.Extensions 11.0.1, OpenTelemetry 1.21.0, Serilog 4.4.2,
+Microsoft.Extensions 11.0.1/11.1.0, Microsoft.Data.Sqlite 11.0.1,
+Polly 8.7.0, SQLite 3.53.4, SQLitePCLRaw 3.0.5,
+OpenTelemetry 1.21.0, Serilog 4.4.2,
 Scriban 7.6.1, Spectre.Console 0.57.2, System.CommandLine 3.0.1, Velopack 1.2.161, and their resolved
 dependencies. The [Windows SDK terms](THIRD_PARTY_LICENSES/WindowsSDK-sdk_license.rtf)
 are retained in their original RTF format from the official download referenced
@@ -44,7 +47,7 @@ The Windows app references `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer`
 declares the MIT expression and identifies `microsoft/winappCli` commit
 `e5cedcc04921f6f74535cf45668292203e439d45`. This analyzer runs during builds
 and is not a shipped runtime component, so this metadata does not add an
-analyzer payload to the publish notices. It is not part of the 62-package
+analyzer payload to the publish notices. It is not part of the 83-package
 inventory captured at `02cd5ee50173e589516a5de4cb6cb50a931a1dad`.
 
 WinUIAnalyzer 0.8.0 reports WUI2003 for the existing

@@ -14,6 +14,7 @@ using MediaMatch.Application.Pipeline;
 using MediaMatch.Application.Services;
 using MediaMatch.EndToEnd.Tests.Fixtures;
 using MediaMatch.Infrastructure;
+using MediaMatch.Infrastructure.Http;
 using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -487,7 +488,7 @@ public sealed class ProductionEpisodeIdentityE2ETests
         };
 
         var services = new ServiceCollection();
-        services.AddHttpClient(string.Empty)
+        services.AddHttpClient(ProviderHttpClientNames.Tvdb)
             .ConfigurePrimaryHttpMessageHandler(() => handler);
         services.AddMediaMatchInfrastructure(
             config: config,

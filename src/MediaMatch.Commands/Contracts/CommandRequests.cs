@@ -81,6 +81,10 @@ public sealed record CacheClearRequest(
     CommandOutputOptions Output)
     : CommandRequest("cache clear", Output);
 
+public sealed record CacheStatusRequest(
+    CommandOutputOptions Output)
+    : CommandRequest("cache status", Output);
+
 public sealed record ConfigSetRequest(
     string Key,
     string Value,
