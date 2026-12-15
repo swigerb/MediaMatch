@@ -199,17 +199,23 @@ public sealed class LocalImdbIndexServiceTests : IDisposable
             new(false),
             acceptTerms: true,
             ct: cancellation.Token);
-        await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        try
+        {
+            await handler.RequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
 
-        var search = refreshing.SearchAsync("Synthetic Installed", 2024);
-        var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(2)));
+            var search = refreshing.SearchAsync("Synthetic Installed", 2024);
+            var completed = await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(2)));
 
-        completed.Should().BeSameAs(search);
-        (await search).Should().ContainSingle(item => item.ImdbId == "tt9350001");
-        update.IsCompleted.Should().BeFalse();
-        cancellation.Cancel();
-        await update.Invoking(async task => await task)
-            .Should().ThrowAsync<OperationCanceledException>();
+            completed.Should().BeSameAs(search);
+            (await search).Should().ContainSingle(item => item.ImdbId == "tt9350001");
+            update.IsCompleted.Should().BeFalse();
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await update.Invoking(async task => await task)
+                .Should().ThrowAsync<OperationCanceledException>();
+        }
     }
 
     private LocalImdbIndexService CreateService(HttpMessageHandler handler) =>
