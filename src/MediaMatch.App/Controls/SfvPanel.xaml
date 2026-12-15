@@ -45,6 +45,20 @@
                         Padding="4,6"
                         ColumnSpacing="12"
                         AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}">
+                        <Grid.ContextFlyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem
+                                    Text="Inspect MediaInfo"
+                                    Tag="{x:Bind FilePath, Mode=OneWay}"
+                                    Click="InspectMediaInfo_Click"
+                                    AutomationProperties.Name="Inspect checksum file in MediaInfo"
+                                    AutomationProperties.AutomationId="InspectSfvFileMediaInfo">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE946;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Grid.ContextFlyout>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="32" />
                             <ColumnDefinition Width="*" />

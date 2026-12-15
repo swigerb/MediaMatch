@@ -78,6 +78,20 @@
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:ListFileItemViewModel">
                         <Grid Padding="4,6" ColumnSpacing="12">
+                            <Grid.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem
+                                        Text="Inspect MediaInfo"
+                                        Tag="{x:Bind FilePath, Mode=OneWay}"
+                                        Click="InspectMediaInfo_Click"
+                                        AutomationProperties.Name="Inspect listed file in MediaInfo"
+                                        AutomationProperties.AutomationId="InspectListFileMediaInfo">
+                                        <MenuFlyoutItem.Icon>
+                                            <FontIcon Glyph="&#xE946;" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Grid.ContextFlyout>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />

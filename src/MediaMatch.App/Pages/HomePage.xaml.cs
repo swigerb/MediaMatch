@@ -39,6 +39,9 @@ public sealed partial class HomePage : Page
         ListPanel.SetViewModel(App.GetService<ListPanelViewModel>());
         FilterPanel.UseLoadedRenameFilesRequested += FilterPanel_UseLoadedRenameFilesRequested;
         FilterPanel.SendFilteredFilesRequested += FilterPanel_SendFilteredFilesRequested;
+        FilterPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
+        SfvPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
+        ListPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
 
         // Wire the notification InfoBar to the NotificationService
         var notificationService = App.GetService<NotificationService>();
@@ -685,10 +688,27 @@ public sealed partial class HomePage : Page
         await ShowMediaInfoInspectorAsync(selected.Count == 1 ? selected[0].FilePath : null);
     }
 
+    private async void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })
+            await ShowMediaInfoInspectorAsync(filePath);
+    }
+
+    private async void Panel_InspectMediaInfoRequested(string filePath) =>
+        await ShowMediaInfoInspectorAsync(filePath);
+
     private async Task ShowMediaInfoInspectorAsync(string? filePath)
     {
-        var vm = App.GetService<MediaInfoInspectorViewModel>();
-        await App.GetService<IDialogService>()
-            .ShowAsync(new MediaInfoInspectorDialog(vm, filePath));
+        try
+        {
+            var vm = App.GetService<MediaInfoInspectorViewModel>();
+            await App.GetService<IDialogService>()
+                .ShowAsync(new MediaInfoInspectorDialog(vm, filePath));
+        }
+        catch (Exception ex)
+        {
+            App.GetService<ILogger<HomePage>>()
+                .LogWarning(ex, "Unable to show the MediaInfo inspector");
+        }
     }
 }

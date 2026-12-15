@@ -1327,8 +1327,52 @@ public sealed class WinUiSafetyRegressionTests
                 element.Name.LocalName == "TextBlock" &&
                 (string?)element.Attribute("Text") == "No media file selected");
         document.Descendants().Should().Contain(
-            element => element.Name.LocalName == "Pivot",
-            "populated media inspection must retain its tabbed view");
+            element => element.Name.LocalName == "TabView" &&
+                (string?)element.Attribute("IsAddTabButtonVisible") == "False",
+            "WinUI media inspection must use supported non-closable tabs");
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "TabViewItem")
+            .Should().HaveCount(4)
+            .And.OnlyContain(element =>
+                (string?)element.Attribute("IsClosable") == "False");
+        document.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "ToggleSwitch" &&
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "ShowRawMediaInfoToggle");
+    }
+
+    [Fact]
+    public void MediaInfoContextMenus_UseTheConcreteFileFromAllWorkflowLists()
+    {
+        AssertMediaInfoContextMenu(
+            "src/MediaMatch.App/Pages/HomePage.xaml",
+            "InspectRenameFileMediaInfo",
+            "Key");
+        AssertMediaInfoContextMenu(
+            "src/MediaMatch.App/Controls/FilterPanel.xaml",
+            "InspectFilterFileMediaInfo",
+            "FilePath");
+        AssertMediaInfoContextMenu(
+            "src/MediaMatch.App/Controls/SfvPanel.xaml",
+            "InspectSfvFileMediaInfo",
+            "FilePath");
+        AssertMediaInfoContextMenu(
+            "src/MediaMatch.App/Controls/ListPanel.xaml",
+            "InspectListFileMediaInfo",
+            "FilePath");
+    }
+
+    private static void AssertMediaInfoContextMenu(string path, string automationId, string tagPath)
+    {
+        var document = XDocument.Parse(Read(path));
+        var menuItem = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "MenuFlyoutItem" &&
+                (string?)element.Attribute("AutomationProperties.AutomationId") == automationId);
+
+        ((string?)menuItem.Attribute("Click")).Should().Be("InspectMediaInfo_Click");
+        ((string?)menuItem.Attribute("Tag")).Should()
+            .Be($"{{x:Bind {tagPath}, Mode=OneWay}}");
     }
 
     [Fact]
