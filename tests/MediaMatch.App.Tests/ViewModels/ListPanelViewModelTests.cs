@@ -25,6 +25,7 @@ public sealed class ListPanelViewModelTests
                 "Sequence - 04",
                 "Sequence - 06");
         vm.Files.Should().OnlyContain(file => file.IsGenerated);
+        vm.Files[0].ToString().Should().Be("Item 2 → Sequence - 02");
         vm.SendToRenameCommand.CanExecute(null).Should().BeFalse();
         vm.CanExport.Should().BeTrue();
     }
@@ -119,6 +120,7 @@ public sealed class ListPanelViewModelTests
             vm.Files.Should().ContainSingle();
             vm.Files[0].FilePath.Should().Be(Path.GetFullPath(path));
             vm.Files[0].IsGenerated.Should().BeFalse();
+            vm.Files[0].ToString().Should().StartWith(vm.Files[0].FileName);
         }
         finally
         {

@@ -522,6 +522,10 @@ public partial class ListFileItemViewModel : ViewModelBase
 
     /// <summary>Gets or sets whether this entry has no source file.</summary>
     public bool IsGenerated { get; init; }
+
+    public override string ToString() => string.IsNullOrWhiteSpace(Output) || Output == FileName
+        ? FileName
+        : $"{FileName} → {Output}";
 }
 
 /// <summary>Describes a non-mutating List-to-Rename handoff.</summary>

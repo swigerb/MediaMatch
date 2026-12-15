@@ -45,6 +45,7 @@ public sealed partial class HomePage : Page
         FilterPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         SfvPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         ListPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
+        HomeContentGrid.ContextRequested += HomeContentGrid_ContextRequested;
 
         // Wire the notification InfoBar to the NotificationService
         var notificationService = App.GetService<NotificationService>();
@@ -709,6 +710,30 @@ public sealed partial class HomePage : Page
     {
         var selected = ViewModel.OriginalFiles.Where(file => file.IsSelected).ToList();
         await ShowMediaInfoInspectorAsync(selected.Count == 1 ? selected[0].FilePath : null);
+    }
+
+    private void HomeContentGrid_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        // Keyboard requests originate on the container, above the template's file flyout.
+        if (args.TryGetPosition(sender, out _))
+            return;
+
+        for (var element = args.OriginalSource as DependencyObject; element is not null;
+             element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or PasswordBox or RichEditBox or AutoSuggestBox)
+                return;
+            if (element is not ListViewItem row)
+                continue;
+
+            if (row.ContentTemplateRoot is FrameworkElement { ContextFlyout: MenuFlyout menu } target &&
+                menu.Items.FirstOrDefault() is MenuFlyoutItem { Tag: string { Length: > 0 } })
+            {
+                args.Handled = true;
+                menu.ShowAt(target);
+            }
+            return;
+        }
     }
 
     private async void InspectMediaInfo_Click(object sender, RoutedEventArgs e)

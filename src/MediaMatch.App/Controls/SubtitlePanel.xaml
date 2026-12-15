@@ -142,7 +142,7 @@
                 <Button
                     Content="Open API key settings"
                     Command="{x:Bind ViewModel.OpenSettingsCommand}"
-                    AutomationProperties.Name="Open Settings API keys"
+                    AutomationProperties.Name="Open API key settings"
                     AutomationProperties.AutomationId="OpenSubtitleApiKeySettingsButton" />
             </InfoBar.ActionButton>
         </InfoBar>
@@ -245,7 +245,7 @@
                 Text="{x:Bind ViewModel.DownloadHint, Mode=OneWay}"
                 TextWrapping="Wrap"
                 Visibility="{x:Bind local:SubtitlePanel.ShowDownloadHint(ViewModel.CanDownload), Mode=OneWay}"
-                AutomationProperties.Name="Subtitle download availability"
+                AutomationProperties.Name="{x:Bind ViewModel.DownloadHint, Mode=OneWay}"
                 AutomationProperties.LiveSetting="Polite" />
         </Grid>
 
