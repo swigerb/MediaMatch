@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Matching;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Caching;
@@ -180,7 +181,7 @@ public sealed partial class WikidataMovieProvider :
             "movie-external-id",
             MetadataCacheKey.SerializeIdentity(idType.ToString(), normalized),
             language,
-            "1");
+            "2");
         try
         {
             return await _cache.GetOrCreateAsync(
@@ -272,7 +273,7 @@ public sealed partial class WikidataMovieProvider :
             "movie-search",
             MetadataCacheKey.SerializeIdentity(normalizedQuery, year),
             language,
-            "2");
+            "3");
         try
         {
             return await _cache.GetOrCreateAsync(
@@ -525,11 +526,11 @@ public sealed partial class WikidataMovieProvider :
             : titles.Prepend(canonicalTitle).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var titleSimilarity = allTitles.Count == 0 || normalizedQuery.Length == 0
             ? 1f
-            : allTitles.Max(title => GetTitleSimilarity(normalizedQuery, title));
+            : allTitles.Max(title => TitleSimilarity.Compare(normalizedQuery, title));
         var selectedTitle = normalizedQuery.Length == 0
             ? canonicalTitle ?? allTitles.FirstOrDefault()
             : allTitles
-                .OrderByDescending(title => GetTitleSimilarity(normalizedQuery, title))
+                .OrderByDescending(title => TitleSimilarity.Compare(normalizedQuery, title))
                 .ThenBy(title => title, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();
         var selectedYear = requestedYear.HasValue && years.Contains(requestedYear.Value)
@@ -567,7 +568,7 @@ public sealed partial class WikidataMovieProvider :
             GetStringClaim(entity, "P345"),
             GetTmdbId(entity)?.ToString(CultureInfo.InvariantCulture),
             GetLanguage(entity),
-            GetCountry(entity),
+            null,
             aliases,
             searchIndex,
             titleSimilarity,
@@ -578,7 +579,7 @@ public sealed partial class WikidataMovieProvider :
     private static MediaCandidate CreateCandidate(WikidataMovieMatch match) =>
         new(
             match.Qid,
-            match.CanonicalTitle,
+            match.Title,
             MediaKinds.Movie,
             PremiereYear: match.Year > 0 ? match.Year : null,
             Country: match.Country,
@@ -615,13 +616,6 @@ public sealed partial class WikidataMovieProvider :
                 .Equals(externalId, StringComparison.Ordinal) == true,
             _ => false
         };
-
-    private static string? GetCountry(WikidataEntity entity) =>
-        GetEntityClaims(entity, "P495")
-            .Select(GetClaimValue)
-            .Where(value => value.ValueKind == JsonValueKind.Object)
-            .Select(value => GetStringProperty(value, "id"))
-            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
     private static IReadOnlyList<int> GetYears(WikidataEntity entity) =>
         GetEntityClaims(entity, "P577")
@@ -790,49 +784,6 @@ public sealed partial class WikidataMovieProvider :
             ? year
             : 0;
     }
-
-    private static float GetTitleSimilarity(string left, string right)
-    {
-        var normalizedLeft = NormalizeTitle(left);
-        var normalizedRight = NormalizeTitle(right);
-        if (normalizedLeft.Length == 0 || normalizedRight.Length == 0)
-            return 0;
-        if (normalizedLeft.Equals(normalizedRight, StringComparison.Ordinal))
-            return 1;
-
-        var commonLength = LongestCommonSubsequenceLength(
-            normalizedLeft,
-            normalizedRight);
-        return 2f * commonLength /
-            (normalizedLeft.Length + normalizedRight.Length);
-    }
-
-    private static int LongestCommonSubsequenceLength(
-        ReadOnlySpan<char> left,
-        ReadOnlySpan<char> right)
-    {
-        var previous = new int[right.Length + 1];
-        var current = new int[right.Length + 1];
-        for (var i = 1; i <= left.Length; i++)
-        {
-            for (var j = 1; j <= right.Length; j++)
-            {
-                current[j] = left[i - 1] == right[j - 1]
-                    ? previous[j - 1] + 1
-                    : Math.Max(previous[j], current[j - 1]);
-            }
-
-            (previous, current) = (current, previous);
-            Array.Clear(current);
-        }
-
-        return previous[right.Length];
-    }
-
-    private static string NormalizeTitle(string value) =>
-        string.Concat(value
-            .Where(char.IsLetterOrDigit)
-            .Select(char.ToUpperInvariant));
 
     private static string NormalizeQid(string value) =>
         WikidataProviderId.Normalize(value);

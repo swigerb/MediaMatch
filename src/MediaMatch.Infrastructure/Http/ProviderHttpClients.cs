@@ -147,7 +147,8 @@ public static class ProviderHttpClients
             useInternalTransportPolicies: false);
     }
 
-    internal static string GetUserAgent()
+    /// <summary>Returns the versioned User-Agent used for provider requests.</summary>
+    public static string GetUserAgent()
     {
         var version = typeof(MediaMatchHttpClient).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()

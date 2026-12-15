@@ -289,7 +289,7 @@ public sealed class WikidataMovieProviderTests
     }
 
     [Fact]
-    public async Task SearchAsync_429RetryAfter_RetriesWithinBoundedBudgetAndUsesIdentifiedUserAgent()
+    public async Task SearchAsync_429RetryAfter_UsesPerRequestUserAgentOverInjectedDefault()
     {
         var requests = new List<HttpRequestMessage>();
         var call = 0;
@@ -406,7 +406,7 @@ public sealed class WikidataMovieProviderTests
             candidate!.ProviderId.Should().Be("Q4242");
             candidate.Title.Should().Be("Dune");
             candidate.PremiereYear.Should().Be(2021);
-            candidate.Country.Should().Be("Q30");
+            candidate.Country.Should().BeNull();
             candidate.ExternalIds.WikidataId.Should().Be("Q4242");
             candidate.ExternalIds.ImdbId.Should().Be("tt1160419");
             candidate.ExternalIds.TmdbId.Should().Be("438631");
@@ -589,6 +589,7 @@ public sealed class WikidataMovieProviderTests
             {
               "query": {
                 "search": [
+                  { "ns": 0, "title": "Q9999", "snippet": "Decoy" },
                   { "ns": 0, "title": "Q4242", "snippet": "Dune" }
                 ]
               }
@@ -597,6 +598,15 @@ public sealed class WikidataMovieProviderTests
         const string entities = """
             {
               "entities": {
+                "Q9999": {
+                  "labels": { "en": { "language": "en", "value": "Dune Decoy" } },
+                  "claims": {
+                    "P31": [{ "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": { "id": "Q11424" } } } }],
+                    "P577": [{ "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": { "time": "+1984-01-01T00:00:00Z", "precision": 11 } } } }],
+                    "P345": [{ "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": "tt9999999" } } }],
+                    "P4947": [{ "rank": "normal", "mainsnak": { "snaktype": "value", "datavalue": { "value": "999999" } } }]
+                  }
+                },
                 "Q4242": {
                   "labels": { "en": { "language": "en", "value": "Dune" } },
                   "aliases": {
@@ -633,7 +643,7 @@ public sealed class WikidataMovieProviderTests
     {
         var httpClient = new HttpClient(handler);
         httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(
-            ProviderHttpClients.GetUserAgent());
+            "FixtureClient/9.9");
         var http = new MediaMatchHttpClient(
             httpClient,
             NullLogger<MediaMatchHttpClient>.Instance,
