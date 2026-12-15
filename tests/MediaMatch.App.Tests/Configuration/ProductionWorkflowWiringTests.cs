@@ -16,6 +16,7 @@ using MediaMatch.Core.Services;
 using MediaMatch.Commands;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Providers;
+using MediaMatch.Infrastructure.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -24,6 +25,50 @@ namespace MediaMatch.App.Tests.Configuration;
 
 public sealed class ProductionWorkflowWiringTests
 {
+    [Fact]
+    public void DesktopProductionProviders_AllHaveHttpsAttributionMetadata()
+    {
+        var cacheDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_attribution_cache_");
+        var profileDirectory =
+            Directory.CreateTempSubdirectory("mediamatch_attribution_profile_");
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddMediaMatchInfrastructure(
+                new ApiConfiguration { MaxRetries = 0 },
+                appSettings: new AppSettings(),
+                persistentCacheDirectory: cacheDirectory.FullName);
+            services.AddMediaMatchLocalImdbIndex(profileDirectory.FullName);
+            services.AddDesktopWorkflows();
+            using var provider = services.BuildServiceProvider();
+
+            var providers = provider.GetServices<IMediaMetadataProvider>().ToList();
+
+            providers.Should().NotBeEmpty();
+            foreach (var metadataProvider in providers)
+            {
+                metadataProvider.AttributionText.Should().NotBeNullOrWhiteSpace(
+                    $"{metadataProvider.Id} must credit its metadata source");
+                Uri.TryCreate(
+                    metadataProvider.AttributionUrl,
+                    UriKind.Absolute,
+                    out var attributionUri).Should().BeTrue(
+                    $"{metadataProvider.Id} must have an absolute attribution URL");
+                attributionUri!.Scheme.Should().Be(Uri.UriSchemeHttps);
+            }
+
+            providers.Single(candidate =>
+                candidate.Id.Equals("tvmaze", StringComparison.Ordinal))
+                .DisplayName.Should().Be("TVmaze");
+        }
+        finally
+        {
+            profileDirectory.Delete(recursive: true);
+            cacheDirectory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void DesktopProductionCatalog_RegistryCatalogAndPipelineDatasources_MatchPerKind()
     {

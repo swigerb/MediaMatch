@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using MediaMatch.Application.Metadata;
 #if !MEDIAMATH_TESTS
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -49,12 +50,20 @@ public static class AppEnvironmentReport
             $".NET: {frameworkDescription}");
 }
 
-#if !MEDIAMATH_TESTS
 /// <summary>
 /// ViewModel for the About page — version info, links, and credits.
 /// </summary>
 public partial class AboutViewModel : ViewModelBase
 {
+    public AboutViewModel(AboutAttributionModel attributions)
+    {
+        ArgumentNullException.ThrowIfNull(attributions);
+        Attributions = attributions;
+    }
+
+    /// <summary>Gets registry-backed metadata attribution for the About page.</summary>
+    public AboutAttributionModel Attributions { get; }
+
     /// <summary>Gets the application name.</summary>
     public string AppName => "Media Match";
 
@@ -83,6 +92,7 @@ public partial class AboutViewModel : ViewModelBase
     /// <summary>Gets the GitHub repository URL.</summary>
     public string GitHubUrl => "https://github.com/swigerb/MediaMatch";
 
+#if !MEDIAMATH_TESTS
     [RelayCommand]
     private async Task OpenGitHubAsync()
     {
@@ -110,5 +120,5 @@ public partial class AboutViewModel : ViewModelBase
             CopyStatus = "Could not copy version and environment. Check the clipboard and try again.";
         }
     }
-}
 #endif
+}
