@@ -310,7 +310,8 @@
                 Label="Match"
                 IsCompact="False"
                 Command="{x:Bind ViewModel.MatchCommand}"
-                ToolTipService.ToolTip="Generate a rename preview for checked source files, or all files when no selection was made"
+                ToolTipService.ToolTip="Preview selected files or all by default"
+                ToolTipService.Placement="Right"
                 AutomationProperties.Name="Match and preview files"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchPreviewButton" />

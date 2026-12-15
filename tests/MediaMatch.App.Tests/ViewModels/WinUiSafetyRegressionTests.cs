@@ -28,7 +28,9 @@ public sealed class WinUiSafetyRegressionTests
         var fixedHeight = (int)shellRows[0].Attribute("Height")! + (int)shellRows[2].Attribute("Height")!;
         var pageMinimum = (int)rows[0].Attribute("MinHeight")!;
         pageMinimum.Should().BeGreaterThanOrEqualTo(300);
-        var splitterHeight = (int)rows[1].Attribute("Height")!;
+        rows[1].Attribute("Height")!.Value.Should().Be("Auto");
+        var splitterHeight = (int)document.Descendants()
+            .Single(element => element.Name.LocalName == "GridSplitter").Attribute("Height")!;
         const int consoleMinimum = 220;
         (fixedHeight + pageMinimum + splitterHeight + consoleMinimum).Should()
             .BeLessThanOrEqualTo(640 - 10, "the minimum window must also fit the non-client frame");
@@ -1111,6 +1113,8 @@ public sealed class WinUiSafetyRegressionTests
         code.Should().Contain("MinimumConsoleHeight = 220");
         code.Should().Contain("MaximumConsoleHeight = 520");
         code.Should().Contain("Math.Clamp(requested, MinimumConsoleHeight, maximum)");
+        code.Should().Contain("ConsoleLayoutGrid.XamlRoot.Size.Height");
+        code.Should().Contain("new GridLength(Math.Min(height, available))");
         paneXaml.Should().NotContain("MaxHeight=\"260\"");
     }
 

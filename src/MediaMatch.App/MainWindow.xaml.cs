@@ -115,8 +115,12 @@ public sealed partial class MainWindow : Window
         ApplyMinimumWindowSize();
     }
 
-    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) =>
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args)
+    {
         ApplyMinimumWindowSize();
+        if (ConsolePane.Visibility == Visibility.Visible)
+            SetConsoleHeight(_consoleHeight);
+    }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
@@ -167,7 +171,6 @@ public sealed partial class MainWindow : Window
                 _consoleReturnFocus =
                     FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
             ConsoleContentRow.MinHeight = MinimumConsoleHeight;
-            ConsoleContentRow.MaxHeight = MaximumConsoleHeight;
             SetConsoleHeight(_consoleHeight);
             ConsoleSplitter.Visibility = Visibility.Visible;
             ConsolePane.Visibility = Visibility.Visible;
@@ -187,6 +190,12 @@ public sealed partial class MainWindow : Window
             control.Focus(FocusState.Programmatic);
     }
 
+    // A fixed-height console can make the grid's desired size exceed the window on restore.
+    private double AvailableConsoleHeight => Math.Clamp(
+        ConsoleLayoutGrid.XamlRoot.Size.Height - TitleRow.Height.Value - FooterRow.Height.Value
+            - WorkspaceRow.MinHeight - ConsoleSplitter.Height,
+        MinimumConsoleHeight, MaximumConsoleHeight);
+
     private void ConsoleSplitter_ResizeRequested(
         object sender,
         GridSplitterResizeEventArgs e)
@@ -194,11 +203,7 @@ public sealed partial class MainWindow : Window
         if (ConsolePane.Visibility != Visibility.Visible)
             return;
 
-        var maximum = Math.Min(
-            MaximumConsoleHeight,
-            Math.Max(
-                MinimumConsoleHeight,
-                ConsoleLayoutGrid.ActualHeight - 300 - ConsoleSplitter.ActualHeight));
+        var maximum = AvailableConsoleHeight;
         var requested = e.Target switch
         {
             GridSplitterResizeTarget.Minimum => MinimumConsoleHeight,
@@ -211,7 +216,9 @@ public sealed partial class MainWindow : Window
     private void SetConsoleHeight(double height)
     {
         _consoleHeight = height;
-        ConsoleContentRow.Height = new GridLength(height);
+        var available = AvailableConsoleHeight;
+        ConsoleContentRow.MaxHeight = available;
+        ConsoleContentRow.Height = new GridLength(Math.Min(height, available));
     }
 
     private void ConfigureConsole()
