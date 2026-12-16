@@ -192,6 +192,7 @@ public partial class FileItemViewModel : ViewModelBase
     public string ReviewStatusLabel => ReviewState switch
     {
         _ when IsCompleted => "Renamed",
+        MatchReviewState.Pending => "Pending",
         MatchReviewState.Ready => "Ready",
         MatchReviewState.Ambiguous => "Needs choice",
         MatchReviewState.Conflict => "Conflict",
@@ -361,6 +362,14 @@ public partial class FileItemViewModel : ViewModelBase
         AppliedPath = string.Empty;
         AppliedAction = null;
         _completedOriginalPath = null;
+    }
+
+    /// <summary>Invalidates a reverted proposal so it must be reviewed by Match again.</summary>
+    public void ResetReviewAfterUndo()
+    {
+        IsSelected = false;
+        IsMatched = false;
+        ReviewState = MatchReviewState.Pending;
     }
 
     /// <summary>Mirrors the state of this file's Matched Names row onto the source row.</summary>
@@ -575,6 +584,7 @@ public enum SourceMatchStatus
 /// <summary>Review state used consistently by counts, badges, actions, and workflow severity.</summary>
 public enum MatchReviewState
 {
+    Pending,
     Ready,
     Ambiguous,
     Conflict,

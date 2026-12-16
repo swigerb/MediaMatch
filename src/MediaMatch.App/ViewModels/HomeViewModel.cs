@@ -3020,6 +3020,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
              string.Equals(row.AppliedPath, newPath, StringComparison.OrdinalIgnoreCase))))
         {
             row.ClearCompletedState(restoreOriginalPath: true);
+            row.ResetReviewAfterUndo();
         }
 
         foreach (var row in OriginalFiles.Where(row =>

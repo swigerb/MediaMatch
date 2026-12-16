@@ -1,0 +1,186 @@
+using FluentAssertions;
+using MediaMatch.Application.Services;
+using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Enums;
+using MediaMatch.Core.Models;
+using MediaMatch.Core.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class V5UndoReviewStateRegressionTests
+{
+    [Fact]
+    public async Task SuccessfulUndo_ResetsRestoredReviewRowsAndKeepsApplyDisabled()
+    {
+        using var fixture = await UndoFixture.CreateAsync(2);
+
+        await fixture.ViewModel.MatchCommand.ExecuteAsync(null);
+        await fixture.ViewModel.RenameCommand.ExecuteAsync(null);
+        fixture.ViewModel.PairedReviewRows.Should()
+            .OnlyContain(row =>
+                row.IsCompleted &&
+                row.ReviewStatusLabel == "Renamed");
+        fixture.ViewModel.CompletedBatchId.Should().NotBeNull();
+        var sessionId = fixture.ViewModel.CompletedBatchId!.Value;
+        fixture.Undo.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync(fixture.RecordedEntries);
+        fixture.Undo.Setup(service => service.UndoSessionAsync(
+                sessionId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UndoSessionResult(
+                fixture.RecordedEntries.Select(entry => new UndoEntryResult(
+                    entry.EntryId,
+                    entry.OriginalPath,
+                    entry.NewPath,
+                    true,
+                    "Restored original.")).ToList()));
+        fixture.ViewModel.ConfirmUndoSessionOverride = _ => Task.FromResult(true);
+
+        await fixture.ViewModel.UndoLastCommand.ExecuteAsync(null);
+
+        fixture.ViewModel.PairedReviewRows.Should().HaveCount(2);
+        fixture.ViewModel.PairedReviewRows.Should().OnlyContain(row =>
+            !row.IsReviewMatched &&
+            !row.IsReviewSelected &&
+            row.ReviewStatusLabel == "Pending");
+        fixture.ViewModel.HasSelectableReviewedFiles.Should().BeFalse();
+        fixture.ViewModel.CanApplyRenames.Should().BeFalse();
+    }
+
+    private sealed class UndoFixture : IDisposable
+    {
+        private UndoFixture(
+            string root,
+            HomeViewModel viewModel,
+            Mock<IUndoService> undo)
+        {
+            Root = root;
+            ViewModel = viewModel;
+            Undo = undo;
+        }
+
+        public string Root { get; }
+        public HomeViewModel ViewModel { get; }
+        public Mock<IUndoService> Undo { get; }
+        public List<UndoEntry> RecordedEntries { get; } = [];
+
+        public static async Task<UndoFixture> CreateAsync(int fileCount)
+        {
+            var root = Directory.CreateTempSubdirectory(
+                "MediaMatch_v5_undo_review_").FullName;
+            try
+            {
+                var sourcePaths = Enumerable.Range(0, fileCount)
+                    .Select(index => Path.Combine(root, $"source-{index}.mkv"))
+                    .ToArray();
+                foreach (var path in sourcePaths)
+                    await File.WriteAllTextAsync(path, "source");
+                var preview = new Mock<IRenamePreviewService>();
+                preview.Setup(service => service.PreviewPlanAsync(
+                        It.IsAny<IReadOnlyList<string>>(),
+                        It.IsAny<string>(),
+                        root,
+                        RenameAction.Copy,
+                        It.IsAny<CancellationToken>()))
+                    .ReturnsAsync((
+                        IReadOnlyList<string> paths,
+                        string _,
+                        string outputRoot,
+                        RenameAction action,
+                        CancellationToken _) =>
+                        CreatePlan(paths, outputRoot, action));
+                var batch = new Mock<IBatchOperationService>();
+                batch.Setup(service => service.ExecuteAsync(
+                        It.IsAny<FileOrganizationPlan>(),
+                        It.IsAny<IProgress<BatchProgress>>(),
+                        It.IsAny<CancellationToken>()))
+                    .ReturnsAsync((
+                        FileOrganizationPlan plan,
+                        IProgress<BatchProgress> _,
+                        CancellationToken _) =>
+                        new BatchJob
+                        {
+                            Status = BatchStatus.Completed,
+                            CompletedCount = plan.Items.Count,
+                            Files = plan.Items.Select(item => new BatchFileItem
+                            {
+                                FilePath = item.OriginalPath,
+                                NewPath = item.NewPath,
+                                Status = BatchFileStatus.Success
+                            }).ToList()
+                        });
+                var undo = new Mock<IUndoService>();
+                var settings = new Mock<ISettingsRepository>();
+                settings.Setup(repository => repository.LoadAsync())
+                    .ReturnsAsync(new AppSettings
+                    {
+                        OutputFolders = new OutputFolderSettings
+                        {
+                            MoviesRoot = root,
+                            SeriesRoot = root
+                        }
+                    });
+                var viewModel = new HomeViewModel(
+                    batch.Object,
+                    undo.Object,
+                    null,
+                    NullLogger<HomeViewModel>.Instance,
+                    settings.Object,
+                    preview.Object);
+                viewModel.SelectedRenameActionIndex = 1;
+                viewModel.AddFiles(sourcePaths);
+                var fixture = new UndoFixture(root, viewModel, undo);
+                undo.Setup(service => service.RecordAsync(
+                        It.IsAny<IReadOnlyList<UndoEntry>>(),
+                        It.IsAny<Guid>(),
+                        It.IsAny<CancellationToken>()))
+                    .Callback<IReadOnlyList<UndoEntry>, Guid, CancellationToken>(
+                        (entries, sessionId, _) => fixture.RecordedEntries.AddRange(
+                            entries.Select(entry => entry with
+                            {
+                                EntryId = Guid.NewGuid(),
+                                SessionId = sessionId
+                            })))
+                    .Returns(Task.CompletedTask);
+                return fixture;
+            }
+            catch
+            {
+                Directory.Delete(root, recursive: true);
+                throw;
+            }
+        }
+
+        private static FileOrganizationPlan CreatePlan(
+            IReadOnlyList<string> paths,
+            string outputRoot,
+            RenameAction action) =>
+            new(
+                Guid.NewGuid(),
+                outputRoot,
+                action,
+                paths.Select((path, index) => new FileOrganizationResult(
+                    path,
+                    Path.Combine(outputRoot, $"renamed-{index}.mkv"),
+                    0.99f,
+                    MediaType.Movie,
+                    [],
+                    true,
+                    new MatchIdentity(
+                        MediaType.Movie,
+                        Path.GetFileNameWithoutExtension(path),
+                        2026,
+                        null,
+                        null,
+                        null,
+                        "TMDB",
+                        (index + 1).ToString(
+                            System.Globalization.CultureInfo.InvariantCulture),
+                        Confidence: 0.99f))).ToList());
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+    }
+}
