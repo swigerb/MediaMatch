@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:MediaMatch.App.Linux.ViewModels"
     MinWidth="0"
+    SizeChanged="CommandConsolePane_SizeChanged"
     AutomationProperties.Name="Command console"
     AutomationProperties.AutomationId="CommandConsolePane">
     <Border
@@ -82,20 +83,21 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate>
-                            <Grid x:Name="ConsoleEntryGrid" ColumnSpacing="8" AutomationProperties.AccessibilityView="Raw"
+                            <UserControl x:Name="ConsoleEntryRoot" AutomationProperties.AccessibilityView="Raw"
                                   AutomationProperties.Name="{Binding AccessibilityText}"
                                   AutomationProperties.AutomationId="CommandConsoleEntry">
+                                <Grid ColumnSpacing="8">
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="EntryLayoutStates">
                                         <VisualState x:Name="WideEntryLayout">
-                                            <VisualState.StateTriggers>
-                                                <AdaptiveTrigger MinWindowWidth="700" />
-                                            </VisualState.StateTriggers>
+                                            <VisualState.Setters>
+                                                <Setter Target="EntryTimestamp.Visibility" Value="Visible" />
+                                                <Setter Target="EntrySeverity.Visibility" Value="Visible" />
+                                                <Setter Target="EntryMessage.(Grid.Column)" Value="3" />
+                                                <Setter Target="EntryMessage.(Grid.ColumnSpan)" Value="1" />
+                                            </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="NarrowEntryLayout">
-                                            <VisualState.StateTriggers>
-                                                <AdaptiveTrigger MinWindowWidth="0" />
-                                            </VisualState.StateTriggers>
                                             <VisualState.Setters>
                                                 <Setter Target="EntryTimestamp.Visibility" Value="Collapsed" />
                                                 <Setter Target="EntrySeverity.Visibility" Value="Collapsed" />
@@ -125,7 +127,7 @@
                                 </Grid>
                                 <TextBlock x:Name="EntryTimestamp" Grid.Column="1" Text="{Binding TimestampText}"
                                            Style="{ThemeResource ConsoleMonospaceTextStyle}"
-                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                            IsTextSelectionEnabled="True" />
                                 <TextBlock x:Name="EntrySeverity" Grid.Column="2" Text="{Binding SeverityLabel}"
                                            Style="{ThemeResource ConsoleMonospaceTextStyle}"
@@ -155,7 +157,8 @@
                                                Style="{ThemeResource ConsoleMonospaceTextStyle}" TextWrapping="Wrap"
                                                IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                 </Grid>
-                            </Grid>
+                                </Grid>
+                            </UserControl>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
@@ -185,7 +188,7 @@
                 </Grid>
             </Grid>
             <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.RetentionStatus, Mode=OneWay}"
-                       Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        Visibility="{x:Bind ViewModel.IsExpanded, Mode=OneWay}" HorizontalAlignment="Right"
                        AutomationProperties.Name="Command console retention status"
                        AutomationProperties.AutomationId="CommandConsoleRetentionStatus" />
