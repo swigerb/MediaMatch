@@ -11,7 +11,7 @@ public sealed class ProductionProfilePathGuardTests
         "MediaMatchPaths.cs");
 
     [Fact]
-    public void ProductionSources_OnlyResolverReadsApplicationDataSpecialFolders()
+    public void ProductionSources_OnlyResolverReadsApplicationDataEnvironmentAndKnownFolders()
     {
         var repositoryRoot = FindRepositoryRoot();
         var matches = Directory
@@ -24,7 +24,16 @@ public sealed class ProductionProfilePathGuardTests
                         StringComparison.Ordinal) ||
                     source.Contains(
                         "SpecialFolder.ApplicationData",
-                        StringComparison.Ordinal);
+                        StringComparison.Ordinal) ||
+                    source.Contains(
+                        "GetEnvironmentVariable(\"LOCALAPPDATA\")",
+                        StringComparison.Ordinal) ||
+                    source.Contains(
+                        "%LOCALAPPDATA%",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    source.Contains(
+                        "KnownFolder",
+                        StringComparison.OrdinalIgnoreCase);
             })
             .Select(file => Path.GetRelativePath(repositoryRoot, file))
             .Order(StringComparer.Ordinal)

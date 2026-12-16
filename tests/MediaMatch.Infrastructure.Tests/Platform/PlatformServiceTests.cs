@@ -41,10 +41,27 @@ public sealed class PlatformServiceTests
     [Fact]
     public void GetSettingsDirectory_ReturnsValidPath()
     {
-        var path = _sut.GetSettingsDirectory();
+        var sentinel = Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch-Platform-sentinel",
+            "settings");
+        var original = Environment.GetEnvironmentVariable(
+            "MEDIAMATCH_SETTINGS_DIR");
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                "MEDIAMATCH_SETTINGS_DIR",
+                sentinel);
+            var path = _sut.GetSettingsDirectory();
 
-        path.Should().NotBeNullOrWhiteSpace();
-        path.Should().Contain("MediaMatch");
+            path.Should().Be(Path.GetFullPath(sentinel));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                "MEDIAMATCH_SETTINGS_DIR",
+                original);
+        }
     }
 
     [Fact]

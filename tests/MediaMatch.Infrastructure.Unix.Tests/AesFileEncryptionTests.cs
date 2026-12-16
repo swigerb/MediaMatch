@@ -1,10 +1,46 @@
 using FluentAssertions;
+using System.Reflection;
+using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Unix.Persistence;
 
 namespace MediaMatch.Infrastructure.Unix.Tests;
 
 public sealed class AesFileEncryptionTests : IDisposable
 {
+    [Fact]
+    public void DefaultConstructor_RoutesKeyToMediaMatchSettingsOverride()
+    {
+        var sentinel = Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch-Aes-sentinel",
+            "settings");
+        var original = Environment.GetEnvironmentVariable(
+            MediaMatchPaths.SettingsDirectoryVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                MediaMatchPaths.SettingsDirectoryVariable,
+                sentinel);
+
+            var sut = new AesFileEncryption();
+            var field = typeof(AesFileEncryption).GetField(
+                "_keyFilePath",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+
+            field.Should().NotBeNull();
+            field!.GetValue(sut).Should().Be(
+                Path.Combine(
+                    Path.GetFullPath(sentinel),
+                    ".encryption-key"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                MediaMatchPaths.SettingsDirectoryVariable,
+                original);
+        }
+    }
+
     private readonly string _tempDir;
     private readonly AesFileEncryption _encryption;
 
