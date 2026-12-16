@@ -77,6 +77,14 @@ public sealed record SubtitleRequest(
     CommandOutputOptions Output)
     : CommandRequest("subtitle", Output);
 
+public sealed record UndoRequest(
+    Guid? SessionId,
+    bool Last,
+    bool List,
+    bool Confirmed,
+    CommandOutputOptions Output)
+    : CommandRequest("undo", Output);
+
 public sealed record CacheClearRequest(
     CommandOutputOptions Output)
     : CommandRequest("cache clear", Output);

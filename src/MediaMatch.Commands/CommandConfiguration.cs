@@ -445,7 +445,8 @@ public static class CommandConfigurationKeys
                 "provider" or "provider_id" or "id_imdb" or "id_tmdb" or
                 "id_tvdb" or "id_tvmaze" =>
                 $"Configuration key '{key}' carries one-shot approval or identity authority and cannot be a default.",
-            "no_cache" or "clear_cache" or "detect_only" or "version" =>
+            "no_cache" or "clear_cache" or "local_only" or "legacy" or
+                "detect_only" or "version" =>
                 $"Configuration key '{key}' is an invocation-only directive and cannot be a default.",
             "api_key_tvmaze" =>
                 "TVmaze is keyless; 'api_key_tvmaze' is not supported.",

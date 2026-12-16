@@ -373,6 +373,8 @@ public sealed class ConsoleCommandExecutorAdapter : IConsoleCommandExecutor
         {
             return new ConsoleInvocation(
                 arguments.Any(argument =>
+                    argument.Equals("--local-only", StringComparison.OrdinalIgnoreCase) ||
+                    argument.Equals("--legacy", StringComparison.OrdinalIgnoreCase) ||
                     argument.Equals("--detect-only", StringComparison.OrdinalIgnoreCase))
                     ? ConsoleInvocationMode.Detection
                     : ConsoleInvocationMode.Lookup);

@@ -48,10 +48,11 @@ public static class CommandRequestValidator
                     matchMediaType == MediaMatch.Core.Enums.MediaType.Music)
                 {
                     errors.Add(
-                        "Music metadata lookup is not supported by match; use --detect-only or scan.");
+                        "Music metadata lookup is not supported by match; use --local-only, --legacy, --detect-only, or scan.");
                 }
                 if (match.DetectOnly && match.ProviderSelection is not null)
-                    errors.Add("--detect-only cannot be combined with provider selection.");
+                    errors.Add(
+                        "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
                 if (match.Language is not null && string.IsNullOrWhiteSpace(match.Language))
                     errors.Add("--language cannot be empty.");
                 break;
@@ -69,9 +70,31 @@ public static class CommandRequestValidator
                 if (string.IsNullOrWhiteSpace(subtitle.Language))
                     errors.Add("--lang cannot be empty.");
                 break;
+            case UndoRequest undo:
+                ValidateUndo(undo, errors);
+                break;
         }
 
         return errors;
+    }
+
+    private static void ValidateUndo(
+        UndoRequest request,
+        ICollection<string> errors)
+    {
+        var selectorCount =
+            (request.SessionId.HasValue ? 1 : 0) +
+            (request.Last ? 1 : 0) +
+            (request.List ? 1 : 0);
+        if (selectorCount != 1)
+        {
+            errors.Add(
+                "Specify exactly one undo target: --list, --last, or a session ID.");
+        }
+        if (request.SessionId == Guid.Empty)
+            errors.Add("Session ID cannot be empty.");
+        if (request.List && request.Confirmed)
+            errors.Add("--yes cannot be combined with --list.");
     }
 
     private static void ValidateRename(

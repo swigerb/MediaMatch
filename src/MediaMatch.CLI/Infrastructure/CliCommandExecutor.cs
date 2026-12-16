@@ -105,6 +105,13 @@ internal sealed class CliCommandExecutor(
             .ConfigureAwait(false);
         if (providerResult is not null)
             return providerResult;
+        var undoResult = await ExecuteUndoAsync(
+                request,
+                context,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (undoResult is not null)
+            return undoResult;
         var exitCode = request switch
         {
             ScanRequest scan => await ExecuteMatchAsync(
@@ -247,6 +254,27 @@ internal sealed class CliCommandExecutor(
         }
 
         return null;
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteUndoAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        if (request is not UndoRequest undo)
+            return null;
+        var service = services.GetService<IUndoService>();
+        if (service is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Undo history is unavailable on this host.",
+                MediaMatchExitCodes.OperationalFailure);
+        }
+
+        return await new UndoCommandHandler(service)
+            .ExecuteAsync(undo, context, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<CommandExecutionResult?> ExecuteIndexAsync(
