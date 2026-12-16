@@ -187,9 +187,12 @@
 
                     <Grid Grid.Row="2">
                         <ListView
+                            x:Name="HistorySessionList"
                             ItemsSource="{x:Bind ViewModel.FilteredSessions, Mode=OneWay}"
                             SelectedItem="{x:Bind ViewModel.SelectedSession, Mode=TwoWay}"
                             SelectionMode="Single"
+                            IsTabStop="True"
+                            UseSystemFocusVisuals="True"
                             TabIndex="10"
                             AutomationProperties.Name="Rename session list">
                             <ListView.ItemTemplate>

@@ -26,7 +26,12 @@ public sealed partial class HistoryPage : Page
                 ViewModel,
                 nameof(HistoryViewModel.LastUndoSummary),
                 () => ViewModel.LastUndoSummary,
-                text => LiveRegionAnnouncer.Raise(LastUndoSummaryText, text)),
+                text =>
+                {
+                    LiveRegionAnnouncer.Raise(LastUndoSummaryText, text);
+                    DispatcherQueue.TryEnqueue(() =>
+                        HistorySessionList.Focus(FocusState.Programmatic));
+                }),
             new(
                 ViewModel,
                 nameof(HistoryViewModel.HasNoSearchResults),
