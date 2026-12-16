@@ -792,6 +792,71 @@ public sealed class WindowsReleaseWorkflowTests
         fixture.Verify(expectedSuccess: false, expectedError: "ProductVersion");
     }
 
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsLiveSignedSetup()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateSetupToSignedSystemBinary();
+        fixture.Verify(expectedSuccess: false, expectedError: "Authenticode status");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsUnexpectedNupkgPayloadFile()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateNupkgPayload("unexpected-file");
+        fixture.Verify(expectedSuccess: false, expectedError: "nupkg payload file list differs");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsNupkgPayloadHashMismatch()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateNupkgPayload("payload-hash");
+        fixture.Verify(expectedSuccess: false, expectedError: "Nupkg payload");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsUnexpectedPackageOnlyFileSet()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutatePayloadManifest("package-only");
+        fixture.Verify(expectedSuccess: false, expectedError: "unexpected Velopack-added file set");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsWrongLiveInnerAssemblyProductVersion()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateNupkgInnerAssembly();
+        fixture.Verify(expectedSuccess: false, expectedError: "ProductVersion");
+    }
+
     private sealed class NativePathCommandFixture : IDisposable
     {
         private readonly string _root =
@@ -1039,6 +1104,14 @@ public sealed class WindowsReleaseWorkflowTests
         bool expectedSuccess,
         string? expectedError = null)
     {
+        var profileRoot = Path.Combine(
+            Path.GetTempPath(),
+            "MediaMatch-tests");
+        var settingsDirectory = Path.Combine(profileRoot, "settings");
+        var logDirectory = Path.Combine(profileRoot, "logs");
+        Directory.CreateDirectory(settingsDirectory);
+        Directory.CreateDirectory(logDirectory);
+
         var start = new ProcessStartInfo
         {
             FileName = "pwsh",
@@ -1063,6 +1136,8 @@ public sealed class WindowsReleaseWorkflowTests
         {
             start.Environment.Remove(name);
         }
+        start.Environment["MEDIAMATCH_SETTINGS_DIR"] = settingsDirectory;
+        start.Environment["MEDIAMATCH_LOG_DIR"] = logDirectory;
         foreach (var pair in environment)
         {
             start.Environment[pair.Key] = pair.Value;
@@ -1345,6 +1420,115 @@ public sealed class WindowsReleaseWorkflowTests
             }
         }
 
+        public void MutateSetupToSignedSystemBinary()
+        {
+            var systemBinary = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "cmd.exe");
+            File.Exists(systemBinary).Should().BeTrue(
+                "Windows release tests require a signed system binary fixture");
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var setupPath = Path.Combine(
+                    directory,
+                    "MediaMatch.Desktop-win-x64-preview-Setup.exe");
+                File.Copy(systemBinary, setupPath, true);
+            }
+            RefreshReleaseMetadata();
+        }
+
+        public void MutateNupkgPayload(string mutation)
+        {
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var fullName = "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg";
+                var packagePath = Path.Combine(directory, fullName);
+                using var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update);
+                if (mutation == "unexpected-file")
+                {
+                    archive.CreateEntry("lib/app/UnexpectedPayload.dll");
+                }
+                else
+                {
+                    var entry = archive.GetEntry("lib/app/MediaMatch.Desktop.exe");
+                    entry.Should().NotBeNull();
+                    entry!.Delete();
+                    var replacement = archive.CreateEntry("lib/app/MediaMatch.Desktop.exe");
+                    using var stream = replacement.Open();
+                    stream.Write([0xFF, 0xFE, 0xFD]);
+                }
+            }
+            RefreshReleaseMetadata();
+        }
+
+        public void MutatePayloadManifest(string mutation)
+        {
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var path = Path.Combine(directory, "release-verification.json");
+                var root = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+                if (mutation == "package-only")
+                {
+                    root["packaging"]!.AsObject()["packageOnlyFiles"] =
+                        new JsonArray(
+                            "Media Match_ExecutionStub.exe",
+                            "sq.version",
+                            "Squirrel.exe",
+                            "UnexpectedVelopack.dll");
+                }
+                File.WriteAllText(path, root.ToJsonString());
+            }
+            RefreshReleaseMetadata();
+        }
+
+        public void MutateNupkgInnerAssembly()
+        {
+            var systemBinary = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "cmd.exe");
+            File.Exists(systemBinary).Should().BeTrue(
+                "Windows release tests require a signed system binary fixture");
+            var systemBytes = File.ReadAllBytes(systemBinary);
+
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var fullName = "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg";
+                var packagePath = Path.Combine(directory, fullName);
+                using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Update))
+                {
+                    var entry = archive.GetEntry("lib/app/MediaMatch.App.dll");
+                    entry.Should().NotBeNull();
+                    entry!.Delete();
+                    var replacement = archive.CreateEntry("lib/app/MediaMatch.App.dll");
+                    using var stream = replacement.Open();
+                    stream.Write(systemBytes);
+                }
+
+                var verificationPath = Path.Combine(directory, "release-verification.json");
+                var root = JsonNode.Parse(File.ReadAllText(verificationPath))!.AsObject();
+                foreach (var record in root["publishFiles"]!.AsArray())
+                {
+                    var item = record!.AsObject();
+                    if ((string?)item["path"] == "MediaMatch.App.dll")
+                    {
+                        item["sha256"] = Sha256(systemBytes);
+                        item["size"] = systemBytes.Length;
+                    }
+                }
+                foreach (var record in root["payloadFiles"]!.AsArray())
+                {
+                    var item = record!.AsObject();
+                    if ((string?)item["path"] == "MediaMatch.App.dll")
+                    {
+                        item["sha256"] = Sha256(systemBytes);
+                        item["size"] = systemBytes.Length;
+                    }
+                }
+                File.WriteAllText(verificationPath, root.ToJsonString());
+            }
+            RefreshReleaseMetadata();
+        }
+
         public void Dispose() => Directory.Delete(_root, true);
 
         private void CreateFixture()
@@ -1514,6 +1698,46 @@ public sealed class WindowsReleaseWorkflowTests
         {
             var hash = System.Security.Cryptography.SHA256.HashData(bytes);
             return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+
+        private void RefreshReleaseMetadata()
+        {
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var verificationPath = Path.Combine(directory, "release-verification.json");
+                var checksumPath = Path.Combine(directory, "SHA256SUMS.txt");
+                var checksumLines = Directory
+                    .EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+                    .Select(path => Path.GetFileName(path))
+                    .Where(name => name != "release-verification.json" &&
+                                   name != "SHA256SUMS.txt")
+                    .OrderBy(name => name, StringComparer.Ordinal)
+                    .Select(name =>
+                        $"{Sha256(File.ReadAllBytes(Path.Combine(directory, name)))}  {name}");
+                File.WriteAllText(
+                    checksumPath,
+                    string.Join(Environment.NewLine, checksumLines) +
+                        Environment.NewLine);
+
+                var root = JsonNode.Parse(File.ReadAllText(verificationPath))!.AsObject();
+                var fileRecords = new JsonArray();
+                foreach (var name in Directory
+                             .EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+                             .Select(path => Path.GetFileName(path))
+                             .Where(name => name != "release-verification.json")
+                             .OrderBy(name => name, StringComparer.Ordinal))
+                {
+                    var path = Path.Combine(directory, name);
+                    fileRecords.Add(new JsonObject
+                    {
+                        ["name"] = name,
+                        ["sha256"] = Sha256(File.ReadAllBytes(path)),
+                        ["size"] = new FileInfo(path).Length
+                    });
+                }
+                root["files"] = fileRecords;
+                File.WriteAllText(verificationPath, root.ToJsonString());
+            }
         }
 
         private static void CopyDirectory(string source, string destination)
