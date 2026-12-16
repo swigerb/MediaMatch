@@ -12,15 +12,14 @@ while (!File.Exists(startGate))
     await Task.Delay(10);
 
 using var repository = new SettingsRepository(new PassthroughEncryption(), settingsDirectory);
-for (var index = 0; index < 8; index++)
+await repository.UpdateAsync(settings =>
 {
-    var value = $"{writerId}-{index}";
-    await repository.UpdateAsync(settings =>
+    Thread.Sleep(30);
+    for (var index = 0; index < 8; index++)
     {
-        Thread.Sleep(30);
-        settings.Plex.LibrarySectionIds.Add(value);
-    });
-}
+        settings.Plex.LibrarySectionIds.Add($"{writerId}-{index}");
+    }
+});
 
 return 0;
 
