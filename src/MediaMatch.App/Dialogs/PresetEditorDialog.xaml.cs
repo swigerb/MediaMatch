@@ -67,8 +67,6 @@ public sealed partial class PresetEditorDialog : ContentDialog
             .Add(PresetExpressionValidationMessage);
         ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PresetEditorViewModel.NameValidationMessage))
-                AnnounceNameValidationChange();
             if (e.PropertyName == nameof(
                     PresetEditorViewModel.RenamePatternValidationMessage))
             {
@@ -191,16 +189,6 @@ public sealed partial class PresetEditorDialog : ContentDialog
     {
         _editExpressionPending = true;
         Hide();
-    }
-
-    private void AnnounceNameValidationChange()
-    {
-        if (PresetNameValidationInfoBar.IsOpen)
-        {
-            LiveRegionAnnouncer.Raise(
-                PresetNameValidationInfoBar,
-                ViewModel.NameValidationMessage);
-        }
     }
 
     private void AnnounceExpressionValidationChange() =>

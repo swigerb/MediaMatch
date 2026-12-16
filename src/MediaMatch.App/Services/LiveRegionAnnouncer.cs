@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
 namespace MediaMatch.App.Services;
@@ -15,9 +16,14 @@ internal static class LiveRegionAnnouncer
     public static void Raise(FrameworkElement region, string? text)
     {
         ArgumentNullException.ThrowIfNull(region);
-        if (!IsLoadedAndVisible(region) ||
-            !Policies.GetValue(region, static _ => new())
-                .TryGetAnnouncement(text, out _))
+        if (region is InfoBar)
+            return;
+
+        var policy = Policies.GetValue(region, static _ => new());
+        if (!policy.TryGetAnnouncement(
+                IsLoadedAndVisible(region),
+                text,
+                out _))
         {
             return;
         }

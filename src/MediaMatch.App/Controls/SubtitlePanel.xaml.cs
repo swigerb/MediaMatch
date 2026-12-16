@@ -40,16 +40,7 @@ public sealed partial class SubtitlePanel : UserControl
                 ViewModel,
                 nameof(SubtitlePanelViewModel.DownloadHint),
                 () => ViewModel.DownloadHint,
-                text => LiveRegionAnnouncer.Raise(SubtitleDownloadHint, text)),
-            new(
-                ViewModel,
-                nameof(SubtitlePanelViewModel.StatusMessage),
-                () => ViewModel.HasDownloadSummary
-                    ? ViewModel.StatusMessage
-                    : string.Empty,
-                text => LiveRegionAnnouncer.Raise(
-                    SubtitleDownloadSummaryInfoBar,
-                    text))
+                text => LiveRegionAnnouncer.Raise(SubtitleDownloadHint, text))
         ]);
         if (IsLoaded)
         {

@@ -1,4 +1,3 @@
-using MediaMatch.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -13,20 +12,11 @@ namespace MediaMatch.App.Dialogs;
 public sealed partial class MatchSelectionDialog : ContentDialog
 {
     public MatchSelectionViewModel ViewModel { get; }
-    private readonly LiveRegionAnnouncementObserver _validationObserver;
 
     public MatchSelectionDialog(MatchSelectionViewModel viewModel)
     {
         ViewModel = viewModel;
         InitializeComponent();
-        _validationObserver = new(
-            ViewModel,
-            nameof(MatchSelectionViewModel.ValidationMessage),
-            () => ViewModel.ValidationMessage,
-            text => LiveRegionAnnouncer.Raise(
-                ProviderIdValidationInfoBar,
-                text));
-
         SuggestionsList.Visibility = ViewModel.IsProviderIdOnly
             ? Visibility.Collapsed
             : Visibility.Visible;
@@ -34,8 +24,6 @@ public sealed partial class MatchSelectionDialog : ContentDialog
             ? Visibility.Visible
             : Visibility.Collapsed;
         Opened += MatchSelectionDialog_Opened;
-        Loaded += (_, _) => _validationObserver.Attach();
-        Closed += (_, _) => _validationObserver.Detach();
         PrimaryButtonClick += OnPrimaryButtonClick;
     }
 

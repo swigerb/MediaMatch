@@ -53,14 +53,6 @@ public sealed partial class LocalImdbIndexControl : UserControl
             ViewModel.ProgressPercent,
             ViewModel.ProgressText,
             ViewModel.ErrorText);
-        var liveRegion = target switch
-        {
-            LocalImdbIndexLiveRegion.Status => LocalImdbIndexStatus,
-            LocalImdbIndexLiveRegion.Progress => LocalImdbIndexProgressText,
-            LocalImdbIndexLiveRegion.Error => LocalImdbIndexError,
-            _ => (FrameworkElement?)null
-        };
-
         if (target == LocalImdbIndexLiveRegion.Progress)
         {
             AutomationProperties.SetName(
@@ -68,16 +60,17 @@ public sealed partial class LocalImdbIndexControl : UserControl
                 ViewModel.ProgressText);
         }
 
-        if (liveRegion is not null)
+        if (target == LocalImdbIndexLiveRegion.Progress)
         {
             LiveRegionAnnouncer.Raise(
-                liveRegion,
-                target switch
-                {
-                    LocalImdbIndexLiveRegion.Progress => ViewModel.ProgressText,
-                    LocalImdbIndexLiveRegion.Error => ViewModel.ErrorText,
-                    _ => ViewModel.StatusText
-                });
+                LocalImdbIndexProgressText,
+                ViewModel.ProgressText);
+        }
+        else if (target == LocalImdbIndexLiveRegion.Status)
+        {
+            LiveRegionAnnouncer.Raise(
+                LocalImdbIndexStatus,
+                ViewModel.StatusText);
         }
     }
 

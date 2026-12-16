@@ -61,12 +61,14 @@ public sealed class LocalImdbIndexAccessibilityTests
         foreach (var elementName in new[]
                  {
                      "LocalImdbIndexStatus",
-                     "LocalImdbIndexProgressText",
-                     "LocalImdbIndexError"
+                     "LocalImdbIndexProgressText"
                  })
         {
             codeBehind.Should().Contain(elementName);
         }
+        codeBehind.Should().NotContain(
+            "LiveRegionAnnouncer.Raise(LocalImdbIndexError,",
+            "the error InfoBar owns its native notification");
     }
 
     [Fact]

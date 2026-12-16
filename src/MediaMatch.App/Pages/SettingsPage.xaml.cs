@@ -50,12 +50,6 @@ public sealed partial class SettingsPage : Page
             }
 
             AnnounceProviderTestResult(e.PropertyName);
-            if (e.PropertyName == nameof(SettingsViewModel.RenamePreview))
-            {
-                LiveRegionAnnouncer.Raise(
-                    SettingsRenamePreview,
-                    ViewModel.RenamePreview);
-            }
         };
         UpdateLoadState();
     }
@@ -131,7 +125,6 @@ public sealed partial class SettingsPage : Page
             _ => InfoBarSeverity.Informational
         };
         SettingsNotification.IsOpen = true;
-        LiveRegionAnnouncer.Raise(SettingsNotification, message);
     }
 
     private void UpdateLoadState()

@@ -147,8 +147,10 @@ public sealed class WinUiSafetyRegressionTests
         presetCodeBehind.Should().Contain(
             "AutomationProperties.GetDescribedBy(PresetNameTextBox)");
         presetCodeBehind.Should().Contain(".Add(PresetNameValidationInfoBar)");
-        presetCodeBehind.Should().Contain("LiveRegionAnnouncer.Raise")
-            .And.Contain("PresetNameValidationInfoBar,");
+        presetCodeBehind.Should().NotContain(
+            "LiveRegionAnnouncer.Raise(" +
+            "PresetNameValidationInfoBar,",
+            "the validation InfoBar owns its native notification");
     }
 
     [Fact]
@@ -2174,10 +2176,7 @@ public sealed class WinUiSafetyRegressionTests
             "TmdbKeyTestResult",
             "OmdbKeyTestResult",
             "TvdbKeyTestResult",
-            "OpenSubtitlesKeyTestResult",
-            "LocalImdbIndexStatus",
-            "LocalImdbIndexProgressText",
-            "LocalImdbIndexError"
+            "OpenSubtitlesKeyTestResult"
         ]);
         var liveRegions = xamlFiles
             .SelectMany(path =>
@@ -2195,16 +2194,16 @@ public sealed class WinUiSafetyRegressionTests
             .Should().OnlyContain(name => name != null,
                 "each runtime-changing live region must have an event source");
 
-        foreach (var regionName in liveRegions
-                     .Select(region =>
-                         (string?)region.Attribute(xamlNamespace + "Name"))
-                     .Where(name => name is not null)
-                     .Select(name => name!))
+        foreach (var region in liveRegions)
         {
-            if (regionName == "NotificationBar")
+            var regionName = (string?)region.Attribute(xamlNamespace + "Name");
+            regionName.Should().NotBeNull();
+
+            if (region.Name.LocalName == "InfoBar")
             {
-                code.Should().NotContain("LiveRegionAnnouncer.Raise(_infoBar, message)",
-                    "InfoBar announces its own live content change when it opens");
+                normalizedCode.Should().NotContain(
+                    $"LiveRegionAnnouncer.Raise({regionName},",
+                    $"{regionName} is an InfoBar, so WinUI owns its notification");
                 continue;
             }
 
@@ -2234,10 +2233,18 @@ public sealed class WinUiSafetyRegressionTests
         helper.Should().Contain("IsLoadedAndVisible(region)")
             .And.Contain("region.DispatcherQueue.TryEnqueue")
             .And.Contain("FrameworkElementAutomationPeer.FromElement(region)")
-            .And.Contain("AutomationEvents.LiveRegionChanged");
+            .And.Contain("AutomationEvents.LiveRegionChanged")
+            .And.Contain("region is InfoBar")
+            .And.Contain("policy.TryGetAnnouncement")
+            .And.Contain("IsLoadedAndVisible(region),");
 
         Read("src/MediaMatch.App/Services/NotificationService.cs").Should().Contain(
             "InfoBar owns the accessibility notification when IsOpen and LiveSetting change.");
+        Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
+            .Should().NotContain("LiveRegionAnnouncer.Raise(" +
+                "LocalImdbIndexError,");
+        Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml.cs")
+            .Should().NotContain("ProviderIdValidationInfoBar");
     }
 
     [Fact]
