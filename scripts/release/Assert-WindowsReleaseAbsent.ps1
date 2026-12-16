@@ -27,7 +27,9 @@ if ($state.state -ne 'absent') {
 }
 
 if ([string]::IsNullOrWhiteSpace($GitPath)) {
-    $GitPath = (Get-Command git -CommandType Application -ErrorAction Stop).Source
+    $command = Get-Command git -CommandType Application -ErrorAction Stop |
+        Select-Object -First 1
+    $GitPath = $command.Source
 }
 $previousNativePreference = $PSNativeCommandUseErrorActionPreference
 try {

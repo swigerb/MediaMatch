@@ -13,7 +13,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if ([string]::IsNullOrWhiteSpace($GhPath)) {
-    $command = Get-Command gh -CommandType Application -ErrorAction Stop
+    $command = Get-Command gh -CommandType Application -ErrorAction Stop |
+        Select-Object -First 1
     $GhPath = $command.Source
 }
 if (-not (Test-Path -LiteralPath $GhPath -PathType Leaf)) {

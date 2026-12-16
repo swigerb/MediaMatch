@@ -218,6 +218,44 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
+    public void ReleaseLookup_DefaultGhUsesFirstNativeApplicationOnPath()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new NativePathCommandFixture();
+        var result = fixture.GetStateWithDefaultGh();
+        GetJsonString(result, "state").Should().Be("absent");
+    }
+
+    [Fact]
+    public void ReleaseLookup_DefaultGitUsesFirstNativeApplicationOnPath()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new NativePathCommandFixture();
+        fixture.AssertAbsentWithDefaultTools();
+    }
+
+    [Fact]
+    public void ReleaseLookup_MissingDefaultToolsFailClosed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new NativePathCommandFixture();
+        fixture.GetStateWithoutGh();
+        fixture.AssertAbsentWithoutGit();
+    }
+
+    [Fact]
     public void DraftAssertion_VerifiesIdentityFlagsTargetAndExactAssets()
     {
         if (!OperatingSystem.IsWindows())
@@ -316,6 +354,92 @@ public sealed class WindowsReleaseWorkflowTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    private sealed class NativePathCommandFixture : IDisposable
+    {
+        private readonly string _root =
+            Path.Combine(Path.GetTempPath(), $"mediamatch-path-fixture-{Guid.NewGuid():N}");
+        private readonly string _firstDirectory;
+        private readonly string _secondDirectory;
+        private readonly string _emptyDirectory;
+
+        public NativePathCommandFixture()
+        {
+            _firstDirectory = Path.Combine(_root, "first");
+            _secondDirectory = Path.Combine(_root, "second");
+            _emptyDirectory = Path.Combine(_root, "empty");
+            Directory.CreateDirectory(_firstDirectory);
+            Directory.CreateDirectory(_secondDirectory);
+            Directory.CreateDirectory(_emptyDirectory);
+
+            WriteCommand(_firstDirectory, "gh.cmd", "echo []");
+            WriteCommand(_secondDirectory, "gh.cmd",
+                "echo wrong gh selected 1>&2" + Environment.NewLine + "exit /b 41");
+            WriteCommand(_firstDirectory, "git.cmd", "rem Successfully selected first git.");
+            WriteCommand(_secondDirectory, "git.cmd",
+                "echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" +
+                "\trefs/tags/v1.0.0");
+        }
+
+        public JsonElement GetStateWithDefaultGh()
+        {
+            var command = $"$result = & '{Quote(ReleaseStatePath)}' " +
+                "-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0'; " +
+                "$result | ConvertTo-Json -Compress -Depth 8";
+            return RunPowerShell(
+                command,
+                PathEnvironment(_firstDirectory, _secondDirectory),
+                expectedSuccess: true);
+        }
+
+        public void AssertAbsentWithDefaultTools()
+        {
+            var command = $"& '{Quote(ReleaseAbsentPath)}' " +
+                "-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0'";
+            RunPowerShell(
+                command,
+                PathEnvironment(_firstDirectory, _secondDirectory),
+                expectedSuccess: true);
+        }
+
+        public void GetStateWithoutGh()
+        {
+            var command = $"& '{Quote(ReleaseStatePath)}' " +
+                "-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0'";
+            RunPowerShell(
+                command,
+                PathEnvironment(_emptyDirectory),
+                expectedSuccess: false,
+                expectedError: "gh");
+        }
+
+        public void AssertAbsentWithoutGit()
+        {
+            var ghOnlyDirectory = Path.Combine(_root, "gh-only");
+            Directory.CreateDirectory(ghOnlyDirectory);
+            WriteCommand(ghOnlyDirectory, "gh.cmd", "echo []");
+            var command = $"& '{Quote(ReleaseAbsentPath)}' " +
+                "-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0'";
+            RunPowerShell(
+                command,
+                PathEnvironment(ghOnlyDirectory),
+                expectedSuccess: false,
+                expectedError: "git");
+        }
+
+        public void Dispose() => Directory.Delete(_root, true);
+
+        private static Dictionary<string, string?> PathEnvironment(params string[] directories) =>
+            new()
+            {
+                ["PATH"] = string.Join(Path.PathSeparator, directories)
+            };
+
+        private static void WriteCommand(string directory, string name, string body) =>
+            File.WriteAllText(
+                Path.Combine(directory, name),
+                "@echo off" + Environment.NewLine + body + Environment.NewLine);
     }
 
     private static MutatedPaths CreateMutatedSourceFiles(
