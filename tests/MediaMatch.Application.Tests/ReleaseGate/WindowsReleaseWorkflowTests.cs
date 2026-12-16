@@ -929,13 +929,21 @@ public sealed class WindowsReleaseWorkflowTests
             Path.Combine(Path.GetTempPath(), $"mediamatch-release-fixture-{Guid.NewGuid():N}");
         private readonly string _expected;
         private readonly string _downloaded;
-        private readonly string _version = "1.2.3";
-        private readonly string _sourceSha = new string('a', 40);
+        private readonly string _version;
+        private readonly string _sourceSha;
 
         public WindowsReleaseFixture()
         {
             _expected = Path.Combine(_root, "expected");
             _downloaded = Path.Combine(_root, "downloaded");
+            var productVersion = FileVersionInfo
+                .GetVersionInfo(typeof(WindowsReleaseWorkflowTests).Assembly.Location)
+                .ProductVersion ?? string.Empty;
+            var separator = productVersion.LastIndexOf('+');
+            separator.Should().BeGreaterThan(0);
+            _version = productVersion[..separator];
+            _sourceSha = productVersion[(separator + 1)..];
+            _sourceSha.Should().MatchRegex("^[0-9a-fA-F]{40}$");
             Directory.CreateDirectory(_expected);
             Directory.CreateDirectory(_downloaded);
             CreateFixture();
@@ -1054,8 +1062,8 @@ public sealed class WindowsReleaseWorkflowTests
             var releasesName = "releases.win-x64-preview.json";
             var releasesIndexName = "RELEASES-win-x64-preview";
 
-            var innerAssembly = BuildFixtureAssembly();
-            var appDllBytes = File.ReadAllBytes(innerAssembly);
+            var appDllBytes = File.ReadAllBytes(
+                typeof(WindowsReleaseWorkflowTests).Assembly.Location);
             File.WriteAllBytes(Path.Combine(_expected, setupName), appDllBytes);
             File.WriteAllText(Path.Combine(_expected, portableName), "fixture portable");
 
@@ -1203,67 +1211,6 @@ public sealed class WindowsReleaseWorkflowTests
                 JsonSerializer.Serialize(verification));
 
             CopyDirectory(_expected, _downloaded);
-        }
-
-        private string BuildFixtureAssembly()
-        {
-            var buildRoot = Path.Combine(_root, "fixture-assembly");
-            Directory.CreateDirectory(buildRoot);
-            File.WriteAllText(
-                Path.Combine(buildRoot, "Fixture.csproj"),
-                """
-                <Project Sdk="Microsoft.NET.Sdk">
-                  <PropertyGroup>
-                    <TargetFramework>net11.0</TargetFramework>
-                    <OutputType>Library</OutputType>
-                    <AssemblyName>MediaMatch.App</AssemblyName>
-                    <InformationalVersion>1.2.3+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</InformationalVersion>
-                </PropertyGroup>
-                </Project>
-                """);
-            File.WriteAllText(
-                Path.Combine(buildRoot, "Fixture.cs"),
-                "namespace Fixture; public sealed class FixtureAssemblyMarker {}");
-
-            var start = new ProcessStartInfo
-            {
-                FileName = "dotnet",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            start.ArgumentList.Add("restore");
-            start.ArgumentList.Add(Path.Combine(buildRoot, "Fixture.csproj"));
-            start.ArgumentList.Add("-p:RestoreSources=");
-            start.ArgumentList.Add("--ignore-failed-sources");
-            using (var restore = Process.Start(start) ??
-                   throw new InvalidOperationException("Unable to start dotnet restore."))
-            {
-                restore.StandardOutput.ReadToEnd();
-                restore.StandardError.ReadToEnd();
-                restore.WaitForExit();
-                restore.ExitCode.Should().Be(0);
-            }
-
-            start.ArgumentList.Clear();
-            start.ArgumentList.Add("build");
-            start.ArgumentList.Add(Path.Combine(buildRoot, "Fixture.csproj"));
-            start.ArgumentList.Add("--no-restore");
-            start.ArgumentList.Add("--nologo");
-            using (var build = Process.Start(start) ??
-                   throw new InvalidOperationException("Unable to start dotnet build."))
-            {
-                var stdout = build.StandardOutput.ReadToEnd();
-                var stderr = build.StandardError.ReadToEnd();
-                build.WaitForExit();
-                build.ExitCode.Should().Be(
-                    0,
-                    "stdout: {0}\nstderr: {1}",
-                    stdout,
-                    stderr);
-            }
-            return Path.Combine(buildRoot, "bin", "Debug", "net11.0", "MediaMatch.App.dll");
         }
 
         private static string Sha256(string value) =>
