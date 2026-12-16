@@ -10,12 +10,15 @@ public static class ImdbProviderId
         value.StartsWith("tt", StringComparison.Ordinal);
 
     /// <summary>Returns whether the value can be normalized as an IMDb title ID.</summary>
-    public static bool IsWellFormed(string? value) =>
-        value is { Length: >= 9 } &&
-        value.StartsWith("tt", StringComparison.OrdinalIgnoreCase) &&
-        value.AsSpan(2).IndexOfAnyExceptInRange('0', '9') < 0;
+    public static bool IsWellFormed(string? value)
+    {
+        var trimmed = value?.Trim();
+        return trimmed is { Length: >= 9 } &&
+            trimmed.StartsWith("tt", StringComparison.OrdinalIgnoreCase) &&
+            trimmed.AsSpan(2).IndexOfAnyExceptInRange('0', '9') < 0;
+    }
 
     /// <summary>Returns a canonical IMDb title ID.</summary>
     public static string Normalize(string value) =>
-        "tt" + value[2..];
+        "tt" + value.Trim()[2..];
 }

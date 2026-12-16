@@ -16,6 +16,116 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 
 public sealed class OmdbMovieProviderB1RegressionTests
 {
+    [Theory]
+    [InlineData("TT0944947")]
+    [InlineData(" tt0944947 ")]
+    public async Task SeriesExactIdPath_NonCanonicalId_UsesCanonicalIdentityAndRequest(
+        string providerId)
+    {
+        var requestedUrls = new List<Uri>();
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                requestedUrls.Add(request.RequestUri!);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"Title":"Game of Thrones","TotalSeasons":"0","Response":"True"}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var provider = new OmdbMetadataProvider(
+            new MediaMatchHttpClient(
+                new HttpClient(handler.Object),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
+            MetadataCacheTestFactory.Create(),
+            new ApiConfiguration
+            {
+                OmdbApiKey = "test-key",
+                OmdbBaseUrl = "https://www.omdbapi.com",
+                Language = "en"
+            },
+            NullLogger<OmdbMovieProvider>.Instance);
+
+        provider.TryCreateSeriesFromId(
+            "Game of Thrones",
+            providerId,
+            out var series).Should().BeTrue();
+
+        series.ProviderId.Should().Be("tt0944947");
+        series.ExternalIds.Should().NotBeNull();
+        series.ExternalIds!.ImdbId.Should().Be("tt0944947");
+        var episodes = await ((IEpisodeProvider)provider).GetEpisodesAsync(
+            series,
+            SortOrder.Airdate);
+
+        episodes.Should().BeEmpty();
+        requestedUrls.Should().ContainSingle();
+        requestedUrls[0].Query.Should()
+            .Contain("i=tt0944947")
+            .And.NotContain(providerId);
+    }
+
+    [Theory]
+    [InlineData("TT0944947")]
+    [InlineData(" tt0944947 ")]
+    public async Task SeriesEpisodePath_NonCanonicalProviderId_UsesCanonicalRequest(
+        string providerId)
+    {
+        Uri? requestedUrl = null;
+        var handler = new Mock<HttpMessageHandler>();
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync((HttpRequestMessage request, CancellationToken _) =>
+            {
+                requestedUrl = request.RequestUri;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"Title":"Game of Thrones","TotalSeasons":"0","Response":"True"}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+        var provider = new OmdbMetadataProvider(
+            new MediaMatchHttpClient(
+                new HttpClient(handler.Object),
+                NullLogger<MediaMatchHttpClient>.Instance,
+                maxRetries: 0),
+            MetadataCacheTestFactory.Create(),
+            new ApiConfiguration
+            {
+                OmdbApiKey = "test-key",
+                OmdbBaseUrl = "https://www.omdbapi.com",
+                Language = "en"
+            },
+            NullLogger<OmdbMovieProvider>.Instance);
+        var series = new SearchResult(
+            "Game of Thrones",
+            0,
+            ProviderId: providerId);
+
+        var episodes = await ((IEpisodeProvider)provider).GetEpisodesAsync(
+            series,
+            SortOrder.Airdate);
+
+        episodes.Should().BeEmpty();
+        requestedUrl.Should().NotBeNull();
+        requestedUrl!.Query.Should()
+            .Contain("i=tt0944947")
+            .And.NotContain(providerId);
+    }
+
     [Fact]
     public async Task ExactIdPaths_UppercaseUnpaddedIds_NormalizeForMovieAndSeries()
     {
