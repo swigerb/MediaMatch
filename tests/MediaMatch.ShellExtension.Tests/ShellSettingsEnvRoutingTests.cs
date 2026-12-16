@@ -41,7 +41,6 @@ public sealed class ShellSettingsEnvRoutingTests
                 Directory.Delete(sentinel, recursive: true);
         }
     }
-
 }
 
 [CollectionDefinition("Global diagnostics", DisableParallelization = true)]

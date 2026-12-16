@@ -34,7 +34,6 @@ public sealed class AesFileEncryptionTests : IDisposable
                     Path.GetFullPath(sentinel),
                     ".encryption-key"));
         }
-
         finally
         {
             Environment.SetEnvironmentVariable(
@@ -42,9 +41,6 @@ public sealed class AesFileEncryptionTests : IDisposable
                 original);
         }
     }
-
-    [CollectionDefinition("Global diagnostics", DisableParallelization = true)]
-    public sealed class GlobalDiagnosticsCollection;
 
     private readonly string _tempDir;
     private readonly AesFileEncryption _encryption;
@@ -178,3 +174,6 @@ public sealed class AesFileEncryptionTests : IDisposable
         catch { /* best effort cleanup */ }
     }
 }
+
+[CollectionDefinition("Global diagnostics", DisableParallelization = true)]
+public sealed class GlobalDiagnosticsCollection;

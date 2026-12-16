@@ -43,7 +43,6 @@ public sealed class UndoServiceEnvRoutingProductionTests
                 original);
         }
     }
-
 }
 
 [CollectionDefinition("Global diagnostics", DisableParallelization = true)]
