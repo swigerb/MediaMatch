@@ -98,9 +98,12 @@
                 Title="Legacy session"
                 Message="This session has no stable identity and cannot be safely reverted." />
             <Expander
+                x:Name="LastUndoResultExpander"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="False"
+                IsTabStop="True"
+                UseSystemFocusVisuals="True"
                 Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <Expander.Header>
                     <TextBlock

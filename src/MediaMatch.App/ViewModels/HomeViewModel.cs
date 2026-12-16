@@ -19,7 +19,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MediaMatch.App.Dialogs;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Windows.ApplicationModel.Resources;
 using Windows.Storage.Pickers;
 #endif
 
@@ -41,6 +40,53 @@ public static class HomeWorkflowState
         result.Identity is not null &&
         result.MatchConfidence >= SafeInitialSelectionConfidence &&
         (result.Warnings is not { Count: > 0 });
+
+    public static string FormatMatchAllGuidance(
+        int fileCount,
+        Func<string, string?>? resourceLookup = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fileCount);
+        const string singleFallback = "Choose Match to preview 1 file.";
+        const string pluralFallback = "Choose Match to preview all {0} files.";
+        var template = fileCount == 1
+            ? ResolveResource(
+                "HomeMatchAllSingle",
+                singleFallback,
+                resourceLookup)
+            : ResolveResource(
+                "HomeMatchAllPlural",
+                pluralFallback,
+                resourceLookup);
+
+        return fileCount == 1
+            ? template
+            : string.Format(
+                System.Globalization.CultureInfo.CurrentCulture,
+                template,
+                fileCount);
+    }
+
+    private static string ResolveResource(
+        string resourceId,
+        string fallback,
+        Func<string, string?>? resourceLookup)
+    {
+        if (resourceLookup is null)
+            return fallback;
+
+        try
+        {
+            var value = resourceLookup(resourceId);
+            return string.IsNullOrWhiteSpace(value) ? fallback : value;
+        }
+        catch (Exception ex) when (
+            ex is System.Runtime.InteropServices.COMException
+                or InvalidOperationException
+                or FileNotFoundException)
+        {
+            return fallback;
+        }
+    }
 
     public static string FormatTestPlanResult(int validCount, int failedCount) =>
         $"Test Plan complete — {validCount} valid " +
@@ -123,19 +169,26 @@ public static class HomeWorkflowState
 
     public static string GetMatchAllGuidance(int fileCount)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fileCount);
 #if MEDIAMATH_TESTS
-        return fileCount == 1
-            ? "Choose Match to preview 1 file."
-            : $"Choose Match to preview all {fileCount} files.";
+        return HomeWorkflowState.FormatMatchAllGuidance(fileCount);
 #else
-        var loader = ResourceLoader.GetForViewIndependentUse();
-        return fileCount == 1
-            ? loader.GetString("HomeMatchAllSingle")
-            : string.Format(
-                System.Globalization.CultureInfo.CurrentCulture,
-                loader.GetString("HomeMatchAllPlural"),
-                fileCount);
+        return HomeWorkflowState.FormatMatchAllGuidance(
+            fileCount,
+            resourceId =>
+            {
+                var resourceFilePath =
+                    Path.Combine(AppContext.BaseDirectory, "MediaMatch.App.pri");
+                if (!File.Exists(resourceFilePath))
+                    return null;
+
+                var manager =
+                    new Microsoft.Windows.ApplicationModel.Resources.ResourceManager(
+                        resourceFilePath);
+                return manager.MainResourceMap
+                    .GetSubtree("Resources")
+                    .GetValue(resourceId)
+                    .ValueAsString;
+            });
 #endif
     }
 

@@ -55,13 +55,35 @@ public sealed class V5MatchAllGuidanceRegressionTests
             .Be("Choose Match to preview 1 file.");
         values["HomeMatchAllPlural"].Should()
             .Be("Choose Match to preview all {0} files.");
-        source.Should().Contain("ResourceLoader.GetForViewIndependentUse()")
+        source.Should()
+            .Contain("Microsoft.Windows.ApplicationModel.Resources.ResourceManager")
+            .And.Contain("\"MediaMatch.App.pri\"")
+            .And.Contain("File.Exists(resourceFilePath)")
+            .And.Contain(".GetSubtree(\"Resources\")")
             .And.Contain("HomeMatchAllSingle")
-            .And.Contain("HomeMatchAllPlural");
+            .And.Contain("HomeMatchAllPlural")
+            .And.NotContain("GetForViewIndependentUse");
         ((string?)matchButton.Attribute("ToolTipService.ToolTip")).Should()
             .Be("{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}");
         ((string?)matchButton.Attribute("AutomationProperties.HelpText")).Should()
             .Be("{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}");
+    }
+
+    [Theory]
+    [InlineData(1, "Choose Match to preview 1 file.")]
+    [InlineData(2, "Choose Match to preview all 2 files.")]
+    public void MatchAllText_UnavailableOrEmptyResources_FallBackToEnglish(
+        int fileCount,
+        string expected)
+    {
+        HomeWorkflowState.FormatMatchAllGuidance(
+                fileCount,
+                _ => throw new InvalidOperationException("resources.pri unavailable"))
+            .Should().Be(expected);
+        HomeWorkflowState.FormatMatchAllGuidance(
+                fileCount,
+                _ => string.Empty)
+            .Should().Be(expected);
     }
 
     private static string Read(string relativePath) =>

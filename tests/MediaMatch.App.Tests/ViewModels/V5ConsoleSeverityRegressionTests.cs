@@ -31,10 +31,14 @@ public sealed class V5ConsoleSeverityRegressionTests
             (string?)element.Attribute("Target") ==
                 "CommandConsoleStatusErrorIcon.Visibility" &&
             element.Attribute("Value")!.Value == "Visible");
-        document.Descendants()
+        var errorIcon = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") ==
-                "CommandConsoleStatusErrorIcon")
+                "CommandConsoleStatusErrorIcon");
+        var defaultVisibility = errorIcon.Attribute("Visibility");
+        defaultVisibility.Should().NotBeNull();
+        defaultVisibility!.Value.Should().Be("Collapsed");
+        errorIcon
             .Attribute("AutomationProperties.AccessibilityView")!.Value
             .Should().Be("Raw");
     }
