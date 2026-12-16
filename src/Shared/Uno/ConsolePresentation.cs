@@ -406,6 +406,8 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         Entries.Clear();
         DiscardedEntryCount = 0;
         StatusText = "Output cleared";
+        // Clearing is silent to avoid an unnecessary announcement; the empty value resets
+        // dedupe so an identical later terminal or copy outcome is still announced.
         LiveRegionText = string.Empty;
         OnPropertyChanged(nameof(RetentionStatus));
     }
@@ -416,12 +418,12 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         try
         {
             await _clipboard.SetTextAsync(BuildCopyText());
-            StatusText = Entries.Count == 0 ? "No output to copy" : "Output copied";
+            AnnounceCopyOutcome(Entries.Count == 0 ? "No output to copy" : "Output copied");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Console copy failed");
-            StatusText = "Copy failed";
+            AnnounceCopyOutcome("Copy failed");
         }
     }
 
@@ -429,6 +431,13 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     {
         _acceptsCancellation = false;
         _executionCancellation?.Cancel();
+    }
+
+    private void AnnounceCopyOutcome(string outcome)
+    {
+        StatusText = outcome;
+        LiveRegionText = string.Empty;
+        LiveRegionText = outcome;
     }
 
     private async Task StreamEntriesAsync(

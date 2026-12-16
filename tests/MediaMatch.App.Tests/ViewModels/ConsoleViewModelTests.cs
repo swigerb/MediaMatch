@@ -322,6 +322,8 @@ public sealed class ConsoleViewModelTests
         await viewModel.ExecuteAsync();
         await viewModel.CopyOutputAsync();
 
+        viewModel.StatusText.Should().Be("Output copied");
+        viewModel.LiveRegionText.Should().Be("Output copied");
         clipboard.Text.Should().NotContain("hunter2");
         clipboard.Text.Should().NotContain("bearer-token");
         clipboard.Text.Should().NotContain("\u001b");
@@ -338,6 +340,67 @@ public sealed class ConsoleViewModelTests
         viewModel.History.Should().ContainSingle()
             .Which.Should().NotContain("hunter2");
     }
+
+    [Fact]
+    public async Task CopyOutputAsync_NoEntries_AnnouncesNoOutput()
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(),
+            clipboard: new RecordingClipboard());
+        var announcements = new List<string>();
+        var policy = new MediaMatch.App.Services.LiveRegionAnnouncementPolicy();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ConsoleViewModel.LiveRegionText) &&
+                policy.TryGetAnnouncement(viewModel.LiveRegionText, out var announcement))
+            {
+                announcements.Add(announcement);
+            }
+        };
+
+        await viewModel.CopyOutputAsync();
+
+        viewModel.StatusText.Should().Be("No output to copy");
+        viewModel.LiveRegionText.Should().Be("No output to copy");
+        announcements.Should().ContainSingle().Which.Should().Be("No output to copy");
+    }
+
+    [Fact]
+    public async Task CopyOutputAsync_ClipboardFailure_AnnouncesFailureWithoutException()
+    {
+        var clipboardException = new InvalidOperationException("clipboard secret");
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(),
+            clipboard: new ThrowingClipboard(clipboardException));
+        var announcements = new List<string>();
+        var policy = new MediaMatch.App.Services.LiveRegionAnnouncementPolicy();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ConsoleViewModel.LiveRegionText) &&
+                policy.TryGetAnnouncement(viewModel.LiveRegionText, out var announcement))
+            {
+                announcements.Add(announcement);
+            }
+        };
+
+        await viewModel.CopyOutputAsync();
+
+        viewModel.StatusText.Should().Be("Copy failed");
+        viewModel.LiveRegionText.Should().Be("Copy failed");
+        announcements.Should().ContainSingle().Which.Should().Be("Copy failed");
+        viewModel.LiveRegionText.Should().NotContain("clipboard secret");
+    }
+
+    [Theory]
+    [InlineData(519, "NarrowEntryLayout")]
+    [InlineData(520, "NarrowEntryLayout")]
+    [InlineData(699.9, "NarrowEntryLayout")]
+    [InlineData(700, "WideEntryLayout")]
+    [InlineData(1280, "WideEntryLayout")]
+    public void ConsolePaneLayoutPolicy_SelectsExpectedEntryState(
+        double paneWidth,
+        string expectedState) =>
+        ConsolePaneLayoutPolicy.EntryLayoutState(paneWidth).Should().Be(expectedState);
 
     [Fact]
     public async Task ExecuteAsync_Failure_KeepsRawExceptionOutOfObservableStateAndLogsIt()
@@ -620,15 +683,30 @@ public sealed class ConsoleViewModelTests
             xaml.Should().NotContain("KeyDown=\"CommandInput_KeyDown\"");
             xaml.Should().Contain("ConsoleMonospaceFontFamily");
             xaml.Should().NotMatchRegex(@"(?i)#[0-9a-f]{6,8}");
+            xaml.Should().NotContain("TextFillColorTertiaryBrush");
             xaml.Should().Contain("x:Name=\"NarrowEntryLayout\"")
                 .And.Contain("Target=\"EntryTimestamp.Visibility\" Value=\"Collapsed\"")
                 .And.Contain("Target=\"EntrySeverity.Visibility\" Value=\"Collapsed\"")
                 .And.Contain("Target=\"EntryMessage.(Grid.ColumnSpan)\" Value=\"3\"");
+            xaml.Should().Contain("x:Name=\"ConsoleEntryRoot\"")
+                .And.Contain("SizeChanged=\"CommandConsolePane_SizeChanged\"");
 
-            File.ReadAllText(Path.Combine(
-                    root,
-                    Path.ChangeExtension(path, ".xaml.cs")))
-                .Should().Contain("handledEventsToo: true");
+            var document = System.Xml.Linq.XDocument.Parse(xaml);
+            document.Descendants()
+                .Where(element => element.Name.LocalName == "DataTemplate")
+                .Should().OnlyContain(template =>
+                    !template.Descendants()
+                        .Any(element => element.Name.LocalName == "AdaptiveTrigger"),
+                    "a DataTemplate item cannot determine the pane width or fire its adaptive state");
+
+            var codeBehind = File.ReadAllText(Path.Combine(
+                root,
+                Path.ChangeExtension(path, ".xaml.cs")));
+            codeBehind.Should()
+                .Contain("handledEventsToo: true")
+                .And.Contain("OutputList.ContainerContentChanging")
+                .And.Contain("ConsolePaneLayoutPolicy.EntryLayoutState(ActualWidth)")
+                .And.Contain("container.ContentTemplateRoot is Control");
         }
 
         File.ReadAllText(Path.Combine(root, "src/MediaMatch.App/App.xaml"))
@@ -850,6 +928,12 @@ public sealed class ConsoleViewModelTests
             Text = text;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class ThrowingClipboard(Exception exception) : IConsoleClipboard
+    {
+        public Task SetTextAsync(string text) =>
+            Task.FromException(exception);
     }
 
     private sealed class CountingDispatcher : IConsoleUiDispatcher
