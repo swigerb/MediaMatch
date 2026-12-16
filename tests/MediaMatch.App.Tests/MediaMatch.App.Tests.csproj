@@ -73,6 +73,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsolePaneLayoutPolicy.cs" Link="LinkedSources\ConsolePaneLayoutPolicy.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleOutputFollowState.cs" Link="LinkedSources\ConsoleOutputFollowState.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleHostAdapter.cs" Link="LinkedSources\ConsoleHostAdapter.cs" />
     <Compile Include="..\..\src\Shared\Uno\ApplicationCommandExecutor.cs" Link="LinkedSources\ApplicationCommandExecutor.cs" />
