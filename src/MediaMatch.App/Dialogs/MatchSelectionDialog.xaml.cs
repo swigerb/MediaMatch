@@ -17,7 +17,6 @@ public sealed partial class MatchSelectionDialog : ContentDialog
     {
         ViewModel = viewModel;
         InitializeComponent();
-
         SuggestionsList.Visibility = ViewModel.IsProviderIdOnly
             ? Visibility.Collapsed
             : Visibility.Visible;

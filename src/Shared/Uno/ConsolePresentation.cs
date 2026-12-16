@@ -323,6 +323,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             return;
 
         RecordHistory(commandLine);
+        LiveRegionText = string.Empty;
         IsBusy = true;
         StatusText = "Running";
         var batch = new List<ConsoleEntry>(32);
@@ -405,7 +406,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         Entries.Clear();
         DiscardedEntryCount = 0;
         StatusText = "Output cleared";
-        LiveRegionText = "Command output cleared.";
+        LiveRegionText = string.Empty;
         OnPropertyChanged(nameof(RetentionStatus));
     }
 
@@ -416,15 +417,11 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         {
             await _clipboard.SetTextAsync(BuildCopyText());
             StatusText = Entries.Count == 0 ? "No output to copy" : "Output copied";
-            LiveRegionText = Entries.Count == 0
-                ? "There is no command output to copy."
-                : "Command output copied to the clipboard.";
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Console copy failed");
             StatusText = "Copy failed";
-            LiveRegionText = "Copy failed. See MediaMatch diagnostics for details.";
         }
     }
 

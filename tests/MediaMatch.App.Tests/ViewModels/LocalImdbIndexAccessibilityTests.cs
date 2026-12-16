@@ -54,17 +54,21 @@ public sealed class LocalImdbIndexAccessibilityTests
 
         var codeBehind = Read(
             "src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs");
-        codeBehind.Should().Contain("AutomationEvents.LiveRegionChanged");
+        codeBehind.Should().Contain("LiveRegionAnnouncer.Raise");
+        Read("src/MediaMatch.App/Services/LiveRegionAnnouncer.cs")
+            .Should().Contain("AutomationEvents.LiveRegionChanged");
 
         foreach (var elementName in new[]
                  {
                      "LocalImdbIndexStatus",
-                     "LocalImdbIndexProgressText",
-                     "LocalImdbIndexError"
+                     "LocalImdbIndexProgressText"
                  })
         {
             codeBehind.Should().Contain(elementName);
         }
+        codeBehind.Should().NotContain(
+            "LiveRegionAnnouncer.Raise(LocalImdbIndexError,",
+            "the error InfoBar owns its native notification");
     }
 
     [Fact]

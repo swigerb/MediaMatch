@@ -104,6 +104,7 @@
                 Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <Expander.Header>
                     <TextBlock
+                        x:Name="LastUndoSummaryText"
                         Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
                         TextWrapping="Wrap"
                         AutomationProperties.LiveSetting="Polite" />
@@ -116,8 +117,7 @@
                         <DataTemplate>
                             <TextBlock
                                 Text="{Binding}"
-                                TextWrapping="Wrap"
-                                AutomationProperties.LiveSetting="Polite" />
+                                TextWrapping="Wrap" />
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
@@ -242,6 +242,7 @@
                         </ListView>
 
                         <TextBlock
+                            x:Name="NoMatchingSessionsText"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -369,6 +370,7 @@
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4">
             <TextBlock
+                x:Name="HistoryStatusText"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 AutomationProperties.LiveSetting="Polite" />

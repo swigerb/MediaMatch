@@ -1257,14 +1257,72 @@ public sealed class HomeViewModelProductionTests
                 null,
                 null,
                 NullLogger<HomeViewModel>.Instance);
+            var terminalStatus = "No new supported media files were found in the dropped items.";
+            var events = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(HomeViewModel.StatusMessage) &&
+                    vm.StatusMessage == terminalStatus)
+                {
+                    events.Add("terminal");
+                }
+                else if (args.PropertyName == nameof(HomeViewModel.IsProcessing) &&
+                    !vm.IsProcessing)
+                {
+                    events.Add("idle");
+                }
+            };
 
             await vm.AddDroppedPathsAsync([unsupported]);
 
             vm.OriginalFiles.Should().BeEmpty();
             vm.StatusMessage.Should()
-                .Be("No new supported media files were found in the dropped items.");
+                .Be(terminalStatus);
             vm.IsProcessing.Should().BeFalse();
             vm.IsScanning.Should().BeFalse();
+            events.Should().ContainInOrder("terminal", "idle");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RefreshAsync_UpdatesTerminalStatusBeforeClearingBusy()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_refresh_").FullName;
+        try
+        {
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance)
+            {
+                SelectedFolder = root
+            };
+            var events = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(HomeViewModel.StatusMessage) &&
+                    vm.StatusMessage == "No files loaded. Add files to begin.")
+                {
+                    events.Add("terminal");
+                }
+                else if (args.PropertyName == nameof(HomeViewModel.IsProcessing) &&
+                    !vm.IsProcessing)
+                {
+                    events.Add("idle");
+                }
+            };
+
+            await vm.RefreshCommand.ExecuteAsync(null);
+
+            vm.StatusMessage.Should().Be("No files loaded. Add files to begin.");
+            vm.IsProcessing.Should().BeFalse();
+            vm.IsScanning.Should().BeFalse();
+            events.Should().ContainInOrder("terminal", "idle");
         }
         finally
         {

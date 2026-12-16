@@ -475,6 +475,7 @@
                             </Grid>
 
                             <InfoBar
+                                x:Name="SettingsRenamePreview"
                                 IsClosable="False"
                                 IsOpen="True"
                                 Message="{x:Bind ViewModel.RenamePreview, Mode=OneWay}"

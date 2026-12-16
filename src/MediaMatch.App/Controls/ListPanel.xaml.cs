@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,6 +9,7 @@ namespace MediaMatch.App.Controls;
 public sealed partial class ListPanel : UserControl
 {
     public ListPanelViewModel ViewModel { get; private set; }
+    private LiveRegionAnnouncementObserver? _validationObserver;
 
     public event Action<string>? InspectMediaInfoRequested;
     public event EventHandler<ListRenameHandoffEventArgs>? RenameHandoffRequested;
@@ -16,6 +18,8 @@ public sealed partial class ListPanel : UserControl
     {
         InitializeComponent();
         ViewModel = new ListPanelViewModel();
+        Loaded += (_, _) => _validationObserver?.Attach();
+        Unloaded += (_, _) => _validationObserver?.Detach();
         try
         {
             Bindings.Update();
@@ -33,6 +37,14 @@ public sealed partial class ListPanel : UserControl
         ViewModel = vm;
         Bindings.Update();
         ViewModel.RenameHandoffRequested += OnRenameHandoffRequested;
+        _validationObserver?.Detach();
+        _validationObserver = new(
+            ViewModel,
+            nameof(ListPanelViewModel.PatternValidationMessage),
+            () => ViewModel.PatternValidationMessage,
+            text => LiveRegionAnnouncer.Raise(ListValidationMessage, text));
+        if (IsLoaded)
+            _validationObserver.Attach();
     }
 
     public static bool Not(bool value) => !value;

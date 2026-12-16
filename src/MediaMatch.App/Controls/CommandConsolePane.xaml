@@ -321,6 +321,7 @@
                 AutomationProperties.Name="Command console retention status"
                 AutomationProperties.AutomationId="CommandConsoleRetentionStatus" />
             <TextBlock
+                x:Name="CommandConsoleLiveRegion"
                 Width="1"
                 Height="1"
                 Opacity="0"

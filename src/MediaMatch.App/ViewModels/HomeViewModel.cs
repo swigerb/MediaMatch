@@ -850,9 +850,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         finally
         {
+            UpdateStatusMessage();
             IsProcessing = false;
             IsScanning = false;
-            UpdateStatusMessage();
         }
     }
 #endif
@@ -2531,9 +2531,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         }
         finally
         {
+            UpdateStatusMessage();
             IsProcessing = false;
             IsScanning = false;
-            UpdateStatusMessage();
         }
     }
 
@@ -2788,12 +2788,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             if (Interlocked.Decrement(ref _pendingDropBatches) == 0)
             {
-                IsProcessing = false;
-                IsScanning = false;
                 if (string.IsNullOrEmpty(terminalStatus))
                     UpdateStatusMessage();
                 else
                     StatusMessage = terminalStatus;
+                IsProcessing = false;
+                IsScanning = false;
             }
         }
     }

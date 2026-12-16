@@ -239,6 +239,7 @@
                 </StackPanel>
             </Button>
             <TextBlock
+                x:Name="SubtitleDownloadHint"
                 Grid.Column="1"
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -257,6 +258,7 @@
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}" />
             <InfoBar
+                x:Name="SubtitleDownloadSummaryInfoBar"
                 IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"
                 IsClosable="True"
                 Severity="{x:Bind local:SubtitlePanel.GetSummarySeverity(ViewModel.DownloadSummary), Mode=OneWay}"

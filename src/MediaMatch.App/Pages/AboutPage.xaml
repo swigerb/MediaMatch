@@ -44,7 +44,8 @@
                 AutomationProperties.Name="Copy Version &amp; Environment for a bug report"
                 AutomationProperties.HelpText="Copies non-sensitive application and runtime details"
                 AutomationProperties.AutomationId="CopyVersionEnvironmentButton" />
-            <TextBlock Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}" TextWrapping="Wrap"
+            <TextBlock x:Name="CopyStatusText"
+                       Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}" TextWrapping="Wrap"
                        Style="{StaticResource CaptionTextBlockStyle}"
                        AutomationProperties.LiveSetting="Polite"
                        AutomationProperties.AutomationId="CopyVersionEnvironmentStatus" />
