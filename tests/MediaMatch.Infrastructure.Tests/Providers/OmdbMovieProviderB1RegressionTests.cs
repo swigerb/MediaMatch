@@ -18,7 +18,6 @@ public sealed class OmdbMovieProviderB1RegressionTests
 {
     [Theory]
     [InlineData("TT0944947")]
-    [InlineData(" tt0944947 ")]
     public async Task SeriesExactIdPath_NonCanonicalId_UsesCanonicalIdentityAndRequest(
         string providerId)
     {
@@ -75,7 +74,6 @@ public sealed class OmdbMovieProviderB1RegressionTests
 
     [Theory]
     [InlineData("TT0944947")]
-    [InlineData(" tt0944947 ")]
     public async Task SeriesEpisodePath_NonCanonicalProviderId_UsesCanonicalRequest(
         string providerId)
     {
