@@ -68,13 +68,26 @@ public static class HomeWorkflowState
         bool hasCompletedApplication = false,
         int needsReviewCount = 0,
         bool hasFailedApplication = false,
-        bool failedTestPlan = false)
+        bool failedTestPlan = false,
+        bool canMatchFiles = true)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
 
         if (fileCount == 0)
             return ("Step 1 of 4: Add files", "Add files, then match, review, and apply.");
+
+        if (!canMatchFiles)
+        {
+            if (hasCompletedApplication && !hasApprovedPlan)
+                return ("Completed",
+                    "The reviewed plan was applied. Select at least one source file, then choose Match to create a new plan.");
+
+            return (hasFailedApplication && !hasApprovedPlan
+                    ? failedTestPlan ? "Test Plan failed" : "Apply failed"
+                    : "Step 2 of 4: Match",
+                "Select at least one source file, then choose Match to generate a new preview.");
+        }
 
         if (hasFailedApplication && !hasApprovedPlan)
             return (failedTestPlan ? "Test Plan failed" : "Apply failed",
@@ -518,7 +531,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _hasCompletedApplication,
         NeedsReviewCount,
         _failedAction.HasValue,
-        _failedAction == RenameAction.Test).Title;
+        _failedAction == RenameAction.Test,
+        CanMatchFiles).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -530,7 +544,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IsSelectedRenameActionAvailable,
         _hasCompletedApplication,
         NeedsReviewCount,
-        _failedAction.HasValue).Message;
+        _failedAction.HasValue,
+        canMatchFiles: CanMatchFiles).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -2254,6 +2269,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     approvedPlan.OutputRoot,
                     successfulResults.Count,
                     _undoService is not null);
+                ResetSourceSelectionIntent();
             }
 
             if (job.Status == BatchStatus.Failed || job.FailedCount > 0)
@@ -2431,6 +2447,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             foreach (var entry in result.Entries.Where(entry => entry.Success))
                 RestoreCompletedRows(entry.OriginalPath, entry.NewPath);
+            if (result.SucceededCount > 0)
+                ResetSourceSelectionIntent();
 
             StatusMessage = result.NotUndoneCount == 0
                 ? $"Reverted {result.SucceededCount} operation(s)."
