@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Xml.Linq;
 using FluentAssertions;
 using MediaMatch.Tests;
 using Xunit.Sdk;
@@ -47,7 +48,7 @@ public sealed class TestProfileIsolationTests
         }
     }
 
-    [Fact]
+    [SymlinkFact]
     public void ResolveLinkTarget_SymlinkTarget_IsResolvedBeforeOverlapCheck()
     {
         var realProfile = Directory.CreateTempSubdirectory(
@@ -57,7 +58,7 @@ public sealed class TestProfileIsolationTests
         var linkPath = Path.Combine(linkParent.FullName, "profile-link");
         try
         {
-            CreateSymbolicLinkOrSkip(linkPath, realProfile.FullName);
+            Directory.CreateSymbolicLink(linkPath, realProfile.FullName);
             var resolved = TestProfileIsolation.ResolveLinkTarget(linkPath);
 
             resolved.Should().Be(
@@ -79,13 +80,67 @@ public sealed class TestProfileIsolationTests
     }
 
     [Fact]
-    public void CreateSymbolicLinkOrSkip_PrivilegeDenied_SkipsWithReason()
+    public async Task ResolveLinkTarget_SymlinkPrivilegeDenied_IsReportedSkipped()
     {
-        Action act = () => CreateSymbolicLinkOrSkip(
-            () => throw new UnauthorizedAccessException("privilege denied"));
+        var outputDirectory = Directory.CreateTempSubdirectory(
+            "MediaMatch-symlink-skip-");
+        var projectPath = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..",
+            "..",
+            "..",
+            "MediaMatch.Infrastructure.Tests.csproj"));
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
+        startInfo.ArgumentList.Add("test");
+        startInfo.ArgumentList.Add(projectPath);
+        startInfo.ArgumentList.Add("--no-build");
+        startInfo.ArgumentList.Add("--no-restore");
+        startInfo.ArgumentList.Add("--configuration");
+        startInfo.ArgumentList.Add(configuration);
+        startInfo.ArgumentList.Add("--filter");
+        startInfo.ArgumentList.Add(
+            $"FullyQualifiedName={GetType().FullName}.{nameof(ResolveLinkTarget_SymlinkTarget_IsResolvedBeforeOverlapCheck)}");
+        startInfo.ArgumentList.Add("--results-directory");
+        startInfo.ArgumentList.Add(outputDirectory.FullName);
+        startInfo.ArgumentList.Add("--logger");
+        startInfo.ArgumentList.Add("trx;LogFileName=forced-symlink-denial.trx");
+        startInfo.Environment[SymlinkFactAttribute.ForceDenialVariable] = "1";
 
-        act.Should().Throw<SkipException>()
-            .WithMessage("*symlink privilege*");
+        try
+        {
+            using var child = Process.Start(startInfo);
+            child.Should().NotBeNull();
+            var output = child!.StandardOutput.ReadToEndAsync();
+            var errors = child.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            await child.WaitForExitAsync(timeout.Token);
+            var diagnostics = $"{await output}{await errors}";
+
+            child.ExitCode.Should().Be(0, diagnostics);
+            var trx = XDocument.Load(
+                Path.Combine(outputDirectory.FullName, "forced-symlink-denial.trx"));
+            var result = trx.Descendants()
+                .Single(element =>
+                    element.Name.LocalName == "UnitTestResult" &&
+                    (string?)element.Attribute("testName") ==
+                    $"{GetType().FullName}.{nameof(ResolveLinkTarget_SymlinkTarget_IsResolvedBeforeOverlapCheck)}");
+            ((string?)result.Attribute("outcome")).Should().Be(
+                "NotExecuted",
+                diagnostics);
+            trx.ToString(SaveOptions.DisableFormatting).Should().Contain(
+                "forced denial probe",
+                diagnostics);
+        }
+        finally
+        {
+            outputDirectory.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -177,6 +232,62 @@ public sealed class TestProfileIsolationTests
             .GetCustomAttributes<ValidateTestProfileIsolationAttribute>();
 
         attributes.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(TestProfileIsolation.SettingsDirectoryVariable)]
+    [InlineData(TestProfileIsolation.LogDirectoryVariable)]
+    public void PerTestHook_BeforeAndAfterRejectClearedVariable(string variableName)
+    {
+        var original = Environment.GetEnvironmentVariable(variableName);
+        var hook = new ValidateTestProfileIsolationAttribute();
+        var method = typeof(TestProfileIsolationTests).GetMethod(
+            nameof(PerTestHook_BeforeAndAfterRejectClearedVariable))!;
+        try
+        {
+            Environment.SetEnvironmentVariable(variableName, null);
+
+            Action before = () => hook.Before(method);
+            Action after = () => hook.After(method);
+
+            before.Should().Throw<InvalidOperationException>()
+                .WithMessage($"*{variableName} was cleared*");
+            after.Should().Throw<InvalidOperationException>()
+                .WithMessage($"*{variableName} was cleared*");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variableName, original);
+        }
+    }
+
+    [Theory]
+    [InlineData(TestProfileIsolation.SettingsDirectoryVariable)]
+    [InlineData(TestProfileIsolation.LogDirectoryVariable)]
+    public void PerTestHook_BeforeAndAfterRejectUnsafeVariable(string variableName)
+    {
+        var original = Environment.GetEnvironmentVariable(variableName);
+        var hook = new ValidateTestProfileIsolationAttribute();
+        var method = typeof(TestProfileIsolationTests).GetMethod(
+            nameof(PerTestHook_BeforeAndAfterRejectUnsafeVariable))!;
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                variableName,
+                TestProfileIsolation.GetRealProfileDirectories()[0]);
+
+            Action before = () => hook.Before(method);
+            Action after = () => hook.After(method);
+
+            before.Should().Throw<InvalidOperationException>()
+                .WithMessage("*overlaps the real MediaMatch profile*");
+            after.Should().Throw<InvalidOperationException>()
+                .WithMessage("*overlaps the real MediaMatch profile*");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variableName, original);
+        }
     }
 
     [Theory]
@@ -354,25 +465,4 @@ public sealed class TestProfileIsolationTests
             $"junction creation failed: {output}{error}");
     }
 
-    private static void CreateSymbolicLinkOrSkip(string linkPath, string targetPath) =>
-        CreateSymbolicLinkOrSkip(
-            () => Directory.CreateSymbolicLink(linkPath, targetPath));
-
-    private static void CreateSymbolicLinkOrSkip(Action create)
-    {
-        try
-        {
-            create();
-        }
-        catch (IOException exception)
-        {
-            throw SkipException.ForSkip(
-                $"The host does not permit symlink creation: {exception.Message}");
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            throw SkipException.ForSkip(
-                $"The host does not grant symlink privilege: {exception.Message}");
-        }
-    }
 }
