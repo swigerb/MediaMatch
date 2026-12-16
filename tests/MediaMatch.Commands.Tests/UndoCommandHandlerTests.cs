@@ -84,6 +84,35 @@ public sealed class UndoCommandHandlerTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_LastWithYes_TwoEntriesReversesOnlyNewest()
+    {
+        using var fixture = new UndoFixture();
+        var oldest = fixture.RecordMove(Guid.NewGuid(), "Oldest.mkv");
+        await fixture.Service.RecordAsync([oldest], oldest.SessionId);
+        var newest = fixture.RecordMove(Guid.NewGuid(), "Newest.mkv");
+        await fixture.Service.RecordAsync([newest], newest.SessionId);
+        var recordedNewest = (await fixture.Service.GetJournalAsync())
+            .Single(entry => entry.OriginalPath == newest.OriginalPath);
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                SessionId: null,
+                Last: true,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        result.Items!.Value.EnumerateArray().Single()
+            .GetProperty("entryId").GetGuid().Should().Be(recordedNewest.EntryId);
+        File.Exists(oldest.OriginalPath).Should().BeFalse();
+        File.Exists(oldest.NewPath).Should().BeTrue();
+        File.Exists(newest.OriginalPath).Should().BeTrue();
+        File.Exists(newest.NewPath).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_SessionWithYes_ReversesWholeSessionAndReportsEachEntry()
     {
         using var fixture = new UndoFixture();
@@ -174,6 +203,144 @@ public sealed class UndoCommandHandlerTests
         File.Exists(valid.NewPath).Should().BeTrue();
         File.Exists(changed.OriginalPath).Should().BeFalse();
         File.ReadAllText(changed.NewPath).Should().Be("Changed.mkvchanged");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ChangedLength_LeavesWholeSessionUnchanged()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var valid = fixture.RecordMove(sessionId, "ValidLength.mkv");
+        var changed = fixture.RecordMove(sessionId, "ChangedLength.mkv");
+        await fixture.Service.RecordAsync([valid, changed], sessionId);
+        var journal = await fixture.Service.GetJournalAsync();
+        var recorded = journal.Single(
+            entry => entry.OriginalPath == changed.OriginalPath);
+        await File.AppendAllTextAsync(changed.NewPath, "x");
+        File.SetLastWriteTimeUtc(
+            changed.NewPath,
+            recorded.DestinationLastWriteTimeUtc!.Value);
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        AssertAtomicPreflightFailure(
+            result,
+            changed,
+            "Destination changed after it was created.");
+        File.Exists(valid.OriginalPath).Should().BeFalse();
+        File.Exists(valid.NewPath).Should().BeTrue();
+        File.Exists(changed.OriginalPath).Should().BeFalse();
+        File.ReadAllText(changed.NewPath).Should().Be("ChangedLength.mkvx");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ChangedWriteTime_LeavesWholeSessionUnchanged()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var valid = fixture.RecordMove(sessionId, "ValidWriteTime.mkv");
+        var changed = fixture.RecordMove(sessionId, "ChangedWriteTime.mkv");
+        await fixture.Service.RecordAsync([valid, changed], sessionId);
+        var journal = await fixture.Service.GetJournalAsync();
+        var recorded = journal.Single(
+            entry => entry.OriginalPath == changed.OriginalPath);
+        File.SetLastWriteTimeUtc(
+            changed.NewPath,
+            recorded.DestinationLastWriteTimeUtc!.Value.AddSeconds(2));
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        AssertAtomicPreflightFailure(
+            result,
+            changed,
+            "Destination changed after it was created.");
+        File.Exists(valid.OriginalPath).Should().BeFalse();
+        File.Exists(valid.NewPath).Should().BeTrue();
+        File.Exists(changed.OriginalPath).Should().BeFalse();
+        File.Exists(changed.NewPath).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_MissingDestination_LeavesWholeSessionUnchanged()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var valid = fixture.RecordMove(sessionId, "ValidMissing.mkv");
+        var missing = fixture.RecordMove(sessionId, "Missing.mkv");
+        await fixture.Service.RecordAsync([valid, missing], sessionId);
+        File.Delete(missing.NewPath);
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        AssertAtomicPreflightFailure(result, missing, "Destination is missing.");
+        File.Exists(valid.OriginalPath).Should().BeFalse();
+        File.Exists(valid.NewPath).Should().BeTrue();
+        File.Exists(missing.OriginalPath).Should().BeFalse();
+        File.Exists(missing.NewPath).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnrecordedDestinationIdentity_LeavesWholeSessionUnchanged()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var valid = fixture.RecordMove(sessionId, "ValidIdentity.mkv");
+        var unrecorded = fixture.RecordMove(sessionId, "Unrecorded.mkv");
+        await fixture.Service.RecordAsync([valid, unrecorded], sessionId);
+        var journal = await fixture.Service.GetJournalAsync();
+        var service = new Mock<IUndoService>();
+        service.Setup(value => value.GetJournalAsync()).ReturnsAsync(
+            journal.Select(entry => entry.OriginalPath == unrecorded.OriginalPath
+                    ? entry with
+                    {
+                        DestinationLength = null,
+                        DestinationLastWriteTimeUtc = null
+                    }
+                    : entry)
+                .ToArray());
+        var handler = new UndoCommandHandler(service.Object, new PhysicalFileSystem());
+
+        var result = await handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        AssertAtomicPreflightFailure(
+            result,
+            unrecorded,
+            "Destination identity was not recorded; unsafe to undo.");
+        File.Exists(valid.OriginalPath).Should().BeFalse();
+        File.Exists(valid.NewPath).Should().BeTrue();
+        File.Exists(unrecorded.OriginalPath).Should().BeFalse();
+        File.Exists(unrecorded.NewPath).Should().BeTrue();
+        service.Verify(value => value.UndoSessionAsync(
+            It.IsAny<Guid>(),
+            It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -293,69 +460,207 @@ public sealed class UndoCommandHandlerTests
         File.Exists(entry.NewPath).Should().BeTrue();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_DestinationTraversesReparsePoint_RefusesWholeSession()
+    [SymlinkFact]
+    public async Task ExecuteAsync_DestinationAncestorReparsePoint_IsRefusedBySessionAndLast()
     {
-        if (!OperatingSystem.IsWindows())
-            return;
-
         using var fixture = new UndoFixture();
         var sessionId = Guid.NewGuid();
         var entry = fixture.RecordMove(sessionId, "Reparse.mkv");
         await fixture.Service.RecordAsync([entry], sessionId);
-        var actual = Path.Combine(Path.GetDirectoryName(entry.NewPath)!, "actual");
-        var link = entry.NewPath;
-        File.Move(link, Path.Combine(
-            Path.GetDirectoryName(actual)!,
-            "temporary.mkv"));
-        Directory.CreateDirectory(actual);
-        try
-        {
-            Directory.CreateSymbolicLink(
-                Path.Combine(Path.GetDirectoryName(entry.NewPath)!, "link"),
-                actual);
-        }
-        catch (IOException)
-        {
-            return;
-        }
-
+        var actualDirectory = fixture.CreateDirectory("actual-destination");
+        var linkDirectory = fixture.CreateDirectoryLink(
+            "destination-link",
+            actualDirectory);
         var linkedDestination = Path.Combine(
-            Path.GetDirectoryName(entry.NewPath)!,
-            "link",
+            linkDirectory,
             Path.GetFileName(entry.NewPath));
-        Directory.CreateDirectory(Path.GetDirectoryName(linkedDestination)!);
-        File.Move(
-            Path.Combine(Path.GetDirectoryName(actual)!, "temporary.mkv"),
-            linkedDestination);
+        File.Move(entry.NewPath, linkedDestination);
         var journal = await fixture.Service.GetJournalAsync();
-        var linkedEntry = journal.Single() with { NewPath = linkedDestination };
+        var linkedEntry = journal.Single() with
+        {
+            NewPath = linkedDestination
+        };
         var service = new Mock<IUndoService>();
         service.Setup(value => value.GetJournalAsync())
             .ReturnsAsync([linkedEntry]);
+        var handler = new UndoCommandHandler(
+            service.Object,
+            new PhysicalFileSystem());
 
-        var result = await new UndoCommandHandler(
-                service.Object,
-                new PhysicalFileSystem())
-            .ExecuteAsync(
+        foreach (var last in new[] { false, true })
+        {
+            var result = await handler.ExecuteAsync(
                 new UndoRequest(
-                    sessionId,
-                    Last: false,
+                    SessionId: last ? null : sessionId,
+                    Last: last,
                     List: false,
                     Confirmed: true,
                     new CommandOutputOptions(CommandOutputFormat.Json)),
                 fixture.CreateContext());
 
-        result.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
-        result.Message.Should().Be("Undo preflight failed; no files were changed.");
-        var item = result.Items!.Value.EnumerateArray().Single();
-        item.GetProperty("message").GetString().Should().Contain(
-            "Destination path traverses a symbolic link or reparse point");
+            result.ExitCode.Should().Be(
+                MediaMatchExitCodes.OperationalFailure,
+                $"last={last}");
+            result.Message.Should().Be(
+                "Undo preflight failed; no files were changed.");
+            var item = result.Items!.Value.EnumerateArray().Single();
+            item.GetProperty("message").GetString().Should().Contain(
+                "Destination path traverses a symbolic link or reparse point");
+        }
+
         File.Exists(entry.OriginalPath).Should().BeFalse();
         File.Exists(linkedDestination).Should().BeTrue();
         service.Verify(value => value.UndoSessionAsync(
             It.IsAny<Guid>(),
             It.IsAny<CancellationToken>()), Times.Never);
+        service.Verify(value => value.UndoAsync(
+            It.IsAny<int>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [SymlinkFact]
+    public async Task ExecuteAsync_OriginalPathTraversesReparsePoint_LeavesWholeSessionUnchanged()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var valid = fixture.RecordMove(sessionId, "ValidOriginalReparse.mkv");
+        var linked = fixture.RecordMove(sessionId, "LinkedOriginal.mkv");
+        await fixture.Service.RecordAsync([valid, linked], sessionId);
+        var actualDirectory = fixture.CreateDirectory("actual-original");
+        var linkDirectory = fixture.CreateDirectoryLink("original-link", actualDirectory);
+        var journal = await fixture.Service.GetJournalAsync();
+        var linkedEntry = journal.Single(
+            entry => entry.OriginalPath == linked.OriginalPath) with
+        {
+            OriginalPath = Path.Combine(
+                linkDirectory,
+                Path.GetFileName(linked.OriginalPath))
+        };
+        var service = new Mock<IUndoService>();
+        service.Setup(value => value.GetJournalAsync()).ReturnsAsync(
+            journal.Select(entry => entry.EntryId == linkedEntry.EntryId
+                    ? linkedEntry
+                    : entry)
+                .ToArray());
+        var handler = new UndoCommandHandler(service.Object, new PhysicalFileSystem());
+
+        var result = await handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        AssertAtomicPreflightFailure(
+            result,
+            linkedEntry,
+            $"Original path traverses a symbolic link or reparse point: {linkDirectory}");
+        File.Exists(valid.OriginalPath).Should().BeFalse();
+        File.Exists(valid.NewPath).Should().BeTrue();
+        File.Exists(linked.OriginalPath).Should().BeFalse();
+        File.Exists(linked.NewPath).Should().BeTrue();
+        service.Verify(value => value.UndoSessionAsync(
+            It.IsAny<Guid>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [SymlinkFact]
+    public async Task ExecuteAsync_SymlinkSessionAndLastAgreeAndRevert()
+    {
+        foreach (var last in new[] { false, true })
+        {
+            using var fixture = new UndoFixture();
+            var sessionId = Guid.NewGuid();
+            var entry = fixture.RecordSymlink(sessionId, $"Symlink-{last}.mkv");
+            await fixture.Service.RecordAsync([entry], sessionId);
+
+            var result = await fixture.Handler.ExecuteAsync(
+                new UndoRequest(
+                    SessionId: last ? null : sessionId,
+                    Last: last,
+                    List: false,
+                    Confirmed: true,
+                    new CommandOutputOptions(CommandOutputFormat.Json)),
+                fixture.CreateContext());
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.Success, $"last={last}");
+            File.Exists(entry.OriginalPath).Should().BeTrue();
+            File.Exists(entry.NewPath).Should().BeFalse();
+        }
+    }
+
+    [SymlinkFact]
+    public async Task ExecuteAsync_RetargetedSymlink_IsRefusedBySessionAndLast()
+    {
+        foreach (var last in new[] { false, true })
+        {
+            using var fixture = new UndoFixture();
+            var sessionId = Guid.NewGuid();
+            var entry = fixture.RecordSymlink(sessionId, $"Retargeted-{last}.mkv");
+            await fixture.Service.RecordAsync([entry], sessionId);
+            File.Delete(entry.NewPath);
+            var other = fixture.CreateFile($"Other-{last}.mkv");
+            File.CreateSymbolicLink(entry.NewPath, other);
+
+            var result = await fixture.Handler.ExecuteAsync(
+                new UndoRequest(
+                    SessionId: last ? null : sessionId,
+                    Last: last,
+                    List: false,
+                    Confirmed: true,
+                    new CommandOutputOptions(CommandOutputFormat.Json)),
+                fixture.CreateContext());
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+            result.Items!.Value.EnumerateArray().Single()
+                .GetProperty("message").GetString().Should()
+                .Be("Destination symbolic link no longer targets the original path.");
+            File.Exists(entry.OriginalPath).Should().BeTrue();
+            File.Exists(entry.NewPath).Should().BeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_HardlinkSession_RevertsWithoutRejectingFinalPath()
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var entry = fixture.RecordHardlink(sessionId, "Hardlink.mkv");
+        await fixture.Service.RecordAsync([entry], sessionId);
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                sessionId,
+                Last: false,
+                List: false,
+                Confirmed: true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        result.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        File.Exists(entry.OriginalPath).Should().BeTrue();
+        File.Exists(entry.NewPath).Should().BeFalse();
+    }
+
+    private static void AssertAtomicPreflightFailure(
+        CommandExecutionResult result,
+        UndoEntry failedEntry,
+        string diagnosis)
+    {
+        result.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+        result.Message.Should().Be("Undo preflight failed; no files were changed.");
+        result.EffectiveErrors.Should().Equal(
+            "Undo preflight failed; no files were changed.");
+        var items = result.Items!.Value.EnumerateArray().ToArray();
+        items.Should().HaveCountGreaterThanOrEqualTo(1)
+            .And.OnlyContain(item =>
+                !item.GetProperty("applied").GetBoolean() &&
+                !item.GetProperty("succeeded").GetBoolean());
+        items.Single(item =>
+                item.GetProperty("original").GetString() == failedEntry.OriginalPath)
+            .GetProperty("message").GetString().Should().Be(diagnosis);
     }
 
     private sealed class UndoFixture : IDisposable
@@ -412,6 +717,62 @@ public sealed class UndoCommandHandlerTests
                 Action: RenameAction.Copy);
         }
 
+        public UndoEntry RecordSymlink(Guid sessionId, string fileName)
+        {
+            var original = CreateFile(fileName);
+            var destination = CreateDestinationPath(fileName);
+            File.CreateSymbolicLink(destination, original);
+            return new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                SessionId: sessionId,
+                Action: RenameAction.Symlink);
+        }
+
+        public UndoEntry RecordHardlink(Guid sessionId, string fileName)
+        {
+            var original = CreateFile(fileName);
+            var destination = CreateDestinationPath(fileName);
+            File.CreateHardLink(destination, original);
+            return new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                SessionId: sessionId,
+                Action: RenameAction.Hardlink);
+        }
+
+        public string CreateFile(string fileName)
+        {
+            var path = Path.Combine(_root, fileName);
+            File.WriteAllText(path, fileName);
+            return path;
+        }
+
+        public string CreateDirectory(string name)
+        {
+            var path = Path.Combine(_root, name);
+            Directory.CreateDirectory(path);
+            return path;
+        }
+
+        public string CreateDirectoryLink(string name, string target)
+        {
+            var path = Path.Combine(_root, name);
+            Directory.CreateSymbolicLink(path, target);
+            return path;
+        }
+
+        private string CreateDestinationPath(string fileName)
+        {
+            var destination = Path.Combine(_root, "renamed", fileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            return destination;
+        }
+
         public CommandExecutionContext CreateContext()
         {
             var output = new CommandOutputOptions(CommandOutputFormat.Json);
@@ -451,5 +812,33 @@ public sealed class UndoCommandHandlerTests
             IReadOnlyList<CommandSelectionOption> options,
             CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Undo commands must not prompt.");
+    }
+}
+
+[AttributeUsage(AttributeTargets.Method)]
+internal sealed class SymlinkFactAttribute : FactAttribute
+{
+    public SymlinkFactAttribute()
+    {
+        var root = Directory.CreateTempSubdirectory("MediaMatch-symlink-probe-");
+        var target = Path.Combine(root.FullName, "target");
+        var link = Path.Combine(root.FullName, "link");
+        try
+        {
+            File.WriteAllText(target, "probe");
+            File.CreateSymbolicLink(link, target);
+        }
+        catch (IOException exception)
+        {
+            Skip = $"The host does not permit symlink creation: {exception.Message}";
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            Skip = $"The host does not grant symlink privilege: {exception.Message}";
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 }

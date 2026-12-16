@@ -79,6 +79,17 @@ public sealed class UndoCommandHandler
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
+        var error = ValidateEntry(selected);
+        if (error is not null)
+        {
+            var failedItem = CommandUndoItem.PreflightFailure(selected, error);
+            await WriteDiffsAsync([failedItem], context, cancellationToken).ConfigureAwait(false);
+            return FailureWithItems(
+                request.Command,
+                [failedItem],
+                "Undo preflight failed; no files were changed.");
+        }
+
         var count = await _undoService
             .UndoAsync(1, cancellationToken)
             .ConfigureAwait(false);
@@ -176,9 +187,42 @@ public sealed class UndoCommandHandler
         if (originalReparse is not null)
             return $"Original path traverses a symbolic link or reparse point: {originalReparse}";
 
-        var destinationReparse = FindReparsePoint(entry.NewPath);
+        var destinationReparse = FindReparsePoint(
+            entry.NewPath,
+            includeFinalSegment: entry.Action != RenameAction.Symlink);
         if (destinationReparse is not null)
             return $"Destination path traverses a symbolic link or reparse point: {destinationReparse}";
+
+        if (entry.Action == RenameAction.Symlink)
+        {
+            try
+            {
+                var link = new FileInfo(entry.NewPath);
+                if (link.LinkTarget is null)
+                    return "Destination is not a symbolic link.";
+
+                var target = link.ResolveLinkTarget(returnFinalTarget: true);
+                if (target is null ||
+                    !string.Equals(
+                        target.FullName,
+                        Path.GetFullPath(entry.OriginalPath),
+                        OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal))
+                {
+                    return "Destination symbolic link no longer targets the original path.";
+                }
+            }
+            catch (Exception ex) when (ex is
+                ArgumentException or
+                IOException or
+                NotSupportedException or
+                PathTooLongException or
+                UnauthorizedAccessException)
+            {
+                return $"Destination symbolic link could not be validated safely ({ex.GetType().Name}).";
+            }
+        }
 
         if (!_fileSystem.FileExists(entry.NewPath))
             return "Destination is missing.";
@@ -226,7 +270,9 @@ public sealed class UndoCommandHandler
         return null;
     }
 
-    private static string? FindReparsePoint(string path)
+    private static string? FindReparsePoint(
+        string path,
+        bool includeFinalSegment = true)
     {
         try
         {
@@ -237,14 +283,20 @@ public sealed class UndoCommandHandler
 
             var current = root;
             var remainder = fullPath[root.Length..];
-            foreach (var segment in remainder.Split(
+            var segments = remainder.Split(
                          Path.DirectorySeparatorChar,
-                         Path.AltDirectorySeparatorChar))
+                         Path.AltDirectorySeparatorChar);
+            var segmentCount = segments.Count(segment => !string.IsNullOrWhiteSpace(segment));
+            var visited = 0;
+            foreach (var segment in segments)
             {
                 if (string.IsNullOrWhiteSpace(segment))
                     continue;
 
                 current = Path.Combine(current, segment);
+                visited++;
+                if (!includeFinalSegment && visited == segmentCount)
+                    break;
                 if (!File.Exists(current) && !Directory.Exists(current))
                     continue;
 
