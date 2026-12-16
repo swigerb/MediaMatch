@@ -520,19 +520,22 @@ if ($portableFiles.Count -ne 1) {
     throw "Expected exactly one portable ZIP, found $($portableFiles.Count)."
 }
 
-Copy-Item -LiteralPath $setupFiles[0].FullName -Destination (Join-Path $ReleaseDirectory 'Setup.exe')
+Copy-Item -LiteralPath $setupFiles[0].FullName -Destination $ReleaseDirectory
 Copy-Item -LiteralPath $fullPackage[0].FullName -Destination $ReleaseDirectory
-Copy-Item -LiteralPath $portableFiles[0].FullName `
-    -Destination (Join-Path $ReleaseDirectory 'Portable.zip')
+Copy-Item -LiteralPath $portableFiles[0].FullName -Destination $ReleaseDirectory
 foreach ($manifestFile in $manifestFiles) {
     Copy-Item -LiteralPath $manifestFile.FullName -Destination $ReleaseDirectory
 }
 Copy-Item -LiteralPath $releaseIndexFiles[0].FullName -Destination $ReleaseDirectory
 
-$stagedSetup = Join-Path $ReleaseDirectory 'Setup.exe'
+& (Join-Path $PSScriptRoot 'Assert-VelopackAssetReferences.ps1') `
+    -ReleaseDirectory $ReleaseDirectory
+
+$stagedSetup = Join-Path $ReleaseDirectory $setupFiles[0].Name
 $setupSignature = Get-AuthenticodeSignature -LiteralPath $stagedSetup
 if ($setupSignature.Status -ne [System.Management.Automation.SignatureStatus]::NotSigned) {
-    throw "Setup.exe Authenticode status must be NotSigned, found $($setupSignature.Status)."
+    throw "$($setupFiles[0].Name) Authenticode status must be NotSigned, " +
+        "found $($setupSignature.Status)."
 }
 
 $checksumPath = Join-Path $ReleaseDirectory 'SHA256SUMS.txt'
@@ -564,7 +567,7 @@ $releaseFiles = @(
     version = $projectVersion
     vpkVersion = $vpkVersionText
     authenticode = [ordered]@{
-        file = 'Setup.exe'
+        file = $setupFiles[0].Name
         status = 'NotSigned'
     }
     innerAssembly = [ordered]@{

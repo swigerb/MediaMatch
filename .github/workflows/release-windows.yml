@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full commit SHA to package; defaults to the dispatched ref SHA
+        description: Full commit SHA to package; if supplied, it must equal the dispatched master SHA
         required: false
         type: string
         default: ''
@@ -14,7 +14,7 @@ on:
         type: string
         default: ''
       create_draft:
-        description: Create or replace the draft GitHub prerelease after artifact upload
+        description: Create a private draft GitHub prerelease after local verification
         required: true
         type: boolean
         default: true
@@ -31,53 +31,54 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build:
-    name: Build and verify candidate
+  release:
+    name: Build and verify Windows candidate
+    if: github.ref == 'refs/heads/master'
     runs-on: windows-latest
-    outputs:
-      version: ${{ steps.metadata.outputs.version }}
-      source_sha: ${{ steps.metadata.outputs.source_sha }}
-      vpk_version: ${{ steps.metadata.outputs.vpk_version }}
+    permissions:
+      contents: write
     steps:
-      - name: Checkout exact source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - name: Checkout exact dispatched master source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: ${{ inputs.source_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Setup .NET 11
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '11.0.101'
 
-      - name: Validate source and release metadata
+      - name: Validate exact source and release metadata
         id: metadata
         shell: pwsh
         env:
           SOURCE_SHA_INPUT: ${{ inputs.source_sha }}
           DISPATCHED_SHA: ${{ github.sha }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $sourceSha = if ([string]::IsNullOrWhiteSpace($env:SOURCE_SHA_INPUT)) {
-            $env:DISPATCHED_SHA
+          if ([string]::IsNullOrWhiteSpace($env:SOURCE_SHA_INPUT)) {
+            $sourceSha = $env:DISPATCHED_SHA
           } else {
-            $env:SOURCE_SHA_INPUT
-          }
-          if ($sourceSha -notmatch '^[0-9a-fA-F]{40}$') {
-            throw 'source_sha must be a full 40-character commit SHA.'
+            if ($env:SOURCE_SHA_INPUT -notmatch '^[0-9a-fA-F]{40}$') {
+              throw 'source_sha must be a full 40-character commit SHA.'
+            }
+            $sourceSha = $env:SOURCE_SHA_INPUT
+            if ($sourceSha.ToLowerInvariant() -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {
+              throw 'source_sha must exactly equal the dispatched master SHA.'
+            }
           }
           $sourceSha = $sourceSha.ToLowerInvariant()
-          $headSha = (git rev-parse HEAD).Trim()
-          if ($headSha -ne $sourceSha) {
-            throw "Checked out HEAD '$headSha' does not equal requested source SHA '$sourceSha'."
+          $headSha = (git rev-parse HEAD).Trim().ToLowerInvariant()
+          if ($headSha -ne $env:DISPATCHED_SHA.ToLowerInvariant() -or
+              $headSha -ne $sourceSha) {
+            throw "Checked out HEAD '$headSha' does not equal github.sha '$sourceSha'."
           }
 
           [xml]$buildProps = Get-Content -LiteralPath 'Directory.Build.props' -Raw
-          $versionNodes = @(
-            $buildProps.SelectNodes('/Project/PropertyGroup/Version') |
-              ForEach-Object InnerText
-          )
+          $versionNodes = @($buildProps.SelectNodes('/Project/PropertyGroup/Version') |
+            ForEach-Object InnerText)
           if ($versionNodes.Count -ne 1 -or
               [string]::IsNullOrWhiteSpace($versionNodes[0])) {
             throw 'Directory.Build.props must contain exactly one Version property.'
@@ -87,38 +88,29 @@ jobs:
           if (-not (Test-Path -LiteralPath $notesPath -PathType Leaf)) {
             throw "Required release notes are missing: $notesPath"
           }
-          $tag = "v$version"
-          $existing = & gh release view $tag --json isDraft 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $release = $existing | ConvertFrom-Json
-            if (-not $release.isDraft) {
-              throw "Published release $tag already exists."
-            }
-          } else {
-            & gh api "repos/$env:GITHUB_REPOSITORY" --silent
-            if ($LASTEXITCODE -ne 0) {
-              throw 'GitHub release lookup failed; refusing to proceed.'
-            }
-          }
-          $tagRef = & git ls-remote --tags origin "refs/tags/$tag"
-          if ($LASTEXITCODE -ne 0) {
-            throw "Unable to query origin for tag $tag."
-          }
-          if (-not [string]::IsNullOrWhiteSpace(($tagRef -join ''))) {
-            throw "Tag $tag already exists."
-          }
 
           [xml]$project = Get-Content -LiteralPath `
             'src/MediaMatch.App/MediaMatch.App.csproj' -Raw
-          $vpkVersion = $project.
-            SelectSingleNode(
-              "/Project/ItemGroup/PackageReference[@Include='Velopack']").GetAttribute('Version')
+          $vpkVersion = $project.SelectSingleNode(
+            "/Project/ItemGroup/PackageReference[@Include='Velopack']").GetAttribute('Version')
           if ([string]::IsNullOrWhiteSpace($vpkVersion)) {
             throw 'The pinned Velopack PackageReference version is missing.'
           }
           "source_sha=$sourceSha" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
           "vpk_version=$vpkVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Require absent release and tag
+        if: ${{ inputs.create_draft }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG
 
       - name: Validate explicit package versions
         shell: pwsh
@@ -211,124 +203,124 @@ jobs:
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'windows-release')
 
-      - name: Upload release candidate
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: windows-release-candidate
-          path: ${{ runner.temp }}\windows-release\release\*
-          if-no-files-found: error
-          retention-days: 30
+      - name: Verify local candidate round trip
+        shell: pwsh
+        env:
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $localCopy = Join-Path $env:RUNNER_TEMP 'windows-release\local-round-trip'
+          New-Item -ItemType Directory -Force -Path $localCopy | Out-Null
+          Copy-Item -Path (Join-Path $releaseDirectory '*') `
+            -Destination $localCopy -Force
+          .\scripts\release\Verify-WindowsRelease.ps1 `
+            -ExpectedDirectory $releaseDirectory `
+            -DownloadedDirectory $localCopy `
+            -SourceSha $env:RELEASE_SOURCE_SHA `
+            -Version $env:RELEASE_VERSION
 
-  release:
-    name: Create draft prerelease
-    if: inputs.create_draft
-    needs: build
-    runs-on: windows-latest
-    outputs:
-      source_sha: ${{ steps.release.outputs.source_sha }}
-      version: ${{ steps.release.outputs.version }}
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout exact source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          ref: ${{ needs.build.outputs.source_sha }}
-          fetch-depth: 1
-
-      - name: Download release candidate
-        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
-        with:
-          name: windows-release-candidate
-          path: candidate
-
-      - name: Replace matching draft and upload assets
-        id: release
+      - name: Create private draft prerelease
+        id: create-release
+        if: ${{ inputs.create_draft }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
-          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
           RELEASE_TITLE_SUFFIX: ${{ inputs.release_title_suffix }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $headSha = (git rev-parse HEAD).Trim()
-          if ($headSha -ne $env:RELEASE_SOURCE_SHA) {
-            throw "Checked out HEAD '$headSha' differs from the release source SHA."
-          }
-          $tag = "v$($env:RELEASE_VERSION)"
-          $tagRef = & git ls-remote --tags origin "refs/tags/$tag"
-          if ($LASTEXITCODE -ne 0) {
-            throw "Unable to query origin for tag $tag."
-          }
-          if (-not [string]::IsNullOrWhiteSpace(($tagRef -join ''))) {
-            throw "Tag $tag already exists."
-          }
-          $existing = & gh release view $tag --json isDraft 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $release = $existing | ConvertFrom-Json
-            if (-not $release.isDraft) {
-              throw "Published release $tag must never be replaced."
-            }
-            gh release delete $tag --yes
-          } else {
-            & gh api "repos/$env:GITHUB_REPOSITORY" --silent
-            if ($LASTEXITCODE -ne 0) {
-              throw 'GitHub release lookup failed; refusing to proceed.'
-            }
-          }
+          .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG
 
-          $notesPath = "docs/releases/windows-$($env:RELEASE_VERSION).md"
           $title = "Media Match $($env:RELEASE_VERSION)"
           if (-not [string]::IsNullOrWhiteSpace($env:RELEASE_TITLE_SUFFIX)) {
             $title += " $($env:RELEASE_TITLE_SUFFIX.Trim())"
           }
-          gh release create $tag `
+          gh release create $env:RELEASE_TAG `
             --draft `
             --prerelease `
             --target $env:RELEASE_SOURCE_SHA `
             --title $title `
-            --notes-file $notesPath
-          $assets = @(Get-ChildItem -LiteralPath 'candidate' -File |
-            Select-Object -ExpandProperty FullName)
-          gh release upload $tag @assets --clobber
-          "source_sha=$($env:RELEASE_SOURCE_SHA)" >> $env:GITHUB_OUTPUT
-          "version=$($env:RELEASE_VERSION)" >> $env:GITHUB_OUTPUT
+            --notes-file "docs/releases/windows-$($env:RELEASE_VERSION).md"
 
-  verify:
-    name: Verify draft round trip
-    needs: release
-    runs-on: windows-latest
-    steps:
-      - name: Checkout exact source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          ref: ${{ needs.release.outputs.source_sha }}
-          fetch-depth: 1
+          $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -RequireNoAssets
+          "release_id=$($release.id)" >> $env:GITHUB_OUTPUT
 
-      - name: Download build manifest
-        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
-        with:
-          name: windows-release-candidate
-          path: expected
-
-      - name: Download and verify draft assets
+      - name: Upload and revalidate draft assets
+        id: transfer
+        if: ${{ inputs.create_draft }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SOURCE_SHA: ${{ needs.release.outputs.source_sha }}
-          RELEASE_VERSION: ${{ needs.release.outputs.version }}
+          RELEASE_ID: ${{ steps.create-release.outputs.release_id }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $tag = "v$($env:RELEASE_VERSION)"
-          New-Item -ItemType Directory -Force -Path downloaded | Out-Null
-          $release = gh release view $tag --json isDraft | ConvertFrom-Json
-          if (-not $release.isDraft) {
-            throw "Release $tag is no longer a draft."
-          }
-          gh release download $tag --dir downloaded --pattern '*'
+          $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -RequireNoAssets
+
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $assets = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Sort-Object Name |
+            Select-Object -ExpandProperty FullName)
+          $expectedAssetNames = @($assets | Split-Path -Leaf | Sort-Object)
+          gh release upload $env:RELEASE_TAG @assets
+
+          $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedAssetNames $expectedAssetNames
+          "asset_names=$($expectedAssetNames -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Download and verify private draft round trip
+        if: ${{ inputs.create_draft }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.create-release.outputs.release_id }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $expectedAssetNames = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Sort-Object Name |
+            Select-Object -ExpandProperty Name)
+          .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedAssetNames $expectedAssetNames | Out-Null
+
+          $downloaded = Join-Path $env:RUNNER_TEMP 'windows-release\downloaded'
+          New-Item -ItemType Directory -Force -Path $downloaded | Out-Null
+          gh release download $env:RELEASE_TAG --dir $downloaded --pattern '*'
+
+          .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedAssetNames $expectedAssetNames | Out-Null
           .\scripts\release\Verify-WindowsRelease.ps1 `
-            -ExpectedDirectory expected `
-            -DownloadedDirectory downloaded `
+            -ExpectedDirectory $releaseDirectory `
+            -DownloadedDirectory $downloaded `
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -Version $env:RELEASE_VERSION

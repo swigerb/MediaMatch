@@ -42,7 +42,12 @@ if ($expectedVerification.version -ne $Version) {
 }
 if ($expectedVerification.authenticode.status -ne 'NotSigned' -or
     $downloadedVerification.authenticode.status -ne 'NotSigned') {
-    throw 'The release verification must identify Setup.exe as NotSigned.'
+    throw 'The release verification must identify the installer as NotSigned.'
+}
+if ([string]::IsNullOrWhiteSpace($expectedVerification.authenticode.file) -or
+    $downloadedVerification.authenticode.file -ne
+        $expectedVerification.authenticode.file) {
+    throw 'The downloaded release verification installer identity differs.'
 }
 if ($expectedVerification.innerAssembly.productVersion -ne "$Version+$SourceSha") {
     throw "Unexpected inner assembly ProductVersion: " +
@@ -111,8 +116,20 @@ if ((Get-FileHash -LiteralPath $expectedChecksumPath -Algorithm SHA256).Hash -ne
 
 $expectedNames = @($expectedVerification.files | ForEach-Object name)
 $expectedNames += 'release-verification.json'
+$expectedNames = @($expectedNames | Sort-Object)
+if (@($expectedNames | Select-Object -Unique).Count -ne $expectedNames.Count) {
+    throw 'release-verification.json contains duplicate release asset names.'
+}
+$actualExpectedNames = @(Get-ChildItem -LiteralPath $ExpectedDirectory -File |
+    ForEach-Object Name |
+    Sort-Object)
+if (($actualExpectedNames -join "`n") -ne ($expectedNames -join "`n")) {
+    throw "Expected asset set differs from release-verification.json. Found: $(
+        $actualExpectedNames -join ', ')."
+}
 $downloadedNames = @(Get-ChildItem -LiteralPath $DownloadedDirectory -File |
-    ForEach-Object Name)
+    ForEach-Object Name |
+    Sort-Object)
 $unexpectedNames = @($downloadedNames | Where-Object { $_ -notin $expectedNames })
 $missingNames = @($expectedNames | Where-Object { $_ -notin $downloadedNames })
 if ($unexpectedNames.Count -ne 0 -or $missingNames.Count -ne 0) {
@@ -120,15 +137,30 @@ if ($unexpectedNames.Count -ne 0 -or $missingNames.Count -ne 0) {
         "unexpected: $($unexpectedNames -join ', ')."
 }
 
+& (Join-Path $PSScriptRoot 'Assert-VelopackAssetReferences.ps1') `
+    -ReleaseDirectory $ExpectedDirectory
+& (Join-Path $PSScriptRoot 'Assert-VelopackAssetReferences.ps1') `
+    -ReleaseDirectory $DownloadedDirectory
+
 $summaryRows = [System.Collections.Generic.List[string]]::new()
 foreach ($record in $expectedVerification.files) {
+    $expectedPath = Join-Path $ExpectedDirectory $record.name
     $downloadedPath = Join-Path $DownloadedDirectory $record.name
+    if (-not (Test-Path -LiteralPath $expectedPath -PathType Leaf)) {
+        throw "Expected release is missing $($record.name)."
+    }
     if (-not (Test-Path -LiteralPath $downloadedPath -PathType Leaf)) {
         throw "Downloaded release is missing $($record.name)."
     }
+    $expectedHash = (Get-FileHash -LiteralPath $expectedPath -Algorithm SHA256).
+        Hash.ToLowerInvariant()
+    $expectedSize = (Get-Item -LiteralPath $expectedPath).Length
     $actualHash = (Get-FileHash -LiteralPath $downloadedPath -Algorithm SHA256).
         Hash.ToLowerInvariant()
     $actualSize = (Get-Item -LiteralPath $downloadedPath).Length
+    if ($expectedHash -ne $record.sha256 -or $expectedSize -ne $record.size) {
+        throw "$($record.name) differs from release-verification.json in the expected directory."
+    }
     if ($actualHash -ne $record.sha256) {
         throw "$($record.name) SHA-256 differs from release-verification.json."
     }
@@ -143,6 +175,9 @@ $checksumEntries = [ordered]@{}
 foreach ($line in Get-Content -LiteralPath $downloadedChecksumPath) {
     if ($line -notmatch '^([0-9a-fA-F]{64})\s{2}(.+)$') {
         throw "Invalid SHA256SUMS.txt line: $line"
+    }
+    if ($checksumEntries.Contains($Matches[2])) {
+        throw "SHA256SUMS.txt contains duplicate entry: $($Matches[2])"
     }
     $checksumEntries[$Matches[2]] = $Matches[1].ToLowerInvariant()
 }
@@ -164,10 +199,11 @@ foreach ($name in $checksummedNames) {
     }
 }
 
-$setupPath = Join-Path $DownloadedDirectory 'Setup.exe'
+$setupName = $expectedVerification.authenticode.file
+$setupPath = Join-Path $DownloadedDirectory $setupName
 $signature = Get-AuthenticodeSignature -LiteralPath $setupPath
 if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::NotSigned) {
-    throw "Downloaded Setup.exe Authenticode status is $($signature.Status), expected NotSigned."
+    throw "Downloaded $setupName Authenticode status is $($signature.Status), expected NotSigned."
 }
 
 $fullPackage = @(Get-ChildItem -LiteralPath $DownloadedDirectory -File |
@@ -229,7 +265,7 @@ if (-not [string]::IsNullOrWhiteSpace($SummaryPath)) {
     @(
         '## Windows release round-trip verification'
         ''
-        "| Source SHA | Version | Setup.exe |"
+        "| Source SHA | Version | Installer |"
         "| --- | --- | --- |"
         "| ``$SourceSha`` | ``$Version`` | NotSigned |"
         ''

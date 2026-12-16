@@ -63,24 +63,39 @@ The Windows candidate workflow is manual-only and is intentionally draft-only. A
 file is present on `master`, dispatch an exact commit with:
 
 ```powershell
-gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref master -f source_sha=<sha> -f create_draft=true
+gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref master `
+  -f source_sha=<sha> -f create_draft=true
 ```
 
-Omit `source_sha` to use the SHA of the dispatched `master` ref. The workflow checks that ref out
-exactly, runs dependency, build, serial test and packaging gates, and creates an unsigned Velopack
-candidate. The build artifact is retained for 30 days and contains `Setup.exe`, the full `.nupkg`,
-`Portable.zip`, Velopack release manifests, `SHA256SUMS.txt`, and `release-verification.json`.
-Set `create_draft=false` to stop after the workflow artifact is uploaded.
+Omit `source_sha` to use the exact SHA of the dispatched `master` ref. If it is supplied, it must be
+a full SHA that exactly matches the dispatched ref; the workflow never accepts an arbitrary ref.
+The checkout has credential persistence disabled. One trusted job runs dependency, build, serial
+test and packaging gates. Set `create_draft=false` for a local-only package and round-trip
+verification; this path performs no GitHub release operation.
 
-The workflow deliberately has no signing, Store, WinGet or publication step. `Setup.exe` is verified
-as `NotSigned`; Windows Smart App Control or SmartScreen can block an unsigned installer. The
-workflow also does not launch the GUI on the hosted runner because that runner is not native Windows
-11 designer sign-off.
+Set `create_draft=true` to continue through the Releases API only after the local package is
+verified. Release discovery lists every release, including drafts, across all pages and fails
+closed on API errors, duplicate tags, an existing draft or a published release. The tag is checked
+separately. Existing drafts are never deleted or replaced, and release upload never uses clobber
+mode.
+
+Binaries remain local to that single job. No `upload-artifact` or `download-artifact` transfer is
+used: the original Velopack filenames are uploaded to a newly created draft prerelease, downloaded
+back with the same job token, and compared by filename, size, SHA-256 and payload manifest. The
+workflow verifies the release identity, target SHA, exact tag, draft/prerelease flags and exact
+asset set before and after transfer. Its installer remains `NotSigned`; the inner application
+ProductVersion must include the exact source SHA.
+
+The workflow deliberately has no signing, Store, WinGet or publication step. The original-name
+Velopack installer is verified as `NotSigned`; Windows Smart App Control or SmartScreen can block an
+unsigned installer. The workflow also does not launch the GUI on the hosted runner because that
+runner is not native Windows 11 designer sign-off.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
 from the GitHub Releases page or with an explicit maintainer command. Publishing is the event that
 triggers `winget-publish.yml`; the release workflow never performs that transition. Roll back an
-unwanted candidate before publication by deleting the draft release.
+unwanted candidate before publication by deleting that specific draft release manually. The
+workflow does not perform deletion or mutate an existing release.
 
 ## Visual evidence in Windows Sandbox
 
