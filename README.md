@@ -167,7 +167,7 @@ These helpers are implemented components, not a claim that every entry point use
 
 ### Windows 11 preview install
 
-Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.9. The private draft release publishes `SHA256SUMS.txt` and `release-verification.json`; until preview.9 values are recorded, compare against those draft-release files and the values in the [preview.9 notes](docs/releases/windows-0.3.0-preview.9.md). Do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
+Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.9. The SHA-256 values, sizes and build commit are recorded in the [preview.9 notes](docs/releases/windows-0.3.0-preview.9.md) after the candidate is built; until then, use only the values in the exact maintainer handoff. Do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
 
 The artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so execution requires maintainer consent and native UX acceptance remains open.
 
