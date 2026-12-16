@@ -628,8 +628,11 @@ public sealed class MediaMatchCommandLineTests
         selection.ProviderId.Should().Be(expectedId);
     }
 
-    [Fact]
-    public async Task InvokeAsync_DetectOnlyWithProviderSelection_IsRejectedBeforeExecution()
+    [Theory]
+    [InlineData("--local-only")]
+    [InlineData("--legacy")]
+    [InlineData("--detect-only")]
+    public async Task InvokeAsync_LocalOnlyAliases_CreateDetectionRequest(string option)
     {
         using var directory = TempDirectory.Create();
         var executor = new RecordingExecutor();
@@ -638,16 +641,70 @@ public sealed class MediaMatchCommandLineTests
             Catalog("tmdb", episodeProviders: []));
 
         var exitCode = await runner.InvokeAsync(
+            ["match", "--path", directory.Path, option],
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        executor.Request.Should().BeOfType<MatchRequest>()
+            .Which.DetectOnly.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task InvokeAsync_MatchHelp_ListsLocalOnlyAndCompatibilityAliases()
+    {
+        using var directory = TempDirectory.Create();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            new RecordingExecutor(),
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["match", "--help"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var help = string.Join(
+            Environment.NewLine,
+            output.Events
+                .OfType<CommandMessageEvent>()
+                .Select(message => message.Message));
+        help.Should().Contain("--local-only")
+            .And.Contain("--legacy")
+            .And.Contain("--detect-only")
+            .And.Contain("filename-only detection without metadata lookup");
+    }
+
+    [Theory]
+    [InlineData("--local-only")]
+    [InlineData("--legacy")]
+    [InlineData("--detect-only")]
+    public async Task InvokeAsync_LocalOnlyWithProviderSelection_IsRejectedBeforeExecution(
+        string option)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
             [
-                "match", "--path", directory.Path, "--detect-only",
+                "match", "--path", directory.Path, option,
                 "--provider", "tmdb", "--candidate", "1"
             ],
-            new RecordingOutput(),
+            output,
             new RecordingInteraction(),
             directory.Path);
 
         exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
         executor.Request.Should().BeNull();
+        output.Result!.Errors.Should().Equal(
+            "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
     }
 
     [Fact]

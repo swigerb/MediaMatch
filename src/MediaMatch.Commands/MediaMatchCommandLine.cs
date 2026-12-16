@@ -317,7 +317,7 @@ public sealed partial class MediaMatchCommandLine
     {
         var command = new Command(
             "match",
-            "Look up media metadata; use --detect-only to skip provider lookup.");
+            "Look up media metadata; use --local-only to skip provider lookup.");
         var pathsArgument = new Argument<string[]>("paths")
         {
             Description = "Files or directories to analyze.",
@@ -334,9 +334,9 @@ public sealed partial class MediaMatchCommandLine
         {
             Description = "Maximum candidates to retain for each metadata search (default: 10)."
         };
-        var detectOnly = new Option<bool>("--detect-only")
+        var detectOnly = new Option<bool>("--local-only", "--legacy", "--detect-only")
         {
-            Description = "Compatibility mode: only detect media type without metadata lookup. The scan command is equivalent."
+            Description = "Use filename-only detection without metadata lookup. --legacy and --detect-only are compatibility aliases."
         };
         var language = StringOption("--language", "Metadata language code.", "--lang");
         var selection = CreateProviderSelectionOptions();

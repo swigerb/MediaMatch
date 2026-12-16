@@ -48,10 +48,11 @@ public static class CommandRequestValidator
                     matchMediaType == MediaMatch.Core.Enums.MediaType.Music)
                 {
                     errors.Add(
-                        "Music metadata lookup is not supported by match; use --detect-only or scan.");
+                        "Music metadata lookup is not supported by match; use --local-only, --legacy, --detect-only, or scan.");
                 }
                 if (match.DetectOnly && match.ProviderSelection is not null)
-                    errors.Add("--detect-only cannot be combined with provider selection.");
+                    errors.Add(
+                        "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
                 if (match.Language is not null && string.IsNullOrWhiteSpace(match.Language))
                     errors.Add("--language cannot be empty.");
                 break;

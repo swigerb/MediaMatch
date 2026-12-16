@@ -1367,7 +1367,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         {
             return CommandExecutionResult.Failure(
                 request.Command,
-                "--detect-only cannot be combined with provider selection.",
+                "--local-only, --legacy, and --detect-only cannot be combined with provider selection.",
                 MediaMatchExitCodes.UsageOrConfiguration);
         }
 
