@@ -11,7 +11,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-MediaMatchProfileMetadata {
+function Get-MediaMatchProfileSnapshot {
     param([Parameter(Mandatory)][string]$Root)
 
     if (-not (Test-Path -LiteralPath $Root)) {
@@ -21,25 +21,25 @@ function Get-MediaMatchProfileMetadata {
         }
     }
 
+    $rootItem = Get-Item -LiteralPath $Root -Force
+    $rootFull = $rootItem.FullName
     $rootMetadata = [ordered]@{
         path = '.'
         type = 'directory'
         size = 0
-        lastWriteTimeUtc = (Get-Item -LiteralPath $Root -Force).LastWriteTimeUtc.ToString('O')
+        lastWriteTimeUtcTicks = [int64]$rootItem.LastWriteTimeUtc.Ticks
     }
     $entries = @(
         $rootMetadata
-        Get-ChildItem -LiteralPath $Root -Force -Recurse |
+        Get-ChildItem -LiteralPath $rootFull -Force -Recurse |
             Sort-Object -Property FullName |
             ForEach-Object {
-                $relativePath = $_.FullName.Substring($Root.Length).
-                    TrimStart('\', '/').
-                    Replace('\', '/')
+                $relativePath = [IO.Path]::GetRelativePath($rootFull, $_.FullName).Replace('\', '/')
                 [ordered]@{
                     path = $relativePath
                     type = if ($_.PSIsContainer) { 'directory' } else { 'file' }
                     size = if ($_.PSIsContainer) { 0 } else { [int64]$_.Length }
-                    lastWriteTimeUtc = $_.LastWriteTimeUtc.ToString('O')
+                    lastWriteTimeUtcTicks = [int64]$_.LastWriteTimeUtc.Ticks
                 }
             }
     )
@@ -89,7 +89,7 @@ if (-not [string]::IsNullOrWhiteSpace($snapshotDirectory)) {
 }
 
 if ($Phase -eq 'Before') {
-    $metadata = Get-MediaMatchProfileMetadata -Root $ProfileRoot
+    $metadata = Get-MediaMatchProfileSnapshot -Root $ProfileRoot
     [ordered]@{
         schemaVersion = 1
         exists = $metadata.exists
@@ -104,7 +104,7 @@ if (-not (Test-Path -LiteralPath $SnapshotPath -PathType Leaf)) {
 }
 
 $before = Get-Content -LiteralPath $SnapshotPath -Raw | ConvertFrom-Json
-$after = Get-MediaMatchProfileMetadata -Root $ProfileRoot
+$after = Get-MediaMatchProfileSnapshot -Root $ProfileRoot
 $failures = [System.Collections.Generic.List[string]]::new()
 
 if (-not [bool]$before.exists -and [bool]$after.exists) {
@@ -131,7 +131,8 @@ foreach ($path in @($afterByPath.Keys | Sort-Object)) {
     } elseif (
         [string]$beforeByPath[$path].type -ne [string]$afterByPath[$path].type -or
         [int64]$beforeByPath[$path].size -ne [int64]$afterByPath[$path].size -or
-        [string]$beforeByPath[$path].lastWriteTimeUtc -ne [string]$afterByPath[$path].lastWriteTimeUtc
+        [int64]$beforeByPath[$path].lastWriteTimeUtcTicks -ne
+            [int64]$afterByPath[$path].lastWriteTimeUtcTicks
     ) {
         $failures.Add("changed: $path")
     }

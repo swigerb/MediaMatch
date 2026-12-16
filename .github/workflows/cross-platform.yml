@@ -86,6 +86,12 @@ jobs:
           dotnet build src/MediaMatch.Infrastructure -c Release
           dotnet build src/MediaMatch.Infrastructure.Unix -c Release
 
+      - name: Snapshot real MediaMatch profile before tests
+        id: profile_snapshot_before
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\scripts\ci\ProfileMetadataSnapshot.ps1 -Phase Before
+
       - name: Test Core
         run: dotnet test tests/MediaMatch.Core.Tests -c Release
 
@@ -95,6 +101,11 @@ jobs:
 
       - name: Test Infrastructure.Unix
         run: dotnet test tests/MediaMatch.Infrastructure.Unix.Tests -c Release
+
+      - name: Compare real MediaMatch profile after tests
+        if: always() && runner.os == 'Windows' && steps.profile_snapshot_before.outcome == 'success'
+        shell: pwsh
+        run: .\scripts\ci\ProfileMetadataSnapshot.ps1 -Phase After
 
   cli:
     needs: shared-libs

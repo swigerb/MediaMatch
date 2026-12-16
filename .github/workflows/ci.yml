@@ -55,6 +55,7 @@ jobs:
             '.github/hooks/scripts/ux-audit-verify-signoff.ps1'
             '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
             '.github/hooks/scripts/ux-audit-ci-capture.ps1'
+            'scripts/ci/ProfileMetadataSnapshot.ps1'
             Get-ChildItem tests/ci -Filter '*.ps1' | ForEach-Object FullName
             Get-ChildItem infra/ux-runner/hyperv -Filter '*.ps1' | ForEach-Object FullName
           )
@@ -120,33 +121,6 @@ jobs:
 
       - name: Build Windows shell extension (Release)
         run: dotnet build src/MediaMatch.ShellExtension/MediaMatch.ShellExtension.csproj --no-restore -c Release
-
-      - name: Snapshot real MediaMatch profile before tests
-        shell: pwsh
-        run: .\scripts\ci\ProfileMetadataSnapshot.ps1 -Phase Before
-
-      - name: Run full serial test suite
-        shell: pwsh
-        env:
-          MEDIAMATCH_SETTINGS_DIR: ${{ runner.temp }}\MediaMatch-tests\settings
-          MEDIAMATCH_LOG_DIR: ${{ runner.temp }}\MediaMatch-tests\logs
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          New-Item -ItemType Directory -Force `
-            -Path $env:MEDIAMATCH_SETTINGS_DIR, $env:MEDIAMATCH_LOG_DIR | Out-Null
-          dotnet test MediaMatch.slnx `
-            --configuration Release `
-            --no-build `
-            --no-restore `
-            --nologo `
-            --verbosity minimal `
-            -m:1 `
-            -- RunConfiguration.MaxCpuCount=1
-
-      - name: Compare real MediaMatch profile after tests
-        if: always()
-        shell: pwsh
-        run: .\scripts\ci\ProfileMetadataSnapshot.ps1 -Phase After
 
       - name: Install matching Velopack CLI
         shell: pwsh

@@ -6,12 +6,12 @@ Describe 'MediaMatch profile metadata snapshot' {
         $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $script:SnapshotScript = Join-Path $script:RepoRoot 'scripts/ci/ProfileMetadataSnapshot.ps1'
 
-        function New-MediaMatchTempRoot {
+        function New-MediaMatchProfileRoot {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
                 'PSUseShouldProcessForStateChangingFunctions', '',
                 Justification = 'State changes are confined to a synthetic MediaMatch TestDrive fixture.')]
             param()
-            $root = Join-Path $env:TEMP "MediaMatch-tests/$(New-Guid)"
+            $root = Join-Path $script:TestRoot 'profile'
             New-Item -ItemType Directory -Force -Path $root | Out-Null
             if ([regex]::Matches($root, 'MediaMatch', [Text.RegularExpressions.RegexOptions]::IgnoreCase).Count -ne 1) {
                 throw "Synthetic profile root must contain MediaMatch exactly once: $root"
@@ -35,105 +35,177 @@ Describe 'MediaMatch profile metadata snapshot' {
         }
     }
 
+    BeforeEach {
+        $script:TestRoot = Join-Path $env:TEMP "MediaMatch-tests/snapshot-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $script:TestRoot | Out-Null
+    }
+
     AfterEach {
-        $cleanupRoot = Join-Path $env:TEMP 'MediaMatch-tests'
-        if (Test-Path -LiteralPath $cleanupRoot) {
-            Get-ChildItem -LiteralPath $cleanupRoot -Force -ErrorAction SilentlyContinue |
-                Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        if (
+            -not [string]::IsNullOrWhiteSpace($script:TestRoot) -and
+            (Test-Path -LiteralPath $script:TestRoot)
+        ) {
+            Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
         }
     }
 
     It 'passes when profile metadata is unchanged' {
-        $profile = New-MediaMatchTempRoot
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/$(New-Guid)-snapshot.json"
-        Set-Content -LiteralPath (Join-Path $profile 'settings.json') -Value 'unchanged'
+        $profileRoot = New-MediaMatchProfileRoot
+        $snapshot = Join-Path $script:TestRoot 'snapshot.json'
+        Set-Content -LiteralPath (Join-Path $profileRoot 'settings.json') -Value 'unchanged'
 
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
             Should -Not -Throw
     }
 
     It 'fails for an added relative path' {
-        $profile = New-MediaMatchTempRoot
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/$(New-Guid)-snapshot.json"
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
-        Set-Content -LiteralPath (Join-Path $profile 'added.json') -Value 'new'
+        $profileRoot = New-MediaMatchProfileRoot
+        $snapshot = Join-Path $script:TestRoot 'snapshot.json'
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
+        Set-Content -LiteralPath (Join-Path $profileRoot 'added.json') -Value 'new'
 
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
             Should -Throw '*added: added.json*'
     }
 
     It 'fails for a removed relative path' {
-        $profile = New-MediaMatchTempRoot
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/$(New-Guid)-snapshot.json"
-        $removed = Join-Path $profile 'removed.json'
+        $profileRoot = New-MediaMatchProfileRoot
+        $snapshot = Join-Path $script:TestRoot 'snapshot.json'
+        $removed = Join-Path $profileRoot 'removed.json'
         Set-Content -LiteralPath $removed -Value 'present'
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
         Remove-Item -LiteralPath $removed -Force
 
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
             Should -Throw '*removed: removed.json*'
     }
 
-    It 'fails for a modified file relative path' {
-        $profile = New-MediaMatchTempRoot
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/$(New-Guid)-snapshot.json"
-        $modified = Join-Path $profile 'changed.json'
+    It 'fails when file size changes' {
+        $profileRoot = New-MediaMatchProfileRoot
+        $snapshot = Join-Path $script:TestRoot 'snapshot.json'
+        $modified = Join-Path $profileRoot 'changed.json'
         Set-Content -LiteralPath $modified -Value 'before'
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
         Set-Content -LiteralPath $modified -Value 'after-longer'
         $modifiedItem = Get-Item -LiteralPath $modified
         $modifiedItem.LastWriteTime = $modifiedItem.LastWriteTime.AddSeconds(2)
 
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
             Should -Throw '*changed: changed.json*'
+    }
+
+    It 'fails when only last write time changes' {
+        $profileRoot = New-MediaMatchProfileRoot
+        $snapshot = Join-Path $script:TestRoot 'snapshot.json'
+        $modified = Join-Path $profileRoot 'mtime.json'
+        Set-Content -LiteralPath $modified -Value 'same-size'
+        $modifiedItem = Get-Item -LiteralPath $modified
+        $beforeSize = $modifiedItem.Length
+        $beforeTime = $modifiedItem.LastWriteTimeUtc
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
+
+        $modifiedItem.LastWriteTimeUtc = $beforeTime.AddSeconds(2)
+        $afterItem = Get-Item -LiteralPath $modified -Force
+        $afterItem.Length | Should -Be $beforeSize
+        $afterItem.LastWriteTimeUtc | Should -Not -Be $beforeTime
+
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
+            Should -Throw '*changed: mtime.json*'
     }
 
     It 'only uses metadata APIs and never reads profile contents' {
         $scriptText = Get-Content -LiteralPath $script:SnapshotScript -Raw
         $forbiddenPatterns = @(
-            'Get-FileHash',
-            'ReadAllText',
-            'ReadAllBytes',
-            'OpenText',
-            'StreamReader',
-            'Invoke-WebRequest',
-            'Invoke-RestMethod'
+            '\bGet-FileHash\b',
+            '\[IO\.File\]::Open\b',
+            '\[IO\.File\]::OpenRead\b',
+            '\[IO\.File\]::ReadAll[A-Za-z]*\b',
+            '\bFileStream\b',
+            '\bOpenText\b',
+            '\bSelect-String\b',
+            '\bCopy-Item\b',
+            '\bStreamReader\b',
+            '\bInvoke-WebRequest\b',
+            '\bInvoke-RestMethod\b'
         )
         foreach ($pattern in $forbiddenPatterns) {
-            $scriptText | Should -Not -Match ([regex]::Escape($pattern))
+            $scriptText | Should -Not -Match $pattern
         }
 
-        $profile = New-MediaMatchTempRoot
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/$(New-Guid)-snapshot.json"
-        $protectedFile = Join-Path $profile 'contents-unreadable.json'
+        $tokens = $null
+        $parseErrors = $null
+        $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile(
+            $script:SnapshotScript,
+            [ref]$tokens,
+            [ref]$parseErrors)
+        $parseErrors | Should -BeNullOrEmpty
+        $getContentCommands = @($scriptAst.FindAll({
+            param($node)
+            $node -is [System.Management.Automation.Language.CommandAst] -and
+                $node.GetCommandName() -eq 'Get-Content'
+        }, $true))
+        $getContentCommands.Count | Should -BeGreaterThan 0
+        foreach ($command in $getContentCommands) {
+            $elements = @($command.CommandElements)
+            $pathArguments = @(
+                for ($index = 0; $index -lt $elements.Count; $index++) {
+                    $element = $elements[$index]
+                    if (
+                        $element -is [System.Management.Automation.Language.CommandParameterAst] -and
+                        $element.ParameterName -in @('LiteralPath', 'Path')
+                    ) {
+                        $index + 1 | Should -BeLessThan $elements.Count
+                        $elements[$index + 1]
+                        $index++
+                    }
+                }
+            )
+            $pathArguments.Count | Should -Be 1
+            $pathArguments[0] |
+                Should -BeOfType [System.Management.Automation.Language.VariableExpressionAst]
+            $pathArguments[0].VariablePath.UserPath | Should -Be 'SnapshotPath'
+        }
+
+        $profileRoot = New-MediaMatchProfileRoot
+        $snapshot = Join-Path $script:TestRoot 'snapshot.json'
+        $protectedFile = Join-Path $profileRoot 'contents-unreadable.json'
         Set-Content -LiteralPath $protectedFile -Value 'do-not-read'
 
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
-            Should -Not -Throw
+        $stream = [IO.File]::Open(
+            $protectedFile,
+            [IO.FileMode]::Open,
+            [IO.FileAccess]::Read,
+            [IO.FileShare]::None)
+        try {
+            Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
+            { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
+                Should -Not -Throw
+        } finally {
+            $stream.Dispose()
+        }
     }
 
     It 'passes when the profile is missing before and after' {
-        $profile = New-MediaMatchTempRoot
-        Remove-Item -LiteralPath $profile -Recurse -Force
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/missing-$(New-Guid).json"
+        $profileRoot = New-MediaMatchProfileRoot
+        Remove-Item -LiteralPath $profileRoot -Recurse -Force
+        $snapshot = Join-Path $script:TestRoot 'missing.json'
 
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
             Should -Not -Throw
     }
 
     It 'fails when a profile appears after the before phase' {
-        $profile = New-MediaMatchTempRoot
-        Remove-Item -LiteralPath $profile -Recurse -Force
-        $snapshot = Join-Path $env:TEMP "MediaMatch-tests/appeared-$(New-Guid).json"
+        $profileRoot = New-MediaMatchProfileRoot
+        Remove-Item -LiteralPath $profileRoot -Recurse -Force
+        $snapshot = Join-Path $script:TestRoot 'appeared.json'
 
-        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profile -SnapshotPath $snapshot
-        New-Item -ItemType Directory -Force -Path $profile | Out-Null
-        Set-Content -LiteralPath (Join-Path $profile 'created.json') -Value 'appeared'
+        Invoke-SnapshotPhase -Phase Before -ProfileRoot $profileRoot -SnapshotPath $snapshot
+        New-Item -ItemType Directory -Force -Path $profileRoot | Out-Null
+        Set-Content -LiteralPath (Join-Path $profileRoot 'created.json') -Value 'appeared'
 
-        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profile -SnapshotPath $snapshot } |
+        { Invoke-SnapshotPhase -Phase After -ProfileRoot $profileRoot -SnapshotPath $snapshot } |
             Should -Throw '*profile appeared*'
     }
 }
