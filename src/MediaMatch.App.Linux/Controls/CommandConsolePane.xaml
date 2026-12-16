@@ -86,6 +86,7 @@
                             <UserControl x:Name="ConsoleEntryRoot" AutomationProperties.AccessibilityView="Raw"
                                   AutomationProperties.Name="{Binding AccessibilityText}"
                                   AutomationProperties.AutomationId="CommandConsoleEntry">
+                                <Grid ColumnSpacing="8">
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="EntryLayoutStates">
                                         <VisualState x:Name="WideEntryLayout">
@@ -106,7 +107,6 @@
                                         </VisualState>
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
-                                <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="24" /><ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="72" /><ColumnDefinition Width="*" />

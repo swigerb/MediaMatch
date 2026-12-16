@@ -391,6 +391,29 @@ public sealed class ConsoleViewModelTests
         viewModel.LiveRegionText.Should().NotContain("clipboard secret");
     }
 
+    [Fact]
+    public async Task CopyOutputAsync_RepeatedIdenticalOutcome_AnnouncesEachAction()
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(),
+            clipboard: new RecordingClipboard());
+        var announcements = new List<string>();
+        var policy = new MediaMatch.App.Services.LiveRegionAnnouncementPolicy();
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ConsoleViewModel.LiveRegionText) &&
+                policy.TryGetAnnouncement(viewModel.LiveRegionText, out var announcement))
+            {
+                announcements.Add(announcement);
+            }
+        };
+
+        await viewModel.CopyOutputAsync();
+        await viewModel.CopyOutputAsync();
+
+        announcements.Should().Equal("No output to copy", "No output to copy");
+    }
+
     [Theory]
     [InlineData(519, "NarrowEntryLayout")]
     [InlineData(520, "NarrowEntryLayout")]
@@ -692,6 +715,38 @@ public sealed class ConsoleViewModelTests
                 .And.Contain("SizeChanged=\"CommandConsolePane_SizeChanged\"");
 
             var document = System.Xml.Linq.XDocument.Parse(xaml);
+            var xamlNamespace = System.Xml.Linq.XNamespace.Get(
+                "http://schemas.microsoft.com/winfx/2006/xaml");
+            var entryRoot = document.Descendants()
+                .Single(element =>
+                    (string?)element.Attribute(xamlNamespace + "Name") ==
+                    "ConsoleEntryRoot");
+            var contentRoot = entryRoot.Elements()
+                .Single(element =>
+                    element.Name.LocalName == "Grid" &&
+                    (string?)element.Attribute("ColumnSpacing") == "8");
+            var visualStateGroups = entryRoot.Descendants()
+                .Single(element =>
+                    element.Name.LocalName == "VisualStateManager.VisualStateGroups");
+
+            visualStateGroups.Parent.Should().BeSameAs(
+                contentRoot,
+                "VisualStateManager resolves UserControl groups from its content root");
+            entryRoot.Elements().Should().NotContain(element =>
+                element.Name.LocalName == "VisualStateManager.VisualStateGroups");
+
+            var namedTargets = contentRoot.Descendants()
+                .Select(element => (string?)element.Attribute(xamlNamespace + "Name"))
+                .Where(name => name is not null)
+                .ToHashSet(StringComparer.Ordinal);
+            visualStateGroups.Descendants()
+                .Where(element => element.Name.LocalName == "Setter")
+                .Select(element => (string?)element.Attribute("Target"))
+                .Where(target => target is not null)
+                .Select(target => target!.Split('.', '(')[0])
+                .Should().OnlyContain(target => namedTargets.Contains(target),
+                    "each VisualState setter target must stay in the content-root name scope");
+
             document.Descendants()
                 .Where(element => element.Name.LocalName == "DataTemplate")
                 .Should().OnlyContain(template =>
@@ -707,6 +762,18 @@ public sealed class ConsoleViewModelTests
                 .And.Contain("OutputList.ContainerContentChanging")
                 .And.Contain("ConsolePaneLayoutPolicy.EntryLayoutState(ActualWidth)")
                 .And.Contain("container.ContentTemplateRoot is Control");
+            var loadedStart = codeBehind.IndexOf(
+                "private void CommandConsolePane_Loaded",
+                StringComparison.Ordinal);
+            var unloadedStart = codeBehind.IndexOf(
+                "private void CommandConsolePane_Unloaded",
+                loadedStart,
+                StringComparison.Ordinal);
+            loadedStart.Should().BeGreaterThanOrEqualTo(0);
+            unloadedStart.Should().BeGreaterThan(loadedStart);
+            codeBehind[loadedStart..unloadedStart].Should().Contain(
+                "UpdateConsoleEntryLayouts();",
+                "realized entries must be refreshed when a pane is loaded again");
         }
 
         File.ReadAllText(Path.Combine(root, "src/MediaMatch.App/App.xaml"))
