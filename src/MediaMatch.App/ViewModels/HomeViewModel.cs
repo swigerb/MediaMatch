@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using MediaMatch.App.Dialogs;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.Resources;
 using Windows.Storage.Pickers;
 #endif
 
@@ -69,7 +70,8 @@ public static class HomeWorkflowState
         int needsReviewCount = 0,
         bool hasFailedApplication = false,
         bool failedTestPlan = false,
-        bool canMatchFiles = true)
+        bool canMatchFiles = true,
+        bool hasExplicitSourceSelection = false)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -95,7 +97,10 @@ public static class HomeWorkflowState
             return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
 
         if (matchedCount == 0)
-            return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
+            return ("Step 2 of 4: Match",
+                hasExplicitSourceSelection
+                    ? "Choose Match to generate a rename preview."
+                    : GetMatchAllGuidance(fileCount));
 
         if (!isActionAvailable)
             return ("File action unavailable", UnavailableActionMessage);
@@ -114,6 +119,24 @@ public static class HomeWorkflowState
 
         var noun = selectedReviewedFileCount == 1 ? "row" : "rows";
         return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
+    }
+
+    public static string GetMatchAllGuidance(int fileCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fileCount);
+#if MEDIAMATH_TESTS
+        return fileCount == 1
+            ? "Choose Match to preview 1 file."
+            : $"Choose Match to preview all {fileCount} files.";
+#else
+        var loader = ResourceLoader.GetForViewIndependentUse();
+        return fileCount == 1
+            ? loader.GetString("HomeMatchAllSingle")
+            : string.Format(
+                System.Globalization.CultureInfo.CurrentCulture,
+                loader.GetString("HomeMatchAllPlural"),
+                fileCount);
+#endif
     }
 
     public static HomeWorkflowSeverity GetSeverity(
@@ -530,7 +553,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NeedsReviewCount,
         _failedAction.HasValue,
         _failedAction == RenameAction.Test,
-        CanMatchFiles).Title;
+        CanMatchFiles,
+        _hasExplicitSourceSelection).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -543,7 +567,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _hasCompletedApplication,
         NeedsReviewCount,
         _failedAction.HasValue,
-        canMatchFiles: CanMatchFiles).Message;
+        canMatchFiles: CanMatchFiles,
+        hasExplicitSourceSelection: _hasExplicitSourceSelection).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
