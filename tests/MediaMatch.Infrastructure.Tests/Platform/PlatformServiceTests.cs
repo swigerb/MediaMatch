@@ -3,6 +3,7 @@ using MediaMatch.Infrastructure.Platform;
 
 namespace MediaMatch.Infrastructure.Tests.Platform;
 
+[Collection("Global diagnostics")]
 public sealed class PlatformServiceTests
 {
     private readonly PlatformService _sut = new();

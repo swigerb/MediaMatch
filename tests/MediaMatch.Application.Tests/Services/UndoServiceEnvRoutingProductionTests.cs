@@ -7,6 +7,7 @@ using Moq;
 
 namespace MediaMatch.Application.Tests.Services;
 
+[Collection("Global diagnostics")]
 public sealed class UndoServiceEnvRoutingProductionTests
 {
     [Fact]
@@ -42,4 +43,8 @@ public sealed class UndoServiceEnvRoutingProductionTests
                 original);
         }
     }
+
 }
+
+[CollectionDefinition("Global diagnostics", DisableParallelization = true)]
+public sealed class GlobalDiagnosticsCollection;

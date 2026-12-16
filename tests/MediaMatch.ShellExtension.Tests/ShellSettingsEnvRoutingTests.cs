@@ -4,6 +4,7 @@ using MediaMatch.ShellExtension;
 
 namespace MediaMatch.ShellExtension.Tests;
 
+[Collection("Global diagnostics")]
 public sealed class ShellSettingsEnvRoutingTests
 {
     [Fact]
@@ -40,4 +41,8 @@ public sealed class ShellSettingsEnvRoutingTests
                 Directory.Delete(sentinel, recursive: true);
         }
     }
+
 }
+
+[CollectionDefinition("Global diagnostics", DisableParallelization = true)]
+public sealed class GlobalDiagnosticsCollection;

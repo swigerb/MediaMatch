@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using FluentAssertions;
 
 namespace MediaMatch.Infrastructure.Tests.Paths;
@@ -19,21 +20,7 @@ public sealed class ProductionProfilePathGuardTests
             .Where(file =>
             {
                 var source = File.ReadAllText(file);
-                return source.Contains(
-                        "SpecialFolder.LocalApplicationData",
-                        StringComparison.Ordinal) ||
-                    source.Contains(
-                        "SpecialFolder.ApplicationData",
-                        StringComparison.Ordinal) ||
-                    source.Contains(
-                        "GetEnvironmentVariable(\"LOCALAPPDATA\")",
-                        StringComparison.Ordinal) ||
-                    source.Contains(
-                        "%LOCALAPPDATA%",
-                        StringComparison.OrdinalIgnoreCase) ||
-                    source.Contains(
-                        "KnownFolder",
-                        StringComparison.OrdinalIgnoreCase);
+                return ReadsApplicationDataPath(source);
             })
             .Select(file => Path.GetRelativePath(repositoryRoot, file))
             .Order(StringComparer.Ordinal)
@@ -41,6 +28,41 @@ public sealed class ProductionProfilePathGuardTests
 
         matches.Should().Equal(ResolverSource);
     }
+
+    [Theory]
+    [InlineData("""Environment.GetEnvironmentVariable("LOCALAPPDATA")""")]
+    [InlineData("""Environment.GetEnvironmentVariable( "LOCALAPPDATA" )""")]
+    [InlineData("""Environment.GetEnvironmentVariable("localappdata")""")]
+    [InlineData("""Environment.GetEnvironmentVariables()["LOCALAPPDATA"]""")]
+    [InlineData("""Environment.ExpandEnvironmentVariables("%localappdata%")""")]
+    [InlineData("""Environment.SpecialFolder.LocalApplicationData""")]
+    [InlineData("""GetFolderPath(LocalApplicationData)""")]
+    [InlineData("""SHGetKnownFolderPath(FOLDERID_LocalAppData)""")]
+    public void ReadsApplicationDataPath_ForbiddenReadVariant_ReturnsTrue(string source) =>
+        ReadsApplicationDataPath(source).Should().BeTrue();
+
+    [Fact]
+    public void ReadsApplicationDataPath_UnrelatedApplicationDataText_ReturnsFalse() =>
+        ReadsApplicationDataPath(
+            """var category = "ApplicationDataProvider";""")
+            .Should()
+            .BeFalse();
+
+    private static bool ReadsApplicationDataPath(string source) =>
+        Regex.IsMatch(
+            source,
+            "\"\\s*LOCALAPPDATA\\s*\"",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+        Regex.IsMatch(
+            source,
+            @"\b(?:LocalApplicationData|ApplicationData)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+        source.Contains(
+            "%LOCALAPPDATA%",
+            StringComparison.OrdinalIgnoreCase) ||
+        source.Contains(
+            "KnownFolder",
+            StringComparison.OrdinalIgnoreCase);
 
     private static string FindRepositoryRoot()
     {

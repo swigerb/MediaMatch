@@ -5,6 +5,7 @@ using MediaMatch.Infrastructure.Unix.Persistence;
 
 namespace MediaMatch.Infrastructure.Unix.Tests;
 
+[Collection("Global diagnostics")]
 public sealed class AesFileEncryptionTests : IDisposable
 {
     [Fact]
@@ -33,6 +34,7 @@ public sealed class AesFileEncryptionTests : IDisposable
                     Path.GetFullPath(sentinel),
                     ".encryption-key"));
         }
+
         finally
         {
             Environment.SetEnvironmentVariable(
@@ -40,6 +42,9 @@ public sealed class AesFileEncryptionTests : IDisposable
                 original);
         }
     }
+
+    [CollectionDefinition("Global diagnostics", DisableParallelization = true)]
+    public sealed class GlobalDiagnosticsCollection;
 
     private readonly string _tempDir;
     private readonly AesFileEncryption _encryption;
