@@ -660,18 +660,30 @@ public sealed class ProductionEntrypointTests
             "scan", "--path", movie, "--json");
         var detectOnly = await fixture.RunAsync(
             "match", "--path", movie, "--detect-only", "--json");
+        var localOnly = await fixture.RunAsync(
+            "match", "--path", movie, "--local-only", "--json");
+        var legacy = await fixture.RunAsync(
+            "match", "--path", movie, "--legacy", "--json");
         var match = await fixture.RunAsync(
             "match", "--path", movie, "--json");
 
         scan.ExitCode.Should().Be(CliExitCodes.Success);
         detectOnly.ExitCode.Should().Be(CliExitCodes.Success);
+        localOnly.ExitCode.Should().Be(CliExitCodes.Success);
+        legacy.ExitCode.Should().Be(CliExitCodes.Success);
         match.ExitCode.Should().Be(CliExitCodes.Success);
         using var scanDocument = JsonDocument.Parse(scan.StandardOutput);
         using var detectOnlyDocument = JsonDocument.Parse(detectOnly.StandardOutput);
+        using var localOnlyDocument = JsonDocument.Parse(localOnly.StandardOutput);
+        using var legacyDocument = JsonDocument.Parse(legacy.StandardOutput);
         using var matchDocument = JsonDocument.Parse(match.StandardOutput);
         scanDocument.RootElement.GetProperty("items")[0]
             .GetProperty("matched").GetBoolean().Should().BeFalse();
         detectOnlyDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("matched").GetBoolean().Should().BeFalse();
+        localOnlyDocument.RootElement.GetProperty("items")[0]
+            .GetProperty("matched").GetBoolean().Should().BeFalse();
+        legacyDocument.RootElement.GetProperty("items")[0]
             .GetProperty("matched").GetBoolean().Should().BeFalse();
         var matched = matchDocument.RootElement.GetProperty("items")[0];
         matched.GetProperty("matched").GetBoolean().Should().BeTrue();

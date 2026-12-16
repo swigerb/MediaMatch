@@ -414,6 +414,55 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_LocalOnlyProviderSelection_ReturnsSpecificUsageError()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_console_local_only_");
+        var executor = CreateExecutor(
+            Mock.Of<ISettingsRepository>(),
+            Mock.Of<IFileOrganizationService>());
+        var request = new MatchRequest(
+            [Path.Combine(root.FullName, "Sample.2026.mkv")],
+            Recursive: false,
+            NoCache: false,
+            Preset: null,
+            Mask: null,
+            IgnorePatterns: [],
+            MediaType: null,
+            ProviderSelection: new ProviderSelectionOptions(
+                Provider: "tmdb",
+                MovieProvider: null,
+                EpisodeProvider: null,
+                ProviderId: "438631",
+                ImdbId: null,
+                TmdbId: null,
+                TvdbId: null,
+                TvmazeId: null,
+                CandidateIndex: null),
+            Hits: 10,
+            DetectOnly: true,
+            Language: null,
+            Output: new CommandOutputOptions(CommandOutputFormat.Json));
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                request,
+                CreateContext(
+                    root.FullName,
+                    new RecordingConsoleOutput(),
+                    outputOptions: request.Output));
+
+            result.ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+            result.EffectiveErrors.Should().Equal(
+                "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("match")]
     [InlineData("rename")]

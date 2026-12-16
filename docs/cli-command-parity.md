@@ -29,7 +29,10 @@ source and is not release evidence.
 detects file media type without metadata lookup. `match` now performs metadata
 lookup and returns resolved provider, provider ID, year, confidence and
 `applyReady`. Existing scripts that only need detection can replace `match` with
-`scan`, or keep the command name and pass `--detect-only`.
+`scan`, or keep the command name and pass `--local-only`. `--legacy` and
+`--detect-only` remain compatibility aliases. These invocation-only switches
+cannot be persisted as command defaults. Any of them combined with provider
+selection is a usage error (exit 2).
 
 ## Accepted native behavior changes
 
@@ -254,9 +257,9 @@ corrections, TMDb domain preservation, reusable command defaults with explicit
 presence, and structured replacement rules. Source approval is not native
 Windows 11 keyboard, Narrator, High Contrast, or external-provider acceptance.
 
-The explicit approval or deprecation of the `match` semantic migration remains
-separately tracked. Documenting `scan`/`--detect-only` here does not claim that
-the migration itself has received approval.
+Maintainer decision D6 makes unified Tier 0-3 lookup the default `match`
+behavior. Filename-only compatibility is opt-in through `--local-only` /
+`--legacy`; the earlier `--detect-only` spelling remains supported.
 
 ## Automation envelope and exit codes
 
