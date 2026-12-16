@@ -100,10 +100,13 @@
                 AutomationProperties.Name="Resize command console"
                 AutomationProperties.HelpText="Drag, or use Up and Down to resize. Home minimizes and End maximizes."
                 AutomationProperties.AutomationId="CommandConsoleSplitter"
+                UseSystemFocusVisuals="True"
                 AccessKey="R">
                 <controls:GridSplitter.Template>
                     <ControlTemplate TargetType="controls:GridSplitter">
                         <Border
+                            Control.IsTemplateFocusTarget="True"
+                            FocusVisualMargin="-2"
                             Background="{ThemeResource DividerStrokeColorDefaultBrush}"
                             CornerRadius="2"
                             MinHeight="4"

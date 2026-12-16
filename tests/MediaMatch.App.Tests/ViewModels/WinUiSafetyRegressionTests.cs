@@ -2349,6 +2349,83 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void KeyboardFocusableCustomControlsExposeATemplateFocusVisual()
+    {
+        var sourceDirectory = Path.Combine(FindRepositoryRoot(), "src");
+        var splitters = SourceXamlFiles(sourceDirectory)
+            .Select(file => (
+                file,
+                document: XDocument.Parse(
+                    File.ReadAllText(file),
+                    LoadOptions.PreserveWhitespace)))
+            .SelectMany(item => item.document.Descendants()
+                .Where(element =>
+                    element.Name.LocalName == "GridSplitter")
+                .Select(element => (item.file, element)))
+            .ToList();
+
+        splitters.Should().ContainSingle(
+            "the native Windows head owns the only resizable command console splitter");
+        foreach (var (file, splitter) in splitters)
+        {
+            var relativePath = Path.GetRelativePath(sourceDirectory, file);
+            var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+            var controlTemplate = splitter.Descendants()
+                .Single(element => element.Name.LocalName == "ControlTemplate");
+            var focusTarget = controlTemplate.Elements()
+                .First(element => !element.Name.LocalName.Contains(
+                    '.',
+                    StringComparison.Ordinal));
+            var hasSystemFocusVisual =
+                (string?)splitter.Attribute("UseSystemFocusVisuals") == "True" &&
+                focusTarget.Attributes().Any(attribute =>
+                attribute.Name.LocalName.EndsWith(
+                    "IsTemplateFocusTarget",
+                    StringComparison.Ordinal) &&
+                attribute.Value == "True");
+            var focusedState = controlTemplate.Descendants()
+                .SingleOrDefault(element =>
+                    element.Name.LocalName == "VisualState" &&
+                    (string?)element.Attribute(xamlNamespace + "Name") == "Focused");
+            var hasFocusedStateStroke =
+                focusedState is not null &&
+                focusedState.Descendants().SelectMany(element => element.Attributes())
+                    .Any(attribute =>
+                        attribute.Value.Contains(
+                            "FocusStrokeColor",
+                            StringComparison.Ordinal));
+            (hasSystemFocusVisual || hasFocusedStateStroke).Should().BeTrue(
+                $"{relativePath} must either use the system focus visual on the template root " +
+                "or draw a Focused VisualState with a system focus-stroke brush");
+            if (hasSystemFocusVisual)
+            {
+                ((string?)focusTarget.Attribute("FocusVisualMargin")).Should().Be(
+                    "-2",
+                    $"{relativePath} must draw the system focus ring outside the 4 px divider");
+                focusTarget.Ancestors()
+                    .Where(element =>
+                        element.Name.LocalName == "ControlTemplate" ||
+                        element.Name.LocalName == "Border")
+                    .Should()
+                    .OnlyContain(element => element.Attribute("Clip") == null,
+                        "the expanded focus visual must not be clipped by its immediate template");
+            }
+            double.Parse(
+                    splitter.Attribute("Height")?.Value ?? "0",
+                    System.Globalization.CultureInfo.InvariantCulture)
+                .Should().BeGreaterThanOrEqualTo(
+                    8,
+                    $"{relativePath} must retain an at-least 8 px hit target");
+            double.Parse(
+                    focusTarget.Attribute("MinHeight")?.Value ?? "0",
+                    System.Globalization.CultureInfo.InvariantCulture)
+                .Should().BeGreaterThanOrEqualTo(
+                    4,
+                    $"{relativePath} must retain a visible 4 px divider");
+        }
+    }
+
+    [Fact]
     public void InformationalTextDoesNotUseLowContrastTertiaryForeground()
     {
         var sourceDirectory = Path.Combine(FindRepositoryRoot(), "src");
