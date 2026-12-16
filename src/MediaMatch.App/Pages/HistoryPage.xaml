@@ -98,12 +98,9 @@
                 Title="Legacy session"
                 Message="This session has no stable identity and cannot be safely reverted." />
             <Expander
-                x:Name="LastUndoResultExpander"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="False"
-                IsTabStop="True"
-                UseSystemFocusVisuals="True"
                 Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <Expander.Header>
                     <TextBlock
@@ -190,12 +187,9 @@
 
                     <Grid Grid.Row="2">
                         <ListView
-                            x:Name="HistorySessionList"
                             ItemsSource="{x:Bind ViewModel.FilteredSessions, Mode=OneWay}"
                             SelectedItem="{x:Bind ViewModel.SelectedSession, Mode=TwoWay}"
                             SelectionMode="Single"
-                            IsTabStop="True"
-                            UseSystemFocusVisuals="True"
                             TabIndex="10"
                             AutomationProperties.Name="Rename session list">
                             <ListView.ItemTemplate>

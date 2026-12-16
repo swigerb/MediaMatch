@@ -62,9 +62,6 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets a value indicating whether the last revert produced diagnostics.</summary>
     public bool HasUndoResults => LastUndoResults.Count > 0;
 
-    /// <summary>Raised after a selected-session revert finishes reloading history.</summary>
-    public event EventHandler? RevertCompleted;
-
     /// <summary>Gets the summary for the last revert.</summary>
     [ObservableProperty]
     public partial string LastUndoSummary { get; set; } = string.Empty;
@@ -203,7 +200,6 @@ public partial class HistoryViewModel : ViewModelBase
 
             await LoadHistoryAsync();
             StatusMessage = revertSummary;
-            RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {

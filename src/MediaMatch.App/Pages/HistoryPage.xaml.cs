@@ -24,6 +24,11 @@ public sealed partial class HistoryPage : Page
                 text => LiveRegionAnnouncer.Raise(HistoryStatusText, text)),
             new(
                 ViewModel,
+                nameof(HistoryViewModel.LastUndoSummary),
+                () => ViewModel.LastUndoSummary,
+                text => LiveRegionAnnouncer.Raise(LastUndoSummaryText, text)),
+            new(
+                ViewModel,
                 nameof(HistoryViewModel.HasNoSearchResults),
                 () => ViewModel.HasNoSearchResults
                     ? NoMatchingSessionsText.Text
@@ -35,7 +40,6 @@ public sealed partial class HistoryPage : Page
         {
             foreach (var observer in _liveRegionObservers)
                 observer.Detach();
-            ViewModel.RevertCompleted -= ViewModel_RevertCompleted;
         };
     }
 
@@ -43,16 +47,7 @@ public sealed partial class HistoryPage : Page
     {
         foreach (var observer in _liveRegionObservers)
             observer.Attach();
-        ViewModel.RevertCompleted -= ViewModel_RevertCompleted;
-        ViewModel.RevertCompleted += ViewModel_RevertCompleted;
         await ViewModel.LoadHistoryCommand.ExecuteAsync(null);
-    }
-
-    private void ViewModel_RevertCompleted(object? sender, EventArgs e)
-    {
-        LiveRegionAnnouncer.Raise(LastUndoSummaryText, ViewModel.LastUndoSummary);
-        DispatcherQueue.TryEnqueue(() =>
-            LastUndoResultExpander.Focus(FocusState.Programmatic));
     }
 
     public static string EntryAutomationName(string originalPath, string newPath) =>

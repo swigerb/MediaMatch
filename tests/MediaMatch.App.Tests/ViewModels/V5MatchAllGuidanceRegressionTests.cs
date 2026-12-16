@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using System.Runtime.InteropServices;
 using FluentAssertions;
 using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
@@ -79,6 +80,12 @@ public sealed class V5MatchAllGuidanceRegressionTests
         HomeWorkflowState.FormatMatchAllGuidance(
                 fileCount,
                 _ => throw new InvalidOperationException("resources.pri unavailable"))
+            .Should().Be(expected);
+        HomeWorkflowState.FormatMatchAllGuidance(
+                fileCount,
+                _ => throw new COMException(
+                    "MRT resource unavailable.",
+                    unchecked((int)0x80073B1F)))
             .Should().Be(expected);
         HomeWorkflowState.FormatMatchAllGuidance(
                 fileCount,
