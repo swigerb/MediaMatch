@@ -584,12 +584,12 @@ public enum SourceMatchStatus
 /// <summary>Review state used consistently by counts, badges, actions, and workflow severity.</summary>
 public enum MatchReviewState
 {
-    Pending,
     Ready,
     Ambiguous,
     Conflict,
     Error,
-    Skipped
+    Skipped,
+    Pending
 }
 
 /// <summary>Filesystem state of a rename preview row.</summary>

@@ -1486,7 +1486,7 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "CommandConsoleStatusErrorIcon");
-        var criticalState = header
+        var criticalState = document
             .Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "CriticalStatus");
@@ -1511,7 +1511,16 @@ public sealed class WinUiSafetyRegressionTests
         errorIcon.Attribute("Glyph")!.Value.Should().Be("\uEA39");
         errorIcon.Attribute("Foreground")!.Value.Should()
             .Be("{ThemeResource SystemFillColorCriticalBrush}");
-        errorIcon.Attribute("AutomationProperties.Name").Should().NotBeNull();
+        if (project == "MediaMatch.App")
+        {
+            errorIcon.Attribute("AutomationProperties.AccessibilityView")!.Value
+                .Should().Be("Raw");
+        }
+        else
+        {
+            errorIcon.Attribute("AutomationProperties.Name").Should().NotBeNull();
+        }
+
         status.Attribute("AutomationProperties.Name")!.Value.Should()
             .Be("{x:Bind ViewModel.StatusAccessibilityName, Mode=OneWay}");
     }
