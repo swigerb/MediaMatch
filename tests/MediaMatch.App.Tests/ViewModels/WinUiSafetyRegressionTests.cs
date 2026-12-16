@@ -2291,11 +2291,28 @@ public sealed class WinUiSafetyRegressionTests
     {
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
-        var appDirectory = Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "MediaMatch.App");
-        var itemsControls = SourceXamlFiles(appDirectory)
+        var sourceDirectory = Path.Combine(FindRepositoryRoot(), "src");
+        var files = SourceXamlFiles(sourceDirectory).ToList();
+        var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
+        {
+            ["MediaMatch.App"] = (21, 9),
+            ["MediaMatch.App.Linux"] = (20, 5),
+            ["MediaMatch.App.macOS"] = (20, 5),
+            ["MediaMatch.App.Web"] = (19, 5)
+        };
+        files.Select(path => Path.GetRelativePath(sourceDirectory, path).Split(
+                [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries)[0])
+            .Should().OnlyContain(head => expectedHeadCounts.ContainsKey(head),
+                "the D-20 guard must not silently ignore a new shipped XAML head");
+        foreach (var (head, expected) in expectedHeadCounts)
+        {
+            files.Where(path => Path.GetRelativePath(sourceDirectory, path)
+                    .StartsWith(head + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                .Should().HaveCount(expected.Xaml, $"{head} XAML inventory must remain non-empty and exact");
+        }
+
+        var itemsControls = files
             .SelectMany(file =>
                 XDocument.Parse(
                         File.ReadAllText(file),
@@ -2306,10 +2323,16 @@ public sealed class WinUiSafetyRegressionTests
                     .Select(element => (file, element)))
             .ToList();
 
-        itemsControls.Should().HaveCountGreaterThanOrEqualTo(9);
+        foreach (var (head, expected) in expectedHeadCounts)
+        {
+            itemsControls.Count(entry => Path.GetRelativePath(sourceDirectory, entry.file)
+                    .StartsWith(head + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                .Should().Be(expected.Items, $"{head} must keep its exact collection-control inventory");
+        }
+
         foreach (var (file, element) in itemsControls)
         {
-            var relativePath = Path.GetRelativePath(appDirectory, file);
+            var relativePath = Path.GetRelativePath(sourceDirectory, file);
             if (element.Name.LocalName == "ItemsRepeater")
             {
                 ((string?)element.Attribute("IsTabStop")).Should().NotBe(
@@ -2328,43 +2351,39 @@ public sealed class WinUiSafetyRegressionTests
     [Fact]
     public void InformationalTextDoesNotUseLowContrastTertiaryForeground()
     {
-        var appDirectory = Path.Combine(
-            FindRepositoryRoot(),
-            "src",
-            "MediaMatch.App");
+        var sourceDirectory = Path.Combine(FindRepositoryRoot(), "src");
         var allowedUses = new Dictionary<string, string>
         {
-            ["Controls/EpisodesPanel.xaml|Glyph=\uE8B7"] =
+            ["MediaMatch.App/Controls/EpisodesPanel.xaml|Glyph=\uE8B7"] =
                 "decorative empty-state icon with adjacent secondary text",
-            ["Controls/ListPanel.xaml|Glyph=\uE8A5"] =
+            ["MediaMatch.App/Controls/ListPanel.xaml|Glyph=\uE8A5"] =
                 "decorative empty-state icon with adjacent secondary text",
-            ["Controls/SfvPanel.xaml|Glyph=\uE73E"] =
+            ["MediaMatch.App/Controls/SfvPanel.xaml|Glyph=\uE73E"] =
                 "decorative checksum icon with an adjacent status label",
-            ["Dialogs/MediaInfoInspectorDialog.xaml|Glyph=\uE8B7"] =
+            ["MediaMatch.App/Dialogs/MediaInfoInspectorDialog.xaml|Glyph=\uE8B7"] =
                 "decorative empty-state icon with adjacent secondary text",
-            ["Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
+            ["MediaMatch.App/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
                 "decorative artwork fallback with adjacent title and metadata",
-            ["Pages/HomePage.xaml|Name=EmptyStateIcon"] =
+            ["MediaMatch.App/Pages/HomePage.xaml|Name=EmptyStateIcon"] =
                 "decorative empty-state icon with adjacent secondary text",
-            ["Pages/HistoryPage.xaml|Text=·"] =
-                "decorative separator, not informational content"
+            ["MediaMatch.App/Pages/HistoryPage.xaml|Text=·"] =
+                "decorative separator, not informational content",
+            ["MediaMatch.App.Linux/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
+                "decorative artwork fallback with adjacent title and metadata",
+            ["MediaMatch.App.macOS/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
+                "decorative artwork fallback with adjacent title and metadata",
+            ["MediaMatch.App.Web/Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
+                "decorative artwork fallback with adjacent title and metadata"
         };
         var encountered = new List<string>();
 
-        foreach (var file in SourceXamlFiles(appDirectory))
+        foreach (var file in SourceXamlFiles(sourceDirectory))
         {
-            var relativePath = Path.GetRelativePath(appDirectory, file)
+            var relativePath = Path.GetRelativePath(sourceDirectory, file)
                 .Replace('\\', '/');
-            if (relativePath == "Controls/CommandConsolePane.xaml")
-                continue;
-
             var document = XDocument.Parse(File.ReadAllText(file));
-            foreach (var element in document.Descendants()
-                         .Where(element =>
-                             (string?)element.Attribute("Foreground") ==
-                             "{ThemeResource TextFillColorTertiaryBrush}"))
+            foreach (var identity in TertiaryForegroundIdentities(document))
             {
-                var identity = TertiaryIdentity(element);
                 var key = $"{relativePath}|{identity}";
                 allowedUses.Should().ContainKey(
                     key,
@@ -2378,8 +2397,109 @@ public sealed class WinUiSafetyRegressionTests
         encountered.Should().BeEquivalentTo(allowedUses.Keys);
     }
 
-    private static IEnumerable<string> SourceXamlFiles(string appDirectory) =>
-        Directory.GetFiles(appDirectory, "*.xaml", SearchOption.AllDirectories)
+    private static IEnumerable<string> TertiaryForegroundIdentities(XDocument document)
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        foreach (var element in document.Descendants())
+        {
+            foreach (var attribute in element.Attributes())
+            {
+                if (attribute.Name.LocalName == "Foreground" &&
+                    IsTertiaryBrushReference(attribute.Value))
+                {
+                    yield return TertiaryIdentity(element);
+                }
+            }
+
+            foreach (var propertyElement in element.Elements()
+                         .Where(child => child.Name.LocalName.EndsWith(
+                             ".Foreground",
+                             StringComparison.Ordinal) &&
+                             IsTertiaryBrushReference(child.Value)))
+            {
+                yield return TertiaryIdentity(element);
+            }
+
+            if (element.Name.LocalName != "Setter")
+                continue;
+
+            var value = (string?)element.Attribute("Value");
+            if (!IsTertiaryBrushReference(value))
+                continue;
+
+            var target = (string?)element.Attribute("Target");
+            if (target?.EndsWith(".Foreground", StringComparison.Ordinal) == true)
+            {
+                var targetName = target[..^".Foreground".Length];
+                var targetElement = document.Descendants()
+                    .FirstOrDefault(candidate =>
+                        (string?)candidate.Attribute(xamlNamespace + "Name") == targetName);
+                yield return targetElement is null
+                    ? $"Target={target}"
+                    : TertiaryIdentity(targetElement);
+                continue;
+            }
+
+            if (!string.Equals(
+                    (string?)element.Attribute("Property"),
+                    "Foreground",
+                    StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var style = element.Ancestors()
+                .FirstOrDefault(ancestor => ancestor.Name.LocalName == "Style");
+            if (style is null)
+            {
+                yield return "Setter=Foreground";
+                continue;
+            }
+
+            var styleKey = (string?)style.Attribute(xamlNamespace + "Key");
+            var targetType = (string?)style.Attribute("TargetType");
+            var styledElements = document.Descendants().Where(candidate =>
+            {
+                if (styleKey is not null)
+                {
+                    var reference = (string?)candidate.Attribute("Style");
+                    return reference is not null &&
+                        IsResourceReference(reference, styleKey);
+                }
+
+                var candidateType = candidate.Name.LocalName;
+                return targetType is not null &&
+                    string.Equals(
+                        candidateType,
+                        targetType.Split(':').Last(),
+                        StringComparison.Ordinal);
+            }).ToList();
+
+            if (styledElements.Count == 0)
+            {
+                yield return $"Style={styleKey ?? targetType ?? "unknown"}";
+                continue;
+            }
+
+            foreach (var styledElement in styledElements)
+                yield return TertiaryIdentity(styledElement);
+        }
+    }
+
+    private static bool IsTertiaryBrushReference(string? value) =>
+        value is not null &&
+        Regex.IsMatch(
+            value,
+            @"\{\s*(?:ThemeResource|StaticResource)\s+TextFillColorTertiaryBrush\s*\}");
+
+    private static bool IsResourceReference(string value, string key) =>
+        Regex.IsMatch(
+            value,
+            $@"\{{\s*(?:ThemeResource|StaticResource)\s+{Regex.Escape(key)}\s*\}}");
+
+    private static IEnumerable<string> SourceXamlFiles(string sourceDirectory) =>
+        Directory.GetFiles(sourceDirectory, "*.xaml", SearchOption.AllDirectories)
             .Where(path =>
                 !path.Split(
                         [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],

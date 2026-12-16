@@ -114,7 +114,7 @@
                                 Text="{Binding Timestamp}"
                                 FontFamily="Cascadia Mono,Consolas,Menlo"
                                 FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 VerticalAlignment="Top" />
                             <Border
                                 Grid.Column="1"
@@ -175,7 +175,7 @@
                                 Text="{Binding Timestamp}"
                                 FontFamily="Cascadia Mono,Consolas,Menlo"
                                 FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock
                                 Grid.Column="1"
                                 Text="{Binding OperationName}"
@@ -194,7 +194,7 @@
                                 Text="{Binding Tags}"
                                 FontFamily="Cascadia Mono,Consolas,Menlo"
                                 FontSize="11"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </DataTemplate>
@@ -207,7 +207,7 @@
             x:Name="LogCountText"
             Grid.Row="3"
             FontSize="11"
-            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{ThemeResource CaptionTextBlockStyle}" />
     </Grid>
 </ContentDialog>
