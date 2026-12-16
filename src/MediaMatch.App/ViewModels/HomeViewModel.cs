@@ -80,12 +80,10 @@ public static class HomeWorkflowState
         if (!canMatchFiles)
         {
             if (hasCompletedApplication && !hasApprovedPlan)
-                return ("Completed",
+                return ("Select source files",
                     "The reviewed plan was applied. Select at least one source file, then choose Match to create a new plan.");
 
-            return (hasFailedApplication && !hasApprovedPlan
-                    ? failedTestPlan ? "Test Plan failed" : "Apply failed"
-                    : "Step 2 of 4: Match",
+            return ("Select source files",
                 "Select at least one source file, then choose Match to generate a new preview.");
         }
 
@@ -2269,7 +2267,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     approvedPlan.OutputRoot,
                     successfulResults.Count,
                     _undoService is not null);
-                ResetSourceSelectionIntent();
+                PreserveSourceSelectionIntent();
             }
 
             if (job.Status == BatchStatus.Failed || job.FailedCount > 0)
@@ -2448,7 +2446,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             foreach (var entry in result.Entries.Where(entry => entry.Success))
                 RestoreCompletedRows(entry.OriginalPath, entry.NewPath);
             if (result.SucceededCount > 0)
-                ResetSourceSelectionIntent();
+                PreserveSourceSelectionIntent();
 
             StatusMessage = result.NotUndoneCount == 0
                 ? $"Reverted {result.SucceededCount} operation(s)."
@@ -3161,6 +3159,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _hasExplicitSourceSelection = false;
         NotifyReviewStateChanged();
     }
+
+    private void PreserveSourceSelectionIntent() =>
+        NotifyReviewStateChanged();
 
     private void NotifyReviewSelectionChanged()
     {

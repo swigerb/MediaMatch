@@ -2369,6 +2369,7 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var (file, splitter) in splitters)
         {
             var relativePath = Path.GetRelativePath(sourceDirectory, file);
+            var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
             var controlTemplate = splitter.Descendants()
                 .Single(element => element.Name.LocalName == "ControlTemplate");
             var focusTarget = controlTemplate.Elements()
@@ -2385,7 +2386,7 @@ public sealed class WinUiSafetyRegressionTests
             var focusedState = controlTemplate.Descendants()
                 .SingleOrDefault(element =>
                     element.Name.LocalName == "VisualState" &&
-                    (string?)element.Attribute("Name") == "Focused");
+                    (string?)element.Attribute(xamlNamespace + "Name") == "Focused");
             var hasFocusedStateStroke =
                 focusedState is not null &&
                 focusedState.Descendants().SelectMany(element => element.Attributes())
@@ -2396,6 +2397,19 @@ public sealed class WinUiSafetyRegressionTests
             (hasSystemFocusVisual || hasFocusedStateStroke).Should().BeTrue(
                 $"{relativePath} must either use the system focus visual on the template root " +
                 "or draw a Focused VisualState with a system focus-stroke brush");
+            if (hasSystemFocusVisual)
+            {
+                ((string?)focusTarget.Attribute("FocusVisualMargin")).Should().Be(
+                    "-2",
+                    $"{relativePath} must draw the system focus ring outside the 4 px divider");
+                focusTarget.Ancestors()
+                    .Where(element =>
+                        element.Name.LocalName == "ControlTemplate" ||
+                        element.Name.LocalName == "Border")
+                    .Should()
+                    .OnlyContain(element => element.Attribute("Clip") == null,
+                        "the expanded focus visual must not be clipped by its immediate template");
+            }
             double.Parse(
                     splitter.Attribute("Height")?.Value ?? "0",
                     System.Globalization.CultureInfo.InvariantCulture)

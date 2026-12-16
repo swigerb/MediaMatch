@@ -106,6 +106,7 @@
                     <ControlTemplate TargetType="controls:GridSplitter">
                         <Border
                             Control.IsTemplateFocusTarget="True"
+                            FocusVisualMargin="-2"
                             Background="{ThemeResource DividerStrokeColorDefaultBrush}"
                             CornerRadius="2"
                             MinHeight="4"
