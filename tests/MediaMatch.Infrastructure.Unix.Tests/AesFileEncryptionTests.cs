@@ -5,6 +5,7 @@ using MediaMatch.Infrastructure.Unix.Persistence;
 
 namespace MediaMatch.Infrastructure.Unix.Tests;
 
+[Collection("Global diagnostics")]
 public sealed class AesFileEncryptionTests : IDisposable
 {
     [Fact]
@@ -173,3 +174,6 @@ public sealed class AesFileEncryptionTests : IDisposable
         catch { /* best effort cleanup */ }
     }
 }
+
+[CollectionDefinition("Global diagnostics", DisableParallelization = true)]
+public sealed class GlobalDiagnosticsCollection;
