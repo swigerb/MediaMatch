@@ -211,6 +211,8 @@ After this PR is on the default branch, use an active UX PR such as #96:
 
 ## Residual risks
 
+- PR code runs as the same uxrunner user as the runner process, so it could read the job runtime token;
+  impact is bounded because capture job has contents:read, no secrets and no GH_TOKEN.
 - The review VM restores and builds untrusted PR code. Diff inspection remains a mandatory human
   precondition; the checkpoint is not a substitute for that review. The build runs without the
   reviewer token and the sign-off work occurs on a clean hosted runner, but PR code can still forge
