@@ -553,6 +553,36 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public async Task UpdateAsync_HeldCrossProcessLock_ThrowsSettingsPersistenceException()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            using var repo = new SettingsRepository(
+                new PassthroughEncryption(),
+                dir,
+                logger: null,
+                credentialStore: null,
+                crossProcessLockTimeout: TimeSpan.Zero);
+            await using var heldLock = new FileStream(
+                Path.Combine(dir, "settings.lock"),
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+
+            var act = () => repo.UpdateAsync(_ => { }, timeout.Token);
+
+            await act.Should().ThrowAsync<SettingsPersistenceException>()
+                .WithMessage("*currently locked*");
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
     public async Task SaveAsync_InterruptedReplace_PreservesExistingDocument()
     {
         if (!OperatingSystem.IsWindows())
