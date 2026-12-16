@@ -386,9 +386,48 @@ public sealed class ConsoleViewModelTests
         await viewModel.CopyOutputAsync();
 
         viewModel.StatusText.Should().Be("Copy failed");
+        viewModel.IsStatusError.Should().BeTrue();
+        viewModel.StatusAccessibilityName.Should().Be("Command status error: Copy failed");
         viewModel.LiveRegionText.Should().Be("Copy failed");
         announcements.Should().ContainSingle().Which.Should().Be("Copy failed");
         viewModel.LiveRegionText.Should().NotContain("clipboard secret");
+    }
+
+    [Fact]
+    public async Task StatusErrorState_ResetsAfterStatusBecomesNonError()
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(),
+            clipboard: new ThrowingClipboard(new InvalidOperationException("copy failed")));
+
+        await viewModel.CopyOutputAsync();
+        viewModel.IsStatusError.Should().BeTrue();
+
+        viewModel.StatusText = "No output to copy";
+
+        viewModel.IsStatusError.Should().BeFalse();
+        viewModel.StatusAccessibilityName.Should().Be("Command status: No output to copy");
+    }
+
+    [Fact]
+    public void StatusText_Changed_NotifiesBothErrorBindings()
+    {
+        var viewModel = new ConsoleViewModel(new StaticExecutor());
+        var changedProperties = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changedProperties.Add(args.PropertyName);
+
+        viewModel.StatusText = "Usage error (exit 2)";
+        viewModel.StatusText = "Completed (exit 0)";
+
+        changedProperties.Count(
+                name => name == nameof(ConsoleViewModel.StatusText))
+            .Should().Be(2);
+        changedProperties.Count(
+                name => name == nameof(ConsoleViewModel.IsStatusError))
+            .Should().Be(2);
+        changedProperties.Count(
+                name => name == nameof(ConsoleViewModel.StatusAccessibilityName))
+            .Should().Be(2);
     }
 
     [Fact]
@@ -574,13 +613,14 @@ public sealed class ConsoleViewModelTests
     }
 
     [Theory]
-    [InlineData(0, "Completed (exit 0)")]
-    [InlineData(1, "Failed (exit 1)")]
-    [InlineData(2, "Usage error (exit 2)")]
-    [InlineData(130, "Cancelled (exit 130)")]
+    [InlineData(0, "Completed (exit 0)", false)]
+    [InlineData(1, "Failed (exit 1)", true)]
+    [InlineData(2, "Usage error (exit 2)", true)]
+    [InlineData(130, "Cancelled (exit 130)", false)]
     public async Task ExecuteAsync_ResultExitCode_ControlsStatus(
         int exitCode,
-        string expectedStatus)
+        string expectedStatus,
+        bool expectedIsError)
     {
         var viewModel = new ConsoleViewModel(
             new StaticExecutor(new ConsoleEntry(
@@ -592,6 +632,10 @@ public sealed class ConsoleViewModelTests
         await viewModel.ExecuteAsync();
 
         viewModel.StatusText.Should().Be(expectedStatus);
+        viewModel.IsStatusError.Should().Be(expectedIsError);
+        viewModel.StatusAccessibilityName.Should().Be(expectedIsError
+            ? $"Command status error: {expectedStatus}"
+            : $"Command status: {expectedStatus}");
     }
 
     [Fact]

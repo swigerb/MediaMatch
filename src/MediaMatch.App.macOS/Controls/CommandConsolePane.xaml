@@ -23,15 +23,38 @@
                         AutomationProperties.AutomationId="CommandConsoleToolbar">
                 <CommandBar.Content>
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE756;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="StatusSeverityStates">
+                                <VisualState x:Name="CriticalStatus">
+                                    <VisualState.StateTriggers>
+                                        <StateTrigger IsActive="{x:Bind ViewModel.IsStatusError, Mode=OneWay}" />
+                                    </VisualState.StateTriggers>
+                                    <VisualState.Setters>
+                                        <Setter Target="CommandConsoleStatus.Foreground"
+                                                Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                                        <Setter Target="CommandConsoleStatusErrorIcon.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <FontIcon Glyph="&#xE756;" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                         <TextBlock x:Uid="ConsolePane.Title" Text="Command console"
-                                   Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                   Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
                         <ProgressRing Width="18" Height="18" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                                      VerticalAlignment="Center"
                                       AutomationProperties.Name="Command running"
                                       AutomationProperties.AutomationId="CommandConsoleBusyIndicator" />
-                        <TextBlock Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                        <FontIcon x:Name="CommandConsoleStatusErrorIcon" Glyph="&#xEA39;" Visibility="Collapsed"
+                                  VerticalAlignment="Center"
+                                  Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                  AutomationProperties.Name="Command status error"
+                                  AutomationProperties.AutomationId="CommandConsoleStatusErrorIcon" />
+                        <TextBlock x:Name="CommandConsoleStatus"
+                                   Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" MaxWidth="280"
-                                   TextTrimming="CharacterEllipsis" AutomationProperties.Name="Command status"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   AutomationProperties.Name="{x:Bind ViewModel.StatusAccessibilityName, Mode=OneWay}"
                                    AutomationProperties.AutomationId="CommandConsoleStatus" />
                     </StackPanel>
                 </CommandBar.Content>

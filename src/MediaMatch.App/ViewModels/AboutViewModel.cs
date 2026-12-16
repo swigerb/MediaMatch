@@ -79,7 +79,7 @@ public partial class AboutViewModel : ViewModelBase
 
     /// <summary>Gets non-sensitive application and runtime facts for a bug report.</summary>
     public string EnvironmentSummary => AppEnvironmentReport.Format(
-        Version,
+        AppVersionFormatter.GetInformationalVersion(GetType().Assembly),
         RuntimeInformation.OSDescription,
         RuntimeInformation.OSArchitecture,
         RuntimeInformation.ProcessArchitecture,
