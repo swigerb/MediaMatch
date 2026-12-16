@@ -164,11 +164,17 @@
             </ScrollViewer>
 
             <ScrollViewer
+                x:Name="EpisodeResultsScrollViewer"
+                x:Uid="EpisodeResultsScrollViewer"
                 Visibility="{x:Bind ViewModel.HasEpisodes, Mode=OneWay}"
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 ZoomMode="Disabled"
-                Padding="8">
+                Padding="8"
+                IsTabStop="True"
+                UseSystemFocusVisuals="True"
+                AutomationProperties.Name="Episode results"
+                AutomationProperties.AutomationId="EpisodeResultsScrollViewer">
             <ItemsControl
                 IsTabStop="False"
                 ItemsSource="{x:Bind ViewModel.EpisodeGroups, Mode=OneTime}"
