@@ -139,6 +139,7 @@ jobs:
           .\scripts\validation\Validate-DependencyMatrix.ps1 `
             -DotNetPath $dotnet `
             -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
+            -NuGetSource 'https://api.nuget.org/v3/index.json' `
             -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix') `
             -SummaryPath (Join-Path $env:GITHUB_WORKSPACE 'dependency-validation-matrix.json') `
             -MarkdownSummaryPath (Join-Path $env:RUNNER_TEMP 'dependency-validation-matrix.md') `

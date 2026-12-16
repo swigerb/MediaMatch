@@ -57,6 +57,31 @@ runtime DLLs, Windows App SDK components, and any separately licensed assets mus
 before distribution. Do not treat build-tool packages or private analysis tools as redistributed
 components, and do not claim missing upstream license text is available.
 
+## Release workflow
+
+The Windows candidate workflow is manual-only and is intentionally draft-only. After the workflow
+file is present on `master`, dispatch an exact commit with:
+
+```powershell
+gh workflow run release-windows.yml --repo swigerb/MediaMatch --ref master -f source_sha=<sha> -f create_draft=true
+```
+
+Omit `source_sha` to use the SHA of the dispatched `master` ref. The workflow checks that ref out
+exactly, runs dependency, build, serial test and packaging gates, and creates an unsigned Velopack
+candidate. The build artifact is retained for 30 days and contains `Setup.exe`, the full `.nupkg`,
+`Portable.zip`, Velopack release manifests, `SHA256SUMS.txt`, and `release-verification.json`.
+Set `create_draft=false` to stop after the workflow artifact is uploaded.
+
+The workflow deliberately has no signing, Store, WinGet or publication step. `Setup.exe` is verified
+as `NotSigned`; Windows Smart App Control or SmartScreen can block an unsigned installer. The
+workflow also does not launch the GUI on the hosted runner because that runner is not native Windows
+11 designer sign-off.
+
+After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
+from the GitHub Releases page or with an explicit maintainer command. Publishing is the event that
+triggers `winget-publish.yml`; the release workflow never performs that transition. Roll back an
+unwanted candidate before publication by deleting the draft release.
+
 ## Visual evidence in Windows Sandbox
 
 The visual harness starts a fresh disposable Windows Sandbox, maps the published payload and release

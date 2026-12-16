@@ -20,6 +20,11 @@ source evidence. Preview.9 retains the private, unsigned Velopack
 test-candidate boundary; normal installs on a Windows 11 host need maintainer
 consent for the unsigned installer.
 
+This automated candidate is created as a GitHub **draft prerelease** without a signing step. The
+installer remains `NotSigned`, so Windows Smart App Control or SmartScreen can block it. Draft
+creation is not publication, signing approval, Microsoft Store submission, WinGet submission, or
+native Windows 11 designer sign-off.
+
 Native acceptance is separate from source and build evidence. Preview.9
 carries the UX remediation and metadata pipeline work that landed after
 preview.8; it does not record a native Windows 11 sign-off and does not claim
