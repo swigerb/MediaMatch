@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
@@ -10,11 +11,15 @@ public sealed class UndoCommandHandler
     private static readonly JsonSerializerOptions ItemSerializerOptions =
         new(JsonSerializerDefaults.Web);
     private readonly IUndoService _undoService;
+    private readonly IFileSystem _fileSystem;
 
-    public UndoCommandHandler(IUndoService undoService)
+    public UndoCommandHandler(
+        IUndoService undoService,
+        IFileSystem? fileSystem = null)
     {
         ArgumentNullException.ThrowIfNull(undoService);
         _undoService = undoService;
+        _fileSystem = fileSystem ?? new PhysicalFileSystem();
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -102,6 +107,29 @@ public sealed class UndoCommandHandler
         CommandExecutionContext context,
         CancellationToken cancellationToken)
     {
+        var preflight = selected
+            .Select(entry => new UndoPreflightResult(
+                entry,
+                ValidateEntry(entry)))
+            .ToArray();
+        if (preflight.Any(result => result.Error is not null))
+        {
+            var failedItems = preflight
+                .Select(result => CommandUndoItem.PreflightFailure(
+                    result.Entry,
+                    result.Error ??
+                    "Session preflight failed; this entry was not applied."))
+                .ToArray();
+            await WriteDiffsAsync(
+                failedItems,
+                context,
+                cancellationToken).ConfigureAwait(false);
+            return FailureWithItems(
+                request.Command,
+                failedItems,
+                "Undo preflight failed; no files were changed.");
+        }
+
         var result = await _undoService
             .UndoSessionAsync(request.SessionId!.Value, cancellationToken)
             .ConfigureAwait(false);
@@ -126,8 +154,115 @@ public sealed class UndoCommandHandler
         return FailureWithItems(
             request.Command,
             items,
-            $"Reverted {result.SucceededCount} operation(s); " +
-            $"{items.Count(item => item.Succeeded != true)} not undone.");
+            $"Session undo partially applied: reverted {result.SucceededCount} " +
+            $"operation(s); {items.Count(item => item.Succeeded != true)} not undone. " +
+            "Review the per-entry results before retrying.");
+    }
+
+    private string? ValidateEntry(UndoEntry entry)
+    {
+        if (entry.Action is not (
+            RenameAction.Move or
+            RenameAction.Copy or
+            RenameAction.Hardlink or
+            RenameAction.Symlink or
+            RenameAction.Reflink or
+            RenameAction.Clone))
+        {
+            return $"Action '{entry.Action}' is not undoable.";
+        }
+
+        var originalReparse = FindReparsePoint(entry.OriginalPath);
+        if (originalReparse is not null)
+            return $"Original path traverses a symbolic link or reparse point: {originalReparse}";
+
+        var destinationReparse = FindReparsePoint(entry.NewPath);
+        if (destinationReparse is not null)
+            return $"Destination path traverses a symbolic link or reparse point: {destinationReparse}";
+
+        if (!_fileSystem.FileExists(entry.NewPath))
+            return "Destination is missing.";
+
+        if (entry.DestinationLength is null ||
+            entry.DestinationLastWriteTimeUtc is null)
+        {
+            return "Destination identity was not recorded; unsafe to undo.";
+        }
+
+        var destinationIdentity = _fileSystem.GetFileArtifactIdentity(entry.NewPath);
+        if (destinationIdentity is null ||
+            destinationIdentity.Length != entry.DestinationLength ||
+            destinationIdentity.LastWriteTimeUtc != entry.DestinationLastWriteTimeUtc ||
+            entry.DestinationCreationTimeUtc is not null &&
+                destinationIdentity.CreationTimeUtc != entry.DestinationCreationTimeUtc)
+        {
+            return "Destination changed after it was created.";
+        }
+
+        if (entry.Action == RenameAction.Move)
+        {
+            if (_fileSystem.FileExists(entry.OriginalPath))
+            {
+                var originalIdentity =
+                    _fileSystem.GetFileArtifactIdentity(entry.OriginalPath);
+                var pathsReferToSameLocation =
+                    string.Equals(
+                        Path.GetFullPath(entry.OriginalPath),
+                        Path.GetFullPath(entry.NewPath),
+                        OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal);
+                if (!pathsReferToSameLocation ||
+                    originalIdentity != destinationIdentity)
+                    return "Original path is no longer free.";
+            }
+
+            return null;
+        }
+
+        if (!_fileSystem.FileExists(entry.OriginalPath))
+            return "Original source is missing; unsafe to delete the destination.";
+
+        return null;
+    }
+
+    private static string? FindReparsePoint(string path)
+    {
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            var root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root))
+                return "Path has no root.";
+
+            var current = root;
+            var remainder = fullPath[root.Length..];
+            foreach (var segment in remainder.Split(
+                         Path.DirectorySeparatorChar,
+                         Path.AltDirectorySeparatorChar))
+            {
+                if (string.IsNullOrWhiteSpace(segment))
+                    continue;
+
+                current = Path.Combine(current, segment);
+                if (!File.Exists(current) && !Directory.Exists(current))
+                    continue;
+
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    return current;
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is
+            ArgumentException or
+            IOException or
+            NotSupportedException or
+            PathTooLongException or
+            UnauthorizedAccessException)
+        {
+            return $"Path could not be validated safely ({ex.GetType().Name}).";
+        }
     }
 
     private static IReadOnlyList<UndoEntry> SelectEntries(
@@ -161,11 +296,11 @@ public sealed class UndoCommandHandler
         var writer = new CommandEventWriter(context);
         foreach (var item in items)
         {
-            var state = item.Applied
-                ? item.Succeeded == true
+            var state = item.Succeeded == false
+                ? CommandItemState.Failed
+                : item.Applied
                     ? CommandItemState.Succeeded
-                    : CommandItemState.Failed
-                : CommandItemState.Pending;
+                    : CommandItemState.Pending;
             await writer.WriteDiffAsync(
                 item.NewPath,
                 item.Original,
@@ -186,6 +321,10 @@ public sealed class UndoCommandHandler
             JsonSerializer.SerializeToElement(items, ItemSerializerOptions),
             [message],
             message);
+
+    private sealed record UndoPreflightResult(
+        UndoEntry Entry,
+        string? Error);
 
     private static string FormatJournalSummary(int count) =>
         count == 0

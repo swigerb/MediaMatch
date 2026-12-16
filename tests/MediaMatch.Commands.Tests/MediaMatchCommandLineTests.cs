@@ -778,6 +778,27 @@ public sealed class MediaMatchCommandLineTests
     }
 
     [Fact]
+    public async Task InvokeAsync_UndoEmptySessionId_ReturnsExactValidationError()
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["undo", Guid.Empty.ToString(), "--yes", "--json"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.Errors.Should().Equal("Session ID cannot be empty.");
+    }
+
+    [Fact]
     public async Task InvokeAsync_UndoHelp_ListsEveryOperationAndSafetyFlag()
     {
         using var directory = TempDirectory.Create();

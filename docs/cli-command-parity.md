@@ -225,6 +225,14 @@ Default native console match output is formatted for reading, for example
 when `--json` or `--format json` is requested and retains the documented
 machine contract.
 
+Confirmed session `undo` is atomic at the CLI pre-flight boundary. Before any
+entry is mutated, every selected destination is checked for existence,
+recorded identity, original-path conflicts, and symbolic-link or reparse-point
+traversal. Any failure exits 1 and emits a per-entry JSON diagnosis without
+changing files. If an unexpected I/O failure still occurs after pre-flight,
+the command exits 1 and reports any partial state explicitly in its result;
+GUI undo behavior remains unchanged.
+
 ## Unapproved preview restrictions
 
 The reviewed source has the following retained restrictions; they are not

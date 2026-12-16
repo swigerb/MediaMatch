@@ -91,6 +91,11 @@ public sealed record CommandUndoItem(
         string message) =>
         Create(entry, preview: false, applied: true, succeeded, message);
 
+    public static CommandUndoItem PreflightFailure(
+        UndoEntry entry,
+        string message) =>
+        Create(entry, preview: false, applied: false, succeeded: false, message);
+
     public static CommandUndoItem AppliedEntry(
         UndoEntry entry,
         UndoEntryResult result) =>
