@@ -23,11 +23,7 @@
 MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **Revision status:** Source `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` remains the published CI evidence checkpoint. The current reviewed source is `a4af890c72b4cfa9b68b5397db4d88267190d5ef`, descended from the reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and includes source-approved `6d8f6215b595643148ac855a66c924e39a5d0c5d` UI changes. It also includes forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and structured replacement rules. The pinned composed acceptance set passed 1,788 tests with 3 skipped and 0 failures. The parent App Release x64 build had 0 errors and 5 Pivot warnings. Caller-native argv-domain QA is approved and integrated at `5591e63bf4bebf76874a5bd41d60dcc435f887ee`; Native Windows accessibility/High Contrast acceptance is **not verified**.
->
-> Source `df30d37769e1952b03a1a58adb2d22803885e960` is the immutable source of Windows 11 `0.3.0-preview.5`, an unsigned private Velopack test candidate. The candidate is produced but not installed, published or 1.0-certified. Preview.3 installation and preview.4 evidence remain historical and do not certify preview.5. Later source is **not in preview.5**. See the [candidate notes and remaining checks](docs/releases/windows-0.3.0-preview.5.md).
->
-> Preview.6 will be a separate private test-candidate handoff. It is not yet identified with an installer, hash or source SHA. See the [preview.6 draft note](docs/releases/windows-0.3.0-preview.6.md).
+> **Current release status:** `0.3.0-preview.9` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0. Preview.9 has not been publicly released and is not covered by a native Windows 11 acceptance sign-off. See the [preview.9 candidate notes](docs/releases/windows-0.3.0-preview.9.md).
 
 The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
 
@@ -41,14 +37,14 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 | Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
 | Checksums | **Preview/gated** — calculation, verification and cancellation have source coverage; native panel acceptance remains open ([#28](https://github.com/swigerb/MediaMatch/issues/28)) |
 | Templates/output roots | **Preview** — plans use the configured per-media template and an explicit output root; contained paths and second-run no-ops are covered by tests |
-| Provider selection/retries | **Preview** — selected datasources query only supported providers; AniDB title search stays disabled without a verified title index, and unconfigured AniDB makes no requests. Source `a4af890` includes forced-media and TMDb domain-preservation fixes, and source `36e3df3` routes configured `movie_api`/`episode_api` defaults per detected file in automatic mixed batches. Those defaults are provider-only: an applying `rename` that relies on them is refused (exit 2) until an exact ID or candidate is supplied; dry-run, test and save-plan previews still work. This routing is not in the preview.6 installer |
+| Provider selection/retries | **Preview** — the GUI and CLI share kind-scoped provider routing and canonical provider IDs. AniDB title search remains disabled without a verified title index, unconfigured AniDB makes no requests, and provider-only rename defaults require an exact ID or reviewed candidate before mutation |
 | Live settings | **Preview/source evidence** — production key composition passed the exact-key check 1/1 at source `1bab73972df5a5750d015c3022144ae22d312162`. Walkthrough and native acceptance remain open ([#17](https://github.com/swigerb/MediaMatch/issues/17), [#41](https://github.com/swigerb/MediaMatch/issues/41)) |
 | Undo journal | **Preview** — durable forward/undo transitions, recovery, mutation leases and artifact-ownership checks; no 100-entry truncation ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
-| CLI contract | **Published 8fd source / current 0a GUI source** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans. Preview.5 remains at immutable df30d37; later rewriting/config scope and parity gaps remain candidate work |
-| Hosted cross-platform proof | **Latest published 8fd succeeded** — CI 49187568308 and all 13 CrossPlatform jobs in 49187568245 passed. Preview.5 df30d37 evidence remains separate; Windows/Linux ARM64 remain cross-publish-only, while the current workflow routes macOS x64 to `macos-26-intel` with native smoke |
+| CLI contract | **Source/CI preview** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans are implemented; native and packaged preview acceptance are tracked separately |
+| Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented, Windows/Linux ARM64 remain cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — latest UX run 49187568249 failed at the fail-closed gate; Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified |
 | Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
@@ -159,7 +155,7 @@ These helpers are implemented components, not a claim that every entry point use
 | Platform | Status | Install |
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.5 candidate notes](docs/releases/windows-0.3.0-preview.5.md); no public GUI release or winget package is claimed |
+| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.9 candidate notes](docs/releases/windows-0.3.0-preview.9.md); unsigned, unpublished, and no public GUI or WinGet release is claimed |
 | **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
 | **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
@@ -171,9 +167,9 @@ These helpers are implemented components, not a claim that every entry point use
 
 ### Windows 11 preview install
 
-Use the unsigned x64 Velopack test installer and matching hash supplied for preview.5. The filename is shared with older candidates; verify the exact supplied SHA-256 and do not substitute preview.3 or preview.4. Preview.5 is not installed or published automatically.
+Use only the unsigned x64 Velopack test installer and matching hash supplied for preview.9. Verify the exact Setup.exe, full nupkg, portable ZIP, and source SHA-256 values in the coordinator handoff; do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
 
-The artifact is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe displays the new logo and progress, not MSI wizard pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and `undo.json` remain under `%LOCALAPPDATA%\MediaMatch\` (verified for preview.2). Preview.3 was installed with the Velopack installer and the splash and app startup were observed; this is successful user preview evidence, not a completed full native matrix.
+The artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so execution requires maintainer consent and native UX acceptance remains open.
 
 **First run**
 
@@ -187,14 +183,14 @@ To organize files into subfolders, choose an output folder in **Settings** or in
 
 After **Apply**, use **Undo Batch** to revert that batch. Starting another match or changing the action or data source retires the inline undo button. To revert an earlier batch, select its session in **History**.
 
-In the Windows source build after preview.8, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. The installed preview.8 still uses the navigation item and does not include the new selection and in-place rename behavior.
+In the preview.9 source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview.9 package or native Windows 11 workflow has completed human acceptance.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
-- **Windows**: Windows 10 (1809+) or Windows 11
+- **Windows GUI**: Windows 11 x64 for the preview package; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
