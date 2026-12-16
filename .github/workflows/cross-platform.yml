@@ -114,9 +114,9 @@ jobs:
           - os: ubuntu-latest
             rid: linux-arm64
             native: false
-          - os: macos-latest
+          - os: macos-26-intel
             rid: osx-x64
-            native: false
+            native: true
           - os: macos-latest
             rid: osx-arm64
             native: true
