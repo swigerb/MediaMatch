@@ -1975,6 +1975,53 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void App_ContentDialogLightDismissOverlayUsesThemeSafeBrushes()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+
+        ContentDialogOverlayContractErrors(document).Should().BeEmpty(
+            "the WinUI 2.7 overlay aliases must preserve modal contrast in each supported theme");
+    }
+
+    [Theory]
+    [InlineData("drop-Light")]
+    [InlineData("drop-Dark")]
+    [InlineData("drop-HighContrast")]
+    [InlineData("high-contrast-smoke")]
+    [InlineData("add-Default")]
+    public void App_ContentDialogLightDismissOverlayContractRejectsMutations(string mutation)
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeDictionaries = document.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+            .ToList();
+
+        if (mutation.StartsWith("drop-", StringComparison.Ordinal))
+        {
+            var theme = mutation["drop-".Length..];
+            themeDictionaries.Single(
+                element => (string?)element.Attribute(xamlNamespace + "Key") == theme).Remove();
+        }
+        else if (mutation == "high-contrast-smoke")
+        {
+            var highContrast = themeDictionaries.Single(
+                element => (string?)element.Attribute(xamlNamespace + "Key") == "HighContrast");
+            highContrast.Elements().Single().Attribute("ResourceKey")!.Value =
+                "SmokeFillColorDefaultBrush";
+        }
+        else if (mutation == "add-Default")
+        {
+            var defaultTheme = new XElement(themeDictionaries[0]);
+            defaultTheme.Attribute(xamlNamespace + "Key")!.Value = "Default";
+            themeDictionaries[0].Parent!.Add(defaultTheme);
+        }
+
+        ContentDialogOverlayContractErrors(document).Should().NotBeEmpty(
+            "each tested structural mutation must violate the resource contract");
+    }
+
+    [Fact]
     public void HomePage_SourceAndMatchedRowsBindListSpecificAccessibleNames()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -2661,6 +2708,68 @@ public sealed class WinUiSafetyRegressionTests
         Regex.IsMatch(
             value,
             $@"\{{\s*(?:ThemeResource|StaticResource)\s+{Regex.Escape(key)}\s*\}}");
+
+    private static IReadOnlyList<string> ContentDialogOverlayContractErrors(XDocument document)
+    {
+        const string overlayKey = "ContentDialogLightDismissOverlayBackground";
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeDictionaries = document.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+            .ToList();
+        var errors = new List<string>();
+        var expectedResources = new Dictionary<string, string>
+        {
+            ["Light"] = "SmokeFillColorDefaultBrush",
+            ["Dark"] = "SmokeFillColorDefaultBrush",
+            ["HighContrast"] = "SystemControlPageBackgroundMediumAltMediumBrush",
+        };
+        var themes = themeDictionaries
+            .Select(element => (string?)element.Attribute(xamlNamespace + "Key"))
+            .ToList();
+        var overlayAliases = document.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == overlayKey)
+            .ToList();
+
+        if (!themes.Order().SequenceEqual(expectedResources.Keys.Order()))
+            errors.Add($"Theme keys were {string.Join(", ", themes)}.");
+        if (overlayAliases.Count != expectedResources.Count)
+            errors.Add($"Overlay alias count was {overlayAliases.Count}.");
+
+        foreach (var (theme, resourceKey) in expectedResources)
+        {
+            var matchingDictionaries = themeDictionaries
+                .Where(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key") == theme)
+                .ToList();
+            if (matchingDictionaries.Count != 1)
+            {
+                errors.Add($"{theme} dictionary count was {matchingDictionaries.Count}.");
+                continue;
+            }
+
+            var resources = matchingDictionaries[0].Elements().ToList();
+            var aliases = matchingDictionaries[0].Elements()
+                .Where(element => (string?)element.Attribute(xamlNamespace + "Key") == overlayKey)
+                .ToList();
+            if (resources.Count != 1)
+                errors.Add($"{theme} resource count was {resources.Count}.");
+            if (aliases.Count != 1)
+            {
+                errors.Add($"{theme} overlay alias count was {aliases.Count}.");
+                continue;
+            }
+
+            if (aliases[0].Name.LocalName != "StaticResource" ||
+                (string?)aliases[0].Attribute("ResourceKey") != resourceKey)
+            {
+                errors.Add(
+                    $"{theme} overlay alias must reference {resourceKey} with StaticResource.");
+            }
+        }
+
+        return errors;
+    }
 
     private static IEnumerable<string> SourceXamlFiles(string sourceDirectory) =>
         Directory.GetFiles(sourceDirectory, "*.xaml", SearchOption.AllDirectories)

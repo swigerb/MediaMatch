@@ -10,6 +10,20 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="ContentDialogLightDismissOverlayBackground"
+                                    ResourceKey="SmokeFillColorDefaultBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <StaticResource x:Key="ContentDialogLightDismissOverlayBackground"
+                                    ResourceKey="SmokeFillColorDefaultBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <StaticResource x:Key="ContentDialogLightDismissOverlayBackground"
+                                    ResourceKey="SystemControlPageBackgroundMediumAltMediumBrush" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
 
             <FontFamily x:Key="ConsoleMonospaceFontFamily">Cascadia Mono</FontFamily>
             <Style x:Key="ConsoleMonospaceTextStyle" TargetType="TextBlock">
