@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 
@@ -606,6 +608,190 @@ public sealed class WindowsReleaseWorkflowTests
         }
     }
 
+    [Theory]
+    [InlineData("releases")]
+    [InlineData("RELEASES")]
+    public void VelopackReferenceGuard_RejectsMissingReleaseFeedAsset(string feed)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = VelopackFixture.Create();
+        try
+        {
+            RunPowerShell(
+                $"& '{Quote(ReferencesPath)}' -ReleaseDirectory '{Quote(root)}'",
+                new Dictionary<string, string?>(),
+                expectedSuccess: true);
+
+            if (feed == "releases")
+            {
+                VelopackFixture.MutateReleasesFeed(
+                    root,
+                    "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg",
+                    "Renamed-full.nupkg");
+            }
+            else
+            {
+                VelopackFixture.MutateReleasesIndex(
+                    root,
+                    "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg",
+                    "Renamed-full.nupkg");
+            }
+
+            RunPowerShell(
+                $"& '{Quote(ReferencesPath)}' -ReleaseDirectory '{Quote(root)}'",
+                new Dictionary<string, string?>(),
+                expectedSuccess: false,
+                expectedError: "missing staged asset");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_HappyFixtureAndAssetSetTampering()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.Verify(expectedSuccess: true);
+
+        fixture.MutateDownloadedSetupBytes();
+        fixture.Verify(expectedSuccess: false, expectedError: "SHA-256 differs");
+
+        fixture.Reset();
+        fixture.RemoveDownloadedAsset("MediaMatch.Desktop-win-x64-preview-Setup.exe");
+        fixture.Verify(expectedSuccess: false, expectedError: "Missing:");
+
+        fixture.Reset();
+        fixture.AddDownloadedAsset("Unexpected.exe");
+        fixture.Verify(expectedSuccess: false, expectedError: "unexpected");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_DoesNotWriteAmbientGitHubStepSummary()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var summaryPath = Path.Combine(
+            Path.GetTempPath(),
+            $"mediamatch-summary-{Guid.NewGuid():N}");
+        File.WriteAllText(summaryPath, string.Empty);
+        try
+        {
+            using var fixture = new WindowsReleaseFixture();
+            fixture.Verify(expectedSuccess: true, githubStepSummary: summaryPath);
+
+            File.ReadAllText(summaryPath).Should().BeEmpty();
+        }
+        finally
+        {
+            File.Delete(summaryPath);
+        }
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsWrongChecksumHash()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateChecksum("wrong");
+        fixture.Verify(expectedSuccess: false, expectedError: "does not match");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsMissingChecksumEntry()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateChecksum("missing");
+        fixture.Verify(expectedSuccess: false, expectedError: "does not cover");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsDuplicateChecksumEntry()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateChecksum("duplicate");
+        fixture.Verify(expectedSuccess: false, expectedError: "duplicate entry");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsWrongSourceSha()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateVerificationIdentity("source");
+        fixture.Verify(expectedSuccess: false, expectedError: "does not equal");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsWrongVersion()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateVerificationIdentity("version");
+        fixture.Verify(expectedSuccess: false, expectedError: "does not equal");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsWrongAuthenticodeStatus()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateVerificationIdentity("authenticode");
+        fixture.Verify(expectedSuccess: false, expectedError: "NotSigned");
+    }
+
+    [Fact]
+    public void WindowsReleaseVerifier_RejectsWrongInnerProductVersion()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new WindowsReleaseFixture();
+        fixture.MutateVerificationIdentity("inner-version");
+        fixture.Verify(expectedSuccess: false, expectedError: "ProductVersion");
+    }
+
     private sealed class NativePathCommandFixture : IDisposable
     {
         private readonly string _root =
@@ -960,6 +1146,386 @@ public sealed class WindowsReleaseWorkflowTests
         }
 
         throw new InvalidOperationException("Unable to find the MediaMatch repository root.");
+    }
+
+    private static class VelopackFixture
+    {
+        public static string Create()
+        {
+            var root = Path.Combine(
+                Path.GetTempPath(),
+                $"mediamatch-velopack-fixture-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(root);
+            foreach (var name in new[]
+                     {
+                         "MediaMatch.Desktop-win-x64-preview-Setup.exe",
+                         "MediaMatch.Desktop-win-x64-preview-Portable.zip",
+                         "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"
+                     })
+            {
+                File.WriteAllText(Path.Combine(root, name), name);
+            }
+            File.WriteAllText(
+                Path.Combine(root, "assets.win-x64-preview.json"),
+                """
+                [
+                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Setup.exe","Type":"Installer"},
+                  {"RelativeFileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg","Type":"Full"},
+                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Portable.zip","Type":"Portable"}
+                ]
+                """);
+            File.WriteAllText(
+                Path.Combine(root, "releases.win-x64-preview.json"),
+                """
+                {"Assets":[{"FileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"}]}
+                """);
+            File.WriteAllText(
+                Path.Combine(root, "RELEASES-win-x64-preview"),
+                new string('a', 40) +
+                " MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg 1");
+            return root;
+        }
+
+        public static void MutateReleasesFeed(
+            string root,
+            string original,
+            string replacement)
+        {
+            var path = Directory.EnumerateFiles(root, "releases.*.json").Single();
+            File.WriteAllText(
+                path,
+                File.ReadAllText(path).Replace(original, replacement, StringComparison.Ordinal));
+        }
+
+        public static void MutateReleasesIndex(
+            string root,
+            string original,
+            string replacement)
+        {
+            var path = Directory.EnumerateFiles(root, "RELEASES-*").Single();
+            File.WriteAllText(
+                path,
+                File.ReadAllText(path).Replace(original, replacement, StringComparison.Ordinal));
+        }
+    }
+
+    private sealed class WindowsReleaseFixture : IDisposable
+    {
+        private readonly string _root =
+            Path.Combine(Path.GetTempPath(), $"mediamatch-release-fixture-{Guid.NewGuid():N}");
+        private readonly string _expected;
+        private readonly string _downloaded;
+        private readonly string _version;
+        private readonly string _sourceSha;
+
+        public WindowsReleaseFixture()
+        {
+            _expected = Path.Combine(_root, "expected");
+            _downloaded = Path.Combine(_root, "downloaded");
+            var productVersion = FileVersionInfo
+                .GetVersionInfo(typeof(WindowsReleaseWorkflowTests).Assembly.Location)
+                .ProductVersion ?? string.Empty;
+            var separator = productVersion.LastIndexOf('+');
+            separator.Should().BeGreaterThan(0);
+            _version = productVersion[..separator];
+            _sourceSha = productVersion[(separator + 1)..];
+            _sourceSha.Should().MatchRegex("^[0-9a-fA-F]{40}$");
+            Directory.CreateDirectory(_expected);
+            Directory.CreateDirectory(_downloaded);
+            CreateFixture();
+        }
+
+        public void Verify(
+            bool expectedSuccess,
+            string? expectedError = null,
+            string? githubStepSummary = null)
+        {
+            var command =
+                $"& '{Quote(VerifierPath)}' " +
+                $"-ExpectedDirectory '{Quote(_expected)}' " +
+                $"-DownloadedDirectory '{Quote(_downloaded)}' " +
+                $"-SourceSha '{_sourceSha}' -Version '{_version}' -SummaryPath ''";
+            var environment = new Dictionary<string, string?>();
+            if (githubStepSummary is not null)
+            {
+                environment["GITHUB_STEP_SUMMARY"] = githubStepSummary;
+            }
+            RunPowerShell(
+                command,
+                environment,
+                expectedSuccess,
+                expectedError);
+        }
+
+        public void Reset()
+        {
+            Directory.Delete(_downloaded, true);
+            CopyDirectory(_expected, _downloaded);
+        }
+
+        public void MutateDownloadedSetupBytes()
+        {
+            var path = Path.Combine(
+                _downloaded,
+                "MediaMatch.Desktop-win-x64-preview-Setup.exe");
+            File.WriteAllBytes(path, [0x00, 0x01, 0x02, 0x03]);
+        }
+
+        public void RemoveDownloadedAsset(string name) =>
+            File.Delete(Path.Combine(_downloaded, name));
+
+        public void AddDownloadedAsset(string name) =>
+            File.WriteAllText(Path.Combine(_downloaded, name), "unexpected");
+
+        public void MutateChecksum(string mutation)
+        {
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var path = Path.Combine(directory, "SHA256SUMS.txt");
+                var setupName = "MediaMatch.Desktop-win-x64-preview-Setup.exe";
+                var lines = File.ReadAllLines(path).ToList();
+                if (mutation == "wrong")
+                {
+                    var index = lines.FindIndex(line =>
+                        line.EndsWith($"  {setupName}", StringComparison.Ordinal));
+                    lines[index] = new string('b', 64) + $"  {setupName}";
+                }
+                else if (mutation == "missing")
+                {
+                    lines.RemoveAll(line =>
+                        line.EndsWith($"  {setupName}", StringComparison.Ordinal));
+                }
+                else
+                {
+                    var line = lines.First(item =>
+                        item.EndsWith($"  {setupName}", StringComparison.Ordinal));
+                    lines.Add(line);
+                }
+                File.WriteAllLines(path, lines);
+
+                var checksumInfo = new FileInfo(path);
+                var verificationPath = Path.Combine(directory, "release-verification.json");
+                var verification = JsonNode.Parse(File.ReadAllText(verificationPath))!.AsObject();
+                var files = verification["files"]!.AsArray();
+                var checksumRecord = files
+                    .Select(item => item!.AsObject())
+                    .Single(item => (string?)item["name"] == "SHA256SUMS.txt");
+                checksumRecord["sha256"] =
+                    Sha256(File.ReadAllBytes(path));
+                checksumRecord["size"] = checksumInfo.Length;
+                File.WriteAllText(verificationPath, verification.ToJsonString());
+            }
+        }
+
+        public void MutateVerificationIdentity(string mutation)
+        {
+            foreach (var directory in new[] { _expected, _downloaded })
+            {
+                var path = Path.Combine(directory, "release-verification.json");
+                using var document = JsonDocument.Parse(File.ReadAllText(path));
+                var root = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+                if (mutation == "source")
+                {
+                    root["sourceSha"] = new string('b', 40);
+                }
+                else if (mutation == "version")
+                {
+                    root["version"] = "9.9.9";
+                }
+                else if (mutation == "authenticode")
+                {
+                    root["authenticode"]!.AsObject()["status"] = "Valid";
+                }
+                else
+                {
+                    root["innerAssembly"]!.AsObject()["productVersion"] =
+                        "9.9.9+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+                }
+                File.WriteAllText(path, root.ToJsonString());
+            }
+        }
+
+        public void Dispose() => Directory.Delete(_root, true);
+
+        private void CreateFixture()
+        {
+            var setupName = "MediaMatch.Desktop-win-x64-preview-Setup.exe";
+            var portableName = "MediaMatch.Desktop-win-x64-preview-Portable.zip";
+            var fullName = "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg";
+            var assetsName = "assets.win-x64-preview.json";
+            var releasesName = "releases.win-x64-preview.json";
+            var releasesIndexName = "RELEASES-win-x64-preview";
+
+            var appDllBytes = File.ReadAllBytes(
+                typeof(WindowsReleaseWorkflowTests).Assembly.Location);
+            File.WriteAllBytes(Path.Combine(_expected, setupName), appDllBytes);
+            File.WriteAllText(Path.Combine(_expected, portableName), "fixture portable");
+
+            var appExeBytes = new byte[] { 0x4D, 0x5A, 0x00 };
+            var fullPackage = Path.Combine(_expected, fullName);
+            using (var archive = ZipFile.Open(fullPackage, ZipArchiveMode.Create))
+            {
+                var appDll = archive.CreateEntry("lib/app/MediaMatch.App.dll");
+                using (var appDllStream = appDll.Open())
+                {
+                    appDllStream.Write(appDllBytes);
+                }
+
+                var appExe = archive.CreateEntry("lib/app/MediaMatch.Desktop.exe");
+                using (var appExeStream = appExe.Open())
+                {
+                    appExeStream.Write(appExeBytes);
+                }
+
+                foreach (var packageOnlyName in new[]
+                         {
+                             "Media Match_ExecutionStub.exe",
+                             "sq.version",
+                             "Squirrel.exe"
+                         })
+                {
+                    var entry = archive.CreateEntry(
+                        "lib/app/" + packageOnlyName);
+                    using var stream = entry.Open();
+                    stream.WriteByte((byte)'x');
+                }
+            }
+
+            File.WriteAllText(
+                Path.Combine(_expected, assetsName),
+                """
+                [
+                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Setup.exe","Type":"Installer"},
+                  {"RelativeFileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg","Type":"Full"},
+                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Portable.zip","Type":"Portable"}
+                ]
+                """);
+            File.WriteAllText(
+                Path.Combine(_expected, releasesName),
+                """
+                {"Assets":[{"FileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"}]}
+                """);
+            File.WriteAllText(
+                Path.Combine(_expected, releasesIndexName),
+                new string('a', 40) +
+                " MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg 1");
+
+            var publishFiles = new object[]
+            {
+                new
+                {
+                    path = "MediaMatch.App.dll",
+                    sha256 = Sha256(appDllBytes),
+                    size = appDllBytes.Length
+                },
+                new
+                {
+                    path = "MediaMatch.Desktop.exe",
+                    sha256 = Sha256(appExeBytes),
+                    size = appExeBytes.Length
+                }
+            };
+            var payloadFiles = publishFiles.Concat(new object[]
+            {
+                new
+                {
+                    path = "Media Match_ExecutionStub.exe",
+                    sha256 = Sha256("x"),
+                    size = 1
+                },
+                new
+                {
+                    path = "sq.version",
+                    sha256 = Sha256("x"),
+                    size = 1
+                },
+                new
+                {
+                    path = "Squirrel.exe",
+                    sha256 = Sha256("x"),
+                    size = 1
+                }
+            }).ToArray();
+            var assetNames = new[]
+            {
+                setupName,
+                portableName,
+                fullName,
+                assetsName,
+                releasesName,
+                releasesIndexName,
+                "SHA256SUMS.txt"
+            };
+            var checksumLines = assetNames
+                .Where(name => name != "SHA256SUMS.txt")
+                .Select(name =>
+                    $"{Sha256(File.ReadAllBytes(Path.Combine(_expected, name)))}  {name}");
+            File.WriteAllText(
+                Path.Combine(_expected, "SHA256SUMS.txt"),
+                string.Join(Environment.NewLine, checksumLines) + Environment.NewLine);
+
+            var verificationFiles = assetNames
+                .Select(name => new
+                {
+                    name,
+                    sha256 = Sha256(File.ReadAllBytes(Path.Combine(_expected, name))),
+                    size = new FileInfo(Path.Combine(_expected, name)).Length
+                })
+                .ToArray();
+            var verification = new
+            {
+                schemaVersion = 1,
+                sourceSha = _sourceSha,
+                version = _version,
+                authenticode = new
+                {
+                    status = "NotSigned",
+                    file = setupName
+                },
+                innerAssembly = new
+                {
+                    productVersion = $"{_version}+{_sourceSha}"
+                },
+                packaging = new
+                {
+                    packageOnlyFiles = new[]
+                    {
+                        "Media Match_ExecutionStub.exe",
+                        "sq.version",
+                        "Squirrel.exe"
+                    },
+                    excludedPublishFiles = Array.Empty<string>()
+                },
+                publishFiles,
+                payloadFiles,
+                files = verificationFiles
+            };
+            File.WriteAllText(
+                Path.Combine(_expected, "release-verification.json"),
+                JsonSerializer.Serialize(verification));
+
+            CopyDirectory(_expected, _downloaded);
+        }
+
+        private static string Sha256(string value) =>
+            Sha256(System.Text.Encoding.UTF8.GetBytes(value));
+
+        private static string Sha256(byte[] bytes)
+        {
+            var hash = System.Security.Cryptography.SHA256.HashData(bytes);
+            return Convert.ToHexString(hash).ToLowerInvariant();
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(source, file);
+                var target = Path.Combine(destination, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, true);
+            }
+        }
     }
 
     private sealed class ReleaseCommandFixture : IDisposable
