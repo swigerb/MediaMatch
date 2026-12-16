@@ -1,0 +1,326 @@
+name: Windows Release Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA to package; if supplied, it must equal the dispatched master SHA
+        required: false
+        type: string
+        default: ''
+      release_title_suffix:
+        description: Optional text appended to the draft release title
+        required: false
+        type: string
+        default: ''
+      create_draft:
+        description: Create a private draft GitHub prerelease after local verification
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-candidate
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  release:
+    name: Build and verify Windows candidate
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact dispatched master source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '11.0.101'
+
+      - name: Validate exact source and release metadata
+        id: metadata
+        shell: pwsh
+        env:
+          SOURCE_SHA_INPUT: ${{ inputs.source_sha }}
+          DISPATCHED_SHA: ${{ github.sha }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ([string]::IsNullOrWhiteSpace($env:SOURCE_SHA_INPUT)) {
+            $sourceSha = $env:DISPATCHED_SHA
+          } else {
+            if ($env:SOURCE_SHA_INPUT -notmatch '^[0-9a-fA-F]{40}$') {
+              throw 'source_sha must be a full 40-character commit SHA.'
+            }
+            $sourceSha = $env:SOURCE_SHA_INPUT
+            if ($sourceSha.ToLowerInvariant() -ne $env:DISPATCHED_SHA.ToLowerInvariant()) {
+              throw 'source_sha must exactly equal the dispatched master SHA.'
+            }
+          }
+          $sourceSha = $sourceSha.ToLowerInvariant()
+          $headSha = (git rev-parse HEAD).Trim().ToLowerInvariant()
+          if ($headSha -ne $env:DISPATCHED_SHA.ToLowerInvariant() -or
+              $headSha -ne $sourceSha) {
+            throw "Checked out HEAD '$headSha' does not equal github.sha '$sourceSha'."
+          }
+
+          [xml]$buildProps = Get-Content -LiteralPath 'Directory.Build.props' -Raw
+          $versionNodes = @($buildProps.SelectNodes('/Project/PropertyGroup/Version') |
+            ForEach-Object InnerText)
+          if ($versionNodes.Count -ne 1 -or
+              [string]::IsNullOrWhiteSpace($versionNodes[0])) {
+            throw 'Directory.Build.props must contain exactly one Version property.'
+          }
+          $version = $versionNodes[0].Trim()
+          $notesPath = "docs/releases/windows-$version.md"
+          if (-not (Test-Path -LiteralPath $notesPath -PathType Leaf)) {
+            throw "Required release notes are missing: $notesPath"
+          }
+
+          [xml]$project = Get-Content -LiteralPath `
+            'src/MediaMatch.App/MediaMatch.App.csproj' -Raw
+          $vpkVersion = $project.SelectSingleNode(
+            "/Project/ItemGroup/PackageReference[@Include='Velopack']").GetAttribute('Version')
+          if ([string]::IsNullOrWhiteSpace($vpkVersion)) {
+            throw 'The pinned Velopack PackageReference version is missing.'
+          }
+          "source_sha=$sourceSha" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          "vpk_version=$vpkVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Require absent release and tag
+        if: ${{ inputs.create_draft }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG
+
+      - name: Validate explicit package versions
+        shell: pwsh
+        run: .\scripts\validation\Validate-DependencyVersions.ps1
+
+      - name: Restore Windows solution
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet restore MediaMatch.slnx `
+            --source https://api.nuget.org/v3/index.json `
+            -p:NuGetAudit=true `
+            -p:NuGetAuditMode=all `
+            --force-evaluate `
+            -warnaserror
+
+      - name: Build Windows solution
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build MediaMatch.slnx `
+            --configuration Release `
+            --no-restore `
+            -warnaserror
+
+      - name: Build Windows GUI x64
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build src/MediaMatch.App/MediaMatch.App.csproj `
+            --configuration Release `
+            --no-restore `
+            -p:Platform=x64 `
+            -warnaserror
+
+      - name: Run full serial test suite
+        shell: pwsh
+        env:
+          MEDIAMATCH_SETTINGS_DIR: ${{ runner.temp }}\MediaMatch-tests\settings
+          MEDIAMATCH_LOG_DIR: ${{ runner.temp }}\MediaMatch-tests\logs
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force `
+            -Path $env:MEDIAMATCH_SETTINGS_DIR, $env:MEDIAMATCH_LOG_DIR | Out-Null
+          dotnet build tests/MediaMatch.EndToEnd.Tests/MediaMatch.EndToEnd.Tests.csproj `
+            --configuration Release `
+            --no-restore `
+            -warnaserror
+          dotnet build tests/MediaMatch.Infrastructure.Tests/MediaMatch.Infrastructure.Tests.csproj `
+            --configuration Release `
+            --no-restore `
+            -warnaserror
+          dotnet test MediaMatch.slnx `
+            --configuration Release `
+            --no-build `
+            --no-restore `
+            --nologo `
+            --verbosity minimal `
+            -m:1 `
+            -- RunConfiguration.MaxCpuCount=1
+
+      - name: Install matching Velopack CLI
+        shell: pwsh
+        env:
+          VPK_VERSION: ${{ steps.metadata.outputs.vpk_version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet tool install --global vpk --version $env:VPK_VERSION
+          $vpk = Join-Path $HOME '.dotnet\tools\vpk.exe'
+          $installed = [Diagnostics.FileVersionInfo]::GetVersionInfo($vpk).FileVersion
+          $installed = ([System.Version]$installed).ToString(3)
+          if ($installed -ne $env:VPK_VERSION) {
+            throw "Installed vpk $installed does not equal $env:VPK_VERSION."
+          }
+
+      - name: Pack unsigned Windows release candidate
+        shell: pwsh
+        env:
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
+          Remove-Item Env:DOTNET_HOST_PATH -ErrorAction SilentlyContinue
+          .\scripts\release\pack-windows.ps1 `
+            -DotNetPath (Get-Command dotnet).Source `
+            -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
+            -NuGetSource 'https://api.nuget.org/v3/index.json' `
+            -Version $env:RELEASE_VERSION `
+            -SourceSha $env:RELEASE_SOURCE_SHA `
+            -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'windows-release')
+
+      - name: Verify local candidate round trip
+        shell: pwsh
+        env:
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $localCopy = Join-Path $env:RUNNER_TEMP 'windows-release\local-round-trip'
+          New-Item -ItemType Directory -Force -Path $localCopy | Out-Null
+          Copy-Item -Path (Join-Path $releaseDirectory '*') `
+            -Destination $localCopy -Force
+          .\scripts\release\Verify-WindowsRelease.ps1 `
+            -ExpectedDirectory $releaseDirectory `
+            -DownloadedDirectory $localCopy `
+            -SourceSha $env:RELEASE_SOURCE_SHA `
+            -Version $env:RELEASE_VERSION
+
+      - name: Create private draft prerelease
+        id: create-release
+        if: ${{ inputs.create_draft }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+          RELEASE_TITLE_SUFFIX: ${{ inputs.release_title_suffix }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG
+
+          $title = "Media Match $($env:RELEASE_VERSION)"
+          if (-not [string]::IsNullOrWhiteSpace($env:RELEASE_TITLE_SUFFIX)) {
+            $title += " $($env:RELEASE_TITLE_SUFFIX.Trim())"
+          }
+          gh release create $env:RELEASE_TAG `
+            --draft `
+            --prerelease `
+            --target $env:RELEASE_SOURCE_SHA `
+            --title $title `
+            --notes-file "docs/releases/windows-$($env:RELEASE_VERSION).md"
+
+          $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -RequireNoAssets
+          "release_id=$($release.id)" >> $env:GITHUB_OUTPUT
+
+      - name: Upload and revalidate draft assets
+        id: transfer
+        if: ${{ inputs.create_draft }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.create-release.outputs.release_id }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -RequireNoAssets
+
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $assets = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Sort-Object Name |
+            Select-Object -ExpandProperty FullName)
+          $expectedAssetNames = @($assets | Split-Path -Leaf | Sort-Object)
+          gh release upload $env:RELEASE_TAG @assets
+
+          $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedAssetNames $expectedAssetNames
+          "asset_names=$($expectedAssetNames -join ',')" >> $env:GITHUB_OUTPUT
+
+      - name: Download and verify private draft round trip
+        if: ${{ inputs.create_draft }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.create-release.outputs.release_id }}
+          RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
+          RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
+          $expectedAssetNames = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Sort-Object Name |
+            Select-Object -ExpandProperty Name)
+          .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedAssetNames $expectedAssetNames | Out-Null
+
+          $downloaded = Join-Path $env:RUNNER_TEMP 'windows-release\downloaded'
+          New-Item -ItemType Directory -Force -Path $downloaded | Out-Null
+          gh release download $env:RELEASE_TAG --dir $downloaded --pattern '*'
+
+          .\scripts\release\Assert-GitHubReleaseState.ps1 `
+            -Repository $env:GITHUB_REPOSITORY `
+            -Tag $env:RELEASE_TAG `
+            -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedAssetNames $expectedAssetNames | Out-Null
+          .\scripts\release\Verify-WindowsRelease.ps1 `
+            -ExpectedDirectory $releaseDirectory `
+            -DownloadedDirectory $downloaded `
+            -SourceSha $env:RELEASE_SOURCE_SHA `
+            -Version $env:RELEASE_VERSION

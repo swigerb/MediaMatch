@@ -383,6 +383,7 @@ try {
         & (Join-Path $repositoryRoot 'scripts\release\pack-windows.ps1') `
             -DotNetPath $DotNetPath `
             -VpkPath $VpkPath `
+            -NuGetSource $NuGetSource `
             -ArtifactRoot $packageRoot
     }
     finally {

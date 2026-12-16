@@ -5,20 +5,26 @@ public release upload, Microsoft Store submission or native-UI sign-off.**
 
 ## Install and verify the candidate
 
-Compare the supplied installer, package, portable archive and source revision
+Compare the supplied original-name installer, package, portable archive and source revision
 before installing or testing. The SHA-256 values, sizes and build commit are
 recorded after the candidate is built; until then, use only the values in the
 exact coordinator handoff.
 
-- Setup.exe SHA-256: recorded after the build
+- `MediaMatch.Desktop-win-x64-preview-Setup.exe` SHA-256: recorded after the build
 - Full nupkg SHA-256: recorded after the build
-- Portable ZIP SHA-256: recorded after the build
+- `MediaMatch.Desktop-win-x64-preview-Portable.zip` SHA-256: recorded after the build
 - Build commit: recorded after the build
 
 Use disposable media and isolated settings. Do not reuse preview.8 hashes or
 source evidence. Preview.9 retains the private, unsigned Velopack
 test-candidate boundary; normal installs on a Windows 11 host need maintainer
 consent for the unsigned installer.
+
+This automated candidate is created as a GitHub **draft prerelease** without a signing step. The
+installer remains `NotSigned`, so Windows Smart App Control or SmartScreen can block it. Draft
+creation is not publication, signing approval, Microsoft Store submission, WinGet submission, or
+native Windows 11 designer sign-off. The workflow refuses to replace an existing release or draft
+and keeps candidate binaries inside one trusted job until the exact-asset private draft transfer.
 
 Native acceptance is separate from source and build evidence. Preview.9
 carries the UX remediation and metadata pipeline work that landed after
