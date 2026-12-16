@@ -23,7 +23,8 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{Binding OriginalPath}" />
                         <TextBlock Grid.Column="1" Text="{Binding NewPath}" />
-                        <TextBlock Grid.Column="2" Text="{Binding Timestamp}" Opacity="0.6" />
+                        <TextBlock Grid.Column="2" Text="{Binding Timestamp}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

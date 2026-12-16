@@ -141,7 +141,7 @@
             </StackPanel>
 
             <TextBlock
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Text="Workflow shortcuts are inactive while typing, while the console is open, or while a dialog is open. Apply runs only when a reviewed plan is eligible."
                 TextWrapping="Wrap" />

@@ -231,7 +231,7 @@
                         <TextBlock
                             x:Name="SplashVersionText"
                             FontSize="13"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             HorizontalAlignment="Center"
                             Margin="0,-8,0,0" />
 

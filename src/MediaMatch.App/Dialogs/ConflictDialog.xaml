@@ -30,11 +30,11 @@
                 Text="{x:Bind ViewModel.SourcePath, Mode=OneWay}"
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="16">
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Size:" />
                     <Run Text="{x:Bind ViewModel.SourceSize, Mode=OneWay}" />
                 </TextBlock>
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Modified:" />
                     <Run Text="{x:Bind ViewModel.SourceLastModified, Mode=OneWay}" />
                 </TextBlock>
@@ -52,11 +52,11 @@
                 Text="{x:Bind ViewModel.TargetPath, Mode=OneWay}"
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="16">
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Size:" />
                     <Run Text="{x:Bind ViewModel.TargetSize, Mode=OneWay}" />
                 </TextBlock>
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Modified:" />
                     <Run Text="{x:Bind ViewModel.TargetLastModified, Mode=OneWay}" />
                 </TextBlock>

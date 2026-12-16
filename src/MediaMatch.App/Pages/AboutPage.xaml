@@ -74,7 +74,7 @@
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.License, Mode=OneTime}" />
                 <TextBlock
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.Copyright, Mode=OneTime}" />
             </StackPanel>
 
@@ -187,6 +187,7 @@
                     AutomationProperties.AutomationId="TheTvdbSourceLink" />
 
                 <ItemsControl
+                    IsTabStop="False"
                     ItemsSource="{Binding Attributions.OptionalSources}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="metadata:ProviderAttribution">

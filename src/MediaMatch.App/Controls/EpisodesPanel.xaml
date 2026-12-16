@@ -131,6 +131,7 @@
                 ZoomMode="Disabled"
                 Padding="8">
                 <ItemsControl
+                    IsTabStop="False"
                     ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneTime}"
                     AutomationProperties.Name="Series search results"
                     AutomationProperties.AutomationId="SeriesCandidatesList">
@@ -169,6 +170,7 @@
                 ZoomMode="Disabled"
                 Padding="8">
             <ItemsControl
+                IsTabStop="False"
                 ItemsSource="{x:Bind ViewModel.EpisodeGroups, Mode=OneTime}"
                 AutomationProperties.Name="Episodes grouped by season"
                 AutomationProperties.AutomationId="EpisodeGroupsList">
@@ -180,7 +182,9 @@
                                 Style="{ThemeResource BodyStrongTextBlockStyle}"
                                 AutomationProperties.HeadingLevel="Level3"
                                 Margin="4,0,0,4" />
-                            <ItemsControl ItemsSource="{Binding Episodes}">
+                            <ItemsControl
+                                IsTabStop="False"
+                                ItemsSource="{Binding Episodes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Padding="4,6" ColumnSpacing="12">

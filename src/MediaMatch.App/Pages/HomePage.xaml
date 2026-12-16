@@ -627,7 +627,7 @@
                     Text="{x:Bind ViewModel.BatchProgress.ProgressText, Mode=OneWay, FallbackValue=''}" />
                 <TextBlock
                     HorizontalAlignment="Right"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="{x:Bind ViewModel.BatchProgress.CurrentFile, Mode=OneWay, FallbackValue=''}"
                     TextTrimming="CharacterEllipsis" />
             </Grid>
@@ -1138,7 +1138,7 @@
                 x:Name="StatusMetricsText"
                 Grid.Column="1"
                 VerticalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Margin="16,0"
                 Text="No files loaded"
                 TextWrapping="Wrap"
