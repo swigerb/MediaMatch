@@ -2096,6 +2096,58 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void App_LightDismissFallbackUsesThemeSafeBrushes()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+
+        LightDismissFallbackContractErrors(document).Should().BeEmpty(
+            "the native WinUI 2.7 light-dismiss fallback must preserve modal contrast in each theme");
+    }
+
+    [Theory]
+    [InlineData("drop-HighContrast")]
+    [InlineData("add-Default")]
+    [InlineData("change-Key")]
+    [InlineData("change-DarkBrush")]
+    public void App_LightDismissFallbackContractRejectsMutations(string mutation)
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeDictionaries = document.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+            .ToList();
+
+        if (mutation == "drop-HighContrast")
+        {
+            themeDictionaries.Single(
+                element => (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "HighContrast").Remove();
+        }
+        else if (mutation == "add-Default")
+        {
+            var defaultTheme = new XElement(themeDictionaries[0]);
+            defaultTheme.Attribute(xamlNamespace + "Key")!.Value = "Default";
+            themeDictionaries[0].Parent!.Add(defaultTheme);
+        }
+        else if (mutation == "change-Key")
+        {
+            themeDictionaries[0].Elements().Single()
+                .Attribute(xamlNamespace + "Key")!.Value =
+                "ContentDialogLightDismissOverlayBackground";
+        }
+        else if (mutation == "change-DarkBrush")
+        {
+            var dark = themeDictionaries.Single(
+                element => (string?)element.Attribute(xamlNamespace + "Key") == "Dark");
+            dark.Elements().Single().Attribute("ResourceKey")!.Value =
+                "SystemControlPageBackgroundMediumAltMediumBrush";
+        }
+
+        LightDismissFallbackContractErrors(document).Should().NotBeEmpty(
+            "each tested structural mutation must violate the resource contract");
+    }
+
+    [Fact]
     public void HomePage_SourceAndMatchedRowsBindListSpecificAccessibleNames()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -2782,6 +2834,83 @@ public sealed class WinUiSafetyRegressionTests
         Regex.IsMatch(
             value,
             $@"\{{\s*(?:ThemeResource|StaticResource)\s+{Regex.Escape(key)}\s*\}}");
+
+    private static IReadOnlyList<string> LightDismissFallbackContractErrors(
+        XDocument document)
+    {
+        const string fallbackKey = "SystemControlPageBackgroundMediumAltMediumBrush";
+        const string deprecatedKey = "ContentDialogLightDismissOverlayBackground";
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeDictionaries = document.Descendants()
+            .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
+            .ToList();
+        var errors = new List<string>();
+        var expectedThemes = new[] { "Light", "Dark", "HighContrast" };
+        var themes = themeDictionaries
+            .Select(element => (string?)element.Attribute(xamlNamespace + "Key"))
+            .ToList();
+        var fallbackResources = document.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == fallbackKey)
+            .ToList();
+        var deprecatedResources = document.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == deprecatedKey)
+            .ToList();
+
+        if (!themes.Order().SequenceEqual(expectedThemes.Order()))
+            errors.Add($"Theme keys were {string.Join(", ", themes)}.");
+        if (fallbackResources.Count != expectedThemes.Length)
+            errors.Add($"Fallback resource count was {fallbackResources.Count}.");
+        if (deprecatedResources.Count != 0)
+            errors.Add($"Deprecated resource count was {deprecatedResources.Count}.");
+
+        foreach (var theme in expectedThemes)
+        {
+            var matchingDictionaries = themeDictionaries
+                .Where(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key") == theme)
+                .ToList();
+            if (matchingDictionaries.Count != 1)
+            {
+                errors.Add($"{theme} dictionary count was {matchingDictionaries.Count}.");
+                continue;
+            }
+
+            var resources = matchingDictionaries[0].Elements().ToList();
+            var aliases = resources
+                .Where(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key") == fallbackKey)
+                .ToList();
+            if (resources.Count != 1)
+                errors.Add($"{theme} resource count was {resources.Count}.");
+            if (aliases.Count != 1)
+            {
+                errors.Add($"{theme} overlay alias count was {aliases.Count}.");
+                continue;
+            }
+
+            if (theme is "Light" or "Dark" &&
+                (aliases[0].Name.LocalName != "StaticResource" ||
+                 (string?)aliases[0].Attribute("ResourceKey") !=
+                    "SmokeFillColorDefaultBrush"))
+            {
+                errors.Add(
+                    $"{theme} fallback must reference SmokeFillColorDefaultBrush.");
+            }
+            else if (theme == "HighContrast" &&
+                (aliases[0].Name.LocalName != "SolidColorBrush" ||
+                 (string?)aliases[0].Attribute("Color") !=
+                    "{ThemeResource SystemColorWindowColor}" ||
+                 (string?)aliases[0].Attribute("Opacity") != "0.6"))
+            {
+                errors.Add(
+                    "HighContrast fallback must use SystemColorWindowColor at opacity 0.6.");
+            }
+        }
+
+        return errors;
+    }
 
     private static IEnumerable<string> SourceXamlFiles(string sourceDirectory) =>
         Directory.GetFiles(sourceDirectory, "*.xaml", SearchOption.AllDirectories)
