@@ -225,6 +225,14 @@ Default native console match output is formatted for reading, for example
 when `--json` or `--format json` is requested and retains the documented
 machine contract.
 
+Confirmed session `undo` is atomic at the CLI pre-flight boundary. Before any
+entry is mutated, every selected destination is checked for existence,
+recorded identity, original-path conflicts, and symbolic-link or reparse-point
+traversal. Any failure exits 1 and emits a per-entry JSON diagnosis without
+changing files. If an unexpected I/O failure still occurs after pre-flight,
+the command exits 1 and reports any partial state explicitly in its result;
+GUI undo behavior remains unchanged.
+
 ## Unapproved preview restrictions
 
 The reviewed source has the following retained restrictions; they are not
@@ -275,6 +283,28 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 | `2` | Invalid command, provider/ID combination, configuration or unsupported option for the selected host |
 | `130` | Cancellation |
 
+## Undo
+
+The shared `undo` command is available in the terminal CLI and embedded
+console:
+
+```text
+undo --list
+undo --last
+undo <session-id>
+```
+
+All forms preview by default and never mutate files. Add `--yes` with `--last`
+or a session ID to apply the selected undo. `--last` targets the newest
+undoable operation; a session ID targets all undoable entries in that session.
+`--list` cannot be combined with `--yes`. Invalid or conflicting target
+selectors exit 2. Missing journal entries and unsafe or partial undo operations
+exit 1; cancellation exits 130.
+
+`--format json` and `--json` return one camelCase item per selected journal
+entry, including `entryId`, `sessionId`, `original`, `newPath`, `state`,
+`preview`, `applied`, `succeeded`, and the operation `message`.
+
 ## Proposed: GUI capability parity and xbox/cli ergonomics
 
 > **Status: proposed, not implemented, and not approved.** Rows in this section
@@ -292,7 +322,7 @@ to standard error; redirected JSON output contains no ANSI control sequences.
 | ID | GUI capability | CLI today | Proposed mapping | Status |
 |---|---|---|---|---|
 | CLI-1 | External-ID entry | `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only | Optional `--imdb-id`/`--tmdb-id`/`--tvdb-id`/`--tvmaze-id` aliases, or keep the canonical spellings only | Proposed (#56) |
-| CLI-2 | Undo the last batch (Home) | None; the journal is written but not exposed | `undo <batch-id>` / `undo --last`, previewed and then `--yes` | Proposed (#57) |
+| CLI-2 | Undo the last batch (Home) | Shared `undo --list`, `undo --last`, and `undo <session-id>` with preview-first `--yes` application | Implemented by D6 using the existing `IUndoService` journal | Implemented (#54) |
 | CLI-3 | History: browse, export, revert, clear | None | `history list\|show <batch-id>\|export\|clear` over shared batch grouping | Proposed (#56) |
 | CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` reject `symlink`/`reflink` | Expose them with mandatory no-clobber, or record an approved difference | Proposed (#55) |
 | CLI-5 | Subtitle download | `subtitle` searches only | `subtitle download` | Proposed (#56) |

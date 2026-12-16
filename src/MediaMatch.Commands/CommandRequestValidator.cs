@@ -70,9 +70,31 @@ public static class CommandRequestValidator
                 if (string.IsNullOrWhiteSpace(subtitle.Language))
                     errors.Add("--lang cannot be empty.");
                 break;
+            case UndoRequest undo:
+                ValidateUndo(undo, errors);
+                break;
         }
 
         return errors;
+    }
+
+    private static void ValidateUndo(
+        UndoRequest request,
+        ICollection<string> errors)
+    {
+        var selectorCount =
+            (request.SessionId.HasValue ? 1 : 0) +
+            (request.Last ? 1 : 0) +
+            (request.List ? 1 : 0);
+        if (selectorCount != 1)
+        {
+            errors.Add(
+                "Specify exactly one undo target: --list, --last, or a session ID.");
+        }
+        if (request.SessionId == Guid.Empty)
+            errors.Add("Session ID cannot be empty.");
+        if (request.List && request.Confirmed)
+            errors.Add("--yes cannot be combined with --list.");
     }
 
     private static void ValidateRename(
