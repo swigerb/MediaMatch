@@ -24,6 +24,7 @@
 
     <ScrollViewer x:Name="ShortcutScrollViewer" VerticalScrollBarVisibility="Auto"
                   IsTabStop="True"
+                  Padding="4"
                   UseSystemFocusVisuals="True"
                   AutomationProperties.Name="Keyboard shortcut list"
                   AutomationProperties.AutomationId="ShortcutScrollViewer">

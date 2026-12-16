@@ -230,6 +230,14 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
     public bool CanCancelCommand => IsBusy;
 
+    public bool IsStatusError =>
+        StatusText.Equals("Copy failed", StringComparison.Ordinal) ||
+        StatusText.StartsWith("Failed (exit", StringComparison.Ordinal);
+
+    public string StatusAccessibilityName => IsStatusError
+        ? $"Command status error: {StatusText}"
+        : $"Command status: {StatusText}";
+
     public string ToggleVisibilityAccessibilityName =>
         IsExpanded ? "Hide command console" : "Show command console";
 
@@ -267,6 +275,12 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(ToggleVisibilityAccessibilityName));
         OnPropertyChanged(nameof(ToggleVisibilityGlyph));
+    }
+
+    partial void OnStatusTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsStatusError));
+        OnPropertyChanged(nameof(StatusAccessibilityName));
     }
 
     partial void OnDiscardedEntryCountChanged(int value)

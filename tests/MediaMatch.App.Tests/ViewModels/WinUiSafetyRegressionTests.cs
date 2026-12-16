@@ -1456,6 +1456,93 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("MachineName")
             .And.NotContain("Environment.UserName")
             .And.NotContain("Settings");
+        code.Should().Contain(
+            "AppVersionFormatter.GetInformationalVersion(GetType().Assembly)");
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    public void CommandConsole_HeaderAlignsTitleAndExposesCriticalStatus(string project)
+    {
+        var document = XDocument.Parse(
+            Read($"src/{project}/Controls/CommandConsolePane.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var header = document.Descendants()
+            .Single(element => element.Name.LocalName == "CommandBar")
+            .Element(document.Root!.GetDefaultNamespace() + "CommandBar.Content")!
+            .Elements()
+            .Single();
+        var title = header.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Uid") == "ConsolePane.Title");
+        var status = header.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "CommandConsoleStatus");
+        var errorIcon = header.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "CommandConsoleStatusErrorIcon");
+        var criticalState = header
+            .Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "CriticalStatus");
+        var trigger = criticalState.Descendants()
+            .Single(element => element.Name.LocalName == "StateTrigger");
+        var setters = criticalState.Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToArray();
+
+        title.Attribute("VerticalAlignment")!.Value.Should().Be("Center");
+        status.Attribute("VerticalAlignment")!.Value.Should().Be("Center");
+        ((string?)trigger.Attribute("IsActive")).Should()
+            .Be("{x:Bind ViewModel.IsStatusError, Mode=OneWay}");
+        setters.Should().Contain(setter =>
+            (string?)setter.Attribute("Target") == "CommandConsoleStatus.Foreground" &&
+            (string?)setter.Attribute("Value") ==
+            "{ThemeResource SystemFillColorCriticalBrush}");
+        setters.Should().Contain(setter =>
+            (string?)setter.Attribute("Target") ==
+            "CommandConsoleStatusErrorIcon.Visibility" &&
+            (string?)setter.Attribute("Value") == "Visible");
+        errorIcon.Attribute("Glyph")!.Value.Should().Be("\uEA39");
+        errorIcon.Attribute("Foreground")!.Value.Should()
+            .Be("{ThemeResource SystemFillColorCriticalBrush}");
+        errorIcon.Attribute("AutomationProperties.Name").Should().NotBeNull();
+        status.Attribute("AutomationProperties.Name")!.Value.Should()
+            .Be("{x:Bind ViewModel.StatusAccessibilityName, Mode=OneWay}");
+    }
+
+    [Theory]
+    [InlineData("MediaMatch.App")]
+    [InlineData("MediaMatch.App.Linux")]
+    [InlineData("MediaMatch.App.macOS")]
+    [InlineData("MediaMatch.App.Web")]
+    public void ShortcutReference_ScrollViewerKeepsFocusClearOfContent(string project)
+    {
+        var document = XDocument.Parse(
+            Read($"src/{project}/Dialogs/KeyboardShortcutsDialog.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var scroller = document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "ScrollViewer")
+            .Should()
+            .ContainSingle(project)
+            .Subject;
+
+        ((string?)scroller.Attribute(xamlNamespace + "Name")).Should()
+            .Be("ShortcutScrollViewer");
+        ((string?)scroller.Attribute("IsTabStop")).Should().Be("True");
+        ((string?)scroller.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        ((string?)scroller.Attribute("Padding")).Should().Be("4");
+        ((string?)scroller.Attribute("AutomationProperties.Name")).Should()
+            .Be("Keyboard shortcut list");
+        ((string?)scroller.Attribute("AutomationProperties.AutomationId")).Should()
+            .Be("ShortcutScrollViewer");
     }
 
     [Theory]

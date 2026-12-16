@@ -57,8 +57,9 @@ internal sealed class HomeStatusAnnouncementPolicy
         var completed = _wasBusy;
         _wasBusy = false;
         _awaitingStartMessage = false;
+        var changed = TextChanged(currentText);
         _lastText = currentText;
-        if (!completed)
+        if (!completed && (!changed || !IsNonBusyOutcome(currentText)))
             return false;
 
         return TrySetAnnouncement(currentText, out announcement);
@@ -78,4 +79,9 @@ internal sealed class HomeStatusAnnouncementPolicy
         announcement = text;
         return true;
     }
+
+    private static bool IsNonBusyOutcome(string text) =>
+        text.Equals("No files loaded. Add files to begin.", StringComparison.Ordinal) ||
+        text.EndsWith("file(s) loaded", StringComparison.Ordinal) ||
+        text.Contains("cleared", StringComparison.OrdinalIgnoreCase);
 }

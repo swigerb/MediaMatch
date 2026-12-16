@@ -39,6 +39,22 @@ public sealed class AboutAttributionModelTests
         model.OptionalSources.Should().BeEmpty();
     }
 
+    [Fact]
+    public void AboutViewModel_UsesInformationalVersionOnlyForEnvironmentReport()
+    {
+        var viewModel = new AboutViewModel(new AboutAttributionModel(
+            CreateRegistry(includeConfiguredImdb: false)));
+        var assembly = typeof(AboutViewModel).Assembly;
+        var informationalVersion =
+            AppVersionFormatter.GetInformationalVersion(assembly);
+
+        viewModel.Version.Should().Be(
+            AppVersionFormatter.GetDisplayVersion(assembly));
+        viewModel.Version.Should().NotContain("+");
+        viewModel.EnvironmentSummary.Should().StartWith(
+            $"Media Match {informationalVersion}{Environment.NewLine}");
+    }
+
     private static IMediaProviderRegistry CreateRegistry(bool includeConfiguredImdb)
     {
         var providers = new[]

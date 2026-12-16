@@ -386,9 +386,27 @@ public sealed class ConsoleViewModelTests
         await viewModel.CopyOutputAsync();
 
         viewModel.StatusText.Should().Be("Copy failed");
+        viewModel.IsStatusError.Should().BeTrue();
+        viewModel.StatusAccessibilityName.Should().Be("Command status error: Copy failed");
         viewModel.LiveRegionText.Should().Be("Copy failed");
         announcements.Should().ContainSingle().Which.Should().Be("Copy failed");
         viewModel.LiveRegionText.Should().NotContain("clipboard secret");
+    }
+
+    [Fact]
+    public async Task StatusErrorState_ResetsAfterStatusBecomesNonError()
+    {
+        var viewModel = new ConsoleViewModel(
+            new StaticExecutor(),
+            clipboard: new ThrowingClipboard(new InvalidOperationException("copy failed")));
+
+        await viewModel.CopyOutputAsync();
+        viewModel.IsStatusError.Should().BeTrue();
+
+        viewModel.StatusText = "No output to copy";
+
+        viewModel.IsStatusError.Should().BeFalse();
+        viewModel.StatusAccessibilityName.Should().Be("Command status: No output to copy");
     }
 
     [Fact]
