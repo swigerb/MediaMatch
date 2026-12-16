@@ -5,7 +5,10 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## Unreleased — 0.3.0-preview.9 (private, unsigned test candidate)
+
+This entry summarizes the current private, unsigned Windows 11 x64 test candidate.
+It is not a public release or a statement of native-UI acceptance.
 
 ### Added
 - Unified metadata provider resolution with keyless TVMaze and Wikidata fallbacks, resilient caching, and provider-specific diagnostics
@@ -35,11 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The private, unsigned `0.3.0-preview.9` Windows 11 x64 candidate has no public release or updater, Microsoft Store listing, signing approval, or native Windows 11 designer sign-off
 - Native UX, keyboard, Narrator, High Contrast, ReFS copy-on-write, WinGet/NAS distribution, and Uno Linux/macOS acceptance remain separate gates
 - The Windows shell extension, Store package, and external ReFS/native entry points are not included in this preview
-
-## [0.3.0-preview.9] — 2026-12-16
-
-This entry summarizes the current private, unsigned Windows 11 x64 test candidate.
-It is not a public release or a statement of native-UI acceptance.
 
 ## [0.2.0] — 2026-04-27
 

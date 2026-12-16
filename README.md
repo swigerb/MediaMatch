@@ -45,7 +45,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
 | CLI contract | **Source/CI preview** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans are implemented; native and packaged preview acceptance are tracked separately |
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented, Windows/Linux ARM64 remain cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
-| Native UX human gate | **BLOCKED** — latest UX run 49187568249 failed at the fail-closed gate; Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified |
+| Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
 | Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
 
@@ -167,7 +167,7 @@ These helpers are implemented components, not a claim that every entry point use
 
 ### Windows 11 preview install
 
-Use only the unsigned x64 Velopack test installer and matching hash supplied for preview.9. Verify the exact Setup.exe, full nupkg, portable ZIP, and source SHA-256 values in the coordinator handoff; do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
+Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.9. The private draft release publishes `SHA256SUMS.txt` and `release-verification.json`; until preview.9 values are recorded, compare against those draft-release files and the values in the [preview.9 notes](docs/releases/windows-0.3.0-preview.9.md). Do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
 
 The artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so execution requires maintainer consent and native UX acceptance remains open.
 
@@ -190,7 +190,7 @@ Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identit
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
-- **Windows GUI**: Windows 11 x64 for the preview package; source builds require the pinned Windows App SDK and compatible desktop toolchain
+- **Windows GUI**: Windows 11 x64 for the private preview package. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
