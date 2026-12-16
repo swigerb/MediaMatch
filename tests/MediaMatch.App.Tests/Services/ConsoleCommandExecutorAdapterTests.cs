@@ -283,6 +283,8 @@ public sealed class ConsoleCommandExecutorAdapterTests
 
     [Theory]
     [InlineData("scan")]
+    [InlineData("match --local-only")]
+    [InlineData("match --legacy")]
     [InlineData("match --detect-only")]
     public async Task ExecuteAsync_DetectionCommand_RendersIdentityWithoutRenameDiff(
         string command)

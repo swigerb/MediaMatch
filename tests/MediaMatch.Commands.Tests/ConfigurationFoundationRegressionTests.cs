@@ -7,6 +7,21 @@ namespace MediaMatch.Commands.Tests;
 
 public sealed class ConfigurationFoundationRegressionTests
 {
+    [Theory]
+    [InlineData("local_only")]
+    [InlineData("legacy")]
+    [InlineData("detect_only")]
+    public void Unsupported_LocalOnlyConfigurationAlias_RemainsInvocationOnly(string key)
+    {
+        var settings = new AppSettings();
+
+        var act = () => CommandConfigurationKeys.Set(settings, key, "true");
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage(
+                $"Configuration key '{key}' is an invocation-only directive and cannot be a default.*");
+    }
+
     [Fact]
     public void AnimeConfigurationKeys_RoundTripThroughTypedSettings()
     {
