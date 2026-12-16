@@ -17,6 +17,40 @@ namespace MediaMatch.Infrastructure.Tests.Providers;
 public sealed class OmdbMovieProviderTests
 {
     [Fact]
+    public void TryCreateMovieFromId_UppercaseUnpaddedImdbId_NormalizesIdentity()
+    {
+        var provider = CreateProvider(
+            """{"Search":[{"Title":"The Matrix","Year":"1999","imdbID":"tt0133093"}],"Response":"True"}""");
+
+        var created = provider.TryCreateMovieFromId(
+            "The Matrix",
+            1999,
+            "TT0133093",
+            out var movie);
+
+        created.Should().BeTrue();
+        movie.ImdbId.Should().Be("tt0133093");
+    }
+
+    [Fact]
+    public async Task UnifiedGetEpisodesAsync_UppercaseUnpaddedImdbId_NormalizesRequest()
+    {
+        string? requestedUrl = null;
+        var provider = CreateUnifiedProvider(request =>
+        {
+            requestedUrl = request.RequestUri!.ToString();
+            return JsonResponse(
+                """{"Title":"Breaking Bad","TotalSeasons":"0","Response":"True"}""");
+        });
+
+        var episodes = await ((IMediaMetadataProvider)provider)
+            .GetEpisodesAsync("TT1234567", SortOrder.Airdate);
+
+        episodes.Should().BeEmpty();
+        requestedUrl.Should().Contain("i=tt1234567");
+    }
+
+    [Fact]
     public async Task SearchAsync_MapsImdbIdentity()
     {
         const string json = """
