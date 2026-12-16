@@ -145,7 +145,7 @@
                     Text="No rename history" />
                 <TextBlock
                     HorizontalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Rename operations will appear here after you process files." />
             </StackPanel>
 
@@ -230,10 +230,10 @@
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="{x:Bind Summary, Mode=OneTime}" />
                                             <TextBlock
-                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="·" />
                                             <TextBlock
-                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="{x:Bind MediaType, Mode=OneTime}" />
                                         </StackPanel>
                                     </Grid>

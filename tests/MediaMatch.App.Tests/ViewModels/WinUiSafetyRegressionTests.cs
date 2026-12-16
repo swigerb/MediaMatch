@@ -2286,6 +2286,124 @@ public sealed class WinUiSafetyRegressionTests
         return body;
     }
 
+    [Fact]
+    public void ItemsControlsAndRepeatersNeverIntroduceUnnamedTabStops()
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var appDirectory = Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "MediaMatch.App");
+        var itemsControls = SourceXamlFiles(appDirectory)
+            .SelectMany(file =>
+                XDocument.Parse(
+                        File.ReadAllText(file),
+                        LoadOptions.PreserveWhitespace)
+                    .Descendants()
+                    .Where(element =>
+                        element.Name.LocalName is "ItemsControl" or "ItemsRepeater")
+                    .Select(element => (file, element)))
+            .ToList();
+
+        itemsControls.Should().HaveCountGreaterThanOrEqualTo(9);
+        foreach (var (file, element) in itemsControls)
+        {
+            var relativePath = Path.GetRelativePath(appDirectory, file);
+            if (element.Name.LocalName == "ItemsRepeater")
+            {
+                ((string?)element.Attribute("IsTabStop")).Should().NotBe(
+                    "True",
+                    $"{relativePath} must keep the repeater itself out of tab order");
+                continue;
+            }
+
+            ((string?)element.Attribute("IsTabStop")).Should().Be(
+                "False",
+                $"{relativePath}:{element.Attribute(xamlNamespace + "Name")} " +
+                "must explicitly keep the ItemsControl itself out of tab order");
+        }
+    }
+
+    [Fact]
+    public void InformationalTextDoesNotUseLowContrastTertiaryForeground()
+    {
+        var appDirectory = Path.Combine(
+            FindRepositoryRoot(),
+            "src",
+            "MediaMatch.App");
+        var allowedUses = new Dictionary<string, string>
+        {
+            ["Controls/EpisodesPanel.xaml|Glyph=\uE8B7"] =
+                "decorative empty-state icon with adjacent secondary text",
+            ["Controls/ListPanel.xaml|Glyph=\uE8A5"] =
+                "decorative empty-state icon with adjacent secondary text",
+            ["Controls/SfvPanel.xaml|Glyph=\uE73E"] =
+                "decorative checksum icon with an adjacent status label",
+            ["Dialogs/MediaInfoInspectorDialog.xaml|Glyph=\uE8B7"] =
+                "decorative empty-state icon with adjacent secondary text",
+            ["Dialogs/MatchSelectionDialog.xaml|Glyph=\uE8B9"] =
+                "decorative artwork fallback with adjacent title and metadata",
+            ["Pages/HomePage.xaml|Name=EmptyStateIcon"] =
+                "decorative empty-state icon with adjacent secondary text",
+            ["Pages/HistoryPage.xaml|Text=·"] =
+                "decorative separator, not informational content"
+        };
+        var encountered = new List<string>();
+
+        foreach (var file in SourceXamlFiles(appDirectory))
+        {
+            var relativePath = Path.GetRelativePath(appDirectory, file)
+                .Replace('\\', '/');
+            if (relativePath == "Controls/CommandConsolePane.xaml")
+                continue;
+
+            var document = XDocument.Parse(File.ReadAllText(file));
+            foreach (var element in document.Descendants()
+                         .Where(element =>
+                             (string?)element.Attribute("Foreground") ==
+                             "{ThemeResource TextFillColorTertiaryBrush}"))
+            {
+                var identity = TertiaryIdentity(element);
+                var key = $"{relativePath}|{identity}";
+                allowedUses.Should().ContainKey(
+                    key,
+                    $"{relativePath} uses tertiary foreground for {identity}; " +
+                    "essential text must use TextFillColorSecondaryBrush or add " +
+                    "a documented decorative/disabled exemption in this test");
+                encountered.Add(key);
+            }
+        }
+
+        encountered.Should().BeEquivalentTo(allowedUses.Keys);
+    }
+
+    private static IEnumerable<string> SourceXamlFiles(string appDirectory) =>
+        Directory.GetFiles(appDirectory, "*.xaml", SearchOption.AllDirectories)
+            .Where(path =>
+                !path.Split(
+                        [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                        StringSplitOptions.RemoveEmptyEntries)
+                    .Any(segment =>
+                        segment.Equals("obj", StringComparison.OrdinalIgnoreCase) ||
+                        segment.Equals("bin", StringComparison.OrdinalIgnoreCase)));
+
+    private static string TertiaryIdentity(XElement element)
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var name = (string?)element.Attribute(xamlNamespace + "Name");
+        if (name is not null)
+            return $"Name={name}";
+
+        var glyph = (string?)element.Attribute("Glyph");
+        if (glyph is not null)
+            return $"Glyph={glyph}";
+
+        var text = (string?)element.Attribute("Text");
+        return $"Text={text}";
+    }
+
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
 

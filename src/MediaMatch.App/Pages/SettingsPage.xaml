@@ -164,7 +164,9 @@
                             <TextBlock
                                 Style="{StaticResource BodyStrongTextBlockStyle}"
                                 Text="Built-In Free (Zero Config)" />
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.BuiltInProviders, Mode=OneWay}">
+                            <ItemsControl
+                                IsTabStop="False"
+                                ItemsSource="{x:Bind ViewModel.BuiltInProviders, Mode=OneWay}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Padding="0,6" ColumnSpacing="12">

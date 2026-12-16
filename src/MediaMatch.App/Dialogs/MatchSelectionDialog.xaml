@@ -84,7 +84,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind ProviderName, Mode=OneTime}" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="2"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind Description, Mode=OneTime}"

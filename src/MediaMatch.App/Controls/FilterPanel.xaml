@@ -244,7 +244,7 @@
                                     <TextBlock
                                         Text="{x:Bind FolderName, Mode=OneWay}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DataTemplate>
