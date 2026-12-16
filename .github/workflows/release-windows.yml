@@ -251,7 +251,9 @@ jobs:
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
-            -RequireNoAssets
+            -RequireNoAssets `
+            -WaitSeconds 120 `
+            -PollIntervalSeconds 5
           "release_id=$($release.id)" >> $env:GITHUB_OUTPUT
 
       - name: Upload and revalidate draft assets
@@ -265,26 +267,68 @@ jobs:
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          function Invoke-GhReleaseWithVisibilityRetry {
+            param([Parameter(Mandatory)][string[]]$Arguments)
+
+            $deadline = [DateTimeOffset]::UtcNow.AddSeconds(120)
+            do {
+              $previousNativePreference = $PSNativeCommandUseErrorActionPreference
+              try {
+                $PSNativeCommandUseErrorActionPreference = $false
+                $output = @(& gh release @Arguments 2>&1)
+                $exitCode = $LASTEXITCODE
+              } finally {
+                $PSNativeCommandUseErrorActionPreference = $previousNativePreference
+              }
+              if ($exitCode -eq 0) {
+                $output | ForEach-Object { Write-Host $_ }
+                return
+              }
+
+              $detail = ($output | Out-String).Trim()
+              if ($detail -notmatch '(?im)^\s*release not found\s*$') {
+                throw "gh release $($Arguments -join ' ') failed with exit code " +
+                  "$exitCode$(if ($detail) { ": $detail" })"
+              }
+              $remaining = $deadline - [DateTimeOffset]::UtcNow
+              if ($remaining -le [TimeSpan]::Zero) {
+                throw 'Timed out waiting for the new draft release to become visible. ' +
+                  "Last gh error: $detail"
+              }
+              Start-Sleep -Milliseconds ([Math]::Max(
+                1,
+                [Math]::Ceiling([Math]::Min($remaining.TotalMilliseconds, 5000))))
+            } while ($true)
+          }
+
           $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
-            -RequireNoAssets
+            -RequireNoAssets `
+            -WaitSeconds 120 `
+            -PollIntervalSeconds 5
 
           $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
           $assets = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
             Sort-Object Name |
             Select-Object -ExpandProperty FullName)
           $expectedAssetNames = @($assets | Split-Path -Leaf | Sort-Object)
-          gh release upload $env:RELEASE_TAG @assets
+          Invoke-GhReleaseWithVisibilityRetry -Arguments @(
+            'upload'
+            $env:RELEASE_TAG
+            $assets
+          )
 
           $release = .\scripts\release\Assert-GitHubReleaseState.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
-            -ExpectedAssetNames $expectedAssetNames
+            -ExpectedAssetNames $expectedAssetNames `
+            -WaitSeconds 120 `
+            -PollIntervalSeconds 5
           "asset_names=$($expectedAssetNames -join ',')" >> $env:GITHUB_OUTPUT
 
       - name: Download and verify private draft round trip
@@ -298,6 +342,40 @@ jobs:
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          function Invoke-GhReleaseWithVisibilityRetry {
+            param([Parameter(Mandatory)][string[]]$Arguments)
+
+            $deadline = [DateTimeOffset]::UtcNow.AddSeconds(120)
+            do {
+              $previousNativePreference = $PSNativeCommandUseErrorActionPreference
+              try {
+                $PSNativeCommandUseErrorActionPreference = $false
+                $output = @(& gh release @Arguments 2>&1)
+                $exitCode = $LASTEXITCODE
+              } finally {
+                $PSNativeCommandUseErrorActionPreference = $previousNativePreference
+              }
+              if ($exitCode -eq 0) {
+                $output | ForEach-Object { Write-Host $_ }
+                return
+              }
+
+              $detail = ($output | Out-String).Trim()
+              if ($detail -notmatch '(?im)^\s*release not found\s*$') {
+                throw "gh release $($Arguments -join ' ') failed with exit code " +
+                  "$exitCode$(if ($detail) { ": $detail" })"
+              }
+              $remaining = $deadline - [DateTimeOffset]::UtcNow
+              if ($remaining -le [TimeSpan]::Zero) {
+                throw 'Timed out waiting for the new draft release to become visible. ' +
+                  "Last gh error: $detail"
+              }
+              Start-Sleep -Milliseconds ([Math]::Max(
+                1,
+                [Math]::Ceiling([Math]::Min($remaining.TotalMilliseconds, 5000))))
+            } while ($true)
+          }
+
           $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
           $expectedAssetNames = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
             Sort-Object Name |
@@ -307,18 +385,29 @@ jobs:
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
-            -ExpectedAssetNames $expectedAssetNames | Out-Null
+            -ExpectedAssetNames $expectedAssetNames `
+            -WaitSeconds 120 `
+            -PollIntervalSeconds 5 | Out-Null
 
           $downloaded = Join-Path $env:RUNNER_TEMP 'windows-release\downloaded'
           New-Item -ItemType Directory -Force -Path $downloaded | Out-Null
-          gh release download $env:RELEASE_TAG --dir $downloaded --pattern '*'
+          Invoke-GhReleaseWithVisibilityRetry -Arguments @(
+            'download'
+            $env:RELEASE_TAG
+            '--dir'
+            $downloaded
+            '--pattern'
+            '*'
+          )
 
           .\scripts\release\Assert-GitHubReleaseState.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
-            -ExpectedAssetNames $expectedAssetNames | Out-Null
+            -ExpectedAssetNames $expectedAssetNames `
+            -WaitSeconds 120 `
+            -PollIntervalSeconds 5 | Out-Null
           .\scripts\release\Verify-WindowsRelease.ps1 `
             -ExpectedDirectory $releaseDirectory `
             -DownloadedDirectory $downloaded `

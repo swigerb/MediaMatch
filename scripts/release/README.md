@@ -83,8 +83,12 @@ Binaries remain local to that single job. No `upload-artifact` or `download-arti
 used: the original Velopack filenames are uploaded to a newly created draft prerelease, downloaded
 back with the same job token, and compared by filename, size, SHA-256 and payload manifest. The
 workflow verifies the release identity, target SHA, exact tag, draft/prerelease flags and exact
-asset set before and after transfer. Its installer remains `NotSigned`; the inner application
-ProductVersion must include the exact source SHA.
+asset set before and after transfer. Because GitHub's release listing is eventually consistent,
+post-mutation checks poll for at most 120 seconds only while the draft is absent or the uploaded
+asset set is still a strict subset. Other observed changes fail immediately. The upload and
+download commands use the same bound and retry only an explicit `release not found` response.
+Its installer remains `NotSigned`; the inner application ProductVersion must include the exact
+source SHA.
 
 The workflow deliberately has no signing, Store, WinGet or publication step. The original-name
 Velopack installer is verified as `NotSigned`; Windows Smart App Control or SmartScreen can block an
