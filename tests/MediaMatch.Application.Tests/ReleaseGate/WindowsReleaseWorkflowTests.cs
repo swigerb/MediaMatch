@@ -107,6 +107,37 @@ public sealed class WindowsReleaseWorkflowTests
         workflow.Should().NotContain("refs: ${{ inputs.");
     }
 
+    [Fact]
+    public void Workflow_BoundsPostMutationVisibilityRetries()
+    {
+        var workflow = File.ReadAllText(WorkflowPath);
+
+        Regex.Matches(workflow, @"-WaitSeconds 120").Count.Should().Be(5);
+        Regex.Matches(workflow, @"-PollIntervalSeconds 5").Count.Should().Be(5);
+        Regex.Matches(
+                workflow,
+                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @")
+            .Count
+            .Should()
+            .Be(2);
+        Regex.IsMatch(
+                workflow,
+                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @\(\s*'upload'")
+            .Should()
+            .BeTrue();
+        Regex.IsMatch(
+                workflow,
+                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @\(\s*'download'")
+            .Should()
+            .BeTrue();
+        workflow.Contains(
+                @"(?im)^\s*release not found\s*$",
+                StringComparison.Ordinal)
+            .Should()
+            .BeTrue();
+        workflow.Should().NotContain("--clobber");
+    }
+
     [Theory]
     [InlineData("workflow", "--target $env:RELEASE_SOURCE_SHA", "")]
     [InlineData("workflow", "--draft `", "")]
@@ -288,6 +319,225 @@ public sealed class WindowsReleaseWorkflowTests
             [],
             expectSuccess: false,
             expectedError: "targets");
+    }
+
+    [Fact]
+    public void DraftAssertion_DelayedDraftAppearancePasses()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var sha = new string('a', 40);
+        var invocations = fixture.AssertDraft(
+            ["[[]]", ReleaseJson(draft: true, id: 9, sha: sha)],
+            sha,
+            9,
+            [],
+            expectSuccess: true,
+            waitSeconds: 3,
+            pollIntervalSeconds: 0.01,
+            requireNoAssets: true);
+
+        invocations.Should().Be(2);
+    }
+
+    [Fact]
+    public void DraftAssertion_DraftThatNeverAppearsTimesOut()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var invocations = fixture.AssertDraft(
+            ["[[]]"],
+            new string('a', 40),
+            0,
+            [],
+            expectSuccess: false,
+            expectedError: "Last observed state: absent",
+            waitSeconds: 2,
+            pollIntervalSeconds: 0.01,
+            requireNoAssets: true);
+
+        invocations.Should().BeGreaterThan(1);
+    }
+
+    [Fact]
+    public void DraftAssertion_WrongTargetFailsImmediately()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var invocations = fixture.AssertDraft(
+            [ReleaseJson(draft: true, id: 9, sha: new string('b', 40))],
+            new string('a', 40),
+            9,
+            [],
+            expectSuccess: false,
+            expectedError: "targets",
+            waitSeconds: 0.25,
+            pollIntervalSeconds: 0.01);
+
+        invocations.Should().Be(1);
+    }
+
+    [Fact]
+    public void DraftAssertion_DuplicateFailsImmediately()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var duplicate = "[[" +
+            ReleaseObject(draft: true, id: 9) + "," +
+            ReleaseObject(draft: true, id: 10) + "]]";
+        var invocations = fixture.AssertDraft(
+            [duplicate],
+            new string('a', 40),
+            9,
+            [],
+            expectSuccess: false,
+            expectedError: "Duplicate",
+            waitSeconds: 0.25,
+            pollIntervalSeconds: 0.01);
+
+        invocations.Should().Be(1);
+    }
+
+    [Fact]
+    public void DraftAssertion_PublishedFailsImmediately()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var invocations = fixture.AssertDraft(
+            [ReleaseJson(draft: false, id: 9)],
+            new string('a', 40),
+            9,
+            [],
+            expectSuccess: false,
+            expectedError: "published",
+            waitSeconds: 0.25,
+            pollIntervalSeconds: 0.01);
+
+        invocations.Should().Be(1);
+    }
+
+    [Fact]
+    public void DraftAssertion_DelayedAssetVisibilityPasses()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var sha = new string('a', 40);
+        var invocations = fixture.AssertDraft(
+            [
+                ReleaseJson(draft: true, id: 9, sha: sha, assetNames: ["a.zip"]),
+                ReleaseJson(draft: true, id: 9, sha: sha,
+                    assetNames: ["a.zip", "b.nupkg"])
+            ],
+            sha,
+            9,
+            ["a.zip", "b.nupkg"],
+            expectSuccess: true,
+            waitSeconds: 3,
+            pollIntervalSeconds: 0.01);
+
+        invocations.Should().Be(2);
+    }
+
+    [Fact]
+    public void DraftAssertion_UnexpectedExtraAssetFailsImmediately()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var sha = new string('a', 40);
+        var invocations = fixture.AssertDraft(
+            [ReleaseJson(draft: true, id: 9, sha: sha,
+                assetNames: ["a.zip", "unexpected.txt"])],
+            sha,
+            9,
+            ["a.zip"],
+            expectSuccess: false,
+            expectedError: "asset set differs",
+            waitSeconds: 0.25,
+            pollIntervalSeconds: 0.01);
+
+        invocations.Should().Be(1);
+    }
+
+    [Fact]
+    public void DraftAssertion_DefaultAbsentFailsImmediately()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var invocations = fixture.AssertDraft(
+            ["[[]]"],
+            new string('a', 40),
+            0,
+            [],
+            expectSuccess: false,
+            expectedError: "absent, expected a draft");
+
+        invocations.Should().Be(1);
+    }
+
+    [Fact]
+    public void DraftAssertion_WrongFlagsAndIdentityFailImmediately()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var fixture = new ReleaseCommandFixture();
+        var sha = new string('a', 40);
+        fixture.AssertDraft(
+                [ReleaseJson(draft: true, id: 9, sha: sha, prerelease: false)],
+                sha,
+                9,
+                [],
+                expectSuccess: false,
+                expectedError: "draft and prerelease flags",
+                waitSeconds: 0.25,
+                pollIntervalSeconds: 0.01)
+            .Should()
+            .Be(1);
+        fixture.AssertDraft(
+                [ReleaseJson(draft: true, id: 10, sha: sha)],
+                sha,
+                9,
+                [],
+                expectSuccess: false,
+                expectedError: "changed identity",
+                waitSeconds: 0.25,
+                pollIntervalSeconds: 0.01)
+            .Should()
+            .Be(1);
     }
 
     [Fact]
@@ -616,6 +866,17 @@ public sealed class WindowsReleaseWorkflowTests
         start.ArgumentList.Add("-NonInteractive");
         start.ArgumentList.Add("-Command");
         start.ArgumentList.Add(command);
+        foreach (var name in new[]
+                 {
+                     "GITHUB_STEP_SUMMARY",
+                     "GITHUB_OUTPUT",
+                     "GITHUB_ENV",
+                     "GITHUB_PATH",
+                     "GH_TOKEN"
+                 })
+        {
+            start.Environment.Remove(name);
+        }
         foreach (var pair in environment)
         {
             start.Environment[pair.Key] = pair.Value;
@@ -720,7 +981,20 @@ public sealed class WindowsReleaseWorkflowTests
                 if ($CliArguments[0] -ne 'api') {
                     throw "Unexpected write command: $($CliArguments -join ' ')"
                 }
-                Write-Output $env:FAKE_GH_JSON
+                    $json = $env:FAKE_GH_JSON
+                    if (-not [string]::IsNullOrWhiteSpace($env:FAKE_GH_RESPONSES_PATH)) {
+                        $responses = @(Get-Content -LiteralPath $env:FAKE_GH_RESPONSES_PATH `
+                            -Raw | ConvertFrom-Json)
+                        $invocations = 0
+                        if (Test-Path -LiteralPath $env:FAKE_GH_COUNTER_PATH) {
+                            $invocations = [int](Get-Content `
+                                -LiteralPath $env:FAKE_GH_COUNTER_PATH -Raw)
+                        }
+                        $json = $responses[[Math]::Min($invocations, $responses.Count - 1)]
+                        Set-Content -LiteralPath $env:FAKE_GH_COUNTER_PATH `
+                            -Value ($invocations + 1) -NoNewline
+                    }
+                    Write-Output $json
                 if (-not [string]::IsNullOrWhiteSpace($env:FAKE_GH_STDERR)) {
                     [Console]::Error.Write($env:FAKE_GH_STDERR)
                 }
@@ -768,27 +1042,71 @@ public sealed class WindowsReleaseWorkflowTests
                 expectedError);
         }
 
-        public void AssertDraft(
+        public int AssertDraft(
             string json,
             string sourceSha,
             long releaseId,
             string[] assetNames,
             bool expectSuccess,
-            string? expectedError = null)
+            string? expectedError = null,
+            double? waitSeconds = null,
+            double? pollIntervalSeconds = null,
+            bool requireNoAssets = false) =>
+            AssertDraft(
+                [json],
+                sourceSha,
+                releaseId,
+                assetNames,
+                expectSuccess,
+                expectedError,
+                waitSeconds,
+                pollIntervalSeconds,
+                requireNoAssets);
+
+        public int AssertDraft(
+            string[] jsonResponses,
+            string sourceSha,
+            long releaseId,
+            string[] assetNames,
+            bool expectSuccess,
+            string? expectedError = null,
+            double? waitSeconds = null,
+            double? pollIntervalSeconds = null,
+            bool requireNoAssets = false)
         {
             var assets = " @(" + string.Join(
                 ", ",
                 assetNames.Select(name => $"'{Quote(name)}'")) + ")";
+            var assetArguments = requireNoAssets
+                ? "-RequireNoAssets"
+                : "-ExpectedAssetNames" + assets;
+            var waitArguments = waitSeconds is null
+                ? string.Empty
+                : $" -WaitSeconds {waitSeconds.Value.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)}" +
+                    $" -PollIntervalSeconds {(pollIntervalSeconds ?? 0.01).ToString(
+                        System.Globalization.CultureInfo.InvariantCulture)}";
             var command = $"& '{Quote(ReleaseDraftPath)}' " +
                 $"-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0' " +
                 $"-ExpectedTargetSha '{sourceSha}' -ExpectedReleaseId {releaseId} " +
-                $"-ExpectedAssetNames{assets} -GhPath '{Quote(_ghPath)}' " +
+                $"{assetArguments}{waitArguments} -GhPath '{Quote(_ghPath)}' " +
                 "| ConvertTo-Json -Compress -Depth 8";
+            var responsesPath = Path.Combine(_root, $"{Guid.NewGuid():N}-responses.json");
+            var counterPath = Path.Combine(_root, $"{Guid.NewGuid():N}-counter.txt");
+            File.WriteAllText(responsesPath, JsonSerializer.Serialize(jsonResponses));
+            var environment = Environment(jsonResponses[0], string.Empty, 0);
+            environment["FAKE_GH_RESPONSES_PATH"] = responsesPath;
+            environment["FAKE_GH_COUNTER_PATH"] = counterPath;
             RunPowerShell(
                 command,
-                Environment(json, string.Empty, 0),
+                environment,
                 expectSuccess,
                 expectedError);
+            return File.Exists(counterPath)
+                ? int.Parse(
+                    File.ReadAllText(counterPath),
+                    System.Globalization.CultureInfo.InvariantCulture)
+                : 0;
         }
 
         public void Dispose() => Directory.Delete(_root, true);
