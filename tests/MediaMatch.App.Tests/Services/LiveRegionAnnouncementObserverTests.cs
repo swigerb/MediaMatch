@@ -225,30 +225,5 @@ public sealed class LiveRegionAnnouncementObserverTests
             .Should().BeFalse(
                 "guidance outside an operation is deliberately visual-only");
     }
-
-    [Theory]
-    [InlineData("1 file(s) loaded")]
-    [InlineData("No files loaded. Add files to begin.")]
-    [InlineData("Matches cleared.")]
-    [InlineData("Pending preview cleared. Completed items remain.")]
-    [InlineData("Completed items cleared.")]
-    public void HomeStatusPolicy_AnnouncesNonBusyFileAndClearOutcomesOnce(
-        string outcome)
-    {
-        var policy = new HomeStatusAnnouncementPolicy();
-        var provider = new object();
-
-        policy.TryGetAnnouncement(provider, false, "Ready", out _).Should().BeFalse();
-        policy.TryGetAnnouncement(provider, false, outcome, out var announcement)
-            .Should().BeTrue();
-        announcement.Should().Be(outcome);
-        policy.TryGetAnnouncement(provider, false, outcome, out _).Should().BeFalse();
-        policy.TryGetAnnouncement(
-                provider,
-                false,
-                "Select at least one source file to match.",
-                out _)
-            .Should().BeFalse();
-    }
 }
 

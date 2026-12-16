@@ -232,7 +232,8 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
     public bool IsStatusError =>
         StatusText.Equals("Copy failed", StringComparison.Ordinal) ||
-        StatusText.StartsWith("Failed (exit", StringComparison.Ordinal);
+        StatusText.StartsWith("Failed (exit", StringComparison.Ordinal) ||
+        StatusText.StartsWith("Usage error (exit", StringComparison.Ordinal);
 
     public string StatusAccessibilityName => IsStatusError
         ? $"Command status error: {StatusText}"
