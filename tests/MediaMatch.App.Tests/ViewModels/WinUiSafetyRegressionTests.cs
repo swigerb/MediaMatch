@@ -2096,21 +2096,20 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void App_ContentDialogLightDismissOverlayUsesThemeSafeBrushes()
+    public void App_LightDismissFallbackUsesThemeSafeBrushes()
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
 
-        ContentDialogOverlayContractErrors(document).Should().BeEmpty(
-            "the WinUI 2.7 overlay aliases must preserve modal contrast in each supported theme");
+        LightDismissFallbackContractErrors(document).Should().BeEmpty(
+            "the native WinUI 2.7 light-dismiss fallback must preserve modal contrast in each theme");
     }
 
     [Theory]
-    [InlineData("drop-Light")]
-    [InlineData("drop-Dark")]
     [InlineData("drop-HighContrast")]
-    [InlineData("high-contrast-smoke")]
     [InlineData("add-Default")]
-    public void App_ContentDialogLightDismissOverlayContractRejectsMutations(string mutation)
+    [InlineData("change-Key")]
+    [InlineData("change-DarkBrush")]
+    public void App_LightDismissFallbackContractRejectsMutations(string mutation)
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -2118,18 +2117,11 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
             .ToList();
 
-        if (mutation.StartsWith("drop-", StringComparison.Ordinal))
+        if (mutation == "drop-HighContrast")
         {
-            var theme = mutation["drop-".Length..];
             themeDictionaries.Single(
-                element => (string?)element.Attribute(xamlNamespace + "Key") == theme).Remove();
-        }
-        else if (mutation == "high-contrast-smoke")
-        {
-            var highContrast = themeDictionaries.Single(
-                element => (string?)element.Attribute(xamlNamespace + "Key") == "HighContrast");
-            highContrast.Elements().Single().Attribute("ResourceKey")!.Value =
-                "SmokeFillColorDefaultBrush";
+                element => (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "HighContrast").Remove();
         }
         else if (mutation == "add-Default")
         {
@@ -2137,8 +2129,21 @@ public sealed class WinUiSafetyRegressionTests
             defaultTheme.Attribute(xamlNamespace + "Key")!.Value = "Default";
             themeDictionaries[0].Parent!.Add(defaultTheme);
         }
+        else if (mutation == "change-Key")
+        {
+            themeDictionaries[0].Elements().Single()
+                .Attribute(xamlNamespace + "Key")!.Value =
+                "ContentDialogLightDismissOverlayBackground";
+        }
+        else if (mutation == "change-DarkBrush")
+        {
+            var dark = themeDictionaries.Single(
+                element => (string?)element.Attribute(xamlNamespace + "Key") == "Dark");
+            dark.Elements().Single().Attribute("ResourceKey")!.Value =
+                "SystemControlPageBackgroundMediumAltMediumBrush";
+        }
 
-        ContentDialogOverlayContractErrors(document).Should().NotBeEmpty(
+        LightDismissFallbackContractErrors(document).Should().NotBeEmpty(
             "each tested structural mutation must violate the resource contract");
     }
 
@@ -2830,34 +2835,37 @@ public sealed class WinUiSafetyRegressionTests
             value,
             $@"\{{\s*(?:ThemeResource|StaticResource)\s+{Regex.Escape(key)}\s*\}}");
 
-    private static IReadOnlyList<string> ContentDialogOverlayContractErrors(XDocument document)
+    private static IReadOnlyList<string> LightDismissFallbackContractErrors(
+        XDocument document)
     {
-        const string overlayKey = "ContentDialogLightDismissOverlayBackground";
+        const string fallbackKey = "SystemControlPageBackgroundMediumAltMediumBrush";
+        const string deprecatedKey = "ContentDialogLightDismissOverlayBackground";
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var themeDictionaries = document.Descendants()
             .Where(element => element.Parent?.Name.LocalName == "ResourceDictionary.ThemeDictionaries")
             .ToList();
         var errors = new List<string>();
-        var expectedResources = new Dictionary<string, string>
-        {
-            ["Light"] = "SmokeFillColorDefaultBrush",
-            ["Dark"] = "SmokeFillColorDefaultBrush",
-            ["HighContrast"] = "SystemControlPageBackgroundMediumAltMediumBrush",
-        };
+        var expectedThemes = new[] { "Light", "Dark", "HighContrast" };
         var themes = themeDictionaries
             .Select(element => (string?)element.Attribute(xamlNamespace + "Key"))
             .ToList();
-        var overlayAliases = document.Descendants()
+        var fallbackResources = document.Descendants()
             .Where(element =>
-                (string?)element.Attribute(xamlNamespace + "Key") == overlayKey)
+                (string?)element.Attribute(xamlNamespace + "Key") == fallbackKey)
+            .ToList();
+        var deprecatedResources = document.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == deprecatedKey)
             .ToList();
 
-        if (!themes.Order().SequenceEqual(expectedResources.Keys.Order()))
+        if (!themes.Order().SequenceEqual(expectedThemes.Order()))
             errors.Add($"Theme keys were {string.Join(", ", themes)}.");
-        if (overlayAliases.Count != expectedResources.Count)
-            errors.Add($"Overlay alias count was {overlayAliases.Count}.");
+        if (fallbackResources.Count != expectedThemes.Length)
+            errors.Add($"Fallback resource count was {fallbackResources.Count}.");
+        if (deprecatedResources.Count != 0)
+            errors.Add($"Deprecated resource count was {deprecatedResources.Count}.");
 
-        foreach (var (theme, resourceKey) in expectedResources)
+        foreach (var theme in expectedThemes)
         {
             var matchingDictionaries = themeDictionaries
                 .Where(element =>
@@ -2870,8 +2878,9 @@ public sealed class WinUiSafetyRegressionTests
             }
 
             var resources = matchingDictionaries[0].Elements().ToList();
-            var aliases = matchingDictionaries[0].Elements()
-                .Where(element => (string?)element.Attribute(xamlNamespace + "Key") == overlayKey)
+            var aliases = resources
+                .Where(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key") == fallbackKey)
                 .ToList();
             if (resources.Count != 1)
                 errors.Add($"{theme} resource count was {resources.Count}.");
@@ -2881,11 +2890,22 @@ public sealed class WinUiSafetyRegressionTests
                 continue;
             }
 
-            if (aliases[0].Name.LocalName != "StaticResource" ||
-                (string?)aliases[0].Attribute("ResourceKey") != resourceKey)
+            if (theme is "Light" or "Dark" &&
+                (aliases[0].Name.LocalName != "StaticResource" ||
+                 (string?)aliases[0].Attribute("ResourceKey") !=
+                    "SmokeFillColorDefaultBrush"))
             {
                 errors.Add(
-                    $"{theme} overlay alias must reference {resourceKey} with StaticResource.");
+                    $"{theme} fallback must reference SmokeFillColorDefaultBrush.");
+            }
+            else if (theme == "HighContrast" &&
+                (aliases[0].Name.LocalName != "SolidColorBrush" ||
+                 (string?)aliases[0].Attribute("Color") !=
+                    "{ThemeResource SystemColorWindowColor}" ||
+                 (string?)aliases[0].Attribute("Opacity") != "0.6"))
+            {
+                errors.Add(
+                    "HighContrast fallback must use SystemColorWindowColor at opacity 0.6.");
             }
         }
 

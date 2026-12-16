@@ -12,16 +12,17 @@
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ContentDialogLightDismissOverlayBackground"
+                    <StaticResource x:Key="SystemControlPageBackgroundMediumAltMediumBrush"
                                     ResourceKey="SmokeFillColorDefaultBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ContentDialogLightDismissOverlayBackground"
+                    <StaticResource x:Key="SystemControlPageBackgroundMediumAltMediumBrush"
                                     ResourceKey="SmokeFillColorDefaultBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
-                    <StaticResource x:Key="ContentDialogLightDismissOverlayBackground"
-                                    ResourceKey="SystemControlPageBackgroundMediumAltMediumBrush" />
+                    <SolidColorBrush x:Key="SystemControlPageBackgroundMediumAltMediumBrush"
+                                     Color="{ThemeResource SystemColorWindowColor}"
+                                     Opacity="0.6" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
