@@ -789,7 +789,7 @@ exit /b %ERRORLEVEL%
 }
 
 Describe 'ux-audit reviewer tool allow-list' {
-    It 'limits WinApp reviewer access to inspect and screenshot' {
+    It 'denies the reviewer all WinApp shell access' {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $reviewerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
         $reviewer = Get-Content -LiteralPath $reviewerPath -Raw
@@ -800,11 +800,12 @@ Describe 'ux-audit reviewer tool allow-list' {
             ) | ForEach-Object { $_.Groups[1].Value }
         )
 
-        $allowed | Should -HaveCount 2
-        $allowed | Should -Contain 'shell(winapp ui inspect:*)'
-        $allowed | Should -Contain 'shell(winapp ui screenshot:*)'
+        $allowed | Should -HaveCount 0
         $reviewer | Should -Not -Match 'shell\(winapp:\*\)'
         $reviewer | Should -Not -Match 'uno-app/'
+        $reviewer | Should -Not -Match '--allow-all'
+        $reviewer | Should -Not -Match '--allow-all-tools'
+        $reviewer | Should -Not -Match '--yolo'
     }
 
     It 'keeps Uno bridge tools in the shared interactive reviewer contract' {
