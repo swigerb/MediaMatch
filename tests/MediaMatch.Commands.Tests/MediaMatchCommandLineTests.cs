@@ -707,6 +707,102 @@ public sealed class MediaMatchCommandLineTests
             "--local-only, --legacy, and --detect-only cannot be combined with provider selection.");
     }
 
+    [Theory]
+    [InlineData("list", true, false, false)]
+    [InlineData("last", false, true, false)]
+    [InlineData("session", false, false, true)]
+    public async Task InvokeAsync_UndoTarget_MapsToSharedRequest(
+        string target,
+        bool expectedList,
+        bool expectedLast,
+        bool hasSession)
+    {
+        using var directory = TempDirectory.Create();
+        var sessionId = Guid.NewGuid();
+        var arguments = target switch
+        {
+            "list" => new[] { "undo", "--list", "--json" },
+            "last" => new[] { "undo", "--last", "--yes", "--json" },
+            _ => new[] { "undo", sessionId.ToString(), "--yes", "--json" }
+        };
+        var executor = new RecordingExecutor();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            arguments,
+            new RecordingOutput(),
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var request = executor.Request.Should().BeOfType<UndoRequest>().Which;
+        request.List.Should().Be(expectedList);
+        request.Last.Should().Be(expectedLast);
+        (request.SessionId.HasValue).Should().Be(hasSession);
+        if (hasSession)
+            request.SessionId.Should().Be(sessionId);
+        request.Confirmed.Should().Be(target != "list");
+        request.Output.Format.Should().Be(CommandOutputFormat.Json);
+    }
+
+    [Theory]
+    [InlineData()]
+    [InlineData("--list", "--last")]
+    [InlineData("--list", "--yes")]
+    [InlineData("--last", "00000000-0000-0000-0000-000000000000")]
+    public async Task InvokeAsync_UndoConflictingSelectors_ReturnUsageWithSpecificError(
+        params string[] flags)
+    {
+        using var directory = TempDirectory.Create();
+        var executor = new RecordingExecutor();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            executor,
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["undo", .. flags, "--json"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        executor.Request.Should().BeNull();
+        output.Result!.Errors.Should().NotBeEmpty();
+        output.Result.Errors.Should().Contain(error =>
+            flags.Contains("--list") && flags.Contains("--yes")
+                ? error == "--yes cannot be combined with --list."
+                : error.Contains("Specify exactly one undo target", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InvokeAsync_UndoHelp_ListsEveryOperationAndSafetyFlag()
+    {
+        using var directory = TempDirectory.Create();
+        var output = new RecordingOutput();
+        var runner = new MediaMatchCommandLine(
+            new RecordingExecutor(),
+            Catalog("tmdb", episodeProviders: []));
+
+        var exitCode = await runner.InvokeAsync(
+            ["undo", "--help"],
+            output,
+            new RecordingInteraction(),
+            directory.Path);
+
+        exitCode.Should().Be(MediaMatchExitCodes.Success);
+        var help = string.Join(
+            Environment.NewLine,
+            output.Events.OfType<CommandMessageEvent>().Select(message => message.Message));
+        help.Should().Contain("<session-id>")
+            .And.Contain("--list")
+            .And.Contain("--last")
+            .And.Contain("--yes")
+            .And.Contain("Apply the selected undo operation");
+    }
+
     [Fact]
     public async Task InvokeAsync_RenameHits_IsPreservedForCandidateBound()
     {

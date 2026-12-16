@@ -148,6 +148,7 @@ public sealed class ParityVectorsTests
         yield return Vector("ParityVectors.ConfigIgnore", ["scan", "--path", "{source}", "--config-ignore", "--format", "json"]);
         yield return Vector("ParityVectors.ConfigPath", ["scan", "--path", "{source}", "--config-path", "{root}/mediamatch.json", "--format", "json"]);
         yield return Vector("ParityVectors.OutputCommonOptions", ["scan", "--path", "{source}", "--batch", "--no-style", "--quiet", "--verbose", "--format", "json"]);
+        yield return Vector("ParityVectors.UndoList", ["undo", "--list", "--format", "json"]);
 
         yield return Vector("ParityVectors.Rejected_LocalOnlyProvider", ["match", "--path", "{source}", "--local-only", "--provider", "tmdb", "--provider-id", "438631", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_LegacyProvider", ["match", "--path", "{source}", "--legacy", "--provider", "tmdb", "--provider-id", "438631", "--format", "json"], 2);
@@ -159,6 +160,9 @@ public sealed class ParityVectorsTests
         yield return Vector("ParityVectors.Rejected_UnknownProvider", ["match", "--path", "{source}", "--provider", "not-registered", "--provider-id", "1", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_ConfigIgnoreWithPath", ["scan", "--path", "{source}", "--config-ignore", "--config-path", "{root}/mediamatch.json", "--format", "json"], 2);
         yield return Vector("ParityVectors.Rejected_InvalidFormat", ["scan", "--path", "{source}", "--format", "xml"], 2);
+        yield return Vector("ParityVectors.Rejected_UndoMissingTarget", ["undo", "--format", "json"], 2);
+        yield return Vector("ParityVectors.Rejected_UndoListYes", ["undo", "--list", "--yes", "--format", "json"], 2);
+        yield return Vector("ParityVectors.Rejected_UndoMultipleTargets", ["undo", "--last", "--list", "--format", "json"], 2);
         yield return Vector("ParityVectors.NativeOnly_PostApply", ["rename", "--path", "{source}", "--apply", "thumbnail", "--dry-run", "--format", "json"], 2, nativeOnly: true);
         yield return Vector("ParityVectors.NativeOnly_UnreviewedApply", ["rename", "--path", "{source}", "--format", "json"], 2, nativeOnly: true);
     }
@@ -262,6 +266,9 @@ public sealed class ParityVectorsTests
             var metadataCache = new MetadataCache(
                 memoryCache,
                 persistentCacheDirectory: Path.Combine(directory.FullName, "cache"));
+            var undoService = new Mock<IUndoService>();
+            undoService.Setup(service => service.GetJournalAsync())
+                .ReturnsAsync(Array.Empty<UndoEntry>());
             var nativeExecutor = new ApplicationCommandExecutor(
                 analysis.Object,
                 matchingPipeline,
@@ -277,7 +284,8 @@ public sealed class ParityVectorsTests
                 movieProviders,
                 episodeProviders,
                 [subtitleProvider.Object],
-                new MetadataRequestContext());
+                new MetadataRequestContext(),
+                undoService: undoService.Object);
 
             var capturingNativeExecutor = new DelegatingCapturingExecutor(nativeExecutor);
             var nativeLine = string.Join(" ", arguments.Select(QuoteArgument));
@@ -347,6 +355,8 @@ public sealed class ParityVectorsTests
             ConfigCheckRequest => "config-check",
             ConfigDumpRequest dump => "config-dump|" + dump.Reveal,
             ConfigRecoveryShowRequest recovery => "config-recovery|" + recovery.Reveal,
+            UndoRequest undo => "undo|" + undo.SessionId + "|" + undo.List + "|" +
+                undo.Last + "|" + undo.Confirmed,
             _ => request.GetType().Name
         };
         return request.Command + "|" + shape + "|all=" + request.ExplicitOptions.All;

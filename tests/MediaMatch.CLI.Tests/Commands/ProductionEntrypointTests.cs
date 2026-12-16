@@ -693,6 +693,110 @@ public sealed class ProductionEntrypointTests
     }
 
     [Fact]
+    public async Task UndoJson_ProductionEntrypoint_ListsPreviewsAndAppliesFromTemporaryJournal()
+    {
+        using var fixture = new CliProcessFixture();
+        var olderSession = Guid.NewGuid();
+        var newerSession = Guid.NewGuid();
+        var older = await CreateMovedJournalEntryAsync(
+            fixture,
+            olderSession,
+            "Older.2024.mkv");
+        var newer = await CreateMovedJournalEntryAsync(
+            fixture,
+            newerSession,
+            "Newer.2025.mkv");
+        var journalPath = Path.Combine(fixture.SettingsDirectory, "undo.json");
+        using (var undo = new UndoService(
+                   new PhysicalFileSystem(),
+                   journalPath: journalPath))
+        {
+            await undo.RecordAsync([older], olderSession);
+            await undo.RecordAsync([newer], newerSession);
+        }
+
+        var list = await fixture.RunAsync("undo", "--list", "--json");
+        var lastPreview = await fixture.RunAsync("undo", "--last", "--json");
+
+        list.ExitCode.Should().Be(CliExitCodes.Success);
+        using (var listDocument = JsonDocument.Parse(list.StandardOutput))
+        {
+            var items = listDocument.RootElement.GetProperty("items")
+                .EnumerateArray()
+                .ToArray();
+            items.Should().HaveCount(2);
+            items.Should().OnlyContain(item =>
+                item.GetProperty("preview").GetBoolean() &&
+                !item.GetProperty("applied").GetBoolean());
+        }
+        lastPreview.ExitCode.Should().Be(CliExitCodes.Success);
+        using (var previewDocument = JsonDocument.Parse(lastPreview.StandardOutput))
+        {
+            var item = previewDocument.RootElement.GetProperty("items")
+                .EnumerateArray()
+                .Single();
+            item.GetProperty("sessionId").GetGuid().Should().Be(newerSession);
+            item.GetProperty("newPath").GetString().Should().Be(newer.NewPath);
+            item.GetProperty("preview").GetBoolean().Should().BeTrue();
+        }
+        File.Exists(newer.OriginalPath).Should().BeFalse();
+        File.Exists(newer.NewPath).Should().BeTrue();
+
+        var lastApplied = await fixture.RunAsync("undo", "--last", "--yes", "--json");
+        lastApplied.ExitCode.Should().Be(CliExitCodes.Success);
+        using (var appliedDocument = JsonDocument.Parse(lastApplied.StandardOutput))
+        {
+            var envelope = appliedDocument.RootElement;
+            envelope.GetProperty("exitCode").GetInt32().Should().Be(CliExitCodes.Success);
+            var item = envelope.GetProperty("items").EnumerateArray().Single();
+            item.GetProperty("applied").GetBoolean().Should().BeTrue();
+            item.GetProperty("succeeded").GetBoolean().Should().BeTrue();
+        }
+        File.Exists(newer.OriginalPath).Should().BeTrue();
+        File.Exists(newer.NewPath).Should().BeFalse();
+
+        var sessionApplied = await fixture.RunAsync(
+            "undo", olderSession.ToString(), "--yes", "--json");
+        sessionApplied.ExitCode.Should().Be(CliExitCodes.Success);
+        using (var sessionDocument = JsonDocument.Parse(sessionApplied.StandardOutput))
+        {
+            sessionDocument.RootElement.GetProperty("items")
+                .EnumerateArray().Single()
+                .GetProperty("sessionId").GetGuid().Should().Be(olderSession);
+        }
+        File.Exists(older.OriginalPath).Should().BeTrue();
+        File.Exists(older.NewPath).Should().BeFalse();
+
+        var conflict = await fixture.RunAsync("undo", "--list", "--yes", "--json");
+        conflict.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        using var conflictDocument = JsonDocument.Parse(conflict.StandardOutput);
+        conflictDocument.RootElement.GetProperty("errors")
+            .EnumerateArray().Select(error => error.GetString())
+            .Should().Contain("--yes cannot be combined with --list.");
+
+        static async Task<UndoEntry> CreateMovedJournalEntryAsync(
+            CliProcessFixture fixture,
+            Guid sessionId,
+            string fileName)
+        {
+            var input = Directory.CreateDirectory(
+                Path.Combine(fixture.Root, "undo-input")).FullName;
+            var output = Directory.CreateDirectory(
+                Path.Combine(fixture.Root, "undo-output")).FullName;
+            var original = Path.Combine(input, fileName);
+            var destination = Path.Combine(output, fileName);
+            await File.WriteAllTextAsync(original, fileName);
+            File.Move(original, destination);
+            return new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                SessionId: sessionId);
+        }
+    }
+
+    [Fact]
     public async Task VerboseJson_KeepsStdoutValidAndWritesDiagnosticsToStderr()
     {
         using var fixture = new CliProcessFixture();

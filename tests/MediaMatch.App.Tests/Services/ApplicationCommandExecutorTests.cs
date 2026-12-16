@@ -463,6 +463,79 @@ public sealed class ApplicationCommandExecutorTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteAsync_UndoPreviewAndApply_UseInjectedTemporaryJournal()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_console_undo_");
+        var journalPath = Path.Combine(root.FullName, "undo.json");
+        var original = Path.Combine(root.FullName, "Original.mkv");
+        var destination = Path.Combine(root.FullName, "Renamed.mkv");
+        await File.WriteAllTextAsync(original, "media");
+        File.Move(original, destination);
+        var sessionId = Guid.NewGuid();
+        var undo = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: journalPath);
+        await undo.RecordAsync(
+            [
+                new UndoEntry(
+                    original,
+                    destination,
+                    DateTimeOffset.UtcNow,
+                    MediaType.Movie,
+                    SessionId: sessionId)
+            ],
+            sessionId);
+        var settings = new Mock<ISettingsRepository>();
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            undoService: undo);
+        var previewRequest = new UndoRequest(
+            sessionId,
+            Last: false,
+            List: false,
+            Confirmed: false,
+            new CommandOutputOptions(CommandOutputFormat.Json));
+
+        try
+        {
+            var preview = await executor.ExecuteAsync(
+                previewRequest,
+                CreateContext(
+                    root.FullName,
+                    new RecordingConsoleOutput(),
+                    outputOptions: previewRequest.Output));
+
+            preview.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            preview.Items!.Value.EnumerateArray().Single()
+                .GetProperty("preview").GetBoolean().Should().BeTrue();
+            File.Exists(original).Should().BeFalse();
+            File.Exists(destination).Should().BeTrue();
+
+            var applyRequest = previewRequest with { Confirmed = true };
+            var applied = await executor.ExecuteAsync(
+                applyRequest,
+                CreateContext(
+                    root.FullName,
+                    new RecordingConsoleOutput(),
+                    outputOptions: applyRequest.Output));
+
+            applied.ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            applied.Items!.Value.EnumerateArray().Single()
+                .GetProperty("succeeded").GetBoolean().Should().BeTrue();
+            File.Exists(original).Should().BeTrue();
+            File.Exists(destination).Should().BeFalse();
+        }
+        finally
+        {
+            undo.Dispose();
+            root.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("match")]
     [InlineData("rename")]
@@ -3007,7 +3080,8 @@ public sealed class ApplicationCommandExecutorTests
         IReadOnlyList<IEpisodeProvider>? episodeProviders = null,
         IReadOnlyList<ISubtitleProvider>? subtitleProviders = null,
         IReadOnlyList<IPostProcessAction>? postActions = null,
-        IProviderFailureDiagnostics? providerFailureDiagnostics = null)
+        IProviderFailureDiagnostics? providerFailureDiagnostics = null,
+        IUndoService? undoService = null)
     {
         var detector = new MediaDetector();
         var discovery = new MediaFileDiscovery(new MediaPathFilter());
@@ -3035,7 +3109,8 @@ public sealed class ApplicationCommandExecutorTests
             subtitleProviders ?? [],
             metadataRequestContext ?? Mock.Of<IMetadataRequestContext>(),
             postActions,
-            providerFailureDiagnostics);
+            providerFailureDiagnostics,
+            undoService: undoService);
     }
 
     private static CommandExecutionContext CreateContext(

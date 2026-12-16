@@ -56,6 +56,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
     private readonly ISecureCredentialStore? _credentialStore;
     private readonly IProviderCacheStatistics? _providerCacheStatistics;
     private readonly LocalImdbIndexCommandService? _localImdbCommands;
+    private readonly IUndoService? _undoService;
 
     public ApplicationCommandExecutor(
         IMediaAnalysisService analysisService,
@@ -79,7 +80,8 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         LocalImdbIndexCommandService? localImdbCommands = null,
         IProviderKeyValidator? providerKeyValidator = null,
         ISecureCredentialStore? credentialStore = null,
-        IProviderCacheStatistics? providerCacheStatistics = null)
+        IProviderCacheStatistics? providerCacheStatistics = null,
+        IUndoService? undoService = null)
     {
         _analysisService = analysisService;
         _matchingPipeline = matchingPipeline;
@@ -103,6 +105,7 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
         _credentialStore = credentialStore;
         _providerCacheStatistics = providerCacheStatistics;
         _localImdbCommands = localImdbCommands;
+        _undoService = undoService;
     }
 
     public async Task<CommandExecutionResult> ExecuteAsync(
@@ -198,6 +201,13 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 .ConfigureAwait(false);
             if (indexResult is not null)
                 return ApplyProviderFailures(indexResult, failureScope);
+            var undoResult = await ExecuteUndoAsync(
+                    request,
+                    context,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (undoResult is not null)
+                return undoResult;
             var result = request switch
             {
                 ScanRequest scan => await ExecuteScanAsync(
@@ -286,6 +296,26 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
                 request.Command,
                 SensitiveDataRedactor.RedactText(ex.Message));
         }
+    }
+
+    private async Task<CommandExecutionResult?> ExecuteUndoAsync(
+        CommandRequest request,
+        CommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        if (request is not UndoRequest undo)
+            return null;
+        if (_undoService is null)
+        {
+            return CommandExecutionResult.Failure(
+                request.Command,
+                "Undo history is unavailable on this host.",
+                MediaMatchExitCodes.OperationalFailure);
+        }
+
+        return await new UndoCommandHandler(_undoService)
+            .ExecuteAsync(undo, context, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<CommandExecutionResult?> ExecuteIndexAsync(

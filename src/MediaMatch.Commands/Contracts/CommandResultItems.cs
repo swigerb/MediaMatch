@@ -67,3 +67,52 @@ public sealed record CommandSubtitleItem(
             subtitle.ProviderName,
             subtitle.Downloads);
 }
+
+public sealed record CommandUndoItem(
+    Guid EntryId,
+    Guid? SessionId,
+    string Original,
+    string NewPath,
+    string Action,
+    string MediaType,
+    string State,
+    DateTimeOffset Timestamp,
+    bool Preview,
+    bool Applied,
+    bool? Succeeded,
+    string? Message)
+{
+    public static CommandUndoItem PreviewEntry(UndoEntry entry) =>
+        Create(entry, preview: true, applied: false, succeeded: null, message: null);
+
+    public static CommandUndoItem AppliedEntry(
+        UndoEntry entry,
+        bool succeeded,
+        string message) =>
+        Create(entry, preview: false, applied: true, succeeded, message);
+
+    public static CommandUndoItem AppliedEntry(
+        UndoEntry entry,
+        UndoEntryResult result) =>
+        AppliedEntry(entry, result.Success, result.Reason);
+
+    private static CommandUndoItem Create(
+        UndoEntry entry,
+        bool preview,
+        bool applied,
+        bool? succeeded,
+        string? message) =>
+        new(
+            entry.EntryId,
+            entry.SessionId == Guid.Empty ? null : entry.SessionId,
+            entry.OriginalPath,
+            entry.NewPath,
+            entry.Action.ToString(),
+            entry.MediaType.ToString(),
+            entry.State.ToString(),
+            entry.Timestamp,
+            preview,
+            applied,
+            succeeded,
+            message);
+}

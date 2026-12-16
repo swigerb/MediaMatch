@@ -209,6 +209,7 @@ public sealed partial class MediaMatchCommandLine
 
         root.Add(CreateScanCommand("scan", common, operationId, workingDirectory, output, interaction));
         root.Add(CreateMatchCommand(common, operationId, workingDirectory, output, interaction));
+        root.Add(CreateUndoCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateRenameCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateConfigCommand(common, operationId, workingDirectory, output, interaction));
         root.Add(CreateSubtitleCommand(common, operationId, workingDirectory, output, interaction));
@@ -386,6 +387,54 @@ public sealed partial class MediaMatchCommandLine
                             hits,
                             language)
                     },
+                    operationId,
+                    workingDirectory,
+                    output,
+                    interaction,
+                    cancellationToken));
+        return command;
+    }
+
+    private Command CreateUndoCommand(
+        CommonOptions common,
+        Guid operationId,
+        string workingDirectory,
+        IConsoleOutput output,
+        ICommandInteraction interaction)
+    {
+        var command = new Command(
+            "undo",
+            "List, preview, or safely undo a recorded rename operation.");
+        var sessionId = new Argument<Guid?>("session-id")
+        {
+            Description = "Undo session identifier.",
+            Arity = ArgumentArity.ZeroOrOne
+        };
+        var list = new Option<bool>("--list")
+        {
+            Description = "List all available journal entries."
+        };
+        var last = new Option<bool>("--last")
+        {
+            Description = "Select the most recent undoable operation."
+        };
+        var yes = new Option<bool>("--yes", "-y")
+        {
+            Description = "Apply the selected undo operation."
+        };
+        command.Add(sessionId);
+        command.Add(list);
+        command.Add(last);
+        command.Add(yes);
+        command.SetAction(
+            (parseResult, cancellationToken) =>
+                ExecuteAsync(
+                    new UndoRequest(
+                        parseResult.GetValue(sessionId),
+                        parseResult.GetValue(last),
+                        parseResult.GetValue(list),
+                        parseResult.GetValue(yes),
+                        CreateOutputOptions(parseResult, common)),
                     operationId,
                     workingDirectory,
                     output,
