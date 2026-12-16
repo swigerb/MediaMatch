@@ -62,6 +62,8 @@ The cross-platform workflow runs:
 - Linux and macOS Release startup/DI/temporary-file preview smoke tests;
 - Linux and macOS native file/folder picker-to-preview smoke tests using
   Debug-only app hooks;
+- six-RID CLI publish and artifact jobs, with native smoke on win-x64,
+  linux-x64, osx-x64, and osx-arm64;
 - a browser WebAssembly build with the pinned workload;
 - a Chrome-driven browser picker-to-preview smoke test.
 
@@ -119,9 +121,10 @@ and osx-arm64; native Linux/macOS file and folder picker-to-preview; and browser
 picker automation.
 
 Six-RID cross-publishing is build/package evidence, not native runtime proof.
-It does not prove Windows ARM64, Linux ARM64 or macOS x64 execution.
-The native NFO and picker evidence above applies only to its tested runners
-and workflows, not to full GUI rename or accessibility acceptance.
+Windows ARM64 and Linux ARM64 remain cross-publish-only. The osx-x64 CLI leg
+runs natively on `macos-26-intel`, while osx-arm64 retains its existing native
+runner and smoke. Native NFO and picker evidence applies only to its tested
+runners and workflows, not to full GUI rename or accessibility acceptance.
 
 Historical run `49170234252` at `dbb837b` is fully successful evidence for
 native Linux GTK and macOS AppKit file and folder picker-to-preview, browser

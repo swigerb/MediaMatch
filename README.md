@@ -48,7 +48,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
 | CLI contract | **Published 8fd source / current 0a GUI source** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans. Preview.5 remains at immutable df30d37; later rewriting/config scope and parity gaps remain candidate work |
-| Hosted cross-platform proof | **Latest published 8fd succeeded** — CI 49187568308 and all 13 CrossPlatform jobs in 49187568245 passed. Preview.5 df30d37 evidence remains separate; Windows/Linux ARM64 and macOS x64 remain cross-publish-only |
+| Hosted cross-platform proof | **Latest published 8fd succeeded** — CI 49187568308 and all 13 CrossPlatform jobs in 49187568245 passed. Preview.5 df30d37 evidence remains separate; Windows/Linux ARM64 remain cross-publish-only, while the current workflow routes macOS x64 to `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — latest UX run 49187568249 failed at the fail-closed gate; Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified |
 | Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
