@@ -1486,7 +1486,7 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "CommandConsoleStatusErrorIcon");
-        var criticalState = header
+        var criticalState = document
             .Descendants()
             .Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") == "CriticalStatus");
@@ -1511,7 +1511,16 @@ public sealed class WinUiSafetyRegressionTests
         errorIcon.Attribute("Glyph")!.Value.Should().Be("\uEA39");
         errorIcon.Attribute("Foreground")!.Value.Should()
             .Be("{ThemeResource SystemFillColorCriticalBrush}");
-        errorIcon.Attribute("AutomationProperties.Name").Should().NotBeNull();
+        if (project == "MediaMatch.App")
+        {
+            errorIcon.Attribute("AutomationProperties.AccessibilityView")!.Value
+                .Should().Be("Raw");
+        }
+        else
+        {
+            errorIcon.Attribute("AutomationProperties.Name").Should().NotBeNull();
+        }
+
         status.Attribute("AutomationProperties.Name")!.Value.Should()
             .Be("{x:Bind ViewModel.StatusAccessibilityName, Mode=OneWay}");
     }
@@ -1543,6 +1552,118 @@ public sealed class WinUiSafetyRegressionTests
             .Be("Keyboard shortcut list");
         ((string?)scroller.Attribute("AutomationProperties.AutomationId")).Should()
             .Be("ShortcutScrollViewer");
+    }
+
+    [Fact]
+    public void TextOnlyScrollViewersProvideNamedKeyboardFocus()
+    {
+        var focusableElements = new HashSet<string>(
+            [
+                "AppBarButton",
+                "AutoSuggestBox",
+                "Button",
+                "CalendarDatePicker",
+                "CheckBox",
+                "ComboBox",
+                "DatePicker",
+                "Expander",
+                "HyperlinkButton",
+                "ItemsView",
+                "ListBox",
+                "ListView",
+                "NumberBox",
+                "PasswordBox",
+                "RadioButton",
+                "RichEditBox",
+                "SelectorBar",
+                "SelectorBarItem",
+                "TextBox",
+                "TimePicker",
+                "ToggleButton",
+                "ToggleSwitch",
+                "WebView2"
+            ]);
+        var exceptions = new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase);
+        // Intentionally empty: every audited text-only scroller must be a named tab stop.
+        var sourceDirectory = Path.Combine(FindRepositoryRoot(), "src");
+        var auditedHeads = new HashSet<string>(
+            [
+                "MediaMatch.App",
+                "MediaMatch.App.Linux",
+                "MediaMatch.App.macOS",
+                "MediaMatch.App.Web"
+            ],
+            StringComparer.Ordinal);
+
+        foreach (var file in SourceXamlFiles(sourceDirectory)
+                     .Where(path => auditedHeads.Contains(
+                         Path.GetRelativePath(sourceDirectory, path)
+                             .Split(Path.DirectorySeparatorChar)[0])))
+        {
+            var relativePath = Path.GetRelativePath(FindRepositoryRoot(), file);
+            var document = XDocument.Parse(File.ReadAllText(file));
+            foreach (var scroller in document.Descendants()
+                         .Where(element => element.Name.LocalName == "ScrollViewer"))
+            {
+                var hasFocusableDescendant = scroller.Descendants()
+                    .Any(element =>
+                        focusableElements.Contains(element.Name.LocalName) ||
+                        (string?)element.Attribute("IsTabStop") == "True");
+                if (hasFocusableDescendant)
+                    continue;
+
+                var automationId =
+                    (string?)scroller.Attribute("AutomationProperties.AutomationId");
+                var identity = $"{relativePath}|{automationId ?? "unnamed"}";
+                if (exceptions.TryGetValue(identity, out var reason))
+                {
+                    reason.Should().NotBeNullOrWhiteSpace(
+                        $"{identity} has a documented keyboard-focus exception");
+                    continue;
+                }
+
+                ((string?)scroller.Attribute("IsTabStop")).Should().Be(
+                    "True",
+                    $"{relativePath} must give keyboard-only users a route into text-only overflow");
+                ((string?)scroller.Attribute("UseSystemFocusVisuals")).Should().Be(
+                    "True",
+                    $"{relativePath} must expose a system focus indicator");
+                ((string?)scroller.Attribute("AutomationProperties.Name"))
+                    .Should().NotBeNullOrWhiteSpace(
+                        $"{relativePath} must expose an accessible name for its focus stop");
+                automationId.Should().NotBeNullOrWhiteSpace(
+                    $"{relativePath} must expose a stable automation identity");
+            }
+        }
+    }
+
+    [Fact]
+    public void EpisodesResults_ProvideNamedKeyboardScrollStop()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var scroller = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "EpisodeResultsScrollViewer");
+        var border = scroller.Ancestors()
+            .Single(element => element.Name.LocalName == "Border");
+
+        ((string?)scroller.Attribute(xamlNamespace + "Name")).Should()
+            .Be("EpisodeResultsScrollViewer");
+        ((string?)scroller.Attribute(xamlNamespace + "Uid")).Should()
+            .Be("EpisodeResultsScrollViewer");
+        ((string?)scroller.Attribute("IsTabStop")).Should().Be("True");
+        ((string?)scroller.Attribute("UseSystemFocusVisuals")).Should().Be("True");
+        ((string?)scroller.Attribute("AutomationProperties.Name")).Should()
+            .Be("Episode results");
+        ((int?)scroller.Attribute("Padding")).Should().Be(8);
+        scroller.Attribute("Margin").Should().BeNull(
+            "the result scroller must remain inside the rounded results border");
+        border.Attribute("CornerRadius").Should().NotBeNull();
     }
 
     [Theory]

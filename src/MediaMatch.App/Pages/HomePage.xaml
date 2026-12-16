@@ -338,7 +338,7 @@
                 Label="Match"
                 IsCompact="False"
                 Command="{x:Bind ViewModel.MatchCommand}"
-                ToolTipService.ToolTip="Preview selected files or all by default"
+                ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 ToolTipService.Placement="Right"
                 AutomationProperties.Name="Match and preview files"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"

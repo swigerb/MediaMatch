@@ -41,6 +41,53 @@ public static class HomeWorkflowState
         result.MatchConfidence >= SafeInitialSelectionConfidence &&
         (result.Warnings is not { Count: > 0 });
 
+    public static string FormatMatchAllGuidance(
+        int fileCount,
+        Func<string, string?>? resourceLookup = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fileCount);
+        const string singleFallback = "Choose Match to preview 1 file.";
+        const string pluralFallback = "Choose Match to preview all {0} files.";
+        var template = fileCount == 1
+            ? ResolveResource(
+                "HomeMatchAllSingle",
+                singleFallback,
+                resourceLookup)
+            : ResolveResource(
+                "HomeMatchAllPlural",
+                pluralFallback,
+                resourceLookup);
+
+        return fileCount == 1
+            ? template
+            : string.Format(
+                System.Globalization.CultureInfo.CurrentCulture,
+                template,
+                fileCount);
+    }
+
+    private static string ResolveResource(
+        string resourceId,
+        string fallback,
+        Func<string, string?>? resourceLookup)
+    {
+        if (resourceLookup is null)
+            return fallback;
+
+        try
+        {
+            var value = resourceLookup(resourceId);
+            return string.IsNullOrWhiteSpace(value) ? fallback : value;
+        }
+        catch (Exception ex) when (
+            ex is System.Runtime.InteropServices.COMException
+                or InvalidOperationException
+                or FileNotFoundException)
+        {
+            return fallback;
+        }
+    }
+
     public static string FormatTestPlanResult(int validCount, int failedCount) =>
         $"Test Plan complete — {validCount} valid " +
         $"{(validCount == 1 ? "row" : "rows")}, {failedCount} failed " +
@@ -69,7 +116,8 @@ public static class HomeWorkflowState
         int needsReviewCount = 0,
         bool hasFailedApplication = false,
         bool failedTestPlan = false,
-        bool canMatchFiles = true)
+        bool canMatchFiles = true,
+        bool hasExplicitSourceSelection = false)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -95,7 +143,10 @@ public static class HomeWorkflowState
             return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
 
         if (matchedCount == 0)
-            return ("Step 2 of 4: Match", "Choose Match to generate a rename preview.");
+            return ("Step 2 of 4: Match",
+                hasExplicitSourceSelection
+                    ? "Choose Match to generate a rename preview."
+                    : GetMatchAllGuidance(fileCount));
 
         if (!isActionAvailable)
             return ("File action unavailable", UnavailableActionMessage);
@@ -114,6 +165,31 @@ public static class HomeWorkflowState
 
         var noun = selectedReviewedFileCount == 1 ? "row" : "rows";
         return ("Step 4 of 4: Apply", $"{selectedReviewedFileCount} reviewed {noun} selected. Apply will use the exact reviewed plan.");
+    }
+
+    public static string GetMatchAllGuidance(int fileCount)
+    {
+#if MEDIAMATH_TESTS
+        return HomeWorkflowState.FormatMatchAllGuidance(fileCount);
+#else
+        return HomeWorkflowState.FormatMatchAllGuidance(
+            fileCount,
+            resourceId =>
+            {
+                var resourceFilePath =
+                    Path.Combine(AppContext.BaseDirectory, "MediaMatch.App.pri");
+                if (!File.Exists(resourceFilePath))
+                    return null;
+
+                var manager =
+                    new Microsoft.Windows.ApplicationModel.Resources.ResourceManager(
+                        resourceFilePath);
+                return manager.MainResourceMap
+                    .GetSubtree("Resources")
+                    .GetValue(resourceId)
+                    .ValueAsString;
+            });
+#endif
     }
 
     public static HomeWorkflowSeverity GetSeverity(
@@ -530,7 +606,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NeedsReviewCount,
         _failedAction.HasValue,
         _failedAction == RenameAction.Test,
-        CanMatchFiles).Title;
+        CanMatchFiles,
+        _hasExplicitSourceSelection).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -543,7 +620,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _hasCompletedApplication,
         NeedsReviewCount,
         _failedAction.HasValue,
-        canMatchFiles: CanMatchFiles).Message;
+        canMatchFiles: CanMatchFiles,
+        hasExplicitSourceSelection: _hasExplicitSourceSelection).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -3020,6 +3098,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
              string.Equals(row.AppliedPath, newPath, StringComparison.OrdinalIgnoreCase))))
         {
             row.ClearCompletedState(restoreOriginalPath: true);
+            row.ResetReviewAfterUndo();
         }
 
         foreach (var row in OriginalFiles.Where(row =>
