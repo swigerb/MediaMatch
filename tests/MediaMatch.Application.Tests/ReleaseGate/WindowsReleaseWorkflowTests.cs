@@ -427,6 +427,31 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
+    public void WindowsReleaseVerifier_DoesNotWriteAmbientGitHubStepSummary()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var summaryPath = Path.Combine(
+            Path.GetTempPath(),
+            $"mediamatch-summary-{Guid.NewGuid():N}");
+        File.WriteAllText(summaryPath, string.Empty);
+        try
+        {
+            using var fixture = new WindowsReleaseFixture();
+            fixture.Verify(expectedSuccess: true, githubStepSummary: summaryPath);
+
+            File.ReadAllText(summaryPath).Should().BeEmpty();
+        }
+        finally
+        {
+            File.Delete(summaryPath);
+        }
+    }
+
+    [Fact]
     public void WindowsReleaseVerifier_RejectsWrongChecksumHash()
     {
         if (!OperatingSystem.IsWindows())
@@ -949,16 +974,24 @@ public sealed class WindowsReleaseWorkflowTests
             CreateFixture();
         }
 
-        public void Verify(bool expectedSuccess, string? expectedError = null)
+        public void Verify(
+            bool expectedSuccess,
+            string? expectedError = null,
+            string? githubStepSummary = null)
         {
             var command =
                 $"& '{Quote(VerifierPath)}' " +
                 $"-ExpectedDirectory '{Quote(_expected)}' " +
                 $"-DownloadedDirectory '{Quote(_downloaded)}' " +
-                $"-SourceSha '{_sourceSha}' -Version '{_version}'";
+                $"-SourceSha '{_sourceSha}' -Version '{_version}' -SummaryPath ''";
+            var environment = new Dictionary<string, string?>();
+            if (githubStepSummary is not null)
+            {
+                environment["GITHUB_STEP_SUMMARY"] = githubStepSummary;
+            }
             RunPowerShell(
                 command,
-                new Dictionary<string, string?>(),
+                environment,
                 expectedSuccess,
                 expectedError);
         }
