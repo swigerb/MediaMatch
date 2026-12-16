@@ -14,20 +14,10 @@ internal static class TestProfileIsolation
     internal static void Initialize()
 #pragma warning restore CA2255
     {
-        var realProfileDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "MediaMatch");
+        ValidateCurrentEnvironment();
+
         var settingsDirectory = Environment.GetEnvironmentVariable(SettingsDirectoryVariable);
         var logDirectory = Environment.GetEnvironmentVariable(LogDirectoryVariable);
-
-        ValidateConfiguredPath(
-            SettingsDirectoryVariable,
-            settingsDirectory,
-            realProfileDirectory);
-        ValidateConfiguredPath(
-            LogDirectoryVariable,
-            logDirectory,
-            realProfileDirectory);
 
         if (!string.IsNullOrWhiteSpace(settingsDirectory) &&
             !string.IsNullOrWhiteSpace(logDirectory))
@@ -55,6 +45,67 @@ internal static class TestProfileIsolation
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteOwnedProfile();
     }
 
+    internal static void ValidateCurrentEnvironment()
+    {
+        var settingsDirectory = Environment.GetEnvironmentVariable(SettingsDirectoryVariable);
+        var logDirectory = Environment.GetEnvironmentVariable(LogDirectoryVariable);
+        foreach (var realProfileDirectory in GetRealProfileDirectories())
+        {
+            ValidateConfiguredPath(
+                SettingsDirectoryVariable,
+                settingsDirectory,
+                realProfileDirectory);
+            ValidateConfiguredPath(
+                LogDirectoryVariable,
+                logDirectory,
+                realProfileDirectory);
+        }
+    }
+
+    internal static string GetMacOsProfileDirectory(string userProfile) =>
+        Path.Combine(
+            userProfile,
+            "Library",
+            "Application Support",
+            "MediaMatch");
+
+    internal static string GetXdgProfileDirectory(
+        string userProfile,
+        string? xdgConfigHome) =>
+        !string.IsNullOrWhiteSpace(xdgConfigHome)
+            ? Path.Combine(xdgConfigHome, "MediaMatch")
+            : Path.Combine(userProfile, ".config", "MediaMatch");
+
+    internal static string[] GetRealProfileDirectories()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var directories = new List<string>();
+            var localAppData = Environment.GetFolderPath(
+                Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+                directories.Add(Path.Combine(localAppData, "MediaMatch"));
+            var environmentLocalAppData =
+                Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            if (!string.IsNullOrWhiteSpace(environmentLocalAppData))
+                directories.Add(Path.Combine(environmentLocalAppData, "MediaMatch"));
+            return directories.Distinct(
+                    OperatingSystem.IsWindows()
+                        ? StringComparer.OrdinalIgnoreCase
+                        : StringComparer.Ordinal)
+                .ToArray();
+        }
+
+        var userProfile = Environment.GetFolderPath(
+            Environment.SpecialFolder.UserProfile);
+        if (OperatingSystem.IsMacOS())
+            return [GetMacOsProfileDirectory(userProfile)];
+
+        var xdgConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        var defaultConfig = GetXdgProfileDirectory(userProfile, xdgConfig);
+        return [defaultConfig];
+    }
+
     internal static void ValidateConfiguredPath(
         string variableName,
         string? configuredPath,
@@ -63,14 +114,46 @@ internal static class TestProfileIsolation
         if (string.IsNullOrWhiteSpace(configuredPath))
             return;
 
-        var configuredFullPath = NormalizePath(configuredPath);
-        var realFullPath = NormalizePath(realProfileDirectory);
+        var configuredFullPath = ResolveLinkTarget(configuredPath);
+        var realFullPath = ResolveLinkTarget(realProfileDirectory);
         if (PathsOverlap(configuredFullPath, realFullPath))
         {
             throw new InvalidOperationException(
                 $"{variableName} resolves to '{configuredFullPath}', which overlaps the " +
                 $"real MediaMatch profile '{realFullPath}'. Tests must use an isolated temp path.");
         }
+    }
+
+    internal static string ResolveLinkTarget(string path)
+    {
+        var fullPath = NormalizePath(path);
+        var suffix = new List<string>();
+        var probe = fullPath;
+        while (!Directory.Exists(probe) && !File.Exists(probe))
+        {
+            var parent = Path.GetDirectoryName(probe);
+            if (string.IsNullOrEmpty(parent))
+                break;
+            suffix.Insert(0, Path.GetFileName(probe));
+            probe = parent;
+        }
+
+        if (Directory.Exists(probe))
+        {
+            var resolved = new DirectoryInfo(probe).ResolveLinkTarget(true);
+            if (resolved is not null)
+                probe = resolved.FullName;
+        }
+        else if (File.Exists(probe))
+        {
+            var resolved = new FileInfo(probe).ResolveLinkTarget(true);
+            if (resolved is not null)
+                probe = resolved.FullName;
+        }
+
+        foreach (var segment in suffix)
+            probe = Path.Combine(probe, segment);
+        return NormalizePath(probe);
     }
 
     internal static bool PathsOverlap(string left, string right)
