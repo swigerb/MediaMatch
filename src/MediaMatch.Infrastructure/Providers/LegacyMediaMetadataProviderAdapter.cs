@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -8,12 +7,13 @@ namespace MediaMatch.Infrastructure.Providers;
 /// <summary>Adapts an existing kind-specific provider to the unified metadata contract.</summary>
 public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
 {
+    private const int DefaultSeriesCacheCapacity = 256;
     private readonly IMovieProvider? _movieProvider;
     private readonly IEpisodeProvider? _episodeProvider;
     private readonly ExternalIdType? _movieNativeIdType;
     private readonly ExternalIdType? _episodeNativeIdType;
-    private readonly ConcurrentDictionary<string, SearchResult> _seriesById =
-        new(StringComparer.Ordinal);
+    private readonly BoundedLruCache<string, SearchResult> _seriesById =
+        new(DefaultSeriesCacheCapacity, StringComparer.Ordinal);
 
     public LegacyMediaMetadataProviderAdapter(
         string id,
@@ -48,6 +48,35 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
                     ? MediaKinds.Anime
                     : MediaKinds.TvEpisode | MediaKinds.Anime);
     }
+
+    internal LegacyMediaMetadataProviderAdapter(
+        string id,
+        string displayName,
+        IMovieProvider? movieProvider,
+        IEpisodeProvider? episodeProvider,
+        ProviderAuthMode authMode,
+        int seriesCacheCapacity,
+        string? attributionText = null,
+        string? attributionUrl = null,
+        ExternalIdType? movieNativeIdType = null,
+        ExternalIdType? episodeNativeIdType = null)
+        : this(
+            id,
+            displayName,
+            movieProvider,
+            episodeProvider,
+            authMode,
+            attributionText,
+            attributionUrl,
+            movieNativeIdType,
+            episodeNativeIdType)
+    {
+        _seriesById = new BoundedLruCache<string, SearchResult>(
+            seriesCacheCapacity,
+            StringComparer.Ordinal);
+    }
+
+    internal int SeriesCacheCount => _seriesById.Count;
 
     public string Id { get; }
 
@@ -327,7 +356,7 @@ public sealed class LegacyMediaMetadataProviderAdapter : IMediaMetadataProvider
     {
         var seriesId = candidate.ProviderSeriesId ?? candidate.ProviderId;
         if (!string.IsNullOrWhiteSpace(seriesId))
-            _seriesById[seriesId] = series;
+            _seriesById.Set(seriesId, series);
     }
 
     private static (ExternalIds Ids, IReadOnlyList<ExternalIdConflict> Conflicts) MergeIds(
