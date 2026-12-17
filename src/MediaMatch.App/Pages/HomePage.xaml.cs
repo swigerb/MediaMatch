@@ -783,6 +783,7 @@ public sealed partial class HomePage : Page
         if (_statusAnnouncementPolicy.TryGetAnnouncement(
                 provider,
                 provider.ShellIsBusy,
+                provider.ShellIsLoading,
                 provider.ShellStatusMessage,
                 out var announcement))
         {

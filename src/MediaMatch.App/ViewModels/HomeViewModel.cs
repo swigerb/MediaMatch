@@ -508,6 +508,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     public bool ShellIsBusy => IsProcessing || IsScanning;
 
+    public bool ShellIsLoading => IsScanning;
+
     /// <summary>Gets the datasource selector label, including its active value.</summary>
     public string DatasourceButtonLabel => $"Datasource: {ActiveDatasourceLabel}";
 
@@ -728,7 +730,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             SyncPairedReviewRows();
             NotifyReviewStateChanged();
             OnPropertyChanged(nameof(AreAllOriginalFilesSelected));
-            UpdateStatusMessage();
 
             // Clear match mode indicator when all files are removed
             if (OriginalFiles.Count == 0)
