@@ -5,7 +5,7 @@ namespace MediaMatch.Application.Services;
 
 public static class FileOrganizationNoOp
 {
-    public const string Message = "Already organized, nothing to apply.";
+    public const string Message = "Already organized. Nothing to apply.";
 
     public static bool IsSameFileDestination(
         string source,
@@ -18,7 +18,11 @@ public static class FileOrganizationNoOp
         if (DestinationPathSafety.PathsAreOrdinallyIdentical(source, destination))
             return true;
 
-        return action != RenameAction.Move &&
+        return action is RenameAction.Copy
+                or RenameAction.Hardlink
+                or RenameAction.Symlink
+                or RenameAction.Reflink
+                or RenameAction.Clone &&
             DestinationPathSafety.PathsReferToSameLocation(source, destination);
     }
 

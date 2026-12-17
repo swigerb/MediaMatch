@@ -152,6 +152,7 @@ public sealed class BatchOperationService : IBatchOperationService
                 item.Status is BatchFileStatus.Pending or BatchFileStatus.Processing))
             {
                 item.Status = BatchFileStatus.Skipped;
+                item.Error = "Not applied: cancelled before this file was processed.";
             }
         }
 
@@ -249,6 +250,7 @@ public sealed class BatchOperationService : IBatchOperationService
             foreach (var item in batchItems.Where(i => i.Status == BatchFileStatus.Pending))
             {
                 item.Status = BatchFileStatus.Skipped;
+                item.Error = "Not applied: cancelled before this file was processed.";
             }
             _logger.LogInformation("Batch operation cancelled after {Completed}/{Total} files",
                 completed, filePaths.Count);

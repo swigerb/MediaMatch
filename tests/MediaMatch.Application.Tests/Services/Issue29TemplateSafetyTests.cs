@@ -390,6 +390,97 @@ public sealed class Issue29TemplateSafetyTests
     }
 
     [Theory]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Hardlink)]
+    [InlineData(RenameAction.Symlink)]
+    [InlineData(RenameAction.Reflink)]
+    [InlineData(RenameAction.Clone)]
+    public async Task LegacyCaseVariantCopyLikeJournal_UndoRefusesAndPreservesFile(
+        RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_legacy_case_").FullName;
+        var journalPath = Path.Combine(root, "undo.json");
+        try
+        {
+            var path = Path.Combine(root, "organized.mkv");
+            await File.WriteAllTextAsync(path, "keep me");
+            var info = new FileInfo(path);
+            var sessionId = Guid.NewGuid();
+            var entry = new UndoEntry(
+                path,
+                Path.Combine(root.ToUpperInvariant(), "ORGANIZED.MKV"),
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                EntryId: Guid.NewGuid(),
+                SessionId: sessionId,
+                Action: action,
+                DestinationLength: info.Length,
+                DestinationCreationTimeUtc: info.CreationTimeUtc,
+                DestinationLastWriteTimeUtc: info.LastWriteTimeUtc,
+                State: UndoEntryState.Committed);
+            await File.WriteAllTextAsync(
+                journalPath,
+                JsonSerializer.Serialize(
+                    new List<UndoEntry> { entry },
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+
+            var first = await undo.UndoSessionAsync(sessionId);
+            var second = await undo.UndoAsync(1);
+
+            first.SucceededCount.Should().Be(0);
+            first.Entries.Should().ContainSingle().Which.Reason.Should().Contain("not undoable");
+            second.Should().Be(0);
+            (await undo.CanUndoAsync()).Should().BeFalse();
+            (await File.ReadAllTextAsync(path)).Should().Be("keep me");
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.State.Should().Be(UndoEntryState.Failed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TestAction_CaseOnlyMoveDestination_IsCountedAsValidatedWork()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_test_case_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "movie.mkv");
+            await File.WriteAllTextAsync(source, "payload");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Test,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        Path.Combine(root, "Movie.mkv"),
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var batch = new BatchOperationService(new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(),
+                new PhysicalFileSystem()));
+
+            var job = await batch.ExecuteAsync(plan);
+
+            job.CompletedCount.Should().Be(1);
+            job.Files[0].Status.Should().Be(BatchFileStatus.Success);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(MediaType.Movie, "..")]
     [InlineData(MediaType.Movie, @"C:\escape")]
     [InlineData(MediaType.Movie, "CON")]

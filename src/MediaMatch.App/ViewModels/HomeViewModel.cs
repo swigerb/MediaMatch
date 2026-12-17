@@ -117,7 +117,8 @@ public static class HomeWorkflowState
         bool hasFailedApplication = false,
         bool failedTestPlan = false,
         bool canMatchFiles = true,
-        bool hasExplicitSourceSelection = false)
+        bool hasExplicitSourceSelection = false,
+        int alreadyOrganizedCount = 0)
     {
         if (isProcessing)
             return ("Working", "Wait for the current operation to finish.");
@@ -138,6 +139,16 @@ public static class HomeWorkflowState
         if (hasFailedApplication && !hasApprovedPlan)
             return (failedTestPlan ? "Test Plan failed" : "Apply failed",
                 "Resolve the affected review rows, then Choose Match to create a new plan.");
+
+        if (hasApprovedPlan &&
+            matchedCount == 0 &&
+            needsReviewCount == 0 &&
+            alreadyOrganizedCount > 0)
+        {
+            return ("Already organized",
+                "These files are already at their reviewed destinations, so there is nothing to apply. " +
+                "Add other files or change the pattern or output folder, then choose Match.");
+        }
 
         if (matchedCount == 0 && hasApprovedPlan)
             return ("No valid matches", "Resolve or skip the review rows, then choose Match again.");
@@ -201,13 +212,19 @@ public static class HomeWorkflowState
         bool isActionAvailable,
         bool hasCompletedApplication = false,
         int needsReviewCount = 0,
-        bool hasFailedApplication = false)
+        bool hasFailedApplication = false,
+        int alreadyOrganizedCount = 0)
     {
         if (isProcessing || fileCount == 0)
             return HomeWorkflowSeverity.Informational;
         if (hasFailedApplication)
             return HomeWorkflowSeverity.Error;
         if (!hasApprovedPlan && !hasCompletedApplication)
+            return HomeWorkflowSeverity.Informational;
+        if (hasApprovedPlan &&
+            matchedCount == 0 &&
+            needsReviewCount == 0 &&
+            alreadyOrganizedCount > 0)
             return HomeWorkflowSeverity.Informational;
         if (!isActionAvailable || hasApprovedPlan && matchedCount == 0)
             return HomeWorkflowSeverity.Error;
@@ -609,7 +626,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _failedAction.HasValue,
         _failedAction == RenameAction.Test,
         CanMatchFiles,
-        _hasExplicitSourceSelection).Title;
+        _hasExplicitSourceSelection,
+        MatchedFiles.Count(file => file.IsAlreadyOrganized)).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
     public string WorkflowGuidance => HomeWorkflowState.GetGuidance(
@@ -623,7 +641,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NeedsReviewCount,
         _failedAction.HasValue,
         canMatchFiles: CanMatchFiles,
-        hasExplicitSourceSelection: _hasExplicitSourceSelection).Message;
+        hasExplicitSourceSelection: _hasExplicitSourceSelection,
+        alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized)).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
     public HomeWorkflowSeverity WorkflowSeverity => HomeWorkflowState.GetSeverity(
@@ -635,7 +654,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         IsSelectedRenameActionAvailable,
         _hasCompletedApplication,
         NeedsReviewCount,
-        _failedAction.HasValue);
+        _failedAction.HasValue,
+        MatchedFiles.Count(file => file.IsAlreadyOrganized));
 
     /// <summary>Gets the compact guidance title, including the active match mode when present.</summary>
     public string CompactWorkflowTitle => HasActiveMatchMode
@@ -1183,7 +1203,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             else if (needsReview > 0)
             {
                 StatusMessage =
-                    $"{previewCount} valid; {needsReview} need review. Only valid rows can be applied.";
+                    alreadyOrganizedCount > 0
+                        ? $"Preview ready: {previewCount} valid; {alreadyOrganizedCount} already organized; {needsReview} need review. Only valid rows can be applied."
+                        : $"{previewCount} valid; {needsReview} need review. Only valid rows can be applied.";
                 _notificationService?.ShowWarning(StatusMessage);
             }
             else
@@ -1191,7 +1213,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 StatusMessage = alreadyOrganizedCount > 0
                     ? $"Preview ready: {previewCount} valid; {alreadyOrganizedCount} already organized."
                     : $"Preview ready: {previewCount}/{plan.Items.Count} valid.";
-                _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
+                _notificationService?.ShowSuccess(StatusMessage);
             }
             NotifyReviewStateChanged();
         }
@@ -1332,7 +1354,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 ? FileOrganizationNoOp.Message
                 : previewCount == 0
                 ? $"No valid matches for \"{handoff.Series.Name}\"{skippedText}. Review the file conflicts."
-                : $"Episode preview: {previewCount}/{plan.Items.Count} valid for \"{handoff.Series.Name}\"{skippedText}. Review before applying.";
+                : alreadyOrganizedCount > 0
+                    ? $"Episode preview: {previewCount} valid; {alreadyOrganizedCount} already organized for \"{handoff.Series.Name}\"{skippedText}. Review before applying."
+                    : $"Episode preview: {previewCount}/{plan.Items.Count} valid for \"{handoff.Series.Name}\"{skippedText}. Review before applying.";
             if (previewCount > 0 && incompatibleCount > 0)
                 _notificationService?.ShowWarning(StatusMessage);
             else
@@ -2334,18 +2358,21 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     string.Equals(file.FilePath, result.FilePath, StringComparison.OrdinalIgnoreCase));
                 if (previewItem is null) continue;
 
-                if (!testPlan)
+                if (!testPlan && result.Status != BatchFileStatus.Skipped)
                     previewItem.IsSelected = false;
-                if (result.Status == BatchFileStatus.Skipped)
+                if (result.Status == BatchFileStatus.Skipped &&
+                    string.Equals(
+                        result.Error,
+                        FileOrganizationNoOp.Message,
+                        StringComparison.Ordinal))
                 {
-                    previewItem.MarkAlreadyOrganized(
-                        string.IsNullOrWhiteSpace(result.Error)
-                            ? FileOrganizationNoOp.Message
-                            : result.Error);
+                    previewItem.MarkAlreadyOrganized(FileOrganizationNoOp.Message);
                 }
                 previewItem.PreviewWarning = result.Status == BatchFileStatus.Success
                     ? string.Empty
-                    : result.Error ?? (testPlan ? "Not validated." : "Not applied.");
+                    : previewItem.IsAlreadyOrganized
+                        ? previewItem.PreviewWarning
+                        : result.Error ?? (testPlan ? "Not validated." : "Not applied.");
                 if (canTrustCompletedItems &&
                     result.Status == BatchFileStatus.Success &&
                     !string.IsNullOrWhiteSpace(result.NewPath))

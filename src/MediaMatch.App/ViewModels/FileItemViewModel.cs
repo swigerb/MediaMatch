@@ -62,16 +62,13 @@ public partial class FileItemViewModel : ViewModelBase
             FileOrganizationNoOp.HasAlreadyOrganizedMessage(preview);
         IsMatched = !alreadyOrganized && preview.Success && identity is not null;
         CanMatchByProviderId = canMatchByProviderId;
-        var warning = string.Join(Environment.NewLine, preview.Warnings);
-        if (alreadyOrganized &&
-            !warning.Contains(
-                FileOrganizationNoOp.Message,
-                StringComparison.OrdinalIgnoreCase))
-        {
-            warning = string.IsNullOrWhiteSpace(warning)
-                ? FileOrganizationNoOp.Message
-                : $"{warning}{Environment.NewLine}{FileOrganizationNoOp.Message}";
-        }
+        var warning = string.Join(
+            Environment.NewLine,
+            preview.Warnings.Where(value =>
+                !string.Equals(
+                    value,
+                    FileOrganizationNoOp.Message,
+                    StringComparison.OrdinalIgnoreCase)));
         RetainedCandidates = preview.Candidates ?? [];
         ReviewState = GetReviewState(preview, warning, alreadyOrganized);
         PreviewWarning = IsSkipped ? string.Empty : warning;
@@ -296,6 +293,8 @@ public partial class FileItemViewModel : ViewModelBase
             $"{CurrentFileName}, {MediaTypeDisplay}, renamed, current path: {CurrentPath}",
         SourceMatchStatus.Matched =>
             $"{OriginalFileName}, {MediaTypeDisplay}, matched, {SourceMatchConfidence:P0} confidence",
+        SourceMatchStatus.AlreadyOrganized =>
+            $"{OriginalFileName}, {MediaTypeDisplay}, already organized",
         SourceMatchStatus.NoMatch => $"{OriginalFileName}, {MediaTypeDisplay}, no match",
         _ => $"{OriginalFileName}, {MediaTypeDisplay}, pending match"
     };
@@ -383,7 +382,12 @@ public partial class FileItemViewModel : ViewModelBase
         IsSelected = false;
         IsMatched = false;
         ReviewState = MatchReviewState.AlreadyOrganized;
-        PreviewWarning = message;
+        PreviewWarning = string.Equals(
+            message,
+            FileOrganizationNoOp.Message,
+            StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : message;
     }
 
     /// <summary>Returns a completed row to its preview state, restoring a moved source path.</summary>
@@ -423,7 +427,11 @@ public partial class FileItemViewModel : ViewModelBase
     {
         SourceStatus = matchedRow is null
             ? SourceMatchStatus.Pending
-            : matchedRow.IsMatched ? SourceMatchStatus.Matched : SourceMatchStatus.NoMatch;
+            : matchedRow.IsAlreadyOrganized
+                ? SourceMatchStatus.AlreadyOrganized
+                : matchedRow.IsMatched
+                    ? SourceMatchStatus.Matched
+                    : SourceMatchStatus.NoMatch;
         SourceMatchConfidence = matchedRow?.IsMatched == true ? matchedRow.MatchConfidence : 0;
     }
 
@@ -628,7 +636,8 @@ public enum SourceMatchStatus
 {
     Pending,
     Matched,
-    NoMatch
+    NoMatch,
+    AlreadyOrganized
 }
 
 /// <summary>Review state used consistently by counts, badges, actions, and workflow severity.</summary>

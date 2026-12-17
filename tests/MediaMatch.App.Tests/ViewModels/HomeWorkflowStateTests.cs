@@ -124,6 +124,33 @@ public sealed class HomeWorkflowStateTests
     }
 
     [Fact]
+    public void GetGuidance_AllRowsAlreadyOrganized_IsInformationalAndActionable()
+    {
+        var guidance = HomeWorkflowState.GetGuidance(
+            fileCount: 2,
+            matchedCount: 0,
+            selectedReviewedFileCount: 0,
+            isProcessing: false,
+            hasApprovedPlan: true,
+            isActionAvailable: true,
+            alreadyOrganizedCount: 2);
+        var severity = HomeWorkflowState.GetSeverity(
+            fileCount: 2,
+            matchedCount: 0,
+            selectedReviewedFileCount: 0,
+            isProcessing: false,
+            hasApprovedPlan: true,
+            isActionAvailable: true,
+            alreadyOrganizedCount: 2);
+
+        guidance.Title.Should().Be("Already organized");
+        guidance.Message.Should().Be(
+            "These files are already at their reviewed destinations, so there is nothing to apply. " +
+            "Add other files or change the pattern or output folder, then choose Match.");
+        severity.Should().Be(HomeWorkflowSeverity.Informational);
+    }
+
+    [Fact]
     public void GetGuidance_AfterFailedApply_RemainsErrorUntilRematch()
     {
         var guidance = HomeWorkflowState.GetGuidance(

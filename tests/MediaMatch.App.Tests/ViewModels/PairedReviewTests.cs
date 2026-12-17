@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
@@ -114,6 +115,21 @@ public sealed class PairedReviewTests
 
         review.ReviewState = MatchReviewState.Skipped;
         new PairedReviewItemViewModel(source, review).ShowMatchActions.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PairedReviewRows_AlreadyOrganized_SourceDisplayMatchesReviewState()
+    {
+        var source = Source(@"C:\Incoming\movie.mkv");
+        var review = Review(source.FilePath, "movie.mkv", Guid.Empty);
+        review.MarkAlreadyOrganized(FileOrganizationNoOp.Message);
+        source.ApplySourceMatch(review);
+
+        var pair = new PairedReviewItemViewModel(source, review);
+
+        pair.SourceStatusDisplay.Should().Be("Already organized");
+        pair.SourceAutomationName.Should().Be(
+            "movie.mkv, TV Series, already organized");
     }
 
     private static HomeViewModel CreateViewModel(
