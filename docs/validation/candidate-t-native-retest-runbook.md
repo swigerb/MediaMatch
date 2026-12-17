@@ -273,7 +273,7 @@ For PR #186, verify:
 
 - T2a: `WorkflowGuidanceBar` or `CompactWorkflowGuidance` is Informational with title `Already organized`, an actionable next step is shown and no instruction to resolve rows is present. `RenameApplyButton` HelpText matches that guidance, while Apply remains disabled in the no-op state.
 - T2b: With Narrator Scan mode off, use Tab and arrow keys for the human/Narrator check. The row says `<file>, <type>, already organized` once without `warning:`; the Source cell says `already organized`, not `no match`; the disabled checkbox says `<file>, Already organized, unavailable for Apply`. Record whether the no-op outcome is spoken once or twice.
-- T2c: In Aquatic and Desert, no red warning line represents the no-op; the focus ring remains visible.
+- T2c: In Aquatic and Desert, the `Already organized` label is visible, no red warning line represents the no-op, and the focus ring remains visible.
 - T2d: At 520x640 effective pixels (DIP), record display scale, size the window at DIP times scale, and check compact guidance, row labels and metrics for clipping.
 - T2e: Tab order is Match -> file list -> Apply behavior. Disabled Apply is skipped or announced, focus is never lost and Ctrl+Enter does nothing misleading.
 - T2f: Repeat the no-op, mixed-batch and cancellation checks in both Light and Dark. The label and Source text must be readable, the Informational icon and colour correct, and the cancellation warning legible with visible focus rectangles.
@@ -314,7 +314,7 @@ Set up an ambiguous two-row disposable episode batch.
 2. When `MatchRecoveryDialog` opens automatically, press Escape on each dialog and wait for review to settle.
 3. Record the focused UIA element. PASS if it is `MatchPreviewButton`, `ChooseMatchButton` or `MatchByProviderIdButton`, and never `PART_BackButton`.
 4. Escape safety: no row is approved, Apply stays unavailable, no row is removed and source files remain unchanged.
-5. **T9 manual path.** Invoke `ChooseMatchButton`, press Escape in `MatchRecoveryDialog`, and confirm focus returns to the invoker or affected row action, never `PART_BackButton`.
+5. **T9 manual path.** Invoke `ChooseMatchButton`, press Escape in `MatchRecoveryDialog`, and confirm focus returns to the invoker or affected row action, never `PART_BackButton`. Repeat the step 4 Escape safety checks: no row is approved, Apply stays unavailable, no row is removed and source files remain unchanged.
 6. **Theme and size matrix.** Run automatic and manual recovery in Dark and Light, at default size and 520x640 effective pixels (DIP).
 7. **Status and focus speech after Match.** Record whether Narrator speaks the final status `N valid; N need review` and the final focus target. Never substitute UIA text for speech.
 8. **T9 Narrator.** After the last Escape, the final settled announcement must be `Match and preview files, button` or the row action. Record separately whether Back or Navigation is spoken transiently; transient speech is an observation, while the final settled target remains the PASS criterion.
@@ -361,14 +361,14 @@ Record for each listener:
 
 Expected `UIA_LiveSettingPropertyId` (`30135`) is **1 (Polite)**. The visible `Text` and UIA `Name` intentionally differ only by the panel prefix.
 
-1. Add the 500-file synthetic folder.
+1. Add the 500-file synthetic folder through the Add folder path.
 2. Confirm the visible load count is exactly `500`.
 3. Every listener must record exactly one event during load with Name `Rename: 500 file(s) loaded`; the visible text is `500 file(s) loaded`.
 4. Select all sources and remove the selection.
 5. Confirm the visible clear text is `No files loaded. Add files to begin.`.
 6. Every listener must record exactly one event during clear with Name `Rename: No files loaded. Add files to begin.`.
-7. Repeat load and clear once. Cumulative per listener must be load 2 and clear 2.
-8. Compare both listeners and require agreement on event ordering, timestamps, element `StatusMessageText`, visible text, UIA Name, LiveSetting and per-phase counts. Do not compare only the final cumulative count.
+7. Repeat load and clear once without restarting the app. Cumulative per listener must be load 2 and clear 2.
+8. Compare both listeners and require agreement on event ordering, timestamps, element `StatusMessageText`, visible text, UIA Name, LiveSetting and per-phase counts. Do not compare only the final cumulative count. If a second event appears, record each event's timestamp, Name and LiveSetting.
 
 Narrator pass, on the maintainer's second Windows 11 PC:
 
