@@ -34,7 +34,7 @@ that any issue is closed by this package.
 
 - Uninstall no longer creates the default MediaMatch profile.
 - Home load and clear actions now announce status once per phase with consistent, polite announcements.
-- Shared console and CLI help text now recognizes the same command aliases.
+- The CLI and in-app console now accept `help` and `help <command>` as aliases for `--help`; an unknown help target lists the valid commands.
 - Match cancellation and history revert now recover focus instead of leaving keyboard or screen-reader navigation stranded.
 - Repeat Copy destinations are now recognized as no-ops, while cancelled rows are not mislabeled and undo safety is preserved.
 - Test coverage verifies that a reviewed Apply does not perform provider lookups.
@@ -54,8 +54,18 @@ Use disposable copies, not your library or only a backup.
 3. Start the desktop app with `MEDIAMATCH_SETTINGS_DIR` and
    `MEDIAMATCH_LOG_DIR` set to a disposable folder and confirm settings, cache
    and logs are written only there.
-4. Candidate for native validation of the Home announcements and focus recovery.
-5. Candidate for native validation of uninstall behavior without creating a profile.
+4. Candidate for native validation: In the desktop app, load and clear Home,
+   cancel a match, and revert a history entry. Confirm each phase is announced
+   once and keyboard or screen-reader focus returns to the expected control.
+5. Candidate for native validation: Run `help` and `help rename` in the
+   in-app console and in the CLI built from the same SHA. Confirm both forms
+   show the expected help, and run `help nosuch` to confirm it lists the valid
+   commands and exits 2.
+6. Candidate for native validation: Apply a Copy plan, then repeat the same
+   Copy apply onto the same destination. Confirm the repeated apply is a no-op
+   and adds no new undo entry.
+7. Candidate for native validation: Uninstall when no profile is present and
+   confirm `%LOCALAPPDATA%\MediaMatch` is still absent afterward.
 
 ## Deliberate boundaries
 
