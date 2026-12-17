@@ -235,6 +235,7 @@ public sealed class LiveRegionAnnouncementObserverTests
         var peerEvents = new List<string>();
 
         Observe(provider, false, false, "No files loaded. Add files to begin.");
+        Observe(provider, true, false, "No files loaded. Add files to begin.");
         Observe(provider, true, true, "Scanning Shows...");
         for (var count = 1; count <= 500; count++)
             Observe(provider, true, true, $"{count} file(s) loaded");
@@ -246,6 +247,7 @@ public sealed class LiveRegionAnnouncementObserverTests
             "500 file(s) loaded",
             "No files loaded. Add files to begin.");
 
+        Observe(provider, true, false, "No files loaded. Add files to begin.");
         Observe(provider, true, true, "Scanning Shows...");
         Observe(provider, true, true, "500 file(s) loaded");
         Observe(provider, false, false, "500 file(s) loaded");
@@ -272,6 +274,50 @@ public sealed class LiveRegionAnnouncementObserverTests
             {
                 peerEvents.Add(peerAnnouncement);
             }
+        }
+    }
+
+    [Fact]
+    public void HomeStatusPolicy_RecognizesRealViewModelInventoryStatuses()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_policy_");
+        try
+        {
+            var path = Path.Combine(root.FullName, "Movie-001.mkv");
+            File.WriteAllText(path, string.Empty);
+            var viewModel = new HomeViewModel();
+            var emptyStatus = viewModel.StatusMessage;
+            viewModel.AddFiles([path]);
+            var loadedStatus = viewModel.StatusMessage;
+            var policy = new HomeStatusAnnouncementPolicy();
+
+            policy.TryGetAnnouncement(
+                    viewModel,
+                    false,
+                    false,
+                    emptyStatus,
+                    out _)
+                .Should().BeFalse();
+            policy.TryGetAnnouncement(
+                    viewModel,
+                    false,
+                    false,
+                    loadedStatus,
+                    out var loadedAnnouncement)
+                .Should().BeTrue();
+            loadedAnnouncement.Should().Be(loadedStatus);
+            policy.TryGetAnnouncement(
+                    viewModel,
+                    false,
+                    false,
+                    emptyStatus,
+                    out var emptyAnnouncement)
+                .Should().BeTrue();
+            emptyAnnouncement.Should().Be(emptyStatus);
+        }
+        finally
+        {
+            Directory.Delete(root.FullName, recursive: true);
         }
     }
 

@@ -325,8 +325,8 @@ public sealed class WinUiSafetyRegressionTests
         var liveSetting = liveRegion.Attribute("AutomationProperties.LiveSetting");
         liveSetting.Should().NotBeNull();
         liveSetting!.Value.Should().Be(
-            "Off",
-            "HomePage owns the event explicitly through LiveRegionAnnouncer");
+            "Polite",
+            "HomePage pairs its live setting with one explicit LiveRegionAnnouncer raise");
     }
 
     [Fact]
@@ -2536,8 +2536,8 @@ public sealed class WinUiSafetyRegressionTests
                 "StatusMessageText");
 
         ((string?)statusMessage.Attribute("AutomationProperties.LiveSetting")).Should().Be(
-            "Off",
-            "the explicit LiveRegionAnnouncer raise must be the only event owner");
+            "Polite",
+            "the explicit raise pairs with a polite live region");
         Regex.Matches(
                 Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
                 @"LiveRegionAnnouncer\.Raise\(\s*StatusMessageText,")
