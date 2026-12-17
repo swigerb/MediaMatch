@@ -12,6 +12,19 @@ internal sealed class HomeStatusAnnouncementPolicy
         bool isBusy,
         string? text,
         out string announcement)
+        => TryGetAnnouncement(
+            provider,
+            isBusy,
+            isLoading: false,
+            text,
+            out announcement);
+
+    public bool TryGetAnnouncement(
+        object provider,
+        bool isBusy,
+        bool isLoading,
+        string? text,
+        out string announcement)
     {
         ArgumentNullException.ThrowIfNull(provider);
         announcement = string.Empty;
@@ -28,6 +41,14 @@ internal sealed class HomeStatusAnnouncementPolicy
 
         if (isBusy)
         {
+            if (isLoading)
+            {
+                _wasBusy = true;
+                _awaitingStartMessage = false;
+                _lastText = currentText;
+                return false;
+            }
+
             if (!_wasBusy)
             {
                 _wasBusy = true;
@@ -55,10 +76,12 @@ internal sealed class HomeStatusAnnouncementPolicy
         }
 
         var completed = _wasBusy;
+        var changed = TextChanged(currentText);
         _wasBusy = false;
         _awaitingStartMessage = false;
         _lastText = currentText;
-        if (!completed)
+        if (!completed &&
+            (!changed || !IsInventoryStatus(currentText)))
             return false;
 
         return TrySetAnnouncement(currentText, out announcement);
@@ -66,6 +89,23 @@ internal sealed class HomeStatusAnnouncementPolicy
 
     private bool TextChanged(string text) =>
         !string.Equals(_lastText, text, StringComparison.Ordinal);
+
+    private static bool IsInventoryStatus(string text)
+    {
+        if (string.Equals(
+                text,
+                "No files loaded. Add files to begin.",
+                StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        const string suffix = " file(s) loaded";
+        return text.EndsWith(suffix, StringComparison.Ordinal) &&
+            int.TryParse(
+                text.AsSpan(0, text.Length - suffix.Length),
+                out _);
+    }
 
     private static bool TrySetAnnouncement(string text, out string announcement)
     {
