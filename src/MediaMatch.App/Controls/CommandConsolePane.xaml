@@ -258,12 +258,7 @@
                         FontFamily="{StaticResource ConsoleMonospaceFontFamily}"
                         AutomationProperties.Name="Media Match command input"
                         AutomationProperties.AutomationId="CommandConsoleInput"
-                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close.">
-                        <TextBox.KeyboardAccelerators>
-                            <KeyboardAccelerator Key="C" Modifiers="Control,Shift"
-                                                 Invoked="CommandConsoleToggleAccelerator_Invoked" />
-                        </TextBox.KeyboardAccelerators>
-                    </TextBox>
+                        AutomationProperties.HelpText="Press Enter to run, Up or Down for history, Escape to cancel, or Ctrl+Shift+C to close." />
                     <Button
                         x:Uid="ConsolePane.Run"
                         Grid.Column="1"

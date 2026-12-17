@@ -460,13 +460,15 @@ public sealed class WinUiSafetyRegressionTests
     {
         var pane = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml"));
-        var toggle = pane.Descendants().Single(element => element.Name.LocalName == "KeyboardAccelerator");
-        toggle.Ancestors().Should().Contain(element =>
-            (string?)element.Attribute("AutomationProperties.AutomationId") == "CommandConsoleInput");
-        ((string?)toggle.Attribute("Key")).Should().Be("C");
-        ((string?)toggle.Attribute("Modifiers")).Should().Be("Control,Shift");
-        Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml.cs").Should().Match(
-            "*args.Key != VirtualKey.Enter || MainWindow.IsKeyDown(VirtualKey.Control)*return;*ViewModel.ExecuteCommand.ExecuteAsync(null)*");
+        pane.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "KeyboardAccelerator" &&
+            (string?)element.Attribute("Key") == "C" &&
+            (string?)element.Attribute("Modifiers") == "Control,Shift");
+        var paneCode = Read("src/MediaMatch.App/Controls/CommandConsolePane.xaml.cs");
+        paneCode.Should()
+            .Match(
+                "*args.Key != VirtualKey.Enter || MainWindow.IsKeyDown(VirtualKey.Control)*return;*ViewModel.ExecuteCommand.ExecuteAsync(null)*")
+            .And.NotContain("CommandConsoleToggleAccelerator_Invoked");
 
         var mainDocument = XDocument.Parse(Read("src/MediaMatch.App/MainWindow.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -503,6 +505,39 @@ public sealed class WinUiSafetyRegressionTests
             .And.NotContain("ConsoleNavigationItem")
             .And.NotContain("_consoleNavigationGate")
             .And.NotContain("_lastPageNavigationSelection");
+        mainCode.Should().NotMatch(
+            "*AddShellAccelerator(*VirtualKey.C*VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift*");
+        mainCode.Should().NotMatch(
+            "*ShellAccelerator_Invoked*sender.Key == VirtualKey.C*sender.Modifiers*Control*Shift*");
+        var previewStart = mainCode.IndexOf(
+            "private async void Shell_PreviewKeyDown",
+            StringComparison.Ordinal);
+        previewStart.Should().BeGreaterThan(-1);
+        var previewEnd = mainCode.IndexOf(
+            "public bool HasOpenModalDialog()",
+            previewStart,
+            StringComparison.Ordinal);
+        previewEnd.Should().BeGreaterThan(previewStart);
+        var previewHandler = mainCode[previewStart..previewEnd];
+        previewHandler.Should()
+            .Contain("KeyboardShortcutPolicy.IsConsoleToggleChord")
+            .And.Contain("args.Key == VirtualKey.C")
+            .And.Contain("KeyboardShortcutPolicy.CanToggleConsole(HasOpenModalDialog())")
+            .And.Contain("args.Handled = true;")
+            .And.Contain("if (!args.KeyStatus.WasKeyDown)")
+            .And.Contain("ToggleConsoleVisibility();")
+            .And.Contain("return;");
+        var toggleRouteEnd = previewHandler.IndexOf(
+            "// A focused button",
+            StringComparison.Ordinal);
+        toggleRouteEnd.Should().BeGreaterThan(0);
+        previewHandler[..toggleRouteEnd].Should().NotContain("IsTextEntryFocused");
+        previewHandler.Split("ToggleConsoleVisibility();").Length.Should().Be(2);
+        previewHandler.IndexOf("args.Handled = true;", StringComparison.Ordinal)
+            .Should().BeLessThan(
+                previewHandler.IndexOf(
+                    "ToggleConsoleVisibility();",
+                    StringComparison.Ordinal));
         Read("src/MediaMatch.App/MediaMatch.App.csproj").Should()
             .NotContain(@"..\Shared\Uno\ConsoleNavigationActivationGate.cs");
 
@@ -1159,7 +1194,9 @@ public sealed class WinUiSafetyRegressionTests
 
         main.Should().Contain("VirtualKey.F1")
             .And.Contain("(VirtualKey)188")
-            .And.Contain("VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift")
+            .And.Contain("KeyboardShortcutPolicy.IsConsoleToggleChord")
+            .And.Contain("IsKeyDown(VirtualKey.Control)")
+            .And.Contain("IsKeyDown(VirtualKey.Shift)")
             .And.Contain("NavigateToSettings();")
             .And.Contain("ShowAsync(new KeyboardShortcutsDialog())");
         main.Should().NotContain("ConsoleAccelerator_Invoked");
