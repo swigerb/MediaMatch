@@ -1,16 +1,18 @@
 name: Winget Publish
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable release tag to receive the WinGet CLI asset
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   publish:
-    # Desktop test prereleases do not distribute the separate CLI package.
-    if: github.event.release.prerelease == false
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -24,9 +26,13 @@ jobs:
       - name: Extract version from tag
         id: version
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          $tag = "${{ github.event.release.tag_name }}"
-          $version = $tag -replace '^v', ''
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw 'release_tag must be a label-less stable version tag.'
+          }
+          $version = $env:RELEASE_TAG -replace '^v', ''
           echo "VERSION=$version" >> $env:GITHUB_OUTPUT
           echo "Extracted version: $version"
 
@@ -170,8 +176,9 @@ jobs:
       - name: Upload ZIP to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: >
-          gh release upload "${{ github.event.release.tag_name }}"
+          gh release upload "$env:RELEASE_TAG"
           "${{ steps.zip.outputs.ZIP_NAME }}"
           --clobber
 

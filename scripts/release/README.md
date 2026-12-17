@@ -97,10 +97,12 @@ unsigned installer. The workflow also does not launch the GUI on the hosted runn
 runner is not native Windows 11 designer sign-off.
 
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
-from the GitHub Releases page or with an explicit maintainer command. Publishing is the event that
-triggers `winget-publish.yml`; the release workflow never performs that transition. Roll back an
-unwanted candidate before publication by deleting that specific draft release manually. The
-workflow does not perform deletion or mutate an existing release.
+from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
+NAS or WinGet automation. The maintainer must explicitly dispatch `nas-build.yml` or
+`winget-publish.yml` with a label-less stable release tag after deciding their artifacts are ready.
+The release workflow never performs that transition or dispatch. Roll back an unwanted candidate
+before publication by deleting that specific draft release manually. The workflow does not perform
+deletion or mutate an existing release.
 
 ## Visual evidence in Windows Sandbox
 

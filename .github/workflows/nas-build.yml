@@ -1,16 +1,18 @@
 name: NAS Package Build
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Stable release tag to receive NAS package assets
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build-nas-packages:
-    # NAS packages remain stable-only while desktop prereleases are tested.
-    if: github.event.release.prerelease == false
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -33,9 +35,14 @@ jobs:
 
       - name: Determine version
         id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
-          VERSION="${TAG#v}"
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release_tag must be a label-less stable version tag." >&2
+            exit 1
+          fi
+          VERSION="${RELEASE_TAG#v}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Publish CLI (${{ matrix.rid }})
@@ -79,12 +86,13 @@ jobs:
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           SPK_ARCH="${{ matrix.spk-arch }}"
           QPKG_ARCH="${{ matrix.qpkg-arch }}"
 
-          gh release upload "${{ github.event.release.tag_name }}" \
+          gh release upload "$RELEASE_TAG" \
             "artifacts/synology/MediaMatch-${VERSION}-${SPK_ARCH}.spk" \
             "artifacts/qnap/MediaMatch_${VERSION}_${QPKG_ARCH}.qpkg" \
             --clobber

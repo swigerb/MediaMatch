@@ -26,6 +26,10 @@ public sealed class WindowsReleaseWorkflowTests
         Path.Combine(RepositoryRoot, "scripts", "release", "pack-windows.ps1");
     private static readonly string ChannelPath =
         Path.Combine(RepositoryRoot, "scripts", "release", "Get-WindowsVelopackChannel.ps1");
+    private static readonly string NasWorkflowPath =
+        Path.Combine(RepositoryRoot, ".github", "workflows", "nas-build.yml");
+    private static readonly string WingetWorkflowPath =
+        Path.Combine(RepositoryRoot, ".github", "workflows", "winget-publish.yml");
 
     [Fact]
     public void Workflow_IsManualMasterOnlyAndUsesOneTrustedJob()
@@ -177,6 +181,25 @@ public sealed class WindowsReleaseWorkflowTests
         packer.Should().Contain("'--channel'," + Environment.NewLine + "    $channel,");
         channelScript.Should().Contain("'win-x64-preview'");
         channelScript.Should().Contain("'win-x64'");
+    }
+
+    [Fact]
+    public void SideEffectWorkflows_AreStableTagDispatchOnly()
+    {
+        foreach (var path in new[] { NasWorkflowPath, WingetWorkflowPath })
+        {
+            var workflow = File.ReadAllText(path);
+
+            GetSideEffectWorkflowViolations(workflow).Should().BeEmpty();
+
+            var automaticPublishMutation = workflow.Replace(
+                "workflow_dispatch:",
+                "release:\n    types: [published]\n  workflow_dispatch:",
+                StringComparison.Ordinal);
+            GetSideEffectWorkflowViolations(automaticPublishMutation)
+                .Should()
+                .NotBeEmpty("publishing must never restore automatic side effects");
+        }
     }
 
     [Theory]
@@ -1146,6 +1169,30 @@ public sealed class WindowsReleaseWorkflowTests
                 "$channel = & $channelScript -Version $projectVersion",
                 StringComparison.Ordinal),
             "pack product version and manifests");
+        return violations.ToArray();
+    }
+
+    private static string[] GetSideEffectWorkflowViolations(string workflow)
+    {
+        var violations = new List<string>();
+        var beforeJobs = workflow[..workflow.IndexOf("\njobs:", StringComparison.Ordinal)];
+        if (!beforeJobs.Contains("workflow_dispatch:", StringComparison.Ordinal) ||
+            !beforeJobs.Contains("release_tag:", StringComparison.Ordinal))
+        {
+            violations.Add("manual release tag dispatch");
+        }
+        if (beforeJobs.Contains("release:", StringComparison.Ordinal) ||
+            workflow.Contains("github.event.release", StringComparison.Ordinal))
+        {
+            violations.Add("automatic release event");
+        }
+        if (!workflow.Contains("RELEASE_TAG", StringComparison.Ordinal) ||
+            !workflow.Contains("^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+                StringComparison.Ordinal))
+        {
+            violations.Add("label-less stable tag guard");
+        }
+
         return violations.ToArray();
     }
 
