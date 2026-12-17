@@ -2,8 +2,8 @@
 
 This is the executable native retest runbook for Microsoft Scout. It validates Candidate T on a separate Windows 11 PC while the maintainer watches. It follows the Candidate S terminology and finding layout:
 
-- Candidate S report: `docs/validation/2026-12-17-candidate-s/README.md`
-- Machine-readable observations: `docs/validation/2026-12-17-candidate-s/observations.json`
+- Candidate S report on branch `origin/docs/native-validation-s-20261217-public`: `docs/validation/2026-12-17-candidate-s/README.md`
+- Machine-readable observations on that branch: `docs/validation/2026-12-17-candidate-s/observations.json`
 - Candidate S source: `1d674fc83ee331791ecc4bfc86f12456489bf206`
 - Candidate S native results: 12 PASS, 6 FAIL, 5 BLOCKED
 
@@ -13,7 +13,7 @@ This document is not independent designer sign-off, release approval or issue cl
 
 Candidate T is the live `swigerb-integration-1-0` integration tip after the merged fix wave, with the package product identity `0.3.0-preview.10`.
 
-Do not copy a source SHA into this runbook. Before testing, the maintainer records the exact 40-character source SHA and the package SHA-256 in the evidence `README.md` identity block. Candidate T remains unverified until that exact source and package are retested. The source SHA and package identity are published only in Scout's evidence report.
+Do not copy a source SHA into this runbook. Before testing, the coordinator's handoff publishes the exact 40-character source SHA; Scout records that SHA and the package SHA-256 again in the evidence `README.md` identity block. Candidate T remains unverified until that exact source and package are retested.
 
 The fix-wave findings and issue mapping are:
 
@@ -31,8 +31,8 @@ F-04, F-05, F-06 and F-10 remain unresolved or explicitly out of the fix wave. S
 ## 2. Ground rules
 
 1. Use a disposable Windows 11 image or approved guest. Never open a real media library, real profile or real account.
-2. Never inspect, modify or delete a real `%LOCALAPPDATA%\MediaMatch` or `%LOCALAPPDATA%\MediaMatch.Desktop` profile.
-3. Before installation, preflight both default paths and stop if either exists. Do not back up, merge or overwrite an existing real profile.
+2. `%LOCALAPPDATA%\MediaMatch` is the default application profile; `%LOCALAPPDATA%\MediaMatch.Desktop` is the Velopack install root. Before installation, allow only existence and metadata checks of both paths. Never read, inspect the contents of, modify or delete either path when it belongs to a real user.
+3. Before installation, preflight both default paths and stop if either exists. The sole exception is the T17 seeded case: only in that disposable image may Scout create `%LOCALAPPDATA%\MediaMatch` with synthetic sentinel files. Do not back up, merge or overwrite any other existing profile.
 4. Use separate disposable directories for settings and logs. Each path must contain `MediaMatch` exactly once.
 5. Set both environment variables in a non-elevated PowerShell session. Open a new shell after setting them and verify the values before Setup.exe.
 6. Do not enter real API keys. A synthetic marker may be used only for redaction testing. The maintainer enters and owns any real-key test.
@@ -65,14 +65,25 @@ The source SHA must match `swigerb-integration-1-0` after any live merge. The pa
 
 Reuse the Candidate S build and installation pattern:
 
-1. Obtain the exact source SHA from the maintainer.
+1. Obtain the coordinator-published exact source SHA.
 2. Do not fetch or add tags, releases or publication state.
-3. Read `scripts/release/README.md` and use `scripts/release/pack-windows.ps1`.
-4. Pass the exact source SHA and a .NET 11.0.101 SDK environment.
-5. The documented Velopack CLI requires a matching .NET 10 runtime. Keep `DOTNET_ROOT` and `DOTNET_HOST_PATH` unset when invoking `vpk.exe`; pass the pinned .NET 11 executable with `-DotNetPath` when required by the script.
-6. Do not build or run in the maintainer's real profile. Use isolated settings and log paths.
-7. Verify the Setup.exe SHA-256 against the maintainer's recorded value.
-8. Record `NotSigned` as the expected Authenticode state unless the maintainer supplied a different approved artifact.
+3. Read `scripts/release/README.md` and `scripts/release/pack-windows.ps1`.
+4. Run `git checkout --detach <sha>` before packaging. The script compares `HEAD` with `-SourceSha` and fails if they differ.
+5. Confirm `Directory.Build.props` names `<Version>0.3.0-preview.10</Version>` and `docs\releases\windows-0.3.0-preview.10.md` exists. If either is not true at the handed-off SHA, mark packaging BLOCKED; do not silently package or test a different identity.
+6. Package that checkout with the equivalent of:
+
+   ```powershell
+   & .\scripts\release\pack-windows.ps1 `
+     -Version 0.3.0-preview.10 `
+     -SourceSha <sha> `
+     -DotNetPath <pinned-dotnet-11.0.101.exe> `
+     -VpkPath <matching-vpk.exe>
+   ```
+
+7. The documented Velopack CLI requires a matching .NET 10 runtime. Keep `DOTNET_ROOT` and `DOTNET_HOST_PATH` unset when invoking `vpk.exe`; pass the pinned .NET 11 executable with `-DotNetPath`.
+8. Do not build or run in the maintainer's real profile. Use isolated settings and log paths.
+9. Verify the Setup.exe SHA-256 against the maintainer's recorded value.
+10. Record `NotSigned` as the expected Authenticode state unless the maintainer supplied a different approved artifact.
 
 No tag, release, workflow run or public publication is allowed for this run.
 
@@ -125,6 +136,13 @@ function Save-Inventory([string]$Dir,[string]$Name) {
 
 Use inventories for Copy, Move, revert and uninstall checks. A passing UI result is not sufficient when the disk state can change.
 
+After all tests and evidence collection, close the app and remove the User-scope overrides:
+
+```powershell
+[Environment]::SetEnvironmentVariable('MEDIAMATCH_SETTINGS_DIR', $null, 'User')
+[Environment]::SetEnvironmentVariable('MEDIAMATCH_LOG_DIR', $null, 'User')
+```
+
 ## 4. Test matrix
 
 The PASS criterion is exact in this matrix. A test that cannot execute is BLOCKED or NOT RUN with a reason, never PASS.
@@ -132,20 +150,20 @@ The PASS criterion is exact in this matrix. A test that cannot execute is BLOCKE
 | Finding or issue | PR | Test ID | What is retested | Pass criterion | Scout verdict |
 |---|---|---|---|---|---|
 | #179 F-01 | #182 | T17 | Isolated uninstall profile creation | Absent profile stays absent; seeded profile metadata remains unchanged; installer and shortcut disappear |  |
-| #29 / #74 F-02 | #186 merged | T7 | Repeat Copy and no-op plans | No work, no History session and no data change |  |
+| #29 / #74 F-02 | #186 merged | T7 | Repeat Copy and no-op plans | Original two Copy sessions only; repeat creates no work; both originals revert 2 to 1 to 0 with sources unchanged |  |
 | #29 / #74 F-02 | #186 merged | T2a-T2g | No-op guidance and accessibility | Informational guidance, no red no-op warning, visible label and reachable keyboard focus |  |
 | #29 / #74 F-02 | #186 merged | T5a | Mixed valid/already-organized batch | Counts and labels agree; only real work is applied and journaled |  |
 | #29 / #74 F-02 | #186 merged | T6 / T6b | Cancelled batch | Cancelled rows are not reported as already organized; processed and unprocessed work are distinguishable |  |
 | #29 / #74 F-02 | #186 merged | T13b | Case-only Move Test Plan | Test Plan keeps a case-only Move applicable; completed Apply renames and cancelled Test Plan changes no files |  |
-| #167 D-27 F-03 | #183 | T12 | 500-file load and clear | Exactly one UIA live-region event per load and clear and exactly one Narrator phrase per operation |  |
-| #47 F-07 | #187 | F-07 | Provider calls during Apply | Positive Match count; Copy Apply and Move Apply each have a zero delta |  |
+| #167 D-27 F-03 | #183 | T12 | 500-file load and clear | Visible text, prefixed UIA Name and Polite events agree; one UIA event and one Narrator phrase per operation |  |
+| #47 F-07 | #187 | F-07 | Provider calls during Apply | Positive Breaking Bad S01E01 "Pilot"/TVmaze 169 baseline; Copy and Move each have zero Apply delta and matching result bytes |  |
 | #180 F-08 | #184 | T5 | Bare and prefixed help | `help` and `help rename` exit 0; unknown target exits 2; no data or provider side effects |  |
 | #181 F-09 | #185 | T9 | Automatic and manual Match cancellation focus | Focus returns to Match or the affected row, never `PART_BackButton` or `PART_PaneToggleButton` |  |
 | #167 D-36 | #185 | T10 | Two successive History reverts | Focus is `HistoryRevertResultToggle`, not a title-bar navigation part |  |
 | #35 / #61 | — | T0, T1, T2, T11 | Install, identity, first Home, visual smoke and persistence | Candidate identity, Home controls and settings persistence match this build |  |
 | #68 | — | T6 | Ambiguous picker cancellation smoke | All choices cancel cleanly and leave data unchanged |  |
 | #41 / #74 | — | T4 | Copy, Move, Test Plan and undo smoke | Exact destinations and hashes, source retention/removal and undo work |  |
-| #131 / #44 | — | T14, T17 | Live-region and Narrator smoke | Human observation is recorded, no inference of speech |  |
+| #131 / #44 | — | T12, T14 | Live-region and Narrator smoke | Human observation is recorded, no inference of speech |  |
 
 ## 5. Per-test procedures
 
@@ -171,12 +189,12 @@ Run the absent-profile case and a seeded-profile case on a fresh disposable imag
 2. Set `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` to separate disposable paths.
 3. Install Candidate T, launch once, exit normally and verify the default profile stays absent.
 4. Open Settings > Apps > Installed apps > Media Match > Uninstall.
-5. Record default-profile existence immediately before uninstall, while removal is visible and after the installed directory disappears.
+5. Record existence and directory creation/last-write metadata immediately before uninstall, while removal is visible and after the installed directory disappears. Record the same three observation points for the seeded case.
 6. Verify the installation and shortcut are removed.
 7. Verify the isolated settings and undo history remain.
-8. Reset the disposable image and pre-seed a synthetic default profile.
-9. Record only sentinel names, lengths and creation/write timestamps.
-10. Repeat installation and removal. The seeded directory and sentinel metadata must remain unchanged.
+8. Reset the disposable image. Only for this T17 seeded case, pre-seed the disposable `%LOCALAPPDATA%\MediaMatch` with synthetic sentinel files.
+9. Record only sentinel names, lengths, creation/last-write timestamps and the directory creation/last-write timestamps.
+10. Repeat installation and removal. The seeded directory and all recorded sentinel and directory metadata must remain unchanged before, during and after uninstall.
 
 PASS only for both absent and seeded cases. Never inspect or delete a real profile.
 
@@ -201,7 +219,18 @@ This smoke does not replace the Candidate T focus and live-region procedures.
 
 ### T5: console help aliases from #184
 
-Run every command in both the in-app console and the terminal CLI. Use `MainNavigationConsole` to open the console.
+Run every command in both the in-app console and a separately built terminal CLI from the same detached source SHA. The installed Velopack package contains `MediaMatch.App.exe`, not the CLI executable; do not try to invoke `MediaMatch.CLI` from the install root.
+
+Use `MainNavigationConsole` to open the in-app console. In a new non-elevated shell with the same `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` values from section 3.3, run:
+
+```powershell
+$env:MEDIAMATCH_SETTINGS_DIR
+$env:MEDIAMATCH_LOG_DIR
+dotnet run --project src\MediaMatch.CLI -- help
+$LASTEXITCODE
+```
+
+Repeat the `dotnet run --project src\MediaMatch.CLI -- <input>` form for each remaining row and record `$LASTEXITCODE` immediately. If the CLI cannot be built from the exact SHA in the disposable environment, mark only the terminal half BLOCKED; continue the in-app half and do not report the whole T5 criterion as PASS.
 
 | Input | Expected output | Exit code |
 |---|---|---:|
@@ -211,7 +240,7 @@ Run every command in both the in-app console and the terminal CLI. Use `MainNavi
 | `--help` | Root command help unchanged | 0 |
 | `rename --help` | Rename command help unchanged | 0 |
 
-All five requests must leave media unchanged, create no provider calls or plan and add no undo entry. The literal path argument `scan help` must retain path meaning.
+All five requests must leave media unchanged, create no provider calls or plan and add no undo entry. The literal path arguments `scan help` and `rename help` must retain path meaning.
 
 Record exact output and exit code. Do not substitute a screenshot for the machine-readable exit code.
 
@@ -221,6 +250,8 @@ Use one explicit output root. Copy a movie and episode in separate sessions usin
 
 - Movie pattern: `Movies/{n} ({y})/{n} ({y}){extension}`
 - Series pattern: `Series/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}`
+- Movie provider identity: Wikidata `Q83495`
+- Episode provider identity: TVmaze `169`
 
 Add the copied outputs to Home and Match them again with Copy.
 
@@ -231,25 +262,26 @@ PASS requires:
 3. `RenameApplyButton` is disabled.
 4. Status and notification say `Already organized. Nothing to apply.`.
 5. No path, hash, size or write-time changes occur.
-6. No new History session or records are created.
+6. No new History session or records are created; History still contains only the two original Copy sessions, each with exactly one record.
+7. Revert the two original Copy sessions. Output count must fall `2 -> 1 -> 0`; both original sources remain unchanged.
 
-Run one mixed batch with one already-organized item and one real Copy. Only the real item may be applied, counted or journaled.
+Run one mixed batch with one already-organized item and one real Copy. Only the real item may be applied, counted or journaled; the resulting History session contains exactly one record.
 
 ### T2a-T2g: no-op guidance and accessibility
 
 For PR #186, verify:
 
-- T2a: `WorkflowGuidanceBar` or `CompactWorkflowGuidance` is Informational and title `Already organized`; there is an actionable Apply state and no instruction to resolve rows.
-- T2b: Human/Narrator check: the row says `<file>, <type>, already organized` once without `warning:`; the Source cell says `Already organized`, not `no match`; the disabled checkbox says `<file>, Already organized, unavailable for Apply`; record whether the no-op outcome is spoken once or twice.
+- T2a: `WorkflowGuidanceBar` or `CompactWorkflowGuidance` is Informational with title `Already organized`, an actionable next step is shown and no instruction to resolve rows is present. `RenameApplyButton` HelpText matches that guidance, while Apply remains disabled in the no-op state.
+- T2b: With Narrator Scan mode off, use Tab and arrow keys for the human/Narrator check. The row says `<file>, <type>, already organized` once without `warning:`; the Source cell says `already organized`, not `no match`; the disabled checkbox says `<file>, Already organized, unavailable for Apply`. Record whether the no-op outcome is spoken once or twice.
 - T2c: In Aquatic and Desert, no red warning line represents the no-op; the focus ring remains visible.
 - T2d: At 520x640 effective pixels (DIP), record display scale, size the window at DIP times scale, and check compact guidance, row labels and metrics for clipping.
-- T2e: Keyboard order is usable, disabled Apply is skipped or announced and Ctrl+Enter does nothing misleading.
+- T2e: Tab order is Match -> file list -> Apply behavior. Disabled Apply is skipped or announced, focus is never lost and Ctrl+Enter does nothing misleading.
 - T2f: Repeat the no-op, mixed-batch and cancellation checks in both Light and Dark. The label and Source text must be readable, the Informational icon and colour correct, and the cancellation warning legible with visible focus rectangles.
 - T2g: If a target becomes identical after Match and before Apply, the post-batch result must be `Already organized. Nothing to apply.` with Informational severity and no History record.
 
 ### T5a: mixed batch labels
 
-In a mixed batch, status, notification and row labels must agree on valid and already-organized counts. Guidance must be Step 3/4, not `No valid matches`.
+In a mixed batch, status, notification and row labels must agree on valid and already-organized counts. Guidance must use the exact title `Step 3 of 4: Review` or `Step 4 of 4: Apply`, as appropriate, not `No valid matches`.
 
 ### T6: cancelled batch and Ambiguous picker smoke
 
@@ -263,7 +295,7 @@ For PR #186, start a multi-file Copy and cancel mid-batch:
 4. Guidance is `New preview required` or `Completed` and tells the user to Choose Match.
 5. History contains only processed files.
 
-T6b cancel accessibility: run the cancelled batch with Narrator, Light, Dark and High Contrast. A cancelled row must say `<file>, warning: Not applied: cancelled before this file was processed.` and never already organized. The Source cell is not already organized. Confirm the Apply HelpText explains the disabled state and live keyboard focus remains usable.
+T6b cancel accessibility: run the cancelled batch with Narrator, Light, Dark and High Contrast. A cancelled row Name must be `<file>, <type>, <status>, warning: Not applied: cancelled before this file was processed.` and never already organized. The Source cell is not already organized. Confirm the Apply HelpText explains the disabled state and live keyboard focus remains usable.
 
 ### T13b: Test Plan and case-only Move
 
@@ -272,7 +304,7 @@ Run both a case-only Move and a repeat Copy:
 - For case-only Move `movie.mkv` -> `Movie.mkv`, Test Plan must retain the row as applicable, Apply must perform the rename and completed status must be announced once.
 - For repeat Copy, Test Plan must report no applicable work and the no-op state must not create a History record.
 - A cancelled Test Plan must say `Test Plan cancelled — <N> checked; no files changed.` and leave rows checked.
-- `Apply` remains keyboard-reachable after a completed Test Plan and Ctrl+Enter performs the applicable action.
+- `Apply` remains keyboard-reachable and available after both a completed Test Plan and a cancelled Test Plan; after the completed case, Ctrl+Enter performs the applicable action.
 
 ### T9: automatic and manual Match focus recovery from #185
 
@@ -284,15 +316,15 @@ Set up an ambiguous two-row disposable episode batch.
 4. Escape safety: no row is approved, Apply stays unavailable, no row is removed and source files remain unchanged.
 5. **T9 manual path.** Invoke `ChooseMatchButton`, press Escape in `MatchRecoveryDialog`, and confirm focus returns to the invoker or affected row action, never `PART_BackButton`.
 6. **Theme and size matrix.** Run automatic and manual recovery in Dark and Light, at default size and 520x640 effective pixels (DIP).
-7. **Status and focus speech after Match.** Record whether Narrator speaks the final status and final focus target. Never substitute UIA text for speech.
-8. **T9 Narrator.** After the last Escape, the final settled announcement must name the Match or row action, not Back or Navigation.
+7. **Status and focus speech after Match.** Record whether Narrator speaks the final status `N valid; N need review` and the final focus target. Never substitute UIA text for speech.
+8. **T9 Narrator.** After the last Escape, the final settled announcement must be `Match and preview files, button` or the row action. Record separately whether Back or Navigation is spoken transiently; transient speech is an observation, while the final settled target remains the PASS criterion.
 9. **High Contrast.** In Aquatic and Desert, repeat automatic and manual recovery and check the focus ring.
 10. **Ctrl+M.** Press Ctrl+M from a review row and from the source list. Focus stays where the shortcut was pressed.
 11. **Moving away during Match.** Start Match, then Tab to the source list or a navigation item before it finishes. Focus is not pulled back.
 
 Fresh launch with no back stack:
 
-12. Launch Home as the first page.
+12. Launch Home as the first page and confirm the Back button is hidden.
 13. Open automatic recovery and press Escape.
 14. Confirm focus is not on `PART_PaneToggleButton`; the settled element is Match or the affected row action.
 
@@ -311,8 +343,9 @@ Open History and run Revert twice on two separate sessions.
 7. Run this check in Dark and Light at default size and 520x640 effective pixels (DIP).
 8. **T10 Narrator.** On both reverts, Narrator announces the summary and collapsed or expanded state; Enter or Space expands the result and exposes per-entry results.
 9. **Tab sequence.** The Tab count from `UndoSelectedSessionButton` to `HistorySessionList` is the same before and after a revert.
-10. **520x640 layout.** The History Expander header is fully visible and unclipped, and a focused control is scrolled into view.
-11. **Failed revert.** On the `Revert error:` path, record the final focus owner.
+10. **High Contrast.** Repeat T10 in both Aquatic and Desert and check the focus ring.
+11. **520x640 layout.** The History Expander header is fully visible and unclipped, and a focused control is scrolled into view.
+12. **Failed revert.** On the `Revert error:` path, record the final focus owner.
 
 ### T12: Home announcements from #183
 
@@ -326,23 +359,24 @@ Record for each listener:
 - visible text
 - load or clear phase
 
-Expected LiveSetting is 1 for Polite.
+Expected `UIA_LiveSettingPropertyId` (`30135`) is **1 (Polite)**. The visible `Text` and UIA `Name` intentionally differ only by the panel prefix.
 
 1. Add the 500-file synthetic folder.
 2. Confirm the visible load count is exactly `500`.
-3. Every listener must record exactly one event during load with Name `Rename: 500 file(s) loaded`.
+3. Every listener must record exactly one event during load with Name `Rename: 500 file(s) loaded`; the visible text is `500 file(s) loaded`.
 4. Select all sources and remove the selection.
-5. Confirm the visible clear text is `Rename: No files loaded. Add files to begin.`.
-6. Every listener must record exactly one event during clear with that Name.
+5. Confirm the visible clear text is `No files loaded. Add files to begin.`.
+6. Every listener must record exactly one event during clear with Name `Rename: No files loaded. Add files to begin.`.
 7. Repeat load and clear once. Cumulative per listener must be load 2 and clear 2.
-8. Run both listeners and require agreement on timestamps, text and LiveSetting.
+8. Compare both listeners and require agreement on event ordering, timestamps, element `StatusMessageText`, visible text, UIA Name, LiveSetting and per-phase counts. Do not compare only the final cumulative count.
 
 Narrator pass, on the maintainer's second Windows 11 PC:
 
-1. Turn Narrator on.
-2. Listen while loading and clearing the 500-file folder.
-3. Record the verbatim spoken phrase and count.
-4. A double load phrase or missing clear phrase fails T12.
+1. Use the maintainer's second Windows 11 PC with Narrator at default verbosity.
+2. Open the Rename tab and put focus on the file list.
+3. Listen while loading and clearing the 500-file folder, including the repeated cycle. Record the verbatim spoken phrase and count for every phase; expect one `Rename: 500 file(s) loaded` on load and one `Rename: No files loaded. Add files to begin.` on clear, with no per-file burst.
+4. Spot-check one Match terminal `Preview ready: ...` announcement, one Apply plus Undo cycle and one unsupported-file drop; each must announce once.
+5. A silence, double phrase or per-file burst fails D-27. NVDA is optional; if tested, report NVDA separately from Narrator.
 
 UIA pass and Narrator pass are separate. A passing UIA count does not pass speech.
 
@@ -350,18 +384,21 @@ UIA pass and Narrator pass are separate. A passing UIA count does not pass speec
 
 Use a local counting provider or capture the provider HTTP request log.
 
-1. Run Match for a known TVmaze episode.
-2. Record the Match provider search/fetch count.
-3. Record the expected episode identity, season, episode and title.
-4. Apply the reviewed Copy plan.
-5. The provider count delta between before and after Apply must be zero.
-6. Repeat with a fresh disposable file for a reviewed Move plan.
-7. The Move Apply count delta must also be zero.
+1. Run Match for Breaking Bad S01E01.
+2. Require at least one counted search or fetch event. A zero baseline means BLOCKED, not PASS, because the counter's positive control did not run.
+3. Record the expected identity: series `Breaking Bad`, season `1`, episode `1`, title `Pilot`, provider identity TVmaze `169`.
+4. Apply the reviewed Copy plan. Capture the provider count immediately before Apply and after Apply.
+5. Require zero new search/fetch events and no new provider HTTP request in the Copy Apply window.
+6. Verify the destination bytes and SHA-256 exactly equal the original; separately verify the source bytes and SHA-256 remain unchanged.
+7. Repeat from fresh disposable files for a reviewed Move plan.
+8. Require zero new search/fetch events and no new provider HTTP request in the Move Apply window.
+9. Verify the destination bytes and SHA-256 exactly equal the original and the source is absent.
 
 PASS additionally requires:
 
-- exact reviewed destination
-- source bytes and SHA-256 unchanged after Copy
+- exact reviewed destination for Copy and Move
+- destination bytes and SHA-256 equal to the original for both Copy and Move
+- source bytes and SHA-256 unchanged after Copy, as a separate check
 - source absent after Move
 - one undo record with reviewed session, path and action identity
 
@@ -369,7 +406,9 @@ Do not infer provider behavior from missing telemetry. No count data means BLOCK
 
 ### T11: settings persistence and corrupt-file smoke
 
-Change the theme and Save, restart and reopen Settings. Verify persistence. With the app closed, copy `settings.json` to the evidence folder, lock it exclusively, attempt Save and record retry or failure behavior. Restore the file and replace it with `{ not json`, launch once and confirm the app remains responsive.
+Change the theme and Save, restart and reopen Settings. Verify persistence.
+
+For the locked-file check, close the app first, copy the isolated `settings.json` to the evidence folder, then hold the evidence-verified profile file open exclusively. Launch the app while the lock is held, open Settings, change a setting and attempt Save; only after recording the retry or failure behavior, close the app and dispose the lock handle. This sequence ensures the lock exists before Save. Restore the file, then replace it with `{ not json`, launch once and confirm the app remains responsive.
 
 Restore from the evidence copy before the next test.
 
@@ -400,6 +439,7 @@ The following are known, but are not Candidate T fix targets:
 | F-05 diagnostics version format | Candidate S showed full ProductVersion in diagnostics; this is a contract question, not a fix-wave defect | Record the exact build contract; do not report F-05 as a regression |
 | F-06 console timing | Candidate S measurements included driver and sampling overhead and did not establish app slowdown | NOT RUN unless a separate release gate asks for isolated timing |
 | F-10 OMDb visibility | It was an observation and remains a separate maintainer/credential decision | Do not retest or report as a Candidate T fix |
+| T3 console toggle | Candidate S could not isolate app latency from driver and sampling overhead | NOT RUN unless the maintainer explicitly requests the original T3 timing exercise; then use the coordinator runbook wording and record that no Candidate T regression verdict is implied |
 | T13 Explorer drag-and-drop | Harness cannot prove real Explorer drag; no fix is present | BLOCKED unless the maintainer drags by hand |
 | T14 Narrator and UIA | No speech or independent audio evidence can be inferred | BLOCKED if there is no audio; verify the UIA portions separately |
 | T15 real OMDb | No real credential or live OMDb lookup is available | BLOCKED for credential-dependent work |
@@ -494,12 +534,28 @@ Copy this table into the evidence README:
 | T0 | NOT RUN |  |  |
 | T1 | NOT RUN |  |  |
 | T2 | NOT RUN |  |  |
+| T2a | NOT RUN |  |  |
+| T2b | NOT RUN |  |  |
+| T2c | NOT RUN |  |  |
+| T2d | NOT RUN |  |  |
+| T2e | NOT RUN |  |  |
+| T2f | NOT RUN |  |  |
+| T2g | NOT RUN |  |  |
+| T3 | NOT RUN |  | Maintainer-optional |
+| T4 | NOT RUN |  |  |
 | T5 | NOT RUN |  |  |
+| T5a | NOT RUN |  |  |
 | T6 | NOT RUN |  |  |
+| T6b | NOT RUN |  |  |
 | T7 | NOT RUN |  |  |
 | T9 | NOT RUN |  |  |
 | T10 | NOT RUN |  |  |
+| T11 | NOT RUN |  |  |
 | T12 | NOT RUN |  |  |
+| T13 | NOT RUN |  | Use BLOCKED if a real Explorer drag is attempted but unavailable |
+| T13b | NOT RUN |  |  |
+| T14 | NOT RUN |  | Use BLOCKED if speech/audio evidence is unavailable |
+| T15 | NOT RUN |  | Use BLOCKED when the maintainer does not provide a real credential |
 | T17 | NOT RUN |  |  |
 | F-07 | NOT RUN |  |  |
 
