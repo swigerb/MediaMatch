@@ -337,12 +337,14 @@
                 Icon="Play"
                 Label="Match"
                 IsCompact="False"
-                Command="{x:Bind ViewModel.MatchCommand}"
                 ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 ToolTipService.Placement="Right"
                 AutomationProperties.Name="Match and preview files"
                 AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
                 AutomationProperties.AcceleratorKey="Control+M"
+                x:Name="MatchPreviewButton"
+                Click="MatchPreviewButton_Click"
+                IsEnabled="{x:Bind ViewModel.CanMatchFiles, Mode=OneWay}"
                 AutomationProperties.AutomationId="MatchPreviewButton" />
             <AppBarButton
                 Icon="Accept"

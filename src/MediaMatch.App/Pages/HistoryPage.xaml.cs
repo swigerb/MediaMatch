@@ -1,7 +1,10 @@
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 
 namespace MediaMatch.App.Pages;
 
@@ -9,6 +12,7 @@ public sealed partial class HistoryPage : Page
 {
     public HistoryViewModel ViewModel { get; }
     private readonly List<LiveRegionAnnouncementObserver> _liveRegionObservers;
+    private int? _pendingHistoryFocusSessionIndex;
 
     public HistoryPage()
     {
@@ -40,6 +44,7 @@ public sealed partial class HistoryPage : Page
         {
             foreach (var observer in _liveRegionObservers)
                 observer.Detach();
+            ViewModel.RevertCompleted -= ViewModel_RevertCompleted;
         };
     }
 
@@ -47,7 +52,94 @@ public sealed partial class HistoryPage : Page
     {
         foreach (var observer in _liveRegionObservers)
             observer.Attach();
+        ViewModel.RevertCompleted -= ViewModel_RevertCompleted;
+        ViewModel.RevertCompleted += ViewModel_RevertCompleted;
         await ViewModel.LoadHistoryCommand.ExecuteAsync(null);
+    }
+
+    private async void UndoSelectedSession_Click(
+        object sender,
+        RoutedEventArgs args)
+    {
+        if (!ViewModel.RevertSelectedCommand.CanExecute(null))
+            return;
+
+        _pendingHistoryFocusSessionIndex =
+            ViewModel.FilteredSessions.IndexOf(ViewModel.SelectedSession!);
+        try
+        {
+            await ViewModel.RevertSelectedCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            _pendingHistoryFocusSessionIndex = null;
+        }
+    }
+
+    private void ViewModel_RevertCompleted(object? sender, EventArgs args)
+    {
+        var previousSessionIndex = _pendingHistoryFocusSessionIndex ?? 0;
+        DispatcherQueue.TryEnqueue(() =>
+            RestoreHistoryRevertFocus(previousSessionIndex));
+    }
+
+    private void RestoreHistoryRevertFocus(
+        int previousSessionIndex,
+        int retryCount = 0)
+    {
+        LastUndoResultExpander.UpdateLayout();
+        var headerToggle = FindDescendant<ToggleButton>(
+            LastUndoResultExpander,
+            toggle => toggle.IsLoaded && toggle.Visibility == Visibility.Visible);
+        if (headerToggle is not null)
+        {
+            AutomationProperties.SetAutomationId(
+                headerToggle,
+                "HistoryRevertResultToggle");
+            headerToggle.UseSystemFocusVisuals = true;
+            if (headerToggle.Focus(FocusState.Keyboard))
+                return;
+        }
+
+        if (retryCount == 0)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+                RestoreHistoryRevertFocus(
+                    previousSessionIndex,
+                    retryCount + 1));
+            return;
+        }
+
+        var sessionIndex = FocusReturnPolicy.SelectHistorySessionIndex(
+            previousSessionIndex,
+            HistorySessionList.Items.Count);
+        var sessionHeader = sessionIndex is int index
+            ? HistorySessionList.ContainerFromIndex(index) as Control
+            : null;
+        var candidates = new[]
+        {
+            new FocusReturnCandidate<Control>(
+                "HistorySessionHeader",
+                sessionHeader,
+                CanReceiveFocus(sessionHeader)),
+            new FocusReturnCandidate<Control>(
+                "HistorySessionList",
+                HistorySessionList,
+                CanReceiveFocus(HistorySessionList)),
+            new FocusReturnCandidate<Control>(
+                "UndoSelectedSessionButton",
+                UndoSelectedSessionButton,
+                CanReceiveFocus(UndoSelectedSessionButton)),
+            new FocusReturnCandidate<Control>(
+                "HistorySearchBox",
+                HistorySearchBox,
+                CanReceiveFocus(HistorySearchBox))
+        };
+        foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
+        {
+            if (target.Focus(FocusState.Keyboard))
+                return;
+        }
     }
 
     public static string EntryAutomationName(string originalPath, string newPath) =>
@@ -60,5 +152,26 @@ public sealed partial class HistoryPage : Page
     {
         if (sender is Button { Tag: HistoryEntryViewModel entry })
             await ViewModel.RevealEntryCommand.ExecuteAsync(entry);
+    }
+
+    private static bool CanReceiveFocus(Control? control) =>
+        control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    private static T? FindDescendant<T>(
+        DependencyObject root,
+        Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match && predicate(match))
+                return match;
+            var descendant = FindDescendant(child, predicate);
+            if (descendant is not null)
+                return descendant;
+        }
+
+        return null;
     }
 }

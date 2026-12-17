@@ -521,10 +521,7 @@ public sealed partial class HomePage : Page
         }
 
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        if (button.IsLoaded && button.IsEnabled)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(button, "MatchByProviderIdButton", pair);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -537,10 +534,84 @@ public sealed partial class HomePage : Page
         }
 
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        if (button.IsLoaded)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(button, "ChooseMatchButton", pair);
+    }
+
+    private async void MatchPreviewButton_Click(
+        object sender,
+        RoutedEventArgs args) =>
+        await RunMatchWithFocusReturnAsync();
+
+    private async Task RunMatchWithFocusReturnAsync()
+    {
+        if (!ViewModel.MatchCommand.CanExecute(null))
+            return;
+
+        var returnTarget = MatchPreviewButton;
+        await ViewModel.MatchCommand.ExecuteAsync(null);
+        RestoreReviewFocus(returnTarget, "MatchPreviewButton", affectedRow: null);
+    }
+
+    private void RestoreReviewFocus(
+        Control invoker,
+        string automationId,
+        PairedReviewItemViewModel? affectedRow) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            var affectedRowAction =
+                FindActionableReviewControl(affectedRow);
+            var rowAction = FindActionableReviewControl();
+            var candidates = new[]
+            {
+                new FocusReturnCandidate<Control>(
+                    automationId,
+                    invoker,
+                    CanReceiveFocus(invoker)),
+                new FocusReturnCandidate<Control>(
+                    "ChooseMatchButton",
+                    affectedRowAction,
+                    CanReceiveFocus(affectedRowAction)),
+                new FocusReturnCandidate<Control>(
+                    "ChooseMatchButton",
+                    rowAction,
+                    CanReceiveFocus(rowAction)),
+                new FocusReturnCandidate<Control>(
+                    "PairedReviewList",
+                    PairedReviewList,
+                    CanReceiveFocus(PairedReviewList))
+            };
+            foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
+            {
+                if (target.Focus(FocusState.Keyboard))
+                    return;
+            }
+        });
+
+    private Control? FindActionableReviewControl(
+        PairedReviewItemViewModel? affectedRow = null)
+    {
+        for (var index = 0; index < PairedReviewList.Items.Count; index++)
+        {
+            if (affectedRow is not null &&
+                !ReferenceEquals(PairedReviewList.Items[index], affectedRow))
+            {
+                continue;
+            }
+
+            if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)
+                continue;
+
+            var target = FindDescendant<Control>(
+                container,
+                child =>
+                    CanReceiveFocus(child) &&
+                    AutomationProperties.GetAutomationId(child) is
+                        "ChooseMatchButton" or "MatchByProviderIdButton");
+            if (target is not null)
+                return target;
+        }
+
+        return null;
     }
 
     private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
@@ -656,7 +727,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.M when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(ViewModel.MatchCommand.CanExecute(null)))
-                    await ViewModel.MatchCommand.ExecuteAsync(null);
+                    await RunMatchWithFocusReturnAsync();
                 break;
 
             case VirtualKey.T when
@@ -820,6 +891,27 @@ public sealed partial class HomePage : Page
         }
 
         return false;
+    }
+
+    private static bool CanReceiveFocus(Control? control) =>
+        control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    private static T? FindDescendant<T>(
+        DependencyObject root,
+        Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match && predicate(match))
+                return match;
+            var descendant = FindDescendant(child, predicate);
+            if (descendant is not null)
+                return descendant;
+        }
+
+        return null;
     }
 
     private void SelectAllSourceFiles_Click(object sender, RoutedEventArgs e)

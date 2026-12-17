@@ -1,0 +1,92 @@
+using System.Xml.Linq;
+using FluentAssertions;
+
+namespace MediaMatch.App.Tests.ViewModels;
+
+public sealed class FocusReturnUiRegressionTests
+{
+    [Fact]
+    public void HomePage_MatchAndManualRecoveryShareInReviewFocusRestoration()
+    {
+        var xaml = XDocument.Parse(Read(
+            "src/MediaMatch.App/Pages/HomePage.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var matchButton = xaml.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "MatchPreviewButton");
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        ((string?)matchButton.Attribute("Command")).Should().BeNull();
+        ((string?)matchButton.Attribute("Click")).Should()
+            .Be("MatchPreviewButton_Click");
+        ((string?)matchButton.Attribute(xamlNamespace + "Name")).Should()
+            .Be("MatchPreviewButton");
+        ((string?)matchButton.Attribute("IsEnabled")).Should().Contain(
+            "ViewModel.CanMatchFiles");
+        code.Should().Contain("await ViewModel.MatchCommand.ExecuteAsync(null);")
+            .And.Contain(
+                "var returnTarget = MatchPreviewButton;")
+            .And.Contain(
+                "RestoreReviewFocus(returnTarget, \"MatchPreviewButton\", affectedRow: null)")
+            .And.Contain(
+                "RestoreReviewFocus(button, \"ChooseMatchButton\", pair)")
+            .And.Contain("target.Focus(FocusState.Keyboard)");
+    }
+
+    [Fact]
+    public void HistoryPage_RevertCompletionTargetsResultHeaderWithoutExtraExpanderTabStop()
+    {
+        var xaml = XDocument.Parse(Read(
+            "src/MediaMatch.App/Pages/HistoryPage.xaml"));
+        var expander = xaml.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(
+                    XNamespace.Get(
+                        "http://schemas.microsoft.com/winfx/2006/xaml") +
+                    "Name") == "LastUndoResultExpander");
+        var code = Read("src/MediaMatch.App/Pages/HistoryPage.xaml.cs");
+        var viewModelCode = Read(
+            "src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
+
+        ((string?)expander.Attribute("IsTabStop")).Should().BeNull();
+        code.Should().Contain(
+                "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
+            .And.Contain("FindDescendant<ToggleButton>")
+            .And.Contain(
+                "\"HistoryRevertResultToggle\"")
+            .And.Contain("LastUndoResultExpander.UpdateLayout()")
+            .And.Contain("headerToggle.Focus(FocusState.Keyboard)");
+        viewModelCode.IndexOf(
+                "await LoadHistoryAsync();",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(viewModelCode.IndexOf(
+                "RevertCompleted?.Invoke(this, EventArgs.Empty);",
+                StringComparison.Ordinal));
+    }
+
+    private static string Read(string relativePath) =>
+        File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
+
+    private static string FindRepositoryRoot()
+    {
+        foreach (var start in new[]
+                 {
+                     Directory.GetCurrentDirectory(),
+                     AppContext.BaseDirectory
+                 })
+        {
+            for (var directory = new DirectoryInfo(start);
+                 directory is not null;
+                 directory = directory.Parent)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "MediaMatch.slnx")))
+                    return directory.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException(
+            "Could not locate the MediaMatch repository root.");
+    }
+}
