@@ -341,7 +341,7 @@ Settings are stored at `%LOCALAPPDATA%\MediaMatch\settings.json`. API keys are e
 
 Structured Serilog logs are written to `%LOCALAPPDATA%\MediaMatch\logs\mediamatch-YYYYMMDD.log`,
 with 14 rolling files retained. Each event includes the application version/revision, process ID,
-and run ID. Logging starts before Velopack and WinRT initialization. Startup phases, successful
+and run ID. Velopack lifecycle hooks are dispatched first and exit without logging; for normal launches, logging starts before WinRT and XAML initialization. Startup phases, successful
 initial navigation, XAML binding failures, unhandled exceptions, background-task failures, and
 normal shutdown are recorded. Fatal XAML exceptions are logged, not marked as handled.
 

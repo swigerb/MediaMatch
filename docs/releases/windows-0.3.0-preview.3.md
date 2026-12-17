@@ -16,7 +16,7 @@ identity so an installed preview.2 can upgrade in place.
 - Existing-profile startup no longer fails resolving `MediaDetector` for
   `ProductionWorkflowSettings` when opening Home. Desktop composition uses the shared
   application registrations, and the production Home and panel graph is covered directly.
-- Serilog starts before Velopack/WinRT, includes version, process and run identifiers,
+- Velopack lifecycle hooks are dispatched first and exit without logging; for normal launches, Serilog starts before WinRT and XAML initialization, includes version, process and run identifiers,
   and records startup phases, successful navigation, binding failures, fatal exceptions,
   background task failures, and shutdown. Fatal XAML exceptions are not swallowed.
   See [Windows startup diagnostics](../../README.md#windows-startup-diagnostics).
