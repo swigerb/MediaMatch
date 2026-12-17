@@ -230,6 +230,7 @@ public sealed class HomeWorkflowStateTests
     }
 
     [Theory]
+    [InlineData("1.0.0+0123456789", "v1.0.0")]
     [InlineData("0.3.0-preview.2+0123456789", "v0.3.0-preview.2")]
     [InlineData("v0.3.0-preview.2", "v0.3.0-preview.2")]
     [InlineData(null, "v0.0.0")]
