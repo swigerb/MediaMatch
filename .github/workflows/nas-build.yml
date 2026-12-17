@@ -25,8 +25,34 @@ jobs:
             qpkg-arch: aarch64
 
     steps:
+      - name: Validate stable release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "release_tag must be a strict label-less stable SemVer tag." >&2
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          persist-credentials: false
+
+      - name: Require published stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          state="$(gh release view "$RELEASE_TAG" \
+            --json isDraft,isPrerelease \
+            --jq '[(.isDraft|tostring),(.isPrerelease|tostring)] | join(",")')"
+          if [[ "$state" != "false,false" ]]; then
+            echo "Release $RELEASE_TAG must exist, be published, and not be a prerelease." >&2
+            exit 1
+          fi
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -38,8 +64,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "release_tag must be a label-less stable version tag." >&2
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "release_tag must be a strict label-less stable SemVer tag." >&2
             exit 1
           fi
           VERSION="${RELEASE_TAG#v}"

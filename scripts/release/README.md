@@ -81,9 +81,10 @@ separately. Existing drafts are never deleted or replaced, and release upload ne
 mode.
 
 Binaries remain local to that single job. No `upload-artifact` or `download-artifact` transfer is
-used: the original Velopack filenames are uploaded to a newly created draft prerelease, downloaded
-back with the same job token, and compared by filename, size, SHA-256 and payload manifest. The
-workflow verifies the release identity, target SHA, exact tag, draft/prerelease flags and exact
+used: the original Velopack filenames are uploaded to a newly created draft (prerelease or stable,
+as selected), downloaded back with the same job token, and compared by filename, size, SHA-256 and
+payload manifest. The workflow verifies the release identity, target SHA, exact tag,
+draft/prerelease flags and exact
 asset set before and after transfer. Because GitHub's release listing is eventually consistent,
 post-mutation checks poll for at most 120 seconds only while the draft is absent or the uploaded
 asset set is still a strict subset. Other observed changes fail immediately. The upload and

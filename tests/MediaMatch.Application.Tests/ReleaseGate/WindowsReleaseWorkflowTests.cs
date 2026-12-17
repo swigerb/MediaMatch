@@ -100,9 +100,11 @@ public sealed class WindowsReleaseWorkflowTests
 
         beforeJobs.Should().MatchRegex(
             @"(?m)^      prerelease:\s*$[\s\S]*?^        default: true\s*$");
+        workflow.Should().Contain("$versionPattern = '^(0|[1-9][0-9]*)");
         workflow.Should().Contain(
-            "$versionHasPrereleaseLabel = $version -match " +
-            "'^[0-9]+\\.[0-9]+\\.[0-9]+-'");
+            "$versionMatch = [regex]::Match($version, $versionPattern)");
+        workflow.Should().Contain(
+            "$versionHasPrereleaseLabel = $versionMatch.Groups['prerelease'].Success");
         workflow.Should().Contain(
             "Requested prerelease=$expectedPrerelease does not agree with version " +
             "'$version'.");
@@ -112,6 +114,9 @@ public sealed class WindowsReleaseWorkflowTests
             .Count
             .Should()
             .Be(5);
+        File.ReadAllText(ReleaseDraftPath).Should().Contain(
+            "[Parameter(Mandatory)]" + Environment.NewLine +
+            "    [bool]$ExpectedPrerelease");
     }
 
     [Fact]
@@ -199,12 +204,32 @@ public sealed class WindowsReleaseWorkflowTests
             GetSideEffectWorkflowViolations(automaticPublishMutation)
                 .Should()
                 .NotBeEmpty("publishing must never restore automatic side effects");
+
+            var branchCheckoutMutation = workflow.Replace(
+                "ref: refs/tags/${{ inputs.release_tag }}",
+                "ref: ${{ github.ref }}",
+                StringComparison.Ordinal);
+            GetSideEffectWorkflowViolations(branchCheckoutMutation)
+                .Should()
+                .NotBeEmpty("the dispatched branch must never replace the release tag");
+
+            var releaseStateMutation = workflow.Replace(
+                "--json isDraft,isPrerelease",
+                "--json tagName",
+                StringComparison.Ordinal);
+            GetSideEffectWorkflowViolations(releaseStateMutation)
+                .Should()
+                .NotBeEmpty("builds must fail unless the published stable state is checked");
         }
     }
 
     [Theory]
     [InlineData("workflow", "--target $env:RELEASE_SOURCE_SHA", "")]
     [InlineData("workflow", "--draft `", "")]
+    [InlineData(
+        "workflow",
+        "--draft `",
+        "--draft `" + "\n" + "            --prerelease `")]
     [InlineData("workflow", "@prereleaseArguments", "@()")]
     [InlineData(
         "workflow",
@@ -1143,6 +1168,12 @@ public sealed class WindowsReleaseWorkflowTests
             "gh release create $env:RELEASE_TAG", StringComparison.Ordinal) &&
             workflow.Contains("--draft `", StringComparison.Ordinal) &&
             workflow.Contains("@prereleaseArguments", StringComparison.Ordinal) &&
+            !GetWorkflowReleaseCreateCommand(workflow).Contains(
+                "--prerelease",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$prereleaseArguments += '--prerelease'",
+                StringComparison.Ordinal) &&
             !workflow.Contains("gh release delete", StringComparison.Ordinal) &&
             !workflow.Contains("gh release edit", StringComparison.Ordinal) &&
             !workflow.Contains("--clobber", StringComparison.Ordinal),
@@ -1171,8 +1202,18 @@ public sealed class WindowsReleaseWorkflowTests
             absent.Contains("ls-remote --tags", StringComparison.Ordinal),
             "collision and tag guards");
         Require(workflow.Contains(
-            "$expectedPrerelease -ne $versionHasPrereleaseLabel",
+            "$versionPattern = '^(0|[1-9][0-9]*)",
             StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$versionMatch = [regex]::Match($version, $versionPattern)",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$versionHasPrereleaseLabel = " +
+                "$versionMatch.Groups['prerelease'].Success",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$expectedPrerelease -ne $versionHasPrereleaseLabel",
+                StringComparison.Ordinal) &&
             Regex.Matches(
                 workflow,
                 @"-ExpectedPrerelease \$expectedPrerelease").Count == 5,
@@ -1222,13 +1263,65 @@ public sealed class WindowsReleaseWorkflowTests
             violations.Add("automatic release event");
         }
         if (!workflow.Contains("RELEASE_TAG", StringComparison.Ordinal) ||
-            !workflow.Contains("^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+            !workflow.Contains(
+                "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
                 StringComparison.Ordinal))
         {
             violations.Add("label-less stable tag guard");
         }
 
+        var validationIndex = workflow.IndexOf(
+            "Validate stable release tag",
+            StringComparison.Ordinal);
+        var checkoutIndex = workflow.IndexOf(
+            "ref: refs/tags/${{ inputs.release_tag }}",
+            StringComparison.Ordinal);
+        var releaseStateIndex = workflow.IndexOf(
+            "gh release view",
+            StringComparison.Ordinal);
+        var buildIndex = workflow.IndexOf("Setup .NET", StringComparison.Ordinal);
+        if (validationIndex < 0 ||
+            checkoutIndex <= validationIndex ||
+            releaseStateIndex <= checkoutIndex ||
+            buildIndex <= releaseStateIndex)
+        {
+            violations.Add("validated tag checkout and release-state ordering");
+        }
+        if (!workflow.Contains(
+                "ref: refs/tags/${{ inputs.release_tag }}",
+                StringComparison.Ordinal) ||
+            !workflow.Contains("persist-credentials: false", StringComparison.Ordinal) ||
+            !workflow.Contains("--json isDraft,isPrerelease", StringComparison.Ordinal) ||
+            !workflow.Contains("false,false", StringComparison.Ordinal))
+        {
+            violations.Add("release tag provenance and published stable state");
+        }
+
+        var runBlocks = Regex.Matches(
+            workflow,
+            @"(?m)^        run: \|[ \t]*$\n(?<run>(?:^[ \t]{10}.*(?:\n|$))*)",
+            RegexOptions.CultureInvariant);
+        if (runBlocks.Any(match =>
+                match.Groups["run"].Value.Contains("${{ inputs.", StringComparison.Ordinal)))
+        {
+            violations.Add("input interpolation inside script text");
+        }
+
         return violations.ToArray();
+    }
+
+    private static string GetWorkflowReleaseCreateCommand(string workflow)
+    {
+        var start = workflow.IndexOf(
+            "gh release create $env:RELEASE_TAG",
+            StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return string.Empty;
+        }
+
+        var end = workflow.IndexOf("--notes-file", start, StringComparison.Ordinal);
+        return end < start ? workflow[start..] : workflow[start..end];
     }
 
     private static string[] GetJobNames(string workflow)

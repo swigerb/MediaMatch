@@ -90,7 +90,12 @@ jobs:
             throw 'Directory.Build.props must contain exactly one Version property.'
           }
           $version = $versionNodes[0].Trim()
-          $versionHasPrereleaseLabel = $version -match '^[0-9]+\.[0-9]+\.[0-9]+-'
+          $versionPattern = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?<prerelease>-(?:(?:0|[1-9][0-9]*)|(?:[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))(?:\.(?:(?:0|[1-9][0-9]*)|(?:[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$'
+          $versionMatch = [regex]::Match($version, $versionPattern)
+          if (-not $versionMatch.Success) {
+            throw "Version '$version' is not a supported semantic version."
+          }
+          $versionHasPrereleaseLabel = $versionMatch.Groups['prerelease'].Success
           $expectedPrerelease = [bool]::Parse($env:REQUESTED_PRERELEASE)
           if ($expectedPrerelease -ne $versionHasPrereleaseLabel) {
             throw "Requested prerelease=$expectedPrerelease does not agree with version '$version'."

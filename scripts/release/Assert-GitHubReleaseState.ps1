@@ -6,7 +6,8 @@ param(
     [string]$Tag,
     [Parameter(Mandatory)]
     [string]$ExpectedTargetSha,
-    [bool]$ExpectedPrerelease = $true,
+    [Parameter(Mandatory)]
+    [bool]$ExpectedPrerelease,
     [long]$ExpectedReleaseId = 0,
     [string[]]$ExpectedAssetNames = @(),
     [switch]$RequireNoAssets,

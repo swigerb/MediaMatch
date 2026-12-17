@@ -7,13 +7,13 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ($Version -notmatch
-    '^[0-9]+\.[0-9]+\.[0-9]+(?<prerelease>-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
+$versionPattern = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?<prerelease>-(?:(?:0|[1-9][0-9]*)|(?:[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))(?:\.(?:(?:0|[1-9][0-9]*)|(?:[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$'
+$versionMatch = [regex]::Match($Version, $versionPattern)
+if (-not $versionMatch.Success) {
     throw "Version '$Version' is not a supported semantic version."
 }
 
-if ($Matches.ContainsKey('prerelease') -and
-    -not [string]::IsNullOrWhiteSpace($Matches['prerelease'])) {
+if ($versionMatch.Groups['prerelease'].Success) {
     'win-x64-preview'
 }
 else {
