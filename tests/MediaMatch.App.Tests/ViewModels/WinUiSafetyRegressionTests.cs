@@ -324,7 +324,9 @@ public sealed class WinUiSafetyRegressionTests
                 "StatusMessageText");
         var liveSetting = liveRegion.Attribute("AutomationProperties.LiveSetting");
         liveSetting.Should().NotBeNull();
-        liveSetting!.Value.Should().Be("Polite");
+        liveSetting!.Value.Should().Be(
+            "Off",
+            "HomePage owns the event explicitly through LiveRegionAnnouncer");
     }
 
     [Fact]
@@ -2518,10 +2520,29 @@ public sealed class WinUiSafetyRegressionTests
         code.Should()
             .Contain("StatusMessageText.Text=provider.ShellStatusMessage;")
             .And.Contain(
-                "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellStatusMessage,outvarannouncement))")
+                "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellIsLoading,provider.ShellStatusMessage,outvarannouncement))")
             .And.Contain("LiveRegionAnnouncer.Raise(StatusMessageText,announcement);")
             .And.NotContain(
                 "LiveRegionAnnouncer.Raise(StatusMessageText,provider.ShellStatusMessage);");
+    }
+
+    [Fact]
+    public void HomeStatusAnnouncements_HaveOneExplicitLiveRegionOwner()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var statusMessage = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "StatusMessageText");
+
+        ((string?)statusMessage.Attribute("AutomationProperties.LiveSetting")).Should().Be(
+            "Off",
+            "the explicit LiveRegionAnnouncer raise must be the only event owner");
+        Regex.Matches(
+                Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
+                @"LiveRegionAnnouncer\.Raise\(\s*StatusMessageText,")
+            .Should()
+            .ContainSingle();
     }
 
     // The ContentDialog's built-in ContentScrollViewer did not scroll in preview.7 (Kobayashi r2 B3/B4),

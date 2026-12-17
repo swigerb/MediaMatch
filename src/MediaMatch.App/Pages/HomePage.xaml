@@ -1131,7 +1131,7 @@
                 VerticalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="Rename status"
-                AutomationProperties.LiveSetting="Polite"
+                AutomationProperties.LiveSetting="Off"
                 TextTrimming="CharacterEllipsis"
                 TextWrapping="NoWrap" />
             <TextBlock

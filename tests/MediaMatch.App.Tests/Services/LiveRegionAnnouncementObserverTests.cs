@@ -225,5 +225,100 @@ public sealed class LiveRegionAnnouncementObserverTests
             .Should().BeFalse(
                 "guidance outside an operation is deliberately visual-only");
     }
+
+    [Fact]
+    public void HomeStatusPolicy_AnnouncesRepeatedLoadAndClearOnceThroughFakePeer()
+    {
+        var policy = new HomeStatusAnnouncementPolicy();
+        var peerPolicy = new LiveRegionAnnouncementPolicy();
+        var provider = new object();
+        var peerEvents = new List<string>();
+
+        Observe(provider, false, false, "No files loaded. Add files to begin.");
+        Observe(provider, true, true, "Scanning Shows...");
+        for (var count = 1; count <= 500; count++)
+            Observe(provider, true, true, $"{count} file(s) loaded");
+        Observe(provider, false, false, "500 file(s) loaded");
+        peerEvents.Should().Equal("500 file(s) loaded");
+
+        Observe(provider, false, false, "No files loaded. Add files to begin.");
+        peerEvents.Should().Equal(
+            "500 file(s) loaded",
+            "No files loaded. Add files to begin.");
+
+        Observe(provider, true, true, "Scanning Shows...");
+        Observe(provider, true, true, "500 file(s) loaded");
+        Observe(provider, false, false, "500 file(s) loaded");
+        Observe(provider, false, false, "No files loaded. Add files to begin.");
+        peerEvents.Should().Equal(
+            "500 file(s) loaded",
+            "No files loaded. Add files to begin.",
+            "500 file(s) loaded",
+            "No files loaded. Add files to begin.");
+
+        void Observe(
+            object currentProvider,
+            bool isBusy,
+            bool isLoading,
+            string text)
+        {
+            if (policy.TryGetAnnouncement(
+                    currentProvider,
+                    isBusy,
+                    isLoading,
+                    text,
+                    out var announcement) &&
+                peerPolicy.TryGetAnnouncement(announcement, out var peerAnnouncement))
+            {
+                peerEvents.Add(peerAnnouncement);
+            }
+        }
+    }
+
+    [Fact]
+    public void HomeInventoryStatus_ChangesOnlyAtBatchBoundaries()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_announcements_");
+        try
+        {
+            var paths = Enumerable.Range(0, 500)
+                .Select(index => Path.Combine(root.FullName, $"Movie-{index:D3}.mkv"))
+                .ToArray();
+            foreach (var path in paths)
+                File.WriteAllText(path, string.Empty);
+
+            var viewModel = new HomeViewModel();
+            var inventoryStatuses = new List<string>();
+            viewModel.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(HomeViewModel.StatusMessage) &&
+                    (viewModel.StatusMessage.EndsWith(
+                         "file(s) loaded",
+                         StringComparison.Ordinal) ||
+                     viewModel.StatusMessage ==
+                         "No files loaded. Add files to begin."))
+                {
+                    inventoryStatuses.Add(viewModel.StatusMessage);
+                }
+            };
+
+            viewModel.AddFiles(paths);
+            inventoryStatuses.Should().Equal("500 file(s) loaded");
+            viewModel.OriginalFiles.Select(file => file.SourceAutomationName)
+                .Should().Equal(paths.Select(path =>
+                    $"{Path.GetFileName(path)}, Video, pending match"));
+            inventoryStatuses.Clear();
+
+            viewModel.SetOriginalFilesSelected(true);
+            viewModel.RemoveSelectedCommand.Execute(null);
+
+            inventoryStatuses.Should().Equal("No files loaded. Add files to begin.");
+            viewModel.OriginalFiles.Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root.FullName, recursive: true);
+        }
+    }
 }
 

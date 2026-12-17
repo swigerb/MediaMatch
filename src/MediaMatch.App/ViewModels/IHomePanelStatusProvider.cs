@@ -13,4 +13,7 @@ public interface IHomePanelStatusProvider : INotifyPropertyChanged
 
     /// <summary>Gets whether the panel is currently performing work.</summary>
     bool ShellIsBusy { get; }
+
+    /// <summary>Gets whether the active operation is loading Home inventory.</summary>
+    bool ShellIsLoading => false;
 }
