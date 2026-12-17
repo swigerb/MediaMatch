@@ -12,6 +12,89 @@ namespace MediaMatch.Application.Tests.ReleaseGate;
 
 public sealed class RenameSafetyRegressionTests
 {
+    [Theory]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Move)]
+    public async Task ApplyAsync_ReviewedEpisodePlan_DoesNotLookupAgain(
+        RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_apply_counter_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Breaking.Bad.S01E01.1080p.mkv");
+            var outputRoot = Path.Combine(root, "library");
+            var payload = new byte[] { 0x10, 0x20, 0x30, 0x40 };
+            await File.WriteAllBytesAsync(source, payload);
+            var checksum = new ChecksumService();
+            var sourceHash = await checksum.ComputeAsync(
+                source,
+                ChecksumAlgorithm.Sha256);
+            var provider = new CountingEpisodeProvider();
+            var pipeline = new MatchingPipeline([provider], []);
+            var preview = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+            var plan = await preview.PreviewPlanAsync(
+                [source],
+                "{n} - {s00e00} - {t}{extension}",
+                outputRoot,
+                action);
+
+            plan.Items.Should().ContainSingle();
+            plan.Items[0].Success.Should().BeTrue();
+            plan.Items[0].Identity.Should().NotBeNull();
+            plan.Items[0].Identity!.Title.Should().Be("Breaking Bad");
+            plan.Items[0].Identity!.ProviderId.Should().Be("169");
+            plan.Items[0].Identity!.Season.Should().Be(1);
+            plan.Items[0].Identity!.EpisodeNumber.Should().Be(1);
+            plan.Items[0].Identity!.EpisodeTitle.Should().Be("Pilot");
+            provider.SearchCount.Should().BeGreaterThanOrEqualTo(1);
+            provider.CacheMissFetchCount.Should().BeGreaterThanOrEqualTo(1);
+
+            var destination = Path.Combine(
+                outputRoot,
+                "Breaking Bad - S01E01 - Pilot.mkv");
+            plan.Items[0].NewPath.Should().Be(destination);
+            var lookupsAfterPreview = provider.SearchCount;
+            var fetchesAfterPreview = provider.CacheMissFetchCount;
+            var journalPath = Path.Combine(root, "undo.json");
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var organization = new FileOrganizationService(
+                preview,
+                new PhysicalFileSystem(),
+                undoJournal: undo);
+
+            var results = await organization.ApplyAsync(plan);
+
+            provider.SearchCount.Should().Be(lookupsAfterPreview);
+            provider.CacheMissFetchCount.Should().Be(fetchesAfterPreview);
+            results.Should().BeEquivalentTo(plan.Items);
+            File.Exists(source).Should().Be(action == RenameAction.Copy);
+            File.Exists(destination).Should().BeTrue();
+            (await checksum.ComputeAsync(
+                destination,
+                ChecksumAlgorithm.Sha256)).Should().Be(sourceHash);
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(payload);
+
+            var journal = await undo.GetJournalAsync();
+            journal.Should().ContainSingle();
+            journal[0].SessionId.Should().Be(plan.Id);
+            journal[0].OriginalPath.Should().Be(source);
+            journal[0].NewPath.Should().Be(destination);
+            journal[0].Action.Should().Be(action);
+            journal[0].MediaType.Should().Be(MediaType.TvSeries);
+            journal[0].State.Should().Be(UndoEntryState.Committed);
+            journal[0].EntryId.Should().NotBeEmpty();
+            journal[0].DestinationLength.Should().Be(payload.Length);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     public static TheoryData<UnsafeIdentityCase> UnsafeIdentityCases => new()
     {
         new(
@@ -257,4 +340,57 @@ public sealed class RenameSafetyRegressionTests
         int ProviderEpisode,
         string MovieTitle,
         int MovieYear);
+
+    private sealed class CountingEpisodeProvider : IEpisodeProvider
+    {
+        public string Name => "Counting TV";
+
+        public int SearchCount { get; private set; }
+
+        public int CacheMissFetchCount { get; private set; }
+
+        public Task<IReadOnlyList<SearchResult>> SearchAsync(
+            string query,
+            CancellationToken ct = default)
+        {
+            SearchCount++;
+            CacheMissFetchCount++;
+            query.Should().Be("Breaking Bad");
+            return Task.FromResult<IReadOnlyList<SearchResult>>(
+                [new SearchResult("Breaking Bad", 169)]);
+        }
+
+        public Task<IReadOnlyList<Episode>> GetEpisodesAsync(
+            SearchResult series,
+            SortOrder sortOrder = SortOrder.Airdate,
+            CancellationToken ct = default)
+        {
+            CacheMissFetchCount++;
+            series.Id.Should().Be(169);
+            return Task.FromResult<IReadOnlyList<Episode>>(
+                [new Episode(
+                    "Breaking Bad",
+                    1,
+                    1,
+                    "Pilot",
+                    SeriesId: "169")]);
+        }
+
+        public Task<SeriesInfo> GetSeriesInfoAsync(
+            SearchResult series,
+            CancellationToken ct = default)
+        {
+            CacheMissFetchCount++;
+            series.Id.Should().Be(169);
+            return Task.FromResult(new SeriesInfo(
+                "Breaking Bad",
+                "169",
+                null,
+                null,
+                null,
+                null,
+                null,
+                []));
+        }
+    }
 }
