@@ -23,7 +23,7 @@
 MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **Current release status:** `0.3.0-preview.9` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0. Preview.9 has not been publicly released and is not covered by a native Windows 11 acceptance sign-off. See the [preview.9 candidate notes](docs/releases/windows-0.3.0-preview.9.md).
+> **Current release status:** `0.3.0-preview.10` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0. Preview.10 has not been publicly released and is not covered by a native Windows 11 acceptance sign-off. See the [preview.10 candidate notes](docs/releases/windows-0.3.0-preview.10.md).
 
 The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
 
@@ -155,7 +155,7 @@ These helpers are implemented components, not a claim that every entry point use
 | Platform | Status | Install |
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.9 candidate notes](docs/releases/windows-0.3.0-preview.9.md); unsigned, unpublished, and no public GUI or WinGet release is claimed |
+| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.10 candidate notes](docs/releases/windows-0.3.0-preview.10.md); unsigned, unpublished, and no public GUI or WinGet release is claimed |
 | **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
 | **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
@@ -167,7 +167,7 @@ These helpers are implemented components, not a claim that every entry point use
 
 ### Windows 11 preview install
 
-Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.9. The SHA-256 values, sizes and build commit are recorded in the [preview.9 notes](docs/releases/windows-0.3.0-preview.9.md) after the candidate is built; until then, use only the values in the exact maintainer handoff. Do not substitute hashes or source evidence from earlier previews. Preview.9 is private and is not installed or published automatically.
+Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.10. The SHA-256 values, sizes and build commit are recorded in the [preview.10 notes](docs/releases/windows-0.3.0-preview.10.md) after the candidate is built; until then, use only the values in the exact maintainer handoff. Do not substitute hashes or source evidence from earlier previews. Preview.10 is private and is not installed or published automatically.
 
 The artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so execution requires maintainer consent and native UX acceptance remains open.
 
@@ -183,7 +183,7 @@ To organize files into subfolders, choose an output folder in **Settings** or in
 
 After **Apply**, use **Undo Batch** to revert that batch. Starting another match or changing the action or data source retires the inline undo button. To revert an earlier batch, select its session in **History**.
 
-In the preview.9 source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview.9 package or native Windows 11 workflow has completed human acceptance.
+In the current source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview package or native Windows 11 workflow has completed human acceptance.
 
 Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identity can match without a provider key. TMDb/TVDb matching needs its provider key; unmatched files cannot be applied. Symlinks may require Windows Developer Mode or administrator access.
 
