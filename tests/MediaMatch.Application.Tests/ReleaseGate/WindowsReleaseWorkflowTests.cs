@@ -87,6 +87,28 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
+    public void Workflow_RequiresVersionAndPrereleaseInputToAgree()
+    {
+        var workflow = File.ReadAllText(WorkflowPath);
+        var beforeJobs = workflow[..workflow.IndexOf("\njobs:", StringComparison.Ordinal)];
+
+        beforeJobs.Should().MatchRegex(
+            @"(?m)^      prerelease:\s*$[\s\S]*?^        default: true\s*$");
+        workflow.Should().Contain(
+            "$versionHasPrereleaseLabel = $version -match " +
+            "'^[0-9]+\\.[0-9]+\\.[0-9]+-'");
+        workflow.Should().Contain(
+            "Requested prerelease=$expectedPrerelease does not agree with version " +
+            "'$version'.");
+        workflow.Should().Contain("$prereleaseArguments = @()");
+        workflow.Should().Contain("@prereleaseArguments");
+        Regex.Matches(workflow, @"-ExpectedPrerelease \$expectedPrerelease")
+            .Count
+            .Should()
+            .Be(5);
+    }
+
+    [Fact]
     public void Workflow_PinsEveryActionAndPreservesProvenanceChecks()
     {
         var workflow = File.ReadAllText(WorkflowPath);
@@ -143,7 +165,11 @@ public sealed class WindowsReleaseWorkflowTests
     [Theory]
     [InlineData("workflow", "--target $env:RELEASE_SOURCE_SHA", "")]
     [InlineData("workflow", "--draft `", "")]
-    [InlineData("workflow", "--prerelease `", "")]
+    [InlineData("workflow", "@prereleaseArguments", "@()")]
+    [InlineData(
+        "workflow",
+        "$expectedPrerelease -ne $versionHasPrereleaseLabel",
+        "$expectedPrerelease -eq $versionHasPrereleaseLabel")]
     [InlineData(
         "workflow",
         "if: ${{ inputs.create_draft }}",
@@ -166,6 +192,10 @@ public sealed class WindowsReleaseWorkflowTests
         "draft",
         "if ($state.state -ne 'draft')",
         "if ($state.state -eq 'draft')")]
+    [InlineData(
+        "draft",
+        "if ([bool]$release.prerelease -ne $ExpectedPrerelease)",
+        "if ([bool]$release.prerelease -eq $ExpectedPrerelease)")]
     [InlineData(
         "verifier",
         "'NotSigned'",
@@ -321,6 +351,13 @@ public sealed class WindowsReleaseWorkflowTests
             [],
             expectSuccess: false,
             expectedError: "targets");
+        fixture.AssertDraft(
+            ReleaseJson(draft: true, id: 9, sha: sha, prerelease: false),
+            sha,
+            9,
+            [],
+            expectSuccess: true,
+            expectedPrerelease: false);
     }
 
     [Fact]
@@ -524,7 +561,19 @@ public sealed class WindowsReleaseWorkflowTests
                 9,
                 [],
                 expectSuccess: false,
-                expectedError: "draft and prerelease flags",
+                expectedError: "prerelease flag",
+                waitSeconds: 0.25,
+                pollIntervalSeconds: 0.01)
+            .Should()
+            .Be(1);
+        fixture.AssertDraft(
+                [ReleaseJson(draft: true, id: 9, sha: sha, prerelease: true)],
+                sha,
+                9,
+                [],
+                expectSuccess: false,
+                expectedError: "prerelease flag",
+                expectedPrerelease: false,
                 waitSeconds: 0.25,
                 pollIntervalSeconds: 0.01)
             .Should()
@@ -1014,7 +1063,7 @@ public sealed class WindowsReleaseWorkflowTests
         Require(workflow.Contains(
             "gh release create $env:RELEASE_TAG", StringComparison.Ordinal) &&
             workflow.Contains("--draft `", StringComparison.Ordinal) &&
-            workflow.Contains("--prerelease `", StringComparison.Ordinal) &&
+            workflow.Contains("@prereleaseArguments", StringComparison.Ordinal) &&
             !workflow.Contains("gh release delete", StringComparison.Ordinal) &&
             !workflow.Contains("gh release edit", StringComparison.Ordinal) &&
             !workflow.Contains("--clobber", StringComparison.Ordinal),
@@ -1042,9 +1091,16 @@ public sealed class WindowsReleaseWorkflowTests
             "throw \"A $($state.state) release", StringComparison.Ordinal) &&
             absent.Contains("ls-remote --tags", StringComparison.Ordinal),
             "collision and tag guards");
+        Require(workflow.Contains(
+            "$expectedPrerelease -ne $versionHasPrereleaseLabel",
+            StringComparison.Ordinal) &&
+            Regex.Matches(
+                workflow,
+                @"-ExpectedPrerelease \$expectedPrerelease").Count == 5,
+            "version and release prerelease state");
         Require(draft.Contains(
             "if ($state.state -ne 'draft')", StringComparison.Ordinal) &&
-            draft.Contains("-not $release.draft -or -not $release.prerelease",
+            draft.Contains("if ([bool]$release.prerelease -ne $ExpectedPrerelease)",
                 StringComparison.Ordinal) &&
             draft.Contains("$release.target_commitish -cne $ExpectedTargetSha",
                 StringComparison.Ordinal),
@@ -1839,6 +1895,7 @@ public sealed class WindowsReleaseWorkflowTests
             string[] assetNames,
             bool expectSuccess,
             string? expectedError = null,
+            bool expectedPrerelease = true,
             double? waitSeconds = null,
             double? pollIntervalSeconds = null,
             bool requireNoAssets = false) =>
@@ -1849,6 +1906,7 @@ public sealed class WindowsReleaseWorkflowTests
                 assetNames,
                 expectSuccess,
                 expectedError,
+                expectedPrerelease,
                 waitSeconds,
                 pollIntervalSeconds,
                 requireNoAssets);
@@ -1860,6 +1918,7 @@ public sealed class WindowsReleaseWorkflowTests
             string[] assetNames,
             bool expectSuccess,
             string? expectedError = null,
+            bool expectedPrerelease = true,
             double? waitSeconds = null,
             double? pollIntervalSeconds = null,
             bool requireNoAssets = false)
@@ -1879,6 +1938,7 @@ public sealed class WindowsReleaseWorkflowTests
             var command = $"& '{Quote(ReleaseDraftPath)}' " +
                 $"-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0' " +
                 $"-ExpectedTargetSha '{sourceSha}' -ExpectedReleaseId {releaseId} " +
+                $"-ExpectedPrerelease ${expectedPrerelease.ToString().ToLowerInvariant()} " +
                 $"{assetArguments}{waitArguments} -GhPath '{Quote(_ghPath)}' " +
                 "| ConvertTo-Json -Compress -Depth 8";
             var responsesPath = Path.Combine(_root, $"{Guid.NewGuid():N}-responses.json");
