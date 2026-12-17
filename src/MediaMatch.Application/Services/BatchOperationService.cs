@@ -79,7 +79,15 @@ public sealed class BatchOperationService : IBatchOperationService
                 var result = results[index];
                 var batchItem = batchItems[index];
                 batchItem.NewPath = result.NewPath;
-                if (result.Success)
+                if (FileOrganizationNoOp.IsSameFileDestination(
+                        result,
+                        plan.Action) ||
+                    FileOrganizationNoOp.HasAlreadyOrganizedMessage(result))
+                {
+                    batchItem.Status = BatchFileStatus.Skipped;
+                    batchItem.Error = FileOrganizationNoOp.Message;
+                }
+                else if (result.Success)
                 {
                     batchItem.Status = BatchFileStatus.Success;
                     job.CompletedCount++;
@@ -144,6 +152,7 @@ public sealed class BatchOperationService : IBatchOperationService
                 item.Status is BatchFileStatus.Pending or BatchFileStatus.Processing))
             {
                 item.Status = BatchFileStatus.Skipped;
+                item.Error = "Not applied: cancelled before this file was processed.";
             }
         }
 
@@ -241,6 +250,7 @@ public sealed class BatchOperationService : IBatchOperationService
             foreach (var item in batchItems.Where(i => i.Status == BatchFileStatus.Pending))
             {
                 item.Status = BatchFileStatus.Skipped;
+                item.Error = "Not applied: cancelled before this file was processed.";
             }
             _logger.LogInformation("Batch operation cancelled after {Completed}/{Total} files",
                 completed, filePaths.Count);

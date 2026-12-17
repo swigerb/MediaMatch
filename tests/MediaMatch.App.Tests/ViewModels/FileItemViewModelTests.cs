@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MediaMatch.Application.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -405,6 +406,39 @@ public sealed class FileItemViewModelTests
 
         row.AutomationName.Should().Be(
             "episode.mkv, Video, no match, warning: No provider match");
+    }
+
+    [Fact]
+    public void FromPreview_AlreadyOrganized_UsesInformationalAccessibleState()
+    {
+        var path = @"C:\Media\Movie.mkv";
+        var preview = new FileOrganizationResult(
+            path,
+            path,
+            1,
+            MediaType.Movie,
+            ["A real preview warning.", FileOrganizationNoOp.Message],
+            true,
+            new MatchIdentity(
+                MediaType.Movie,
+                "Movie",
+                2026,
+                null,
+                null,
+                null,
+                "fixture",
+                "42"));
+        var review = FileItemViewModel.FromPreview(preview, action: RenameAction.Copy);
+        var source = SourceRow();
+
+        source.ApplySourceMatch(review);
+
+        review.ReviewStatusLabel.Should().Be("Already organized");
+        review.PreviewWarning.Should().Be("A real preview warning.");
+        review.AutomationName.Should().Be(
+            "Movie.mkv, Movie, already organized, warning: A real preview warning.");
+        source.SourceAutomationName.Should().Be(
+            "show.s01e01.mkv, Video, already organized");
     }
 
     [Fact]

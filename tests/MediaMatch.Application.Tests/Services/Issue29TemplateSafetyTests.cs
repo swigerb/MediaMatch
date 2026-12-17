@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using MediaMatch.Application.Expressions;
 using MediaMatch.Application.Matching;
@@ -136,6 +137,342 @@ public sealed class Issue29TemplateSafetyTests
             Directory.EnumerateFiles(outputRoot, "*", SearchOption.AllDirectories)
                 .Should().ContainSingle(path =>
                     DestinationPathSafetyPublicEquivalent.PathEquals(path, organizedPath));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RepeatCopy_OfOrganizedMovieAndEpisode_CountsNoWorkAndKeepsFiles()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_repeat_copy_").FullName;
+        var outputRoot = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+        var journalPath = Path.Combine(root, "undo.json");
+        try
+        {
+            var movieSource = Path.Combine(root, "Movie.1999.mkv");
+            var episodeSource = Path.Combine(root, "Show.S01E02.mkv");
+            await File.WriteAllTextAsync(movieSource, "movie");
+            await File.WriteAllTextAsync(episodeSource, "episode");
+
+            var pipeline = new Mock<IMatchingPipeline>();
+            pipeline
+                .Setup(value => value.ProcessAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string path, CancellationToken _) =>
+                    Path.GetFileName(path).Contains("Show", StringComparison.OrdinalIgnoreCase)
+                        ? new MatchResult(
+                            MediaType.TvSeries,
+                            0.99f,
+                            "TVmaze",
+                            Episode: new Episode("Show", 1, 2, "Pilot"))
+                        : new MatchResult(
+                            MediaType.Movie,
+                            0.99f,
+                            "Wikidata",
+                            Movie: new Movie("Movie", 1999, ProviderId: "Q83495")));
+            var preview = new RenamePreviewService(
+                pipeline.Object,
+                new ScribanExpressionEngine());
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var organization = new FileOrganizationService(
+                preview,
+                new PhysicalFileSystem(),
+                undoJournal: undo);
+            var batch = new BatchOperationService(
+                organization,
+                undoService: undo);
+
+            var moviePlan = await preview.PreviewPlanAsync(
+                [movieSource],
+                "Movies/{n} ({y})/{n} ({y}){extension}",
+                outputRoot,
+                RenameAction.Copy);
+            var episodePlan = await preview.PreviewPlanAsync(
+                [episodeSource],
+                "Series/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}",
+                outputRoot,
+                RenameAction.Copy);
+
+            var firstMovie = await batch.ExecuteAsync(moviePlan);
+            var firstEpisode = await batch.ExecuteAsync(episodePlan);
+            var firstJournal = await undo.GetJournalAsync();
+            var organizedPaths = new[] {
+                moviePlan.Items[0].NewPath!,
+                episodePlan.Items[0].NewPath!
+            };
+            var before = organizedPaths
+                .Select(path => new FileInfo(path))
+                .Select(info => (
+                    Path: info.FullName,
+                    Bytes: File.ReadAllBytes(info.FullName),
+                    Length: info.Length,
+                    LastWrite: info.LastWriteTimeUtc,
+                    Creation: info.CreationTimeUtc))
+                .ToArray();
+
+            var repeatMovie = await preview.PreviewPlanAsync(
+                [organizedPaths[0]],
+                "Movies/{n} ({y})/{n} ({y}){extension}",
+                outputRoot,
+                RenameAction.Copy);
+            var repeatEpisode = await preview.PreviewPlanAsync(
+                [organizedPaths[1]],
+                "Series/{n}/Season {s00}/{n} - {s00e00} - {t}{extension}",
+                outputRoot,
+                RenameAction.Copy);
+            var repeatPlan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                RenameAction.Copy,
+                [.. repeatMovie.Items, .. repeatEpisode.Items]);
+
+            var repeated = await batch.ExecuteAsync(repeatPlan);
+            var secondJournal = await undo.GetJournalAsync();
+
+            firstMovie.CompletedCount.Should().Be(1);
+            firstEpisode.CompletedCount.Should().Be(1);
+            firstJournal.Should().HaveCount(2);
+            repeated.CompletedCount.Should().Be(0);
+            repeated.FailedCount.Should().Be(0);
+            repeated.Files.Should().OnlyContain(file =>
+                file.Status == BatchFileStatus.Skipped);
+            secondJournal.Select(entry => entry.EntryId)
+                .Should().BeEquivalentTo(firstJournal.Select(entry => entry.EntryId));
+            foreach (var expected in before)
+            {
+                var current = new FileInfo(expected.Path);
+                File.ReadAllBytes(expected.Path).Should().Equal(expected.Bytes);
+                current.Length.Should().Be(expected.Length);
+                current.LastWriteTimeUtc.Should().Be(expected.LastWrite);
+                current.CreationTimeUtc.Should().Be(expected.Creation);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MixedRepeatCopy_JournalsAndCountsOnlyRealOperation()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_mixed_copy_").FullName;
+        var outputRoot = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+        var journalPath = Path.Combine(root, "undo.json");
+        try
+        {
+            var organized = Path.Combine(outputRoot, "organized.mkv");
+            var source = Path.Combine(root, "source.mkv");
+            var destination = Path.Combine(outputRoot, "destination.mkv");
+            await File.WriteAllTextAsync(organized, "organized");
+            await File.WriteAllTextAsync(source, "source");
+            var identity = new MatchIdentity(
+                MediaType.Movie,
+                "Movie",
+                1999,
+                null,
+                null,
+                null,
+                "fixture",
+                "Q83495",
+                Confidence: 1);
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                outputRoot,
+                RenameAction.Copy,
+                [
+                    new FileOrganizationResult(
+                        organized,
+                        organized,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true,
+                        identity),
+                    new FileOrganizationResult(
+                        source,
+                        destination,
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true,
+                        identity)
+                ]);
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var organization = new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(),
+                new PhysicalFileSystem(),
+                undoJournal: undo);
+            var batch = new BatchOperationService(
+                organization,
+                undoService: undo);
+
+            var result = await batch.ExecuteAsync(plan);
+            var journal = await undo.GetJournalAsync();
+
+            result.CompletedCount.Should().Be(1);
+            result.FailedCount.Should().Be(0);
+            result.Files[0].Status.Should().Be(BatchFileStatus.Skipped);
+            result.Files[1].Status.Should().Be(BatchFileStatus.Success);
+            journal.Should().ContainSingle().Which.OriginalPath.Should().Be(source);
+            (await File.ReadAllTextAsync(organized)).Should().Be("organized");
+            (await File.ReadAllTextAsync(destination)).Should().Be("source");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Hardlink)]
+    [InlineData(RenameAction.Symlink)]
+    [InlineData(RenameAction.Reflink)]
+    [InlineData(RenameAction.Clone)]
+    public async Task LegacySamePathCopyLikeJournal_UndoRefusesAndPreservesFile(
+        RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_legacy_").FullName;
+        var journalPath = Path.Combine(root, "undo.json");
+        try
+        {
+            var path = Path.Combine(root, "organized.mkv");
+            await File.WriteAllTextAsync(path, "keep me");
+            var info = new FileInfo(path);
+            var sessionId = Guid.NewGuid();
+            var entry = new UndoEntry(
+                path,
+                path,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                EntryId: Guid.NewGuid(),
+                SessionId: sessionId,
+                Action: action,
+                DestinationLength: info.Length,
+                DestinationCreationTimeUtc: info.CreationTimeUtc,
+                DestinationLastWriteTimeUtc: info.LastWriteTimeUtc,
+                State: UndoEntryState.Committed);
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                WriteIndented = true
+            };
+            await File.WriteAllTextAsync(
+                journalPath,
+                JsonSerializer.Serialize(new List<UndoEntry> { entry }, options));
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+
+            var result = await undo.UndoSessionAsync(sessionId);
+
+            result.SucceededCount.Should().Be(0);
+            result.Entries.Should().ContainSingle().Which.Success.Should().BeFalse();
+            result.Entries[0].Reason.Should().Contain("same file");
+            result.Entries[0].Reason.Should().Contain("not undoable");
+            File.Exists(path).Should().BeTrue();
+            (await File.ReadAllTextAsync(path)).Should().Be("keep me");
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.State.Should().Be(UndoEntryState.Failed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Hardlink)]
+    [InlineData(RenameAction.Symlink)]
+    [InlineData(RenameAction.Reflink)]
+    [InlineData(RenameAction.Clone)]
+    public async Task LegacyCaseVariantCopyLikeJournal_UndoRefusesAndPreservesFile(
+        RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_legacy_case_").FullName;
+        var journalPath = Path.Combine(root, "undo.json");
+        try
+        {
+            var path = Path.Combine(root, "organized.mkv");
+            await File.WriteAllTextAsync(path, "keep me");
+            var info = new FileInfo(path);
+            var sessionId = Guid.NewGuid();
+            var entry = new UndoEntry(
+                path,
+                Path.Combine(root.ToUpperInvariant(), "ORGANIZED.MKV"),
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                EntryId: Guid.NewGuid(),
+                SessionId: sessionId,
+                Action: action,
+                DestinationLength: info.Length,
+                DestinationCreationTimeUtc: info.CreationTimeUtc,
+                DestinationLastWriteTimeUtc: info.LastWriteTimeUtc,
+                State: UndoEntryState.Committed);
+            await File.WriteAllTextAsync(
+                journalPath,
+                JsonSerializer.Serialize(
+                    new List<UndoEntry> { entry },
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+
+            var first = await undo.UndoSessionAsync(sessionId);
+            var second = await undo.UndoAsync(1);
+
+            first.SucceededCount.Should().Be(0);
+            first.Entries.Should().ContainSingle().Which.Reason.Should().Contain("not undoable");
+            second.Should().Be(0);
+            (await undo.CanUndoAsync()).Should().BeFalse();
+            (await File.ReadAllTextAsync(path)).Should().Be("keep me");
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.State.Should().Be(UndoEntryState.Failed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TestAction_CaseOnlyMoveDestination_IsCountedAsValidatedWork()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_issue29_test_case_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "movie.mkv");
+            await File.WriteAllTextAsync(source, "payload");
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                root,
+                RenameAction.Test,
+                [
+                    new FileOrganizationResult(
+                        source,
+                        Path.Combine(root, "Movie.mkv"),
+                        1,
+                        MediaType.Movie,
+                        [],
+                        true)
+                ]);
+            var batch = new BatchOperationService(new FileOrganizationService(
+                Mock.Of<IRenamePreviewService>(),
+                new PhysicalFileSystem()));
+
+            var job = await batch.ExecuteAsync(plan);
+
+            job.CompletedCount.Should().Be(1);
+            job.Files[0].Status.Should().Be(BatchFileStatus.Success);
         }
         finally
         {

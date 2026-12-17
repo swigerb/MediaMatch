@@ -106,31 +106,32 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
-                if (DestinationPathSafety.PathsAreOrdinallyIdentical(
-                    item.OriginalPath,
-                    item.NewPath))
+                if (FileOrganizationNoOp.IsSameFileDestination(item, plan.Action))
                 {
-                    finalResults.Add(item with
-                    {
-                        Warnings = [.. item.Warnings, "Source and destination are identical - skipped"]
-                    });
-                    continue;
-                }
-
-                if (CaseSafeFileMove.IsCaseOnlyRename(
-                        item.OriginalPath,
-                        item.NewPath) &&
-                    plan.Action != RenameAction.Move)
-                {
-                    finalResults.Add(item with
+                    var skipped = item with
                     {
                         Warnings =
                         [
                             .. item.Warnings,
                             "Source and destination are identical - skipped",
-                            $"{plan.Action} cannot create a second entry at the same location."
+                            FileOrganizationNoOp.Message
                         ]
-                    });
+                    };
+                    if (CaseSafeFileMove.IsCaseOnlyRename(
+                            item.OriginalPath,
+                            item.NewPath))
+                    {
+                        skipped = skipped with
+                        {
+                            Warnings =
+                            [
+                                .. skipped.Warnings,
+                                $"{plan.Action} cannot create a second entry at the same location."
+                            ]
+                        };
+                    }
+
+                    finalResults.Add(skipped);
                     continue;
                 }
 

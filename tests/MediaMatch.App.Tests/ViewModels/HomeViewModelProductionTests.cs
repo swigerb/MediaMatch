@@ -87,7 +87,8 @@ public sealed class HomeViewModelProductionTests
                             path,
                             Path.Combine(
                                 outputRoot,
-                                $"{options.Selection!.Title}.S01E01{Path.GetExtension(path)}"),
+                                $"{options.Selection!.Title}.S01E01.previewed" +
+                                Path.GetExtension(path)),
                             1,
                             MediaType.TvSeries,
                             [],
@@ -316,6 +317,236 @@ public sealed class HomeViewModelProductionTests
             File.Exists(destinations[0]).Should().BeTrue();
             File.Exists(destinations[1]).Should().BeFalse();
             File.Exists(destinations[2]).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_RepeatCopySameDestinations_IsAlreadyOrganizedAndCannotApply()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_repeat_copy_").FullName;
+        try
+        {
+            var paths = new[]
+            {
+                await CreateFileAsync(root, "Movie (1999).mkv"),
+                await CreateFileAsync(root, "Show - S01E02 - Pilot.mkv")
+            };
+            var plan = CreatePlan(
+                root,
+                RenameAction.Copy,
+                paths,
+                paths);
+            var batch = new Mock<IBatchOperationService>();
+            var undo = new Mock<IUndoService>();
+            undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+            var (vm, _) = CreateViewModel(
+                root,
+                plan,
+                batch.Object,
+                undo.Object);
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles(paths);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            vm.MatchedCount.Should().Be(0);
+            vm.NeedsReviewCount.Should().Be(0);
+            vm.SelectedReviewedFileCount.Should().Be(0);
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
+            vm.FileCountDisplay.Should().Contain("0/0 selected for Apply");
+            vm.StatusMessage.Should().ContainEquivalentOf("already organized");
+            vm.StatusMessage.Should().ContainEquivalentOf("nothing to apply");
+            vm.WorkflowStepTitle.Should().Be("Already organized");
+            vm.WorkflowSeverity.Should().Be(HomeWorkflowSeverity.Informational);
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                row.PreviewWarning != FileOrganizationNoOp.Message);
+            batch.Verify(
+                service => service.ExecuteAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<IProgress<BatchProgress>>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+            undo.Verify(
+                service => service.RecordAsync(
+                    It.IsAny<IReadOnlyList<UndoEntry>>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameCommand_Cancelled_UnprocessedRowsKeepReviewStateAndApplyAvailable()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_cancel_apply_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = await CreateSourcesAsync(root, 2);
+            var destinations = new[]
+            {
+                Path.Combine(output, "Series.S01E01.mkv"),
+                Path.Combine(output, "Series.S01E02.mkv")
+            };
+            var plan = CreatePlan(output, RenameAction.Move, sources, destinations);
+            var organization = new Mock<IFileOrganizationService>();
+            organization
+                .Setup(service => service.ApplyAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new OperationCanceledException());
+            var batch = new BatchOperationService(organization.Object);
+            var (vm, _) = CreateViewModel(output, plan, batch);
+            vm.AddFiles(sources);
+            await vm.MatchCommand.ExecuteAsync(null);
+            foreach (var matched in vm.MatchedFiles)
+                matched.IsSelected = true;
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            vm.StatusMessage.Should().Contain("Cancelled");
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                row.IsMatched &&
+                row.IsSelected &&
+                !row.IsAlreadyOrganized &&
+                row.PreviewWarning ==
+                    "Not applied: cancelled before this file was processed.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TestPlanCommand_Cancelled_KeepsRowsSelectedAndApplyAvailable()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_cancel_test_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = await CreateSourcesAsync(root, 2);
+            var destinations = new[]
+            {
+                Path.Combine(output, "Series.S01E01.mkv"),
+                Path.Combine(output, "Series.S01E02.mkv")
+            };
+            var plan = CreatePlan(output, RenameAction.Move, sources, destinations);
+            var organization = new Mock<IFileOrganizationService>();
+            organization
+                .Setup(service => service.ApplyAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new OperationCanceledException());
+            var batch = new BatchOperationService(organization.Object);
+            var (vm, _) = CreateViewModel(output, plan, batch);
+            vm.AddFiles(sources);
+            await vm.MatchCommand.ExecuteAsync(null);
+            foreach (var matched in vm.MatchedFiles)
+                matched.IsSelected = true;
+
+            await vm.TestPlanCommand.ExecuteAsync(null);
+
+            vm.StatusMessage.Should().Contain("Test Plan cancelled");
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                row.IsMatched &&
+                row.IsSelected &&
+                !row.IsAlreadyOrganized &&
+                row.PreviewWarning ==
+                    "Not applied: cancelled before this file was processed.");
+            vm.CanApplyRenames.Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TestPlanCommand_CaseOnlyMove_KeepsRowApplicableAndApplyRenames()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_case_test_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var source = Path.Combine(output, "series.s01e01.mkv");
+            await File.WriteAllTextAsync(source, "payload");
+            var destination = Path.Combine(output, "Series.S01E01.mkv");
+            var plan = CreatePlan(output, RenameAction.Move, [source], [destination]);
+            var (vm, _) = CreateViewModel(output, plan);
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles.Should().ContainSingle().Which.IsMatched.Should().BeTrue();
+            vm.MatchedFiles[0].IsSelected = true;
+
+            await vm.TestPlanCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles[0].ReviewStatusLabel.Should().NotBe("Already organized");
+            vm.MatchedFiles[0].IsSelected.Should().BeTrue();
+            vm.CanApplyRenames.Should().BeTrue();
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            Directory.GetFiles(output).Select(Path.GetFileName)
+                .Should().Equal("Series.S01E01.mkv");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RenameCommand_SkippedNoOp_MarksRowAlreadyOrganizedWithoutWarning()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_post_batch_noop_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var source = Path.Combine(root, "movie.mkv");
+            await File.WriteAllTextAsync(source, "payload");
+            var destination = Path.Combine(output, "Movie.mkv");
+            var plan = CreatePlan(output, RenameAction.Copy, [source], [destination]);
+            var batch = new Mock<IBatchOperationService>();
+            batch.Setup(service => service.ExecuteAsync(
+                    It.IsAny<FileOrganizationPlan>(),
+                    It.IsAny<IProgress<BatchProgress>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new BatchJob
+                {
+                    Status = BatchStatus.Completed,
+                    Files =
+                    [
+                        new BatchFileItem
+                        {
+                            FilePath = source,
+                            Status = BatchFileStatus.Skipped,
+                            Error = FileOrganizationNoOp.Message
+                        }
+                    ]
+                });
+            var (vm, _) = CreateViewModel(output, plan, batch.Object);
+            vm.SelectedRenameActionIndex = 1;
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.MatchedFiles[0].IsSelected = true;
+
+            await vm.RenameCommand.ExecuteAsync(null);
+
+            vm.MatchedFiles[0].IsAlreadyOrganized.Should().BeTrue();
+            vm.MatchedFiles[0].PreviewWarning.Should().BeEmpty();
+            vm.OriginalFiles[0].SourceAutomationName.Should().EndWith(
+                "already organized");
+            vm.StatusMessage.Should().Be(FileOrganizationNoOp.Message);
         }
         finally
         {
