@@ -702,6 +702,41 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Theory]
+    [InlineData("win-x64-preview")]
+    [InlineData("win-x64")]
+    public void VelopackReferenceGuard_AcceptsVersionSelectedArtifactNames(string channel)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = VelopackFixture.Create(channel);
+        try
+        {
+            Directory.GetFiles(root)
+                .Select(Path.GetFileName)
+                .Should()
+                .BeEquivalentTo(
+                    $"MediaMatch.Desktop-{channel}-Setup.exe",
+                    $"MediaMatch.Desktop-{channel}-Portable.zip",
+                    $"MediaMatch.Desktop-1.0.0-{channel}-full.nupkg",
+                    $"assets.{channel}.json",
+                    $"releases.{channel}.json",
+                    $"RELEASES-{channel}");
+
+            RunPowerShell(
+                $"& '{Quote(ReferencesPath)}' -ReleaseDirectory '{Quote(root)}'",
+                new Dictionary<string, string?>(),
+                expectedSuccess: true);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
     [InlineData("releases")]
     [InlineData("RELEASES")]
     public void VelopackReferenceGuard_RejectsMissingReleaseFeedAsset(string feed)
@@ -1352,7 +1387,7 @@ public sealed class WindowsReleaseWorkflowTests
 
     private static class VelopackFixture
     {
-        public static string Create()
+        public static string Create(string channel = "win-x64-preview")
         {
             var root = Path.Combine(
                 Path.GetTempPath(),
@@ -1360,31 +1395,31 @@ public sealed class WindowsReleaseWorkflowTests
             Directory.CreateDirectory(root);
             foreach (var name in new[]
                      {
-                         "MediaMatch.Desktop-win-x64-preview-Setup.exe",
-                         "MediaMatch.Desktop-win-x64-preview-Portable.zip",
-                         "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"
+                         $"MediaMatch.Desktop-{channel}-Setup.exe",
+                         $"MediaMatch.Desktop-{channel}-Portable.zip",
+                         $"MediaMatch.Desktop-1.0.0-{channel}-full.nupkg"
                      })
             {
                 File.WriteAllText(Path.Combine(root, name), name);
             }
             File.WriteAllText(
-                Path.Combine(root, "assets.win-x64-preview.json"),
-                """
+                Path.Combine(root, $"assets.{channel}.json"),
+                $$"""
                 [
-                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Setup.exe","Type":"Installer"},
-                  {"RelativeFileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg","Type":"Full"},
-                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Portable.zip","Type":"Portable"}
+                  {"RelativeFileName":"MediaMatch.Desktop-{{channel}}-Setup.exe","Type":"Installer"},
+                  {"RelativeFileName":"MediaMatch.Desktop-1.0.0-{{channel}}-full.nupkg","Type":"Full"},
+                  {"RelativeFileName":"MediaMatch.Desktop-{{channel}}-Portable.zip","Type":"Portable"}
                 ]
                 """);
             File.WriteAllText(
-                Path.Combine(root, "releases.win-x64-preview.json"),
-                """
-                {"Assets":[{"FileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"}]}
+                Path.Combine(root, $"releases.{channel}.json"),
+                $$"""
+                {"Assets":[{"FileName":"MediaMatch.Desktop-1.0.0-{{channel}}-full.nupkg"}]}
                 """);
             File.WriteAllText(
-                Path.Combine(root, "RELEASES-win-x64-preview"),
+                Path.Combine(root, $"RELEASES-{channel}"),
                 new string('a', 40) +
-                " MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg 1");
+                $" MediaMatch.Desktop-1.0.0-{channel}-full.nupkg 1");
             return root;
         }
 
