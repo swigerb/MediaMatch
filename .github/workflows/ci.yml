@@ -55,6 +55,7 @@ jobs:
             '.github/hooks/scripts/ux-audit-verify-signoff.ps1'
             '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
             '.github/hooks/scripts/ux-audit-ci-capture.ps1'
+            'scripts/ci/ProfileMetadataSnapshot.ps1'
             Get-ChildItem tests/ci -Filter '*.ps1' | ForEach-Object FullName
             Get-ChildItem infra/ux-runner/hyperv -Filter '*.ps1' | ForEach-Object FullName
           )
