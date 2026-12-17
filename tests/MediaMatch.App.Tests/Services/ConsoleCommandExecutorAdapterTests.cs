@@ -10,6 +10,77 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class ConsoleCommandExecutorAdapterTests
 {
+    [Theory]
+    [InlineData("help", "--help")]
+    [InlineData("help rename", "rename --help")]
+    public async Task ExecuteAsync_HelpAlias_MatchesFlagHelpWithoutDispatch(
+        string alias,
+        string flagHelp)
+    {
+        var aliasExecutor = new RecordingCommandExecutor();
+        var flagExecutor = new RecordingCommandExecutor();
+        var aliasHost = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(aliasExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath());
+        var flagHost = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(flagExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        var aliasEntries = await ReadAsync(aliasHost.ExecuteAsync(alias));
+        var flagEntries = await ReadAsync(flagHost.ExecuteAsync(flagHelp));
+
+        aliasEntries.Last().ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        aliasEntries.Select(entry => entry.Text)
+            .Should().Equal(flagEntries.Select(entry => entry.Text));
+        aliasExecutor.Request.Should().BeNull();
+        flagExecutor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnknownHelpTarget_IsUsageErrorWithoutDispatch()
+    {
+        var commandExecutor = new RecordingCommandExecutor();
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        var entries = await ReadAsync(sut.ExecuteAsync("help nosuch"));
+
+        entries.Last().ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        entries.Select(entry => entry.Text).Should().Contain(text =>
+            text.Contains("Unknown help target 'nosuch'.", StringComparison.Ordinal) &&
+            text.Contains("Valid commands:", StringComparison.Ordinal));
+        commandExecutor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ScanPathNamedHelp_DispatchesAsPath()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_console_help_path_");
+        Directory.CreateDirectory(Path.Combine(root.FullName, "help"));
+        var commandExecutor = new RecordingCommandExecutor();
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            root.FullName);
+
+        try
+        {
+            var entries = await ReadAsync(sut.ExecuteAsync("scan help"));
+
+            entries.Last().ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            commandExecutor.Request.Should().BeOfType<ScanRequest>()
+                .Which.Paths.Should().Equal("help");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ExecuteAsync_QuotedRelativePath_DispatchesTypedRequestAndStreamsEvents()
     {

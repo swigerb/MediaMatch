@@ -37,6 +37,56 @@ namespace MediaMatch.CLI.Tests.Commands;
 public sealed class ProductionEntrypointTests
 {
     [Fact]
+    public async Task HelpAliases_ProductionEntrypoint_MatchFlagHelpWithoutJournalWrite()
+    {
+        using var fixture = new CliProcessFixture();
+
+        var rootAlias = await fixture.RunAsync("help");
+        var rootFlag = await fixture.RunAsync("--help");
+        var renameAlias = await fixture.RunAsync("help", "rename");
+        var renameFlag = await fixture.RunAsync("rename", "--help");
+
+        rootAlias.ExitCode.Should().Be(CliExitCodes.Success,
+            rootAlias.StandardOutput + rootAlias.StandardError);
+        rootAlias.StandardOutput.Should().Be(rootFlag.StandardOutput);
+        renameAlias.ExitCode.Should().Be(CliExitCodes.Success,
+            renameAlias.StandardOutput + renameAlias.StandardError);
+        renameAlias.StandardOutput.Should().Be(renameFlag.StandardOutput);
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "undo.json")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task HelpUnknown_ProductionEntrypoint_ReturnsUsefulUsageErrorWithoutJournalWrite()
+    {
+        using var fixture = new CliProcessFixture();
+
+        var result = await fixture.RunAsync("help", "nosuch");
+
+        result.ExitCode.Should().Be(CliExitCodes.UsageOrConfiguration);
+        result.StandardError.Should().Contain("Unknown help target 'nosuch'.")
+            .And.Contain("Valid commands:")
+            .And.Contain("rename")
+            .And.Contain("help <command>");
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "undo.json")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ScanPathNamedHelp_ProductionEntrypoint_DispatchesNormally()
+    {
+        using var fixture = new CliProcessFixture();
+        Directory.CreateDirectory(Path.Combine(fixture.Root, "help"));
+
+        var result = await fixture.RunFromRootAsync("scan", "help", "--format", "json");
+
+        result.ExitCode.Should().Be(CliExitCodes.Success,
+            result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        document.RootElement.GetProperty("command").GetString().Should().Be("scan");
+        document.RootElement.GetProperty("status").GetString().Should().Be("success");
+        File.Exists(Path.Combine(fixture.SettingsDirectory, "undo.json")).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task IndexUpdate_WithoutTermsAcceptance_ExitsTwoWithoutDownloading()
     {
         using var fixture = new CliProcessFixture();
@@ -3092,6 +3142,22 @@ public sealed class ProductionEntrypointTests
 
         public async Task<ProcessResult> RunAsync(params string[] arguments)
         {
+            return await RunAsync(
+                workingDirectory: null,
+                arguments).ConfigureAwait(false);
+        }
+
+        public async Task<ProcessResult> RunFromRootAsync(params string[] arguments)
+        {
+            return await RunAsync(
+                Root,
+                arguments).ConfigureAwait(false);
+        }
+
+        private async Task<ProcessResult> RunAsync(
+            string? workingDirectory,
+            params string[] arguments)
+        {
             var startInfo = new ProcessStartInfo
             {
                 FileName = "dotnet",
@@ -3100,6 +3166,8 @@ public sealed class ProductionEntrypointTests
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
+            if (workingDirectory is not null)
+                startInfo.WorkingDirectory = workingDirectory;
             startInfo.ArgumentList.Add(typeof(MatchCommand).Assembly.Location);
             foreach (var argument in arguments)
                 startInfo.ArgumentList.Add(argument);
