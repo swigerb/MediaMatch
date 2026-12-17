@@ -4,6 +4,21 @@ The terminal executable and native command pane use the same `MediaMatch.Command
 System.CommandLine tree. The CLI remains a standalone Spectre.Console host; the
 pane supplies its own structured output and interaction adapters.
 
+## Help discovery
+
+Both hosts accept `help` as an alias for root `--help` and
+`help <valid-command>` as an alias for `<command> --help`. These aliases use
+the existing help action, produce equivalent output and exit 0, and never
+dispatch the target command. An unknown target exits 2 with a valid-command
+list. `--help` and `<command> --help` remain supported unchanged. Only the
+first token is treated as the help alias, so `scan help` and `rename help`
+continue to treat `help` as a path argument.
+
+This is the help-discoverability portion of the host contract tracked by
+[#43](https://github.com/swigerb/MediaMatch/issues/43) and
+[#47](https://github.com/swigerb/MediaMatch/issues/47); it does not claim
+completion of unrelated parity or native acceptance work.
+
 Interactive `rename --plan` asks you to confirm the plan filename, action, file
 count and a sample change. Declining leaves the files unchanged and returns
 exit code 130 (cancelled). Batch mode still requires explicit `--yes`.
