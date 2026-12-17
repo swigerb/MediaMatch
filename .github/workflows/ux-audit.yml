@@ -193,6 +193,8 @@ jobs:
     name: Overall Gate Evaluation
     needs: context
     runs-on: ubuntu-latest
+    outputs:
+      verifier_code: ${{ steps.gate.outputs.verifier_code }}
     permissions:
       actions: read
       contents: read
@@ -251,7 +253,8 @@ jobs:
           HEAD_SHA: ${{ needs.context.outputs.head_sha }}
           DEFAULT_BRANCH: ${{ needs.context.outputs.default_branch }}
         run: |
-          & _trusted_gate/.github/hooks/scripts/ux-audit-verify-signoff.ps1 `
+          pwsh -NoProfile -NonInteractive -File `
+            _trusted_gate/.github/hooks/scripts/ux-audit-verify-signoff.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -PrNumber $env:PR_NUMBER `
             -HeadSha $env:HEAD_SHA `
@@ -261,6 +264,16 @@ jobs:
             -DefaultBranch $env:DEFAULT_BRANCH `
             -ArtifactDirectory (Join-Path $env:RUNNER_TEMP 'ux-signoff-verification') `
             -OutputJson artifacts/ux-audit/overall-gate.json
+          $verifierExitCode = $LASTEXITCODE
+          $verifierCode = 'INTEGRITY_FAILURE'
+          if (Test-Path -LiteralPath artifacts/ux-audit/overall-gate.json -PathType Leaf) {
+            $result = Get-Content -LiteralPath artifacts/ux-audit/overall-gate.json -Raw |
+              ConvertFrom-Json -ErrorAction Stop
+            $verifierCode = [string]$result.code
+          }
+          "verifier_code=$verifierCode" |
+            Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          if ($verifierExitCode -ne 0) { exit $verifierExitCode }
 
       - name: Publish re-evaluation status
         if: ${{ always() && github.event_name == 'workflow_dispatch' }}
@@ -294,7 +307,7 @@ jobs:
 
   ux-report:
     name: Post hosted UX capture comment
-    needs: [context, ux-capture]
+    needs: [context, ux-capture, overall-gate]
     if: ${{ always() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
@@ -323,9 +336,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.context.outputs.pr_number }}
           DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
+          GATE_CODE: ${{ needs.overall-gate.outputs.verifier_code }}
         run: |
           $resultPath = 'ux-evidence/result.json'
           $findingsPath = 'ux-evidence/findings.md'
+          $gateCode = [string]$env:GATE_CODE
+          if ($gateCode -notin @(
+              'SIGNED_OFF',
+              'STATIC_BLOCKED',
+              'MISSING_SIGNOFF',
+              'STALE_EVIDENCE',
+              'UNTRUSTED_PROVENANCE',
+              'INTEGRITY_FAILURE',
+              'WRONG_TARGET',
+              'SCOPED_REVIEW_REJECTED',
+              'NOT_SIGNED_OFF',
+              'REVIEWER_REJECTED'
+          )) {
+            $gateCode = 'INTEGRITY_FAILURE'
+          }
           function Get-AllowedVerdict {
             param([AllowNull()]$Value)
             $candidate = [string]$Value
@@ -345,6 +374,8 @@ jobs:
           ## Hosted UX capture
 
           **Evidence unavailable → BLOCKED / informational.**
+
+          **Overall gate code:** ``$gateCode``
 
           The capture artifact could not be downloaded (for example, because Actions storage quota was exhausted).
           "@
@@ -368,6 +399,8 @@ jobs:
           **Hosted verdict:** $overallVerdict
 
           **Deterministic UX audit (no AI):** $deterministicVerdict
+
+          **Overall gate code:** ``$gateCode``
 
           $fence
           $details
