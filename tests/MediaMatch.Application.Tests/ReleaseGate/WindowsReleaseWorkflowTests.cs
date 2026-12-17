@@ -24,6 +24,8 @@ public sealed class WindowsReleaseWorkflowTests
         Path.Combine(RepositoryRoot, "scripts", "release", "Verify-WindowsRelease.ps1");
     private static readonly string PackerPath =
         Path.Combine(RepositoryRoot, "scripts", "release", "pack-windows.ps1");
+    private static readonly string ChannelPath =
+        Path.Combine(RepositoryRoot, "scripts", "release", "Get-WindowsVelopackChannel.ps1");
 
     [Fact]
     public void Workflow_IsManualMasterOnlyAndUsesOneTrustedJob()
@@ -162,6 +164,21 @@ public sealed class WindowsReleaseWorkflowTests
         workflow.Should().NotContain("--clobber");
     }
 
+    [Fact]
+    public void Packer_UsesVersionDerivedVelopackChannel()
+    {
+        var packer = File.ReadAllText(PackerPath);
+        var channelScript = File.ReadAllText(ChannelPath);
+
+        packer.Should().Contain(
+            "$channelScript = Join-Path $PSScriptRoot 'Get-WindowsVelopackChannel.ps1'");
+        packer.Should().Contain(
+            "$channel = & $channelScript -Version $projectVersion");
+        packer.Should().Contain("'--channel'," + Environment.NewLine + "    $channel,");
+        channelScript.Should().Contain("'win-x64-preview'");
+        channelScript.Should().Contain("'win-x64'");
+    }
+
     [Theory]
     [InlineData("workflow", "--target $env:RELEASE_SOURCE_SHA", "")]
     [InlineData("workflow", "--draft `", "")]
@@ -204,6 +221,10 @@ public sealed class WindowsReleaseWorkflowTests
         "packer",
         "GetVersionInfo($mainAssembly).ProductVersion",
         "GetVersionInfo($mainAssembly).FileVersion")]
+    [InlineData(
+        "packer",
+        "$channel = & $channelScript -Version $projectVersion",
+        "$channel = 'win-x64-preview'")]
     public void Workflow_RealSourceMutations_AreRejected(
         string source,
         string original,
@@ -1120,6 +1141,9 @@ public sealed class WindowsReleaseWorkflowTests
         Require(packer.Contains(
             "GetVersionInfo($mainAssembly).ProductVersion", StringComparison.Ordinal) &&
             packer.Contains("Assert-VelopackAssetReferences.ps1",
+                StringComparison.Ordinal) &&
+            packer.Contains(
+                "$channel = & $channelScript -Version $projectVersion",
                 StringComparison.Ordinal),
             "pack product version and manifests");
         return violations.ToArray();
