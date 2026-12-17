@@ -246,9 +246,18 @@ safety differences and standalone publish commands are documented in
 remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
 do not treat preview.2 or winget manifest templates as public CLI releases.
 
+The terminal CLI and the in-app command console accept the same help forms.
+Use `help` for root help and `help <command>` for command help; `--help` and
+`<command> --help` remain equivalent. Help never runs the target command.
+An unknown help target exits with code 2 and lists the valid commands.
+
 Use disposable media copies. Valid adjacent movie/episode NFO files let you exercise these source-build examples offline:
 
 ```powershell
+# Discover commands or inspect rename help
+dotnet run --project src\MediaMatch.CLI -- help
+dotnet run --project src\MediaMatch.CLI -- help rename
+
 # Detect media in an existing offline directory
 dotnet run --project src\MediaMatch.CLI -- scan --path "C:\MediaMatch-Offline" --recursive --format json
 
