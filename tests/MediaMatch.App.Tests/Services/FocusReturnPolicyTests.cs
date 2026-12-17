@@ -38,6 +38,75 @@ public sealed class FocusReturnPolicyTests
             .Should().BeTrue();
     }
 
+    // Production shape: WinUI TitleBar template parts carry only x:Name, so
+    // AutomationProperties.GetAutomationId returns "" and UIA falls back to Name.
+    [Theory]
+    [InlineData("", "PART_BackButton")]
+    [InlineData(null, "PART_BackButton")]
+    [InlineData("", "PART_PaneToggleButton")]
+    [InlineData(null, "PART_PaneToggleButton")]
+    public void ShouldRestore_FocusOnUnnamedTitleBarPart_Restores(
+        string? automationId,
+        string name)
+    {
+        FocusReturnPolicy.ShouldRestore(
+                hasFocusedElement: true,
+                focusedAutomationId: FocusReturnPolicy.ResolveFocusIdentity(
+                    automationId,
+                    name),
+                focusedIsUsable: true,
+                isCapturedElement: false)
+            .Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("MatchPreviewButton", "MatchPreviewButton", "MatchPreviewButton")]
+    [InlineData("MatchPreviewButton", "PART_BackButton", "MatchPreviewButton")]
+    [InlineData("MatchPreviewButton", null, "MatchPreviewButton")]
+    [InlineData("", "PART_BackButton", "PART_BackButton")]
+    [InlineData(null, "PART_PaneToggleButton", "PART_PaneToggleButton")]
+    [InlineData("", "", "")]
+    [InlineData(null, null, "")]
+    public void ResolveFocusIdentity_PrefersAutomationIdThenName(
+        string? automationId,
+        string? name,
+        string expected)
+    {
+        FocusReturnPolicy.ResolveFocusIdentity(automationId, name)
+            .Should().Be(expected);
+    }
+
+    [Fact]
+    public void ShouldRestore_UsableFocusWithoutAnyIdentity_DoesNotRestore()
+    {
+        FocusReturnPolicy.ShouldRestore(
+                hasFocusedElement: true,
+                focusedAutomationId: FocusReturnPolicy.ResolveFocusIdentity(
+                    "",
+                    ""),
+                focusedIsUsable: true,
+                isCapturedElement: false)
+            .Should().BeFalse();
+    }
+
+    [Fact]
+    public void Select_CapturedUnnamedPaneToggle_IsSkipped()
+    {
+        var target = FocusReturnPolicy.Select(
+            new FocusReturnCandidate<string>(
+                FocusReturnPolicy.ResolveFocusIdentity(
+                    "",
+                    "PART_PaneToggleButton"),
+                "pane-toggle",
+                IsAvailable: true),
+            new FocusReturnCandidate<string>(
+                "PairedReviewList",
+                "review",
+                IsAvailable: true));
+
+        target.Should().Be("review");
+    }
+
     [Fact]
     public void ShouldRestore_CurrentFocusIsUnusable_Restores()
     {

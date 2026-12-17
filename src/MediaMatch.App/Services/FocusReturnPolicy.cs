@@ -9,6 +9,27 @@ internal readonly record struct FocusReturnCandidate<T>(
 internal static class FocusReturnPolicy
 {
     public const string NavigationBackAutomationId = "PART_BackButton";
+    public const string NavigationPaneToggleAutomationId = "PART_PaneToggleButton";
+
+    // Mirrors the UIA AutomationId fallback: WinUI template parts such as the
+    // TitleBar's PART_BackButton only have x:Name, so the attached
+    // AutomationProperties.AutomationId is empty and the peer reports Name.
+    public static string ResolveFocusIdentity(
+        string? automationId,
+        string? name) =>
+        !string.IsNullOrEmpty(automationId)
+            ? automationId
+            : name ?? string.Empty;
+
+    public static bool IsTitleBarNavigationPart(string? automationId) =>
+        string.Equals(
+            automationId,
+            NavigationBackAutomationId,
+            StringComparison.Ordinal) ||
+        string.Equals(
+            automationId,
+            NavigationPaneToggleAutomationId,
+            StringComparison.Ordinal);
 
     public static bool ShouldRestore(
         bool hasFocusedElement,
@@ -18,10 +39,7 @@ internal static class FocusReturnPolicy
         !hasFocusedElement ||
         !focusedIsUsable ||
         isCapturedElement ||
-        string.Equals(
-            focusedAutomationId,
-            NavigationBackAutomationId,
-            StringComparison.Ordinal);
+        IsTitleBarNavigationPart(focusedAutomationId);
 
     public static T? Select<T>(
         params FocusReturnCandidate<T>[] candidates)
@@ -35,10 +53,7 @@ internal static class FocusReturnPolicy
             .Where(candidate =>
                 candidate.Target is not null &&
                 candidate.IsAvailable &&
-                !string.Equals(
-                    candidate.AutomationId,
-                    NavigationBackAutomationId,
-                    StringComparison.Ordinal))
+                !IsTitleBarNavigationPart(candidate.AutomationId))
             .Select(candidate => candidate.Target!);
 
     public static int? SelectHistorySessionIndex(

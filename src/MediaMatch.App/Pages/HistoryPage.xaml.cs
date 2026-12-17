@@ -106,14 +106,15 @@ public sealed partial class HistoryPage : Page
         int retryCount = 0)
     {
         var focusedElement =
-            FocusManager.GetFocusedElement(XamlRoot) as Control;
+            FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
         if (!FocusReturnPolicy.ShouldRestore(
                 hasFocusedElement: focusedElement is not null,
                 focusedAutomationId: focusedElement is null
                     ? null
-                    : AutomationProperties.GetAutomationId(focusedElement),
-                focusedIsUsable: focusedElement is not null &&
-                    CanReceiveFocus(focusedElement),
+                    : FocusReturnPolicy.ResolveFocusIdentity(
+                        AutomationProperties.GetAutomationId(focusedElement),
+                        GetElementName(focusedElement)),
+                focusedIsUsable: IsUsableFocusedElement(focusedElement),
                 isCapturedElement: ReferenceEquals(
                     focusedElement,
                     focusTarget)))
@@ -209,6 +210,24 @@ public sealed partial class HistoryPage : Page
 
     private static bool CanReceiveFocus(Control? control) =>
         control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    private static string? GetElementName(DependencyObject element) =>
+        element switch
+        {
+            FrameworkElement frameworkElement => frameworkElement.Name,
+            Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
+            _ => null
+        };
+
+    private static bool IsUsableFocusedElement(DependencyObject? element) =>
+        element switch
+        {
+            null => false,
+            Control control => CanReceiveFocus(control),
+            FrameworkElement frameworkElement =>
+                frameworkElement is { IsLoaded: true, Visibility: Visibility.Visible },
+            _ => true
+        };
 
     private static T? FindDescendant<T>(
         DependencyObject root,

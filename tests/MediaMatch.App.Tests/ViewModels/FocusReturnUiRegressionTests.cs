@@ -79,6 +79,24 @@ public sealed class FocusReturnUiRegressionTests
                 StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("src/MediaMatch.App/Pages/HomePage.xaml.cs")]
+    [InlineData("src/MediaMatch.App/Pages/HistoryPage.xaml.cs")]
+    public void Pages_ResolveFocusedTitleBarPartsByNameLikeUia(string path)
+    {
+        var compactCode = string.Concat(
+            Read(path).Where(character => !char.IsWhiteSpace(character)));
+
+        compactCode.Should()
+            .Contain(
+                "FocusManager.GetFocusedElement(XamlRoot)asDependencyObject")
+            .And.Contain(
+                "FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(focusedElement),GetElementName(focusedElement))")
+            .And.Contain("FrameworkElementframeworkElement=>frameworkElement.Name")
+            .And.NotContain(
+                "focusedAutomationId:focusedElementisnull?null:AutomationProperties.GetAutomationId(focusedElement)");
+    }
+
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
 

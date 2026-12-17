@@ -579,15 +579,15 @@ public sealed partial class HomePage : Page
         DispatcherQueue.TryEnqueue(() =>
         {
             var focusedElement =
-                FocusManager.GetFocusedElement(XamlRoot) as Control;
+                FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
             if (!FocusReturnPolicy.ShouldRestore(
                     hasFocusedElement: focusedElement is not null,
                     focusedAutomationId: focusedElement is null
                         ? null
-                        : AutomationProperties.GetAutomationId(
-                            focusedElement),
-                    focusedIsUsable: focusedElement is not null &&
-                        CanReceiveFocus(focusedElement),
+                        : FocusReturnPolicy.ResolveFocusIdentity(
+                            AutomationProperties.GetAutomationId(focusedElement),
+                            GetElementName(focusedElement)),
+                    focusedIsUsable: IsUsableFocusedElement(focusedElement),
                     isCapturedElement: ReferenceEquals(
                         focusedElement,
                         invoker)))
@@ -599,17 +599,15 @@ public sealed partial class HomePage : Page
                 FindActionableReviewControl(affectedRow);
             var rowAction = FindActionableReviewControl();
             var invokerCandidate = new FocusReturnCandidate<Control>(
-                AutomationProperties.GetAutomationId(invoker) ?? automationId,
+                ResolveCandidateIdentity(invoker, automationId),
                 invoker,
                 CanReceiveFocus(invoker));
             var affectedRowCandidate = new FocusReturnCandidate<Control>(
-                AutomationProperties.GetAutomationId(affectedRowAction) ??
-                    "ChooseMatchButton",
+                ResolveCandidateIdentity(affectedRowAction, "ChooseMatchButton"),
                 affectedRowAction,
                 CanReceiveFocus(affectedRowAction));
             var rowCandidate = new FocusReturnCandidate<Control>(
-                AutomationProperties.GetAutomationId(rowAction) ??
-                    "ChooseMatchButton",
+                ResolveCandidateIdentity(rowAction, "ChooseMatchButton"),
                 rowAction,
                 CanReceiveFocus(rowAction));
             var listCandidate = new FocusReturnCandidate<Control>(
@@ -951,6 +949,37 @@ public sealed partial class HomePage : Page
 
     private static bool CanReceiveFocus(Control? control) =>
         control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    private static string? GetElementName(DependencyObject element) =>
+        element switch
+        {
+            FrameworkElement frameworkElement => frameworkElement.Name,
+            Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
+            _ => null
+        };
+
+    private static bool IsUsableFocusedElement(DependencyObject? element) =>
+        element switch
+        {
+            null => false,
+            Control control => CanReceiveFocus(control),
+            FrameworkElement frameworkElement =>
+                frameworkElement is { IsLoaded: true, Visibility: Visibility.Visible },
+            _ => true
+        };
+
+    private static string ResolveCandidateIdentity(
+        Control? control,
+        string fallbackAutomationId)
+    {
+        if (control is null)
+            return fallbackAutomationId;
+
+        var identity = FocusReturnPolicy.ResolveFocusIdentity(
+            AutomationProperties.GetAutomationId(control),
+            control.Name);
+        return identity.Length == 0 ? fallbackAutomationId : identity;
+    }
 
     private static T? FindDescendant<T>(
         DependencyObject root,
