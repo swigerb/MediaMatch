@@ -146,7 +146,7 @@ public sealed class MediaMatchTelemetryTests
             .Tags.Should().ContainKeys("provider.id", "ratelimit.wait_ms");
         captured.Select(activity => activity.SourceVersion)
             .Distinct()
-            .Should().ContainSingle(version => version == "0.3.0-preview.9");
+            .Should().ContainSingle(version => version == "0.3.0-preview.10");
         captured.SelectMany(activity => activity.Tags.Keys)
             .Should().OnlyContain(tag => AllowedTags.Contains(tag));
         var exportedValues = captured

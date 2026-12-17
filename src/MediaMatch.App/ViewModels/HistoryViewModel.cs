@@ -43,6 +43,9 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets the per-entry outcomes from the latest selected-session revert.</summary>
     public ObservableCollection<string> LastUndoResults { get; } = [];
 
+    /// <summary>Occurs after a selected session has been reverted and history has reloaded.</summary>
+    public event EventHandler? RevertCompleted;
+
     /// <summary>Gets or sets the text used to filter history sessions.</summary>
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -200,6 +203,7 @@ public partial class HistoryViewModel : ViewModelBase
 
             await LoadHistoryAsync();
             StatusMessage = revertSummary;
+            RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
