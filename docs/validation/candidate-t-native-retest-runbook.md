@@ -20,7 +20,7 @@ The fix-wave findings and issue mapping are:
 | Finding | Issue | Fix PR | Retest |
 |---|---|---|---|
 | F-01 | #179 | #182 | T17 |
-| F-02 | #29 / #74 | #186 pending or merged | T7, T2, T5a, T6 |
+| F-02 | #29 / #74 | #186 merged | T7, T2, T5a, T6 |
 | F-03 | #167 D-27 | #183 | T12 |
 | F-07 | #47 | #187 | F-07 provider counter |
 | F-08 | #180 | #184 | T5 |
@@ -132,10 +132,11 @@ The PASS criterion is exact in this matrix. A test that cannot execute is BLOCKE
 | Finding or issue | PR | Test ID | What is retested | Pass criterion | Scout verdict |
 |---|---|---|---|---|---|
 | #179 F-01 | #182 | T17 | Isolated uninstall profile creation | Absent profile stays absent; seeded profile metadata remains unchanged; installer and shortcut disappear |  |
-| #29 / #74 F-02 | #186, pending merge | T7 | Repeat Copy and no-op plans | No work, no History session and no data change |  |
-| #29 / #74 F-02 | #186, pending merge | T2a / T2b / T2c / T2d | No-op guidance and accessibility | Informational guidance, no red no-op warning, visible label and reachable keyboard focus |  |
-| #29 / #74 F-02 | #186, pending merge | T5a | Mixed valid/already-organized batch | Counts and labels agree; only real work is applied and journaled |  |
-| #29 / #74 F-02 | #186, pending merge | T6 | Cancelled batch | Cancelled rows are not reported as already organized; processed and unprocessed work is distinguishable |  |
+| #29 / #74 F-02 | #186 merged | T7 | Repeat Copy and no-op plans | No work, no History session and no data change |  |
+| #29 / #74 F-02 | #186 merged | T2a-T2g | No-op guidance and accessibility | Informational guidance, no red no-op warning, visible label and reachable keyboard focus |  |
+| #29 / #74 F-02 | #186 merged | T5a | Mixed valid/already-organized batch | Counts and labels agree; only real work is applied and journaled |  |
+| #29 / #74 F-02 | #186 merged | T6 / T6b | Cancelled batch | Cancelled rows are not reported as already organized; processed and unprocessed work are distinguishable |  |
+| #29 / #74 F-02 | #186 merged | T13b | Case-only Move Test Plan | Test Plan keeps a case-only Move applicable; completed Apply renames and cancelled Test Plan changes no files |  |
 | #167 D-27 F-03 | #183 | T12 | 500-file load and clear | Exactly one UIA live-region event per load and clear and exactly one Narrator phrase per operation |  |
 | #47 F-07 | #187 | F-07 | Provider calls during Apply | Positive Match count; Copy Apply and Move Apply each have a zero delta |  |
 | #180 F-08 | #184 | T5 | Bare and prefixed help | `help` and `help rename` exit 0; unknown target exits 2; no data or provider side effects |  |
@@ -216,8 +217,6 @@ Record exact output and exit code. Do not substitute a screenshot for the machin
 
 ### T7: repeat Copy no-op and idempotency
 
-This test is **pending merge** if PR #186 is not merged into the exact candidate SHA.
-
 Use one explicit output root. Copy a movie and episode in separate sessions using:
 
 - Movie pattern: `Movies/{n} ({y})/{n} ({y}){extension}`
@@ -234,21 +233,19 @@ PASS requires:
 5. No path, hash, size or write-time changes occur.
 6. No new History session or records are created.
 
-If these strings do not exist in the installed code, mark the test NOT VERIFIED and record the discrepancy under Could not verify. Do not report a failure based only on old text.
-
 Run one mixed batch with one already-organized item and one real Copy. Only the real item may be applied, counted or journaled.
 
-### T2a-T2e: no-op guidance and accessibility
+### T2a-T2g: no-op guidance and accessibility
 
 For PR #186, verify:
 
 - T2a: `WorkflowGuidanceBar` or `CompactWorkflowGuidance` is Informational and title `Already organized`; there is an actionable Apply state and no instruction to resolve rows.
-- T2b: Human/Narrator check: the row says its file, type and already-organized state once without `warning:`; the Source cell says already organized; record whether the no-op outcome is spoken once or twice.
+- T2b: Human/Narrator check: the row says `<file>, <type>, already organized` once without `warning:`; the Source cell says `Already organized`, not `no match`; the disabled checkbox says `<file>, Already organized, unavailable for Apply`; record whether the no-op outcome is spoken once or twice.
 - T2c: In Aquatic and Desert, no red warning line represents the no-op; the focus ring remains visible.
-- T2d: At 520x640 DIP, compact guidance wraps without clipping and the row label remains visible.
+- T2d: At 520x640 effective pixels (DIP), record display scale, size the window at DIP times scale, and check compact guidance, row labels and metrics for clipping.
 - T2e: Keyboard order is usable, disabled Apply is skipped or announced and Ctrl+Enter does nothing misleading.
-
-Mark the entire subtest NOT RUN if the PR is absent from the package.
+- T2f: Repeat the no-op, mixed-batch and cancellation checks in both Light and Dark. The label and Source text must be readable, the Informational icon and colour correct, and the cancellation warning legible with visible focus rectangles.
+- T2g: If a target becomes identical after Match and before Apply, the post-batch result must be `Already organized. Nothing to apply.` with Informational severity and no History record.
 
 ### T5a: mixed batch labels
 
@@ -260,51 +257,62 @@ For an ambiguous episode, invoke a live Match and cancel through Escape, mouse a
 
 For PR #186, start a multi-file Copy and cancel mid-batch:
 
-1. Unprocessed rows must show cancellation or not-applied text, not `Already organized`.
-2. Narrator must not say already organized for the cancelled rows.
-3. An available Apply state is not reported as a misleading completed action.
-4. History contains only processed files.
+1. Unprocessed rows must show `Not applied: cancelled before this file was processed.` and remain in their prior review state, not `Already organized`.
+2. Narrator must not say already organized; it must not say a warning on an already-organized row.
+3. Apply is disabled until re-Match. This is Kobayashi N6: cancelled rows remain checked while Apply waits for a fresh preview.
+4. Guidance is `New preview required` or `Completed` and tells the user to Choose Match.
+5. History contains only processed files.
+
+T6b cancel accessibility: run the cancelled batch with Narrator, Light, Dark and High Contrast. A cancelled row must say `<file>, warning: Not applied: cancelled before this file was processed.` and never already organized. The Source cell is not already organized. Confirm the Apply HelpText explains the disabled state and live keyboard focus remains usable.
+
+### T13b: Test Plan and case-only Move
+
+Run both a case-only Move and a repeat Copy:
+
+- For case-only Move `movie.mkv` -> `Movie.mkv`, Test Plan must retain the row as applicable, Apply must perform the rename and completed status must be announced once.
+- For repeat Copy, Test Plan must report no applicable work and the no-op state must not create a History record.
+- A cancelled Test Plan must say `Test Plan cancelled — <N> checked; no files changed.` and leave rows checked.
+- `Apply` remains keyboard-reachable after a completed Test Plan and Ctrl+Enter performs the applicable action.
 
 ### T9: automatic and manual Match focus recovery from #185
 
 Set up an ambiguous two-row disposable episode batch.
 
-1. Invoke Match through `MatchPreviewButton`.
-2. When `MatchRecoveryDialog` opens, press Escape.
-3. Wait for review to settle.
-4. Record the focused UIA element.
+1. **T9 automatic recovery.** Add two disposable ambiguous episodes, select TVmaze and invoke Match through `MatchPreviewButton`.
+2. When `MatchRecoveryDialog` opens automatically, press Escape on each dialog and wait for review to settle.
+3. Record the focused UIA element. PASS if it is `MatchPreviewButton`, `ChooseMatchButton` or `MatchByProviderIdButton`, and never `PART_BackButton`.
+4. Escape safety: no row is approved, Apply stays unavailable, no row is removed and source files remain unchanged.
+5. **T9 manual path.** Invoke `ChooseMatchButton`, press Escape in `MatchRecoveryDialog`, and confirm focus returns to the invoker or affected row action, never `PART_BackButton`.
+6. **Theme and size matrix.** Run automatic and manual recovery in Dark and Light, at default size and 520x640 effective pixels (DIP).
+7. **Status and focus speech after Match.** Record whether Narrator speaks the final status and final focus target. Never substitute UIA text for speech.
+8. **T9 Narrator.** After the last Escape, the final settled announcement must name the Match or row action, not Back or Navigation.
+9. **High Contrast.** In Aquatic and Desert, repeat automatic and manual recovery and check the focus ring.
+10. **Ctrl+M.** Press Ctrl+M from a review row and from the source list. Focus stays where the shortcut was pressed.
+11. **Moving away during Match.** Start Match, then Tab to the source list or a navigation item before it finishes. Focus is not pulled back.
 
-PASS if the settled focus is `MatchPreviewButton`, `ChooseMatchButton` or `MatchByProviderIdButton` and never `PART_BackButton`.
+Fresh launch with no back stack:
 
-Repeat the manual route:
+12. Launch Home as the first page.
+13. Open automatic recovery and press Escape.
+14. Confirm focus is not on `PART_PaneToggleButton`; the settled element is Match or the affected row action.
 
-1. Invoke `ChooseMatchButton`.
-2. Press Escape in `MatchRecoveryDialog`.
-3. Confirm focus returns to the invoker or the affected row.
-
-Repeat in Dark and Light at default size and 520x640 DIP. No row may be approved, no files may change and Apply must remain unavailable after cancellation.
-
-For a fresh launch with no back stack:
-
-1. Launch Home as the first page.
-2. Open automatic Match recovery.
-3. Press Escape.
-4. Confirm focus is not on `PART_PaneToggleButton`.
-
-A human Narrator pass is required for speech and visible focus observations. UIA placement alone is not the speech verdict.
+A 520x640 layout must keep the focused control scrolled into view. If Narrator or High Contrast is unavailable, mark the human check BLOCKED, not PASS.
 
 ### T10: successive History reverts from #185
 
 Open History and run Revert twice on two separate sessions.
 
-1. Invoke `UndoSelectedSessionButton`.
-2. Wait for each revert result.
-3. Record the focused UIA element.
-4. Confirm `HistoryRevertResultToggle` receives focus, never `PART_BackButton`.
-5. Re-select and revert the next session. Apply the same check.
-6. Expand the result and verify the two revert summaries and per-entry results.
-
-On a fresh launch with no back stack, repeat the check. A 520x640 layout must keep the Expander header visible.
+1. Invoke `UndoSelectedSessionButton` and wait for the first revert result.
+2. Record the focused UIA element.
+3. Confirm `HistoryRevertResultToggle` receives focus, never `PART_BackButton`.
+4. Select the next session and invoke `UndoSelectedSessionButton` again.
+5. Confirm the second revert also restores focus to `HistoryRevertResultToggle`.
+6. Expand the result and verify the identical `Reverted 1 operation.` summary and per-entry results remain reachable.
+7. Run this check in Dark and Light at default size and 520x640 effective pixels (DIP).
+8. **T10 Narrator.** On both reverts, Narrator announces the summary and collapsed or expanded state; Enter or Space expands the result and exposes per-entry results.
+9. **Tab sequence.** The Tab count from `UndoSelectedSessionButton` to `HistorySessionList` is the same before and after a revert.
+10. **520x640 layout.** The History Expander header is fully visible and unclipped, and a focused control is scrolled into view.
+11. **Failed revert.** On the `Revert error:` path, record the final focus owner.
 
 ### T12: Home announcements from #183
 
@@ -397,8 +405,8 @@ The following are known, but are not Candidate T fix targets:
 | T15 real OMDb | No real credential or live OMDb lookup is available | BLOCKED for credential-dependent work |
 | Hostile titles and multi-disc metadata | Candidate S lacked a working metadata route | BLOCKED unless a disposable NFO or metadata fixture is approved |
 | macOS/Linux native GUI | Candidate T native scope is Windows 11 for this run | NOT RUN |
-
-F-02 PR #186 is pending merge when absent. Until it is merged and present in the exact candidate SHA, mark T7, T2a-T2e, T5a and T6 NOT VERIFIED rather than FAIL.
+| PR #186 same-file spelling residual | The merged fix does not resolve 8.3 short names, junctions or symlinked directories, drive-letter versus UNC spellings or all `\\?\` forms | NOT A Candidate T regression: Copy remains no-clobber fail-safe; only a legacy undo record naming one file through two such spellings retains residual risk |
+| Kobayashi N6 cancelled selection | Cancelled rows remain checked while Apply is disabled until a fresh Match/preview | Record this as an accepted UX limitation; T6 must verify guidance and Apply state, not count it as already organized |
 
 F-09 automatic Match focus and D-36 History revert are covered by #185. A transient title-bar focus before the final settle is not a pass if the final settled focus is wrong.
 
