@@ -32,6 +32,7 @@ public sealed class SettingsRepository :
     private readonly ISettingsEncryption _encryption;
     private readonly ISecureCredentialStore _credentialStore;
     private readonly ILogger<SettingsRepository> _logger;
+    private readonly TimeSpan _crossProcessLockTimeout;
     private readonly string _settingsDir;
     private readonly string _settingsPath;
     private readonly string _settingsLockPath;
@@ -50,8 +51,24 @@ public sealed class SettingsRepository :
         string? settingsDirectory = null,
         ILogger<SettingsRepository>? logger = null,
         ISecureCredentialStore? credentialStore = null)
+        : this(
+            encryption,
+            settingsDirectory,
+            logger,
+            credentialStore,
+            CrossProcessLockTimeout)
+    {
+    }
+
+    internal SettingsRepository(
+        ISettingsEncryption encryption,
+        string? settingsDirectory,
+        ILogger<SettingsRepository>? logger,
+        ISecureCredentialStore? credentialStore,
+        TimeSpan crossProcessLockTimeout)
     {
         _encryption = encryption;
+        _crossProcessLockTimeout = crossProcessLockTimeout;
         _settingsDir = settingsDirectory ?? new MediaMatchPaths().SettingsDirectory;
         _settingsPath = Path.Combine(_settingsDir, "settings.json");
         _settingsLockPath = Path.Combine(_settingsDir, "settings.lock");
@@ -641,7 +658,7 @@ public sealed class SettingsRepository :
             }
             catch (IOException ex)
             {
-                if (Stopwatch.GetElapsedTime(started) >= CrossProcessLockTimeout)
+                if (Stopwatch.GetElapsedTime(started) >= _crossProcessLockTimeout)
                 {
                     throw new SettingsPersistenceException(
                         $"Settings are currently locked by another MediaMatch process.",

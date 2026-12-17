@@ -4,6 +4,21 @@ The terminal executable and native command pane use the same `MediaMatch.Command
 System.CommandLine tree. The CLI remains a standalone Spectre.Console host; the
 pane supplies its own structured output and interaction adapters.
 
+## Help discovery
+
+Both hosts accept `help` as an alias for root `--help` and
+`help <valid-command>` as an alias for `<command> --help`. These aliases use
+the existing help action, produce equivalent output and exit 0, and never
+dispatch the target command. An unknown target exits 2 with a valid-command
+list. `--help` and `<command> --help` remain supported unchanged. Only the
+first token is treated as the help alias, so `scan help` and `rename help`
+continue to treat `help` as a path argument.
+
+This is the help-discoverability portion of the host contract tracked by
+[#43](https://github.com/swigerb/MediaMatch/issues/43) and
+[#47](https://github.com/swigerb/MediaMatch/issues/47); it does not claim
+completion of unrelated parity or native acceptance work.
+
 Interactive `rename --plan` asks you to confirm the plan filename, action, file
 count and a sample change. Declining leaves the files unchanged and returns
 exit code 130 (cancelled). Batch mode still requires explicit `--yes`.
@@ -394,9 +409,10 @@ name and require the matching .NET 11 runtime. The CLI does not add a Windows
 App SDK or Windows desktop-runtime dependency. Clean-machine native execution
 evidence is recorded separately from cross-publish success. The cross-platform
 workflow publishes RID-named archives for Windows, Linux, and macOS x64/ARM64;
-cross-publishing an RID is not runtime proof for Windows/Linux ARM64 or macOS
-x64. Native x64 smoke evidence and macOS arm64 smoke enablement are separate
-gates; the exact-source results below identify what actually ran.
+Windows/Linux ARM64 remain cross-publish-only. The macOS x64 CLI leg runs its
+native smoke on `macos-26-intel`; the macOS arm64 leg retains its existing
+native smoke. The exact-source results below identify what actually ran for
+each reviewed revision.
 
 ## Current candidate source
 

@@ -788,7 +788,50 @@ exit /b %ERRORLEVEL%
     }
 }
 
+Describe 'ux-audit reviewer tool allow-list' {
+    It 'denies the reviewer all WinApp shell access' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $reviewerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
+        $reviewer = Get-Content -LiteralPath $reviewerPath -Raw
+        $allowed = @(
+            [regex]::Matches(
+                $reviewer,
+                "--allow-tool', '(shell\(winapp[^']*\))'"
+            ) | ForEach-Object { $_.Groups[1].Value }
+        )
+
+        $allowed | Should -HaveCount 0
+        $reviewer | Should -Not -Match 'shell\(winapp:\*\)'
+        $reviewer | Should -Not -Match 'uno-app/'
+        $reviewer | Should -Not -Match '--allow-all'
+        $reviewer | Should -Not -Match '--allow-all-tools'
+        $reviewer | Should -Not -Match '--yolo'
+    }
+
+    It 'keeps Uno bridge tools in the shared interactive reviewer contract' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $contractPath = Join-Path $repoRoot '.github/agents/ux-designer-reviewer.agent.md'
+        $contract = Get-Content -LiteralPath $contractPath -Raw
+
+        $contract | Should -Match 'uno-app/uno_health'
+        $contract | Should -Match 'uno-app/uno_discover_tools'
+        $contract | Should -Match 'uno-app/uno_execute_tool'
+    }
+}
+
 Describe 'ux-audit hosted report workflow' {
+    It 'posts the verifier result code from the overall gate job' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $workflow = Get-Content -LiteralPath (Join-Path $repoRoot '.github/workflows/ux-audit.yml') -Raw
+
+        $workflow | Should -Match 'verifier_code: \$\{\{ steps\.gate\.outputs\.verifier_code \}\}'
+        $workflow | Should -Match 'needs: \[context, ux-capture, overall-gate\]'
+        $workflow | Should -Match 'GATE_CODE: \$\{\{ needs\.overall-gate\.outputs\.verifier_code \}\}'
+        $workflow | Should -Match '\*\*Overall gate code:\*\* ``\$gateCode``'
+        $workflow | Should -Match "'REVIEWER_REJECTED'"
+        $workflow | Should -Match "'STALE_EVIDENCE'"
+    }
+
     It 'keeps the inline PowerShell report script parseable' {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $workflowPath = Join-Path $repoRoot '.github/workflows/ux-audit.yml'

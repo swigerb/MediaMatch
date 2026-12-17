@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading.Channels;
 using FluentAssertions;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -518,7 +519,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
     [Fact]
     public async Task ClearAsync_HeldGenerationLock_DurablyBypassesOtherInstancesUntilRetrySucceeds()
     {
-        var time = new FakeTimeProvider();
+        var time = new TimerAdvancingFakeTimeProvider();
         using var memory = new MemoryCache(new MemoryCacheOptions());
         var cache = CreateCache(memory, time);
         var key = CreateKey("clear-held-generation");
@@ -529,11 +530,7 @@ public sealed class PersistentMetadataCacheTests : IDisposable
             FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             var clear = cache.ClearAsync();
-            for (var attempt = 0; attempt < 220 && !clear.IsCompleted; attempt++)
-            {
-                time.Advance(TimeSpan.FromMilliseconds(10));
-                await Task.Delay(1);
-            }
+            await time.AdvanceUntilCompletedAsync(clear);
 
             (await clear.WaitAsync(TimeSpan.FromSeconds(1))).Should().BeFalse();
             var callCount = 0;
@@ -572,6 +569,39 @@ public sealed class PersistentMetadataCacheTests : IDisposable
                 return Task.FromResult("fresh-after-recovery");
             })).Should().Be("fresh-after-recovery");
         recoveryCalls.Should().Be(1);
+    }
+
+    private sealed class TimerAdvancingFakeTimeProvider : FakeTimeProvider
+    {
+        private readonly Channel<TimeSpan> _timerRegistrations =
+            Channel.CreateUnbounded<TimeSpan>();
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            _timerRegistrations.Writer.TryWrite(dueTime);
+            return timer;
+        }
+
+        public async Task AdvanceUntilCompletedAsync(Task operation)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (!operation.IsCompleted)
+            {
+                var timerRegistration = _timerRegistrations.Reader
+                    .ReadAsync(timeout.Token)
+                    .AsTask();
+                await Task.WhenAny(operation, timerRegistration);
+                if (operation.IsCompleted)
+                    return;
+
+                Advance(await timerRegistration);
+            }
+        }
     }
 
     [Fact]
