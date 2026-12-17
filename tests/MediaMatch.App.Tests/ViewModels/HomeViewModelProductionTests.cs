@@ -1657,6 +1657,53 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task MatchCommand_RepeatedAutomaticCancellations_PreserveAllAmbiguousRows()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_cancel_batch_").FullName;
+        try
+        {
+            var firstFolder = Directory.CreateDirectory(Path.Combine(root, "first")).FullName;
+            var secondFolder = Directory.CreateDirectory(Path.Combine(root, "second")).FullName;
+            var sources = new[]
+            {
+                Path.Combine(firstFolder, "Dune.2021.mkv"),
+                Path.Combine(secondFolder, "Dune.2021.mkv")
+            };
+            foreach (var source in sources)
+                await File.WriteAllTextAsync(source, source);
+
+            var provider = CreateAmbiguousMovieProvider();
+            var pipeline = new MatchingPipeline([], [provider.Object]);
+            var preview = new RenamePreviewService(pipeline, new ScribanExpressionEngine());
+            var vm = CreateProductionSelectionViewModel(preview, root);
+            var selectorCalls = 0;
+            vm.MatchSelectionSelector = (_, _, _) =>
+            {
+                selectorCalls++;
+                return Task.FromResult<MatchSelection?>(null);
+            };
+            vm.AddFiles(sources);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            selectorCalls.Should().Be(4);
+            vm.MatchedFiles.Should().HaveCount(2);
+            vm.MatchedFiles.Should().OnlyContain(row =>
+                row.NeedsReview &&
+                row.RetainedCandidates.Count == 2 &&
+                !row.IsSelected);
+            vm.CanApplyRenames.Should().BeFalse();
+            foreach (var source in sources)
+                (await File.ReadAllTextAsync(source)).Should().Be(source);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_OccupiedDestination_BlocksWholeCompanionUnitAndCountsNoMatch()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_occupied_").FullName;

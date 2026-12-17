@@ -520,11 +520,13 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var originalFocusState = button.FocusState;
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        if (button.IsLoaded && button.IsEnabled)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(
+            button,
+            "MatchByProviderIdButton",
+            pair,
+            originalFocusState);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -536,11 +538,133 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var originalFocusState = button.FocusState;
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        if (button.IsLoaded)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(
+            button,
+            "ChooseMatchButton",
+            pair,
+            originalFocusState,
+            preferAffectedRow: true);
+    }
+
+    private async void MatchPreviewButton_Click(
+        object sender,
+        RoutedEventArgs args) =>
+        await RunMatchWithFocusReturnAsync();
+
+    private async Task RunMatchWithFocusReturnAsync()
+    {
+        if (!ViewModel.MatchCommand.CanExecute(null))
+            return;
+
+        var returnTarget =
+            FocusManager.GetFocusedElement(XamlRoot) as Control ??
+            MatchPreviewButton;
+        var originalFocusState = returnTarget.FocusState;
+        await ViewModel.MatchCommand.ExecuteAsync(null);
+        RestoreReviewFocus(
+            returnTarget,
+            "MatchPreviewButton",
+            affectedRow: null,
+            originalFocusState);
+    }
+
+    private void RestoreReviewFocus(
+        Control invoker,
+        string automationId,
+        PairedReviewItemViewModel? affectedRow,
+        FocusState originalFocusState,
+        bool preferAffectedRow = false) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            var focusedElement =
+                FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+            if (!FocusReturnPolicy.ShouldRestore(
+                    hasFocusedElement: focusedElement is not null,
+                    focusedAutomationId: focusedElement is null
+                        ? null
+                        : FocusReturnPolicy.ResolveFocusIdentity(
+                            AutomationProperties.GetAutomationId(focusedElement),
+                            GetElementName(focusedElement)),
+                    focusedIsUsable: IsUsableFocusedElement(focusedElement),
+                    isCapturedElement: ReferenceEquals(
+                        focusedElement,
+                        invoker)))
+            {
+                return;
+            }
+
+            var affectedRowAction =
+                FindActionableReviewControl(affectedRow);
+            var rowAction = FindActionableReviewControl();
+            var invokerCandidate = new FocusReturnCandidate<Control>(
+                ResolveCandidateIdentity(invoker, automationId),
+                invoker,
+                CanReceiveFocus(invoker));
+            var affectedRowCandidate = new FocusReturnCandidate<Control>(
+                ResolveCandidateIdentity(affectedRowAction, "ChooseMatchButton"),
+                affectedRowAction,
+                CanReceiveFocus(affectedRowAction));
+            var rowCandidate = new FocusReturnCandidate<Control>(
+                ResolveCandidateIdentity(rowAction, "ChooseMatchButton"),
+                rowAction,
+                CanReceiveFocus(rowAction));
+            var listCandidate = new FocusReturnCandidate<Control>(
+                "PairedReviewList",
+                PairedReviewList,
+                CanReceiveFocus(PairedReviewList));
+            var candidates = preferAffectedRow
+                ? new[]
+                {
+                    affectedRowCandidate,
+                    invokerCandidate,
+                    rowCandidate,
+                    listCandidate
+                }
+                : new[]
+                {
+                    invokerCandidate,
+                    affectedRowCandidate,
+                    rowCandidate,
+                    listCandidate
+                };
+            var focusState =
+                originalFocusState == FocusState.Keyboard
+                    ? FocusState.Keyboard
+                    : FocusState.Programmatic;
+            foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
+            {
+                if (target.Focus(focusState))
+                    return;
+            }
+        });
+
+    private Control? FindActionableReviewControl(
+        PairedReviewItemViewModel? affectedRow = null)
+    {
+        for (var index = 0; index < PairedReviewList.Items.Count; index++)
+        {
+            if (affectedRow is not null &&
+                !ReferenceEquals(PairedReviewList.Items[index], affectedRow))
+            {
+                continue;
+            }
+
+            if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)
+                continue;
+
+            var target = FindDescendant<Control>(
+                container,
+                child =>
+                    CanReceiveFocus(child) &&
+                    AutomationProperties.GetAutomationId(child) is
+                        "ChooseMatchButton" or "MatchByProviderIdButton");
+            if (target is not null)
+                return target;
+        }
+
+        return null;
     }
 
     private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
@@ -656,7 +780,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.M when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(ViewModel.MatchCommand.CanExecute(null)))
-                    await ViewModel.MatchCommand.ExecuteAsync(null);
+                    await RunMatchWithFocusReturnAsync();
                 break;
 
             case VirtualKey.T when
@@ -821,6 +945,58 @@ public sealed partial class HomePage : Page
         }
 
         return false;
+    }
+
+    private static bool CanReceiveFocus(Control? control) =>
+        control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    private static string? GetElementName(DependencyObject element) =>
+        element switch
+        {
+            FrameworkElement frameworkElement => frameworkElement.Name,
+            Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
+            _ => null
+        };
+
+    private static bool IsUsableFocusedElement(DependencyObject? element) =>
+        element switch
+        {
+            null => false,
+            Control control => CanReceiveFocus(control),
+            FrameworkElement frameworkElement =>
+                frameworkElement is { IsLoaded: true, Visibility: Visibility.Visible },
+            _ => true
+        };
+
+    private static string ResolveCandidateIdentity(
+        Control? control,
+        string fallbackAutomationId)
+    {
+        if (control is null)
+            return fallbackAutomationId;
+
+        var identity = FocusReturnPolicy.ResolveFocusIdentity(
+            AutomationProperties.GetAutomationId(control),
+            control.Name);
+        return identity.Length == 0 ? fallbackAutomationId : identity;
+    }
+
+    private static T? FindDescendant<T>(
+        DependencyObject root,
+        Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match && predicate(match))
+                return match;
+            var descendant = FindDescendant(child, predicate);
+            if (descendant is not null)
+                return descendant;
+        }
+
+        return null;
     }
 
     private void SelectAllSourceFiles_Click(object sender, RoutedEventArgs e)

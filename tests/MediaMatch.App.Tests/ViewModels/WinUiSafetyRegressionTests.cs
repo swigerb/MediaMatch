@@ -889,7 +889,8 @@ public sealed class WinUiSafetyRegressionTests
         var subtitles = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
         var checksums = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
 
-        history.Should().Contain("Command=\"{x:Bind ViewModel.RevertSelectedCommand}\"")
+        history.Should().Contain("Click=\"UndoSelectedSession_Click\"")
+            .And.Contain("IsEnabled=\"{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ClearHistoryCommand}\"");
         history.Should().Contain("AutomationProperties.AutomationId=\"UndoSelectedSessionButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"")
