@@ -72,6 +72,7 @@
     <Compile Include="..\..\src\MediaMatch.App\Services\HomeStatusAnnouncementPolicy.cs" Link="LinkedSources\HomeStatusAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\VelopackStartup.cs" Link="LinkedSources\VelopackStartup.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePaneLayoutPolicy.cs" Link="LinkedSources\ConsolePaneLayoutPolicy.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleOutputFollowState.cs" Link="LinkedSources\ConsoleOutputFollowState.cs" />
