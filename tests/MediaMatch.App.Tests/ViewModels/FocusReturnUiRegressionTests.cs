@@ -25,14 +25,24 @@ public sealed class FocusReturnUiRegressionTests
             .Be("MatchPreviewButton");
         ((string?)matchButton.Attribute("IsEnabled")).Should().Contain(
             "ViewModel.CanMatchFiles");
+        var compactCode = string.Concat(
+            code.Where(character => !char.IsWhiteSpace(character)));
         code.Should().Contain("await ViewModel.MatchCommand.ExecuteAsync(null);")
             .And.Contain(
-                "var returnTarget = MatchPreviewButton;")
+                "FocusManager.GetFocusedElement(XamlRoot) as Control")
             .And.Contain(
-                "RestoreReviewFocus(returnTarget, \"MatchPreviewButton\", affectedRow: null)")
+                "FocusReturnPolicy.ShouldRestore(")
             .And.Contain(
-                "RestoreReviewFocus(button, \"ChooseMatchButton\", pair)")
-            .And.Contain("target.Focus(FocusState.Keyboard)");
+                "FindActionableReviewControl(affectedRow)")
+            .And.Contain("originalFocusState == FocusState.Keyboard")
+            .And.Contain("target.Focus(focusState)");
+        compactCode.Should()
+            .Contain(
+                "RestoreReviewFocus(returnTarget,\"MatchPreviewButton\",affectedRow:null")
+            .And.Contain(
+                "RestoreReviewFocus(button,\"ChooseMatchButton\",pair,originalFocusState,preferAffectedRow:true)")
+            .And.Contain(
+                "RestoreReviewFocus(button,\"MatchByProviderIdButton\",pair");
     }
 
     [Fact]
@@ -53,11 +63,14 @@ public sealed class FocusReturnUiRegressionTests
         ((string?)expander.Attribute("IsTabStop")).Should().BeNull();
         code.Should().Contain(
                 "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
+            .And.Contain("FocusReturnPolicy.ShouldRestore(")
             .And.Contain("FindDescendant<ToggleButton>")
+            .And.Contain("\"ExpanderHeader\"")
             .And.Contain(
                 "\"HistoryRevertResultToggle\"")
             .And.Contain("LastUndoResultExpander.UpdateLayout()")
-            .And.Contain("headerToggle.Focus(FocusState.Keyboard)");
+            .And.Contain("originalFocusState == FocusState.Keyboard")
+            .And.Contain("headerToggle.Focus(focusState)");
         viewModelCode.IndexOf(
                 "await LoadHistoryAsync();",
                 StringComparison.Ordinal)

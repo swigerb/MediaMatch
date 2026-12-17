@@ -10,6 +10,19 @@ internal static class FocusReturnPolicy
 {
     public const string NavigationBackAutomationId = "PART_BackButton";
 
+    public static bool ShouldRestore(
+        bool hasFocusedElement,
+        string? focusedAutomationId,
+        bool focusedIsUsable,
+        bool isCapturedElement) =>
+        !hasFocusedElement ||
+        !focusedIsUsable ||
+        isCapturedElement ||
+        string.Equals(
+            focusedAutomationId,
+            NavigationBackAutomationId,
+            StringComparison.Ordinal);
+
     public static T? Select<T>(
         params FocusReturnCandidate<T>[] candidates)
         where T : class =>

@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace MediaMatch.App.Pages;
@@ -13,6 +14,8 @@ public sealed partial class HistoryPage : Page
     public HistoryViewModel ViewModel { get; }
     private readonly List<LiveRegionAnnouncementObserver> _liveRegionObservers;
     private int? _pendingHistoryFocusSessionIndex;
+    private Control? _pendingHistoryFocusTarget;
+    private FocusState _pendingHistoryFocusState;
 
     public HistoryPage()
     {
@@ -64,6 +67,11 @@ public sealed partial class HistoryPage : Page
         if (!ViewModel.RevertSelectedCommand.CanExecute(null))
             return;
 
+        var focusTarget =
+            FocusManager.GetFocusedElement(XamlRoot) as Control ??
+            UndoSelectedSessionButton;
+        _pendingHistoryFocusTarget = focusTarget;
+        _pendingHistoryFocusState = focusTarget.FocusState;
         _pendingHistoryFocusSessionIndex =
             ViewModel.FilteredSessions.IndexOf(ViewModel.SelectedSession!);
         try
@@ -73,31 +81,70 @@ public sealed partial class HistoryPage : Page
         finally
         {
             _pendingHistoryFocusSessionIndex = null;
+            _pendingHistoryFocusTarget = null;
+            _pendingHistoryFocusState = FocusState.Unfocused;
         }
     }
 
     private void ViewModel_RevertCompleted(object? sender, EventArgs args)
     {
         var previousSessionIndex = _pendingHistoryFocusSessionIndex ?? 0;
+        var focusTarget =
+            _pendingHistoryFocusTarget ?? UndoSelectedSessionButton;
+        var originalFocusState = _pendingHistoryFocusState;
         DispatcherQueue.TryEnqueue(() =>
-            RestoreHistoryRevertFocus(previousSessionIndex));
+            RestoreHistoryRevertFocus(
+                previousSessionIndex,
+                focusTarget,
+                originalFocusState));
     }
 
     private void RestoreHistoryRevertFocus(
         int previousSessionIndex,
+        Control focusTarget,
+        FocusState originalFocusState,
         int retryCount = 0)
     {
+        var focusedElement =
+            FocusManager.GetFocusedElement(XamlRoot) as Control;
+        if (!FocusReturnPolicy.ShouldRestore(
+                hasFocusedElement: focusedElement is not null,
+                focusedAutomationId: focusedElement is null
+                    ? null
+                    : AutomationProperties.GetAutomationId(focusedElement),
+                focusedIsUsable: focusedElement is not null &&
+                    CanReceiveFocus(focusedElement),
+                isCapturedElement: ReferenceEquals(
+                    focusedElement,
+                    focusTarget)))
+        {
+            return;
+        }
+
         LastUndoResultExpander.UpdateLayout();
-        var headerToggle = FindDescendant<ToggleButton>(
-            LastUndoResultExpander,
-            toggle => toggle.IsLoaded && toggle.Visibility == Visibility.Visible);
+        var headerToggle =
+            FindDescendant<ToggleButton>(
+                LastUndoResultExpander,
+                toggle =>
+                    toggle.Name == "ExpanderHeader" &&
+                    toggle.IsLoaded &&
+                    toggle.Visibility == Visibility.Visible) ??
+            FindDescendant<ToggleButton>(
+                LastUndoResultExpander,
+                toggle =>
+                    toggle.IsLoaded &&
+                    toggle.Visibility == Visibility.Visible);
         if (headerToggle is not null)
         {
             AutomationProperties.SetAutomationId(
                 headerToggle,
                 "HistoryRevertResultToggle");
             headerToggle.UseSystemFocusVisuals = true;
-            if (headerToggle.Focus(FocusState.Keyboard))
+            var focusState =
+                originalFocusState == FocusState.Keyboard
+                    ? FocusState.Keyboard
+                    : FocusState.Programmatic;
+            if (headerToggle.Focus(focusState))
                 return;
         }
 
@@ -106,6 +153,8 @@ public sealed partial class HistoryPage : Page
             DispatcherQueue.TryEnqueue(() =>
                 RestoreHistoryRevertFocus(
                     previousSessionIndex,
+                    focusTarget,
+                    originalFocusState,
                     retryCount + 1));
             return;
         }
@@ -137,7 +186,11 @@ public sealed partial class HistoryPage : Page
         };
         foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
         {
-            if (target.Focus(FocusState.Keyboard))
+            var focusState =
+                originalFocusState == FocusState.Keyboard
+                    ? FocusState.Keyboard
+                    : FocusState.Programmatic;
+            if (target.Focus(focusState))
                 return;
         }
     }

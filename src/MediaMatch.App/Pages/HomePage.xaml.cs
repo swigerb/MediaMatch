@@ -520,8 +520,13 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var originalFocusState = button.FocusState;
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        RestoreReviewFocus(button, "MatchByProviderIdButton", pair);
+        RestoreReviewFocus(
+            button,
+            "MatchByProviderIdButton",
+            pair,
+            originalFocusState);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -533,8 +538,14 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var originalFocusState = button.FocusState;
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        RestoreReviewFocus(button, "ChooseMatchButton", pair);
+        RestoreReviewFocus(
+            button,
+            "ChooseMatchButton",
+            pair,
+            originalFocusState,
+            preferAffectedRow: true);
     }
 
     private async void MatchPreviewButton_Click(
@@ -547,42 +558,86 @@ public sealed partial class HomePage : Page
         if (!ViewModel.MatchCommand.CanExecute(null))
             return;
 
-        var returnTarget = MatchPreviewButton;
+        var returnTarget =
+            FocusManager.GetFocusedElement(XamlRoot) as Control ??
+            MatchPreviewButton;
+        var originalFocusState = returnTarget.FocusState;
         await ViewModel.MatchCommand.ExecuteAsync(null);
-        RestoreReviewFocus(returnTarget, "MatchPreviewButton", affectedRow: null);
+        RestoreReviewFocus(
+            returnTarget,
+            "MatchPreviewButton",
+            affectedRow: null,
+            originalFocusState);
     }
 
     private void RestoreReviewFocus(
         Control invoker,
         string automationId,
-        PairedReviewItemViewModel? affectedRow) =>
+        PairedReviewItemViewModel? affectedRow,
+        FocusState originalFocusState,
+        bool preferAffectedRow = false) =>
         DispatcherQueue.TryEnqueue(() =>
         {
+            var focusedElement =
+                FocusManager.GetFocusedElement(XamlRoot) as Control;
+            if (!FocusReturnPolicy.ShouldRestore(
+                    hasFocusedElement: focusedElement is not null,
+                    focusedAutomationId: focusedElement is null
+                        ? null
+                        : AutomationProperties.GetAutomationId(
+                            focusedElement),
+                    focusedIsUsable: focusedElement is not null &&
+                        CanReceiveFocus(focusedElement),
+                    isCapturedElement: ReferenceEquals(
+                        focusedElement,
+                        invoker)))
+            {
+                return;
+            }
+
             var affectedRowAction =
                 FindActionableReviewControl(affectedRow);
             var rowAction = FindActionableReviewControl();
-            var candidates = new[]
-            {
-                new FocusReturnCandidate<Control>(
-                    automationId,
-                    invoker,
-                    CanReceiveFocus(invoker)),
-                new FocusReturnCandidate<Control>(
+            var invokerCandidate = new FocusReturnCandidate<Control>(
+                AutomationProperties.GetAutomationId(invoker) ?? automationId,
+                invoker,
+                CanReceiveFocus(invoker));
+            var affectedRowCandidate = new FocusReturnCandidate<Control>(
+                AutomationProperties.GetAutomationId(affectedRowAction) ??
                     "ChooseMatchButton",
-                    affectedRowAction,
-                    CanReceiveFocus(affectedRowAction)),
-                new FocusReturnCandidate<Control>(
+                affectedRowAction,
+                CanReceiveFocus(affectedRowAction));
+            var rowCandidate = new FocusReturnCandidate<Control>(
+                AutomationProperties.GetAutomationId(rowAction) ??
                     "ChooseMatchButton",
-                    rowAction,
-                    CanReceiveFocus(rowAction)),
-                new FocusReturnCandidate<Control>(
-                    "PairedReviewList",
-                    PairedReviewList,
-                    CanReceiveFocus(PairedReviewList))
-            };
+                rowAction,
+                CanReceiveFocus(rowAction));
+            var listCandidate = new FocusReturnCandidate<Control>(
+                "PairedReviewList",
+                PairedReviewList,
+                CanReceiveFocus(PairedReviewList));
+            var candidates = preferAffectedRow
+                ? new[]
+                {
+                    affectedRowCandidate,
+                    invokerCandidate,
+                    rowCandidate,
+                    listCandidate
+                }
+                : new[]
+                {
+                    invokerCandidate,
+                    affectedRowCandidate,
+                    rowCandidate,
+                    listCandidate
+                };
+            var focusState =
+                originalFocusState == FocusState.Keyboard
+                    ? FocusState.Keyboard
+                    : FocusState.Programmatic;
             foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
             {
-                if (target.Focus(FocusState.Keyboard))
+                if (target.Focus(focusState))
                     return;
             }
         });
