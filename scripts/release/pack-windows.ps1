@@ -2,7 +2,9 @@
 param(
     [string]$DotNetPath = (Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'),
     [string]$VpkPath = (Join-Path $env:USERPROFILE '.dotnet\tools\vpk.exe'),
+    [string]$NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json',
     [string]$Version,
+    [string]$SourceSha,
     [string]$ArtifactRoot
 )
 
@@ -14,7 +16,6 @@ $ProjectPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\MediaMatch.App.cspr
 $BuildPropertiesPath = Join-Path $RepositoryRoot 'Directory.Build.props'
 $IconPath = Join-Path $RepositoryRoot 'src\MediaMatch.App\Assets\AppIcon.ico'
 $SplashImagePath = Join-Path $RepositoryRoot 'site\assets\media-match-logo.jpg'
-$NuGetSource = 'https://packagefeedproxy.microsoft.io/nuget/v3/index.json'
 
 function Invoke-Checked {
     param(
@@ -88,6 +89,10 @@ if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
     throw "Required package icon not found: $IconPath"
 }
 
+if ([string]::IsNullOrWhiteSpace($NuGetSource)) {
+    throw 'NuGetSource cannot be empty.'
+}
+
 foreach ($brandingPath in @(
     $SplashImagePath
 )) {
@@ -120,6 +125,16 @@ if (-not [string]::IsNullOrWhiteSpace($Version) -and
     throw "Requested version '$Version' does not match project Version '$projectVersion'."
 }
 
+$headSha = (& git -C $RepositoryRoot rev-parse HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or "$headSha".Trim() -notmatch '^[0-9a-fA-F]{40}$') {
+    throw 'Unable to read a full 40-character source SHA.'
+}
+$headSha = "$headSha".Trim().ToLowerInvariant()
+if (-not [string]::IsNullOrWhiteSpace($SourceSha) -and
+    -not [string]::Equals($SourceSha, $headSha, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "Requested source SHA '$SourceSha' does not match HEAD '$headSha'."
+}
+
 $ReleaseNotesPath = Join-Path $RepositoryRoot "docs\releases\windows-$projectVersion.md"
 if (-not (Test-Path -LiteralPath $ReleaseNotesPath -PathType Leaf)) {
     throw "Required release notes not found for version '$projectVersion': $ReleaseNotesPath"
@@ -138,8 +153,9 @@ else {
 }
 $PublishDirectory = Join-Path $releaseRoot 'publish\win-x64'
 $OutputDirectory = Join-Path $releaseRoot 'velopack'
+$ReleaseDirectory = Join-Path $releaseRoot 'release'
 
-foreach ($artifactDirectory in @($PublishDirectory, $OutputDirectory)) {
+foreach ($artifactDirectory in @($PublishDirectory, $OutputDirectory, $ReleaseDirectory)) {
     if (Test-Path -LiteralPath $artifactDirectory) {
         Remove-Item -LiteralPath $artifactDirectory -Recurse -Force
     }
@@ -170,7 +186,9 @@ Invoke-Checked -Path $DotNetPath -Arguments @(
     $PublishDirectory,
     '-p:Platform=x64',
     '-p:MediaMatchVelopack=true',
-    '-p:PublishProfile='
+    '-p:PublishProfile=',
+    "-p:SourceRevisionId=$headSha",
+    '-p:IncludeSourceRevisionInInformationalVersion=true'
 )
 
 $mainExecutable = Join-Path $PublishDirectory 'MediaMatch.App.exe'
@@ -182,6 +200,18 @@ $mainExecutableMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($mainExe
 if ($mainExecutableMetadata.ProductName -ne 'Media Match' -or
     $mainExecutableMetadata.FileDescription -ne 'Media Match') {
     throw "Published executable metadata is not branded as Media Match."
+}
+
+$mainAssembly = Join-Path $PublishDirectory 'MediaMatch.App.dll'
+if (-not (Test-Path -LiteralPath $mainAssembly -PathType Leaf)) {
+    throw "Published payload is missing the expected application assembly: $mainAssembly"
+}
+$expectedProductVersion = "$projectVersion+$headSha"
+$mainAssemblyProductVersion =
+    [Diagnostics.FileVersionInfo]::GetVersionInfo($mainAssembly).ProductVersion
+if ($mainAssemblyProductVersion -ne $expectedProductVersion) {
+    throw "MediaMatch.App.dll ProductVersion '$mainAssemblyProductVersion' does not equal " +
+        "'$expectedProductVersion'."
 }
 
 Add-Type -AssemblyName System.Drawing
@@ -283,6 +313,28 @@ if ($fullPackage.Count -ne 1) {
     throw "Expected exactly one Velopack full package, found $($fullPackage.Count)."
 }
 
+$publishFiles = @(
+    Get-ChildItem -LiteralPath $PublishDirectory -File -Recurse |
+        Sort-Object FullName |
+        ForEach-Object {
+            [pscustomobject][ordered]@{
+                path = [System.IO.Path]::GetRelativePath(
+                    $PublishDirectory,
+                    $_.FullName).Replace('\', '/')
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).
+                    Hash.ToLowerInvariant()
+                size = $_.Length
+            }
+        }
+)
+$packageOnlyPaths = @(
+    'Media Match_ExecutionStub.exe',
+    'sq.version',
+    'Squirrel.exe'
+)
+$packageExcludedPaths = @()
+$payloadFiles = @()
+
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($fullPackage[0].FullName)
 try {
@@ -360,12 +412,180 @@ try {
         }
         Write-Host "Packaged $($entry[0].FullName) from $($sourceFile.FullName)"
     }
+
+    $payloadEntries = @($archive.Entries | Where-Object {
+        $_.FullName.StartsWith('lib/app/', [StringComparison]::Ordinal) -and
+        -not $_.FullName.EndsWith('/', [StringComparison]::Ordinal)
+    })
+    foreach ($publishFile in $publishFiles) {
+        $entryName = "lib/app/$($publishFile.path)"
+        $matchingEntries = @($payloadEntries | Where-Object FullName -eq $entryName)
+        $excluded = $publishFile.path -eq 'createdump.exe' -or
+            $publishFile.path.EndsWith('.pdb', [StringComparison]::OrdinalIgnoreCase)
+        if ($excluded) {
+            if ($matchingEntries.Count -ne 0) {
+                throw "Velopack unexpectedly retained excluded publish file $($publishFile.path)."
+            }
+            $packageExcludedPaths += $publishFile.path
+            continue
+        }
+        if ($matchingEntries.Count -ne 1) {
+            throw "Velopack payload must contain exactly one $entryName entry, " +
+                "found $($matchingEntries.Count)."
+        }
+        if ($matchingEntries[0].Length -ne $publishFile.size) {
+            throw "Velopack payload size differs for $($publishFile.path)."
+        }
+        $stream = $matchingEntries[0].Open()
+        try {
+            $entryHash = Get-StreamHash -Stream $stream
+        }
+        finally {
+            $stream.Dispose()
+        }
+        if ($entryHash -ne $publishFile.sha256) {
+            throw "Velopack payload hash differs for $($publishFile.path)."
+        }
+    }
+
+    $unexpectedPackageOnlyPaths = @(
+        $payloadEntries |
+            ForEach-Object { $_.FullName.Substring('lib/app/'.Length) } |
+            Where-Object {
+                $_ -notin @($publishFiles | ForEach-Object path) -and
+                $_ -notin $packageOnlyPaths
+            }
+    )
+    if ($unexpectedPackageOnlyPaths.Count -ne 0) {
+        throw "Velopack added unexpected payload files: $(
+            $unexpectedPackageOnlyPaths -join ', ')."
+    }
+    foreach ($packageOnlyPath in $packageOnlyPaths) {
+        if (@($payloadEntries | Where-Object {
+            $_.FullName -eq "lib/app/$packageOnlyPath"
+        }).Count -ne 1) {
+            throw "Velopack payload is missing expected package-only file $packageOnlyPath."
+        }
+    }
+
+    $payloadFiles = @(
+        $payloadEntries |
+            Sort-Object FullName |
+            ForEach-Object {
+                $stream = $_.Open()
+                try {
+                    $hash = Get-StreamHash -Stream $stream
+                }
+                finally {
+                    $stream.Dispose()
+                }
+                [ordered]@{
+                    path = $_.FullName.Substring('lib/app/'.Length)
+                    sha256 = $hash
+                    size = $_.Length
+                }
+            }
+    )
 }
 finally {
     $archive.Dispose()
 }
 
-Get-ChildItem -LiteralPath $OutputDirectory -File |
+$setupFiles = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Recurse |
+    Where-Object Name -like '*-Setup.exe')
+if ($setupFiles.Count -ne 1) {
+    throw "Expected exactly one Setup.exe in the Velopack output, found $($setupFiles.Count)."
+}
+$fullPackage = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Recurse |
+    Where-Object Name -like '*-full.nupkg')
+if ($fullPackage.Count -ne 1) {
+    throw "Expected exactly one full nupkg in the Velopack output, found $($fullPackage.Count)."
+}
+$manifestFiles = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Recurse |
+    Where-Object {
+        $_.Name -match '^(releases|assets)\..+\.json$'
+    })
+if (@($manifestFiles | Where-Object Name -like 'releases.*.json').Count -eq 0 -or
+    @($manifestFiles | Where-Object Name -like 'assets.*.json').Count -eq 0) {
+    throw 'Velopack output is missing its releases or assets JSON manifest.'
+}
+$releaseIndexFiles = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Recurse |
+    Where-Object Name -like 'RELEASES-*')
+if ($releaseIndexFiles.Count -ne 1) {
+    throw "Expected exactly one RELEASES file, found $($releaseIndexFiles.Count)."
+}
+$portableFiles = @(Get-ChildItem -LiteralPath $OutputDirectory -File -Recurse |
+    Where-Object Name -like '*-Portable.zip')
+if ($portableFiles.Count -ne 1) {
+    throw "Expected exactly one portable ZIP, found $($portableFiles.Count)."
+}
+
+Copy-Item -LiteralPath $setupFiles[0].FullName -Destination $ReleaseDirectory
+Copy-Item -LiteralPath $fullPackage[0].FullName -Destination $ReleaseDirectory
+Copy-Item -LiteralPath $portableFiles[0].FullName -Destination $ReleaseDirectory
+foreach ($manifestFile in $manifestFiles) {
+    Copy-Item -LiteralPath $manifestFile.FullName -Destination $ReleaseDirectory
+}
+Copy-Item -LiteralPath $releaseIndexFiles[0].FullName -Destination $ReleaseDirectory
+
+& (Join-Path $PSScriptRoot 'Assert-VelopackAssetReferences.ps1') `
+    -ReleaseDirectory $ReleaseDirectory
+
+$stagedSetup = Join-Path $ReleaseDirectory $setupFiles[0].Name
+$setupSignature = Get-AuthenticodeSignature -LiteralPath $stagedSetup
+if ($setupSignature.Status -ne [System.Management.Automation.SignatureStatus]::NotSigned) {
+    throw "$($setupFiles[0].Name) Authenticode status must be NotSigned, " +
+        "found $($setupSignature.Status)."
+}
+
+$checksumPath = Join-Path $ReleaseDirectory 'SHA256SUMS.txt'
+$distributionFiles = @(Get-ChildItem -LiteralPath $ReleaseDirectory -File |
+    Where-Object Name -ne 'SHA256SUMS.txt' |
+    Sort-Object Name)
+$checksumLines = $distributionFiles | ForEach-Object {
+    $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    '{0}  {1}' -f $hash, $_.Name
+}
+$checksumLines -join [Environment]::NewLine |
+    Set-Content -LiteralPath $checksumPath -Encoding utf8
+
+$releaseFiles = @(
+    Get-ChildItem -LiteralPath $ReleaseDirectory -File |
+        Sort-Object Name |
+        ForEach-Object {
+            [ordered]@{
+                name = $_.Name
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).
+                    Hash.ToLowerInvariant()
+                size = $_.Length
+            }
+        }
+)
+[ordered]@{
+    schemaVersion = 1
+    sourceSha = $headSha
+    version = $projectVersion
+    vpkVersion = $vpkVersionText
+    authenticode = [ordered]@{
+        file = $setupFiles[0].Name
+        status = 'NotSigned'
+    }
+    innerAssembly = [ordered]@{
+        path = 'MediaMatch.App.dll'
+        productVersion = $mainAssemblyProductVersion
+    }
+    packaging = [ordered]@{
+        packageOnlyFiles = @($packageOnlyPaths)
+        excludedPublishFiles = @($packageExcludedPaths | Sort-Object)
+    }
+    files = $releaseFiles
+    publishFiles = $publishFiles
+    payloadFiles = $payloadFiles
+} | ConvertTo-Json -Depth 8 |
+    Set-Content -LiteralPath (Join-Path $ReleaseDirectory 'release-verification.json') `
+        -Encoding utf8
+
+Get-ChildItem -LiteralPath $ReleaseDirectory -File |
     Sort-Object Name |
     ForEach-Object {
         $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash

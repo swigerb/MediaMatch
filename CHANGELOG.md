@@ -5,6 +5,40 @@ All notable changes to MediaMatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased — 0.3.0-preview.9 (private, unsigned test candidate)
+
+This entry summarizes the current private, unsigned Windows 11 x64 test candidate.
+It is not a public release or a statement of native-UI acceptance.
+
+### Added
+- Unified metadata provider resolution with keyless TVMaze and Wikidata fallbacks, resilient caching, and provider-specific diagnostics
+- Optional OMDb provider with protected API-key storage and credential recovery
+- Keyless AniList and Jikan anime providers, plus a hardened Wikidata movie provider
+- Opt-in local IMDb indexing and provider attribution/credits in the application
+- Readable rename history, contextual diagnostics, a separate test-plan flow, and a MediaInfo inspector
+- UI workflow support for settings onboarding, immediate preset edits, expression editing, series/episode selection, and paired source/proposal rename review
+- Isolated settings and log profiles for desktop test runs
+
+### Changed
+- Metadata lookup and provider routing now share a canonical provider identity and kind-scoped datasource selection between the GUI and CLI
+- Episode candidate automation identifiers are provider-unique and malformed provider IDs are rejected before network requests
+- Provider transport, cache lifetimes, telemetry, and cache/error recovery behavior are now shared across providers
+- macOS x64 cross-platform CI uses the `macos-26-intel` runner and retains native CLI smoke coverage
+
+### Fixed
+- Rename review, minimum-width layout, dialog theming, preset/editor reachability, console/plan presentation, and keyboard-accessible actions across the tested source UI
+- Provider authentication failures now report errors with nonzero CLI exit codes
+- Unknown CLI options, template syntax, and legacy/compatibility invocation combinations fail with usage or authentication errors instead of misleading success
+- Test-profile isolation and cross-platform test timing/profile-routing gaps
+
+### Security
+- Provider credentials remain protected in the settings store and telemetry avoids private data
+
+### Known limitations
+- The private, unsigned `0.3.0-preview.9` Windows 11 x64 candidate has no public release or updater, Microsoft Store listing, signing approval, or native Windows 11 designer sign-off
+- Native UX, keyboard, Narrator, High Contrast, ReFS copy-on-write, WinGet/NAS distribution, and Uno Linux/macOS acceptance remain separate gates
+- The Windows shell extension, Store package, and external ReFS/native entry points are not included in this preview
+
 ## [0.2.0] — 2026-04-27
 
 ### Added

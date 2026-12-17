@@ -111,7 +111,6 @@ try {
         '--additional-mcp-config', (Join-Path $TrustedRoot '.github/ux-reviewer-mcp.json'),
         '--allow-tool', 'read',
         '--allow-tool', 'search',
-        '--allow-tool', 'shell(winapp:*)',
         '--allow-tool', 'skill',
         '--allow-tool', 'microsoft-learn/microsoft_docs_search',
         '--allow-tool', 'microsoft-learn/microsoft_docs_fetch',

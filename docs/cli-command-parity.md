@@ -394,9 +394,10 @@ name and require the matching .NET 11 runtime. The CLI does not add a Windows
 App SDK or Windows desktop-runtime dependency. Clean-machine native execution
 evidence is recorded separately from cross-publish success. The cross-platform
 workflow publishes RID-named archives for Windows, Linux, and macOS x64/ARM64;
-cross-publishing an RID is not runtime proof for Windows/Linux ARM64 or macOS
-x64. Native x64 smoke evidence and macOS arm64 smoke enablement are separate
-gates; the exact-source results below identify what actually ran.
+Windows/Linux ARM64 remain cross-publish-only. The macOS x64 CLI leg runs its
+native smoke on `macos-26-intel`; the macOS arm64 leg retains its existing
+native smoke. The exact-source results below identify what actually ran for
+each reviewed revision.
 
 ## Current candidate source
 
