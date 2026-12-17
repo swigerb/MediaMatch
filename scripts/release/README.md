@@ -96,6 +96,27 @@ Velopack installer is verified as `NotSigned`; Windows Smart App Control or Smar
 unsigned installer. The workflow also does not launch the GUI on the hosted runner because that
 runner is not native Windows 11 designer sign-off.
 
+## Cutting a stable release
+
+The stable path remains default-OFF. The normal workflow inputs still select a prerelease. A
+label-less stable version must be prepared separately and dispatched with `prerelease=false`;
+`prerelease=true` is rejected for a label-less version, and `prerelease=false` is rejected for a
+version with a prerelease label.
+
+1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes separately. Verify
+   that the notes state the unsigned SmartScreen warning and that upgrading requires running the
+   new Setup.exe because in-app updates are not implemented.
+2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
+   `prerelease=false`. The workflow creates a private draft with the `win-x64` channel; it never
+   publishes it.
+3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
+   the expected draft/non-prerelease flags, and the release asset set.
+4. Obtain independent code review and the required native maintainer checks, including the
+   preview-to-stable upgrade path. Resolve pending D-Q3 (no automatic NAS/WinGet), D-Q5 (stable
+   `win-x64` channel), and D-Q7 (unsigned installer) decisions.
+5. The maintainer reviews the draft and publishes it by hand only after every chosen gate is met.
+   NAS and WinGet packaging remain separate explicit dispatches after that publication.
+
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
 from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
 NAS or WinGet automation. The maintainer must explicitly dispatch `nas-build.yml` or
