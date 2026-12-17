@@ -11,7 +11,17 @@ namespace MediaMatch.App;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
+    {
+#if !MEDIAMATCH_STORE
+        VelopackApp.Build().Run();
+        return VelopackStartup.ContinueAfterDispatch(args, RunApplication);
+#else
+        return RunApplication();
+#endif
+    }
+
+    private static int RunApplication()
     {
         var startupPhase = "Logging";
         var exitCode = 0;
@@ -41,11 +51,6 @@ internal static class Program
                 RuntimeInformation.FrameworkDescription,
                 RuntimeInformation.ProcessArchitecture,
                 debugMode);
-#if !MEDIAMATCH_STORE
-            startupPhase = "Velopack";
-            Log.Information("Startup phase {StartupPhase}", startupPhase);
-            VelopackApp.Build().Run();
-#endif
 
             startupPhase = "WinRT";
             Log.Information("Startup phase {StartupPhase}", startupPhase);
