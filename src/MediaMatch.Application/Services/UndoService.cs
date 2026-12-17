@@ -57,7 +57,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entries);
-        if (entries.Count == 0)
+        var recordable = entries
+            .Where(entry => !FileOrganizationNoOp.IsSameFileDestination(
+                entry.OriginalPath,
+                entry.NewPath,
+                entry.Action))
+            .ToList();
+        if (recordable.Count == 0)
             return;
 
         await WithJournalLockAsync(async () =>
@@ -65,7 +71,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             var journal = await LoadJournalAsync().ConfigureAwait(false);
             var effectiveSessionId = sessionId == Guid.Empty ? Guid.NewGuid() : sessionId;
 
-            foreach (var input in entries)
+            foreach (var input in recordable)
             {
                 var identity = _fileSystem.GetFileArtifactIdentity(input.NewPath);
                 var normalized = input with
@@ -109,7 +115,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             await SaveJournalAsync(journal).ConfigureAwait(false);
             _logger.LogInformation(
                 "Recorded {Count} committed undo entries ({Total} total)",
-                entries.Count,
+                recordable.Count,
                 journal.Count);
         }, ct).ConfigureAwait(false);
     }
@@ -121,6 +127,15 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (FileOrganizationNoOp.IsSameFileDestination(
+                entry.OriginalPath,
+                entry.NewPath,
+                entry.Action))
+        {
+            throw new InvalidOperationException(
+                "A same-file destination is not an undoable mutation.");
+        }
+
         if (sessionId == Guid.Empty)
             throw new ArgumentException("Session id is required.", nameof(sessionId));
 
@@ -305,7 +320,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 await SaveJournalAsync(journal).ConfigureAwait(false);
 
                 var result = TryUndoEntry(undoing);
-                var recovered = ReconcileInterruptedUndo(undoing);
+                var recovered = RefuseSameFileUndoOrReconcile(undoing, result);
                 if (recovered.State == UndoEntryState.Undone)
                     result = Result(
                         undoing,
@@ -384,7 +399,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 await SaveJournalAsync(journal).ConfigureAwait(false);
 
                 var result = TryUndoEntry(undoing);
-                var recovered = ReconcileInterruptedUndo(undoing);
+                var recovered = RefuseSameFileUndoOrReconcile(undoing, result);
                 if (recovered.State == UndoEntryState.Undone)
                     result = Result(
                         undoing,
@@ -478,6 +493,18 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
         try
         {
+            if (FileOrganizationNoOp.IsSameFileDestination(
+                    entry.OriginalPath,
+                    entry.NewPath,
+                    entry.Action))
+            {
+                return Result(
+                    entry,
+                    false,
+                    "Entry is not undoable because source and destination are the same file; " +
+                    "the file was left unchanged. Review and remove this legacy journal entry.");
+            }
+
             if (!_fileSystem.FileExists(entry.NewPath))
                 return Result(entry, false, "Destination is missing.");
 
@@ -741,6 +768,21 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcileInterruptedUndo(UndoEntry entry)
     {
+        if (FileOrganizationNoOp.IsSameFileDestination(
+                entry.OriginalPath,
+                entry.NewPath,
+                entry.Action))
+        {
+            return entry with
+            {
+                State = UndoEntryState.Failed,
+                StateReason =
+                    "Entry is not undoable because source and destination are the same file; " +
+                    "the file was left unchanged.",
+                MutationLeaseId = null
+            };
+        }
+
         if (entry.Action == RenameAction.Move &&
             CaseSafeFileMove.IsCaseOnlyRename(entry.OriginalPath, entry.NewPath))
         {
@@ -960,6 +1002,26 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private static bool IsUndoable(UndoEntryState state) =>
         state is UndoEntryState.Committed or UndoEntryState.RollbackFailed;
+
+    private UndoEntry RefuseSameFileUndoOrReconcile(
+        UndoEntry entry,
+        UndoEntryResult result)
+    {
+        if (FileOrganizationNoOp.IsSameFileDestination(
+                entry.OriginalPath,
+                entry.NewPath,
+                entry.Action))
+        {
+            return entry with
+            {
+                State = UndoEntryState.Failed,
+                StateReason = result.Reason,
+                MutationLeaseId = null
+            };
+        }
+
+        return ReconcileInterruptedUndo(entry);
+    }
 
     private async Task SaveJournalAsync(List<UndoEntry> journal)
     {

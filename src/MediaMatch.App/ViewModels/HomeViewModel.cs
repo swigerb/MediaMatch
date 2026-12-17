@@ -1153,7 +1153,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 var matchedItem = FileItemViewModel.FromPreview(
                     preview,
                     original,
-                    CanRecoverPlanItem(plan, preview.OriginalPath));
+                    CanRecoverPlanItem(plan, preview.OriginalPath),
+                    plan.Action);
                 matchedItem.IsSelected = safeSelectionPaths.Contains(preview.OriginalPath);
 
                 if (matchedItem.IsMatched)
@@ -1161,10 +1162,19 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
+            var alreadyOrganizedCount = plan.Items.Count(item =>
+                FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) ||
+                FileOrganizationNoOp.HasAlreadyOrganizedMessage(item));
             var needsReview = plan.Items.Count(item =>
                 item.Success is false &&
                 !IsSkipped(item));
-            if (previewCount == 0)
+            if (previewCount == 0 &&
+                alreadyOrganizedCount == plan.Items.Count)
+            {
+                StatusMessage = FileOrganizationNoOp.Message;
+                _notificationService?.ShowInfo(StatusMessage);
+            }
+            else if (previewCount == 0)
             {
                 StatusMessage = "No valid matches. Resolve or skip the review rows.";
                 _notificationService?.ShowError(StatusMessage);
@@ -1177,7 +1187,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             }
             else
             {
-                StatusMessage = $"Preview ready: {previewCount}/{plan.Items.Count} valid.";
+                StatusMessage = alreadyOrganizedCount > 0
+                    ? $"Preview ready: {previewCount} valid; {alreadyOrganizedCount} already organized."
+                    : $"Preview ready: {previewCount}/{plan.Items.Count} valid.";
                 _notificationService?.ShowSuccess($"Preview ready for {previewCount} of {plan.Items.Count} file(s).");
             }
             NotifyReviewStateChanged();
@@ -1300,17 +1312,24 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 var matchedItem = FileItemViewModel.FromPreview(
                     preview,
                     original,
-                    CanRecoverPlanItem(plan, preview.OriginalPath));
+                    CanRecoverPlanItem(plan, preview.OriginalPath),
+                    plan.Action);
                 matchedItem.IsSelected = safeSelectionPaths.Contains(preview.OriginalPath);
                 if (matchedItem.IsMatched)
                     previewCount++;
                 Enqueue(() => MatchedFiles.Add(matchedItem));
             }
 
+            var alreadyOrganizedCount = plan.Items.Count(item =>
+                FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) ||
+                FileOrganizationNoOp.HasAlreadyOrganizedMessage(item));
             var skippedText = incompatibleCount > 0
                 ? $"; {incompatibleCount} incompatible file(s) were not associated"
                 : string.Empty;
-            StatusMessage = previewCount == 0
+            StatusMessage = previewCount == 0 &&
+                alreadyOrganizedCount == plan.Items.Count
+                ? FileOrganizationNoOp.Message
+                : previewCount == 0
                 ? $"No valid matches for \"{handoff.Series.Name}\"{skippedText}. Review the file conflicts."
                 : $"Episode preview: {previewCount}/{plan.Items.Count} valid for \"{handoff.Series.Name}\"{skippedText}. Review before applying.";
             if (previewCount > 0 && incompatibleCount > 0)
@@ -1744,7 +1763,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 preview,
                 original,
                 CanRecoverPlanItem(plan, preview.OriginalPath),
-                resetSelection: resetPaths.Contains(preview.OriginalPath));
+                resetSelection: resetPaths.Contains(preview.OriginalPath),
+                action: plan.Action);
             orderedRows.Add(row);
         }
 
@@ -2072,7 +2092,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         string contextualMessage)
     {
         var validCount = plan.Items.Count(item =>
-            item.Success && item.Identity is not null);
+            item.Success &&
+            item.Identity is not null &&
+            !FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) &&
+            !FileOrganizationNoOp.HasAlreadyOrganizedMessage(item));
         var reviewCount = plan.Items.Count(item =>
             !item.Success && !IsSkipped(item));
         if (validCount == 0 && reviewCount > 0)
@@ -2312,6 +2335,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
                 if (!testPlan)
                     previewItem.IsSelected = false;
+                if (result.Status == BatchFileStatus.Skipped)
+                {
+                    previewItem.MarkAlreadyOrganized(
+                        string.IsNullOrWhiteSpace(result.Error)
+                            ? FileOrganizationNoOp.Message
+                            : result.Error);
+                }
                 previewItem.PreviewWarning = result.Status == BatchFileStatus.Success
                     ? string.Empty
                     : result.Error ?? (testPlan ? "Not validated." : "Not applied.");
@@ -2381,13 +2411,23 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             StatusMessage = job.Status switch
             {
+                BatchStatus.Completed when
+                    job.CompletedCount == 0 &&
+                    job.FailedCount == 0 &&
+                    job.Files.All(file => file.Status == BatchFileStatus.Skipped) =>
+                    FileOrganizationNoOp.Message,
                 BatchStatus.Completed => $"Done — {job.CompletedCount} applied, {job.FailedCount} failed.",
                 BatchStatus.Cancelled => $"Cancelled — {job.CompletedCount} applied before cancellation.",
                 BatchStatus.Failed => "Batch operation failed.",
                 _ => "Operation completed."
             };
 
-            if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
+            if (job.Status == BatchStatus.Completed &&
+                job.CompletedCount == 0 &&
+                job.FailedCount == 0 &&
+                job.Files.All(file => file.Status == BatchFileStatus.Skipped))
+                _notificationService?.ShowInfo(FileOrganizationNoOp.Message);
+            else if (job.Status == BatchStatus.Completed && job.FailedCount == 0)
                 _notificationService?.ShowSuccess($"Batch complete — {job.CompletedCount} file(s) applied.");
             else if (job.Status == BatchStatus.Completed && job.FailedCount > 0)
                 _notificationService?.ShowError($"Batch finished with {job.FailedCount} error(s).");
@@ -2462,7 +2502,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                         row.FilePath,
                         StringComparison.OrdinalIgnoreCase)),
                 row.CanMatchByProviderId,
-                resetSelection: true);
+                resetSelection: true,
+                action: plan.Action);
         }
     }
 
@@ -2733,7 +2774,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                          ? item.OriginalPath
                          : item.UnitId.ToString()))
         {
-            if (unit.All(HomeWorkflowState.IsSafeForInitialSelection))
+            if (unit.All(item =>
+                    HomeWorkflowState.IsSafeForInitialSelection(item) &&
+                    !FileOrganizationNoOp.IsSameFileDestination(item, plan.Action) &&
+                    !FileOrganizationNoOp.HasAlreadyOrganizedMessage(item)))
             {
                 foreach (var item in unit)
                     safePaths.Add(item.OriginalPath);
