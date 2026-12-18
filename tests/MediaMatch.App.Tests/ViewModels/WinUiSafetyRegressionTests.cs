@@ -334,24 +334,33 @@ public sealed class WinUiSafetyRegressionTests
     {
         var document = XDocument.Parse(
             Read("src/MediaMatch.App/Pages/HomePage.xaml"));
-        var conflictButtons = document.Descendants()
+        var conflictRow = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "StackPanel" &&
+                ((string?)element.Attribute("Visibility")) ==
+                    "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        var conflictButtons = conflictRow.Elements()
             .Where(element => element.Name.LocalName == "Button")
-            .Where(element =>
-                ((string?)element.Attribute("AutomationProperties.AutomationId"))
-                    is "EditConflictFileNameButton"
-                    or "ChooseConflictFolderButton"
-                    or "SkipConflictButton")
             .ToList();
 
-        conflictButtons.Select(element =>
-                (string?)element.Attribute("Content"))
-            .Should().Equal("Edit filename", "Choose folder", "Skip");
+        conflictButtons.Select(element => (
+                (string?)element.Attribute("AutomationProperties.AutomationId"),
+                (string?)element.Attribute("Content"),
+                (string?)element.Attribute("Click"),
+                (string?)element.Attribute("Command")))
+            .Should().Equal(
+                ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
+                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
+                ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
+        conflictRow.Elements().Should().HaveCount(3);
         conflictButtons.Should().OnlyContain(element =>
             ((string?)element.Attribute("AutomationProperties.Name"))
                 != null);
-        conflictButtons.Should().OnlyContain(element =>
-            !((string?)element.Attribute("Content") ?? string.Empty)
-                .Contains("Overwrite", StringComparison.Ordinal));
+        conflictRow.DescendantsAndSelf()
+            .Attributes()
+            .Should()
+            .NotContain(attribute =>
+                attribute.Value.Contains("Overwrite", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

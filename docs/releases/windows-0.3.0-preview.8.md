@@ -35,8 +35,8 @@ review (#29, #35, #43, #44, #61):
   filter radios and token catalog are reachable; validation errors wrap; the
   mode tabs stay legible at minimum width (#35, #44, #61).
 - Accessibility: preset rows expose the preset name instead of a CLR type
-  name, the inline conflict row's rename button has an accessible name, and
-  the console navigation item opens through UI Automation selection or invoke
+  name, the ConflictDialog rename button has an accessible name, and the
+  console navigation item opens through UI Automation selection or invoke
   (#44, #61).
 - A second Ctrl+Shift+C closes the command console even when the console
   input has focus. Blank preset names are rejected. The rename preview shows
