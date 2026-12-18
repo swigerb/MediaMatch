@@ -1095,9 +1095,11 @@ public sealed class UxAuditHookTests
     [Theory]
     [InlineData(null, false)]
     [InlineData("sandbox", true)]
-    public void SessionEnd_ReviewerToolArgs_RequireApprovedDisposableTarget(
+    [InlineData("host", false)]
+    [InlineData("Sandbox", false)]
+    public void SessionEnd_ReviewerToolArgs_KeepWinAppShellDisabledForEveryTarget(
         string? target,
-        bool permitsWinAppShell)
+        bool authorizesLiveUi)
     {
         using var repo = GitFixture.Create();
         repo.Write("Page.xaml", Xaml("<TextBlock Text=\"before\" />"));
@@ -1121,11 +1123,15 @@ public sealed class UxAuditHookTests
 
         var allowedTools = args.RootElement.GetProperty("allowedToolArguments").EnumerateArray()
             .Select(x => x.GetString()).ToArray();
-        allowedTools.Should().HaveCount(permitsWinAppShell ? 6 : 0);
-        allowedTools.Any(x => x?.Contains("shell(winapp", StringComparison.Ordinal) == true)
-            .Should().Be(permitsWinAppShell);
+        allowedTools.Should().BeEmpty();
+        allowedTools.Should().NotContain(
+            argument => argument != null &&
+                argument.Contains("winapp", StringComparison.OrdinalIgnoreCase));
+        allowedTools.Should().NotContain(
+            argument => argument != null &&
+                argument.Contains("--allow-all-tools", StringComparison.OrdinalIgnoreCase));
         args.RootElement.GetProperty("liveUi").GetString()
-            .Should().Be(permitsWinAppShell ? "AUTHORIZED" : "BLOCKED");
+            .Should().Be(authorizesLiveUi ? "AUTHORIZED" : "BLOCKED");
     }
 
     [Fact]
