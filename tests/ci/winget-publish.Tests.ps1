@@ -116,7 +116,7 @@ Describe 'WinGet package notice verification' {
             return Join-Path $script:TestRoot ($line -replace '^ZIP_NAME=', '')
         }
 
-        function New-VerifiedPackage {
+        function Build-VerifiedPackage {
             $created = Invoke-WorkflowStep -Name 'Create ZIP archive'
             $created.Succeeded | Should -BeTrue -Because $created.Output
             $zipPath = Get-CreatedZipPath
@@ -196,7 +196,7 @@ Describe 'WinGet package notice verification' {
             }
         }
 
-        function Remove-ZipEntry {
+        function Edit-ZipRemoveEntry {
             param(
                 [string]$ZipPath,
                 [string]$EntryName
@@ -237,14 +237,14 @@ Describe 'WinGet package notice verification' {
             }
         }
 
-        function Replace-ZipEntry {
+        function Edit-ZipReplaceEntry {
             param(
                 [string]$ZipPath,
                 [string]$EntryName,
                 [string]$Content
             )
 
-            Remove-ZipEntry -ZipPath $ZipPath -EntryName $EntryName
+            Edit-ZipRemoveEntry -ZipPath $ZipPath -EntryName $EntryName
             Add-ZipEntry -ZipPath $ZipPath -EntryName $EntryName -Content $Content
         }
 
@@ -334,8 +334,8 @@ Describe 'WinGet package notice verification' {
     }
 
     It 'fails when the ZIP LICENSE.txt entry is missing' {
-        $zipPath = New-VerifiedPackage
-        Remove-ZipEntry -ZipPath $zipPath -EntryName 'LICENSE.txt'
+        $zipPath = Build-VerifiedPackage
+        Edit-ZipRemoveEntry -ZipPath $zipPath -EntryName 'LICENSE.txt'
 
         $result = Invoke-WorkflowStep -Name 'Verify ZIP notices' -ZipPath $zipPath
 
@@ -344,8 +344,8 @@ Describe 'WinGet package notice verification' {
     }
 
     It 'fails when the ZIP LICENSE.txt entry bytes changed' {
-        $zipPath = New-VerifiedPackage
-        Replace-ZipEntry -ZipPath $zipPath -EntryName 'LICENSE.txt' -Content 'changed ZIP license'
+        $zipPath = Build-VerifiedPackage
+        Edit-ZipReplaceEntry -ZipPath $zipPath -EntryName 'LICENSE.txt' -Content 'changed ZIP license'
 
         $result = Invoke-WorkflowStep -Name 'Verify ZIP notices' -ZipPath $zipPath
 
@@ -354,7 +354,7 @@ Describe 'WinGet package notice verification' {
     }
 
     It 'fails when the ZIP has duplicate LICENSE.txt entries' {
-        $zipPath = New-VerifiedPackage
+        $zipPath = Build-VerifiedPackage
         Add-ZipEntry -ZipPath $zipPath -EntryName 'LICENSE.txt' -Content 'duplicate license'
 
         $result = Invoke-WorkflowStep -Name 'Verify ZIP notices' -ZipPath $zipPath
@@ -364,8 +364,8 @@ Describe 'WinGet package notice verification' {
     }
 
     It 'fails when a nested third-party ZIP license changed' {
-        $zipPath = New-VerifiedPackage
-        Replace-ZipEntry `
+        $zipPath = Build-VerifiedPackage
+        Edit-ZipReplaceEntry `
             -ZipPath $zipPath `
             -EntryName 'THIRD_PARTY_LICENSES/nested/vendor/LICENSE.txt' `
             -Content 'changed nested license'
