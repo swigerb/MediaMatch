@@ -574,8 +574,18 @@ jobs:
 
           $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
           $osDescription = [Runtime.InteropServices.RuntimeInformation]::OSDescription
-          $runtime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
+          $powershellRuntime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
           $architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+          $runtimeAssemblyName = 'System.Private.CoreLib.dll'
+          $runtimeAssemblyPath = Join-Path $extracted $runtimeAssemblyName
+          if (-not (Test-Path -LiteralPath $runtimeAssemblyPath -PathType Leaf)) {
+            throw "Extracted CLI runtime assembly is missing: $runtimeAssemblyName"
+          }
+          $cliRuntimeVersion =
+            [Diagnostics.FileVersionInfo]::GetVersionInfo($runtimeAssemblyPath).ProductVersion
+          if ([string]::IsNullOrWhiteSpace($cliRuntimeVersion)) {
+            throw "Extracted CLI runtime assembly has no ProductVersion: $runtimeAssemblyName"
+          }
           $workflowEvent = $env:GITHUB_EVENT_NAME
           $prHeadSha = if ([string]::IsNullOrWhiteSpace($env:PR_HEAD_SHA)) {
             'not applicable'
@@ -589,7 +599,9 @@ jobs:
           | Field | Value |
           |---|---|
           | RID | ``${{ matrix.rid }}`` |
-          | OS/runtime | $osDescription; $runtime ($architecture); .NET SDK $sdkVersion |
+          | OS | $osDescription ($architecture) |
+          | CLI runtime | ``Microsoft.NETCore.App $cliRuntimeVersion`` |
+          | PowerShell runtime | ``$powershellRuntime``; .NET SDK $sdkVersion |
           | Checked-out SHA | ``$checkedOutSha`` |
           | Checked-out tree | ``$checkedOutTree`` |
           | Workflow event | ``$workflowEvent`` |

@@ -59,6 +59,9 @@ if ([string]::IsNullOrWhiteSpace($runtimeIdentifier)) {
 if ($runtimeIdentifier -notin @('win-x64', 'win-arm64')) {
     throw "Unsupported release runtime identifier '$runtimeIdentifier'."
 }
+$expectedChannel = & (Join-Path $PSScriptRoot 'Get-WindowsVelopackChannel.ps1') `
+    -Version $Version `
+    -RuntimeIdentifier $runtimeIdentifier
 $downloadedRuntimeProperty =
     $downloadedVerification.PSObject.Properties['runtimeIdentifier']
 if ($null -ne $downloadedRuntimeProperty -and
@@ -318,6 +321,23 @@ try {
         if ($actualHash -ne $record.sha256 -or $actualSize -ne $record.size) {
             throw "Nupkg payload $($record.path) differs from the build publish manifest."
         }
+    }
+
+    $sqVersionPath = Join-Path $appRoot 'sq.version'
+    try {
+        $sqVersion = [xml](Get-Content -LiteralPath $sqVersionPath -Raw -ErrorAction Stop)
+    }
+    catch {
+        throw "sq.version is not valid XML: $($_.Exception.Message)"
+    }
+    $channelNode = $sqVersion.SelectSingleNode(
+        "/*[local-name()='package']/*[local-name()='metadata']/*[local-name()='channel']")
+    $actualChannel = if ($null -eq $channelNode) { '' } else { $channelNode.InnerText.Trim() }
+    if ([string]::IsNullOrWhiteSpace($actualChannel)) {
+        throw 'sq.version is missing the required package/metadata/channel element.'
+    }
+    if ($actualChannel -cne $expectedChannel) {
+        throw "sq.version channel '$actualChannel' does not equal expected '$expectedChannel'."
     }
 
     $innerAssemblyPath = Join-Path $appRoot 'MediaMatch.App.dll'

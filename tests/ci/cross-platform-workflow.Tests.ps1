@@ -71,6 +71,12 @@ Describe 'Cross-platform archive verification' {
             [IO.File]::WriteAllText(
                 (Join-Path $stage 'MediaMatch.CLI.exe'),
                 'synthetic executable')
+            $runtimeDirectory =
+                [Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()
+            $runtimeAssembly = Join-Path `
+                $runtimeDirectory `
+                'System.Private.CoreLib.dll'
+            Copy-Item -LiteralPath $runtimeAssembly -Destination $stage
             if ($LowercaseLicenseEntry) {
                 Rename-Item `
                     -LiteralPath (Join-Path $stage 'LICENSE.txt') `
@@ -202,6 +208,7 @@ Describe 'Cross-platform archive verification' {
         $summary = Get-Content -LiteralPath (Join-Path $script:TestRoot 'summary.md') -Raw
         $summary | Should -Match '\|\s*Workflow event\s*\|\s*`pull_request`\s*\|'
         $summary | Should -Match '\|\s*PR head SHA\s*\|\s*`bbbb'
+        $summary | Should -Match '\|\s*CLI runtime\s*\|\s*`Microsoft\.NETCore\.App '
     }
 
     It 'rejects a lowercased LICENSE.txt archive entry' {

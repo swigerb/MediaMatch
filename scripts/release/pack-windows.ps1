@@ -70,6 +70,28 @@ function Get-StreamHash {
     }
 }
 
+function Get-VelopackChannel {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Xml
+    )
+
+    try {
+        $document = [xml]$Xml
+    }
+    catch {
+        throw "sq.version is not valid XML: $($_.Exception.Message)"
+    }
+
+    $channelNode = $document.SelectSingleNode(
+        "/*[local-name()='package']/*[local-name()='metadata']/*[local-name()='channel']")
+    $packageChannel = if ($null -eq $channelNode) { '' } else { $channelNode.InnerText.Trim() }
+    if ([string]::IsNullOrWhiteSpace($packageChannel)) {
+        throw 'sq.version is missing the required package/metadata/channel element.'
+    }
+    return $packageChannel
+}
+
 function Assert-NoForbiddenImdbData {
     param(
         [Parameter(Mandatory)]
@@ -263,7 +285,7 @@ foreach ($noticeName in $noticeSources.Keys) {
         throw "Published payload is missing required notice file: $publishedNotice"
     }
     Assert-SameFile -SourcePath $noticeSources[$noticeName] -PublishedPath $publishedNotice
-    Write-Host "Published $noticeName from $($noticeSources[$noticeName])"
+    Write-Information "Published $noticeName from $($noticeSources[$noticeName])"
 }
 
 if (-not (Test-Path -LiteralPath $licenseSourceDirectory -PathType Container)) {
@@ -284,7 +306,7 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
         throw "Published payload is missing third-party license file: $publishedFile"
     }
     Assert-SameFile -SourcePath $sourceFile.FullName -PublishedPath $publishedFile
-    Write-Host "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
+    Write-Information "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
 }
 
 Assert-NoForbiddenImdbData -Directory $PublishDirectory
@@ -463,7 +485,7 @@ try {
         if ($entryHash -ne $sourceHash) {
             throw "Velopack $noticeName entry differs from $($noticeSources[$noticeName])."
         }
-        Write-Host "Packaged $($entry[0].FullName) from $($noticeSources[$noticeName])"
+        Write-Information "Packaged $($entry[0].FullName) from $($noticeSources[$noticeName])"
     }
     foreach ($sourceFile in $thirdPartyLicenseFiles) {
         $relativePath = [System.IO.Path]::GetRelativePath(
@@ -487,7 +509,7 @@ try {
         if ($entryHash -ne $sourceHash) {
             throw "Velopack $expectedSuffix entry differs from $($sourceFile.FullName)."
         }
-        Write-Host "Packaged $($entry[0].FullName) from $($sourceFile.FullName)"
+        Write-Information "Packaged $($entry[0].FullName) from $($sourceFile.FullName)"
     }
 
     $payloadEntries = @($archive.Entries | Where-Object {
@@ -522,6 +544,19 @@ try {
         }
         if ($entryHash -ne $publishFile.sha256) {
             throw "Velopack payload hash differs for $($publishFile.path)."
+        }
+        if ($publishFile.path -eq 'sq.version') {
+            $channelStream = $matchingEntries[0].Open()
+            $reader = [IO.StreamReader]::new($channelStream)
+            try {
+                $packageChannel = Get-VelopackChannel -Xml $reader.ReadToEnd()
+            }
+            finally {
+                $reader.Dispose()
+            }
+            if ($packageChannel -cne $channel) {
+                throw "sq.version channel '$packageChannel' does not equal expected '$channel'."
+            }
         }
     }
 

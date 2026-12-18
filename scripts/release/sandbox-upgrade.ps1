@@ -54,11 +54,11 @@ function Get-RequiredFile {
         [string]$Label
     )
 
-    $matches = @(Get-ChildItem -LiteralPath $Directory -File -Filter $Filter)
-    if ($matches.Count -ne 1) {
-        throw "Expected exactly one $Label in $Directory, found $($matches.Count)."
+    $matchingFiles = @(Get-ChildItem -LiteralPath $Directory -File -Filter $Filter)
+    if ($matchingFiles.Count -ne 1) {
+        throw "Expected exactly one $Label in $Directory, found $($matchingFiles.Count)."
     }
-    return $matches[0]
+    return $matchingFiles[0]
 }
 
 function Get-FileHashValue {
@@ -168,6 +168,31 @@ function Get-StreamHash {
     }
 }
 
+function Get-VelopackChannel {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Xml,
+
+        [Parameter(Mandatory)]
+        [string]$Source
+    )
+
+    try {
+        $document = [xml]$Xml
+    }
+    catch {
+        throw "$Source is not valid sq.version XML: $($_.Exception.Message)"
+    }
+
+    $channelNode = $document.SelectSingleNode(
+        "/*[local-name()='package']/*[local-name()='metadata']/*[local-name()='channel']")
+    $packageChannel = if ($null -eq $channelNode) { '' } else { $channelNode.InnerText.Trim() }
+    if ([string]::IsNullOrWhiteSpace($packageChannel)) {
+        throw "$Source is missing the required package/metadata/channel element in sq.version."
+    }
+    return $packageChannel
+}
+
 function Get-PayloadCustody {
     param(
         [Parameter(Mandatory)]
@@ -194,6 +219,8 @@ function Get-PayloadCustody {
     $exclusions = [Collections.Generic.List[object]]::new()
     $matchedCount = 0
     $squirrelPackageHash = $null
+    $packageVelopackChannel = $null
+    $installedVelopackChannel = $null
     try {
         foreach ($entry in $archive.Entries) {
             if (-not $entry.FullName.StartsWith('lib/app/', [StringComparison]::OrdinalIgnoreCase) -or
@@ -212,6 +239,18 @@ function Get-PayloadCustody {
             $expected[$relative] = $expectedHash
             if ($relative.Equals('Squirrel.exe', [StringComparison]::OrdinalIgnoreCase)) {
                 $squirrelPackageHash = $expectedHash
+            }
+            if ($relative.Equals('sq.version', [StringComparison]::OrdinalIgnoreCase)) {
+                $metadataStream = $entry.Open()
+                $metadataReader = [IO.StreamReader]::new($metadataStream)
+                try {
+                    $packageVelopackChannel = Get-VelopackChannel `
+                        -Xml $metadataReader.ReadToEnd() `
+                        -Source $NupkgPath
+                }
+                finally {
+                    $metadataReader.Dispose()
+                }
             }
 
             $installedPath = Join-Path $InstalledCurrentDirectory $relative.Replace('/', '\')
@@ -245,6 +284,18 @@ function Get-PayloadCustody {
             else {
                 $matchedCount++
                 if ($relative.Equals('sq.version', [StringComparison]::OrdinalIgnoreCase)) {
+                    try {
+                        $installedVelopackChannel = Get-VelopackChannel `
+                            -Xml (Get-Content -LiteralPath $installedPath -Raw -ErrorAction Stop) `
+                            -Source $installedPath
+                    }
+                    catch {
+                        throw "Installed sq.version validation failed: $($_.Exception.Message)"
+                    }
+                    if ($installedVelopackChannel -cne $packageVelopackChannel) {
+                        throw "Installed sq.version channel '$installedVelopackChannel' " +
+                            "does not equal package channel '$packageVelopackChannel'."
+                    }
                     $exclusions.Add([PSCustomObject]@{
                         relativePath = $relative
                         kind = 'velopack-version-metadata'
@@ -337,6 +388,8 @@ function Get-PayloadCustody {
         squirrelPackageHash = $squirrelPackageHash
         updateExeHash = $updateExeHash
         transformedUpdaterVerified = $transformedUpdaterVerified
+        packageVelopackChannel = $packageVelopackChannel
+        installedVelopackChannel = $installedVelopackChannel
     }
     Write-JsonFile -Value $result -Path $OutputPath
 
@@ -870,7 +923,8 @@ function Invoke-HostUpgradeTest {
                 Stop-Process -Id $process.Id -Force -ErrorAction Stop
             }
             catch {
-                # The guest may have completed its own shutdown between enumeration and stop.
+                Write-Verbose `
+                    "Windows Sandbox process $($process.Id) exited before it could be stopped."
             }
         }
         if ($null -ne $launcher) {
@@ -905,7 +959,8 @@ elseif ($GuestMode) {
             }) -Path (Join-Path $OutputDirectory 'failure.json')
         }
         catch {
-            # A mapped-output failure is terminal; there is no safe alternate evidence path.
+            Write-Verbose `
+                "Unable to write failure evidence to $OutputDirectory`: $($_.Exception.Message)"
         }
         exit 1
     }

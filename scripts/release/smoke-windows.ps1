@@ -20,15 +20,15 @@ param(
 $ErrorActionPreference = "Stop"
 $startedAt = [DateTimeOffset]::UtcNow
 $process = $null
-$profile = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+$profileRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
 $profileIsolation = "none (disposable profile required)"
 
-function New-JsonResult {
+function Get-SmokeResult {
     param(
         [bool]$Success,
         [string]$Status,
         [string]$Title = "",
-        [string]$Error = "",
+        [string]$ErrorMessage = "",
         [int]$ProcessId = 0,
         [bool]$TimedOut = $false,
         [object]$AutomationIds = @()
@@ -41,10 +41,10 @@ function New-JsonResult {
         processId = $ProcessId
         timedOut = $TimedOut
         automationIds = $AutomationIds
-        profile = $script:profile
+        profile = $script:profileRoot
         profileIsolation = $script:profileIsolation
         elapsedSeconds = [math]::Round(([DateTimeOffset]::UtcNow - $script:startedAt).TotalSeconds, 3)
-        error = $Error
+        error = $ErrorMessage
     }
 }
 
@@ -111,8 +111,8 @@ try {
         [StringComparison]::OrdinalIgnoreCase)
 
     if (-not $runningInWindowsSandbox -and -not $DisposableProfileAcknowledged) {
-        $result = New-JsonResult -Success $false -Status "refused" `
-            -Error "Refusing to launch outside Windows Sandbox. Pass -DisposableProfileAcknowledged only on a disposable profile or VM; that mode runs against the current user's real Windows known folders."
+        $result = Get-SmokeResult -Success $false -Status "refused" `
+            -ErrorMessage "Refusing to launch outside Windows Sandbox. Pass -DisposableProfileAcknowledged only on a disposable profile or VM; that mode runs against the current user's real Windows known folders."
         $result | ConvertTo-Json -Depth 5
         exit 3
     }
@@ -147,11 +147,11 @@ try {
         $condition = [System.Windows.Automation.PropertyCondition]::new(
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty,
             $process.Id)
-        $matches = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+        $windowMatches = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
             [System.Windows.Automation.TreeScope]::Children,
             $condition)
 
-        foreach ($candidate in $matches) {
+        foreach ($candidate in $windowMatches) {
             if ($candidate.Current.IsControlElement) {
                 $candidateTitle = [string]$candidate.Current.Name
                 if ($candidateTitle.Equals("Media Match", [StringComparison]::Ordinal)) {
@@ -174,8 +174,8 @@ try {
             $process.Kill()
             $process.WaitForExit(5000)
         }
-        $result = New-JsonResult -Success $false -Status "timeout" -ProcessId $process.Id `
-            -TimedOut $true -Error "Timed out waiting for a top-level MediaMatch window owned by PID $($process.Id)." `
+        $result = Get-SmokeResult -Success $false -Status "timeout" -ProcessId $process.Id `
+            -TimedOut $true -ErrorMessage "Timed out waiting for a top-level MediaMatch window owned by PID $($process.Id)." `
             -AutomationIds $AutomationIds
         $result | ConvertTo-Json -Depth 5
         exit 2
@@ -287,7 +287,7 @@ try {
         Start-Sleep -Milliseconds 100
     }
 
-    $result = New-JsonResult -Success $true -Status "passed" -Title $windowTitle -ProcessId $process.Id `
+    $result = Get-SmokeResult -Success $true -Status "passed" -Title $windowTitle -ProcessId $process.Id `
         -AutomationIds $automationResults
     $result | ConvertTo-Json -Depth 5
     exit 0
@@ -303,12 +303,14 @@ catch {
             }
         }
         catch {
-            # A timeout is the only condition for terminating the launched PID.
+            Write-Verbose `
+                "Unable to close the MediaMatch window gracefully: $($_.Exception.Message)"
         }
     }
 
-    $result = New-JsonResult -Success $false -Status "failed" -ProcessId $(if ($process) { $process.Id } else { 0 }) `
-        -Error $_.Exception.Message -AutomationIds $AutomationIds
+    $result = Get-SmokeResult -Success $false -Status "failed" `
+        -ProcessId $(if ($process) { $process.Id } else { 0 }) `
+        -ErrorMessage $_.Exception.Message -AutomationIds $AutomationIds
     $result | ConvertTo-Json -Depth 5
     exit 1
 }

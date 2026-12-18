@@ -25,7 +25,7 @@ function Test-WindowsSandbox {
         [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Add-VisualNativeMethods {
+function Add-VisualNativeMethod {
     if ('MediaMatch.SandboxVisualNativeMethods' -as [type]) {
         return
     }
@@ -136,13 +136,20 @@ namespace MediaMatch
 '@
 }
 
-Add-VisualNativeMethods
+Add-VisualNativeMethod
 
 function Set-GuestHighContrast {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory)]
         [bool]$Enabled
     )
+
+    if (-not $PSCmdlet.ShouldProcess(
+        'Windows High Contrast',
+        "Set the guest theme to $Enabled")) {
+        return
+    }
 
     $settings = [MediaMatch.SandboxVisualNativeMethods+HIGHCONTRAST]::new()
     $settings.cbSize = [Runtime.InteropServices.Marshal]::SizeOf($settings)
@@ -262,6 +269,7 @@ function Get-WindowScalePercent {
 }
 
 function Set-WindowSize {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory)]
         [System.Windows.Automation.AutomationElement]$Window,
@@ -272,6 +280,12 @@ function Set-WindowSize {
         [Parameter(Mandatory)]
         [int]$Height
     )
+
+    if (-not $PSCmdlet.ShouldProcess(
+        'MediaMatch window',
+        "Resize the window to ${Width}x${Height}")) {
+        return
+    }
 
     $handle = [IntPtr]$Window.Current.NativeWindowHandle
     if ($handle -eq [IntPtr]::Zero) {
@@ -466,7 +480,7 @@ function Get-KeyboardTabOrder {
         }
 
         $focusMetadata = if ($null -eq $focusLeftProcessId) {
-            Resolve-KeyboardFocusMetadata -Element $element -Window $Window
+            Resolve-KeyboardFocusMetadataItem -Element $element -Window $Window
         }
         else {
             [PSCustomObject]@{
@@ -554,7 +568,7 @@ function Get-UiaFocusableOrder {
     $items = [Collections.Generic.List[object]]::new()
     for ($index = 0; $index -lt $elements.Count; $index++) {
         $element = $elements[$index]
-        $metadata = Resolve-KeyboardFocusMetadata -Element $element -Window $Window
+        $metadata = Resolve-KeyboardFocusMetadataItem -Element $element -Window $Window
         $items.Add([PSCustomObject]@{
             position = $index
             automationId = $metadata.AutomationId
@@ -567,7 +581,7 @@ function Get-UiaFocusableOrder {
     return $items.ToArray()
 }
 
-function Resolve-KeyboardFocusMetadata {
+function Resolve-KeyboardFocusMetadataItem {
     param(
         [Parameter(Mandatory)]
         [System.Windows.Automation.AutomationElement]$Element,
@@ -888,10 +902,15 @@ function Get-WindowRectangle {
 }
 
 function Set-WindowNormal {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param(
         [Parameter(Mandatory)]
         [System.Windows.Automation.AutomationElement]$Window
     )
+
+    if (-not $PSCmdlet.ShouldProcess('MediaMatch window', 'Restore normal size')) {
+        return
+    }
 
     $windowPattern = [System.Windows.Automation.WindowPattern]$Window.GetCurrentPattern(
         [System.Windows.Automation.WindowPattern]::Pattern)
@@ -900,9 +919,15 @@ function Set-WindowNormal {
 }
 
 function Stop-VisualProcess {
+    [CmdletBinding(SupportsShouldProcess = $true)]
     param([Diagnostics.Process]$Process)
 
     if ($null -eq $Process -or $Process.HasExited) {
+        return
+    }
+    if (-not $PSCmdlet.ShouldProcess(
+        "process $($Process.Id)",
+        'Stop the disposable visual-capture process')) {
         return
     }
 
@@ -911,7 +936,8 @@ function Stop-VisualProcess {
         [void]$Process.WaitForExit(5000)
     }
     catch {
-        # The process is owned by this disposable run and is stopped below on close failure.
+        Write-Verbose `
+            "Unable to close visual-capture process $($Process.Id): $($_.Exception.Message)"
     }
 
     if (-not $Process.HasExited) {
@@ -943,7 +969,7 @@ function Invoke-GuestVisualCapture {
     Add-Type -AssemblyName UIAutomationTypes
     Add-Type -AssemblyName System.Drawing
     Add-Type -AssemblyName System.Windows.Forms
-    Add-VisualNativeMethods
+    Add-VisualNativeMethod
     [void][MediaMatch.SandboxVisualNativeMethods]::SetProcessDPIAware()
 
     $executablePath = Join-Path $PayloadPath 'MediaMatch.App.exe'
@@ -1348,7 +1374,8 @@ function Invoke-HostVisualCapture {
                 Stop-Process -Id $ownedSandboxProcess.Id -Force -ErrorAction Stop
             }
             catch {
-                # The guest may have completed its own shutdown between enumeration and stop.
+                Write-Verbose `
+                    "Windows Sandbox process $($ownedSandboxProcess.Id) exited before stop."
             }
         }
         if ($null -ne $sandboxProcess) {
@@ -1379,18 +1406,20 @@ if ($GuestMode) {
             }) -Path (Join-Path $OutputDirectory 'failure.json')
         }
         catch {
-            # There is no safe alternate output target when the mapped output folder is unavailable.
+            Write-Verbose `
+                "Unable to write failure evidence to $OutputDirectory`: $($_.Exception.Message)"
         }
         exit 1
     }
     finally {
         if (Test-WindowsSandbox) {
             try {
-                Add-VisualNativeMethods
+                Add-VisualNativeMethod
                 Set-GuestHighContrast -Enabled $false
             }
             catch {
-                # Guest teardown must continue even if the guest rejects a final theme reset.
+                Write-Verbose `
+                    "Unable to reset guest High Contrast during teardown: $($_.Exception.Message)"
             }
             Start-Process -FilePath (Join-Path $env:WINDIR 'System32\shutdown.exe') `
                 -ArgumentList @('/s', '/t', '2', '/f') | Out-Null
