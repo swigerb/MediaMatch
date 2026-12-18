@@ -95,10 +95,12 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     existing.SessionId == effectiveSessionId &&
                     PathsReferToSameFile(
                         existing.OriginalPath,
-                        normalized.OriginalPath) &&
+                        normalized.OriginalPath,
+                        normalized.Action) &&
                     PathsReferToSameFile(
                         existing.NewPath,
-                        normalized.NewPath) &&
+                        normalized.NewPath,
+                        normalized.Action) &&
                     existing.Action == normalized.Action &&
                     existing.State is UndoEntryState.Pending or UndoEntryState.Committed);
 
@@ -1071,9 +1073,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             _fileIdentityProvider,
             _logger);
 
-    private bool PathsReferToSameFile(string left, string right)
+    private bool PathsReferToSameFile(
+        string left,
+        string right,
+        RenameAction action)
     {
-        if (_fileIdentityProvider is not null &&
+        if (action is not (RenameAction.Hardlink or RenameAction.Symlink) &&
+            _fileIdentityProvider is not null &&
             File.Exists(left) &&
             File.Exists(right))
         {

@@ -9,6 +9,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure.FileSystem;
+using Moq;
 using Xunit;
 
 namespace MediaMatch.Infrastructure.Tests.FileSystem;
@@ -61,7 +62,7 @@ public sealed class FileIdentityProviderTests
                 filePath,
                 linkPath,
                 RenameAction.Symlink,
-                provider).Should().BeTrue();
+                provider).Should().BeFalse();
         }
         finally
         {
@@ -131,6 +132,109 @@ public sealed class FileIdentityProviderTests
             root.Delete(recursive: true);
         }
     }
+
+    [WindowsFact]
+    public async Task Batch_Hardlink_WithAndWithoutIdentityProvider_CountsSuccess()
+    {
+        foreach (var useIdentityProvider in new[] { false, true })
+        {
+            var root = Directory.CreateTempSubdirectory(
+                $"MediaMatch-identity-batch-{useIdentityProvider}-");
+            try
+            {
+                var source = Path.Combine(root.FullName, "identity.mkv");
+                var destination = Path.Combine(root.FullName, "identity-link.mkv");
+                var journalPath = Path.Combine(root.FullName, "undo.json");
+                await File.WriteAllTextAsync(source, "hardlink");
+                var fileSystem = new PhysicalFileSystem(new HardLinkHandler());
+                var provider = useIdentityProvider ? new FileIdentityProvider() : null;
+                using var undo = new UndoService(
+                    fileSystem,
+                    journalPath: journalPath,
+                    fileIdentityProvider: provider);
+                var organization = new FileOrganizationService(
+                    Mock.Of<IRenamePreviewService>(),
+                    fileSystem,
+                    undoJournal: undo,
+                    fileIdentityProvider: provider);
+                var batch = new BatchOperationService(
+                    organization,
+                    undoService: undo,
+                    fileIdentityProvider: provider);
+                var plan = new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    root.FullName,
+                    RenameAction.Hardlink,
+                    [
+                        new FileOrganizationResult(
+                            source,
+                            destination,
+                            1,
+                            MediaType.Movie,
+                            [],
+                            true)
+                    ]);
+
+                var result = await batch.ExecuteAsync(plan);
+
+                result.CompletedCount.Should().Be(
+                    1,
+                    "the identity provider does not change successful hardlink semantics");
+                result.FailedCount.Should().Be(0);
+                result.Files.Should().ContainSingle()
+                    .Which.Status.Should().Be(BatchFileStatus.Success);
+                (await undo.GetJournalAsync()).Should().ContainSingle()
+                    .Which.State.Should().Be(UndoEntryState.Committed);
+                new FileIdentityProvider().AreSameFile(source, destination).Should().BeTrue();
+            }
+            finally
+            {
+                root.Delete(recursive: true);
+            }
+        }
+    }
+
+    [WindowsFact]
+    public async Task RecordAsync_Hardlink_JournalsCommittedEntry()
+    {
+        var root = Directory.CreateTempSubdirectory("MediaMatch-identity-record-link-");
+        try
+        {
+            var source = Path.Combine(root.FullName, "identity.mkv");
+            var destination = Path.Combine(root.FullName, "identity-link.mkv");
+            await File.WriteAllTextAsync(source, "hardlink");
+            File.CreateHardLink(destination, source);
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: Path.Combine(root.FullName, "undo.json"),
+                fileIdentityProvider: new FileIdentityProvider());
+
+            await undo.RecordAsync(
+            [
+                new UndoEntry(
+                    source,
+                    destination,
+                    DateTimeOffset.UtcNow,
+                    MediaType.Movie,
+                    Action: RenameAction.Hardlink)
+            ]);
+
+            (await undo.GetJournalAsync()).Should().ContainSingle()
+                .Which.Action.Should().Be(RenameAction.Hardlink);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [WindowsFact]
+    public Task UndoSessionAsync_CommittedHardlink_RemovesLinkAndPreservesSource() =>
+        UndoCommittedLinkAsync(RenameAction.Hardlink);
+
+    [WindowsSymlinkFact]
+    public Task UndoSessionAsync_CommittedSymlink_RemovesLinkAndPreservesSource() =>
+        UndoCommittedLinkAsync(RenameAction.Symlink);
 
     [WindowsFact]
     public void DifferentFilesWithMatchingMetadata_AreDifferentFiles()
@@ -286,6 +390,58 @@ public sealed class FileIdentityProviderTests
                 destination,
                 RenameAction.Copy,
                 provider).Should().BeTrue();
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private static async Task UndoCommittedLinkAsync(RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory(
+            $"MediaMatch-identity-undo-{action}-");
+        try
+        {
+            var source = Path.Combine(root.FullName, "identity.mkv");
+            var destination = Path.Combine(root.FullName, "identity-link.mkv");
+            await File.WriteAllTextAsync(source, "keep");
+            if (action == RenameAction.Hardlink)
+                File.CreateHardLink(destination, source);
+            else
+                File.CreateSymbolicLink(destination, source);
+
+            var identity = new FileInfo(destination);
+            var sessionId = Guid.NewGuid();
+            var entry = new UndoEntry(
+                source,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                EntryId: Guid.NewGuid(),
+                SessionId: sessionId,
+                Action: action,
+                DestinationLength: identity.Length,
+                DestinationCreationTimeUtc: identity.CreationTimeUtc,
+                DestinationLastWriteTimeUtc: identity.LastWriteTimeUtc,
+                State: UndoEntryState.Committed);
+            var journal = Path.Combine(root.FullName, "undo.json");
+            await File.WriteAllTextAsync(
+                journal,
+                JsonSerializer.Serialize(
+                    new List<UndoEntry> { entry },
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            using var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journal,
+                fileIdentityProvider: new FileIdentityProvider());
+
+            var result = await undo.UndoSessionAsync(sessionId);
+
+            result.SucceededCount.Should().Be(1);
+            result.Entries.Should().ContainSingle().Which.Success.Should().BeTrue();
+            (await File.ReadAllTextAsync(source)).Should().Be("keep");
+            File.Exists(destination).Should().BeFalse();
         }
         finally
         {

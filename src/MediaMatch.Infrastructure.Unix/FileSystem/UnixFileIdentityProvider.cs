@@ -41,11 +41,15 @@ public sealed partial class UnixFileIdentityProvider : IFileIdentityProvider
 
     private FileIdentity? TryGetIdentity(string path)
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux) &&
-            !RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        var isLinux = RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+        var isOsx = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+        if (!IsNativeStatLayoutSupported(
+                isLinux,
+                isOsx,
+                RuntimeInformation.ProcessArchitecture))
         {
             _logger.LogDebug(
-                "Unix file identity is unavailable on this platform; path comparison will be used");
+                "Unix file identity is unavailable for this platform and stat ABI; path comparison will be used");
             return null;
         }
 
@@ -61,9 +65,7 @@ public sealed partial class UnixFileIdentityProvider : IFileIdentityProvider
                 return null;
             }
 
-            // Linux's 64-bit ABI stores dev_t and ino_t as 64-bit values at offsets
-            // 0 and 8. Darwin stores dev_t at offset 0 and ino_t at offset 8.
-            var device = RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+            var device = isOsx
                 ? (ulong)(uint)Marshal.ReadInt32(buffer)
                 : unchecked((ulong)Marshal.ReadInt64(buffer));
             var inode = unchecked((ulong)Marshal.ReadInt64(buffer, 8));
@@ -76,6 +78,19 @@ public sealed partial class UnixFileIdentityProvider : IFileIdentityProvider
     }
 
     private readonly record struct FileIdentity(ulong Device, ulong Inode);
+
+    internal static bool IsNativeStatLayoutSupported(
+        bool isLinux,
+        bool isOsx,
+        Architecture architecture)
+    {
+        // The supported Linux 64-bit ABIs expose 64-bit dev_t and ino_t at offsets
+        // 0 and 8. Darwin arm64 has the same 64-bit inode offset. Darwin x64's
+        // unadorned `stat` export is the legacy 32-bit-inode ABI, so return unknown
+        // rather than risk treating two files as identical.
+        return isLinux && architecture is Architecture.X64 or Architecture.Arm64 ||
+            isOsx && architecture == Architecture.Arm64;
+    }
 
     private static partial class NativeMethods
     {

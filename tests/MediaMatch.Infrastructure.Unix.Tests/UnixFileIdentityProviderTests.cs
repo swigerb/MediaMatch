@@ -7,8 +7,26 @@ namespace MediaMatch.Infrastructure.Unix.Tests;
 
 public sealed class UnixFileIdentityProviderTests
 {
+    [Theory]
+    [InlineData(true, false, Architecture.X64, true)]
+    [InlineData(true, false, Architecture.Arm64, true)]
+    [InlineData(false, true, Architecture.Arm64, true)]
+    [InlineData(false, true, Architecture.X64, false)]
+    [InlineData(false, false, Architecture.X64, false)]
+    public void IsNativeStatLayoutSupported_SelectsOnlyKnown64BitLayouts(
+        bool isLinux,
+        bool isOsx,
+        Architecture architecture,
+        bool expected)
+    {
+        UnixFileIdentityProvider.IsNativeStatLayoutSupported(
+            isLinux,
+            isOsx,
+            architecture).Should().Be(expected);
+    }
+
     [UnixFact]
-    public void HardLinkAlias_IsSameFile()
+    public void HardLinkAlias_UsesSupportedIdentityOrReturnsUnknown()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch-unix-identity-hardlink-");
         try
@@ -19,7 +37,14 @@ public sealed class UnixFileIdentityProviderTests
             File.CreateHardLink(linkPath, filePath);
             var provider = new UnixFileIdentityProvider();
 
-            provider.AreSameFile(filePath, linkPath).Should().BeTrue();
+            var expected = UnixFileIdentityProvider.IsNativeStatLayoutSupported(
+                RuntimeInformation.IsOSPlatform(OSPlatform.Linux),
+                RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
+                RuntimeInformation.ProcessArchitecture)
+                ? true
+                : (bool?)null;
+
+            provider.AreSameFile(filePath, linkPath).Should().Be(expected);
         }
         finally
         {
@@ -28,7 +53,7 @@ public sealed class UnixFileIdentityProviderTests
     }
 
     [UnixSymlinkFact]
-    public void SymlinkAlias_IsSameFile()
+    public void SymlinkAlias_UsesSupportedIdentityOrReturnsUnknown()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch-unix-identity-symlink-");
         try
@@ -39,7 +64,14 @@ public sealed class UnixFileIdentityProviderTests
             File.CreateSymbolicLink(linkPath, filePath);
             var provider = new UnixFileIdentityProvider();
 
-            provider.AreSameFile(filePath, linkPath).Should().BeTrue();
+            var expected = UnixFileIdentityProvider.IsNativeStatLayoutSupported(
+                RuntimeInformation.IsOSPlatform(OSPlatform.Linux),
+                RuntimeInformation.IsOSPlatform(OSPlatform.OSX),
+                RuntimeInformation.ProcessArchitecture)
+                ? true
+                : (bool?)null;
+
+            provider.AreSameFile(filePath, linkPath).Should().Be(expected);
         }
         finally
         {

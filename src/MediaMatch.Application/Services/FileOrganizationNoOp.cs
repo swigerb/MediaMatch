@@ -24,7 +24,8 @@ public static class FileOrganizationNoOp
             if (DestinationPathSafety.PathsAreOrdinallyIdentical(source, destination))
                 return true;
 
-            if (fileIdentityProvider is not null &&
+            if (UsesIdentityForNoOp(action) &&
+                fileIdentityProvider is not null &&
                 File.Exists(source) &&
                 File.Exists(destination))
             {
@@ -87,6 +88,9 @@ public static class FileOrganizationNoOp
             warning.Contains(
                 Message,
                 StringComparison.OrdinalIgnoreCase));
+
+    private static bool UsesIdentityForNoOp(RenameAction action) =>
+        action is not (RenameAction.Hardlink or RenameAction.Symlink);
 
     public static FileOrganizationResult MarkAlreadyOrganized(
         FileOrganizationResult result,
