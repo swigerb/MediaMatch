@@ -188,10 +188,15 @@ else {
             $_.managedIl -and
             $_.machine -eq 0x014C -and
             ($_.corFlags -band 0x00000002) -eq 0
-        # Windows App SDK publishes this ARM64EC resource DLL through the
-        # Microsoft.Windows.Workloads.Resources package in x64 workloads.
+        # Microsoft.WindowsAppSDK.AI 2.7.0 ships this ARM64EC PE in
+        # runtimes-framework/win-x64/native as part of its x64 runtime payload.
+        $knownArm64EcResourcePaths = @(
+            'Microsoft.Windows.Workloads.Resources_ec.dll'
+            'lib/app/Microsoft.Windows.Workloads.Resources_ec.dll'
+            'current/Microsoft.Windows.Workloads.Resources_ec.dll'
+        )
         $knownArm64EcResource =
-            $_.path -ceq 'Microsoft.Windows.Workloads.Resources_ec.dll' -and
+            $knownArm64EcResourcePaths -ccontains $_.path -and
             $_.machine -eq 0xAA64
         $architectureNeutralResource =
             $_.resourceOnly -and
