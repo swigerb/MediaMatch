@@ -113,6 +113,34 @@ exit 0
             Should -Be 1
     }
 
+    It 'times out when the draft release never becomes visible' {
+        $alwaysMissingGh = Join-Path $script:TestRoot 'always-missing-gh.ps1'
+        @'
+Write-Output 'release not found'
+exit 1
+'@ | Set-Content -LiteralPath $alwaysMissingGh
+
+        $retryScript = $script:RetryScript
+        $ghPath = $alwaysMissingGh
+        $job = Start-Job {
+            & $using:retryScript `
+                -Arguments @('upload', 'v1.0.0', 'MediaMatch.zip') `
+                -GhPath $using:ghPath `
+                -WaitSeconds 0
+        }
+        try {
+            @(Wait-Job -Job $job -Timeout 5).Count | Should -Be 1
+            { Receive-Job -Job $job -ErrorAction Stop } |
+                Should -Throw '*Timed out*'
+        }
+        finally {
+            if ($job.State -eq 'Running') {
+                Stop-Job -Job $job
+            }
+            Remove-Job -Job $job -Force
+        }
+    }
+
     It 'workflow uses the extracted retry script for upload and download' {
         $workflow = Get-Content -LiteralPath $script:Workflow -Raw
         $workflow | Should -Match 'Invoke-GhReleaseWithVisibilityRetry\.ps1'

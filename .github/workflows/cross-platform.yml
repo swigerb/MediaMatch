@@ -250,9 +250,29 @@ jobs:
 
       - name: Verify extracted CLI archive
         shell: pwsh
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $repository = (Resolve-Path $env:GITHUB_WORKSPACE).Path
+          $checkedOutShaOutput = & git rev-parse HEAD
+          $checkedOutShaExitCode = $LASTEXITCODE
+          $checkedOutSha = ($checkedOutShaOutput | Out-String).Trim().ToLowerInvariant()
+          if ($checkedOutShaExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($checkedOutSha)) {
+            throw "git rev-parse HEAD failed with exit code $checkedOutShaExitCode."
+          }
+          $checkedOutTreeOutput = & git rev-parse 'HEAD^{tree}'
+          $checkedOutTreeExitCode = $LASTEXITCODE
+          $checkedOutTree = ($checkedOutTreeOutput | Out-String).Trim().ToLowerInvariant()
+          if ($checkedOutTreeExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($checkedOutTree)) {
+            throw "git rev-parse 'HEAD^{tree}' failed with exit code $checkedOutTreeExitCode."
+          }
+          $sdkVersionOutput = & dotnet --version
+          $sdkVersionExitCode = $LASTEXITCODE
+          $sdkVersion = ($sdkVersionOutput | Out-String).Trim()
+          if ($sdkVersionExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($sdkVersion)) {
+            throw "dotnet --version failed with exit code $sdkVersionExitCode."
+          }
           $archiveRoot = Join-Path $env:RUNNER_TEMP 'mediamatch-cli-archives'
           $archiveExtension = if ($IsWindows) { '.zip' } else { '.tar.gz' }
           $archive = Join-Path $archiveRoot "MediaMatch-CLI-${{ matrix.rid }}$archiveExtension"
@@ -295,7 +315,7 @@ jobs:
           $archiveEntries | ForEach-Object { Write-Host "  $_" }
           $duplicateEntries = @(
             $archiveEntries |
-              Group-Object |
+              Group-Object -CaseSensitive |
               Where-Object Count -gt 1
           )
           if ($duplicateEntries.Count -ne 0) {
@@ -328,7 +348,7 @@ jobs:
             'THIRD_PARTY_NOTICES.md' = Join-Path $repository 'THIRD_PARTY_NOTICES.md'
           }
           foreach ($relativeName in $requiredNotices.Keys) {
-            if (@($archiveEntries | Where-Object { $_ -eq $relativeName }).Count -ne 1) {
+            if (@($archiveEntries | Where-Object { $_ -ceq $relativeName }).Count -ne 1) {
               throw "Archive must contain exactly one entry named $relativeName"
             }
             Assert-SameFile `
@@ -351,7 +371,7 @@ jobs:
             throw "Required third-party license directory contains no files: $licenseDirectory"
           }
           foreach ($license in $sourceLicenses) {
-            if (@($archiveEntries | Where-Object { $_ -eq $license.RelativeName }).Count -ne 1) {
+            if (@($archiveEntries | Where-Object { $_ -ceq $license.RelativeName }).Count -ne 1) {
               throw "Archive must contain exactly one entry named $($license.RelativeName)"
             }
             Assert-SameFile `
@@ -370,14 +390,15 @@ jobs:
               Sort-Object -Unique
           )
           $expectedLicenseNames = @($sourceLicenses.RelativeName | Sort-Object -Unique)
-          $licenseDiff = @(Compare-Object $expectedLicenseNames $extractedLicenseNames)
+          $licenseDiff = @(Compare-Object `
+            $expectedLicenseNames $extractedLicenseNames -CaseSensitive)
           if ($licenseDiff.Count -ne 0) {
             throw "Extracted third-party license file set differs from the repository: $($licenseDiff | Out-String)"
           }
 
           $executableName = if ($IsWindows) { 'MediaMatch.CLI.exe' } else { 'MediaMatch.CLI' }
           $executablePath = Join-Path $extracted $executableName
-          if (@($archiveEntries | Where-Object { $_ -eq $executableName }).Count -ne 1) {
+          if (@($archiveEntries | Where-Object { $_ -ceq $executableName }).Count -ne 1) {
             throw "Archive must contain exactly one executable entry named $executableName"
           }
           if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf) -or
@@ -398,12 +419,12 @@ jobs:
           $native = '${{ matrix.native }}' -eq 'true'
           $results = 'PASS: archive entry list, executable payload, and notice hashes'
           if ($native) {
-            $profile = Join-Path $env:RUNNER_TEMP "MediaMatch-cli-profile-${{ matrix.rid }}"
+            $profileRoot = Join-Path $env:RUNNER_TEMP "MediaMatch-cli-profile-${{ matrix.rid }}"
             New-Item -ItemType Directory -Force `
-              -Path (Join-Path $profile 'settings'),(Join-Path $profile 'logs'),(Join-Path $profile 'input') |
+              -Path (Join-Path $profileRoot 'settings'),(Join-Path $profileRoot 'logs'),(Join-Path $profileRoot 'input') |
               Out-Null
-            $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $profile 'settings'
-            $env:MEDIAMATCH_LOG_DIR = Join-Path $profile 'logs'
+            $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $profileRoot 'settings'
+            $env:MEDIAMATCH_LOG_DIR = Join-Path $profileRoot 'logs'
             Push-Location $extracted
             try {
               $entry = if ($IsWindows) { '.\MediaMatch.CLI.exe' } else { './MediaMatch.CLI' }
@@ -421,29 +442,39 @@ jobs:
                 return $result
               }
 
-              & $entry --help
+              $helpOutput = (& $entry --help 2>&1 | Out-String).Trim()
               if ($LASTEXITCODE -ne 0) {
                 throw "Extracted help smoke failed for ${{ matrix.rid }}"
               }
-              & $entry --version
+              if ($helpOutput -cnotmatch '(?m)^Description:') {
+                throw "Extracted help smoke did not contain 'Description:'."
+              }
+              $versionOutput = (& $entry --version 2>&1 | Out-String).Trim()
               if ($LASTEXITCODE -ne 0) {
                 throw "Extracted version smoke failed for ${{ matrix.rid }}"
               }
+              $versionPattern =
+                '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\+' +
+                [regex]::Escape($checkedOutSha) +
+                '$'
+              if ($versionOutput -cnotmatch $versionPattern) {
+                throw "Extracted version '$versionOutput' does not match '$versionPattern'."
+              }
               $null = Invoke-CliJson -Arguments @(
-                'scan', '--path', (Join-Path $profile 'input'), '--json')
+                'scan', '--path', (Join-Path $profileRoot 'input'), '--json')
               $null = Invoke-CliJson -Arguments @(
                 'config', 'check', '--quiet', '--json')
 
               # Deliberately synthetic media and explicit local NFO metadata, not a live provider test.
-              $inputDirectory = Join-Path $profile ('input with spaces ' + [char]0xE9)
+              $inputDirectory = Join-Path $profileRoot ('input with spaces ' + [char]0xE9)
               New-Item -ItemType Directory -Path $inputDirectory | Out-Null
               $movie = Join-Path $inputDirectory 'The.Matrix.1999.1080p.mkv'
               $nfo = [IO.Path]::ChangeExtension($movie, '.nfo')
               [IO.File]::WriteAllBytes($movie, [byte[]](0..255))
               [IO.File]::WriteAllText(
                 $nfo, '<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>')
-              $output = Join-Path $profile 'new output directory'
-              $plan = Join-Path $profile 'reviewed plan.json'
+              $output = Join-Path $profileRoot 'new output directory'
+              $plan = Join-Path $profileRoot 'reviewed plan.json'
               $hashes = @{}
               foreach ($source in @($movie, $nfo)) {
                 $hashes[$source] = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
@@ -500,7 +531,7 @@ jobs:
                 throw 'Applying the reviewed plan changed its bytes.'
               }
 
-              $journalPath = Join-Path (Join-Path $profile 'settings') 'undo.json'
+              $journalPath = Join-Path (Join-Path $profileRoot 'settings') 'undo.json'
               $journal = @(Get-Content -LiteralPath $journalPath -Raw | ConvertFrom-Json)
               if ($journal.Count -ne 2 -or
                   ($journal | Where-Object { $_.state -ne 1 })) {
@@ -542,12 +573,15 @@ jobs:
           }
 
           $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-          $checkedOutSha = (& git rev-parse HEAD).Trim()
-          $checkedOutTree = (& git rev-parse 'HEAD^{tree}').Trim()
-          $sdkVersion = (& dotnet --version).Trim()
           $osDescription = [Runtime.InteropServices.RuntimeInformation]::OSDescription
           $runtime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
           $architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+          $workflowEvent = $env:GITHUB_EVENT_NAME
+          $prHeadSha = if ([string]::IsNullOrWhiteSpace($env:PR_HEAD_SHA)) {
+            'not applicable'
+          } else {
+            $env:PR_HEAD_SHA
+          }
           $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           $summary = @"
           ## CLI archive evidence: ${{ matrix.rid }}
@@ -558,6 +592,8 @@ jobs:
           | OS/runtime | $osDescription; $runtime ($architecture); .NET SDK $sdkVersion |
           | Checked-out SHA | ``$checkedOutSha`` |
           | Checked-out tree | ``$checkedOutTree`` |
+          | Workflow event | ``$workflowEvent`` |
+          | PR head SHA | ``$prHeadSha`` |
           | Workflow run | $runUrl |
           | Archive | ``$(Split-Path -Leaf $archive)`` |
           | Archive SHA-256 | ``$archiveHash`` |

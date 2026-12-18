@@ -136,11 +136,11 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead("${{ steps.zip.outputs.ZIP_NAME }}")
           try {
             foreach ($notice in $noticeSources.Keys) {
-              $matches = @($archive.Entries | Where-Object FullName -eq $notice)
-              if ($matches.Count -ne 1) {
-                throw "CLI ZIP must contain exactly one $notice entry, found $($matches.Count)."
+              $noticeEntries = @($archive.Entries | Where-Object FullName -eq $notice)
+              if ($noticeEntries.Count -ne 1) {
+                throw "CLI ZIP must contain exactly one $notice entry, found $($noticeEntries.Count)."
               }
-              $stream = $matches[0].Open()
+              $stream = $noticeEntries[0].Open()
               try {
                 $entryHash = Get-StreamHash -Stream $stream
               }
@@ -159,11 +159,11 @@ jobs:
                 (Resolve-Path THIRD_PARTY_LICENSES).Path,
                 $sourceFile.FullName).Replace('\', '/')
               $entryName = "THIRD_PARTY_LICENSES/$relativePath"
-              $matches = @($archive.Entries | Where-Object FullName -eq $entryName)
-              if ($matches.Count -ne 1) {
-                throw "CLI ZIP must contain exactly one $entryName entry, found $($matches.Count)."
+              $licenseEntries = @($archive.Entries | Where-Object FullName -eq $entryName)
+              if ($licenseEntries.Count -ne 1) {
+                throw "CLI ZIP must contain exactly one $entryName entry, found $($licenseEntries.Count)."
               }
-              $stream = $matches[0].Open()
+              $stream = $licenseEntries[0].Open()
               try {
                 $entryHash = Get-StreamHash -Stream $stream
               }
