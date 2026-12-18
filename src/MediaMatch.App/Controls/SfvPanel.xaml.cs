@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,6 +8,7 @@ namespace MediaMatch.App.Controls;
 public sealed partial class SfvPanel : UserControl
 {
     public SfvPanelViewModel ViewModel { get; private set; }
+    private LiveRegionAnnouncementObserver? _statusObserver;
 
     public event Action<string>? InspectMediaInfoRequested;
 
@@ -14,12 +16,22 @@ public sealed partial class SfvPanel : UserControl
     {
         ViewModel = new SfvPanelViewModel();
         InitializeComponent();
+        Loaded += (_, _) => _statusObserver?.Attach();
+        Unloaded += (_, _) => _statusObserver?.Detach();
     }
 
     public void SetViewModel(SfvPanelViewModel vm)
     {
         ViewModel = vm;
         Bindings.Update();
+        _statusObserver?.Detach();
+        _statusObserver = new(
+            ViewModel,
+            nameof(SfvPanelViewModel.StatusMessage),
+            () => ViewModel.StatusMessage,
+            text => LiveRegionAnnouncer.Raise(SfvStatusText, text));
+        if (IsLoaded)
+            _statusObserver.Attach();
     }
 
     // Helpers for conditional visibility in the item template

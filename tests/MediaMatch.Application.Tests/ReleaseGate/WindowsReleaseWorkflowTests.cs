@@ -24,6 +24,12 @@ public sealed class WindowsReleaseWorkflowTests
         Path.Combine(RepositoryRoot, "scripts", "release", "Verify-WindowsRelease.ps1");
     private static readonly string PackerPath =
         Path.Combine(RepositoryRoot, "scripts", "release", "pack-windows.ps1");
+    private static readonly string ChannelPath =
+        Path.Combine(RepositoryRoot, "scripts", "release", "Get-WindowsVelopackChannel.ps1");
+    private static readonly string NasWorkflowPath =
+        Path.Combine(RepositoryRoot, ".github", "workflows", "nas-build.yml");
+    private static readonly string WingetWorkflowPath =
+        Path.Combine(RepositoryRoot, ".github", "workflows", "winget-publish.yml");
 
     [Fact]
     public void Workflow_IsManualMasterOnlyAndUsesOneTrustedJob()
@@ -87,6 +93,33 @@ public sealed class WindowsReleaseWorkflowTests
     }
 
     [Fact]
+    public void Workflow_RequiresVersionAndPrereleaseInputToAgree()
+    {
+        var workflow = File.ReadAllText(WorkflowPath);
+        var beforeJobs = workflow[..workflow.IndexOf("\njobs:", StringComparison.Ordinal)];
+
+        beforeJobs.Should().MatchRegex(
+            @"(?m)^      prerelease:\s*$[\s\S]*?^        default: true\s*$");
+        workflow.Should().Contain("$versionPattern = '^(0|[1-9][0-9]*)");
+        workflow.Should().Contain(
+            "$versionMatch = [regex]::Match($version, $versionPattern)");
+        workflow.Should().Contain(
+            "$versionHasPrereleaseLabel = $versionMatch.Groups['prerelease'].Success");
+        workflow.Should().Contain(
+            "Requested prerelease=$expectedPrerelease does not agree with version " +
+            "'$version'.");
+        workflow.Should().Contain("$prereleaseArguments = @()");
+        workflow.Should().Contain("@prereleaseArguments");
+        Regex.Matches(workflow, @"-ExpectedPrerelease \$expectedPrerelease")
+            .Count
+            .Should()
+            .Be(5);
+        File.ReadAllText(ReleaseDraftPath).Should().Contain(
+            "[Parameter(Mandatory)]" + Environment.NewLine +
+            "    [bool]$ExpectedPrerelease");
+    }
+
+    [Fact]
     public void Workflow_PinsEveryActionAndPreservesProvenanceChecks()
     {
         var workflow = File.ReadAllText(WorkflowPath);
@@ -140,10 +173,68 @@ public sealed class WindowsReleaseWorkflowTests
         workflow.Should().NotContain("--clobber");
     }
 
+    [Fact]
+    public void Packer_UsesVersionDerivedVelopackChannel()
+    {
+        var packer = File.ReadAllText(PackerPath);
+        var channelScript = File.ReadAllText(ChannelPath);
+
+        packer.Should().Contain(
+            "$channelScript = Join-Path $PSScriptRoot 'Get-WindowsVelopackChannel.ps1'");
+        packer.Should().Contain(
+            "$channel = & $channelScript -Version $projectVersion");
+        packer.Should().Contain("'--channel'," + Environment.NewLine + "    $channel,");
+        channelScript.Should().Contain("'win-x64-preview'");
+        channelScript.Should().Contain("'win-x64'");
+    }
+
+    [Fact]
+    public void SideEffectWorkflows_AreStableTagDispatchOnly()
+    {
+        foreach (var path in new[] { NasWorkflowPath, WingetWorkflowPath })
+        {
+            var workflow = File.ReadAllText(path);
+
+            GetSideEffectWorkflowViolations(workflow).Should().BeEmpty();
+
+            var automaticPublishMutation = workflow.Replace(
+                "workflow_dispatch:",
+                "release:\n    types: [published]\n  workflow_dispatch:",
+                StringComparison.Ordinal);
+            GetSideEffectWorkflowViolations(automaticPublishMutation)
+                .Should()
+                .NotBeEmpty("publishing must never restore automatic side effects");
+
+            var branchCheckoutMutation = workflow.Replace(
+                "ref: refs/tags/${{ inputs.release_tag }}",
+                "ref: ${{ github.ref }}",
+                StringComparison.Ordinal);
+            GetSideEffectWorkflowViolations(branchCheckoutMutation)
+                .Should()
+                .NotBeEmpty("the dispatched branch must never replace the release tag");
+
+            var releaseStateMutation = workflow.Replace(
+                "--json isDraft,isPrerelease",
+                "--json tagName",
+                StringComparison.Ordinal);
+            GetSideEffectWorkflowViolations(releaseStateMutation)
+                .Should()
+                .NotBeEmpty("builds must fail unless the published stable state is checked");
+        }
+    }
+
     [Theory]
     [InlineData("workflow", "--target $env:RELEASE_SOURCE_SHA", "")]
     [InlineData("workflow", "--draft `", "")]
-    [InlineData("workflow", "--prerelease `", "")]
+    [InlineData(
+        "workflow",
+        "--draft `",
+        "--draft `" + "\n" + "            --prerelease `")]
+    [InlineData("workflow", "@prereleaseArguments", "@()")]
+    [InlineData(
+        "workflow",
+        "$expectedPrerelease -ne $versionHasPrereleaseLabel",
+        "$expectedPrerelease -eq $versionHasPrereleaseLabel")]
     [InlineData(
         "workflow",
         "if: ${{ inputs.create_draft }}",
@@ -167,6 +258,10 @@ public sealed class WindowsReleaseWorkflowTests
         "if ($state.state -ne 'draft')",
         "if ($state.state -eq 'draft')")]
     [InlineData(
+        "draft",
+        "if ([bool]$release.prerelease -ne $ExpectedPrerelease)",
+        "if ([bool]$release.prerelease -eq $ExpectedPrerelease)")]
+    [InlineData(
         "verifier",
         "'NotSigned'",
         "'Valid'")]
@@ -174,6 +269,10 @@ public sealed class WindowsReleaseWorkflowTests
         "packer",
         "GetVersionInfo($mainAssembly).ProductVersion",
         "GetVersionInfo($mainAssembly).FileVersion")]
+    [InlineData(
+        "packer",
+        "$channel = & $channelScript -Version $projectVersion",
+        "$channel = 'win-x64-preview'")]
     public void Workflow_RealSourceMutations_AreRejected(
         string source,
         string original,
@@ -321,6 +420,13 @@ public sealed class WindowsReleaseWorkflowTests
             [],
             expectSuccess: false,
             expectedError: "targets");
+        fixture.AssertDraft(
+            ReleaseJson(draft: true, id: 9, sha: sha, prerelease: false),
+            sha,
+            9,
+            [],
+            expectSuccess: true,
+            expectedPrerelease: false);
     }
 
     [Fact]
@@ -524,7 +630,19 @@ public sealed class WindowsReleaseWorkflowTests
                 9,
                 [],
                 expectSuccess: false,
-                expectedError: "draft and prerelease flags",
+                expectedError: "prerelease flag",
+                waitSeconds: 0.25,
+                pollIntervalSeconds: 0.01)
+            .Should()
+            .Be(1);
+        fixture.AssertDraft(
+                [ReleaseJson(draft: true, id: 9, sha: sha, prerelease: true)],
+                sha,
+                9,
+                [],
+                expectSuccess: false,
+                expectedError: "prerelease flag",
+                expectedPrerelease: false,
                 waitSeconds: 0.25,
                 pollIntervalSeconds: 0.01)
             .Should()
@@ -601,6 +719,41 @@ public sealed class WindowsReleaseWorkflowTests
                 new Dictionary<string, string?>(),
                 expectedSuccess: false,
                 expectedError: "missing staged asset 'Portable.zip'");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("win-x64-preview")]
+    [InlineData("win-x64")]
+    public void VelopackReferenceGuard_AcceptsVersionSelectedArtifactNames(string channel)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = VelopackFixture.Create(channel);
+        try
+        {
+            Directory.GetFiles(root)
+                .Select(Path.GetFileName)
+                .Should()
+                .BeEquivalentTo(
+                    $"MediaMatch.Desktop-{channel}-Setup.exe",
+                    $"MediaMatch.Desktop-{channel}-Portable.zip",
+                    $"MediaMatch.Desktop-1.0.0-{channel}-full.nupkg",
+                    $"assets.{channel}.json",
+                    $"releases.{channel}.json",
+                    $"RELEASES-{channel}");
+
+            RunPowerShell(
+                $"& '{Quote(ReferencesPath)}' -ReleaseDirectory '{Quote(root)}'",
+                new Dictionary<string, string?>(),
+                expectedSuccess: true);
         }
         finally
         {
@@ -1014,7 +1167,13 @@ public sealed class WindowsReleaseWorkflowTests
         Require(workflow.Contains(
             "gh release create $env:RELEASE_TAG", StringComparison.Ordinal) &&
             workflow.Contains("--draft `", StringComparison.Ordinal) &&
-            workflow.Contains("--prerelease `", StringComparison.Ordinal) &&
+            workflow.Contains("@prereleaseArguments", StringComparison.Ordinal) &&
+            !GetWorkflowReleaseCreateCommand(workflow).Contains(
+                "--prerelease",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$prereleaseArguments += '--prerelease'",
+                StringComparison.Ordinal) &&
             !workflow.Contains("gh release delete", StringComparison.Ordinal) &&
             !workflow.Contains("gh release edit", StringComparison.Ordinal) &&
             !workflow.Contains("--clobber", StringComparison.Ordinal),
@@ -1042,9 +1201,26 @@ public sealed class WindowsReleaseWorkflowTests
             "throw \"A $($state.state) release", StringComparison.Ordinal) &&
             absent.Contains("ls-remote --tags", StringComparison.Ordinal),
             "collision and tag guards");
+        Require(workflow.Contains(
+            "$versionPattern = '^(0|[1-9][0-9]*)",
+            StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$versionMatch = [regex]::Match($version, $versionPattern)",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$versionHasPrereleaseLabel = " +
+                "$versionMatch.Groups['prerelease'].Success",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "$expectedPrerelease -ne $versionHasPrereleaseLabel",
+                StringComparison.Ordinal) &&
+            Regex.Matches(
+                workflow,
+                @"-ExpectedPrerelease \$expectedPrerelease").Count == 5,
+            "version and release prerelease state");
         Require(draft.Contains(
             "if ($state.state -ne 'draft')", StringComparison.Ordinal) &&
-            draft.Contains("-not $release.draft -or -not $release.prerelease",
+            draft.Contains("if ([bool]$release.prerelease -ne $ExpectedPrerelease)",
                 StringComparison.Ordinal) &&
             draft.Contains("$release.target_commitish -cne $ExpectedTargetSha",
                 StringComparison.Ordinal),
@@ -1064,9 +1240,88 @@ public sealed class WindowsReleaseWorkflowTests
         Require(packer.Contains(
             "GetVersionInfo($mainAssembly).ProductVersion", StringComparison.Ordinal) &&
             packer.Contains("Assert-VelopackAssetReferences.ps1",
+                StringComparison.Ordinal) &&
+            packer.Contains(
+                "$channel = & $channelScript -Version $projectVersion",
                 StringComparison.Ordinal),
             "pack product version and manifests");
         return violations.ToArray();
+    }
+
+    private static string[] GetSideEffectWorkflowViolations(string workflow)
+    {
+        var violations = new List<string>();
+        var beforeJobs = workflow[..workflow.IndexOf("\njobs:", StringComparison.Ordinal)];
+        if (!beforeJobs.Contains("workflow_dispatch:", StringComparison.Ordinal) ||
+            !beforeJobs.Contains("release_tag:", StringComparison.Ordinal))
+        {
+            violations.Add("manual release tag dispatch");
+        }
+        if (beforeJobs.Contains("release:", StringComparison.Ordinal) ||
+            workflow.Contains("github.event.release", StringComparison.Ordinal))
+        {
+            violations.Add("automatic release event");
+        }
+        if (!workflow.Contains("RELEASE_TAG", StringComparison.Ordinal) ||
+            !workflow.Contains(
+                "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+                StringComparison.Ordinal))
+        {
+            violations.Add("label-less stable tag guard");
+        }
+
+        var validationIndex = workflow.IndexOf(
+            "Validate stable release tag",
+            StringComparison.Ordinal);
+        var checkoutIndex = workflow.IndexOf(
+            "ref: refs/tags/${{ inputs.release_tag }}",
+            StringComparison.Ordinal);
+        var releaseStateIndex = workflow.IndexOf(
+            "gh release view",
+            StringComparison.Ordinal);
+        var buildIndex = workflow.IndexOf("Setup .NET", StringComparison.Ordinal);
+        if (validationIndex < 0 ||
+            checkoutIndex <= validationIndex ||
+            releaseStateIndex <= checkoutIndex ||
+            buildIndex <= releaseStateIndex)
+        {
+            violations.Add("validated tag checkout and release-state ordering");
+        }
+        if (!workflow.Contains(
+                "ref: refs/tags/${{ inputs.release_tag }}",
+                StringComparison.Ordinal) ||
+            !workflow.Contains("persist-credentials: false", StringComparison.Ordinal) ||
+            !workflow.Contains("--json isDraft,isPrerelease", StringComparison.Ordinal) ||
+            !workflow.Contains("false,false", StringComparison.Ordinal))
+        {
+            violations.Add("release tag provenance and published stable state");
+        }
+
+        var runBlocks = Regex.Matches(
+            workflow,
+            @"(?m)^        run: \|[ \t]*$\n(?<run>(?:^[ \t]{10}.*(?:\n|$))*)",
+            RegexOptions.CultureInvariant);
+        if (runBlocks.Any(match =>
+                match.Groups["run"].Value.Contains("${{ inputs.", StringComparison.Ordinal)))
+        {
+            violations.Add("input interpolation inside script text");
+        }
+
+        return violations.ToArray();
+    }
+
+    private static string GetWorkflowReleaseCreateCommand(string workflow)
+    {
+        var start = workflow.IndexOf(
+            "gh release create $env:RELEASE_TAG",
+            StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return string.Empty;
+        }
+
+        var end = workflow.IndexOf("--notes-file", start, StringComparison.Ordinal);
+        return end < start ? workflow[start..] : workflow[start..end];
     }
 
     private static string[] GetJobNames(string workflow)
@@ -1225,7 +1480,7 @@ public sealed class WindowsReleaseWorkflowTests
 
     private static class VelopackFixture
     {
-        public static string Create()
+        public static string Create(string channel = "win-x64-preview")
         {
             var root = Path.Combine(
                 Path.GetTempPath(),
@@ -1233,31 +1488,31 @@ public sealed class WindowsReleaseWorkflowTests
             Directory.CreateDirectory(root);
             foreach (var name in new[]
                      {
-                         "MediaMatch.Desktop-win-x64-preview-Setup.exe",
-                         "MediaMatch.Desktop-win-x64-preview-Portable.zip",
-                         "MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"
+                         $"MediaMatch.Desktop-{channel}-Setup.exe",
+                         $"MediaMatch.Desktop-{channel}-Portable.zip",
+                         $"MediaMatch.Desktop-1.0.0-{channel}-full.nupkg"
                      })
             {
                 File.WriteAllText(Path.Combine(root, name), name);
             }
             File.WriteAllText(
-                Path.Combine(root, "assets.win-x64-preview.json"),
-                """
+                Path.Combine(root, $"assets.{channel}.json"),
+                $$"""
                 [
-                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Setup.exe","Type":"Installer"},
-                  {"RelativeFileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg","Type":"Full"},
-                  {"RelativeFileName":"MediaMatch.Desktop-win-x64-preview-Portable.zip","Type":"Portable"}
+                  {"RelativeFileName":"MediaMatch.Desktop-{{channel}}-Setup.exe","Type":"Installer"},
+                  {"RelativeFileName":"MediaMatch.Desktop-1.0.0-{{channel}}-full.nupkg","Type":"Full"},
+                  {"RelativeFileName":"MediaMatch.Desktop-{{channel}}-Portable.zip","Type":"Portable"}
                 ]
                 """);
             File.WriteAllText(
-                Path.Combine(root, "releases.win-x64-preview.json"),
-                """
-                {"Assets":[{"FileName":"MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg"}]}
+                Path.Combine(root, $"releases.{channel}.json"),
+                $$"""
+                {"Assets":[{"FileName":"MediaMatch.Desktop-1.0.0-{{channel}}-full.nupkg"}]}
                 """);
             File.WriteAllText(
-                Path.Combine(root, "RELEASES-win-x64-preview"),
+                Path.Combine(root, $"RELEASES-{channel}"),
                 new string('a', 40) +
-                " MediaMatch.Desktop-1.0.0-win-x64-preview-full.nupkg 1");
+                $" MediaMatch.Desktop-1.0.0-{channel}-full.nupkg 1");
             return root;
         }
 
@@ -1839,6 +2094,7 @@ public sealed class WindowsReleaseWorkflowTests
             string[] assetNames,
             bool expectSuccess,
             string? expectedError = null,
+            bool expectedPrerelease = true,
             double? waitSeconds = null,
             double? pollIntervalSeconds = null,
             bool requireNoAssets = false) =>
@@ -1849,6 +2105,7 @@ public sealed class WindowsReleaseWorkflowTests
                 assetNames,
                 expectSuccess,
                 expectedError,
+                expectedPrerelease,
                 waitSeconds,
                 pollIntervalSeconds,
                 requireNoAssets);
@@ -1860,6 +2117,7 @@ public sealed class WindowsReleaseWorkflowTests
             string[] assetNames,
             bool expectSuccess,
             string? expectedError = null,
+            bool expectedPrerelease = true,
             double? waitSeconds = null,
             double? pollIntervalSeconds = null,
             bool requireNoAssets = false)
@@ -1879,6 +2137,7 @@ public sealed class WindowsReleaseWorkflowTests
             var command = $"& '{Quote(ReleaseDraftPath)}' " +
                 $"-Repository 'swigerb/MediaMatch' -Tag 'v1.0.0' " +
                 $"-ExpectedTargetSha '{sourceSha}' -ExpectedReleaseId {releaseId} " +
+                $"-ExpectedPrerelease ${expectedPrerelease.ToString().ToLowerInvariant()} " +
                 $"{assetArguments}{waitArguments} -GhPath '{Quote(_ghPath)}' " +
                 "| ConvertTo-Json -Compress -Depth 8";
             var responsesPath = Path.Combine(_root, $"{Guid.NewGuid():N}-responses.json");

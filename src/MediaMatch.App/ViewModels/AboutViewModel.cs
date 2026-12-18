@@ -14,13 +14,15 @@ namespace MediaMatch.App.ViewModels;
 public static class AppVersionFormatter
 {
     public static string GetDisplayVersion(Assembly assembly)
+        => FormatDisplayVersion(GetInformationalVersion(assembly));
+
+    public static string GetInformationalVersion(Assembly assembly)
     {
-        var informationalVersion = assembly
+        var version = assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
             .InformationalVersion;
 
-        return FormatDisplayVersion(
-            informationalVersion ?? assembly.GetName().Version?.ToString(3));
+        return version ?? assembly.GetName().Version?.ToString() ?? "unknown";
     }
 
     public static string FormatDisplayVersion(string? version)
@@ -77,7 +79,7 @@ public partial class AboutViewModel : ViewModelBase
 
     /// <summary>Gets non-sensitive application and runtime facts for a bug report.</summary>
     public string EnvironmentSummary => AppEnvironmentReport.Format(
-        Version,
+        AppVersionFormatter.GetInformationalVersion(GetType().Assembly),
         RuntimeInformation.OSDescription,
         RuntimeInformation.OSArchitecture,
         RuntimeInformation.ProcessArchitecture,

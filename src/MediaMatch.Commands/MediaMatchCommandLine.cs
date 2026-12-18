@@ -60,6 +60,17 @@ public sealed partial class MediaMatchCommandLine
             output,
             interaction,
             out var common);
+        arguments = ResolveHelpAlias(root, arguments, out var helpError);
+        if (helpError is not null)
+        {
+            return await WriteParseErrorsAsync(
+                    "help",
+                    [helpError],
+                    output,
+                    operationId,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
         var parseResult = root.Parse(
             arguments,
             CreateParserConfiguration(invocationDirectory));
@@ -151,14 +162,17 @@ public sealed partial class MediaMatchCommandLine
             output,
             interaction,
             out var common);
+        arguments = ResolveHelpAlias(root, arguments, out var helpError);
         var parseResult = root.Parse(
             arguments,
             CreateParserConfiguration(invocationDirectory));
         var parsedOutput = CreateOutputOptions(parseResult, common);
-        var command = GetCommandName(parseResult);
+        var command = helpError is null ? GetCommandName(parseResult) : "help";
         var errors = parseResult.Errors
             .Select(error => error.Message)
             .ToList();
+        if (helpError is not null)
+            errors.Add(helpError);
         errors.AddRange(FindUnrecognizedOptions(arguments, parseResult));
         var configurationError = CommandConfigurationResolver.Validate(
             parsedOutput.ConfigurationPath,
@@ -238,7 +252,7 @@ public sealed partial class MediaMatchCommandLine
                     CommandOutputEvent.CreateMessage(
                         operationId,
                         1,
-                        "A command is required. Use --help for available commands.",
+                        "A command is required. Use 'help' or '--help' for available commands.",
                         CommandMessageSeverity.Error),
                     cancellationToken).ConfigureAwait(false);
                 return MediaMatchExitCodes.UsageOrConfiguration;
@@ -1307,6 +1321,62 @@ public sealed partial class MediaMatchCommandLine
             "show" => "config recovery show",
             var command => command
         };
+
+    private static IReadOnlyList<string> ResolveHelpAlias(
+        Command root,
+        IReadOnlyList<string> arguments,
+        out string? error)
+    {
+        error = null;
+        if (arguments.Count == 0 ||
+            !arguments[0].Equals("help", StringComparison.OrdinalIgnoreCase))
+        {
+            return arguments;
+        }
+
+        if (arguments.Count == 1)
+            return ["--help"];
+
+        var command = root;
+        var target = new List<string>();
+        var index = 1;
+        while (index < arguments.Count &&
+               !arguments[index].StartsWith('-'))
+        {
+            var token = arguments[index];
+            var child = command.Subcommands.FirstOrDefault(candidate =>
+                candidate.Name.Equals(token, StringComparison.OrdinalIgnoreCase) ||
+                candidate.Aliases.Contains(token, StringComparer.OrdinalIgnoreCase));
+            if (child is null)
+            {
+                var requestedTarget = string.Join(
+                    ' ',
+                    arguments.Skip(1).TakeWhile(value => !value.StartsWith('-')));
+                var validCommands = string.Join(", ", root.Subcommands.Select(item => item.Name));
+                error =
+                    $"Unknown help target '{requestedTarget}'. " +
+                    $"Valid commands: {validCommands}. " +
+                    "Use 'help <command>' or '<command> --help'.";
+                var firstOptionIndex = Enumerable.Range(index + 1, arguments.Count - index - 1)
+                    .FirstOrDefault(candidate => arguments[candidate].StartsWith('-'));
+                return firstOptionIndex == 0
+                    ? ["--help"]
+                    : ["--help", .. arguments.Skip(firstOptionIndex)];
+            }
+
+            target.Add(child.Name);
+            command = child;
+            index++;
+        }
+
+        if (target.Count == 0)
+            return [.. arguments.Skip(1), "--help"];
+
+        var normalized = new List<string>(target);
+        normalized.AddRange(arguments.Skip(index));
+        normalized.Add("--help");
+        return normalized;
+    }
 
     private static IReadOnlyList<string> FindUnrecognizedOptions(
         IReadOnlyList<string> arguments,

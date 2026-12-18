@@ -31,11 +31,11 @@
                 IsTextSelectionEnabled="True"
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="16">
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Size:" />
                     <Run x:Name="SourceSizeRun" />
                 </TextBlock>
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Modified:" />
                     <Run x:Name="SourceModifiedRun" />
                 </TextBlock>
@@ -53,11 +53,11 @@
                 IsTextSelectionEnabled="True"
                 TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="16">
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Size:" />
                     <Run x:Name="TargetSizeRun" />
                 </TextBlock>
-                <TextBlock Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run Text="Modified:" />
                     <Run x:Name="TargetModifiedRun" />
                 </TextBlock>

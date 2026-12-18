@@ -8,9 +8,10 @@ Center account is connected. Do not upload, publish, or associate a package
 until the owner reserves a new MediaMatch product and confirms its exact
 identity values.
 
-The Velopack route remains separate. `scripts\release\pack-windows.ps1` still
-publishes the per-user `MediaMatch.Desktop` installer under `win-x64-preview`.
-The Store route never enables `MediaMatchVelopack`, excludes the Velopack
+The Velopack route remains separate. `scripts\release\pack-windows.ps1`
+publishes the per-user `MediaMatch.Desktop` installer under `win-x64-preview`
+for prerelease versions and `win-x64` for label-less stable versions. The
+Store route never enables `MediaMatchVelopack`, excludes the Velopack
 package reference, and does not run `VelopackApp.Build().Run()`. Microsoft
 Store owns updates for the MSIX channel; future Velopack direct updates must
 not be activated in a Store build.
@@ -106,12 +107,12 @@ by `pack-store.ps1 -LocalValidation` (validator `-AllowUnreservedIdentity`).
 
 Current local preparation produced and statically validated unsigned x64 and
 ARM64 candidate packages. Neither package has been installed, launch-tested,
-or submitted to WACK. The current `0.3.0.0` package version is deliberately
-accepted only by local validation because the Store requires a non-zero major
-version and the first submission has not been chosen. The Windows packaging
-tool also reported that `mspdbcmf.exe` was unavailable, so this environment did
-not generate a symbols package; install the Windows SDK symbol packaging
-prerequisite for the final submission pipeline.
+or submitted to WACK. The prepared `1.0.0.0` package version is accepted for the
+local validation contract, but the first Store submission version, identity,
+and certification path have not been approved. The Windows packaging tool also
+reported that `mspdbcmf.exe` was unavailable, so this environment did not
+generate a symbols package; install the Windows SDK symbol packaging prerequisite
+for the final submission pipeline.
 
 ## Manifest and certification scope
 

@@ -60,7 +60,7 @@
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{Binding ProviderName}" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 MaxLines="2"
                                 Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{Binding Description}"

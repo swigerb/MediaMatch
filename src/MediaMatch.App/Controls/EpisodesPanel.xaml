@@ -21,7 +21,6 @@
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="SelectorGroups.Orientation" Value="Vertical" />
-                        <Setter Target="ResultStatus.(Grid.ColumnSpan)" Value="3" />
                         <Setter Target="CopyEpisodes.(Grid.Row)" Value="1" />
                         <Setter Target="SendEpisodes.(Grid.Row)" Value="1" />
                     </VisualState.Setters>
@@ -78,7 +77,7 @@
             <StackPanel x:Name="SelectorGroups" Orientation="Horizontal" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
             <ComboBox
-                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneTime}"
+                ItemsSource="{x:Bind ViewModel.DatasourceOptions, Mode=OneWay}"
                 SelectedIndex="{x:Bind ViewModel.SelectedDatasourceIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Datasource"
                 AutomationProperties.AutomationId="EpisodeDatasourceSelector"
@@ -132,6 +131,7 @@
                 ZoomMode="Disabled"
                 Padding="8">
                 <ItemsControl
+                    IsTabStop="False"
                     ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneTime}"
                     AutomationProperties.Name="Series search results"
                     AutomationProperties.AutomationId="SeriesCandidatesList">
@@ -164,12 +164,19 @@
             </ScrollViewer>
 
             <ScrollViewer
+                x:Name="EpisodeResultsScrollViewer"
+                x:Uid="EpisodeResultsScrollViewer"
                 Visibility="{x:Bind ViewModel.HasEpisodes, Mode=OneWay}"
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 ZoomMode="Disabled"
-                Padding="8">
+                Padding="8"
+                IsTabStop="True"
+                UseSystemFocusVisuals="True"
+                AutomationProperties.Name="Episode results"
+                AutomationProperties.AutomationId="EpisodeResultsScrollViewer">
             <ItemsControl
+                IsTabStop="False"
                 ItemsSource="{x:Bind ViewModel.EpisodeGroups, Mode=OneTime}"
                 AutomationProperties.Name="Episodes grouped by season"
                 AutomationProperties.AutomationId="EpisodeGroupsList">
@@ -181,7 +188,9 @@
                                 Style="{ThemeResource BodyStrongTextBlockStyle}"
                                 AutomationProperties.HeadingLevel="Level3"
                                 Margin="4,0,0,4" />
-                            <ItemsControl ItemsSource="{Binding Episodes}">
+                            <ItemsControl
+                                IsTabStop="False"
+                                ItemsSource="{Binding Episodes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Padding="4,6" ColumnSpacing="12">
@@ -250,14 +259,6 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock
-                x:Name="ResultStatus"
-                Grid.Column="0"
-                Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                Style="{ThemeResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                TextWrapping="Wrap"
-                VerticalAlignment="Center" />
             <Button
                 x:Name="CopyEpisodes"
                 Grid.Column="1"

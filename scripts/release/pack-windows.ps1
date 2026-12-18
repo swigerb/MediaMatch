@@ -135,6 +135,9 @@ if (-not [string]::IsNullOrWhiteSpace($SourceSha) -and
     throw "Requested source SHA '$SourceSha' does not match HEAD '$headSha'."
 }
 
+$channelScript = Join-Path $PSScriptRoot 'Get-WindowsVelopackChannel.ps1'
+$channel = & $channelScript -Version $projectVersion
+
 $ReleaseNotesPath = Join-Path $RepositoryRoot "docs\releases\windows-$projectVersion.md"
 if (-not (Test-Path -LiteralPath $ReleaseNotesPath -PathType Leaf)) {
     throw "Required release notes not found for version '$projectVersion': $ReleaseNotesPath"
@@ -297,7 +300,7 @@ Invoke-Checked -Path $VpkPath -Arguments @(
     '--splashProgressColor',
     '#4F8BFF',
     '--channel',
-    'win-x64-preview',
+    $channel,
     '--runtime',
     'win-x64',
     '--releaseNotes',

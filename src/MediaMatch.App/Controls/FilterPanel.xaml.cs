@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -8,6 +9,7 @@ namespace MediaMatch.App.Controls;
 public sealed partial class FilterPanel : UserControl
 {
     public FilterPanelViewModel ViewModel { get; private set; }
+    private readonly List<LiveRegionAnnouncementObserver> _liveRegionObservers = [];
 
     public event EventHandler? UseLoadedRenameFilesRequested;
     public event EventHandler? SendFilteredFilesRequested;
@@ -17,12 +19,49 @@ public sealed partial class FilterPanel : UserControl
     {
         ViewModel = new FilterPanelViewModel();
         InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            foreach (var observer in _liveRegionObservers)
+                observer.Attach();
+        };
+        Unloaded += (_, _) =>
+        {
+            foreach (var observer in _liveRegionObservers)
+                observer.Detach();
+        };
     }
 
     public void SetViewModel(FilterPanelViewModel vm)
     {
+        foreach (var observer in _liveRegionObservers)
+            observer.Detach();
+        _liveRegionObservers.Clear();
         ViewModel = vm;
         Bindings.Update();
+        _liveRegionObservers.AddRange(
+        (LiveRegionAnnouncementObserver[])
+        [
+            new(
+                ViewModel,
+                nameof(FilterPanelViewModel.StatusMessage),
+                () => ViewModel.StatusMessage,
+                text => LiveRegionAnnouncer.Raise(FilterStatusText, text)),
+            new(
+                ViewModel,
+                nameof(FilterPanelViewModel.FileListSummary),
+                () => ViewModel.FileListSummary,
+                text => LiveRegionAnnouncer.Raise(FilterFileSummaryText, text)),
+            new(
+                ViewModel,
+                nameof(FilterPanelViewModel.DetailMessage),
+                () => ViewModel.DetailMessage,
+                text => LiveRegionAnnouncer.Raise(FilterDetailMessageText, text))
+        ]);
+        if (IsLoaded)
+        {
+            foreach (var observer in _liveRegionObservers)
+                observer.Attach();
+        }
     }
 
     public Visibility IsMediaInfoTab =>

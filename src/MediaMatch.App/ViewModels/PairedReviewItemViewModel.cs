@@ -31,6 +31,7 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     {
         _ when _source?.IsCompleted == true => "Renamed",
         SourceMatchStatus.Matched => $"Matched · {_source.SourceMatchConfidence:P0}",
+        SourceMatchStatus.AlreadyOrganized => "Already organized",
         SourceMatchStatus.NoMatch => "Needs review",
         _ => "Awaiting match"
     };

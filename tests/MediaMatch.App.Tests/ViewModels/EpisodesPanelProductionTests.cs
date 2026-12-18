@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Configuration;
@@ -12,6 +13,22 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class EpisodesPanelProductionTests
 {
+    [Fact]
+    public void RootProvider_DetachedTransientViewModels_CanBeCollected()
+    {
+        using var services = CreateServices([]);
+        var references = Enumerable.Range(0, 10)
+            .Select(_ => ResolveAndDetach(services))
+            .ToArray();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        GC.KeepAlive(services);
+
+        references.Should().OnlyContain(reference => !reference.IsAlive);
+    }
+
     [Fact]
     public void SeriesCandidate_AutomationIds_AreUniqueAndStableAcrossProviderKinds()
     {
@@ -145,6 +162,117 @@ public sealed class EpisodesPanelProductionTests
         vm.DatasourceOptions.Should().HaveCount(expectedCount);
         if (isConfigured)
             vm.DatasourceOptions.Should().ContainSingle().Which.Should().Be("OMDb");
+    }
+
+    [Fact]
+    public void ConfigurationApplied_TracksOmdbConfigurationAndPreservesProviderSelection()
+    {
+        var omdb = CreateProvider("omdb", "OMDb");
+        var omdbConfigured = false;
+        omdb.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(() => omdbConfigured);
+        var tvMaze = CreateProvider("tvmaze", "TVmaze");
+        tvMaze.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(true);
+        var liveConfiguration = new Mock<ILiveProviderConfiguration>();
+        liveConfiguration
+            .SetupGet(candidate => candidate.Current)
+            .Returns(new ProviderConfiguration(
+                new ApiConfiguration(),
+                new ApiKeySettings()));
+        var context = new RecordingSynchronizationContext();
+        var previousContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            var vm = new EpisodesPanelViewModel(
+                [omdb.Object, tvMaze.Object],
+                liveConfiguration.Object,
+                null,
+                NullLogger<EpisodesPanelViewModel>.Instance);
+            var changes = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(vm.DatasourceOptions) or
+                    nameof(vm.SelectedDatasourceIndex))
+                    changes.Add(args.PropertyName!);
+            };
+
+            vm.DatasourceOptions.Should().Equal("TVmaze");
+            vm.SelectedDatasourceIndex.Should().Be(0);
+
+            omdbConfigured = true;
+            liveConfiguration.Raise(
+                candidate => candidate.ConfigurationApplied += null,
+                EventArgs.Empty);
+
+            vm.DatasourceOptions.Should().ContainSingle()
+                .Which.Should().Be(
+                    "TVmaze",
+                    "the live-settings event must be marshalled to the UI context");
+            context.PendingCount.Should().Be(1);
+            context.RunPending();
+            vm.DatasourceOptions.Should().Equal("OMDb", "TVmaze");
+            vm.SelectedDatasourceIndex.Should().Be(1);
+            vm.DatasourceOptions[vm.SelectedDatasourceIndex].Should().Be("TVmaze");
+            changes.Should().ContainInOrder(
+                nameof(vm.DatasourceOptions),
+                nameof(vm.SelectedDatasourceIndex));
+
+            vm.SelectedDatasourceIndex = 0;
+            changes.Clear();
+            omdbConfigured = false;
+            liveConfiguration.Raise(
+                candidate => candidate.ConfigurationApplied += null,
+                EventArgs.Empty);
+            context.RunPending();
+
+            vm.DatasourceOptions.Should().Equal("TVmaze");
+            vm.SelectedDatasourceIndex.Should().Be(0);
+            vm.DatasourceOptions[vm.SelectedDatasourceIndex].Should().Be("TVmaze");
+            changes.Should().Equal(nameof(vm.DatasourceOptions));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousContext);
+        }
+    }
+
+    [Fact]
+    public void LiveConfiguration_DetachUnsubscribesAndReattachSubscribesOnce()
+    {
+        var liveConfiguration = new Mock<ILiveProviderConfiguration>();
+        liveConfiguration
+            .SetupGet(candidate => candidate.Current)
+            .Returns(new ProviderConfiguration(
+                new ApiConfiguration(),
+                new ApiKeySettings()));
+        var vm = new EpisodesPanelViewModel(
+            [],
+            liveConfiguration.Object,
+            null,
+            NullLogger<EpisodesPanelViewModel>.Instance);
+
+        liveConfiguration.VerifyAdd(
+            candidate => candidate.ConfigurationApplied += It.IsAny<EventHandler>(),
+            Times.Once);
+
+        vm.DetachFromLiveConfiguration();
+        vm.DetachFromLiveConfiguration();
+
+        liveConfiguration.VerifyRemove(
+            candidate => candidate.ConfigurationApplied -= It.IsAny<EventHandler>(),
+            Times.Once);
+        liveConfiguration.Invocations.Clear();
+
+        vm.AttachToLiveConfiguration();
+        vm.AttachToLiveConfiguration();
+
+        liveConfiguration.VerifyAdd(
+            candidate => candidate.ConfigurationApplied += It.IsAny<EventHandler>(),
+            Times.Once);
     }
 
     [Fact]
@@ -626,14 +754,11 @@ public sealed class EpisodesPanelProductionTests
                 TmdbApiKey = tmdbKey,
                 TvdbApiKey = tvdbKey
             });
-        var liveConfiguration = new Mock<ILiveProviderConfiguration>();
-        liveConfiguration
-            .SetupGet(candidate => candidate.Current)
-            .Returns(configuration);
+        var liveConfiguration = new TestLiveProviderConfiguration(configuration);
         var services = new ServiceCollection();
         foreach (var provider in providers)
             services.AddSingleton(provider);
-        services.AddSingleton(liveConfiguration.Object);
+        services.AddSingleton<ILiveProviderConfiguration>(liveConfiguration);
         services.AddSingleton(new AniDbConfiguration { ClientName = aniDbClientName });
         services.AddSingleton<ILogger<EpisodesPanelViewModel>>(
             NullLogger<EpisodesPanelViewModel>.Instance);
@@ -654,6 +779,25 @@ public sealed class EpisodesPanelProductionTests
             null,
             null,
             []);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ResolveAndDetach(IServiceProvider services)
+    {
+        var viewModel = services.GetRequiredService<EpisodesPanelViewModel>();
+        viewModel.DetachFromLiveConfiguration();
+        return new WeakReference(viewModel);
+    }
+
+    private sealed class TestLiveProviderConfiguration(
+        ProviderConfiguration current) : ILiveProviderConfiguration
+    {
+        public event EventHandler? ConfigurationApplied;
+
+        public ProviderConfiguration Current { get; } = current;
+
+        public void Apply(AppSettings settings) =>
+            ConfigurationApplied?.Invoke(this, EventArgs.Empty);
+    }
 
     private sealed class TestEpisodesPanelViewModel : EpisodesPanelViewModel
     {
@@ -681,5 +825,21 @@ public sealed class EpisodesPanelProductionTests
 
         internal override void CopyTextToClipboard(string text) =>
             CopiedText = text;
+    }
+
+    private sealed class RecordingSynchronizationContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _pending = new();
+
+        public int PendingCount => _pending.Count;
+
+        public override void Post(SendOrPostCallback d, object? state) =>
+            _pending.Enqueue((d, state));
+
+        public void RunPending()
+        {
+            while (_pending.TryDequeue(out var item))
+                item.Callback(item.State);
+        }
     }
 }

@@ -124,6 +124,33 @@ public sealed class HomeWorkflowStateTests
     }
 
     [Fact]
+    public void GetGuidance_AllRowsAlreadyOrganized_IsInformationalAndActionable()
+    {
+        var guidance = HomeWorkflowState.GetGuidance(
+            fileCount: 2,
+            matchedCount: 0,
+            selectedReviewedFileCount: 0,
+            isProcessing: false,
+            hasApprovedPlan: true,
+            isActionAvailable: true,
+            alreadyOrganizedCount: 2);
+        var severity = HomeWorkflowState.GetSeverity(
+            fileCount: 2,
+            matchedCount: 0,
+            selectedReviewedFileCount: 0,
+            isProcessing: false,
+            hasApprovedPlan: true,
+            isActionAvailable: true,
+            alreadyOrganizedCount: 2);
+
+        guidance.Title.Should().Be("Already organized");
+        guidance.Message.Should().Be(
+            "These files are already at their reviewed destinations, so there is nothing to apply. " +
+            "Add other files or change the pattern or output folder, then choose Match.");
+        severity.Should().Be(HomeWorkflowSeverity.Informational);
+    }
+
+    [Fact]
     public void GetGuidance_AfterFailedApply_RemainsErrorUntilRematch()
     {
         var guidance = HomeWorkflowState.GetGuidance(
@@ -203,6 +230,7 @@ public sealed class HomeWorkflowStateTests
     }
 
     [Theory]
+    [InlineData("1.0.0+0123456789", "v1.0.0")]
     [InlineData("0.3.0-preview.2+0123456789", "v0.3.0-preview.2")]
     [InlineData("v0.3.0-preview.2", "v0.3.0-preview.2")]
     [InlineData(null, "v0.0.0")]

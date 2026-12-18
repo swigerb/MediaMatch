@@ -97,11 +97,12 @@ public sealed class RenamePreviewService :
             action,
             results);
         if (options.DeferCompanionExpansion)
-            return plan;
-        return CompanionPlanBuilder.Expand(
-            plan,
-            includeSubtitles: true,
-            includeSidecars: true);
+            return FileOrganizationNoOp.MarkAlreadyOrganized(plan);
+        return FileOrganizationNoOp.MarkAlreadyOrganized(
+            CompanionPlanBuilder.Expand(
+                plan,
+                includeSubtitles: true,
+                includeSidecars: true));
     }
 
     /// <inheritdoc/>
