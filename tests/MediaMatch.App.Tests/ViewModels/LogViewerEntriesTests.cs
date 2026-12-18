@@ -9,7 +9,7 @@ public sealed class LogViewerEntriesTests
 {
     private static readonly DateTimeOffset Timestamp = new(2026, 5, 1, 11, 56, 23, TimeSpan.Zero);
     private static readonly DiagnosticsSystemInfo SystemInfo =
-        new("1.2.3", "Windows 11", ".NET 11", "X64", "X64", "en-US");
+        new("1.0.0+0123456789", "Windows 11", ".NET 11", "X64", "X64", "en-US");
 
     [Fact]
     public void Create_UsesTheInformationalVersionIncludingBuildMetadata()
@@ -226,7 +226,7 @@ public sealed class LogViewerEntriesTests
         result.Status.Should().Be(DiagnosticsExportStatus.Succeeded);
         result.Path.Should().Be(target.PickedPath);
         target.Content.Should().Contain("System");
-        target.Content.Should().Contain("Application: 1.2.3");
+        target.Content.Should().Contain("Application: 1.0.0+0123456789");
         target.Content.Should().Contain("Logs (2)");
         target.Content.Should().Contain("hidden by search");
         target.Content.Should().Contain("Traces (1)");

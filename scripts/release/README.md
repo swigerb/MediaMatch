@@ -9,9 +9,9 @@ Run the Windows 11 x64 Velopack packaging route from PowerShell at the repositor
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
 an unpackaged self-contained WinUI payload and selects the Velopack channel from the shared
 `<Version>` property in `Directory.Build.props`. Versions with a prerelease label use
-`win-x64-preview`; label-less stable versions use `win-x64`. Preview.3 artifacts therefore go
-under `artifacts\preview.3\publish\win-x64` and `artifacts\preview.3\velopack` and retain their
-existing `win-x64-preview` artifact names.
+`win-x64-preview`; label-less stable versions use `win-x64`. The prepared `1.0.0` identity
+therefore uses `artifacts\1.0.0\publish\win-x64`, `artifacts\1.0.0\velopack`, and stable
+`win-x64` artifact names when a package is built.
 
 Release notes are selected as `docs\releases\windows-<Version>.md`; the packaging route fails
 before restore when that file is absent. Store packaging keeps the numeric four-part
@@ -104,9 +104,9 @@ label-less stable version must be prepared separately and dispatched with `prere
 `prerelease=true` is rejected for a label-less version, and `prerelease=false` is rejected for a
 version with a prerelease label.
 
-1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes separately. Verify
-   that the notes state the unsigned SmartScreen warning and that upgrading requires running the
-   new Setup.exe because in-app updates are not implemented.
+1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
+   release lane. The `1.0.0` identity and notes state the unsigned SmartScreen warning and that
+   upgrading requires running the new Setup.exe because in-app updates are not implemented.
 2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
    `prerelease=false`. The workflow creates a private draft with the `win-x64` channel; it never
    publishes it.

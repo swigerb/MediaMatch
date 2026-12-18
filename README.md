@@ -20,10 +20,10 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from the planned 1.0 scope.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **Current release status:** `0.3.0-preview.10` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0 and has not been publicly released or covered by a native Windows 11 acceptance sign-off. The planned 1.0.0 scope is the Windows 11 x64 GUI plus the cross-platform CLI. The macOS/Linux GUI remains preview, with Home **Rename** disabled. See the [preview.10 candidate notes](docs/releases/windows-0.3.0-preview.10.md).
+> **Current release status:** `1.0.0` is the prepared source version in `Directory.Build.props` for a held stable Windows package. It has not been built or published as a 1.0.0 artifact and has no native Windows 11 acceptance sign-off. Candidate T remains the private `0.3.0-preview.10` test candidate; the planned stable scope is the Windows 11 x64 GUI plus the cross-platform CLI. The macOS/Linux GUI remains preview, with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md) and [Candidate T notes](docs/releases/windows-0.3.0-preview.10.md).
 
 The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
 
@@ -155,26 +155,36 @@ These helpers are implemented components, not a claim that every entry point use
 | Platform | Status | Install |
 |----------|--------|---------|
 | **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🧪 Private test candidate | [Preview.10 candidate notes](docs/releases/windows-0.3.0-preview.10.md); unsigned, unpublished, and no public GUI or WinGet release is claimed |
+| **Windows 11 x64 GUI** | 🟡 Held stable source | [1.0.0 release notes](docs/releases/windows-1.0.0.md); no 1.0 package, public GUI release, or WinGet release is claimed |
 | **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
 | **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
 
-The first stable release is planned to include the Windows 11 x64 GUI and cross-platform CLI. Its
-Windows installer remains unsigned, so SmartScreen can warn before installation. The in-app updater
-is still a stub; existing preview users must run the new stable Setup.exe to upgrade, and the
+The prepared 1.0.0 source targets the Windows 11 x64 GUI and cross-platform CLI. Its Windows
+installer remains unsigned, so SmartScreen can warn before installation. The in-app updater is
+still a stub; existing preview users must run the new stable Setup.exe to upgrade, and the
 preview-to-stable upgrade path still requires a native maintainer check.
 
 ---
 
 ## Quick Start
 
-### Windows 11 preview install
+### Windows 11 package status
 
-Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.10. The SHA-256 values, sizes and build commit are recorded in the [preview.10 notes](docs/releases/windows-0.3.0-preview.10.md) after the candidate is built; until then, use only the values in the exact maintainer handoff. Do not substitute hashes or source evidence from earlier previews. Preview.10 is private and is not installed or published automatically.
+No 1.0.0 package is published. Use only an unsigned x64 Velopack package and matching hashes
+that the maintainer explicitly supplies after all held conditions are met. The [1.0.0 release
+notes](docs/releases/windows-1.0.0.md) describe the intended package, upgrade path, limitations
+and pending evidence boundaries. Candidate T remains a separate, private
+`0.3.0-preview.10` package candidate.
 
-The preview artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. A future label-less stable version uses the `win-x64` channel and `MediaMatch.Desktop-win-x64-Setup.exe` name. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so SmartScreen can warn before installation; execution requires maintainer consent and native UX acceptance remains open.
+The stable artifact name is `MediaMatch.Desktop-win-x64-Setup.exe`. Package metadata and shortcuts
+use **Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
+per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the
+`%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under
+`%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so
+SmartScreen can warn before installation; execution requires maintainer consent and native UX
+acceptance remains open.
 
 **First run**
 
@@ -195,7 +205,7 @@ Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identit
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
-- **Windows GUI**: Windows 11 x64 for the private preview package. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
+- **Windows GUI**: Windows 11 x64 for the held stable package. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
@@ -370,7 +380,7 @@ still be present. Do not share `settings.json` or memory dumps publicly.
 
 ## Shell Extension
 
-**Preview status: excluded.** The Windows 11 right-click context menu is deferred and is not part of this candidate ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from this prerelease.
+**1.0 status: excluded.** The Windows 11 right-click context menu is deferred and is not part of the 1.0 package ([#20](https://github.com/swigerb/MediaMatch/issues/20)). Do not install or expect shell-menu behavior from the 1.0 package.
 
 When enabled during development, `Organize to Library` requires a non-empty `LibraryRoot` in
 `%LOCALAPPDATA%\MediaMatch\shell-presets.json` and runs as a preview only. Preset post-actions are
@@ -413,7 +423,7 @@ MediaMatch.Infrastructure — Providers (TMDb, TVDb, AniDB, MusicBrainz, AcoustI
 MediaMatch.App            — WinUI 3 desktop application (MVVM, 5 mode panel ViewModels + UserControls,
                             HistoryPage, PresetManager, ExpressionEditor, MediaInfoInspector)
 MediaMatch.CLI            — Spectre.Console command-line interface with match, rename, and config commands
-MediaMatch.ShellExtension — Preview/deferred Windows 11 right-click integration; excluded from this prerelease
+MediaMatch.ShellExtension — Preview/deferred Windows 11 right-click integration; excluded from 1.0
 ```
 
 Clean architecture: dependencies flow inward (`App/CLI → Application → Core`; `Infrastructure → Core`).

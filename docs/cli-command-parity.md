@@ -28,6 +28,7 @@ exit code 130 (cancelled). Batch mode still requires explicit `--yes`.
 | Revision | Role | Evidence boundary |
 |---|---|---|
 | `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Published CI evidence checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
+| `e166e7fb4c88bc61198df651bff968f96964a323` | Candidate T integration tip and native-retest runbook source | Contains the `0.3.0-preview.10` identity and merged fix wave plus the pinned Candidate T retest criteria. Native acceptance remains pending. |
 | `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and structured replacement rules. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
@@ -416,10 +417,17 @@ each reviewed revision.
 
 ## Current candidate source
 
+Candidate T is the private `0.3.0-preview.10` package based on the merged fix
+wave. The integration tip is
+`e166e7fb4c88bc61198df651bff968f96964a323`, which also contains the pinned
+native retest runbook. Candidate T has not produced a native Windows 11
+acceptance verdict, and the 1.0.0 source identity prepared for the stable lane
+does not change that evidence boundary.
+
 Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical
 source-approved command checkpoint. Its full local solution run passed 1,707
 tests with 3 skipped and 0 failures. Source approval and that historical count
-do not establish the later reviewed source or authorize a release.
+do not establish the later candidate source or authorize a release.
 
 The reviewed composed source is
 `a4af890c72b4cfa9b68b5397db4d88267190d5ef`. Pinned acceptance evidence from nine
