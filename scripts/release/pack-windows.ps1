@@ -92,6 +92,44 @@ function Get-VelopackChannel {
     return $packageChannel
 }
 
+function Assert-VelopackPackageChannel {
+    param(
+        [Parameter(Mandatory)]
+        [System.IO.Compression.ZipArchive]$Archive,
+        [Parameter(Mandatory)]
+        [string]$ExpectedChannel
+    )
+
+    $entries = @($Archive.Entries | Where-Object FullName -ceq 'lib/app/sq.version')
+    if ($entries.Count -ne 1) {
+        throw "Velopack payload must contain exactly one lib/app/sq.version entry, " +
+            "found $($entries.Count)."
+    }
+
+    $stream = $entries[0].Open()
+    $reader = [IO.StreamReader]::new($stream)
+    try {
+        $packageChannel = Get-VelopackChannel -Xml $reader.ReadToEnd()
+    }
+    finally {
+        $reader.Dispose()
+    }
+
+    if ($packageChannel -cne $ExpectedChannel) {
+        throw "sq.version channel '$packageChannel' does not equal expected " +
+            "'$ExpectedChannel'."
+    }
+}
+
+function Write-ReleaseProvenance {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Message
+    )
+
+    Write-Information -MessageData $Message -InformationAction Continue
+}
+
 function Assert-NoForbiddenImdbData {
     param(
         [Parameter(Mandatory)]
@@ -285,7 +323,8 @@ foreach ($noticeName in $noticeSources.Keys) {
         throw "Published payload is missing required notice file: $publishedNotice"
     }
     Assert-SameFile -SourcePath $noticeSources[$noticeName] -PublishedPath $publishedNotice
-    Write-Information "Published $noticeName from $($noticeSources[$noticeName])"
+    Write-ReleaseProvenance `
+        -Message "Published $noticeName from $($noticeSources[$noticeName])"
 }
 
 if (-not (Test-Path -LiteralPath $licenseSourceDirectory -PathType Container)) {
@@ -306,7 +345,8 @@ foreach ($sourceFile in $thirdPartyLicenseFiles) {
         throw "Published payload is missing third-party license file: $publishedFile"
     }
     Assert-SameFile -SourcePath $sourceFile.FullName -PublishedPath $publishedFile
-    Write-Information "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
+    Write-ReleaseProvenance `
+        -Message "Published THIRD_PARTY_LICENSES\$relativePath from $($sourceFile.FullName)"
 }
 
 Assert-NoForbiddenImdbData -Directory $PublishDirectory
@@ -485,7 +525,8 @@ try {
         if ($entryHash -ne $sourceHash) {
             throw "Velopack $noticeName entry differs from $($noticeSources[$noticeName])."
         }
-        Write-Information "Packaged $($entry[0].FullName) from $($noticeSources[$noticeName])"
+        Write-ReleaseProvenance `
+            -Message "Packaged $($entry[0].FullName) from $($noticeSources[$noticeName])"
     }
     foreach ($sourceFile in $thirdPartyLicenseFiles) {
         $relativePath = [System.IO.Path]::GetRelativePath(
@@ -509,7 +550,8 @@ try {
         if ($entryHash -ne $sourceHash) {
             throw "Velopack $expectedSuffix entry differs from $($sourceFile.FullName)."
         }
-        Write-Information "Packaged $($entry[0].FullName) from $($sourceFile.FullName)"
+        Write-ReleaseProvenance `
+            -Message "Packaged $($entry[0].FullName) from $($sourceFile.FullName)"
     }
 
     $payloadEntries = @($archive.Entries | Where-Object {
@@ -545,19 +587,6 @@ try {
         if ($entryHash -ne $publishFile.sha256) {
             throw "Velopack payload hash differs for $($publishFile.path)."
         }
-        if ($publishFile.path -eq 'sq.version') {
-            $channelStream = $matchingEntries[0].Open()
-            $reader = [IO.StreamReader]::new($channelStream)
-            try {
-                $packageChannel = Get-VelopackChannel -Xml $reader.ReadToEnd()
-            }
-            finally {
-                $reader.Dispose()
-            }
-            if ($packageChannel -cne $channel) {
-                throw "sq.version channel '$packageChannel' does not equal expected '$channel'."
-            }
-        }
     }
 
     $unexpectedPackageOnlyPaths = @(
@@ -579,6 +608,7 @@ try {
             throw "Velopack payload is missing expected package-only file $packageOnlyPath."
         }
     }
+    Assert-VelopackPackageChannel -Archive $archive -ExpectedChannel $channel
 
     $payloadFiles = @(
         $payloadEntries |
