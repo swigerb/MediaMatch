@@ -329,7 +329,7 @@ the overall command still exits with code 1. Plan apply requires an interactive 
 Add `--no-cache` to `match` or `rename` to bypass metadata cache reads and writes for that
 operation only. It does not clear existing entries or change other concurrent operations.
 `rename --plan` does not query metadata and rejects `--no-cache`. Use
-`mediamatch cache clear --format json` to clear persistent metadata; a failure returns exit
+`MediaMatch.CLI cache clear --format json` to clear persistent metadata; a failure returns exit
 code 1 with `items.cleared: false`, rather than claiming success. Media and settings are not deleted.
 Without `--output`, rename uses the configured movie or series root and the matching per-media
 pattern. Inputs that require different configured roots are rejected instead of silently choosing
@@ -339,7 +339,7 @@ one; supply `--output` for an explicit common destination.
 
 ## Configuration
 
-TVMaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDb matching, configure the provider key in **Settings** where available or with `mediamatch config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDb subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `mediamatch config recovery show`; values are never restored automatically. Use `mediamatch config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
+TVMaze episodes, Wikidata movie identity, and valid local NFO/XML sidecars do not need provider keys. To use online TMDb, OMDb, or TVDb matching, configure the provider key in **Settings** where available or with `MediaMatch.CLI config set` (`tmdb_api_key`, `omdb_api_key`, or `tvdb_api_key`). TVDb subscriber accounts can add their optional PIN with `tvdb_pin`; the PIN is encrypted and masked like the API key. The GUI and CLI use the same encrypted `%LOCALAPPDATA%\MediaMatch\settings.json` store. CLI settings apply when its provider graph is next composed. The legacy CLI `config.json` is migrated where safe; typed conflicts, unsupported keys, and invalid values are preserved in encrypted recovery files and the plaintext file is removed. Inspect retained values with `MediaMatch.CLI config recovery show`; values are never restored automatically. Use `MediaMatch.CLI config list` for supported keys. Secrets are masked unless `--reveal` is explicitly supplied, and unsupported recovery values always remain masked.
 
 Only exact old shipped rename defaults migrate automatically. Custom patterns remain unchanged;
 unsupported tokens must be corrected before saving settings. The settings preview uses the same

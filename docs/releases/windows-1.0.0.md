@@ -13,8 +13,8 @@ included in this package scope.
 
 The CLI is not included in Setup. At the release tag, build it from source with
 SDK `11.0.101` by using the framework-dependent commands in
-[Standalone publish](../cli-command-parity.md#standalone-publish) or the
-README [Distribution](../../README.md#distribution) section. It requires the
+[Standalone publish](https://github.com/swigerb/MediaMatch/blob/v1.0.0/docs/cli-command-parity.md#standalone-publish) or the
+README [Distribution](https://github.com/swigerb/MediaMatch/blob/v1.0.0/README.md#distribution) section. It requires the
 .NET 11 runtime and the whole published folder. Run `MediaMatch.CLI.exe` on
 Windows or `./MediaMatch.CLI` on Unix. `win-arm64` and `linux-arm64` are
 build-only; no prebuilt CLI archives are promised.
@@ -74,6 +74,6 @@ release:
 
 - Candidate S and Candidate T references are historical only; no result from
   them is represented as 1.0 acceptance.
-- [Candidate U native retest runbook](../validation/candidate-u-native-retest-runbook.md)
+- [Candidate U native retest runbook](https://github.com/swigerb/MediaMatch/blob/v1.0.0/docs/validation/candidate-u-native-retest-runbook.md)
   ([#196](https://github.com/swigerb/MediaMatch/pull/196)).
 - [Independent native Windows 11 acceptance gate (#138)](https://github.com/swigerb/MediaMatch/issues/138)
