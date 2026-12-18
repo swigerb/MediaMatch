@@ -28,8 +28,8 @@ exit code 130 (cancelled). Batch mode still requires explicit `--yes`.
 | Revision | Role | Evidence boundary |
 |---|---|---|
 | `8fdc7ba414836104c7a31fcdb2f88d7d1e7468c8` | Published CI evidence checkpoint | CI run 49187568308 and CrossPlatform run 49187568245 succeeded. UX run 49187568249 failed at the fail-closed gate and remains BLOCKED. |
-| `e166e7fb4c88bc61198df651bff968f96964a323` | Candidate T integration tip and native-retest runbook source | Contains the `0.3.0-preview.10` identity and merged fix wave plus the pinned Candidate T retest criteria. Native acceptance remains pending. |
-| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint, descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and structured replacement rules. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
+| `e166e7fb4c88bc61198df651bff968f96964a323` | Candidate T integration tip and native-retest runbook source (historical) | Contains the `0.3.0-preview.10` identity and merged fix wave plus the pinned Candidate T retest criteria. Native acceptance remains pending. |
+| `a4af890c72b4cfa9b68b5397db4d88267190d5ef` | Current reviewed source checkpoint (historical), descended from published 8fd through the review chain | Includes reviewed GUI source `d2215483a46f9ab2f53a01d03ba1e638b7ed23fa` and source-approved UI `6d8f6215b595643148ac855a66c924e39a5d0c5d`, forced-media and parsed-query fixes, TMDb domain preservation, command defaults with explicit presence, and structured replacement rules. The pinned composed set passed 1,788 tests with 3 skipped and 0 failures. Parent App Release x64 build had 0 errors and 5 Pivot warnings. |
 | `df30d37769e1952b03a1a58adb2d22803885e960` | Immutable preview.5 package source | Produces the unsigned private 0.3.0-preview.5 candidate only. It is not installed or published and does not contain later source changes. |
 | `34807d6dfbdc236258721cd15500c9199e0c75cd` | Historical source-approved command checkpoint | 1,707 tests passed, 3 skipped and 0 failed in that historical run. It is not a full-suite claim for later revisions or a package certificate. |
 
@@ -251,7 +251,8 @@ GUI undo behavior remains unchanged.
 
 ## Accepted differences and ongoing safety gates
 
-D-Q1 approves the documented host differences in this section and in the
+[D-Q1](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7830384890)
+approves the documented host differences in this section and in the
 accepted-native-behavior and mNamer-mapping tables above. These accepted
 differences do not waive the retained safety restrictions below.
 
@@ -260,11 +261,14 @@ differences do not waive the retained safety restrictions below.
 - Native Windows behavior may differ in console presentation and in host-native
   options where the tables above mark a supported-with-difference mapping.
 - Native dry-run behavior and mNamer-compatible option mappings follow the
-  documented contracts, including D6 `match` semantics.
+  documented contracts, including
+  [D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158)
+  `match` semantics.
 
 ### Ongoing safety gates
 
-The following restrictions remain in effect and are not waived by D-Q1:
+The following restrictions remain in effect and are not waived by
+[D-Q1](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7830384890):
 
 - Rename hits may be limited for review with `--hits`; unresolved candidates must still be selected.
 - Native console rename mutation is restricted to reviewed plans. Windows
@@ -272,10 +276,12 @@ The following restrictions remain in effect and are not waived by D-Q1:
   unreviewed direct apply is refused on every native host. Linux and macOS
   native rename mutation remains unavailable.
 - Native post-actions are gated pending an approved reviewed-plan post-action
-  design. Use the terminal `mediamatch` CLI for current post-action execution.
-- Full native/CLI parity remains incomplete. D6 makes unified Tier 0-3 lookup
-  the approved default `match` behavior; filename-only compatibility remains
-  opt-in and does not remove mutation or provider-safety gates.
+  design. Use the terminal CLI (`MediaMatch.CLI`) for current post-action execution.
+- Full native/CLI parity remains incomplete.
+  [D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158)
+  makes unified Tier 0-3 lookup the approved default `match` behavior;
+  filename-only compatibility remains opt-in and does not remove mutation or
+  provider-safety gates.
 - Configured `movie_api`/`episode_api` defaults are provider-only selection,
   not identity authority. Without `--media`, each file now routes to the
   configured provider for its detected domain (source `36e3df3`); files whose
@@ -295,7 +301,9 @@ corrections, TMDb domain preservation, reusable command defaults with explicit
 presence, and structured replacement rules. Source approval is not native
 Windows 11 keyboard, Narrator, High Contrast, or external-provider acceptance.
 
-Maintainer decision D6 makes unified Tier 0-3 lookup the default `match`
+Maintainer decision
+[D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158)
+makes unified Tier 0-3 lookup the default `match`
 behavior. Filename-only compatibility is opt-in through `--local-only` /
 `--legacy`; the earlier `--detect-only` spelling remains supported.
 
@@ -340,8 +348,9 @@ entry, including `entryId`, `sessionId`, `original`, `newPath`, `state`,
 > **Status: proposed, not implemented, and not approved.** Rows in this section
 > are audit findings for the "Media Match Cross-Platform CLI Parity & Polish"
 > epic (#54). They do not change the retained safety contract or automation
-> envelope. D-Q1 has approved only the differences and safety contracts
-> documented in the accepted/native tables and the ongoing safety-gate section.
+> envelope. [D-Q1](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7830384890)
+> has approved only the differences and safety contracts documented in the
+> accepted/native tables and the ongoing safety-gate section.
 > The design reference is
 > [xbox/cli](https://github.com/xbox/cli) (`docs/commands.md`,
 > `docs/safety.md`, `docs/commands/context.md`, `docs/cli-for-agents.md`,
@@ -353,7 +362,7 @@ entry, including `entryId`, `sessionId`, `original`, `newPath`, `state`,
 | ID | GUI capability | CLI today | Proposed mapping | Status |
 |---|---|---|---|---|
 | CLI-1 | External-ID entry | `--id-imdb`, `--id-tmdb`, `--id-tvdb`, `--id-tvmaze` only | Optional `--imdb-id`/`--tmdb-id`/`--tvdb-id`/`--tvmaze-id` aliases, or keep the canonical spellings only | Proposed (#56) |
-| CLI-2 | Undo the last batch (Home) | Shared `undo --list`, `undo --last`, and `undo <session-id>` with preview-first `--yes` application | Implemented by D6 using the existing `IUndoService` journal | Implemented (#54) |
+| CLI-2 | Undo the last batch (Home) | Shared `undo --list`, `undo --last`, and `undo <session-id>` with preview-first `--yes` application | Implemented by [D6](https://github.com/swigerb/MediaMatch/issues/54#issuecomment-7737824158) using the existing `IUndoService` journal | Implemented (#54) |
 | CLI-3 | History: browse, export, revert, clear | None | `history list\|show <batch-id>\|export\|clear` over shared batch grouping | Proposed (#56) |
 | CLI-4 | Symlink and reflink rename actions | `--action` and `rename_action` reject `symlink`/`reflink` | Expose them with mandatory no-clobber, or record an approved difference | Proposed (#55) |
 | CLI-5 | Subtitle download | `subtitle` searches only | `subtitle download` | Proposed (#56) |
@@ -479,7 +488,7 @@ changes, but that approval is not completion of [#43](https://github.com/swigerb
 or [#45](https://github.com/swigerb/MediaMatch/issues/45). Native Windows 11
 console keyboard, Narrator and High Contrast acceptance remains blocked/
 unverified, and macOS shortcut acceptance remains unverified. Uno apply remains
-gated. The current-candidate table above includes later changes that are not
+gated. The revision-provenance table above includes later changes that are not
 present in this package; neither checkpoint establishes complete native/CLI parity.
 The numeric GUI recovery dialog does not accept Wikidata QIDs.
 

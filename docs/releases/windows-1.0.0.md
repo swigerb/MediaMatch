@@ -11,6 +11,14 @@ The macOS and Linux GUI heads remain preview, and their Home **Rename** action i
 disabled. The Windows shell extension and Microsoft Store distribution are not
 included in this package scope.
 
+The CLI is not included in Setup. At the release tag, build it from source with
+SDK `11.0.101` by using the framework-dependent commands in
+[Standalone publish](../cli-command-parity.md#standalone-publish) or the
+README [Distribution](../../README.md#distribution) section. It requires the
+.NET 11 runtime and the whole published folder. Run `MediaMatch.CLI.exe` on
+Windows or `./MediaMatch.CLI` on Unix. `win-arm64` and `linux-arm64` are
+build-only; no prebuilt CLI archives are promised.
+
 ## Windows package and upgrade
 
 The Windows package uses the stable Velopack channel `win-x64` and technical
@@ -42,16 +50,19 @@ by these notes. These notes make no settings-preserved or uninstall-first promis
   post-1.0 work.
 - [Issue #38](https://github.com/swigerb/MediaMatch/issues/38) remains deferred:
   Microsoft Store publication, Partner Center identity, and WACK are post-1.0 work.
-- [#195](https://github.com/swigerb/MediaMatch/issues/195) tracks the unreachable
-  `ConflictDialog` in the affected preview scope.
+- The separate File Conflict dialog is not reachable on any host; conflicts are
+  resolved through the inline conflict row on Home
+  ([#195](https://github.com/swigerb/MediaMatch/issues/195)).
 - Same-file detection still compares normalized path spelling and does not
   resolve every 8.3, junction, symlink, drive-letter/UNC, or extended-path alias
   ([#190](https://github.com/swigerb/MediaMatch/issues/190)).
 - Focus-recovery behavior still has the headless test and native follow-ups
   recorded in [#191](https://github.com/swigerb/MediaMatch/issues/191).
-- The #29 output-root boundary requires an explicit common preset for movie and
-  TV inputs: per-file patterns may be selected, but distinct output roots are
-  refused; process such inputs separately or select a preset output folder.
+- The #29 output-root boundary affects mixed movie/TV inputs only when their
+  resolved output roots differ. In-place inputs and inputs with the same
+  resolved root are valid. The CLI remedy is `--output <path>`; a GUI preset can
+  supply a common output folder. GUI behavior is from `HomeViewModel.cs`;
+  `ProductionEntrypointTests` covers the CLI behavior.
 - WinGet, Homebrew, NAS, Store, and shell-extension distribution are not
   promised by this package scope.
 
@@ -63,6 +74,6 @@ release:
 
 - Candidate S and Candidate T references are historical only; no result from
   them is represented as 1.0 acceptance.
-- [Candidate U native retest runbook](validation/candidate-u-native-retest-runbook.md)
-  is the repo-relative runbook path being added by PR #196.
+- [Candidate U native retest runbook](../validation/candidate-u-native-retest-runbook.md)
+  ([#196](https://github.com/swigerb/MediaMatch/pull/196)).
 - [Independent native Windows 11 acceptance gate (#138)](https://github.com/swigerb/MediaMatch/issues/138)

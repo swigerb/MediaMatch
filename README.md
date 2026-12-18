@@ -164,13 +164,15 @@ These helpers are implemented components, not a claim that every entry point use
 | **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
 | **Microsoft Store / shell extension** | Not included | Deferred separately; no Store or package claim is made. |
 
-The CLI is available from source at the release tag and through the reproducible framework-dependent build commands below. This repository does not promise prebuilt archives, WinGet, Homebrew, NAS packages, or expiring GitHub Actions artifacts as release assets. On Windows use `.\MediaMatch.CLI.exe`; on Unix use `./MediaMatch.CLI`. Both forms require the matching .NET 11 runtime and the whole extracted/published folder.
+Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.
+
+The CLI can be built from source (at the release tag once published) with the reproducible framework-dependent commands below. This repository does not promise prebuilt archives, WinGet, Homebrew, NAS packages, or expiring GitHub Actions artifacts as release assets. On Windows use `.\MediaMatch.CLI.exe`; on Unix use `./MediaMatch.CLI`. Both forms require the matching .NET 11 runtime and the whole extracted/published folder.
 
 ```powershell
-dotnet publish src\MediaMatch.CLI -c Release -r win-x64 --self-contained false
-dotnet publish src\MediaMatch.CLI -c Release -r linux-x64 --self-contained false
-dotnet publish src\MediaMatch.CLI -c Release -r osx-arm64 --self-contained false
-dotnet publish src\MediaMatch.CLI -c Release -r osx-x64 --self-contained false
+dotnet publish src\MediaMatch.CLI -c Release -r win-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-win-x64
+dotnet publish src\MediaMatch.CLI -c Release -r linux-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-linux-x64
+dotnet publish src\MediaMatch.CLI -c Release -r osx-arm64 --self-contained false -o artifacts\publish\MediaMatch.CLI-osx-arm64
+dotnet publish src\MediaMatch.CLI -c Release -r osx-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-osx-x64
 ```
 
 Use SDK `11.0.101`, selected by `global.json`. These commands reproduce framework-dependent publishes; they do not promise prebuilt downloads or a stable install channel.
@@ -182,8 +184,8 @@ Use SDK `11.0.101`, selected by `global.json`. These commands reproduce framewor
 ### Windows 11 package status
 
 The 1.0.0 source is prepared, but this README does not claim that a package or release exists.
-Use only a package and matching evidence that a maintainer explicitly supplies after all held
-conditions are met. The [1.0.0 release notes](docs/releases/windows-1.0.0.md) describe the
+Use only a package and matching evidence that a maintainer explicitly supplies. The
+[1.0.0 release notes](docs/releases/windows-1.0.0.md) describe the
 supported scope, package identity, upgrade route, limitations, and evidence boundaries.
 
 The stable artifact name is `MediaMatch.Desktop-win-x64-Setup.exe`. Package metadata and shortcuts
@@ -265,8 +267,9 @@ are required. The test creates synthetic bytes only and performs all mutation in
 The shared command contract, scan/match migration, mNamer option mapping,
 safety differences, and standalone publish commands are documented in
 [CLI command compatibility](docs/cli-command-parity.md). The CLI route for 1.0
-is source at the release tag plus the reproducible framework-dependent build
-commands above. This route does not imply prebuilt archives or NAS/WinGet packages.
+can be built from source (at the release tag once published) with the reproducible
+framework-dependent commands above. This route does not imply prebuilt archives
+or NAS/WinGet packages.
 
 The terminal CLI and the in-app command console accept the same help forms.
 Use `help` for root help and `help <command>` for command help; `--help` and
