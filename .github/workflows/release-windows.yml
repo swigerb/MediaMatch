@@ -310,8 +310,8 @@ jobs:
             Select-Object -ExpandProperty FullName)
           $expectedAssetNames = @($assets | Split-Path -Leaf | Sort-Object)
           .\scripts\release\Invoke-GhReleaseWithVisibilityRetry.ps1 -Arguments @(
-            'upload',
-            $env:RELEASE_TAG,
+            'upload'
+            $env:RELEASE_TAG
             $assets
           ) -WaitSeconds 120 -PollIntervalSeconds 5
 
@@ -357,11 +357,11 @@ jobs:
           $downloaded = Join-Path $env:RUNNER_TEMP 'windows-release\downloaded'
           New-Item -ItemType Directory -Force -Path $downloaded | Out-Null
           .\scripts\release\Invoke-GhReleaseWithVisibilityRetry.ps1 -Arguments @(
-            'download',
-            $env:RELEASE_TAG,
-            '--dir',
-            $downloaded,
-            '--pattern',
+            'download'
+            $env:RELEASE_TAG
+            '--dir'
+            $downloaded
+            '--pattern'
             '*'
           ) -WaitSeconds 120 -PollIntervalSeconds 5
 

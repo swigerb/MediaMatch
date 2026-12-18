@@ -147,27 +147,23 @@ public sealed class WindowsReleaseWorkflowTests
     {
         var workflow = File.ReadAllText(WorkflowPath);
 
-        Regex.Matches(workflow, @"-WaitSeconds 120").Count.Should().Be(5);
-        Regex.Matches(workflow, @"-PollIntervalSeconds 5").Count.Should().Be(5);
+        // Five state polls plus upload and download visibility retries.
+        Regex.Matches(workflow, @"-WaitSeconds 120").Count.Should().Be(7);
+        Regex.Matches(workflow, @"-PollIntervalSeconds 5").Count.Should().Be(7);
         Regex.Matches(
                 workflow,
-                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @")
+                @"Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @")
             .Count
             .Should()
             .Be(2);
         Regex.IsMatch(
                 workflow,
-                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @\(\s*'upload'")
+                @"Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @\(\s*'upload'")
             .Should()
             .BeTrue();
         Regex.IsMatch(
                 workflow,
-                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @\(\s*'download'")
-            .Should()
-            .BeTrue();
-        workflow.Contains(
-                @"(?im)^\s*release not found\s*$",
-                StringComparison.Ordinal)
+                @"Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @\(\s*'download'")
             .Should()
             .BeTrue();
         workflow.Should().NotContain("--clobber");

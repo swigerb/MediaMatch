@@ -15,6 +15,7 @@ Describe 'GitHub release visibility retry' {
         New-Item -ItemType Directory -Force -Path $script:TestRoot | Out-Null
         $script:FakeGh = Join-Path $script:TestRoot 'gh.ps1'
         $script:CountFile = Join-Path $script:TestRoot 'gh-count.txt'
+        $script:ArgumentsFile = Join-Path $script:TestRoot 'gh-arguments.txt'
         @'
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArguments)
 $count = if (Test-Path -LiteralPath $env:FAKE_GH_COUNT_FILE) {
@@ -24,6 +25,9 @@ $count = if (Test-Path -LiteralPath $env:FAKE_GH_COUNT_FILE) {
 }
 $count++
 Set-Content -LiteralPath $env:FAKE_GH_COUNT_FILE -Value $count
+if ($env:FAKE_GH_ARGUMENTS_FILE) {
+    $CliArguments | Set-Content -LiteralPath $env:FAKE_GH_ARGUMENTS_FILE
+}
 if ($count -eq 1) {
     Write-Output 'release not found'
     exit 1
@@ -36,6 +40,7 @@ exit 0
     AfterEach {
         Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
         Remove-Item Env:FAKE_GH_COUNT_FILE -ErrorAction SilentlyContinue
+        Remove-Item Env:FAKE_GH_ARGUMENTS_FILE -ErrorAction SilentlyContinue
     }
 
     It 'retries extracted assets until gh reports release visibility' {
@@ -52,12 +57,48 @@ exit 0
             Should -Be 2
     }
 
+    It 'passes every upload asset to gh as a separate argument' {
+        $workflow = Get-Content -LiteralPath $script:Workflow -Raw
+        $uploadInvocationPattern =
+            '(?s)Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @\(\s*' +
+            '''upload''\s+\$env:RELEASE_TAG\s+\$assets\s*\)'
+        $workflow | Should -Match $uploadInvocationPattern
+
+        $env:FAKE_GH_COUNT_FILE = $script:CountFile
+        $env:FAKE_GH_ARGUMENTS_FILE = $script:ArgumentsFile
+        $assets = @('a.zip', 'b.exe', 'c.nupkg')
+        {
+            & $script:RetryScript `
+                -Arguments @(
+                    'upload'
+                    'v1.0.0'
+                    $assets
+                ) `
+                -GhPath $script:FakeGh `
+                -WaitSeconds 2 `
+                -PollIntervalSeconds 0.01
+        } | Should -Not -Throw
+
+        @(Get-Content -LiteralPath $script:ArgumentsFile) |
+            Should -Be @('release', 'upload', 'v1.0.0', 'a.zip', 'b.exe', 'c.nupkg')
+    }
+
     It 'does not retry gh failures outside release visibility' {
         $otherFakeGh = Join-Path $script:TestRoot 'other-gh.ps1'
+        $otherCountFile = Join-Path $script:TestRoot 'other-gh-count.txt'
+        $env:FAKE_GH_COUNT_FILE = $otherCountFile
         @'
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArguments)
+$count = if (Test-Path -LiteralPath $env:FAKE_GH_COUNT_FILE) {
+    [int](Get-Content -LiteralPath $env:FAKE_GH_COUNT_FILE -Raw)
+} else {
+    0
+}
+$count++
+Set-Content -LiteralPath $env:FAKE_GH_COUNT_FILE -Value $count
 Write-Output 'authentication required'
 exit 1
+exit 0
 '@ | Set-Content -LiteralPath $otherFakeGh
 
         {
@@ -67,6 +108,9 @@ exit 1
                 -WaitSeconds 2 `
                 -PollIntervalSeconds 0.01
         } | Should -Throw '*authentication required*'
+
+        [int](Get-Content -LiteralPath $otherCountFile -Raw) |
+            Should -Be 1
     }
 
     It 'workflow uses the extracted retry script for upload and download' {
