@@ -110,7 +110,7 @@ $settings = "$root\MediaMatch-profile\settings"
 $logs = "$root\MediaMatch-profile\logs"
 
 New-Item -ItemType Directory -Force -Path `
-  $media,$out,$ev,"$root\candidate",$settings,$logs | Out-Null
+  $media,$out,$ev,"$root\candidate","$root\preview9",$settings,$logs | Out-Null
 
 [Environment]::SetEnvironmentVariable(
   'MEDIAMATCH_SETTINGS_DIR', $settings, 'User')
@@ -184,9 +184,13 @@ $mTree
 git diff --exit-code $u $m
 ```
 
-If `origin/master` equals `U`, bind the native evidence directly to U and record that exact equality. If `origin/master` differs from `U`, STOP and report; do not mark the landed build as passed. Continue only after the coordinator confirms `U^{tree}` equals `M^{tree}`, `git diff --exit-code U M` is empty, and the actual landed installer has been built from `M`. Re-run T0, U-UP, U-D, T4/F-07 and both T17 cases against that actual installer and record its full SHA-256, NUPKG hash, ProductVersion and installed bytes. Tree equality alone does not transfer binary identity or any native result.
+If `origin/master` differs from `U`, STOP and report; do not continue. The landing must be a fast-forward only: immediately before a maintainer-authorized `git push origin <U>:master`, require `git merge-base --is-ancestor origin/master <U>` to succeed. GitHub's merge button cannot fast-forward.
 
-IDENTITY-POST is PASS only when the exact source and tree are bound to the tested installer and all listed identity-sensitive reruns exist for that identity. While a differing `M` awaits coordinator-confirmed tree equality or actual-M reruns, report BLOCKED; never substitute a U result. A confirmed tree mismatch, installer mismatch or missing rerun is FAIL.
+If `origin/master` equals `U` after the push, record its exact source and tree equality and apply the release-workflow artifact rule:
+
+Record the release-workflow Setup and full NUPKG SHA-256, bytes and installed ProductVersion. If they equal the natively tested installer, bind them. Otherwise rerun T0, U-UP, U-D, T4/F-07, T17-absent and T17-seeded against that installer. Until those reruns exist, IDENTITY-POST is BLOCKED; never substitute the locally built installer's results.
+
+IDENTITY-POST is PASS only when the exact source and tree are bound to the release-workflow installer and either that installer matches the natively tested installer or all listed identity-sensitive reruns exist for it. A tree mismatch or an installer mismatch with a completed FAIL result is FAIL.
 
 ## 4. Test matrix
 
@@ -197,6 +201,7 @@ The PASS criterion is exact in this matrix. A test that cannot execute is BLOCKE
 | #179 F-01 | #182 | T17-absent | Isolated uninstall with an absent profile | Absent profile stays absent; installer and shortcut disappear; isolated settings and undo history remain |  |
 | #179 F-01 | #182 | T17-seeded | Isolated uninstall with a synthetic seeded profile | Synthetic sentinel and directory metadata remain unchanged; installer and shortcut disappear; isolated settings and undo history remain |  |
 | #29 / #74 F-02 | #186 merged | T7 | Repeat Copy and no-op plans | Original two Copy sessions only; repeat creates no work; both originals revert 2 to 1 to 0 with sources unchanged |  |
+| #29 | — | T7b | Hostile-title, invalid-template and multi-disc preview safety | Deterministic `..` and `CON` sanitization names each warning; unknown/missing tokens and invalid templates fail closed; multi-disc music remains preview-only with actionable `Warnings[0]` and unchanged inventory |  |
 | #29 / #74 F-02 | #186 merged | T2a-T2g | No-op guidance and accessibility | Informational guidance, no red no-op warning, visible label and reachable keyboard focus |  |
 | #29 / #74 F-02 | #186 merged | T5a | Mixed valid/already-organized batch | Counts and labels agree; only real work is applied and journaled |  |
 | #29 / #74 F-02 | #186 merged | T6 / T6b | Cancelled batch | Cancelled rows are not reported as already organized; processed and unprocessed work are distinguishable |  |
@@ -217,6 +222,7 @@ The PASS criterion is exact in this matrix. A test that cannot execute is BLOCKE
 | #142 / #61 | — | U-B | Console chord, focus, modal and repeat behavior | One Ctrl+Shift+C toggle per non-repeat press; focus returns correctly; modal open suppresses toggle; 520×640 remains usable |  |
 | #39 / D-Q8 | — | U-39 | Real Explorer folder drop | Explorer delivers a real folder onto the real app and supported media load through the Home discovery path |  |
 | #167 D-27 / #44 | — | U-NAR | Narrator Home speech | Narrator audibly speaks one operation-level load and clear phrase per action, with no per-file burst or duplicate phrase |  |
+| #44 / #46 / #138 | — | T16 | Long console stream, retention and Copy/Clear | At least 10,000 events stream with bounded 1,000-entry retention, scroll-away/follow works, the final result is recorded and Copy/Clear operate on the retained output |  |
 | #138 / #41 | — | U-OMDB | Real maintainer OMDb lookup | With a real maintainer key, the configured OMDb flow returns and applies reviewed results; absent the key, BLOCKED |  |
 | #138 F | — | U-F | Episodes scroll-resume anchor | The same measurable non-end anchor and visible episode resume after refresh with End/Home, both sizes and three themes |  |
 | #138 E35 | — | U-HC | LogViewer High Contrast comparison | Unedited populated and zero-entry Fatal pairs use 5-pixel sampling, rounded absolute delta below 0.01, and finish within 90 seconds |  |
@@ -240,11 +246,11 @@ PASS only if the package identity, source SHA, tree hash and installed product v
 
 ### U-UP: preview.9 upgrade to 1.0.0
 
-This test requires the preview.9 Setup that the tester already built from source `1d674fc83ee331791ecc4bfc86f12456489bf206`.
+This test requires the approved preview.9 Setup from source `1d674fc83ee331791ecc4bfc86f12456489bf206` and its own clean disposable snapshot. Do not assign U-UP to a snapshot used for a prior T0 install; run U-UP either before T0 on a dedicated image or reset to a clean snapshot before step 1.
 
 1. Preflight and confirm `%LOCALAPPDATA%\MediaMatch` and `%LOCALAPPDATA%\MediaMatch.Desktop` are absent before the preview.9 install.
 2. Set `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` with the exact commands in section 3.3.
-3. Copy the already-built preview.9 Setup to `C:\MM-Validation-U\preview9\<preview.9-Setup.exe>` exactly as supplied and record its full SHA-256. Run it from a non-elevated PowerShell session:
+3. Copy the already-built preview.9 Setup to `C:\MM-Validation-U\preview9\<preview.9-Setup.exe>` exactly as supplied and record its full SHA-256. Compare it with `9974321C18DEB1DB7EF85BF0B0BE7E1752D43631DD8ED93F88D29874080A4C0F`. A difference means the installer is a different preview.9 build and must be recorded as such; never use the V5 installer. Run the approved preview.9 Setup from a non-elevated PowerShell session:
 
    ```powershell
    & 'C:\MM-Validation-U\preview9\<preview.9-Setup.exe>'
@@ -252,7 +258,7 @@ This test requires the preview.9 Setup that the tester already built from source
 
    Immediately after the preview.9 install, run and record `Test-Path "$env:LOCALAPPDATA\MediaMatch"`. If it returns `True`, record that as a preview.9 observation and do not count it against Candidate U in step 12.
 
-4. Launch Media Match once, wait for first-run completion, open `Settings`, change exactly one disposable setting, and use `Settings > Save` or the visible Save action. Close the app normally.
+4. Launch Media Match once, wait for first-run completion, open `Settings`, change exactly one disposable setting, and use `Settings > Save` or the visible Save action. Before upgrade, perform one disposable reviewed Copy, record its source and destination SHA-256 hashes, and record the journal/session and History entry identity. Close the app normally.
 5. Record the `settings.json` SHA-256 and the complete install-root contents before upgrade:
 
    ```powershell
@@ -271,7 +277,7 @@ This test requires the preview.9 Setup that the tester already built from source
 
    Expect Velopack's overwrite/repair confirmation; screenshot it and accept it. If it does not appear, record that as an observation. If it is cancelled or the install fails, U-UP is FAIL (BLOCKED only if policy prevents running Setup).
 
-8. Wait for auto-launch and open `Settings`. Velopack is expected to preserve the changed setting exactly; record the observed value. Settings preservation here proves only that the isolated profile outside the install root is untouched, not that settings migrate.
+8. Wait for auto-launch and open `Settings`. Velopack is expected to preserve the changed setting exactly; record the observed value. Open History and require the pre-upgrade Copy entry to remain visible with the same session/record identity. Run Undo, require the copied destination to be removed, and require the original source SHA-256 to remain unchanged. Settings preservation here proves only that the isolated profile outside the install root is untouched, not that settings migrate.
 9. Open Settings > Apps > Installed apps, search for `Media Match`. Velopack is expected to leave one Apps entry with version `1.0.0`; record every matching row and verify there is no preview.9 entry or duplicate Media Match entry.
 10. Verify the install root has one current package:
 
@@ -283,23 +289,23 @@ This test requires the preview.9 Setup that the tester already built from source
      Select-Object FullName,VersionInfo
    ```
 
-   The listing is expected to show `current` plus Velopack's own files. Record the full listing.
+   The listing is expected to show `current` plus Velopack's own files. Record the full listing. Require the installed `ProductVersion` to equal `1.0.0+<U SHA>` and the Velopack channel to be `win-x64`.
 
 11. Record that there is no second install directory below `%LOCALAPPDATA%` and that no `%LOCALAPPDATA%\MediaMatch.Desktop.*` rollback sibling remains. Closing, relaunching and launching through the existing Start-menu/desktop shortcut must open the `1.0.0` app.
 12. Uninstall from Settings > Apps > Installed apps > Media Match > Uninstall. Repeat the F-01 default-profile existence check from T17: account for the step 3 preview.9 observation and do not count a pre-existing `True` result against Candidate U. If the step 3 result was `False`, it must remain `False`; if it was `True`, record whether Candidate U changed that state. Only the isolated settings and logs remain, and the shortcut and installed app disappear.
 
-PASS only when all expected observations hold: Velopack replaces rather than duplicates the install, the overwritten app remains one Apps entry at version `1.0.0`, the isolated setting is preserved, the shortcut is present, one install directory/current payload remains with no rollback sibling, and Candidate U does not regress the step 3 F-01 profile observation during uninstall. The isolated-settings observation does not prove settings migration.
+PASS only when all expected observations hold: Velopack replaces rather than duplicates the install, the overwritten app remains one Apps entry at version `1.0.0`, ProductVersion and channel match, the isolated setting and pre-upgrade History/Undo identity remain usable with unchanged source bytes, the shortcut is present, one install directory/current payload remains with no rollback sibling, and Candidate U does not regress the step 3 F-01 profile observation during uninstall. The isolated-settings observation does not prove settings migration. A refused upgrade, a duplicate install, Apps entry or root, or lost settings or history is FAIL, never an uninstall-first pass.
 
 ### U-D: live log isolation and writer attribution
 
 U-D is a separate live-workflow result. It does not replace F-07's provider-call check or either T17 uninstall case.
 
 1. Use a fresh approved guest and distinct isolated settings and log directories. Before installation or launch, record the resolved override paths, then take a metadata-only baseline of both default paths. Do not inspect unexpected log contents or a real profile.
-2. Start an approved process/file-write observer before running Setup and auto-launch. Record process image, PID, parent, timestamp and destination metadata. Include the launcher, `MediaMatch.App`, helpers and any parallel CLI process; never dump process environment variables into evidence.
+2. Start Microsoft Sysinternals Process Monitor before running Setup and auto-launch. Use a saved path filter named `Candidate-U-profile-paths` for path prefix `C:\MM-Validation-U\MediaMatch-profile` plus `%LOCALAPPDATA%\MediaMatch` and `%LOCALAPPDATA%\MediaMatch.Desktop`; retain that filter definition and a `.PML` capture with the evidence. Record process image, PID, parent, timestamp and destination metadata. Include the launcher, `MediaMatch.App`, helpers and any parallel CLI process; never dump process environment variables into evidence.
 3. Launch Candidate U and wait for a normal startup log under `MEDIAMATCH_LOG_DIR`; record its metadata as the positive control. A missing expected log is not evidence that logging is isolated.
 4. Run the live T4 workflow on disposable files: keyless TVmaze Match, reviewed Test Plan, Copy, Move and each corresponding Undo. Mark the phase boundary immediately before each startup, Match, plan, Apply, Undo and normal shutdown operation.
 5. Throughout the run, record isolated-log creation and growth plus existence or write events under `%LOCALAPPDATA%\MediaMatch`, `%LOCALAPPDATA%\MediaMatch.Desktop` and any other non-isolated destination. Keep process and timestamp attribution for every event.
-6. Exit normally, wait for log flush, and repeat the metadata comparison before opening Installed apps. Show the redacted isolated log destination and each observer phase. Attribute every historical or reproduced unexpected write to a process and lifecycle stage, or record that attribution unresolved.
+6. Exit normally, wait for log flush, and repeat the metadata comparison before opening Installed apps. Show the redacted isolated log destination and each observer phase, and explain override inheritance for the launcher and app from the observed destinations. Attribute every historical or reproduced unexpected write to a process and lifecycle stage. Attribute any change to a process; an unattributed change leaves that case BLOCKED.
 
 Expected result: the expected app log exists under `MEDIAMATCH_LOG_DIR`; every observed intended write is attributable to the app, launcher or named helper; and no app log or other unintended profile write occurs outside the isolated profile. A wrong-path write is FAIL. A missing observer, missing positive log, incomplete trace or unresolved writer is BLOCKED; never infer isolation from absence of logged lines or from T17/F-07.
 
@@ -367,7 +373,7 @@ Do not substitute synthetic storage-item dispatch, WinApp automation or a harnes
 2. Open Media Match Home and leave no files loaded.
 3. Open Windows Explorer and navigate to `C:\MM-Validation-U\media`.
 4. Drag `drop-folder` from Explorer with the left mouse button and drop it on the Home source/add/drop surface.
-5. Require the supported file to appear, unsupported and empty inputs to produce the documented actionable result, and no duplicate path entry.
+5. Require the supported file to appear and no duplicate path entry. For unsupported-only input and for the dropped empty folder, require the warning and terminal status `No new supported media files were found in the dropped items.` and no loaded-row change. A zero-path batch, if Explorer reports one, instead uses the terminal status `No files or folders were found in the dropped items.`; either status must accompany no loaded-row change.
 6. Repeat with an empty folder and then with a mixed file/folder selection from Explorer.
 7. Capture Explorer and app screen evidence, file inventory before/after, and exact visible counts.
 8. If the maintainer cannot physically drag using Explorer or the harness cannot deliver a real OS drag, mark U-39 BLOCKED. UI automation or synthetic storage-item drop is insufficient.
@@ -399,7 +405,9 @@ PASS only if every load and clear is spoken once with no per-file burst and no d
 5. Record the configured provider, displayed result, exact reviewed destination and provider identity; do not copy the key or any key-shaped text into evidence.
 6. Apply only a reviewed plan, verify destination bytes and hash, verify source handling, and record the undo entry.
 7. Remove the key after the test with `Clear OMDb API key` (`SettingsClearOmdbApiKey`) and `Save settings`; record whether the OMDb datasource item still appears.
-8. Never print the key, write it to settings/log evidence, include it in a screenshot or redact an entire settings screen. No real key is available means BLOCKED, never PASS.
+8. Never print the key or write it to settings/log evidence; capture no screen showing the key field populated. No real key is available means BLOCKED, never PASS.
+
+PASS only if the maintainer-supplied key is accepted without disclosure, Match returns and applies the reviewed OMDb result, provider identity and reviewed destination are correct, destination and source handling match the plan, undo is recorded and usable, and clearing the key removes the populated datasource state. FAIL if the configured flow is unusable, returns the wrong identity/destination, mutates outside the reviewed plan, does not provide usable undo, or leaves the OMDb datasource available after the key is cleared. Missing real-key access is BLOCKED, not PASS.
 
 ### U-F: Episodes scroll-resume anchor
 
@@ -414,7 +422,7 @@ PASS only if all six size/theme combinations preserve the same non-end episode a
 
 ### U-HC: LogViewer High Contrast paired comparison
 
-The retained V4/V5 populated comparison remains a historical FAIL at rounded absolute delta `0.03`. Keep that identity and result; never relabel V5 as U.
+The [0.03 V4/V5 result](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7778829985) and [separate zero-entry Fatal-pair requirement](https://github.com/swigerb/MediaMatch/issues/138#issuecomment-7782537465) are the source controls. The retained V4/V5 populated comparison remains a historical FAIL at rounded absolute delta `0.03`. Keep that identity and result; never relabel V5 as U.
 
 1. Use the same approved High Contrast theme, display scale, window size and deterministic populated log sequence for the retained reference frame and Candidate U. Open `LogViewerButton`, then `DiagnosticsLogsTab`.
 2. Capture the approved reference and U as unedited full-window images. Do not crop, rescale, annotate or composite before measurement. Record the exact candidate labels; V4 and V5 remain V4 and V5.
@@ -431,15 +439,16 @@ Run the absent-profile case and a seeded-profile case on a fresh disposable imag
 1. Before installation, confirm the default profile is absent.
 2. Set `MEDIAMATCH_SETTINGS_DIR` and `MEDIAMATCH_LOG_DIR` to separate disposable paths.
 3. Install Candidate U, launch once, exit normally and verify the default profile stays absent.
-4. Open Settings > Apps > Installed apps > Media Match > Uninstall.
-5. Record existence and directory creation/last-write metadata immediately before uninstall, while removal is visible and after the installed directory disappears. Record the same three observation points for the seeded case.
-6. Verify the installation and shortcut are removed.
-7. Verify the isolated settings and undo history remain.
-8. Reset the disposable image. Only for this T17 seeded case, pre-seed the disposable `%LOCALAPPDATA%\MediaMatch` with synthetic sentinel files.
-9. Record only sentinel names, lengths, creation/last-write timestamps and the directory creation/last-write timestamps.
-10. Repeat installation and removal. The seeded directory and all recorded sentinel and directory metadata must remain unchanged before, during and after uninstall.
+4. Before Uninstall, start Microsoft Sysinternals Process Monitor with the same saved `Candidate-U-profile-paths` filter used by U-D.
+5. Open Settings > Apps > Installed apps > Media Match > Uninstall.
+6. For immediately before uninstall, while removal is visible and after the installed directory disappears, record existence and directory creation/last-write metadata. At each point record the remover and hook process image, PID and parent (Velopack `Update.exe` and any app uninstall-hook process), and whether each wrote under the isolated or default paths. Record the same three observation points for the seeded case. Show override inheritance from the observed destinations, not from environment dumps.
+7. Verify the installation and shortcut are removed.
+8. Verify the isolated settings and undo history remain.
+9. Reset the disposable image. Only for this T17 seeded case, pre-seed the disposable `%LOCALAPPDATA%\MediaMatch` with synthetic sentinel files.
+10. Record only sentinel names, lengths, creation/last-write timestamps and the directory creation/last-write timestamps.
+11. Repeat installation and removal with the same observer and saved filter. The seeded directory and all recorded sentinel and directory metadata must remain unchanged before, during and after uninstall.
 
-Keep separate evidence rows for the absent-profile and synthetic-seeded cases. For the absent case, any default-profile creation is FAIL. For the seeded case, any sentinel or recorded directory-metadata change is FAIL. Missing pre-install, during-uninstall or post-uninstall observation makes only that case BLOCKED; never substitute the other case. PASS only when both cases independently meet their criteria. Never inspect or delete a real profile.
+Keep separate evidence rows for the absent-profile and synthetic-seeded cases. For the absent case, any default-profile creation is FAIL. For the seeded case, any sentinel or recorded directory-metadata change is FAIL. Attribute any change to a process; an unattributed change leaves that case BLOCKED. Missing pre-install, during-uninstall or post-uninstall observation makes only that case BLOCKED; never substitute the other case. PASS only when both cases independently meet their criteria. Never inspect or delete a real profile.
 
 ### T1: first-run Home smoke
 
@@ -512,6 +521,17 @@ PASS requires:
 7. Revert the two original Copy sessions. Output count must fall `2 -> 1 -> 0`; both original sources remain unchanged.
 
 Run one mixed batch with one already-organized item and one real Copy. Only the real item may be applied, counted or journaled; the resulting History session contains exactly one record.
+
+### T7b: preview.7 template safety acceptance
+
+Repeat section 4 of `docs/releases/windows-0.3.0-preview.7-acceptance.md` with the exact Candidate U build, an explicit per-media template and an explicit disposable output root.
+
+1. Use movie and episode fixtures whose provider metadata contains hostile titles with `..` and `CON`. Preview twice and require the same contained destination each time. Each named warning must identify the unsafe field/token that caused deterministic sanitization.
+2. Test an unknown token and a missing required token. Require an actionable warning that names the token and category; require Apply to be unavailable and the inventory and History to remain unchanged.
+3. Save an invalid custom template, preview it and require a visible actionable invalid-template diagnostic, no applicable plan and unchanged inventory and History.
+4. Use an approved multi-disc music fixture. Preview only: require valid, contained proposed names but make `Warnings[0]` the actionable reason the item is not apply-ready; Apply must be unavailable and the inventory must remain unchanged. A missing approved fixture leaves this subcase BLOCKED without converting the other template checks to PASS.
+
+PASS only if the sanitization, unknown/missing-token and invalid-template cases independently meet the stated result, and the approved multi-disc preview remains not apply-ready through `Warnings[0]` with no inventory or History mutation.
 
 ### T2a-T2g: no-op guidance and accessibility
 
@@ -626,6 +646,30 @@ Narrator pass, on the maintainer's second Windows 11 PC:
 
 UIA pass and Narrator pass are separate. A passing UIA count does not pass speech.
 
+### T16: bounded long console stream
+
+Repeat Candidate S's long console stream on the exact Candidate U install. This procedure is separate from the 500-file live-region checks.
+
+1. Create 10,500 supported synthetic files under a disposable path:
+
+   ```powershell
+   New-Item -ItemType Directory -Force `
+     'C:\MM-Validation-U\media\10500-files' | Out-Null
+   1..10500 | ForEach-Object {
+     Set-Content -LiteralPath (
+       'C:\MM-Validation-U\media\10500-files\Stream.S01E{0:00000}.mkv' -f $_
+     ) -Value 'x'
+   }
+   ```
+
+2. Require the fixture count to be exactly `10500`, open `CommandConsolePane`, and run `scan "C:\MM-Validation-U\media\10500-files" --recursive`.
+3. While output is streaming, record at least one progress sample after 10,000 files have been emitted, the host responsiveness, and the visible output count. Continue to follow at the bottom for part of the stream and record that new progress appears without manual scrolling.
+4. Scroll away from the bottom while the command is still producing output. Verify the viewer does not force the user back to the end; then return to the bottom and verify following resumes.
+5. Require final status `Command status: Completed (exit 0)`, bounded retention of `1000 entries shown`, a discarded-entry count that accounts for the older events, and unchanged media/output inventories. Record the exact final retention text.
+6. Invoke `CommandConsoleCopyButton`, verify the copied text contains 1,000 retained lines in their displayed order, then invoke `CommandConsoleClearButton` and require `0 entries shown.` The command's final result and copy result must be retained in evidence before Clear.
+
+PASS only if at least 10,000 events are observed, retention remains bounded at 1,000, scroll-away is preserved, bottom following resumes, final exit 0 is visible, the 1,000 retained lines copy in order, Clear shows zero entries, and no media/output inventory changes occur. A missing stream, forced scroll during scroll-away, non-responsive host, retention failure, missing final result or unusable Copy/Clear is FAIL. BLOCKED only when the synthetic stream cannot be produced at all.
+
 ### F-07: positive-control-to-zero-delta provider count from #187
 
 Use a local counting provider or capture the provider HTTP request log.
@@ -679,13 +723,13 @@ Store only the redacted UI and inventory evidence. Never publish raw `settings.j
 
 | Issue | Procedure(s) | Result row(s) |
 |---|---|---|
-| #29 | T7, T2a-T2g, T5a, T6/T6b and T13b | T7, T2a-T2g, T5a, T6/T6b, T13b |
+| #29 | T7, T7b, T2a-T2g, T5a, T6/T6b and T13b | T7, T7b, T2a-T2g, T5a, T6/T6b, T13b |
 | #35 | T0, U-FR, T1, T2 and T11 | T0, U-FR, T1, T2, T11 |
 | #37 | T2 rendered-brand/titlebar criterion | T2 |
 | #39 | U-39 real Explorer drops | U-39 |
 | #41 | T4, F-07 and U-D | T4, F-07, U-D |
-| #44 | U-B, T12 and U-NAR | U-B, T12, U-NAR |
-| #46 | U-B plus T5/T6 host-equivalence walkthrough | U-B, T5, T6 |
+| #44 | U-B, T12, U-NAR and T16 | U-B, T12, U-NAR, T16 |
+| #46 | U-B, T16 plus T5/T6 host-equivalence walkthrough | U-B, T16, T5, T6 |
 | #47 | T4/F-07, U-D, T5, T6, T12 and U-NAR | T4, F-07, U-D, T5, T6, T12, U-NAR |
 | #61 | T2 minimum-size/titlebar criteria and U-B | T2, U-B |
 | #68 | T6 and U-68 | T6, U-68 |
@@ -693,7 +737,7 @@ Store only the redacted UI and inventory evidence. Never publish raw `settings.j
 | #73 | T2 paired-density check, T4 and T5a | T2, T4, T5a |
 | #74 | T4, T7, T2a-T2g, T5a, T6/T6b, T10 and T13b | T4, T7, T2a-T2g, T5a, T6/T6b, T10, T13b |
 | #86 | T2 About/shortcuts check, U-B and U-NAR | T2, U-B, U-NAR |
-| #138 | IDENTITY-POST plus U-UP, U-D, U-B, U-F, U-HC, T17-absent and T17-seeded | IDENTITY-POST, U-UP, U-D, U-B, U-F, U-HC-populated, U-HC-fatal-zero, T17-absent, T17-seeded |
+| #138 | IDENTITY-POST plus U-UP, U-D, U-B, U-F, U-HC, T16, T17-absent and T17-seeded | IDENTITY-POST, U-UP, U-D, U-B, U-F, U-HC-populated, U-HC-fatal-zero, T16, T17-absent, T17-seeded |
 | #167 | T12 and U-NAR announcements plus U-F scroll/focus evidence | T12, U-NAR, U-F |
 | #179 | T17-absent and T17-seeded | T17-absent, T17-seeded |
 | #180 | T5 help aliases | T5 |
@@ -851,17 +895,19 @@ Copy this table into the evidence README:
 | T6 | NOT RUN |  |  |
 | T6b | NOT RUN |  |  |
 | T7 | NOT RUN |  |  |
+| T7b | NOT RUN |  | `..`/`CON`, unknown/missing token, invalid template and multi-disc preview-only safety |
 | T9 | NOT RUN |  |  |
 | T10 | NOT RUN |  |  |
 | T11 | NOT RUN |  |  |
 | T12 | NOT RUN |  |  |
+| T16 | NOT RUN |  | At least 10,000 events, 1,000-entry retention, scroll-away/follow, final result, Copy and Clear |
 | T13 | NOT RUN |  | Use BLOCKED if a real Explorer drag is attempted but unavailable |
 | T13b | NOT RUN |  |  |
 | T14 | NOT RUN |  | Use BLOCKED if speech/audio evidence is unavailable |
 | T15 | NOT RUN |  | Use BLOCKED when the maintainer does not provide a real credential |
 | T17-absent | NOT RUN |  | Absent-profile installation and removal case only |
 | T17-seeded | NOT RUN |  | Synthetic-seeded installation and removal case only |
-| U-UP | NOT RUN |  | Preview.9 upgrade; use BLOCKED if preview.9 cannot be installed or one entry cannot be verified |
+| U-UP | NOT RUN |  | Preview.9 upgrade; BLOCKED only if preview.9 cannot be installed or policy prevents Setup; a duplicate entry is FAIL |
 | U-D | NOT RUN |  | Separate before/during/after log-routing and writer-attribution result |
 | U-FR | NOT RUN |  | Onboarding and Home are separate checks |
 | U-68 | NOT RUN |  | Require at least 10 UIA cancel outcomes |
@@ -874,7 +920,7 @@ Copy this table into the evidence README:
 | U-HC-populated | NOT RUN |  | Candidate U populated pair; 5-pixel rounded delta must be below 0.01 within 90 seconds |
 | U-HC-fatal-zero | NOT RUN |  | Candidate U zero-entry Fatal pair; 5-pixel rounded delta must be below 0.01 within 90 seconds |
 | F-07 | NOT RUN |  |  |
-| IDENTITY-POST | NOT RUN |  | STOP if master differs from U until coordinator-confirmed tree equality and actual-M identity-sensitive reruns |
+| IDENTITY-POST | NOT RUN |  | STOP if master differs from U; otherwise require release-workflow installer equality or all identity-sensitive reruns |
 
 Do not add subcheck PASS counts as additional test PASS counts. Report step-level verdicts first, then finding status.
 
