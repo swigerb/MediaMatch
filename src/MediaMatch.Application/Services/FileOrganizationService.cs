@@ -23,6 +23,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
     private readonly IUndoJournalService? _undoJournal;
     private readonly ReviewedPlanExecutionGuard? _reviewedPlanGuard;
     private readonly IMutationBoundary? _mutationBoundary;
+    private readonly IFileIdentityProvider? _fileIdentityProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FileOrganizationService"/> class.
@@ -37,7 +38,8 @@ public sealed class FileOrganizationService : IFileOrganizationService
         ILogger<FileOrganizationService>? logger = null,
         IUndoJournalService? undoJournal = null,
         ReviewedPlanExecutionGuard? reviewedPlanGuard = null,
-        IMutationBoundary? mutationBoundary = null)
+        IMutationBoundary? mutationBoundary = null,
+        IFileIdentityProvider? fileIdentityProvider = null)
     {
         ArgumentNullException.ThrowIfNull(previewService);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -48,6 +50,7 @@ public sealed class FileOrganizationService : IFileOrganizationService
         _undoJournal = undoJournal;
         _reviewedPlanGuard = reviewedPlanGuard;
         _mutationBoundary = mutationBoundary;
+        _fileIdentityProvider = fileIdentityProvider;
     }
 
     /// <inheritdoc/>
@@ -106,7 +109,11 @@ public sealed class FileOrganizationService : IFileOrganizationService
                     continue;
                 }
 
-                if (FileOrganizationNoOp.IsSameFileDestination(item, plan.Action))
+                if (FileOrganizationNoOp.IsSameFileDestination(
+                    item,
+                    plan.Action,
+                    _fileIdentityProvider,
+                    _logger))
                 {
                     var skipped = item with
                     {

@@ -363,6 +363,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ReFsCloneHandler>();
         services.AddSingleton<HardLinkHandler>();
         services.AddSingleton<FileCloneService>();
+        if (OperatingSystem.IsWindows())
+        {
+            services.AddSingleton<FileIdentityProvider>();
+            services.AddSingleton<IFileIdentityProvider>(
+                sp => sp.GetRequiredService<FileIdentityProvider>());
+        }
         services.AddSingleton<IHardLinkHandler>(sp => sp.GetRequiredService<HardLinkHandler>());
         services.AddSingleton<IFileCloneService>(sp => sp.GetRequiredService<FileCloneService>());
 #pragma warning restore CA1416

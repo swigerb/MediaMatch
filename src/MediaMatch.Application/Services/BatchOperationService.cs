@@ -16,6 +16,7 @@ public sealed class BatchOperationService : IBatchOperationService
     private readonly ILogger<BatchOperationService> _logger;
     private readonly int _maxConcurrency;
     private readonly IUndoService? _undoService;
+    private readonly IFileIdentityProvider? _fileIdentityProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BatchOperationService"/> class.
@@ -28,13 +29,15 @@ public sealed class BatchOperationService : IBatchOperationService
         IFileOrganizationService organizationService,
         ILogger<BatchOperationService>? logger = null,
         int maxConcurrency = 4,
-        IUndoService? undoService = null)
+        IUndoService? undoService = null,
+        IFileIdentityProvider? fileIdentityProvider = null)
     {
         ArgumentNullException.ThrowIfNull(organizationService);
         _organizationService = organizationService;
         _logger = logger ?? NullLogger<BatchOperationService>.Instance;
         _maxConcurrency = Math.Max(1, maxConcurrency);
         _undoService = undoService;
+        _fileIdentityProvider = fileIdentityProvider;
     }
 
     /// <inheritdoc/>
@@ -81,7 +84,9 @@ public sealed class BatchOperationService : IBatchOperationService
                 batchItem.NewPath = result.NewPath;
                 if (FileOrganizationNoOp.IsSameFileDestination(
                         result,
-                        plan.Action) ||
+                        plan.Action,
+                        _fileIdentityProvider,
+                        _logger) ||
                     FileOrganizationNoOp.HasAlreadyOrganizedMessage(result))
                 {
                     batchItem.Status = BatchFileStatus.Skipped;
