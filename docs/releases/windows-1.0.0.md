@@ -33,10 +33,13 @@ architecture. Updates are manual: download and run the new installer. Media
 Match does not check for updates in the app.
 
 Windows SmartScreen may show **Windows protected your PC** because the installer
-is unsigned. Check the installer's SHA-256 against the `SHA256SUMS` file
-published with this release. If the hashes match and you trust the installer,
-choose **More info > Run anyway**. If Smart App Control is on, Windows blocks
-unsigned apps; Media Match does not ask you to turn it off.
+is unsigned. Check the installer's SHA-256 against the checksum file published
+with this release: `SHA256SUMS.txt` for the x64 installer or
+`SHA256SUMS.win-arm64.txt` for the ARM64 installer. In PowerShell, run
+`Get-FileHash .\<installer name>` and compare the hash with the line for that
+installer (letter case does not matter). If the hashes match and you trust the
+installer, choose **More info > Run anyway**. If Smart App Control is on, Windows
+blocks unsigned apps; Media Match does not ask you to turn it off.
 
 This release also includes same-file identity detection (#190), focus recovery
 after cancelling Match or failing to revert History (#191), and the inline Home
@@ -56,10 +59,6 @@ conflict row as the only conflict interface (#195).
 - Same-file detection includes Windows volume/file identity and Unix device/inode
   identity where supported, with normalized path comparison as fallback
   ([#190](https://github.com/swigerb/MediaMatch/issues/190)).
-- After you cancel Match or a History revert fails, keyboard focus returns to a
-  usable review, History, Revert or search control instead of the title-bar
-  navigation controls
-  ([#191](https://github.com/swigerb/MediaMatch/issues/191)).
 - The #29 output-root boundary affects mixed movie/TV inputs only when their
   resolved output roots differ. In-place inputs and inputs with the same
   resolved root are valid. When movie and TV output locations differ, use the
