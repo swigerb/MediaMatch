@@ -789,6 +789,31 @@ exit /b %ERRORLEVEL%
 }
 
 Describe 'ux-audit reviewer tool allow-list' {
+    It 'documents that the interactive worker has no WinApp shell access' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $workerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-worker.ps1'
+        $documentationPath = Join-Path $repoRoot 'docs/ux-review-gate.md'
+        $worker = Get-Content -LiteralPath $workerPath -Raw
+        $documentation = Get-Content -LiteralPath $documentationPath -Raw
+
+        foreach ($rule in @(
+            'shell\(winapp run:\*\)',
+            'shell\(winapp ui inspect:\*\)',
+            'shell\(winapp ui screenshot:\*\)'
+        )) {
+            $worker | Should -Not -Match $rule
+        }
+        $allowed = @(
+            [regex]::Matches(
+                $worker,
+                "--allow-tool', '(shell\(winapp[^']*\))'"
+            ) | ForEach-Object { $_.Groups[1].Value }
+        )
+        $allowed | Should -HaveCount 0
+        $worker | Should -Match 'no WinApp shell access under -p'
+        $documentation | Should -Match 'worker has no WinApp shell access under `-p`'
+    }
+
     It 'denies the reviewer all WinApp shell access' {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $reviewerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
