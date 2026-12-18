@@ -147,27 +147,23 @@ public sealed class WindowsReleaseWorkflowTests
     {
         var workflow = File.ReadAllText(WorkflowPath);
 
-        Regex.Matches(workflow, @"-WaitSeconds 120").Count.Should().Be(5);
-        Regex.Matches(workflow, @"-PollIntervalSeconds 5").Count.Should().Be(5);
+        // Five state polls plus upload and download visibility retries.
+        Regex.Matches(workflow, @"-WaitSeconds 120").Count.Should().Be(7);
+        Regex.Matches(workflow, @"-PollIntervalSeconds 5").Count.Should().Be(7);
         Regex.Matches(
                 workflow,
-                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @")
+                @"Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @")
             .Count
             .Should()
             .Be(2);
         Regex.IsMatch(
                 workflow,
-                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @\(\s*'upload'")
+                @"Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @\(\s*'upload'")
             .Should()
             .BeTrue();
         Regex.IsMatch(
                 workflow,
-                @"Invoke-GhReleaseWithVisibilityRetry -Arguments @\(\s*'download'")
-            .Should()
-            .BeTrue();
-        workflow.Contains(
-                @"(?im)^\s*release not found\s*$",
-                StringComparison.Ordinal)
+                @"Invoke-GhReleaseWithVisibilityRetry\.ps1 -Arguments @\(\s*'download'")
             .Should()
             .BeTrue();
         workflow.Should().NotContain("--clobber");
@@ -1007,7 +1003,9 @@ public sealed class WindowsReleaseWorkflowTests
 
         using var fixture = new WindowsReleaseFixture();
         fixture.MutateNupkgInnerAssembly();
-        fixture.Verify(expectedSuccess: false, expectedError: "ProductVersion");
+        fixture.Verify(
+            expectedSuccess: false,
+            expectedError: "Nupkg MediaMatch.App.dll ProductVersion");
     }
 
     private sealed class NativePathCommandFixture : IDisposable
@@ -1689,7 +1687,43 @@ public sealed class WindowsReleaseWorkflowTests
                     "MediaMatch.Desktop-win-x64-preview-Setup.exe");
                 File.Copy(systemBinary, setupPath, true);
             }
+            var signature = ProcessSignatureStatus(
+                Path.Combine(_expected, "MediaMatch.Desktop-win-x64-preview-Setup.exe"));
+            signature.Should().Be(
+                "Valid",
+                "the live Authenticode fixture must not pass an unsigned or unknown status");
             RefreshReleaseMetadata();
+        }
+
+        private static string ProcessSignatureStatus(string path)
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "pwsh",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-NoLogo");
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-NonInteractive");
+            start.ArgumentList.Add("-Command");
+            start.ArgumentList.Add(
+                "$signature = Get-AuthenticodeSignature -LiteralPath " +
+                $"'{path.Replace("'", "''")}'; Write-Output $signature.Status");
+
+            using var process = Process.Start(start) ??
+                throw new InvalidOperationException("Unable to start pwsh.");
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            process.ExitCode.Should().Be(
+                0,
+                "stdout: {0}\nstderr: {1}",
+                stdout,
+                stderr);
+            return stdout.Trim();
         }
 
         public void MutateNupkgPayload(string mutation)
