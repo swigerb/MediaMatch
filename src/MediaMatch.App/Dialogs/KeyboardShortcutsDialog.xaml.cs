@@ -12,6 +12,11 @@ public sealed partial class KeyboardShortcutsDialog : ContentDialog
     public KeyboardShortcutsDialog()
     {
         InitializeComponent();
+        Opened += (_, _) =>
+        {
+            if (XamlRoot is not null)
+                ShortcutScrollViewer.MaxHeight = Math.Max(360, XamlRoot.Size.Height - 160);
+        };
         PreviewKeyDown += (_, args) =>
         {
             var offset = args.Key switch

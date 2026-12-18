@@ -465,6 +465,31 @@ public sealed class ConsoleViewModelTests
         ConsolePaneLayoutPolicy.EntryLayoutState(paneWidth).Should().Be(expectedState);
 
     [Fact]
+    public void ConsolePaneLayoutPolicy_MinimumWindow_ReservesWorkspaceAndConsole()
+    {
+        var available = ConsolePaneLayoutPolicy.AvailableConsoleHeight(
+            viewportHeight: 640,
+            titleHeight: 48,
+            footerHeight: 40,
+            splitterHeight: 8);
+
+        available.Should().Be(244);
+        ConsolePaneLayoutPolicy.ClampConsoleHeight(0, available)
+            .Should().Be(220);
+        (ConsolePaneLayoutPolicy.MinimumWorkspaceHeight + 8 + available)
+            .Should().BeLessThanOrEqualTo(640 - 48 - 40);
+    }
+
+    [Theory]
+    [InlineData("Apply move to 2 file(s) from reviewed plan rename.json?", "Confirm rename plan")]
+    [InlineData("Remove the local IMDb index? This disables offline IMDb matching.", "Confirm local IMDb index removal")]
+    [InlineData("Run an external command?", "Confirm command action")]
+    public void ConsoleInteractionPresentation_ConfirmationTitle_UsesSafeTaskSpecificCopy(
+        string prompt,
+        string expected) =>
+        ConsoleInteractionPresentation.ConfirmationTitle(prompt).Should().Be(expected);
+
+    [Fact]
     public async Task ExecuteAsync_Failure_KeepsRawExceptionOutOfObservableStateAndLogsIt()
     {
         var logger = new RecordingLogger<ConsoleViewModel>();

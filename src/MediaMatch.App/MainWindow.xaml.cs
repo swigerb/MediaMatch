@@ -22,8 +22,10 @@ public sealed partial class MainWindow : Window
 {
     private const double MinimumWidthInEffectivePixels = 520;
     private const double MinimumHeightInEffectivePixels = 640;
-    private const double MinimumConsoleHeight = 220;
-    private const double MaximumConsoleHeight = 520;
+    private const double MinimumConsoleHeight =
+        ConsolePaneLayoutPolicy.MinimumConsoleHeight;
+    private const double MaximumConsoleHeight =
+        ConsolePaneLayoutPolicy.MaximumConsoleHeight;
     private const double DefaultConsoleHeight = 240;
 
     private readonly DispatcherTimer _splashTimer;
@@ -32,6 +34,8 @@ public sealed partial class MainWindow : Window
     private XamlRoot? _observedXamlRoot;
     private bool _isProgrammaticSelection;
     private double _consoleHeight = DefaultConsoleHeight;
+    private double _consoleRestoreHeight = DefaultConsoleHeight;
+    private bool _isConsoleHeightExpanded;
 
     public MainWindow()
     {
@@ -61,6 +65,7 @@ public sealed partial class MainWindow : Window
                 VirtualKeyModifiers.None);
         }
         ConsolePane.ToggleRequested += (_, _) => ToggleConsoleVisibility();
+        ConsolePane.ExpandRequested += (_, _) => ToggleConsoleHeight();
         NavView.Loaded += (_, _) =>
         {
             if (NavView.SettingsItem is DependencyObject settingsItem)
@@ -127,7 +132,9 @@ public sealed partial class MainWindow : Window
     {
         ApplyMinimumWindowSize();
         if (ConsolePane.Visibility == Visibility.Visible)
-            SetConsoleHeight(_consoleHeight);
+            SetConsoleHeight(
+                _isConsoleHeightExpanded ? AvailableConsoleHeight : _consoleHeight,
+                _isConsoleHeightExpanded);
     }
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
@@ -290,7 +297,9 @@ public sealed partial class MainWindow : Window
                 _consoleReturnFocus =
                     FocusManager.GetFocusedElement(xamlRoot) as DependencyObject;
             ConsoleContentRow.MinHeight = MinimumConsoleHeight;
-            SetConsoleHeight(_consoleHeight);
+            SetConsoleHeight(
+                _isConsoleHeightExpanded ? AvailableConsoleHeight : _consoleHeight,
+                _isConsoleHeightExpanded);
             ConsoleSplitter.Visibility = Visibility.Visible;
             ConsolePane.Visibility = Visibility.Visible;
             ConsolePane.ViewModel.IsExpanded = true;
@@ -310,10 +319,12 @@ public sealed partial class MainWindow : Window
     }
 
     // A fixed-height console can make the grid's desired size exceed the window on restore.
-    private double AvailableConsoleHeight => Math.Clamp(
-        ConsoleLayoutGrid.XamlRoot.Size.Height - TitleRow.Height.Value - FooterRow.Height.Value
-            - WorkspaceRow.MinHeight - ConsoleSplitter.Height,
-        MinimumConsoleHeight, MaximumConsoleHeight);
+    private double AvailableConsoleHeight =>
+        ConsolePaneLayoutPolicy.AvailableConsoleHeight(
+            ConsoleLayoutGrid.XamlRoot.Size.Height,
+            TitleRow.Height.Value,
+            FooterRow.Height.Value,
+            ConsoleSplitter.Height);
 
     private void ConsoleSplitter_ResizeRequested(
         object sender,
@@ -329,15 +340,34 @@ public sealed partial class MainWindow : Window
             GridSplitterResizeTarget.Maximum => maximum,
             _ => ConsoleContentRow.ActualHeight + e.HeightDelta
         };
-        SetConsoleHeight(Math.Clamp(requested, MinimumConsoleHeight, maximum));
+        SetConsoleHeight(
+            requested,
+            e.Target == GridSplitterResizeTarget.Maximum);
     }
 
-    private void SetConsoleHeight(double height)
+    private void ToggleConsoleHeight()
     {
-        _consoleHeight = height;
+        if (ConsolePane.Visibility != Visibility.Visible)
+            return;
+
+        if (_isConsoleHeightExpanded)
+        {
+            SetConsoleHeight(_consoleRestoreHeight);
+            return;
+        }
+
+        _consoleRestoreHeight = ConsoleContentRow.ActualHeight;
+        SetConsoleHeight(AvailableConsoleHeight, isExpanded: true);
+    }
+
+    private void SetConsoleHeight(double height, bool isExpanded = false)
+    {
         var available = AvailableConsoleHeight;
+        _consoleHeight = ConsolePaneLayoutPolicy.ClampConsoleHeight(height, available);
+        _isConsoleHeightExpanded = isExpanded && _consoleHeight >= available;
         ConsoleContentRow.MaxHeight = available;
-        ConsoleContentRow.Height = new GridLength(Math.Min(height, available));
+        ConsoleContentRow.Height = new GridLength(_consoleHeight);
+        ConsolePane.SetHeightExpansionState(_isConsoleHeightExpanded);
     }
 
     private void ConfigureConsole()

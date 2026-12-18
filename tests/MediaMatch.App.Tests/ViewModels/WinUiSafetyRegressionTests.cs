@@ -1909,7 +1909,8 @@ public sealed class WinUiSafetyRegressionTests
         console.Should().Contain("await ShowDialogAsync(dialog)", Exactly.Twice(),
             "both confirmation and candidate selection must use the platform dialog helper");
         console.Should().Contain("return await _dialogService.ShowAsync(dialog);");
-        console.Should().Contain("Title = \"Media Match command\"");
+        console.Should().Contain("ConsoleInteractionPresentation.ConfirmationTitle(prompt)");
+        console.Should().Contain("CreateDialog(\"Select a match\", null, \"Cancel\", content)");
 
         var callSites = new[]
         {
@@ -1956,11 +1957,13 @@ public sealed class WinUiSafetyRegressionTests
         splitterCode.Should().Contain("case VirtualKey.Down:");
         splitterCode.Should().Contain("case VirtualKey.Home:");
         splitterCode.Should().Contain("case VirtualKey.End:");
-        code.Should().Contain("MinimumConsoleHeight = 220");
-        code.Should().Contain("MaximumConsoleHeight = 520");
-        code.Should().Contain("Math.Clamp(requested, MinimumConsoleHeight, maximum)");
-        code.Should().Contain("ConsoleLayoutGrid.XamlRoot.Size.Height");
-        code.Should().Contain("new GridLength(Math.Min(height, available))");
+        code.Should().Contain("ConsolePaneLayoutPolicy.MinimumConsoleHeight");
+        code.Should().Contain("ConsolePaneLayoutPolicy.MaximumConsoleHeight");
+        code.Should().Contain("ConsolePaneLayoutPolicy.AvailableConsoleHeight");
+        code.Should().Contain("ConsolePaneLayoutPolicy.ClampConsoleHeight");
+        code.Should().Contain("ToggleConsoleHeight()");
+        code.Should().Contain("SetHeightExpansionState");
+        paneXaml.Should().Contain("CommandConsoleExpandButton");
         paneXaml.Should().NotContain("MaxHeight=\"260\"");
     }
 
@@ -2116,6 +2119,39 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("args.Item is LogEntryViewModel");
         codeBehind.Should().Contain("args.Item is TraceEntryViewModel");
         codeBehind.Split("AutomationProperties.SetName(args.ItemContainer, entry.AutomationName)").Should().HaveCount(3);
+    }
+
+    [Fact]
+    public void LogViewer_UsesOneResponsiveToolbarAndSuccessfulExportOnlyOpenAction()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml");
+        var code = Read("src/MediaMatch.App/Dialogs/LogViewerDialog.xaml.cs");
+        var document = XDocument.Parse(xaml);
+
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "CommandBar")
+            .Should().ContainSingle();
+        xaml.Should().Contain("IsDynamicOverflowEnabled=\"True\"")
+            .And.Contain("MaxWidth=\"960\"")
+            .And.Contain("DiagnosticsOpenExportedFileButton")
+            .And.Contain("TextWrapping=\"WrapWholeWords\"");
+        xaml.Should().NotContain("FullSizeDesired=\"True\"");
+        code.Should().Contain("ViewModel.CanOpenExportedFile")
+            .And.Contain("StorageFile.GetFileFromPathAsync(path)")
+            .And.Contain("Launcher.LaunchFileAsync(file)");
+    }
+
+    [Fact]
+    public void KeyboardShortcuts_RemovesScrollerFocusOutlineAndBoundsToViewport()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml");
+        var code = Read("src/MediaMatch.App/Dialogs/KeyboardShortcutsDialog.xaml.cs");
+
+        xaml.Should().Contain("IsTabStop=\"True\"")
+            .And.Contain("BorderThickness=\"0\"")
+            .And.Contain("UseSystemFocusVisuals=\"True\"");
+        code.Should().Contain("ShortcutScrollViewer.MaxHeight")
+            .And.Contain("XamlRoot.Size.Height - 160");
     }
 
     [Fact]
