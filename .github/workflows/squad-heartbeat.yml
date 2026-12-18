@@ -7,13 +7,9 @@ on:
   # React to completed work or new squad work
   issues:
     types: [closed, labeled]
-  # pull_request_target (not pull_request): GITHUB_TOKEN is forced read-only
-  # for `pull_request` events triggered by a fork, so write steps below
-  # (addLabels/createComment) 403 on fork PR closes.
-  # Safe here because the checkout step below has no `ref:` override, so it
-  # always checks out the BASE ref — no fork code or fork-controlled input
-  # is ever read or executed by this job.
-  pull_request_target:
+  # Fork closures are skipped by the job guard below and remain covered by
+  # the scheduled, issue, and manual triage paths instead.
+  pull_request:
     types: [closed]
 
   # Manual trigger
@@ -27,9 +23,12 @@ permissions:
 
 jobs:
   heartbeat:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: Check triage script
         id: check-script
