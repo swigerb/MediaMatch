@@ -1,5 +1,9 @@
 # Candidate U native retest runbook
 
+For the re-cut 1.0.0 Candidate V two-PC native retest, apply this runbook with
+[Candidate V native retest delta](candidate-v-native-retest-delta.md). The U and
+V evidence are separate exact builds; do not carry either verdict forward.
+
 This is the executable native retest runbook for Microsoft Scout. It validates Candidate U on a separate Windows 11 PC while the maintainer watches. It follows the Candidate S and Candidate T terminology and finding layout:
 
 - Candidate S report on branch `origin/docs/native-validation-s-20261217-public`: `docs/validation/2026-12-17-candidate-s/README.md`

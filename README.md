@@ -20,10 +20,10 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is a Windows 11 x64 WinUI 3 desktop app and a cross-platform CLI. The first release after 1.0 also provides a native Windows ARM64 desktop package. The Windows 11 right-click context menu is excluded.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is Windows 11 x64 and native ARM64 WinUI 3 desktop packages plus a cross-platform CLI. The Windows 11 right-click context menu is excluded.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **1.0 scope status:** `1.0.0` is the prepared repository source version. This status is neutral to package, publication, and native acceptance results: no delivery or sign-off result is implied before it is separately verified. The supported scope is the Windows 11 x64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
+> **1.0 scope status:** `1.0.0` is Candidate V in the prepared repository source. This status is neutral to package, publication, and native acceptance results: no delivery or sign-off result is implied before it is separately verified. The supported scope is the Windows 11 x64 and ARM64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
 
 The [command compatibility matrix](docs/cli-command-parity.md) separates current source behavior, accepted host differences, and ongoing safety gates. Candidate S/T results are historical and are not evidence for later source or package revisions.
 
@@ -31,7 +31,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 
 | Area | Status |
 |------|--------|
-| Native Windows GUI | **Preview source; planned for 1.0** — Windows 11 x64 only in the stable scope |
+| Native Windows GUI | **Preview source; 1.0 packaging prepared** — Windows 11 x64 and native ARM64 packages; native acceptance pending |
 | Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
 | Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
@@ -44,7 +44,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
 | macOS/Linux/Uno and WebAssembly | **GUI preview** — macOS/Linux GUI builds are not the stable desktop target, and Home **Rename** remains disabled there; WebAssembly is not included in 1.0 |
 | CLI contract | **Planned for 1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans form the cross-platform CLI scope |
-| Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; the first post-1.0 lane packages native Windows ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
+| Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented; Candidate V packages native Windows x64 and ARM64, Linux ARM64 remains cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
 | Automatic updates | **Not implemented** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0 |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
@@ -154,8 +154,8 @@ These helpers are implemented components, not a claim that every entry point use
 
 | Platform or route | 1.0 support status | Availability and limitations |
 |---|---|---|
-| **Windows 11 x64 WinUI GUI** | Supported target | Setup package route; installer behavior and upgrade evidence must be verified before delivery. |
-| **Windows 11 ARM64 WinUI GUI** | First release after 1.0 | Native `win-arm64` Velopack package alongside the x64 package; Snapdragon-native acceptance is a maintainer verification gate. |
+| **Windows 11 x64 WinUI GUI** | Supported target (native acceptance pending) | Setup package route; installer behavior and upgrade evidence must be verified before delivery. |
+| **Windows 11 ARM64 WinUI GUI** | Supported target (native acceptance pending) | Native `win-arm64` Velopack package alongside the x64 package; Snapdragon-native acceptance is a maintainer verification gate. |
 | **CLI win-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
 | **CLI linux-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
 | **CLI osx-arm64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
@@ -189,10 +189,10 @@ Use only a package and matching evidence that a maintainer explicitly supplies. 
 [1.0.0 release notes](docs/releases/windows-1.0.0.md) describe the
 supported scope, package identity, upgrade route, limitations, and evidence boundaries.
 
-The 1.0.0 stable artifact name is `MediaMatch.Desktop-win-x64-Setup.exe`. The first release after
-1.0 also supplies `MediaMatch.Desktop-win-arm64-Setup.exe` on the `win-arm64` channel, as
-described in the prepared [1.1.0 release notes](docs/releases/windows-1.1.0.md). Download the
-installer that matches the device architecture. Package metadata and shortcuts use
+The 1.0.0 stable artifact names are `MediaMatch.Desktop-win-x64-Setup.exe` for `win-x64`
+and `MediaMatch.Desktop-win-arm64-Setup.exe` for `win-arm64`, as described in the
+[1.0.0 release notes](docs/releases/windows-1.0.0.md). Download the installer that matches the
+device architecture. Package metadata and shortcuts use
 **Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
 per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the
 `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under
@@ -224,7 +224,7 @@ Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identit
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
-- **Windows GUI**: Windows 11 x64 in the 1.0 scope and Windows 11 ARM64 beginning with the first post-1.0 release. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
+- **Windows GUI**: Windows 11 x64 and native ARM64 in Candidate V's 1.0 scope. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain

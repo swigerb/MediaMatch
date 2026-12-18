@@ -14,6 +14,7 @@ package, publication, and native-acceptance status. It makes no release or
 sign-off claim.
 
 ### Added
+- Windows 1.0.0 Candidate V packages include native `win-x64` and `win-arm64` Velopack installers for the Windows desktop app
 - Unified metadata provider resolution with keyless TVMaze and Wikidata fallbacks, resilient caching, and provider-specific diagnostics
 - Optional OMDb provider with protected API-key storage and credential recovery
 - Keyless AniList and Jikan anime providers, plus a hardened Wikidata movie provider
@@ -30,6 +31,9 @@ sign-off claim.
 - macOS x64 cross-platform CI uses the `macos-26-intel` runner and retains native CLI smoke coverage
 
 ### Fixed
+- Same-file identity now uses Windows volume/file identity and Unix device/inode identity, with normalized path fallback (#190)
+- Match cancellation and History revert include hardened focus recovery, with native validation recorded separately (#191)
+- Removed unreachable conflict-dialog code; the shipped inline conflict row is the only conflict UI and unresolved conflicts block Apply (#195)
 - Rename review, minimum-width layout, dialog theming, preset/editor reachability, console/plan presentation, and keyboard-accessible actions across the tested source UI
 - Provider authentication failures now report errors with nonzero CLI exit codes
 - Unknown CLI options, template syntax, and legacy/compatibility invocation combinations fail with usage or authentication errors instead of misleading success
