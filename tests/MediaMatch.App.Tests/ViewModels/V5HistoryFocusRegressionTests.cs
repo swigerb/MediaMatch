@@ -62,6 +62,40 @@ public sealed class V5HistoryFocusRegressionTests
         completionSnapshots.Should().Equal(
             ("Reverted 1 operation.", 1),
             ("Reverted 1 operation.", 0));
+        viewModel.LastRevertSucceeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FailedRevert_CompletesFocusRecoveryWithoutChangingErrorAnnouncement()
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = CreateEntry(
+            DateTimeOffset.UtcNow,
+            "failed",
+            sessionId);
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync([entry]);
+        undo.Setup(service => service.UndoSessionAsync(
+                sessionId,
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("destination is read-only"));
+        var viewModel = new HistoryViewModel(
+            undo.Object,
+            confirmRevertSession: _ => Task.FromResult(true));
+        var completionCount = 0;
+        viewModel.RevertCompleted += (_, _) => completionCount++;
+
+        await viewModel.LoadHistoryCommand.ExecuteAsync(null);
+        await viewModel.RevertSelectedCommand.ExecuteAsync(null);
+
+        completionCount.Should().Be(1);
+        viewModel.StatusMessage.Should()
+            .Be("Revert error: destination is read-only");
+        viewModel.Sessions.Should().ContainSingle();
+        viewModel.LastUndoSummary.Should().BeEmpty();
+        viewModel.LastUndoResults.Should().BeEmpty();
+        viewModel.LastRevertSucceeded.Should().BeFalse();
     }
 
     private static UndoEntry CreateEntry(

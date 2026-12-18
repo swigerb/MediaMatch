@@ -96,13 +96,15 @@ public sealed partial class HistoryPage : Page
             RestoreHistoryRevertFocus(
                 previousSessionIndex,
                 focusTarget,
-                originalFocusState));
+                originalFocusState,
+                ViewModel.LastRevertSucceeded));
     }
 
     private void RestoreHistoryRevertFocus(
         int previousSessionIndex,
         Control focusTarget,
         FocusState originalFocusState,
+        bool restoreResultHeader,
         int retryCount = 0)
     {
         var focusedElement =
@@ -122,42 +124,46 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        LastUndoResultExpander.UpdateLayout();
-        var headerToggle =
-            FindDescendant<ToggleButton>(
-                LastUndoResultExpander,
-                toggle =>
-                    toggle.Name == "ExpanderHeader" &&
-                    toggle.IsLoaded &&
-                    toggle.Visibility == Visibility.Visible) ??
-            FindDescendant<ToggleButton>(
-                LastUndoResultExpander,
-                toggle =>
-                    toggle.IsLoaded &&
-                    toggle.Visibility == Visibility.Visible);
-        if (headerToggle is not null)
+        if (restoreResultHeader)
         {
-            AutomationProperties.SetAutomationId(
-                headerToggle,
-                "HistoryRevertResultToggle");
-            headerToggle.UseSystemFocusVisuals = true;
-            var focusState =
-                originalFocusState == FocusState.Keyboard
-                    ? FocusState.Keyboard
-                    : FocusState.Programmatic;
-            if (headerToggle.Focus(focusState))
-                return;
-        }
+            LastUndoResultExpander.UpdateLayout();
+            var headerToggle =
+                FindDescendant<ToggleButton>(
+                    LastUndoResultExpander,
+                    toggle =>
+                        toggle.Name == "ExpanderHeader" &&
+                        toggle.IsLoaded &&
+                        toggle.Visibility == Visibility.Visible) ??
+                FindDescendant<ToggleButton>(
+                    LastUndoResultExpander,
+                    toggle =>
+                        toggle.IsLoaded &&
+                        toggle.Visibility == Visibility.Visible);
+            if (headerToggle is not null)
+            {
+                AutomationProperties.SetAutomationId(
+                    headerToggle,
+                    "HistoryRevertResultToggle");
+                headerToggle.UseSystemFocusVisuals = true;
+                var focusState =
+                    originalFocusState == FocusState.Keyboard
+                        ? FocusState.Keyboard
+                        : FocusState.Programmatic;
+                if (headerToggle.Focus(focusState))
+                    return;
+            }
 
-        if (retryCount == 0)
-        {
-            DispatcherQueue.TryEnqueue(() =>
-                RestoreHistoryRevertFocus(
-                    previousSessionIndex,
-                    focusTarget,
-                    originalFocusState,
-                    retryCount + 1));
-            return;
+            if (retryCount == 0)
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                    RestoreHistoryRevertFocus(
+                        previousSessionIndex,
+                        focusTarget,
+                        originalFocusState,
+                        restoreResultHeader,
+                        retryCount + 1));
+                return;
+            }
         }
 
         var sessionIndex = FocusReturnPolicy.SelectHistorySessionIndex(
@@ -220,14 +226,16 @@ public sealed partial class HistoryPage : Page
         };
 
     private static bool IsUsableFocusedElement(DependencyObject? element) =>
-        element switch
-        {
-            null => false,
-            Control control => CanReceiveFocus(control),
-            FrameworkElement frameworkElement =>
-                frameworkElement is { IsLoaded: true, Visibility: Visibility.Visible },
-            _ => true
-        };
+        FocusReturnPolicy.IsUsableFocusedElement(
+            hasElement: element is not null,
+            isControl: element is Control,
+            isFrameworkElement: element is FrameworkElement,
+            isLoaded: element is FrameworkElement
+                { IsLoaded: true },
+            isEnabled: element is not Control control ||
+                control.IsEnabled,
+            isVisible: element is not FrameworkElement frameworkElement ||
+                frameworkElement.Visibility == Visibility.Visible);
 
     private static T? FindDescendant<T>(
         DependencyObject root,

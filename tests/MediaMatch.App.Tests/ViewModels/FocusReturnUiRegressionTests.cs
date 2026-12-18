@@ -64,6 +64,7 @@ public sealed class FocusReturnUiRegressionTests
         code.Should().Contain(
                 "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
             .And.Contain("FocusReturnPolicy.ShouldRestore(")
+            .And.Contain("ViewModel.LastRevertSucceeded")
             .And.Contain("FindDescendant<ToggleButton>")
             .And.Contain("\"ExpanderHeader\"")
             .And.Contain(
@@ -92,9 +93,24 @@ public sealed class FocusReturnUiRegressionTests
                 "FocusManager.GetFocusedElement(XamlRoot)asDependencyObject")
             .And.Contain(
                 "FocusReturnPolicy.ResolveFocusIdentity(AutomationProperties.GetAutomationId(focusedElement),GetElementName(focusedElement))")
+            .And.Contain(
+                "FocusReturnPolicy.IsUsableFocusedElement(")
             .And.Contain("FrameworkElementframeworkElement=>frameworkElement.Name")
             .And.NotContain(
                 "focusedAutomationId:focusedElementisnull?null:AutomationProperties.GetAutomationId(focusedElement)");
+    }
+
+    [Fact]
+    public void HomePage_ResolvesCandidateIdentityThroughHeadlessPolicy()
+    {
+        var compactCode = string.Concat(
+            Read("src/MediaMatch.App/Pages/HomePage.xaml.cs")
+                .Where(character => !char.IsWhiteSpace(character)));
+
+        compactCode.Should()
+            .Contain("FocusReturnPolicy.ResolveCandidateIdentity(")
+            .And.NotContain(
+                "AutomationProperties.GetAutomationId(control)??fallbackAutomationId");
     }
 
     private static string Read(string relativePath) =>
