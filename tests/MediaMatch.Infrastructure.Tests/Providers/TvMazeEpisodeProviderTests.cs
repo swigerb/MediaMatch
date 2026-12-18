@@ -27,6 +27,15 @@ public sealed class TvMazeEpisodeProviderTests
     };
 
     [Fact]
+    public void Capabilities_DeclareLocalizedEpisodeTitlesUnsupported()
+    {
+        var provider = CreateProvider(SingleResponseHandler(HttpStatusCode.OK, "[]"));
+
+        ((IEpisodeProviderCapabilities)provider)
+            .SupportsLocalizedEpisodeTitles.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task SearchAsync_ValidAndMalformedResults_PreservesAmbiguousCandidates()
     {
         const string json = """

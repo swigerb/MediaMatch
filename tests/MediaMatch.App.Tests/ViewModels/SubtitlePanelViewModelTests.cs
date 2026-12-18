@@ -3,6 +3,7 @@ using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -55,6 +56,103 @@ public sealed class SubtitlePanelViewModelTests
 
         vm.NeedsLogin.Should().BeFalse();
         vm.StatusMessage.Should().Contain("0 subtitle(s) found");
+    }
+
+    [Fact]
+    public async Task FindAsync_AuthenticationFailure_OpensCriticalDiagnosticInsteadOfEmptyStatus()
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(true);
+        provider
+            .Setup(service => service.SearchAsync(
+                "Episode",
+                "en",
+                It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                diagnostics.RecordAuthenticationFailure(
+                    "OpenSubtitles",
+                    System.Net.HttpStatusCode.Unauthorized,
+                    "opensubtitles_api_key");
+                return Task.FromResult<IReadOnlyList<SubtitleDescriptor>>([]);
+            });
+        var vm = CreateViewModel(provider.Object, diagnostics);
+        vm.SearchQuery = "Episode";
+        vm.SelectedLanguageIndex = 1;
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.Results.Should().BeEmpty();
+        vm.HasSearchFailure.Should().BeTrue();
+        vm.SearchFailureMessage.Should().Contain("HTTP 401");
+        vm.SearchFailureRequiresConfiguration.Should().BeTrue();
+        vm.StatusMessage.Should().NotContain("0 subtitle(s) found");
+    }
+
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.TooManyRequests, "rate-limited")]
+    [InlineData(System.Net.HttpStatusCode.ServiceUnavailable, "HTTP 503")]
+    [InlineData(null, "Check the connection")]
+    public async Task FindAsync_RequestFailure_ReportsFailureWithoutProviderExceptionDetails(
+        System.Net.HttpStatusCode? statusCode,
+        string expectedMessage)
+    {
+        var diagnostics = new ProviderFailureDiagnostics();
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(true);
+        provider
+            .Setup(service => service.SearchAsync(
+                "Episode",
+                "en",
+                It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                diagnostics.RecordRequestFailure("OpenSubtitles", statusCode);
+                return Task.FromResult<IReadOnlyList<SubtitleDescriptor>>([]);
+            });
+        var vm = CreateViewModel(provider.Object, diagnostics);
+        vm.SearchQuery = "Episode";
+        vm.SelectedLanguageIndex = 1;
+
+        await vm.FindCommand.ExecuteAsync(null);
+
+        vm.HasSearchFailure.Should().BeTrue();
+        vm.SearchFailureMessage.Should().Contain(expectedMessage);
+        vm.StatusMessage.Should().NotContain("0 subtitle(s) found");
+        vm.SearchFailureMessage.Should().NotContain("secret");
+    }
+
+    [Fact]
+    public async Task FindAsync_StaleFailure_DoesNotReplaceNewerEmptySuccess()
+    {
+        var oldResult =
+            new TaskCompletionSource<IReadOnlyList<SubtitleDescriptor>>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new Mock<ISubtitleProvider>();
+        provider.SetupGet(service => service.IsAvailable).Returns(true);
+        provider.Setup(service => service.SearchAsync(
+                "Old",
+                "all",
+                It.IsAny<CancellationToken>()))
+            .Returns(oldResult.Task);
+        provider.Setup(service => service.SearchAsync(
+                "Current",
+                "all",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var vm = CreateViewModel(provider.Object);
+        vm.SearchQuery = "Old";
+        var oldSearch = vm.FindCommand.ExecuteAsync(null);
+        vm.SearchQuery = "Current";
+
+        await vm.FindCommand.ExecuteAsync(null);
+        oldResult.SetResult([]);
+        await oldSearch;
+
+        vm.HasSearchFailure.Should().BeFalse();
+        vm.StatusMessage.Should().Be("0 subtitle(s) found.");
+        vm.IsSearching.Should().BeFalse();
     }
 
     [Fact]
@@ -136,6 +234,111 @@ public sealed class SubtitlePanelViewModelTests
                 It.IsAny<CancellationToken>()), Times.Once);
             vm.Results.Should().ContainSingle();
             vm.StatusMessage.Should().Be("1 subtitle(s) found.");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadDroppedVideosAsync_ChangedSources_UpdateSameFolderDefault()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subtitle_drop_").FullName;
+        var secondRoot = Directory.CreateTempSubdirectory("mediamatch_subtitle_drop_").FullName;
+        try
+        {
+            var first = Path.Combine(root, "First.mkv");
+            var second = Path.Combine(secondRoot, "Second.mp4");
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(second, "second");
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchAsync(
+                    It.IsAny<string>(),
+                    "all",
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+            var vm = CreateViewModel(provider.Object);
+
+            await vm.LoadDroppedVideosAsync([first]);
+            vm.DestinationFolder.Should().Be(root);
+            vm.DestinationDisplayText.Should()
+                .Be($"Same folder as source video ({root})");
+
+            await vm.LoadDroppedVideosAsync([second]);
+            vm.SourceVideoPath.Should().Be(second);
+            vm.DestinationFolder.Should().Be(secondRoot);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(secondRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadDroppedVideosAsync_CustomDestination_SurvivesSourceChanges()
+    {
+        var sourceRoot = Directory.CreateTempSubdirectory("mediamatch_subtitle_source_").FullName;
+        var customRoot = Directory.CreateTempSubdirectory("mediamatch_subtitle_custom_").FullName;
+        try
+        {
+            var video = Path.Combine(sourceRoot, "Episode.mkv");
+            await File.WriteAllTextAsync(video, "video");
+            var picker = new Mock<App.Services.IFolderPickerService>();
+            picker.Setup(service => service.PickFolderAsync())
+                .ReturnsAsync(customRoot);
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+            var vm = new SubtitlePanelViewModel(
+                provider.Object,
+                Mock.Of<ISubtitleDownloadService>(),
+                picker.Object,
+                NullLogger<SubtitlePanelViewModel>.Instance);
+
+            await vm.ChooseDestinationCommand.ExecuteAsync(null);
+            await vm.LoadDroppedVideosAsync([video]);
+
+            vm.DestinationFolder.Should().Be(customRoot);
+        }
+        finally
+        {
+            Directory.Delete(sourceRoot, recursive: true);
+            Directory.Delete(customRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadDroppedVideosAsync_UnsupportedDrop_PreservesValidSource()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_subtitle_invalid_").FullName;
+        try
+        {
+            var video = Path.Combine(root, "Episode.mkv");
+            var text = Path.Combine(root, "notes.txt");
+            await File.WriteAllTextAsync(video, "video");
+            await File.WriteAllTextAsync(text, "text");
+            var provider = new Mock<ISubtitleProvider>();
+            provider.SetupGet(service => service.IsAvailable).Returns(true);
+            provider.Setup(service => service.SearchAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+            var vm = CreateViewModel(provider.Object);
+            await vm.LoadDroppedVideosAsync([video]);
+
+            await vm.LoadDroppedVideosAsync([text]);
+
+            vm.SourceVideoPath.Should().Be(video);
+            vm.DestinationFolder.Should().Be(root);
+            vm.StatusMessage.Should().Contain("supported video file");
         }
         finally
         {
@@ -312,4 +515,15 @@ public sealed class SubtitlePanelViewModelTests
             expectedSummary,
             true));
     }
+
+    private static SubtitlePanelViewModel CreateViewModel(
+        ISubtitleProvider? provider,
+        IProviderFailureDiagnostics? diagnostics = null) =>
+        new(
+            provider,
+            Mock.Of<ISubtitleDownloadService>(),
+            Mock.Of<App.Services.IFolderPickerService>(),
+            Mock.Of<App.Services.INavigationService>(),
+            NullLogger<SubtitlePanelViewModel>.Instance,
+            diagnostics);
 }

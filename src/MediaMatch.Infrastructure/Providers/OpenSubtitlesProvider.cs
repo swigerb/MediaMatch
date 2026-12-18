@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
@@ -116,19 +117,43 @@ public sealed partial class OpenSubtitlesProvider :
         _logger.LogInformation("Downloading subtitle {Name} from OpenSubtitles", subtitle.Name);
 
         // OpenSubtitles v1 download endpoint returns a JSON with a link
-        var response = await _http.PostAsync(
-            $"{BaseUrl}/download",
-            new DownloadRequest(int.Parse(subtitle.DownloadUrl, System.Globalization.CultureInfo.InvariantCulture)),
-            AuthHeaders(apiKey),
-            OpenSubtitlesJsonContext.Default.DownloadRequest,
-            OpenSubtitlesJsonContext.Default.DownloadResponse,
-            ct).ConfigureAwait(false);
+        try
+        {
+            var response = await _http.PostAsync(
+                $"{BaseUrl}/download",
+                new DownloadRequest(int.Parse(subtitle.DownloadUrl, System.Globalization.CultureInfo.InvariantCulture)),
+                AuthHeaders(apiKey),
+                OpenSubtitlesJsonContext.Default.DownloadRequest,
+                OpenSubtitlesJsonContext.Default.DownloadResponse,
+                ct,
+                throwOnRateLimit: true).ConfigureAwait(false);
 
-        if (response?.Link is null)
-            throw new InvalidOperationException("Failed to obtain download link from OpenSubtitles.");
+            if (response?.Link is null)
+            {
+                RecordRequestFailure(null);
+                throw new InvalidOperationException("Failed to obtain download link from OpenSubtitles.");
+            }
 
-        return await _http.GetStreamAsync(response.Link, ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("OpenSubtitles returned an empty download response.");
+            var stream = await _http.GetStreamAsync(
+                response.Link,
+                ct,
+                throwOnRateLimit: true).ConfigureAwait(false);
+            if (stream is not null)
+                return stream;
+
+            RecordRequestFailure(null);
+            throw new InvalidOperationException("OpenSubtitles returned an empty download response.");
+        }
+        catch (HttpRequestException ex)
+        {
+            RecordRequestFailure(ex.StatusCode);
+            throw;
+        }
+        catch (JsonException ex)
+        {
+            RecordRequestFailure(null);
+            throw new InvalidOperationException("OpenSubtitles returned an invalid download response.", ex);
+        }
     }
 
     private async Task<IReadOnlyList<SubtitleDescriptor>> SearchInternalAsync(
@@ -142,7 +167,8 @@ public sealed partial class OpenSubtitlesProvider :
                 url,
                 AuthHeaders(apiKey),
                 OpenSubtitlesJsonContext.Default.SearchResponse,
-                ct).ConfigureAwait(false);
+                ct,
+                throwOnRateLimit: true).ConfigureAwait(false);
             if (response?.Data is null)
                 return [];
 
@@ -175,19 +201,45 @@ public sealed partial class OpenSubtitlesProvider :
         }
         catch (HttpRequestException ex)
         {
-            if (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            {
-                _failureDiagnostics?.RecordAuthenticationFailure(
-                    Name,
-                    ex.StatusCode.Value,
-                    "opensubtitles_api_key");
-            }
+            RecordRequestFailure(ex.StatusCode);
             _logger.LogWarning(
                 "OpenSubtitles search failed for {Url}: {Error}",
                 SensitiveDataRedactor.RedactUrl(url),
                 SensitiveDataRedactor.RedactText(ex.Message));
             return [];
         }
+        catch (JsonException ex)
+        {
+            RecordRequestFailure(null);
+            _logger.LogWarning(
+                ex,
+                "OpenSubtitles returned an invalid search response for {Url}",
+                SensitiveDataRedactor.RedactUrl(url));
+            return [];
+        }
+        catch (IOException ex)
+        {
+            RecordRequestFailure(null);
+            _logger.LogWarning(
+                ex,
+                "OpenSubtitles search transport failed for {Url}",
+                SensitiveDataRedactor.RedactUrl(url));
+            return [];
+        }
+    }
+
+    private void RecordRequestFailure(HttpStatusCode? statusCode)
+    {
+        if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            _failureDiagnostics?.RecordAuthenticationFailure(
+                Name,
+                statusCode.Value,
+                "opensubtitles_api_key");
+            return;
+        }
+
+        _failureDiagnostics?.RecordRequestFailure(Name, statusCode);
     }
 
     private static SubtitleFormat ParseFormat(string? format) => format?.ToUpperInvariant() switch

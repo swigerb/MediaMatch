@@ -579,6 +579,7 @@ public sealed class EpisodesPanelProductionTests
             vm.RenameHandoffRequested += (_, args) => handoff = args;
 
             vm.CopyEpisodeListCommand.Execute(null);
+            vm.EpisodeGroups[0].Episodes[0].IsSelected = true;
             vm.SendToRenameCommand.Execute(null);
 
             vm.CopiedText.Should().Be(
@@ -635,14 +636,72 @@ public sealed class EpisodesPanelProductionTests
 
             await vm.FindCommand.ExecuteAsync(null);
             await vm.SelectSeriesCommand.ExecuteAsync(vm.Candidates[0]);
+            vm.EpisodeGroups[0].Episodes[0].IsSelected = true;
             vm.SendToRenameCommand.Execute(null);
             await vm.FindCommand.ExecuteAsync(null);
             await vm.SelectSeriesCommand.ExecuteAsync(vm.Candidates[1]);
+            vm.EpisodeGroups[0].Episodes[0].IsSelected = true;
             vm.SendToRenameCommand.Execute(null);
 
             identities.Should().Equal(
                 ("TheTVDB", 101),
                 ("TheTVDB", 202));
+        }
+        finally
+        {
+            File.Delete(existing);
+        }
+    }
+
+    [Fact]
+    public void TvMazeSelection_DisablesLanguageAndTooltipThenRestoresForCapableProvider()
+    {
+        var tvMaze = CreateProvider("tvmaze", "TVmaze");
+        tvMaze.As<IConfiguredMetadataProvider>()
+            .SetupGet(provider => provider.IsConfigured)
+            .Returns(true);
+        tvMaze.As<IEpisodeProviderCapabilities>()
+            .SetupGet(provider => provider.SupportsLocalizedEpisodeTitles)
+            .Returns(false);
+        var tmdb = CreateProvider("tmdb", "TMDB");
+        using var services = CreateServices(
+            [tvMaze.Object, tmdb.Object],
+            tmdbKey: "tmdb-key");
+        var vm = services.GetRequiredService<EpisodesPanelViewModel>();
+
+        vm.SelectedDatasourceIndex = 0;
+        vm.IsLanguageSelectionEnabled.Should().BeFalse();
+        vm.LanguageSelectionTooltip.Should().Contain("TVmaze");
+
+        vm.SelectedDatasourceIndex = 1;
+        vm.IsLanguageSelectionEnabled.Should().BeTrue();
+        vm.LanguageSelectionTooltip.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SendToRename_SelectedEpisodes_AreDeterministicAndExcludeUnselectedRows()
+    {
+        var vm = new TestEpisodesPanelViewModel();
+        vm.Populate(new Episode("Show", 2, 2, "Second season"));
+        vm.Populate(new Episode("Show", 1, 2, "Second episode"));
+        vm.Populate(new Episode("Show", 1, 1, "Pilot"));
+        var existing = Path.GetTempFileName();
+        try
+        {
+            vm.SetLoadedFilesProvider(() => [existing]);
+            var episodeItems = vm.EpisodeGroups
+                .SelectMany(group => group.Episodes)
+                .ToArray();
+            episodeItems[2].IsSelected = true;
+            episodeItems[0].IsSelected = true;
+            EpisodesRenameHandoffEventArgs? handoff = null;
+            vm.RenameHandoffRequested += (_, args) => handoff = args;
+
+            vm.SendToRenameCommand.Execute(null);
+
+            handoff.Should().NotBeNull();
+            handoff!.Episodes.Select(episode => $"{episode.Season}:{episode.EpisodeNumber}")
+                .Should().Equal("2:2", "1:1");
         }
         finally
         {
