@@ -21,6 +21,28 @@ internal static class FocusReturnPolicy
             ? automationId
             : name ?? string.Empty;
 
+    public static string ResolveCandidateIdentity(
+        string? automationId,
+        string? name,
+        string fallbackAutomationId)
+    {
+        var identity = ResolveFocusIdentity(automationId, name);
+        return identity.Length == 0 ? fallbackAutomationId : identity;
+    }
+
+    public static bool IsUsableFocusedElement(
+        bool hasElement,
+        bool isControl,
+        bool isFrameworkElement,
+        bool isLoaded,
+        bool isEnabled,
+        bool isVisible) =>
+        hasElement &&
+        (!isFrameworkElement ||
+         (isLoaded &&
+          isVisible &&
+          (!isControl || isEnabled)));
+
     public static bool IsTitleBarNavigationPart(string? automationId) =>
         string.Equals(
             automationId,
@@ -35,10 +57,11 @@ internal static class FocusReturnPolicy
         bool hasFocusedElement,
         string? focusedAutomationId,
         bool focusedIsUsable,
-        bool isCapturedElement) =>
+        bool isCapturedElement,
+        bool restoreCapturedElement) =>
         !hasFocusedElement ||
         !focusedIsUsable ||
-        isCapturedElement ||
+        (isCapturedElement && restoreCapturedElement) ||
         IsTitleBarNavigationPart(focusedAutomationId);
 
     public static T? Select<T>(

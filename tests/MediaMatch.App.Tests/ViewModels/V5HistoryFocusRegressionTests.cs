@@ -62,6 +62,105 @@ public sealed class V5HistoryFocusRegressionTests
         completionSnapshots.Should().Equal(
             ("Reverted 1 operation.", 1),
             ("Reverted 1 operation.", 0));
+        viewModel.LastRevertSucceeded.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task FailedRevert_CompletesFocusRecoveryWithoutChangingErrorAnnouncement()
+    {
+        var sessionId = Guid.NewGuid();
+        var entry = CreateEntry(
+            DateTimeOffset.UtcNow,
+            "failed",
+            sessionId);
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync([entry]);
+        undo.Setup(service => service.UndoSessionAsync(
+                sessionId,
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("destination is read-only"));
+        var viewModel = new HistoryViewModel(
+            undo.Object,
+            confirmRevertSession: _ => Task.FromResult(true));
+        var completionCount = 0;
+        viewModel.RevertCompleted += (_, _) => completionCount++;
+
+        await viewModel.LoadHistoryCommand.ExecuteAsync(null);
+        await viewModel.RevertSelectedCommand.ExecuteAsync(null);
+
+        completionCount.Should().Be(1);
+        viewModel.StatusMessage.Should()
+            .Be("Revert error: destination is read-only");
+        viewModel.Sessions.Should().ContainSingle();
+        viewModel.LastUndoSummary.Should().BeEmpty();
+        viewModel.LastUndoResults.Should().BeEmpty();
+        viewModel.LastRevertSucceeded.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task FailedRevert_AfterSuccessfulRevert_ClearsSuccessFocusState()
+    {
+        var successfulId = Guid.NewGuid();
+        var failedId = Guid.NewGuid();
+        var timestamp = DateTimeOffset.UtcNow;
+        var successfulEntry = CreateEntry(
+            timestamp,
+            "successful",
+            successfulId);
+        var failedEntry = CreateEntry(
+            timestamp.AddSeconds(-1),
+            "failed",
+            failedId);
+        var journal = new List<UndoEntry>
+        {
+            successfulEntry,
+            failedEntry
+        };
+        var undo = new Mock<IUndoService>();
+        undo.Setup(service => service.GetJournalAsync())
+            .ReturnsAsync(() => journal.ToList());
+        undo.Setup(service => service.UndoSessionAsync(
+                successfulId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                journal.Remove(successfulEntry);
+                return new UndoSessionResult(
+                [
+                    new UndoEntryResult(
+                        successfulEntry.EntryId,
+                        successfulEntry.OriginalPath,
+                        successfulEntry.NewPath,
+                        true,
+                        "Restored original.")
+                ]);
+            });
+        undo.Setup(service => service.UndoSessionAsync(
+                failedId,
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("undo.json.lock timed out"));
+        var viewModel = new HistoryViewModel(
+            undo.Object,
+            confirmRevertSession: _ => Task.FromResult(true));
+        var completionStates = new List<bool>();
+        viewModel.RevertCompleted += (_, _) =>
+            completionStates.Add(viewModel.LastRevertSucceeded);
+
+        await viewModel.LoadHistoryCommand.ExecuteAsync(null);
+        viewModel.SelectedSession = viewModel.Sessions.Single(
+            session => session.SessionId == successfulId);
+        await viewModel.RevertSelectedCommand.ExecuteAsync(null);
+        viewModel.LastRevertSucceeded.Should().BeTrue();
+
+        viewModel.SelectedSession = viewModel.Sessions.Single(
+            session => session.SessionId == failedId);
+        await viewModel.RevertSelectedCommand.ExecuteAsync(null);
+
+        completionStates.Should().Equal(true, false);
+        viewModel.LastRevertSucceeded.Should().BeFalse();
+        viewModel.StatusMessage.Should()
+            .Be("Revert error: undo.json.lock timed out");
     }
 
     private static UndoEntry CreateEntry(

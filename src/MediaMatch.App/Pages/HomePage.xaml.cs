@@ -590,7 +590,8 @@ public sealed partial class HomePage : Page
                     focusedIsUsable: IsUsableFocusedElement(focusedElement),
                     isCapturedElement: ReferenceEquals(
                         focusedElement,
-                        invoker)))
+                        invoker),
+                    restoreCapturedElement: true))
             {
                 return;
             }
@@ -959,27 +960,26 @@ public sealed partial class HomePage : Page
         };
 
     private static bool IsUsableFocusedElement(DependencyObject? element) =>
-        element switch
-        {
-            null => false,
-            Control control => CanReceiveFocus(control),
-            FrameworkElement frameworkElement =>
-                frameworkElement is { IsLoaded: true, Visibility: Visibility.Visible },
-            _ => true
-        };
+        FocusReturnPolicy.IsUsableFocusedElement(
+            hasElement: element is not null,
+            isControl: element is Control,
+            isFrameworkElement: element is FrameworkElement,
+            isLoaded: element is FrameworkElement
+                { IsLoaded: true },
+            isEnabled: element is not Control control ||
+                control.IsEnabled,
+            isVisible: element is not FrameworkElement frameworkElement ||
+                frameworkElement.Visibility == Visibility.Visible);
 
     private static string ResolveCandidateIdentity(
         Control? control,
-        string fallbackAutomationId)
-    {
-        if (control is null)
-            return fallbackAutomationId;
-
-        var identity = FocusReturnPolicy.ResolveFocusIdentity(
-            AutomationProperties.GetAutomationId(control),
-            control.Name);
-        return identity.Length == 0 ? fallbackAutomationId : identity;
-    }
+        string fallbackAutomationId) =>
+        FocusReturnPolicy.ResolveCandidateIdentity(
+            control is null
+                ? null
+                : AutomationProperties.GetAutomationId(control),
+            control?.Name,
+            fallbackAutomationId);
 
     private static T? FindDescendant<T>(
         DependencyObject root,

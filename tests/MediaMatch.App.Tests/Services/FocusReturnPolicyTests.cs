@@ -12,7 +12,8 @@ public sealed class FocusReturnPolicyTests
                 hasFocusedElement: true,
                 focusedAutomationId: "PairedReviewList",
                 focusedIsUsable: true,
-                isCapturedElement: false)
+                isCapturedElement: false,
+                restoreCapturedElement: true)
             .Should().BeFalse();
     }
 
@@ -23,7 +24,8 @@ public sealed class FocusReturnPolicyTests
                 hasFocusedElement: false,
                 focusedAutomationId: null,
                 focusedIsUsable: false,
-                isCapturedElement: false)
+                isCapturedElement: false,
+                restoreCapturedElement: true)
             .Should().BeTrue();
     }
 
@@ -34,7 +36,8 @@ public sealed class FocusReturnPolicyTests
                 hasFocusedElement: true,
                 focusedAutomationId: FocusReturnPolicy.NavigationBackAutomationId,
                 focusedIsUsable: true,
-                isCapturedElement: false)
+                isCapturedElement: false,
+                restoreCapturedElement: true)
             .Should().BeTrue();
     }
 
@@ -55,7 +58,8 @@ public sealed class FocusReturnPolicyTests
                     automationId,
                     name),
                 focusedIsUsable: true,
-                isCapturedElement: false)
+                isCapturedElement: false,
+                restoreCapturedElement: true)
             .Should().BeTrue();
     }
 
@@ -76,6 +80,53 @@ public sealed class FocusReturnPolicyTests
             .Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("ChooseMatchButton", "ChooseMatchButton", "MatchPreviewButton", "ChooseMatchButton")]
+    [InlineData("", "ChooseMatchButton", "MatchPreviewButton", "ChooseMatchButton")]
+    [InlineData("", "", "MatchPreviewButton", "MatchPreviewButton")]
+    [InlineData(null, null, "ChooseMatchButton", "ChooseMatchButton")]
+    public void ResolveCandidateIdentity_PrefersIdentityThenFallback(
+        string? automationId,
+        string? name,
+        string fallbackAutomationId,
+        string expected)
+    {
+        FocusReturnPolicy.ResolveCandidateIdentity(
+                automationId,
+                name,
+                fallbackAutomationId)
+            .Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false, false, false, false)]
+    [InlineData(true, false, false, false, false, false, true)]
+    [InlineData(true, false, true, true, false, true, true)]
+    [InlineData(true, false, true, false, true, true, false)]
+    [InlineData(true, false, true, true, true, false, false)]
+    [InlineData(true, true, true, true, true, true, true)]
+    [InlineData(true, true, true, false, true, true, false)]
+    [InlineData(true, true, true, true, false, true, false)]
+    [InlineData(true, true, true, true, true, false, false)]
+    public void IsUsableFocusedElement_ClassifiesFocusedElement(
+        bool hasElement,
+        bool isControl,
+        bool isFrameworkElement,
+        bool isLoaded,
+        bool isEnabled,
+        bool isVisible,
+        bool expected)
+    {
+        FocusReturnPolicy.IsUsableFocusedElement(
+                hasElement,
+                isControl,
+                isFrameworkElement,
+                isLoaded,
+                isEnabled,
+                isVisible)
+            .Should().Be(expected);
+    }
+
     [Fact]
     public void ShouldRestore_UsableFocusWithoutAnyIdentity_DoesNotRestore()
     {
@@ -85,7 +136,8 @@ public sealed class FocusReturnPolicyTests
                     "",
                     ""),
                 focusedIsUsable: true,
-                isCapturedElement: false)
+                isCapturedElement: false,
+                restoreCapturedElement: true)
             .Should().BeFalse();
     }
 
@@ -114,19 +166,33 @@ public sealed class FocusReturnPolicyTests
                 hasFocusedElement: true,
                 focusedAutomationId: "HistorySessionList",
                 focusedIsUsable: false,
-                isCapturedElement: false)
+                isCapturedElement: false,
+                restoreCapturedElement: true)
             .Should().BeTrue();
     }
 
     [Fact]
-    public void ShouldRestore_CapturedElementStillFocused_Restores()
+    public void ShouldRestore_CapturedElementStillFocusedAfterSuccess_Restores()
     {
         FocusReturnPolicy.ShouldRestore(
                 hasFocusedElement: true,
                 focusedAutomationId: "MatchPreviewButton",
                 focusedIsUsable: true,
-                isCapturedElement: true)
+                isCapturedElement: true,
+                restoreCapturedElement: true)
             .Should().BeTrue();
+    }
+
+    [Fact]
+    public void ShouldRestore_CapturedElementStillFocusedAfterFailure_DoesNotRestore()
+    {
+        FocusReturnPolicy.ShouldRestore(
+                hasFocusedElement: true,
+                focusedAutomationId: "UndoSelectedSessionButton",
+                focusedIsUsable: true,
+                isCapturedElement: true,
+                restoreCapturedElement: false)
+            .Should().BeFalse();
     }
 
     [Fact]
