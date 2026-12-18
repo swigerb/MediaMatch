@@ -56,6 +56,28 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Gets the one inclusion state shown for this row.</summary>
+    public bool IsIncluded
+    {
+        get => HasReview ? IsReviewSelected : IsSourceSelected;
+        set
+        {
+            if (HasReview)
+                IsReviewSelected = value;
+            else
+                IsSourceSelected = value;
+        }
+    }
+
+    /// <summary>Gets whether the row can be included in the current workflow stage.</summary>
+    public bool CanChangeInclusion => !HasReview || IsReviewMatched;
+
+    /// <summary>Gets the accessible name of the unified row inclusion control.</summary>
+    public string InclusionAutomationName => HasReview
+        ? MatchSelectionAutomationName
+        : SourceSelectionAutomationName;
+    public string RemoveAutomationName => $"Remove {CurrentFileName} from the list";
+
     public string ReviewAutomationName => _review?.AutomationName ?? $"{SourceFileName}, not matched";
     public string MatchSelectionAutomationName => _review?.MatchSelectionAutomationName ??
         $"Select match {SourceFileName}";

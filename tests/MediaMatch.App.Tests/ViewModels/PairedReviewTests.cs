@@ -37,7 +37,11 @@ public sealed class PairedReviewTests
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(plan);
             var vm = CreateViewModel(root, preview.Object);
+            vm.PrimaryAction.Should().Be(RenamePrimaryAction.AddFiles);
             vm.AddFiles([clean, uncertain]);
+            vm.PrimaryAction.Should().Be(RenamePrimaryAction.Match);
+            vm.OriginalFiles.Should().OnlyContain(row => row.IsSelected);
+            vm.AreAllRowsIncluded.Should().BeTrue();
 
             await vm.MatchCommand.ExecuteAsync(null);
 
@@ -46,6 +50,8 @@ public sealed class PairedReviewTests
             vm.SelectedReviewedFileCount.Should().Be(1);
             vm.AreAllReviewedFilesSelected.Should().BeNull();
             vm.FileCountDisplay.Should().Contain("1/2 selected for Apply");
+            vm.PrimaryAction.Should().Be(RenamePrimaryAction.Apply);
+            vm.ApplyButtonLabel.Should().Be("Apply (1)");
 
             vm.SetReviewedFilesSelected(false);
             vm.SelectedReviewedFileCount.Should().Be(0);
@@ -98,6 +104,52 @@ public sealed class PairedReviewTests
         vm.MatchedFiles[1].IsSelected = false;
         vm.MatchedFiles.Should().OnlyContain(row => !row.IsSelected);
         vm.SelectedReviewedFileCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void UnifiedInclusionControl_UsesSourceBeforeReviewAndApplyAfterReview()
+    {
+        var source = Source(@"C:\Incoming\movie.mkv");
+        source.IsSelected = true;
+        var pair = new PairedReviewItemViewModel(source, null);
+
+        pair.IsIncluded.Should().BeTrue();
+        pair.IsIncluded = false;
+        source.IsSelected.Should().BeFalse();
+        pair.CanChangeInclusion.Should().BeTrue();
+
+        var review = Review(source.FilePath, "Movie.mkv", Guid.Empty);
+        pair.Update(source, review);
+
+        pair.IsIncluded.Should().BeFalse();
+        pair.IsIncluded = true;
+        review.IsSelected.Should().BeTrue();
+        source.IsSelected.Should().BeFalse(
+            "review inclusion is the only visible selection once a preview exists");
+        pair.CanChangeInclusion.Should().BeTrue();
+        pair.InclusionAutomationName.Should().Be(review.MatchSelectionAutomationName);
+
+        review.ReviewState = MatchReviewState.Conflict;
+        review.IsMatched = false;
+        pair.CanChangeInclusion.Should().BeFalse();
+    }
+
+    [Fact]
+    public void RemoveFile_CommandRemovesOnePathWithoutChangingOtherInclusions()
+    {
+        var first = Source(@"C:\Incoming\first.mkv");
+        var second = Source(@"C:\Incoming\second.mkv");
+        first.IsSelected = true;
+        second.IsSelected = true;
+        var vm = new HomeViewModel();
+        vm.OriginalFiles.Add(first);
+        vm.OriginalFiles.Add(second);
+
+        vm.RemoveSelectedCommand.Execute(first.FilePath);
+
+        vm.OriginalFiles.Should().ContainSingle()
+            .Which.Should().BeSameAs(second);
+        second.IsSelected.Should().BeTrue();
     }
 
     [Fact]

@@ -9,15 +9,21 @@ namespace MediaMatch.App.Services;
 public sealed class NotificationService
 {
     private InfoBar? _infoBar;
+    private Action? _restoreDefault;
 
     /// <summary>
     /// Binds the service to an InfoBar control on the page.
     /// Call this from code-behind after InitializeComponent.
     /// </summary>
-    public void SetInfoBar(InfoBar infoBar)
+    public void SetInfoBar(InfoBar infoBar, Action? restoreDefault = null)
     {
         _infoBar = infoBar;
+        _restoreDefault = restoreDefault;
+        HasActiveNotification = false;
     }
+
+    /// <summary>Gets whether the bound InfoBar is showing an operation notification.</summary>
+    public bool HasActiveNotification { get; private set; }
 
     public void ShowSuccess(string message)
         => Show(message, InfoBarSeverity.Success);
@@ -35,7 +41,21 @@ public sealed class NotificationService
     public void Clear()
     {
         if (_infoBar is null) return;
-        App.MainWindow.DispatcherQueue.TryEnqueue(() => _infoBar.IsOpen = false);
+        HasActiveNotification = false;
+        App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_restoreDefault is null)
+                _infoBar.IsOpen = false;
+            else
+                _restoreDefault();
+        });
+    }
+
+    /// <summary>Dismisses the current operation notification and restores the page status.</summary>
+    public void Dismiss()
+    {
+        HasActiveNotification = false;
+        _restoreDefault?.Invoke();
     }
 
     private void Show(string message, InfoBarSeverity severity)
@@ -44,6 +64,7 @@ public sealed class NotificationService
 
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
+            HasActiveNotification = true;
             _infoBar.Message = message;
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;

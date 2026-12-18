@@ -24,6 +24,13 @@ using Windows.Storage.Pickers;
 
 namespace MediaMatch.App.ViewModels;
 
+public enum RenamePrimaryAction
+{
+    AddFiles,
+    Match,
+    Apply
+}
+
 /// <summary>Pure presentation rules for the Home matching workflow.</summary>
 public static class HomeWorkflowState
 {
@@ -104,6 +111,15 @@ public static class HomeWorkflowState
         actionMatchesApprovedPlan &&
         selectedReviewedFileCount > 0 &&
         isActionAvailable;
+
+    public static RenamePrimaryAction GetPrimaryAction(
+        int fileCount,
+        bool canApply) =>
+        fileCount == 0
+            ? RenamePrimaryAction.AddFiles
+            : canApply
+                ? RenamePrimaryAction.Apply
+                : RenamePrimaryAction.Match;
 
     public static (string Title, string Message) GetGuidance(
         int fileCount,
@@ -399,10 +415,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Display text for the active mode banner (e.g., "Episode Mode — TheTVDB").</summary>
     public string ActiveMatchModeDisplay => ActiveMatchMode switch
     {
-        "episode" => $"Episode Mode — {ActiveDatasourceLabel}",
-        "movie"   => $"Movie Mode — {ActiveDatasourceLabel}",
-        "music"   => $"Music Mode — {ActiveDatasourceLabel}",
-        "smart"   => $"Smart Mode — {ActiveDatasourceLabel}",
+        "episode" => $"Episode Mode · {ActiveDatasourceLabel}",
+        "movie"   => $"Movie Mode · {ActiveDatasourceLabel}",
+        "music"   => $"Music Mode · {ActiveDatasourceLabel}",
+        "smart"   => $"Smart Mode · {ActiveDatasourceLabel}",
         _         => string.Empty
     };
 
@@ -481,6 +497,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Gets a value indicating whether no matched files exist.</summary>
     public bool HasNoMatchedFiles => MatchedFiles.Count == 0;
 
+    public bool HasReviewRows => MatchedFiles.Count > 0;
+
     /// <summary>Gets a value indicating whether the empty-state placeholder should be shown.</summary>
     public bool ShowEmptyState => HasNoFiles && !IsScanning;
 
@@ -509,6 +527,16 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         SelectionState(
             SelectedReviewedFileCount,
             MatchedFiles.Count(file => file.IsReadyPreview));
+
+    /// <summary>Gets the checked state of the one inclusion control for each workflow stage.</summary>
+    public bool? AreAllRowsIncluded => HasReviewRows
+        ? AreAllReviewedFilesSelected
+        : AreAllOriginalFilesSelected;
+
+    /// <summary>Gets whether the unified select-all control has an includable row.</summary>
+    public bool HasSelectableInclusionRows => HasReviewRows
+        ? HasSelectableReviewedFiles
+        : HasFiles;
 
     private static bool? SelectionState(int selected, int total) =>
         selected == 0 ? false : selected == total ? true : null;
@@ -600,6 +628,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             SelectedReviewedFileCount,
             IsSelectedRenameActionAvailable);
 
+    /// <summary>Gets the single next-step action that should receive accent emphasis.</summary>
+    public RenamePrimaryAction PrimaryAction =>
+        HomeWorkflowState.GetPrimaryAction(OriginalFiles.Count, CanApplyRenames);
+
+    /// <summary>Gets the Apply action label, including the exact reviewed selection count.</summary>
+    public string ApplyButtonLabel => $"Apply ({SelectedReviewedFileCount})";
+
     /// <summary>Gets whether the selected action is available in this preview release.</summary>
     public bool IsSelectedRenameActionAvailable =>
         GetSelectedRenameAction() is RenameAction.Move
@@ -626,7 +661,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _failedAction.HasValue,
         _failedAction == RenameAction.Test,
         CanMatchFiles,
-        _hasExplicitSourceSelection,
+        _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         MatchedFiles.Count(file => file.IsAlreadyOrganized)).Title;
 
     /// <summary>Gets inline guidance for the next workflow action.</summary>
@@ -641,7 +676,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         NeedsReviewCount,
         _failedAction.HasValue,
         canMatchFiles: CanMatchFiles,
-        hasExplicitSourceSelection: _hasExplicitSourceSelection,
+        hasExplicitSourceSelection:
+            _hasExplicitSourceSelection && OriginalFiles.Any(file => !file.IsSelected),
         alreadyOrganizedCount: MatchedFiles.Count(file => file.IsAlreadyOrganized)).Message;
 
     /// <summary>Gets severity derived from the same state used by guidance and Apply.</summary>
@@ -970,9 +1006,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 #endif
 
     [RelayCommand]
-    private void RemoveSelected()
+    private void RemoveSelected(string? filePath = null)
     {
-        var selected = OriginalFiles.Where(f => f.IsSelected).ToList();
+        var selected = string.IsNullOrWhiteSpace(filePath)
+            ? OriginalFiles.Where(f => f.IsSelected).ToList()
+            : OriginalFiles.Where(f => string.Equals(
+                    f.FilePath,
+                    filePath,
+                    OperatingSystem.IsWindows()
+                        ? StringComparison.OrdinalIgnoreCase
+                        : StringComparison.Ordinal))
+                .ToList();
         foreach (var file in selected)
         {
             OriginalFiles.Remove(file);
@@ -1034,6 +1078,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         SetSelection(MatchedFiles.Where(file => file.IsReadyPreview), isSelected);
         NotifyReviewSelectionChanged();
         NotifyReviewStateChanged();
+    }
+
+    /// <summary>Sets every row included in the current workflow stage.</summary>
+    public void SetIncludedFilesSelected(bool isSelected)
+    {
+        if (HasReviewRows)
+            SetReviewedFilesSelected(isSelected);
+        else
+            SetOriginalFilesSelected(isSelected);
     }
 
     private void SetReviewedUnitSelected(FileItemViewModel row, bool isSelected)
@@ -2840,7 +2893,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     public void AddFiles(IEnumerable<string> filePaths)
     {
         InvalidateApprovedPlan();
-        var wasEmpty = OriginalFiles.Count == 0;
         var addedAny = false;
         var comparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
@@ -2869,15 +2921,20 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 FileExtension = fileInfo.Extension.TrimStart('.').ToLowerInvariant(),
                 OriginalFolder = fileInfo.DirectoryName ?? string.Empty,
                 MediaType = GetMediaType(fileInfo.Extension),
-                MatchConfidence = 0
+                MatchConfidence = 0,
+                IsSelected = true
             };
 
             OriginalFiles.Add(item);
             addedAny = true;
         }
 
-        if (wasEmpty && addedAny)
-            ResetSourceSelectionIntent();
+        if (addedAny)
+        {
+            foreach (var row in MatchedFiles.Where(row => row.IsPendingPreview).ToList())
+                MatchedFiles.Remove(row);
+            _hasExplicitSourceSelection = true;
+        }
 
         UpdateStatusMessage();
     }
@@ -3307,6 +3364,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     {
         OnPropertyChanged(nameof(SelectedReviewedFileCount));
         OnPropertyChanged(nameof(AreAllReviewedFilesSelected));
+        OnPropertyChanged(nameof(AreAllRowsIncluded));
+        OnPropertyChanged(nameof(ApplyButtonLabel));
         OnPropertyChanged(nameof(FileCountDisplay));
     }
 
@@ -3329,6 +3388,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private void NotifyReviewStateChanged()
     {
         OnPropertyChanged(nameof(HasSelectableReviewedFiles));
+        OnPropertyChanged(nameof(HasReviewRows));
+        OnPropertyChanged(nameof(HasSelectableInclusionRows));
+        OnPropertyChanged(nameof(AreAllRowsIncluded));
+        OnPropertyChanged(nameof(PrimaryAction));
+        OnPropertyChanged(nameof(ApplyButtonLabel));
         SelectAllReviewedCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(CanApplyRenames));
         OnPropertyChanged(nameof(CanMatchFiles));
