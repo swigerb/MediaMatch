@@ -25,6 +25,10 @@ The Windows package uses the stable Velopack channel `win-x64` and technical
 package identity `MediaMatch.Desktop`. The installer name is
 `MediaMatch.Desktop-win-x64-Setup.exe`.
 
+This ARM64 work is deliberately post-1.0: the first later release additionally
+contains `MediaMatch.Desktop-win-arm64-Setup.exe` on a separate `win-arm64`
+channel. It does not change the 1.0.0 x64 asset set.
+
 The installer is unsigned, so Windows SmartScreen or Smart App Control can
 warn. Do not install a certificate or bypass that warning.
 

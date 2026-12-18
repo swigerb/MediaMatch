@@ -203,7 +203,7 @@ jobs:
             throw "Installed vpk $installed does not equal $env:VPK_VERSION."
           }
 
-      - name: Pack unsigned Windows release candidate
+      - name: Pack unsigned Windows release candidates
         shell: pwsh
         env:
           RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
@@ -212,13 +212,60 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
           Remove-Item Env:DOTNET_HOST_PATH -ErrorAction SilentlyContinue
+          $x64Root = Join-Path $env:RUNNER_TEMP 'windows-release\x64'
+          $arm64Root = Join-Path $env:RUNNER_TEMP 'windows-release\arm64'
+          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
           .\scripts\release\pack-windows.ps1 `
             -DotNetPath (Get-Command dotnet).Source `
             -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
             -NuGetSource 'https://api.nuget.org/v3/index.json' `
             -Version $env:RELEASE_VERSION `
             -SourceSha $env:RELEASE_SOURCE_SHA `
-            -ArtifactRoot (Join-Path $env:RUNNER_TEMP 'windows-release')
+            -RuntimeIdentifier 'win-x64' `
+            -ArtifactRoot $x64Root
+          .\scripts\release\pack-windows.ps1 `
+            -DotNetPath (Get-Command dotnet).Source `
+            -VpkPath (Join-Path $HOME '.dotnet\tools\vpk.exe') `
+            -NuGetSource 'https://api.nuget.org/v3/index.json' `
+            -Version $env:RELEASE_VERSION `
+            -SourceSha $env:RELEASE_SOURCE_SHA `
+            -RuntimeIdentifier 'win-arm64' `
+            -ArtifactRoot $arm64Root
+
+          New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
+          foreach ($architectureRoot in @($x64Root, $arm64Root)) {
+            Copy-Item `
+              -Path (Join-Path $architectureRoot 'release\*') `
+              -Destination $releaseDirectory
+          }
+          $arm64Setup = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Where-Object Name -like 'MediaMatch.Desktop-win-arm64*-Setup.exe')
+          if ($arm64Setup.Count -ne 1) {
+            throw 'Expected exactly one native ARM64 Setup.exe in the combined release.'
+          }
+          $expectedArchitectureNames = @(
+            'MediaMatch.Desktop-win-x64-Setup.exe'
+            'MediaMatch.Desktop-win-arm64-Setup.exe'
+            'release-verification.json'
+            'release-verification.win-arm64.json'
+          )
+          if ($env:RELEASE_VERSION -match '-') {
+            $expectedArchitectureNames = @(
+              'MediaMatch.Desktop-win-x64-preview-Setup.exe'
+              'MediaMatch.Desktop-win-arm64-preview-Setup.exe'
+              'release-verification.json'
+              'release-verification.win-arm64.json'
+            )
+          }
+          $actualNames = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Select-Object -ExpandProperty Name)
+          $missingNames = @($expectedArchitectureNames | Where-Object {
+            $_ -notin $actualNames
+          })
+          if ($missingNames.Count -ne 0) {
+            throw "Combined release is missing architecture assets: $(
+              $missingNames -join ', ')."
+          }
 
       - name: Verify local candidate round trip
         shell: pwsh
@@ -226,16 +273,20 @@ jobs:
           RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
           RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
         run: |
-          $releaseDirectory = Join-Path $env:RUNNER_TEMP 'windows-release\release'
-          $localCopy = Join-Path $env:RUNNER_TEMP 'windows-release\local-round-trip'
-          New-Item -ItemType Directory -Force -Path $localCopy | Out-Null
-          Copy-Item -Path (Join-Path $releaseDirectory '*') `
-            -Destination $localCopy -Force
-          .\scripts\release\Verify-WindowsRelease.ps1 `
-            -ExpectedDirectory $releaseDirectory `
-            -DownloadedDirectory $localCopy `
-            -SourceSha $env:RELEASE_SOURCE_SHA `
-            -Version $env:RELEASE_VERSION
+          foreach ($architecture in @('x64', 'arm64')) {
+            $releaseDirectory = Join-Path $env:RUNNER_TEMP `
+              "windows-release\$architecture\release"
+            $localCopy = Join-Path $env:RUNNER_TEMP `
+              "windows-release\local-round-trip-$architecture"
+            New-Item -ItemType Directory -Force -Path $localCopy | Out-Null
+            Copy-Item -Path (Join-Path $releaseDirectory '*') `
+              -Destination $localCopy -Force
+            .\scripts\release\Verify-WindowsRelease.ps1 `
+              -ExpectedDirectory $releaseDirectory `
+              -DownloadedDirectory $localCopy `
+              -SourceSha $env:RELEASE_SOURCE_SHA `
+              -Version $env:RELEASE_VERSION
+          }
 
       - name: Create private draft release
         id: create-release
@@ -374,8 +425,33 @@ jobs:
             -ExpectedAssetNames $expectedAssetNames `
             -WaitSeconds 120 `
             -PollIntervalSeconds 5 | Out-Null
-          .\scripts\release\Verify-WindowsRelease.ps1 `
-            -ExpectedDirectory $releaseDirectory `
-            -DownloadedDirectory $downloaded `
-            -SourceSha $env:RELEASE_SOURCE_SHA `
-            -Version $env:RELEASE_VERSION
+          $combinedExpectedNames = @(Get-ChildItem -LiteralPath $releaseDirectory -File |
+            Select-Object -ExpandProperty Name |
+            Sort-Object)
+          $combinedDownloadedNames = @(Get-ChildItem -LiteralPath $downloaded -File |
+            Select-Object -ExpandProperty Name |
+            Sort-Object)
+          if (($combinedExpectedNames -join "`n") -cne
+              ($combinedDownloadedNames -join "`n")) {
+            throw 'The combined downloaded asset set differs from the staged release.'
+          }
+
+          foreach ($architecture in @('x64', 'arm64')) {
+            $expectedArchitectureDirectory = Join-Path $env:RUNNER_TEMP `
+              "windows-release\$architecture\release"
+            $downloadedArchitectureDirectory = Join-Path $env:RUNNER_TEMP `
+              "windows-release\downloaded-$architecture"
+            New-Item -ItemType Directory -Force `
+              -Path $downloadedArchitectureDirectory | Out-Null
+            foreach ($expectedFile in Get-ChildItem `
+                -LiteralPath $expectedArchitectureDirectory -File) {
+              Copy-Item `
+                -LiteralPath (Join-Path $downloaded $expectedFile.Name) `
+                -Destination $downloadedArchitectureDirectory
+            }
+            .\scripts\release\Verify-WindowsRelease.ps1 `
+              -ExpectedDirectory $expectedArchitectureDirectory `
+              -DownloadedDirectory $downloadedArchitectureDirectory `
+              -SourceSha $env:RELEASE_SOURCE_SHA `
+              -Version $env:RELEASE_VERSION
+          }

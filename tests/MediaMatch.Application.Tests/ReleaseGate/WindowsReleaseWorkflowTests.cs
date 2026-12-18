@@ -178,10 +178,43 @@ public sealed class WindowsReleaseWorkflowTests
         packer.Should().Contain(
             "$channelScript = Join-Path $PSScriptRoot 'Get-WindowsVelopackChannel.ps1'");
         packer.Should().Contain(
-            "$channel = & $channelScript -Version $projectVersion");
+            "$channel = & $channelScript `" +
+            Environment.NewLine +
+            "    -Version $projectVersion `" +
+            Environment.NewLine +
+            "    -RuntimeIdentifier $RuntimeIdentifier");
         packer.Should().Contain("'--channel'," + Environment.NewLine + "    $channel,");
-        channelScript.Should().Contain("'win-x64-preview'");
+        channelScript.Should().Contain("[ValidateSet('win-x64', 'win-arm64')]");
         channelScript.Should().Contain("'win-x64'");
+        channelScript.Should().Contain("\"$RuntimeIdentifier-preview\"");
+        channelScript.Should().Contain("$RuntimeIdentifier");
+    }
+
+    [Fact]
+    public void Workflow_PacksVerifiesAndUploadsBothArchitectures()
+    {
+        var workflow = File.ReadAllText(WorkflowPath);
+
+        Regex.Matches(
+                workflow,
+                @"(?m)^\s+\- name: Pack unsigned Windows release candidates\s*$")
+            .Count
+            .Should()
+            .Be(1);
+        workflow.Should().Contain("-RuntimeIdentifier 'win-x64'");
+        workflow.Should().Contain("-RuntimeIdentifier 'win-arm64'");
+        workflow.Should().Contain("windows-release\\x64");
+        workflow.Should().Contain("windows-release\\arm64");
+        workflow.Should().Contain("release-verification.win-arm64.json");
+        workflow.Should().Contain("MediaMatch.Desktop-win-arm64-Setup.exe");
+        workflow.Should().Contain("MediaMatch.Desktop-win-arm64-preview-Setup.exe");
+        Regex.Matches(
+                workflow,
+                @"scripts\\release\\Verify-WindowsRelease\.ps1")
+            .Count
+            .Should()
+            .BeGreaterThanOrEqualTo(2);
+        workflow.Should().Contain("foreach ($architecture in @('x64', 'arm64'))");
     }
 
     [Fact]
@@ -242,6 +275,10 @@ public sealed class WindowsReleaseWorkflowTests
         "actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9",
         "actions/setup-dotnet@v4")]
     [InlineData(
+        "workflow",
+        "-RuntimeIdentifier 'win-arm64'",
+        "-RuntimeIdentifier 'win-x64'")]
+    [InlineData(
         "state",
         "2> $errorPath",
         "2>$null")]
@@ -267,8 +304,12 @@ public sealed class WindowsReleaseWorkflowTests
         "GetVersionInfo($mainAssembly).FileVersion")]
     [InlineData(
         "packer",
-        "$channel = & $channelScript -Version $projectVersion",
-        "$channel = 'win-x64-preview'")]
+        "-RuntimeIdentifier $RuntimeIdentifier",
+        "-RuntimeIdentifier 'win-x64'")]
+    [InlineData(
+        "packer",
+        "Assert-WindowsPeArchitecture.ps1",
+        "Removed-WindowsPeArchitecture.ps1")]
     public void Workflow_RealSourceMutations_AreRejected(
         string source,
         string original,
@@ -1187,6 +1228,22 @@ public sealed class WindowsReleaseWorkflowTests
         Require(workflow.Contains(
             "actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9",
             StringComparison.Ordinal), "setup-dotnet pin");
+        Require(workflow.Contains(
+                "-RuntimeIdentifier 'win-x64'",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "-RuntimeIdentifier 'win-arm64'",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "MediaMatch.Desktop-win-arm64-Setup.exe",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "MediaMatch.Desktop-win-arm64-preview-Setup.exe",
+                StringComparison.Ordinal) &&
+            workflow.Contains(
+                "release-verification.win-arm64.json",
+                StringComparison.Ordinal),
+            "dual-architecture release assets");
         Require(Regex.Matches(
                 workflow, @"(?m)^\s+uses:\s+[^@\s]+@[0-9a-f]{40}\s")
             .Count == Regex.Matches(workflow, @"(?m)^\s+uses:\s+").Count,
@@ -1233,6 +1290,8 @@ public sealed class WindowsReleaseWorkflowTests
                 "$downloadedVerification.authenticode.status -ne 'NotSigned'",
                 StringComparison.Ordinal) &&
             verifier.Contains("Assert-VelopackAssetReferences.ps1",
+                StringComparison.Ordinal) &&
+            verifier.Contains("Assert-WindowsPeArchitecture.ps1",
                 StringComparison.Ordinal),
             "verifier payload and signature");
         Require(packer.Contains(
@@ -1240,9 +1299,12 @@ public sealed class WindowsReleaseWorkflowTests
             packer.Contains("Assert-VelopackAssetReferences.ps1",
                 StringComparison.Ordinal) &&
             packer.Contains(
-                "$channel = & $channelScript -Version $projectVersion",
+                "-RuntimeIdentifier $RuntimeIdentifier",
+                StringComparison.Ordinal) &&
+            packer.Contains(
+                "Assert-WindowsPeArchitecture.ps1",
                 StringComparison.Ordinal),
-            "pack product version and manifests");
+            "pack product version, manifests, and architecture");
         return violations.ToArray();
     }
 

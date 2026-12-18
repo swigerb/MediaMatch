@@ -1,6 +1,6 @@
 # Windows release packaging
 
-Run the Windows 11 x64 Velopack packaging route from PowerShell at the repository root:
+Run the default Windows 11 x64 Velopack packaging route from PowerShell at the repository root:
 
 ```powershell
 .\scripts\release\pack-windows.ps1
@@ -13,6 +13,14 @@ an unpackaged self-contained WinUI payload and selects the Velopack channel from
 therefore uses `artifacts\1.0.0\publish\win-x64`, `artifacts\1.0.0\velopack`, and stable
 `win-x64` artifact names when a package is built.
 
+Pass `-RuntimeIdentifier win-arm64` to produce the separate native ARM64 channel
+(`win-arm64-preview` for prereleases or `win-arm64` for stable versions). The default invocation
+and x64 artifact names remain unchanged. The ARM64 path performs a PE scan after publish,
+after packaging, and on the generated installer; every native executable must report ARM64
+machine `0xAA64`, while architecture-neutral managed IL is accepted. For GitHub releases, run
+both architectures with separate `-ArtifactRoot` values and upload the resulting release assets
+to the same release.
+
 Release notes are selected as `docs\releases\windows-<Version>.md`; the packaging route fails
 before restore when that file is absent. Store packaging keeps the numeric four-part
 `Package.appxmanifest` identity and verifies that its major/minor/patch prefix matches the shared
@@ -20,12 +28,15 @@ MSBuild version.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
 stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default
-release directory. The package ID remains `MediaMatch.Desktop`.
+release directory. `-RuntimeIdentifier` accepts `win-x64` or `win-arm64` and defaults to `win-x64`.
+The package ID remains `MediaMatch.Desktop`.
 
 The Velopack package ID remains `MediaMatch.Desktop` for upgrade compatibility. The friendly
 package, shortcut, executable, and installer title is `Media Match`. The installer owns only
 `%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
 use `%LOCALAPPDATA%\MediaMatch`, outside the directory Velopack removes during uninstall.
+Because both architectures share a package ID, uninstall an x64 package before switching to
+ARM64 (or vice versa) until the cross-architecture replacement path has native evidence.
 
 The package uses the newer cyan/blue/purple M artwork from `site/assets`. The M mark is embedded
 in the executable and package icon; the full site logo is used as installer splash artwork. The
@@ -108,13 +119,13 @@ version with a prerelease label.
    release lane. The `1.0.0` identity and notes state the unsigned SmartScreen warning and that
    upgrading requires running the new Setup.exe because in-app updates are not implemented.
 2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
-   `prerelease=false`. The workflow creates a private draft with the `win-x64` channel; it never
-   publishes it.
+   `prerelease=false`. The workflow creates a private draft containing both the unchanged
+   `win-x64` channel and the separate `win-arm64` channel; it never publishes it.
 3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
    the expected draft/non-prerelease flags, and the release asset set.
 4. Obtain independent code review and the required native maintainer checks, including the
-   preview-to-stable upgrade path. Resolve pending D-Q3 (no automatic NAS/WinGet), D-Q5 (stable
-   `win-x64` channel), and D-Q7 (unsigned installer) decisions.
+   preview-to-stable and ARM64-native paths. Resolve pending D-Q3 (no automatic NAS/WinGet),
+   D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
 5. The maintainer reviews the draft and publishes it by hand only after every chosen gate is met.
    NAS and WinGet packaging remain separate explicit dispatches after that publication.
 

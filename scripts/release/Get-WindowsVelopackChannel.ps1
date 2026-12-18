@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [string]$Version
+    [string]$Version,
+    [ValidateSet('win-x64', 'win-arm64')]
+    [string]$RuntimeIdentifier = 'win-x64'
 )
 
 Set-StrictMode -Version Latest
@@ -14,8 +16,8 @@ if (-not $versionMatch.Success) {
 }
 
 if ($versionMatch.Groups['prerelease'].Success) {
-    'win-x64-preview'
+    "$RuntimeIdentifier-preview"
 }
 else {
-    'win-x64'
+    $RuntimeIdentifier
 }
