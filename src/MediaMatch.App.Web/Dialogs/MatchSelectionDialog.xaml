@@ -23,6 +23,7 @@
 
         <ListView
             x:Name="SuggestionsList"
+            AutomationProperties.Name="Match suggestions"
             MaxHeight="400"
             SelectionMode="Single">
             <ListView.ItemTemplate>

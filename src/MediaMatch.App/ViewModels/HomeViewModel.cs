@@ -3240,17 +3240,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
-    public async Task<ConflictResolution> ShowConflictDialogAsync(string sourcePath, string targetPath)
-    {
-        var vm = new ConflictDialogViewModel();
-        vm.LoadFromFiles(sourcePath, targetPath);
-
-        var dialog = new ConflictDialog(vm);
-
-        await GetDialogService().ShowAsync(dialog);
-        return vm.Resolution;
-    }
-
     /// <summary>
     /// Shows the match selection dialog when opportunistic matching returns candidates.
     /// </summary>
