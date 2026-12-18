@@ -155,101 +155,84 @@ jobs:
             Select-Object FullName,Length |
             Format-Table -AutoSize
 
-      - name: Run native CLI smoke
-        if: ${{ matrix.native }}
+      - name: Verify published CLI notices
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
-          $profile = Join-Path $env:RUNNER_TEMP "mediamatch-cli-profile-${{ matrix.rid }}"
-          New-Item -ItemType Directory -Force `
-            -Path (Join-Path $profile 'settings'),(Join-Path $profile 'logs'),(Join-Path $profile 'input') |
-            Out-Null
-          $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $profile 'settings'
-          $env:MEDIAMATCH_LOG_DIR = Join-Path $profile 'logs'
-          $entry = if ($IsWindows) {
-            Join-Path $publish 'MediaMatch.CLI.exe'
-          } else {
-            Join-Path $publish 'MediaMatch.CLI'
+          $repository = (Resolve-Path $env:GITHUB_WORKSPACE).Path
+          $requiredNotices = [ordered]@{
+            'LICENSE.txt' = Join-Path $repository 'LICENSE'
+            'THIRD_PARTY_NOTICES.md' = Join-Path $repository 'THIRD_PARTY_NOTICES.md'
           }
-          & $entry --help
-          if ($LASTEXITCODE -ne 0) {
-            throw "help smoke failed for ${{ matrix.rid }}"
-          }
-          & $entry --version
-          if ($LASTEXITCODE -ne 0) {
-            throw "version smoke failed for ${{ matrix.rid }}"
-          }
-          function Invoke-CliJson {
-            param([string[]]$Arguments)
-            $json = & $entry @Arguments
-            if ($LASTEXITCODE -ne 0) {
-              throw "CLI command failed: $($Arguments[0]) (exit $LASTEXITCODE)"
-            }
-            $result = $json | ConvertFrom-Json
-            if ($result.exitCode -ne 0) {
-              throw "CLI result failed: $($Arguments[0])"
-            }
-            return $result
-          }
-          $null = Invoke-CliJson -Arguments @('scan', '--path', (Join-Path $profile 'input'), '--json')
-          $null = Invoke-CliJson -Arguments @('config', 'check', '--quiet', '--json')
 
-          # Deliberately synthetic media and explicit local NFO metadata, not a live provider test.
-          $inputDirectory = Join-Path $profile ('input with spaces ' + [char]0xE9)
-          New-Item -ItemType Directory -Path $inputDirectory | Out-Null
-          $movie = Join-Path $inputDirectory 'The.Matrix.1999.1080p.mkv'
-          $nfo = [IO.Path]::ChangeExtension($movie, '.nfo')
-          [IO.File]::WriteAllBytes($movie, [byte[]](0..255))
-          [IO.File]::WriteAllText(
-            $nfo, '<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>')
-          $output = Join-Path $profile 'new output directory'
-          $plan = Join-Path $profile 'reviewed plan.json'
-          $hashes = @{}
-          foreach ($source in @($movie, $nfo)) {
-            $hashes[$source] = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+          function Get-RelativeName {
+            param([string]$Root, [string]$Path)
+            return ([IO.Path]::GetRelativePath($Root, $Path) -replace '\\', '/')
           }
-          $saved = Invoke-CliJson -Arguments @(
-            'rename', '--path', $movie, '--pattern', '{n} ({y})',
-            '--output', $output, '--action', 'move', '--no-cache',
-            '--save-plan', $plan, '--batch', '--json')
-          $rows = @($saved.items.items)
-          if ($rows.Count -ne 2 -or
-              (Compare-Object @($movie, $nfo) @($rows.original)) -or
-              ($rows | Where-Object { -not $_.success }) -or
-              @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).mkv') -or
-              @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).nfo')) {
-            throw 'Saved plan did not preserve the exact movie and companion destinations.'
-          }
-          $planHash = (Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash
-          $preview = Invoke-CliJson -Arguments @('rename', '--plan', $plan, '--dry-run', '--batch', '--json')
-          if ($preview.items.applied -ne $false -or (Test-Path -LiteralPath $output)) {
-            throw 'Dry run mutated the output directory.'
-          }
-          foreach ($source in @($movie, $nfo)) {
-            if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $hashes[$source]) {
-              throw "Dry run changed source bytes: $source"
+
+          function Assert-SameFile {
+            param([string]$Source, [string]$Payload, [string]$RelativeName)
+            if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
+              throw "Notice source is missing: $Source"
             }
-          }
-          $applied = Invoke-CliJson -Arguments @('rename', '--plan', $plan, '--yes', '--batch', '--json')
-          if ($applied.items.applied -ne $true) { throw 'Reviewed plan was not applied.' }
-          foreach ($row in $rows) {
-            if ((Test-Path -LiteralPath $row.original) -or
-                (Get-FileHash -LiteralPath $row.newPath -Algorithm SHA256).Hash -ne $hashes[$row.original]) {
-              throw "Move did not preserve reviewed bytes: $($row.original)"
+            if (-not (Test-Path -LiteralPath $Payload -PathType Leaf)) {
+              throw "Published CLI is missing notice: $RelativeName"
             }
+            $sourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+            $payloadHash = (Get-FileHash -LiteralPath $Payload -Algorithm SHA256).Hash
+            if ($payloadHash -ne $sourceHash) {
+              throw "Published notice hash mismatch for ${RelativeName}: $payloadHash != $sourceHash"
+            }
+            Write-Host "$RelativeName $payloadHash"
           }
-          if ((Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash -ne $planHash) {
-            throw 'Applying the reviewed plan changed its bytes.'
+
+          foreach ($relativeName in $requiredNotices.Keys) {
+            Assert-SameFile `
+              -Source $requiredNotices[$relativeName] `
+              -Payload (Join-Path $publish $relativeName) `
+              -RelativeName $relativeName
           }
-          $journal = @(Get-Content -LiteralPath (Join-Path (Join-Path $profile 'settings') 'undo.json') -Raw | ConvertFrom-Json)
-          if ($journal.Count -ne 2 -or ($journal | Where-Object { $_.state -ne 1 })) {
-            throw 'Expected two committed undo entries for the movie and companion.'
+
+          $licenseDirectory = Join-Path $repository 'THIRD_PARTY_LICENSES'
+          $sourceLicenses = @(
+            Get-ChildItem -LiteralPath $licenseDirectory -File -Recurse -Force |
+              ForEach-Object {
+                [pscustomobject]@{
+                  Source = $_.FullName
+                  RelativeName = "THIRD_PARTY_LICENSES/$(Get-RelativeName -Root $licenseDirectory -Path $_.FullName)"
+                }
+              }
+          )
+          if ($sourceLicenses.Count -eq 0) {
+            throw "Required third-party license directory contains no files: $licenseDirectory"
           }
-          Write-Host 'Native CLI reviewed NFO plan, dry-run and byte-preserving move passed.'
+          foreach ($license in $sourceLicenses) {
+            Assert-SameFile `
+              -Source $license.Source `
+              -Payload (Join-Path $publish $license.RelativeName) `
+              -RelativeName $license.RelativeName
+          }
+
+          $publishedLicenseNames = @(
+            Get-ChildItem `
+                -LiteralPath (Join-Path $publish 'THIRD_PARTY_LICENSES') `
+                -File -Recurse -Force |
+              ForEach-Object {
+                Get-RelativeName -Root $publish -Path $_.FullName
+              } |
+              Sort-Object -Unique
+          )
+          $expectedLicenseNames = @($sourceLicenses.RelativeName | Sort-Object -Unique)
+          $licenseDiff = @(Compare-Object $expectedLicenseNames $publishedLicenseNames)
+          if ($licenseDiff.Count -ne 0) {
+            throw "Published third-party license file set differs from the repository: $($licenseDiff | Out-String)"
+          }
 
       - name: Archive CLI
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $publish = Join-Path $env:RUNNER_TEMP "mediamatch-cli-${{ matrix.rid }}"
           $archiveRoot = Join-Path $env:RUNNER_TEMP 'mediamatch-cli-archives'
           New-Item -ItemType Directory -Force -Path $archiveRoot | Out-Null
@@ -259,8 +242,331 @@ jobs:
           } else {
             $archive = Join-Path $archiveRoot 'MediaMatch-CLI-${{ matrix.rid }}.tar.gz'
             tar -C $publish -czf $archive .
+            if ($LASTEXITCODE -ne 0) {
+              throw "CLI archive creation failed for ${{ matrix.rid }}"
+            }
           }
           Get-Item $archive | Select-Object FullName,Length
+
+      - name: Verify extracted CLI archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repository = (Resolve-Path $env:GITHUB_WORKSPACE).Path
+          $archiveRoot = Join-Path $env:RUNNER_TEMP 'mediamatch-cli-archives'
+          $archiveExtension = if ($IsWindows) { '.zip' } else { '.tar.gz' }
+          $archive = Join-Path $archiveRoot "MediaMatch-CLI-${{ matrix.rid }}$archiveExtension"
+          $extracted = Join-Path $env:RUNNER_TEMP "MediaMatch-cli-extracted-${{ matrix.rid }}"
+          if (Test-Path -LiteralPath $extracted) {
+            Remove-Item -LiteralPath $extracted -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $extracted | Out-Null
+
+          if ($IsWindows) {
+            $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+            try {
+              $archiveEntries = @(
+                $zip.Entries |
+                  Where-Object { -not $_.FullName.EndsWith('/') } |
+                  ForEach-Object { $_.FullName.Replace('\', '/') }
+              )
+            } finally {
+              $zip.Dispose()
+            }
+            Expand-Archive -LiteralPath $archive -DestinationPath $extracted -Force
+          } else {
+            $archiveEntries = @(
+              & tar -tzf $archive |
+                ForEach-Object { $_ -replace '^(\./)+', '' } |
+                Where-Object {
+                  $_ -and $_ -ne '.' -and -not $_.EndsWith('/')
+                }
+            )
+            if ($LASTEXITCODE -ne 0) {
+              throw "CLI archive entry listing failed for ${{ matrix.rid }}"
+            }
+            & tar -xzf $archive -C $extracted
+            if ($LASTEXITCODE -ne 0) {
+              throw "CLI archive extraction failed for ${{ matrix.rid }}"
+            }
+          }
+
+          Write-Host "Archive entries for ${{ matrix.rid }}:"
+          $archiveEntries | ForEach-Object { Write-Host "  $_" }
+          $duplicateEntries = @(
+            $archiveEntries |
+              Group-Object |
+              Where-Object Count -gt 1
+          )
+          if ($duplicateEntries.Count -ne 0) {
+            throw "Archive contains duplicate file entries: $($duplicateEntries.Name -join ', ')"
+          }
+
+          function Get-RelativeName {
+            param([string]$Root, [string]$Path)
+            return ([IO.Path]::GetRelativePath($Root, $Path) -replace '\\', '/')
+          }
+
+          function Assert-SameFile {
+            param([string]$Source, [string]$Payload, [string]$RelativeName)
+            if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) {
+              throw "Notice source is missing: $Source"
+            }
+            if (-not (Test-Path -LiteralPath $Payload -PathType Leaf)) {
+              throw "Extracted archive is missing notice: $RelativeName"
+            }
+            $sourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+            $payloadHash = (Get-FileHash -LiteralPath $Payload -Algorithm SHA256).Hash
+            if ($payloadHash -ne $sourceHash) {
+              throw "Extracted notice hash mismatch for ${RelativeName}: $payloadHash != $sourceHash"
+            }
+            Write-Host "$RelativeName $payloadHash"
+          }
+
+          $requiredNotices = [ordered]@{
+            'LICENSE.txt' = Join-Path $repository 'LICENSE'
+            'THIRD_PARTY_NOTICES.md' = Join-Path $repository 'THIRD_PARTY_NOTICES.md'
+          }
+          foreach ($relativeName in $requiredNotices.Keys) {
+            if (@($archiveEntries | Where-Object { $_ -eq $relativeName }).Count -ne 1) {
+              throw "Archive must contain exactly one entry named $relativeName"
+            }
+            Assert-SameFile `
+              -Source $requiredNotices[$relativeName] `
+              -Payload (Join-Path $extracted $relativeName) `
+              -RelativeName $relativeName
+          }
+
+          $licenseDirectory = Join-Path $repository 'THIRD_PARTY_LICENSES'
+          $sourceLicenses = @(
+            Get-ChildItem -LiteralPath $licenseDirectory -File -Recurse -Force |
+              ForEach-Object {
+                [pscustomobject]@{
+                  Source = $_.FullName
+                  RelativeName = "THIRD_PARTY_LICENSES/$(Get-RelativeName -Root $licenseDirectory -Path $_.FullName)"
+                }
+              }
+          )
+          if ($sourceLicenses.Count -eq 0) {
+            throw "Required third-party license directory contains no files: $licenseDirectory"
+          }
+          foreach ($license in $sourceLicenses) {
+            if (@($archiveEntries | Where-Object { $_ -eq $license.RelativeName }).Count -ne 1) {
+              throw "Archive must contain exactly one entry named $($license.RelativeName)"
+            }
+            Assert-SameFile `
+              -Source $license.Source `
+              -Payload (Join-Path $extracted $license.RelativeName) `
+              -RelativeName $license.RelativeName
+          }
+
+          $extractedLicenseNames = @(
+            Get-ChildItem `
+                -LiteralPath (Join-Path $extracted 'THIRD_PARTY_LICENSES') `
+                -File -Recurse -Force |
+              ForEach-Object {
+                Get-RelativeName -Root $extracted -Path $_.FullName
+              } |
+              Sort-Object -Unique
+          )
+          $expectedLicenseNames = @($sourceLicenses.RelativeName | Sort-Object -Unique)
+          $licenseDiff = @(Compare-Object $expectedLicenseNames $extractedLicenseNames)
+          if ($licenseDiff.Count -ne 0) {
+            throw "Extracted third-party license file set differs from the repository: $($licenseDiff | Out-String)"
+          }
+
+          $executableName = if ($IsWindows) { 'MediaMatch.CLI.exe' } else { 'MediaMatch.CLI' }
+          $executablePath = Join-Path $extracted $executableName
+          if (@($archiveEntries | Where-Object { $_ -eq $executableName }).Count -ne 1) {
+            throw "Archive must contain exactly one executable entry named $executableName"
+          }
+          if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf) -or
+              (Get-Item -LiteralPath $executablePath).Length -eq 0) {
+            throw "Extracted CLI executable payload is missing or empty: $executableName"
+          }
+          if (-not $IsWindows) {
+            $executableBits =
+              [IO.UnixFileMode]::UserExecute -bor
+              [IO.UnixFileMode]::GroupExecute -bor
+              [IO.UnixFileMode]::OtherExecute
+            $mode = [IO.File]::GetUnixFileMode($executablePath)
+            if (($mode -band $executableBits) -eq 0) {
+              throw "Extracted Unix executable lacks an execute permission bit: $mode"
+            }
+          }
+
+          $native = '${{ matrix.native }}' -eq 'true'
+          $results = 'PASS: archive entry list, executable payload, and notice hashes'
+          if ($native) {
+            $profile = Join-Path $env:RUNNER_TEMP "MediaMatch-cli-profile-${{ matrix.rid }}"
+            New-Item -ItemType Directory -Force `
+              -Path (Join-Path $profile 'settings'),(Join-Path $profile 'logs'),(Join-Path $profile 'input') |
+              Out-Null
+            $env:MEDIAMATCH_SETTINGS_DIR = Join-Path $profile 'settings'
+            $env:MEDIAMATCH_LOG_DIR = Join-Path $profile 'logs'
+            Push-Location $extracted
+            try {
+              $entry = if ($IsWindows) { '.\MediaMatch.CLI.exe' } else { './MediaMatch.CLI' }
+
+              function Invoke-CliJson {
+                param([string[]]$Arguments)
+                $json = & $entry @Arguments
+                if ($LASTEXITCODE -ne 0) {
+                  throw "CLI command failed: $($Arguments[0]) (exit $LASTEXITCODE)"
+                }
+                $result = $json | ConvertFrom-Json
+                if ($result.exitCode -ne 0) {
+                  throw "CLI result failed: $($Arguments[0])"
+                }
+                return $result
+              }
+
+              & $entry --help
+              if ($LASTEXITCODE -ne 0) {
+                throw "Extracted help smoke failed for ${{ matrix.rid }}"
+              }
+              & $entry --version
+              if ($LASTEXITCODE -ne 0) {
+                throw "Extracted version smoke failed for ${{ matrix.rid }}"
+              }
+              $null = Invoke-CliJson -Arguments @(
+                'scan', '--path', (Join-Path $profile 'input'), '--json')
+              $null = Invoke-CliJson -Arguments @(
+                'config', 'check', '--quiet', '--json')
+
+              # Deliberately synthetic media and explicit local NFO metadata, not a live provider test.
+              $inputDirectory = Join-Path $profile ('input with spaces ' + [char]0xE9)
+              New-Item -ItemType Directory -Path $inputDirectory | Out-Null
+              $movie = Join-Path $inputDirectory 'The.Matrix.1999.1080p.mkv'
+              $nfo = [IO.Path]::ChangeExtension($movie, '.nfo')
+              [IO.File]::WriteAllBytes($movie, [byte[]](0..255))
+              [IO.File]::WriteAllText(
+                $nfo, '<movie><title>The Matrix</title><year>1999</year><id>tt0133093</id></movie>')
+              $output = Join-Path $profile 'new output directory'
+              $plan = Join-Path $profile 'reviewed plan.json'
+              $hashes = @{}
+              foreach ($source in @($movie, $nfo)) {
+                $hashes[$source] = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+              }
+
+              $saved = Invoke-CliJson -Arguments @(
+                'rename', '--path', $movie, '--pattern', '{n} ({y})',
+                '--output', $output, '--action', 'move', '--no-cache',
+                '--save-plan', $plan, '--batch', '--json')
+              $rows = @($saved.items.items)
+              if ($rows.Count -ne 2 -or
+                  (Compare-Object @($movie, $nfo) @($rows.original)) -or
+                  ($rows | Where-Object { -not $_.success }) -or
+                  @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).mkv') -or
+                  @($rows.newPath) -notcontains (Join-Path $output 'The Matrix (1999).nfo')) {
+                throw 'Saved plan did not preserve the exact movie and companion destinations.'
+              }
+
+              $planHash = (Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash
+              $inputInventory = @(
+                Get-ChildItem -LiteralPath $inputDirectory -File -Recurse |
+                  Sort-Object FullName |
+                  ForEach-Object {
+                    "$($_.FullName)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
+                  }
+              )
+              $preview = Invoke-CliJson -Arguments @(
+                'rename', '--plan', $plan, '--dry-run', '--batch', '--json')
+              $previewInventory = @(
+                Get-ChildItem -LiteralPath $inputDirectory -File -Recurse |
+                  Sort-Object FullName |
+                  ForEach-Object {
+                    "$($_.FullName)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
+                  }
+              )
+              if ($preview.items.applied -ne $false -or
+                  (Test-Path -LiteralPath $output) -or
+                  @(Compare-Object $inputInventory $previewInventory).Count -ne 0) {
+                throw 'Dry run mutated the source inventory or created the output directory.'
+              }
+
+              $applied = Invoke-CliJson -Arguments @(
+                'rename', '--plan', $plan, '--yes', '--batch', '--json')
+              if ($applied.items.applied -ne $true) {
+                throw 'Reviewed plan was not applied.'
+              }
+              foreach ($row in $rows) {
+                if ((Test-Path -LiteralPath $row.original) -or
+                    (Get-FileHash -LiteralPath $row.newPath -Algorithm SHA256).Hash -ne $hashes[$row.original]) {
+                  throw "Move did not preserve reviewed bytes: $($row.original)"
+                }
+              }
+              if ((Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash -ne $planHash) {
+                throw 'Applying the reviewed plan changed its bytes.'
+              }
+
+              $journalPath = Join-Path (Join-Path $profile 'settings') 'undo.json'
+              $journal = @(Get-Content -LiteralPath $journalPath -Raw | ConvertFrom-Json)
+              if ($journal.Count -ne 2 -or
+                  ($journal | Where-Object { $_.state -ne 1 })) {
+                throw 'Expected two committed undo entries for the movie and companion.'
+              }
+
+              $sessionIds = @($journal.sessionId | Select-Object -Unique)
+              if ($sessionIds.Count -ne 1) {
+                throw 'Expected the movie and companion to share one undo session.'
+              }
+              $undone = Invoke-CliJson -Arguments @(
+                'undo', [string]$sessionIds[0], '--yes', '--json')
+              $undoRows = @($undone.items)
+              if ($undoRows.Count -ne 2 -or
+                  ($undoRows | Where-Object { -not $_.applied -or -not $_.succeeded })) {
+                throw 'Undo did not revert the movie and companion batch.'
+              }
+              foreach ($row in $rows) {
+                if (-not (Test-Path -LiteralPath $row.original) -or
+                    (Test-Path -LiteralPath $row.newPath) -or
+                    (Get-FileHash -LiteralPath $row.original -Algorithm SHA256).Hash -ne $hashes[$row.original]) {
+                  throw "Undo did not restore reviewed bytes: $($row.original)"
+                }
+              }
+              $journal = @(Get-Content -LiteralPath $journalPath -Raw | ConvertFrom-Json)
+              if ($journal.Count -ne 2 -or
+                  ($journal | Where-Object { $_.state -ne 5 })) {
+                throw 'Expected the movie and companion undo entries to be durably undone.'
+              }
+              if ((Get-FileHash -LiteralPath $plan -Algorithm SHA256).Hash -ne $planHash) {
+                throw 'Undo changed the reviewed plan bytes.'
+              }
+            } finally {
+              Pop-Location
+            }
+            $results += '; extracted native smoke PASS: help, version, config, scan, save plan, dry-run, apply, companion bytes, journal, undo'
+          } else {
+            $results += '; build-only inspection PASS: runtime not executed'
+          }
+
+          $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          $checkedOutSha = (& git rev-parse HEAD).Trim()
+          $checkedOutTree = (& git rev-parse 'HEAD^{tree}').Trim()
+          $sdkVersion = (& dotnet --version).Trim()
+          $osDescription = [Runtime.InteropServices.RuntimeInformation]::OSDescription
+          $runtime = [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
+          $architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          $summary = @"
+          ## CLI archive evidence: ${{ matrix.rid }}
+
+          | Field | Value |
+          |---|---|
+          | RID | ``${{ matrix.rid }}`` |
+          | OS/runtime | $osDescription; $runtime ($architecture); .NET SDK $sdkVersion |
+          | Checked-out SHA | ``$checkedOutSha`` |
+          | Checked-out tree | ``$checkedOutTree`` |
+          | Workflow run | $runUrl |
+          | Archive | ``$(Split-Path -Leaf $archive)`` |
+          | Archive SHA-256 | ``$archiveHash`` |
+          | Results | $results |
+          "@
+          [IO.File]::AppendAllText(
+            $env:GITHUB_STEP_SUMMARY,
+            (($summary -split "`r?`n" | ForEach-Object { $_.TrimStart() }) -join [Environment]::NewLine) +
+            [Environment]::NewLine)
 
       - name: Upload CLI artifact
         uses: actions/upload-artifact@v4
