@@ -11,6 +11,7 @@ namespace MediaMatch.App.ViewModels;
 public partial class FileItemViewModel : ViewModelBase
 {
     private string? _completedOriginalPath;
+    private string _stableSourcePath = string.Empty;
 
     /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
     public static FileItemViewModel FromPreview(
@@ -329,6 +330,11 @@ public partial class FileItemViewModel : ViewModelBase
         ? CurrentPath
         : FilePath;
 
+    /// <summary>Gets the path key that remains stable when an applied move updates FilePath.</summary>
+    public string StableSourcePath => string.IsNullOrWhiteSpace(_stableSourcePath)
+        ? FilePath
+        : _stableSourcePath;
+
     /// <summary>Gets the current filename represented by a source row.</summary>
     public string CurrentFileName => Path.GetFileName(CurrentPath);
 
@@ -451,13 +457,25 @@ public partial class FileItemViewModel : ViewModelBase
                 return "No matched identity";
 
             var provider = string.IsNullOrWhiteSpace(ProviderId)
-                ? ProviderSource
-                : $"{ProviderSource} #{ProviderId}";
+                ? DisplayProviderSource
+                : $"{DisplayProviderSource} #{ProviderId}";
 
             return string.IsNullOrWhiteSpace(provider)
                 ? MatchIdentity
                 : $"{MatchIdentity} · {provider}";
         }
+    }
+
+    /// <summary>Gets the provider name formatted for UI display without changing provider IDs.</summary>
+    public string DisplayProviderSource => NormalizeProviderDisplayName(ProviderSource);
+
+    public static string NormalizeProviderDisplayName(string? provider)
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+            return string.Empty;
+        return provider.Equals("tvmaze", StringComparison.OrdinalIgnoreCase)
+            ? "TVmaze"
+            : provider;
     }
 
     partial void OnNewFileNameChanged(string value)
@@ -488,6 +506,11 @@ public partial class FileItemViewModel : ViewModelBase
 
     partial void OnFilePathChanged(string value)
     {
+        if (string.IsNullOrWhiteSpace(_stableSourcePath) &&
+            !string.IsNullOrWhiteSpace(value))
+        {
+            _stableSourcePath = value;
+        }
         OnPropertyChanged(nameof(PreviewDestination));
         OnPropertyChanged(nameof(PreviewDestinationFileName));
         OnPropertyChanged(nameof(PreviewDestinationFolder));
@@ -506,8 +529,11 @@ public partial class FileItemViewModel : ViewModelBase
     partial void OnMatchIdentityChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));
 
-    partial void OnProviderSourceChanged(string value) =>
+    partial void OnProviderSourceChanged(string value)
+    {
+        OnPropertyChanged(nameof(DisplayProviderSource));
         OnPropertyChanged(nameof(MatchIdentityDisplay));
+    }
 
     partial void OnProviderIdChanged(string value) =>
         OnPropertyChanged(nameof(MatchIdentityDisplay));

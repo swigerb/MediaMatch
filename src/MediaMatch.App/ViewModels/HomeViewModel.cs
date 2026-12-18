@@ -293,6 +293,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     private bool _hasExplicitSourceSelection;
     private bool _updatingSelection;
     private int _pendingDropBatches;
+    private bool _autoMatchAfterDropBatch;
+    private long _workflowVersion;
     private Guid? _completedBatchId;
     private string _completedOutputRoot = string.Empty;
     private int _completedItemCount;
@@ -404,6 +406,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Stable datasource value used by the next Match operation.</summary>
     [ObservableProperty]
     public partial string ActiveDatasource { get; set; } = "auto";
+
+    /// <summary>Whether a successful new drop should create a fresh preview.</summary>
+    [ObservableProperty]
+    public partial bool AutoMatchOnDrop { get; set; }
+
+    /// <summary>Whether an effective datasource switch should create a fresh preview.</summary>
+    [ObservableProperty]
+    public partial bool AutoMatchOnDatasourceSwitch { get; set; }
 
     /// <summary>Gets the last datasource recovery warning for the active preset.</summary>
     [ObservableProperty]
@@ -1008,31 +1018,39 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     [RelayCommand]
     private void RemoveSelected(string? filePath = null)
     {
-        var selected = string.IsNullOrWhiteSpace(filePath)
-            ? OriginalFiles.Where(f => f.IsSelected).ToList()
-            : OriginalFiles.Where(f => string.Equals(
-                    f.FilePath,
-                    filePath,
-                    OperatingSystem.IsWindows()
-                        ? StringComparison.OrdinalIgnoreCase
-                        : StringComparison.Ordinal))
-                .ToList();
-        foreach (var file in selected)
-        {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var sourceToRemove = OriginalFiles
+            .Where(file =>
+                string.Equals(file.StableSourcePath, filePath, comparison) ||
+                string.Equals(file.FilePath, filePath, comparison))
+            .ToList();
+        var matchedToRemove = MatchedFiles
+            .Where(file =>
+                string.Equals(file.StableSourcePath, filePath, comparison) ||
+                string.Equals(file.ReviewSourcePath, filePath, comparison))
+            .ToList();
+        if (sourceToRemove.Count == 0 && matchedToRemove.Count == 0)
+            return;
+
+        InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
+        foreach (var file in sourceToRemove)
             OriginalFiles.Remove(file);
-        }
-
-        // Remove corresponding matched entries
-        var selectedPaths = selected.Select(f => f.FilePath).ToHashSet();
-        var matchedToRemove = MatchedFiles.Where(f => selectedPaths.Contains(f.FilePath)).ToList();
         foreach (var file in matchedToRemove)
-        {
             MatchedFiles.Remove(file);
-        }
 
+        if (HasCompletedBatch)
+        {
+            _completedItemCount = MatchedFiles.Count(file => file.IsCompleted);
+            if (_completedItemCount == 0)
+                ResetCompletedBatch();
+        }
         if (OriginalFiles.Count == 0)
             ResetSourceSelectionIntent();
-
         UpdateStatusMessage();
     }
 
@@ -1118,6 +1136,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private async Task MatchWithDatasourceOverrideAsync(string? datasource)
     {
+        if (IsProcessing)
+            return;
+
         var filePaths = GetFilesToMatch();
         if (filePaths.Count == 0)
         {
@@ -1142,6 +1163,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         _notificationService?.Clear();
         MatchedFiles.Clear();
         InvalidateApprovedPlan();
+        var workflowVersion = Interlocked.Read(ref _workflowVersion);
 
         try
         {
@@ -1212,6 +1234,12 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 includeSubtitles: true,
                 includeSidecars: true);
             plan = ValidatePlanSafety(plan).Plan;
+
+            if (workflowVersion != Interlocked.Read(ref _workflowVersion))
+            {
+                StatusMessage = "Files changed while matching. Choose Match to create a current preview.";
+                return;
+            }
 
             _approvedPlan = plan;
             var safeSelectionPaths = GetSafeInitialSelectionPaths(plan);
@@ -2187,8 +2215,11 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     }
 
     [RelayCommand]
-    private Task MatchWithDatasourceAsync(string? datasource)
+    private async Task MatchWithDatasourceAsync(string? datasource)
     {
+        if (IsProcessing)
+            return;
+
         var originalDatasource = datasource ?? "auto";
         var menuItem = _datasourceCatalog.Get(originalDatasource);
         if (menuItem.SelectionValue != "auto" && !menuItem.IsConfigured)
@@ -2197,7 +2228,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _notificationService?.ShowWarning(StatusMessage);
             if (menuItem.SettingsSection is not null)
                 _navigationService?.NavigateTo("settings", menuItem.SettingsSection);
-            return Task.CompletedTask;
+            return;
         }
 
         var normalizedDatasource = NormalizeDatasource(originalDatasource);
@@ -2217,15 +2248,34 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             _notificationService?.Clear();
         }
 
-        ActiveDatasource = normalizedDatasource;
+        var changed = !string.Equals(
+            ActiveDatasource,
+            normalizedDatasource,
+            StringComparison.OrdinalIgnoreCase);
+        if (changed)
+        {
+            ActiveDatasource = normalizedDatasource;
+            InvalidateApprovedPlan();
+            MatchedFiles.Clear();
+        }
         var (category, label) = CategorizeDatasource(normalizedDatasource);
         ActiveMatchMode = category;
         ActiveDatasourceLabel = label;
-        InvalidateApprovedPlan();
-        MatchedFiles.Clear();
+
+        if (changed &&
+            AutoMatchOnDatasourceSwitch &&
+            CanMatchFiles)
+        {
+            await MatchWithDatasourceOverrideAsync(normalizedDatasource);
+            return;
+        }
+
         if (string.IsNullOrEmpty(PresetDatasourceWarning))
-            StatusMessage = $"Datasource: {label}. Choose Match to create an apply-ready preview.";
-        return Task.CompletedTask;
+        {
+            StatusMessage = changed
+                ? $"Datasource: {label}. Choose Match to create an apply-ready preview."
+                : $"Datasource remains: {label}.";
+        }
     }
 
 #if !MEDIAMATH_TESTS
@@ -2890,16 +2940,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// Adds files to the original files pane programmatically (for drag-and-drop).
     /// Handles both files and folders — folders are scanned recursively.
     /// </summary>
-    public void AddFiles(IEnumerable<string> filePaths)
+    public void AddFiles(IEnumerable<string> filePaths) =>
+        AddFiles(filePaths, invalidateExisting: true);
+
+    private void AddFiles(
+        IEnumerable<string> filePaths,
+        bool invalidateExisting)
     {
-        InvalidateApprovedPlan();
-        var addedAny = false;
+        ArgumentNullException.ThrowIfNull(filePaths);
         var comparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
         var existingPaths = OriginalFiles
             .Select(file => file.FilePath)
             .ToHashSet(comparer);
+        var newItems = new List<FileItemViewModel>();
+        var sawValidPath = false;
         foreach (var path in filePaths)
         {
             // If path is a directory, queue a scan
@@ -2911,9 +2967,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
             var fileInfo = new FileInfo(path);
             if (!fileInfo.Exists) continue;
+            sawValidPath = true;
             if (!existingPaths.Add(fileInfo.FullName)) continue;
 
-            var item = new FileItemViewModel
+            newItems.Add(new FileItemViewModel
             {
                 OriginalFileName = fileInfo.Name,
                 NewFileName = fileInfo.Name,
@@ -2923,16 +2980,20 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 MediaType = GetMediaType(fileInfo.Extension),
                 MatchConfidence = 0,
                 IsSelected = true
-            };
-
-            OriginalFiles.Add(item);
-            addedAny = true;
+            });
         }
 
-        if (addedAny)
+        if (sawValidPath && (newItems.Count > 0 || invalidateExisting))
         {
+            InvalidateApprovedPlan(preserveCompletedApplication: HasCompletedBatch);
             foreach (var row in MatchedFiles.Where(row => row.IsPendingPreview).ToList())
                 MatchedFiles.Remove(row);
+        }
+
+        if (newItems.Count > 0)
+        {
+            foreach (var item in newItems)
+                OriginalFiles.Add(item);
             _hasExplicitSourceSelection = true;
         }
 
@@ -2989,9 +3050,13 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                         preset,
                         includeSubtitles: true,
                         includeSidecars: false)));
-            AddFiles(discoveredPaths);
+            AddFiles(discoveredPaths, invalidateExisting: false);
 
-            if (OriginalFiles.Count == beforeCount)
+            if (OriginalFiles.Count > beforeCount)
+            {
+                _autoMatchAfterDropBatch = true;
+            }
+            else
             {
                 _notificationService?.ShowWarning(
                     "No new supported media files were found in the dropped items.");
@@ -3009,7 +3074,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             if (gateAcquired)
                 _dropBatchGate.Release();
 
-            if (Interlocked.Decrement(ref _pendingDropBatches) == 0)
+            var isFinalBatch = Interlocked.Decrement(ref _pendingDropBatches) == 0;
+            if (isFinalBatch)
             {
                 if (string.IsNullOrEmpty(terminalStatus))
                     UpdateStatusMessage();
@@ -3017,6 +3083,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                     StatusMessage = terminalStatus;
                 IsProcessing = false;
                 IsScanning = false;
+            }
+
+            if (isFinalBatch)
+            {
+                var autoMatch = _autoMatchAfterDropBatch;
+                _autoMatchAfterDropBatch = false;
+                if (autoMatch && AutoMatchOnDrop && CanMatchFiles)
+                    await MatchWithDatasourceOverrideAsync(ActiveDatasource);
             }
         }
     }
@@ -3041,35 +3115,19 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     private async Task ScanFolderAsync(string folderPath)
     {
-        InvalidateApprovedPlan();
         var options = ProductionWorkflowSettings.CreateFilterOptions(
             folderPath,
             SelectedPreset,
             includeSubtitles: true,
             includeSidecars: false);
 
-        await Task.Run(() =>
-        {
-            foreach (var filePath in _mediaFileDiscovery.Scan(
-                         folderPath,
-                         recursive: true,
-                         options))
-            {
-                var file = new FileInfo(filePath);
-                var item = new FileItemViewModel
-                {
-                    OriginalFileName = file.Name,
-                    NewFileName = file.Name,
-                    FilePath = file.FullName,
-                    FileExtension = file.Extension.TrimStart('.').ToLowerInvariant(),
-                    OriginalFolder = file.DirectoryName ?? string.Empty,
-                    MediaType = GetMediaType(file.Extension),
-                    MatchConfidence = 0
-                };
-
-                Enqueue(() => OriginalFiles.Add(item));
-            }
-        });
+        var discovered = await Task.Run(() =>
+            _mediaFileDiscovery.Scan(
+                    folderPath,
+                    recursive: true,
+                    options)
+                .ToArray());
+        AddFiles(discovered);
     }
 
     private static string GetMediaType(string extension)
@@ -3373,6 +3431,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         bool preserveCompletedApplication = false,
         RenameAction? failedAction = null)
     {
+        Interlocked.Increment(ref _workflowVersion);
         var stateChanged =
             _approvedPlan is not null ||
             _hasCompletedApplication != preserveCompletedApplication ||
@@ -3572,14 +3631,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
         var registered = _datasourceCatalog.FindProvider(datasource);
         if (registered is not null)
-            return registered.DisplayName;
+            return FileItemViewModel.NormalizeProviderDisplayName(registered.DisplayName);
 
         var fallback = _datasourceCatalog.Get(datasource);
         if (fallback.SelectionValue == "auto")
-            return datasource;
+            return FileItemViewModel.NormalizeProviderDisplayName(datasource);
 
         var suffix = fallback.Label.IndexOf(" (", StringComparison.Ordinal);
-        return suffix < 0 ? fallback.Label : fallback.Label[..suffix];
+        return FileItemViewModel.NormalizeProviderDisplayName(
+            suffix < 0 ? fallback.Label : fallback.Label[..suffix]);
     }
 
     private bool HasExactIdProvider(MediaType mediaType)

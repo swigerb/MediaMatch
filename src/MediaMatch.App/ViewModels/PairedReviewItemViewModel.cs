@@ -18,7 +18,9 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// <summary>Gets the review row that owns the right side of this pair.</summary>
     public FileItemViewModel? Review => _review;
 
-    public string Key => _source?.FilePath ?? _review?.ReviewSourcePath ?? string.Empty;
+    public string Key => _source?.StableSourcePath ??
+        _review?.StableSourcePath ??
+        string.Empty;
     public bool HasReview => _review is not null;
     public bool HasNoReview => !HasReview;
     public string SourceFileName => _source?.OriginalFileName ?? _review?.OriginalFileName ?? string.Empty;
@@ -122,8 +124,8 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
                 ? "In place"
                 : _review.PreviewDestinationFolder;
             var provider = string.IsNullOrWhiteSpace(_review.ProviderId)
-                ? _review.ProviderSource
-                : $"{_review.ProviderSource} #{_review.ProviderId}";
+                ? _review.DisplayProviderSource
+                : $"{_review.DisplayProviderSource} #{_review.ProviderId}";
             return string.Join(
                 " · ",
                 new[] { location, provider }.Where(value => !string.IsNullOrWhiteSpace(value)));

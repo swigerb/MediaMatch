@@ -153,6 +153,58 @@ public sealed class PairedReviewTests
     }
 
     [Fact]
+    public void RemoveFile_CommandWithoutStableRowKey_DoesNotRemoveCheckedRows()
+    {
+        var first = Source(@"C:\Incoming\first.mkv");
+        var second = Source(@"C:\Incoming\second.mkv");
+        first.IsSelected = true;
+        second.IsSelected = true;
+        var vm = new HomeViewModel();
+        vm.OriginalFiles.Add(first);
+        vm.OriginalFiles.Add(second);
+
+        vm.RemoveSelectedCommand.Execute(null);
+
+        vm.OriginalFiles.Should().Equal(first, second);
+    }
+
+    [Fact]
+    public void RemoveFile_CompletedMovedRow_UsesStableOriginalKey()
+    {
+        var originalPath = @"C:\Incoming\movie.mkv";
+        var movedPath = @"D:\Library\Movie (2026).mkv";
+        var source = Source(originalPath);
+        source.MarkCompleted(movedPath, RenameAction.Move, moveSource: true);
+        var vm = new HomeViewModel();
+        vm.OriginalFiles.Add(source);
+        var review = Review(originalPath, "Movie (2026).mkv", Guid.Empty);
+        review.MarkCompleted(movedPath, RenameAction.Move, moveSource: false);
+        vm.MatchedFiles.Add(review);
+
+        var pair = vm.PairedReviewRows.Should().ContainSingle().Subject;
+        pair.Key.Should().Be(originalPath);
+
+        vm.RemoveSelectedCommand.Execute(pair.Key);
+
+        vm.OriginalFiles.Should().BeEmpty();
+        vm.MatchedFiles.Should().BeEmpty();
+        vm.PairedReviewRows.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void PairedReview_ProviderDisplay_NormalizesCasingWithoutChangingIdentity()
+    {
+        var review = Review(@"C:\Incoming\movie.mkv", "Movie.mkv", Guid.Empty);
+        review.ProviderSource = "tvmaze";
+        review.ProviderId = "42";
+        review.MatchIdentity = "Series";
+
+        review.DisplayProviderSource.Should().Be("TVmaze");
+        review.ProviderSource.Should().Be("tvmaze");
+        review.MatchIdentityDisplay.Should().Be("Series · TVmaze #42");
+    }
+
+    [Fact]
     public void PairedActions_AreMutuallyExclusiveForMatchesConflictsAndSkippedRows()
     {
         var source = Source(@"C:\Incoming\movie.mkv");

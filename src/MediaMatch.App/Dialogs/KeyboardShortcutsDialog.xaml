@@ -69,7 +69,7 @@
                     <Border Grid.Row="2" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Delete" />
                     </Border>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove selected files" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove focused file" VerticalAlignment="Center" />
 
                     <Border Grid.Row="3" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + Z" />

@@ -112,16 +112,6 @@
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
-                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
-                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
-                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
-                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
-                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
-                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
-                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
-                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -138,16 +128,6 @@
                         <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
-                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
-                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
-                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
-                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
-                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
-                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
-                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
-                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="520" />
@@ -172,10 +152,7 @@
                         <Setter Target="SfvPanel.Margin" Value="0,4,0,0" />
                         <Setter Target="FilterPanel.Margin" Value="0,4,0,0" />
                         <Setter Target="ListPanel.Margin" Value="0,4,0,0" />
-                        <Setter Target="StatusBarGrid.Margin" Value="0,4,0,0" />
                         <Setter Target="RenamePanel.RowSpacing" Value="4" />
-                        <Setter Target="MatchModeBannerBackground.Visibility" Value="Collapsed" />
-                        <Setter Target="MatchModeIndicatorGrid.Visibility" Value="Collapsed" />
                         <Setter Target="MatchModeBannerBackground.Padding" Value="8,4" />
                         <Setter Target="MatchModeIndicatorGrid.Padding" Value="8,4" />
                         <Setter Target="EmptyStateContent.Spacing" Value="2" />
@@ -219,7 +196,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Notification InfoBar -->
@@ -357,6 +333,8 @@
             IsDynamicOverflowEnabled="True"
             OverflowButtonVisibility="Auto"
             IsOpen="False"
+            HorizontalAlignment="Left"
+            HorizontalContentAlignment="Left"
             AutomationProperties.Name="File matching commands"
             AutomationProperties.AutomationId="FileMatchingCommandBar">
             <AppBarElementContainer IsCompact="False">
@@ -386,30 +364,19 @@
                 </Button>
             </AppBarElementContainer>
             <AppBarElementContainer IsCompact="False">
-                <StackPanel Orientation="Horizontal" Spacing="0">
-                    <Button
-                        x:Name="MatchPreviewButton"
-                        CornerRadius="4,0,0,4"
-                        Click="MatchPreviewButton_Click"
-                        IsEnabled="{x:Bind ViewModel.CanMatchFiles, Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                        AutomationProperties.Name="Match and preview files"
-                        AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
-                        AutomationProperties.AcceleratorKey="Control+M"
-                        AutomationProperties.AutomationId="MatchPreviewButton">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <SymbolIcon Symbol="Play" />
-                            <TextBlock Text="Match" />
-                        </StackPanel>
-                    </Button>
-                    <DropDownButton
-                        x:Name="MatchDatasourceButton"
-                        CornerRadius="0,4,4,0"
-                        ToolTipService.ToolTip="Choose a metadata datasource"
-                        AutomationProperties.Name="{x:Bind ViewModel.DatasourceButtonLabel, Mode=OneWay}"
-                        AutomationProperties.AutomationId="MatchDatasourceButton">
-                        <FontIcon Glyph="&#xE9D5;" />
-                        <DropDownButton.Flyout>
+                <SplitButton
+                    x:Name="MatchPreviewButton"
+                    Click="MatchPreviewButton_Click"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                    AutomationProperties.Name="Match and preview files; choose metadata datasource"
+                    AutomationProperties.HelpText="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+                    AutomationProperties.AcceleratorKey="Control+M"
+                    AutomationProperties.AutomationId="MatchPreviewButton">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <SymbolIcon Symbol="Play" />
+                        <TextBlock Text="Match" />
+                    </StackPanel>
+                    <SplitButton.Flyout>
                     <MenuFlyout Placement="Bottom">
                         <RadioMenuFlyoutItem
                             Text="{x:Bind ViewModel.AutomaticDatasourceText, Mode=OneTime}"
@@ -532,10 +499,20 @@
                                 AutomationProperties.Name="{x:Bind ViewModel.JikanDatasourceText, Mode=OneTime}"
                                 AutomationProperties.AutomationId="DatasourceJikanMenuItem" />
                         </MenuFlyoutSubItem>
+                        <MenuFlyoutSeparator />
+                        <ToggleMenuFlyoutItem
+                            Text="Auto-match on drop"
+                            IsChecked="{x:Bind ViewModel.AutoMatchOnDrop, Mode=TwoWay}"
+                            AutomationProperties.Name="Auto-match after a successful new drop"
+                            AutomationProperties.AutomationId="AutoMatchOnDropMenuItem" />
+                        <ToggleMenuFlyoutItem
+                            Text="Auto-match on datasource switch"
+                            IsChecked="{x:Bind ViewModel.AutoMatchOnDatasourceSwitch, Mode=TwoWay}"
+                            AutomationProperties.Name="Auto-match after changing the datasource"
+                            AutomationProperties.AutomationId="AutoMatchOnDatasourceSwitchMenuItem" />
                     </MenuFlyout>
-                        </DropDownButton.Flyout>
-                    </DropDownButton>
-                </StackPanel>
+                    </SplitButton.Flyout>
+                </SplitButton>
             </AppBarElementContainer>
             <AppBarElementContainer IsCompact="False">
                 <Button
@@ -604,12 +581,6 @@
                     Command="{x:Bind ViewModel.SortOriginalFilesCommand}"
                     AutomationProperties.Name="Sort source files"
                     AutomationProperties.AutomationId="SortSourceFilesButton" />
-                <AppBarButton
-                    Icon="Delete"
-                    Label="Remove selected"
-                    Command="{x:Bind ViewModel.RemoveSelectedCommand}"
-                    AutomationProperties.Name="Remove selected source files"
-                    AutomationProperties.AutomationId="RemoveSelectedFilesButton" />
                 <AppBarButton
                     Icon="Refresh"
                     Label="Refresh"
@@ -867,12 +838,12 @@
                                                     <Setter Target="PairedReviewCard.(Grid.Column)" Value="0" />
                                                     <Setter Target="PairedReviewCard.(Grid.ColumnSpan)" Value="3" />
                                                     <Setter Target="PairedArrow.Visibility" Value="Collapsed" />
-                                                    <Setter Target="SourceFileNameText.TextWrapping" Value="WrapWholeWords" />
+                                                    <Setter Target="SourceFileNameText.TextWrapping" Value="Wrap" />
                                                     <Setter Target="SourceFileNameText.TextTrimming" Value="None" />
-                                                    <Setter Target="DestinationFileNameText.TextWrapping" Value="WrapWholeWords" />
+                                                    <Setter Target="DestinationFileNameText.TextWrapping" Value="Wrap" />
                                                     <Setter Target="DestinationFileNameText.TextTrimming" Value="None" />
-                                                    <Setter Target="SourceStatusText.TextWrapping" Value="WrapWholeWords" />
-                                                    <Setter Target="DestinationSecondaryText.TextWrapping" Value="WrapWholeWords" />
+                                                    <Setter Target="SourceStatusText.TextWrapping" Value="Wrap" />
+                                                    <Setter Target="DestinationSecondaryText.TextWrapping" Value="Wrap" />
                                                 </VisualState.Setters>
                                                 <VisualState.StateTriggers>
                                                     <AdaptiveTrigger MinWindowWidth="0" />
@@ -895,6 +866,17 @@
                                                 AutomationProperties.AutomationId="InspectRenameFileMediaInfo">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE946;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem
+                                                Text="Remove"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                Click="RemoveContextPair_Click"
+                                                AutomationProperties.Name="{x:Bind RemoveAutomationName, Mode=OneWay}"
+                                                AutomationProperties.AutomationId="RemovePairedFileMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE711;" />
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                         </MenuFlyout>
@@ -1114,50 +1096,6 @@
         <controls:FilterPanel Grid.Row="6" x:Name="FilterPanel" Margin="0,8,0,0" Visibility="Collapsed" />
         <controls:ListPanel Grid.Row="6" x:Name="ListPanel" Margin="0,8,0,0" Visibility="Collapsed" />
 
-        <!-- Status Bar -->
-        <Grid
-            x:Name="StatusBarGrid"
-            Grid.Row="7"
-            Margin="0,8,0,0"
-            Padding="12,8"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            CornerRadius="4"
-            AutomationProperties.AutomationId="HomeStatusBar">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <TextBlock
-                x:Name="StatusMessageText"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Rename status"
-                AutomationProperties.LiveSetting="Polite"
-                TextTrimming="CharacterEllipsis"
-                TextWrapping="NoWrap" />
-            <TextBlock
-                x:Name="StatusMetricsText"
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Margin="16,0"
-                Text="No files loaded"
-                TextWrapping="Wrap"
-                AutomationProperties.AutomationId="HomeStatusMetrics" />
-            <ProgressRing
-                x:Name="StatusBusyRing"
-                Grid.Column="2"
-                Width="20"
-                Height="20"
-                IsActive="False"
-                AutomationProperties.Name="Processing"
-                AutomationProperties.AutomationId="HomeStatusBusy" />
-        </Grid>
         </Grid>
         </ScrollViewer>
     </Grid>

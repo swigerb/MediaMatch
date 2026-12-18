@@ -23,7 +23,6 @@ public sealed partial class HomePage : Page
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly PropertyChangedEventHandler _shellStatusPropertyChangedHandler;
-    private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
     private readonly NotificationService _notificationService;
 
     public HomePage()
@@ -280,6 +279,13 @@ public sealed partial class HomePage : Page
         {
             accentStyle = resource as Style;
         }
+        Style? accentSplitStyle = null;
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
+                "AccentSplitButtonStyle",
+                out var splitResource))
+        {
+            accentSplitStyle = splitResource as Style;
+        }
 
         AddFilesButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles
@@ -287,7 +293,7 @@ public sealed partial class HomePage : Page
                 : null;
         MatchPreviewButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.Match
-                ? accentStyle
+                ? accentSplitStyle
                 : null;
         RenameApplyButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.Apply
@@ -525,9 +531,6 @@ public sealed partial class HomePage : Page
 
     private void PairedReviewList_KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (args.Key != VirtualKey.Space)
-            return;
-
         var focused = args.OriginalSource as DependencyObject
             ?? FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
         if (focused is null)
@@ -539,6 +542,15 @@ public sealed partial class HomePage : Page
 
             if (element is ListViewItem { Content: PairedReviewItemViewModel pair })
             {
+                if (args.Key == VirtualKey.Delete)
+                {
+                    RemovePair(pair.Key);
+                    PairedReviewList.Focus(FocusState.Programmatic);
+                    args.Handled = true;
+                    return;
+                }
+                if (args.Key != VirtualKey.Space)
+                    return;
                 if (ViewModel.HasReviewRows)
                 {
                     if (!pair.CanChangeInclusion)
@@ -589,14 +601,17 @@ public sealed partial class HomePage : Page
     }
 
     private async void MatchPreviewButton_Click(
-        object sender,
-        RoutedEventArgs args) =>
+        SplitButton sender,
+        SplitButtonClickEventArgs args) =>
         await RunMatchWithFocusReturnAsync();
 
     private async Task RunMatchWithFocusReturnAsync()
     {
         if (!ViewModel.MatchCommand.CanExecute(null))
+        {
+            ViewModel.StatusMessage = ViewModel.WorkflowGuidance;
             return;
+        }
 
         var returnTarget =
             FocusManager.GetFocusedElement(XamlRoot) as Control ??
@@ -793,9 +808,8 @@ public sealed partial class HomePage : Page
                 break;
 
             case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.None:
-                if (IsRenameModeActive && ViewModel.RemoveSelectedCommand.CanExecute(null))
-                    ViewModel.RemoveSelectedCommand.Execute(null);
-                args.Handled = true;
+                if (IsRenameModeActive && TryRemoveFocusedPair())
+                    args.Handled = true;
                 break;
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
@@ -921,7 +935,6 @@ public sealed partial class HomePage : Page
     private void UpdateActiveToolContext()
     {
         var renameVisibility = IsRenameModeActive ? Visibility.Visible : Visibility.Collapsed;
-        NotificationBar.Visibility = renameVisibility;
         PresetsPanel.Visibility = renameVisibility;
         FileMatchingCommandBar.Visibility = renameVisibility;
         RenameBatchProgressArea.Visibility = renameVisibility;
@@ -936,33 +949,31 @@ public sealed partial class HomePage : Page
         if (!IsLoaded)
             return;
 
+        if (IsRenameModeActive)
+        {
+            UpdateRenameNotification();
+            return;
+        }
+        if (_notificationService.HasActiveNotification)
+            return;
+
         var provider = ActivePanelStatusProvider();
         var panelName = ActivePanelLabel();
-        StatusMessageText.Text = provider.ShellStatusMessage;
-        StatusMetricsText.Text = provider.ShellStatusMetrics;
-        StatusBusyRing.IsActive = provider.ShellIsBusy;
-        ToolTipService.SetToolTip(StatusMessageText, provider.ShellStatusMessage);
-        ToolTipService.SetToolTip(StatusMetricsText, provider.ShellStatusMetrics);
-        AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
-        AutomationProperties.SetName(StatusMessageText, $"{panelName}: {provider.ShellStatusMessage}");
-        AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {provider.ShellStatusMetrics}");
+        NotificationBar.Title = panelName;
+        NotificationBar.Message = provider.ShellStatusMessage;
+        NotificationBar.Severity = InfoBarSeverity.Informational;
+        NotificationBar.IsClosable = false;
+        NotificationBar.IsOpen = true;
+        AutomationProperties.SetName(NotificationBar, $"{panelName} status");
+        AutomationProperties.SetHelpText(
+            NotificationBar,
+            $"{provider.ShellStatusMessage}. {provider.ShellStatusMetrics}");
+        ToolTipService.SetToolTip(
+            NotificationBar,
+            $"{provider.ShellStatusMessage} · {provider.ShellStatusMetrics}");
         AutomationProperties.SetLiveSetting(
-            StatusMessageText,
-            IsRenameModeActive
-                ? AutomationLiveSetting.Off
-                : AutomationLiveSetting.Polite);
-        if (!IsRenameModeActive &&
-            _statusAnnouncementPolicy.TryGetAnnouncement(
-                provider,
-                provider.ShellIsBusy,
-                provider.ShellIsLoading,
-                provider.ShellStatusMessage,
-                out var announcement))
-        {
-            LiveRegionAnnouncer.Raise(
-                StatusMessageText,
-                announcement);
-        }
+            NotificationBar,
+            AutomationLiveSetting.Polite);
     }
 
     private bool IsTextEntryFocused()
@@ -1059,8 +1070,40 @@ public sealed partial class HomePage : Page
         if (sender is not Button { DataContext: PairedReviewItemViewModel pair })
             return;
 
-        ViewModel.RemoveSelectedCommand.Execute(pair.Key);
+        RemovePair(pair.Key);
         PairedReviewList.Focus(FocusState.Programmatic);
+    }
+
+    private void RemoveContextPair_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string { Length: > 0 } key })
+            return;
+
+        RemovePair(key);
+        PairedReviewList.Focus(FocusState.Programmatic);
+    }
+
+    private void RemovePair(string key)
+    {
+        if (ViewModel.RemoveSelectedCommand.CanExecute(key))
+            ViewModel.RemoveSelectedCommand.Execute(key);
+    }
+
+    private bool TryRemoveFocusedPair()
+    {
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null;
+             element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is not ListViewItem { Content: PairedReviewItemViewModel pair })
+                continue;
+
+            RemovePair(pair.Key);
+            PairedReviewList.Focus(FocusState.Programmatic);
+            return true;
+        }
+
+        return false;
     }
 
     private void PairedReviewRow_PointerEntered(
@@ -1139,7 +1182,8 @@ public sealed partial class HomePage : Page
                 continue;
 
             if (row.ContentTemplateRoot is FrameworkElement { ContextFlyout: MenuFlyout menu } target &&
-                menu.Items.FirstOrDefault() is MenuFlyoutItem { Tag: string { Length: > 0 } })
+                menu.Items.OfType<MenuFlyoutItem>()
+                    .Any(item => item.Tag is string { Length: > 0 }))
             {
                 args.Handled = true;
                 menu.ShowAt(target);
