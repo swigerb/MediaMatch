@@ -51,7 +51,8 @@ Describe 'WinGet package notice verification' {
             param(
                 [Parameter(Mandatory)]
                 [string]$Name,
-                [string]$ZipPath
+                [string]$ZipPath,
+                [string]$ExecutablePath
             )
 
             $source = $script:WorkflowRunScripts[$Name]
@@ -62,6 +63,16 @@ Describe 'WinGet package notice verification' {
                 $source = $source -replace
                     '\$\{\{\s*steps\.zip\.outputs\.ZIP_NAME\s*\}\}',
                     ($ZipPath -replace "'", "''")
+            }
+            if ($ExecutablePath) {
+                $entryAssignment =
+                    '$entry = Join-Path $extractDirectory ''MediaMatch.CLI.exe'''
+                if (-not $source.Contains($entryAssignment)) {
+                    throw "Smoke step executable assignment was not found."
+                }
+                $source = $source.Replace(
+                    $entryAssignment,
+                    '$entry = ''' + ($ExecutablePath -replace "'", "''") + '''')
             }
             $stepScript = Join-Path $script:TestRoot `
                 "$($Name -replace '[^A-Za-z0-9]', '-').ps1"
@@ -114,6 +125,75 @@ Describe 'WinGet package notice verification' {
                 -ZipPath $zipPath
             $verified.Succeeded | Should -BeTrue -Because $verified.Output
             return $zipPath
+        }
+
+        function Invoke-SmokeStep {
+            param(
+                [AllowNull()]
+                [string]$VersionOutput
+            )
+
+            $fakeCliPath = Join-Path $script:TestRoot 'fake-cli.cmd'
+            @(
+                '@echo off'
+                'if "%~1"=="--version" ('
+                '  if not defined FAKE_CLI_VERSION exit /b 0'
+                '  echo %FAKE_CLI_VERSION%'
+                '  exit /b 0'
+                ')'
+                'if "%~1"=="--help" exit /b 0'
+                'if "%~1"=="scan" ('
+                '  echo {"exitCode":0}'
+                '  exit /b 0'
+                ')'
+                'exit /b 1'
+            ) | Set-Content -LiteralPath $fakeCliPath
+
+            $zipPath = Join-Path $script:TestRoot 'smoke-package.zip'
+            Compress-Archive `
+                -Path (Join-Path $script:PublishDirectory '*') `
+                -DestinationPath $zipPath
+
+            $previousRunnerTemp = $env:RUNNER_TEMP
+            $previousReleaseVersion = $env:RELEASE_VERSION
+            $previousFakeCliVersion = $env:FAKE_CLI_VERSION
+            try {
+                $env:RUNNER_TEMP = $script:SmokeRunnerTemp
+                $env:RELEASE_VERSION = '1.0.0'
+                if ($null -eq $VersionOutput) {
+                    Remove-Item Env:FAKE_CLI_VERSION -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:FAKE_CLI_VERSION = $VersionOutput
+                }
+
+                # Only the executable path is replaced; all other smoke-block
+                # lines are extracted directly from the workflow.
+                return Invoke-WorkflowStep `
+                    -Name 'Smoke test extracted CLI' `
+                    -ZipPath $zipPath `
+                    -ExecutablePath $fakeCliPath
+            }
+            finally {
+                if ($null -eq $previousRunnerTemp) {
+                    Remove-Item Env:RUNNER_TEMP -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:RUNNER_TEMP = $previousRunnerTemp
+                }
+                if ($null -eq $previousReleaseVersion) {
+                    Remove-Item Env:RELEASE_VERSION -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:RELEASE_VERSION = $previousReleaseVersion
+                }
+                if ($null -eq $previousFakeCliVersion) {
+                    Remove-Item Env:FAKE_CLI_VERSION -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:FAKE_CLI_VERSION = $previousFakeCliVersion
+                }
+            }
         }
 
         function Remove-ZipEntry {
@@ -172,7 +252,11 @@ Describe 'WinGet package notice verification' {
         $script:WorkflowPath = Join-Path $script:RepoRoot '.github/workflows/winget-publish.yml'
         $script:WorkflowRunScripts = @{}
 
-        foreach ($stepName in @('Create ZIP archive', 'Verify ZIP notices')) {
+        foreach ($stepName in @(
+            'Create ZIP archive',
+            'Verify ZIP notices',
+            'Smoke test extracted CLI'
+        )) {
             $script:WorkflowRunScripts[$stepName] = Get-WorkflowRunScript `
                 -Path $script:WorkflowPath `
                 -StepName $stepName
@@ -181,6 +265,7 @@ Describe 'WinGet package notice verification' {
 
     BeforeEach {
         $script:TestRoot = Join-Path $env:TEMP "MediaMatch-tests/winget-$([guid]::NewGuid())"
+        $script:SmokeRunnerTemp = Join-Path $env:TEMP "winget-smoke-$([guid]::NewGuid())"
         $script:PublishDirectory = Join-Path $script:TestRoot 'publish/win-x64'
         $script:SourceLicenses = Join-Path $script:TestRoot 'THIRD_PARTY_LICENSES'
         $script:PublishedLicenses = Join-Path $script:PublishDirectory 'THIRD_PARTY_LICENSES'
@@ -214,6 +299,9 @@ Describe 'WinGet package notice verification' {
 
     AfterEach {
         Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
+        if (Test-Path -LiteralPath $script:SmokeRunnerTemp) {
+            Remove-Item -LiteralPath $script:SmokeRunnerTemp -Recurse -Force
+        }
     }
 
     It 'creates and verifies a ZIP when only the repository LICENSE exists' {
@@ -287,5 +375,48 @@ Describe 'WinGet package notice verification' {
         $result.Succeeded | Should -BeFalse
         $result.Output |
             Should -Match 'THIRD_PARTY_LICENSES/nested/vendor/LICENSE\.txt differs'
+    }
+
+    It 'accepts the smoke CLI version with a SourceRevisionId suffix' {
+        $result = Invoke-SmokeStep `
+            -VersionOutput ('1.0.0+' + ('a' * 40 -join ''))
+
+        $result.Succeeded | Should -BeTrue -Because $result.Output
+    }
+
+    It 'accepts the smoke CLI version without build metadata' {
+        $result = Invoke-SmokeStep -VersionOutput '1.0.0'
+
+        $result.Succeeded | Should -BeTrue -Because $result.Output
+    }
+
+    It 'rejects the smoke CLI version with the wrong core version' {
+        $result = Invoke-SmokeStep `
+            -VersionOutput ('1.0.1+' + ('a' * 40 -join ''))
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
+    }
+
+    It 'rejects the smoke CLI version when output is missing' {
+        $result = Invoke-SmokeStep -VersionOutput $null
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "version '' does not match '1\.0\.0'"
+    }
+
+    It 'rejects the smoke CLI version with a non-hex suffix' {
+        $result = Invoke-SmokeStep `
+            -VersionOutput ('1.0.0+' + ('g' * 40 -join ''))
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
+    }
+
+    It 'rejects the smoke CLI version with a short suffix' {
+        $result = Invoke-SmokeStep -VersionOutput '1.0.0+aaaaaaaa'
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
     }
 }
