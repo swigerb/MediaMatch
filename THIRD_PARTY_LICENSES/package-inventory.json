@@ -1,5 +1,22 @@
 [
   {
+    "id": "CommunityToolkit.Common",
+    "version": "8.2.1",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "(c) .NET Foundation and Contributors. All rights reserved.",
+    "repository": "https://github.com/CommunityToolkit/dotnet",
+    "commit": "2258fd310359fb7434d2040b34f04366efbacbf8",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "License.md",
+        "file": "CommunityToolkit.Common-8.2.1-License.md",
+        "sha256": "651997EF19DBB9ECB8DD660DBC86444A65AF21F18CFE08DAA69BF201CD5CFDFC"
+      }
+    ]
+  },
+  {
     "id": "CommunityToolkit.Mvvm",
     "version": "8.4.2",
     "license": "MIT",
@@ -18,6 +35,74 @@
         "sourceFile": "ThirdPartyNotices.txt",
         "file": "CommunityToolkit.Mvvm-8.4.2-ThirdPartyNotices.txt",
         "sha256": "7774F8B0AB66BFB47EC154CE24A2D6D574FEBC44A74D940B8A037D1C56756163"
+      }
+    ]
+  },
+  {
+    "id": "CommunityToolkit.WinUI.Controls.SettingsControls",
+    "version": "8.2.250402",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "(c) .NET Foundation and Contributors.  All rights reserved.",
+    "repository": "https://github.com/CommunityToolkit/Windows",
+    "commit": "6d537b47e243a8193e36258a5319d4ec7ea3197c",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "License.md",
+        "file": "CommunityToolkit.WinUI.Controls.SettingsControls-8.2.250402-License.md",
+        "sha256": "C12410935503A2C9C4D3D4D14FDFDFF49D0A37AD0046DC761B07867E8D499E97"
+      }
+    ]
+  },
+  {
+    "id": "CommunityToolkit.WinUI.Extensions",
+    "version": "8.2.250402",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "(c) .NET Foundation and Contributors.  All rights reserved.",
+    "repository": "https://github.com/CommunityToolkit/Windows",
+    "commit": "6d537b47e243a8193e36258a5319d4ec7ea3197c",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "License.md",
+        "file": "CommunityToolkit.WinUI.Extensions-8.2.250402-License.md",
+        "sha256": "C12410935503A2C9C4D3D4D14FDFDFF49D0A37AD0046DC761B07867E8D499E97"
+      }
+    ]
+  },
+  {
+    "id": "CommunityToolkit.WinUI.Helpers",
+    "version": "8.2.250402",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "(c) .NET Foundation and Contributors.  All rights reserved.",
+    "repository": "https://github.com/CommunityToolkit/Windows",
+    "commit": "6d537b47e243a8193e36258a5319d4ec7ea3197c",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "License.md",
+        "file": "CommunityToolkit.WinUI.Helpers-8.2.250402-License.md",
+        "sha256": "C12410935503A2C9C4D3D4D14FDFDFF49D0A37AD0046DC761B07867E8D499E97"
+      }
+    ]
+  },
+  {
+    "id": "CommunityToolkit.WinUI.Triggers",
+    "version": "8.2.250402",
+    "license": "MIT",
+    "licenseType": "expression",
+    "copyright": "(c) .NET Foundation and Contributors.  All rights reserved.",
+    "repository": "https://github.com/CommunityToolkit/Windows",
+    "commit": "6d537b47e243a8193e36258a5319d4ec7ea3197c",
+    "licenseUrl": "https://licenses.nuget.org/MIT",
+    "files": [
+      {
+        "sourceFile": "License.md",
+        "file": "CommunityToolkit.WinUI.Triggers-8.2.250402-License.md",
+        "sha256": "C12410935503A2C9C4D3D4D14FDFDFF49D0A37AD0046DC761B07867E8D499E97"
       }
     ]
   },

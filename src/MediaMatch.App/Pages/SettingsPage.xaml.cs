@@ -135,6 +135,11 @@ public sealed partial class SettingsPage : Page
             : Visibility.Collapsed;
     }
 
+    private void GoToApiKeys_Click(object sender, RoutedEventArgs e)
+    {
+        FocusProviderControl(TmdbApiKeyBox);
+    }
+
     private void AnnounceProviderTestResult(string? propertyName)
     {
         var region = propertyName switch

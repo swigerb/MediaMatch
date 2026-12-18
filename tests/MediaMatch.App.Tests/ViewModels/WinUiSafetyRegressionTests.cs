@@ -987,9 +987,12 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain(
             "SettingsNotification.IsClosable = ViewModel.HasLoadedSettings");
         viewModel.Should().Contain(
-            "[RelayCommand(CanExecute = nameof(CanSaveSettings))]");
-        viewModel.Should().Contain("if (!CanSaveSettings)");
+            "[RelayCommand(CanExecute = nameof(CanSaveTmdbApiKey))]");
+        viewModel.Should().Contain("if (!HasLoadedSettings || IsSavingProvider)");
         viewModel.Should().Contain("Values shown are not your saved settings");
+        viewModel.Should().NotContain("SaveSettingsAsync");
+        xaml.Should().NotContain("SettingsDirtyBar")
+            .And.NotContain("SettingsSaveButton");
     }
 
     [Fact]
@@ -1003,6 +1006,52 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().NotContain("{SeriesName}");
         xaml.Should().NotContain("{Season:D2}");
         xaml.Should().NotContain("Use {Name}, {Year}");
+    }
+
+    [Fact]
+    public void SettingsPage_UsesCardsInstantApplyAndInlineProviderWrites()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+        var document = XDocument.Parse(xaml);
+
+        ((string?)document.Root!.Attribute(XNamespace.Xmlns + "toolkit"))
+            .Should().Be("using:CommunityToolkit.WinUI.Controls");
+        xaml.Should().Contain("<toolkit:SettingsExpander")
+            .And.Contain("<toolkit:SettingsCard");
+        xaml.Should().NotContain("SettingsDirtyBar")
+            .And.NotContain("SettingsSaveButton")
+            .And.NotContain("SaveSettingsCommand");
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "PasswordBox")
+            .Should().HaveCount(5)
+            .And.OnlyContain(box =>
+                (string?)box.Attribute("PasswordRevealMode") == "Peek");
+        document.Descendants()
+            .Where(element =>
+                ((string?)element.Attribute(
+                    "AutomationProperties.AutomationId"))?
+                    .StartsWith(
+                        "SettingsSave",
+                        StringComparison.Ordinal) == true)
+            .Should().HaveCount(4);
+
+        xaml.IndexOf(
+                "SettingsNamingStyleCard",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(xaml.IndexOf(
+                "SettingsMovieRenamePattern",
+                StringComparison.Ordinal));
+        xaml.IndexOf(
+                "SettingsOutputFoldersGroup",
+                StringComparison.Ordinal)
+            .Should().BeLessThan(xaml.IndexOf(
+                "SettingsRenamePreview",
+                StringComparison.Ordinal));
+        xaml.Should().NotContain("CredentialRecoveryArchivePath")
+            .And.NotContain(".dat");
+        Read("src/MediaMatch.App/Controls/LocalImdbIndexControl.xaml.cs")
+            .Should().Contain("DefaultButton = ContentDialogButton.Primary")
+            .And.NotContain("ex.Message");
     }
 
     [Theory]
@@ -1798,7 +1847,9 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId")
                     == "SettingsHeading");
-        ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("800");
+        ((string?)heading.Parent!.Attribute("MaxWidth")).Should().Be("1000");
+        ((string?)heading.Parent.Attribute("HorizontalAlignment")).Should()
+            .Be("Stretch");
 
         var history = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));

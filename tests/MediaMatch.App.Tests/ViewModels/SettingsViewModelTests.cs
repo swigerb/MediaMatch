@@ -116,7 +116,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SaveSettings_EditorCatalogAndExamples_ValidateWithRuntimeBindings()
+    public async Task PatternEdit_EditorCatalogAndExamples_ValidateAndApplyImmediately()
     {
         var editor = new ExpressionEditorViewModel(new ScribanExpressionEngine());
         var settings = new AppSettings();
@@ -141,14 +141,14 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.RenamePreview.Should().NotContain("Error").And.Contain("1080p").And.Contain("Christopher Nolan");
         viewModel.SeriesRenamePattern += " - {y}";
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.WaitForPendingSettingsSavesAsync();
         repository.Verify(repo => repo.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SaveSettings_ClearOutputFolder_ResetsOnlyChosenDestination(bool movies)
+    public async Task ClearOutputFolder_InstantlyResetsOnlyChosenDestination(bool movies)
     {
         var settings = new AppSettings
         {
@@ -164,18 +164,16 @@ public sealed class SettingsViewModelTests
 
         var clear = movies ? viewModel.ClearMovieOutputFolderCommand : viewModel.ClearSeriesOutputFolderCommand;
         clear.Execute(null);
-        viewModel.IsDirty.Should().BeTrue();
         settings.OutputFolders.MoviesRoot.Should().Be(@"D:\Movies");
         settings.OutputFolders.SeriesRoot.Should().Be(@"E:\Series");
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.WaitForPendingSettingsSavesAsync();
 
         settings.OutputFolders.MoviesRoot.Should().Be(movies ? string.Empty : @"D:\Movies");
         settings.OutputFolders.SeriesRoot.Should().Be(movies ? @"E:\Series" : string.Empty);
-        viewModel.IsDirty.Should().BeFalse();
     }
 
     [Fact]
-    public async Task SaveSettings_AnimeTitleLanguage_PersistsAndDiscardRestoresSnapshot()
+    public async Task AnimeTitleLanguage_Change_PersistsImmediately()
     {
         var settings = new AppSettings
         {
@@ -194,16 +192,9 @@ public sealed class SettingsViewModelTests
 
         viewModel.SelectedAnimeTitleLanguageIndex =
             (int)AnimeTitleLanguage.Romaji;
-        viewModel.DiscardSettingsCommand.Execute(null);
-        viewModel.SelectedAnimeTitleLanguageIndex.Should().Be(
-            (int)AnimeTitleLanguage.English);
-
-        viewModel.SelectedAnimeTitleLanguageIndex =
-            (int)AnimeTitleLanguage.Romaji;
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.WaitForPendingSettingsSavesAsync();
 
         settings.AnimeTitleLanguage.Should().Be(AnimeTitleLanguage.Romaji);
-        viewModel.IsDirty.Should().BeFalse();
     }
 
     [Fact]
@@ -227,7 +218,7 @@ public sealed class SettingsViewModelTests
         viewModel.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.StatusMessage) &&
-                viewModel.StatusMessage.Contains("Theme saved", StringComparison.Ordinal))
+                viewModel.StatusMessage == "Appearance saved.")
             {
                 persisted.TrySetResult();
             }
@@ -239,8 +230,7 @@ public sealed class SettingsViewModelTests
 
         settings.ThemeMode.Should().Be(ThemeMode.Dark);
         settings.ApiKeys.TmdbApiKey.Should().Be("saved-tmdb");
-        viewModel.IsDirty.Should().BeTrue();
-        viewModel.StatusMessage.Should().Contain("Other settings still have unsaved changes");
+        viewModel.StatusMessage.Should().Be("Appearance saved.");
         repository.Verify(
             repo => repo.UpdateAsync(
                 It.IsAny<Action<AppSettings>>(),
@@ -253,7 +243,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SelectedThemeIndex_PersistenceFails_LeavesThemeDirtyAndReportsError()
+    public async Task SelectedThemeIndex_PersistenceFails_ReportsError()
     {
         var repository = new Mock<ISettingsRepository>();
         repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
@@ -278,7 +268,6 @@ public sealed class SettingsViewModelTests
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
         await attempted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        viewModel.IsDirty.Should().BeTrue();
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
         viewModel.StatusMessage.Should().Contain("could not be saved");
     }
@@ -332,7 +321,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SelectedThemeIndex_SuccessThenFailure_DiscardRestoresLastPersistedTheme()
+    public async Task SelectedThemeIndex_FailedWrite_PreservesLastPersistedTheme()
     {
         var settings = new AppSettings { ThemeMode = ThemeMode.Light };
         var repository = new Mock<ISettingsRepository>();
@@ -362,10 +351,7 @@ public sealed class SettingsViewModelTests
             () => viewModel.StatusSeverity == SettingsStatusSeverity.Error,
             TimeSpan.FromSeconds(2));
 
-        viewModel.DiscardSettingsCommand.Execute(null);
-
-        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
-        viewModel.IsDirty.Should().BeFalse();
+        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.System);
         settings.ThemeMode.Should().Be(ThemeMode.Dark);
     }
 
@@ -393,6 +379,9 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
+        await WaitForAsync(
+            () => Volatile.Read(ref writeCount) == 1,
+            TimeSpan.FromSeconds(2));
         viewModel.SelectedThemeIndex = (int)ThemeMode.System;
 
         await WaitForAsync(
@@ -454,7 +443,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task EditedSettings_Discard_RestoresSnapshotExceptAutoSavedTheme()
+    public async Task InstantApply_DoesNotPersistUnrelatedProviderDrafts()
     {
         var settings = new AppSettings
         {
@@ -478,6 +467,12 @@ public sealed class SettingsViewModelTests
         var repository = new Mock<ISettingsRepository>();
         repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
         var viewModel = new SettingsViewModel(repository.Object);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
@@ -491,29 +486,24 @@ public sealed class SettingsViewModelTests
         viewModel.SeriesOutputFolder = @"F:\Anime";
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
         viewModel.SelectedFontScaleIndex = (int)FontScale.ExtraLarge;
+        await viewModel.WaitForPendingSettingsSavesAsync();
 
-        viewModel.IsDirty.Should().BeTrue();
-        viewModel.DiscardSettingsCommand.CanExecute(null).Should().BeTrue();
-
-        viewModel.DiscardSettingsCommand.Execute(null);
-
-        viewModel.IsDirty.Should().BeFalse();
-        viewModel.DiscardSettingsCommand.CanExecute(null).Should().BeFalse();
-        viewModel.TmdbApiKey.Should().Be("tmdb");
-        viewModel.TvdbApiKey.Should().Be("tvdb");
-        viewModel.OpenSubtitlesApiKey.Should().Be("subtitles");
-        viewModel.MovieRenamePattern.Should().Be("{n}{extension}");
-        viewModel.SeriesRenamePattern.Should().Be("{n} - {s00e00}{extension}");
-        viewModel.AnimeRenamePattern.Should().Be("{n} - {t}{extension}");
-        viewModel.MovieOutputFolder.Should().Be(@"D:\Movies");
-        viewModel.SeriesOutputFolder.Should().Be(@"E:\Series");
-        viewModel.SelectedThemeIndex.Should().Be((int)ThemeMode.Dark);
-        viewModel.SelectedFontScaleIndex.Should().Be((int)FontScale.Medium);
+        settings.ApiKeys.TmdbApiKey.Should().Be("tmdb");
+        settings.ApiKeys.TvdbApiKey.Should().Be("tvdb");
+        settings.ApiKeys.OpenSubtitlesApiKey.Should().Be("subtitles");
+        settings.RenamePatterns.MoviePattern.Should().Be("{y}{extension}");
+        settings.RenamePatterns.SeriesPattern.Should().Be("{s00e00}{extension}");
+        settings.RenamePatterns.AnimePattern.Should().Be("{t}{extension}");
+        settings.OutputFolders.MoviesRoot.Should().BeEmpty();
+        settings.OutputFolders.SeriesRoot.Should().Be(@"F:\Anime");
+        settings.ThemeMode.Should().Be(ThemeMode.Dark);
+        settings.FontScale.Should().Be(FontScale.ExtraLarge);
+        viewModel.TmdbApiKey.Should().Be("changed");
         repository.Verify(
             repo => repo.UpdateAsync(
                 It.IsAny<Action<AppSettings>>(),
                 It.IsAny<CancellationToken>()),
-            Times.Once);
+            Times.Exactly(3));
     }
 
     private static async Task WaitForAsync(Func<bool> condition, TimeSpan timeout)
@@ -546,15 +536,15 @@ public sealed class SettingsViewModelTests
         viewModel.OpenSubtitlesApiKey = "opensubtitles";
 
         viewModel.HasTmdbApiKey.Should().BeTrue();
-        viewModel.TmdbStatus.Should().Be("Configured");
+        viewModel.TmdbStatus.Should().Be("Not saved");
         viewModel.HasTvdbApiKey.Should().BeTrue();
-        viewModel.TvdbStatus.Should().Be("Configured");
+        viewModel.TvdbStatus.Should().Be("Not saved");
         viewModel.HasOpenSubtitlesApiKey.Should().BeTrue();
-        viewModel.OpenSubtitlesStatus.Should().Be("Configured");
+        viewModel.OpenSubtitlesStatus.Should().Be("Not saved");
     }
 
     [Fact]
-    public async Task ClearProviderKeys_Enablement_UsesSavedStateNotTypedDraft()
+    public async Task ClearProviderKeys_Enablement_IncludesTypedAndSavedValues()
     {
         var repository = new Mock<ISettingsRepository>();
         repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
@@ -565,7 +555,7 @@ public sealed class SettingsViewModelTests
         viewModel.CanClearTmdbApiKey.Should().BeFalse();
         viewModel.TmdbApiKey = "typed-but-unsaved";
         viewModel.HasTmdbApiKey.Should().BeTrue();
-        viewModel.CanClearTmdbApiKey.Should().BeFalse();
+        viewModel.CanClearTmdbApiKey.Should().BeTrue();
 
         var settings = new AppSettings();
         settings.ApiKeys.TmdbApiKey = "saved-key";
@@ -581,6 +571,211 @@ public sealed class SettingsViewModelTests
         savedViewModel.CanClearOmdbApiKey.Should().BeTrue();
         savedViewModel.CanClearTvdbApiKey.Should().BeTrue();
         savedViewModel.CanClearOpenSubtitlesApiKey.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SaveTvdbProvider_PinOnlyChange_EnablesExplicitSave()
+    {
+        var settings = new AppSettings();
+        settings.ApiKeys.TvdbApiKey = "tvdb-key";
+        settings.ApiKeys.TvdbPin = "old-pin";
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.TvdbPin = "new-pin";
+        viewModel.CanSaveTvdbApiKey.Should().BeTrue();
+        await viewModel.SaveTvdbApiKeyCommand.ExecuteAsync(null);
+
+        settings.ApiKeys.TvdbApiKey.Should().Be("tvdb-key");
+        settings.ApiKeys.TvdbPin.Should().Be("new-pin");
+    }
+
+    [Fact]
+    public async Task ClearProviderKey_TypedOnly_ClearsDraftWithoutPersisting()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.TmdbApiKey = "unsaved-key";
+
+        await viewModel.ClearTmdbApiKeyCommand.ExecuteAsync(null);
+
+        viewModel.TmdbApiKey.Should().BeEmpty();
+        repository.Verify(
+            repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ClearProviderKey_SavedValue_PersistsOnlyThatProvider()
+    {
+        var settings = new AppSettings();
+        settings.ApiKeys.TmdbApiKey = "tmdb-key";
+        settings.ApiKeys.OmdbApiKey = "omdb-key";
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var live = new Mock<ILiveSettingsService>();
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            liveSettingsService: live.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        await viewModel.ClearTmdbApiKeyCommand.ExecuteAsync(null);
+
+        settings.ApiKeys.TmdbApiKey.Should().BeEmpty();
+        settings.ApiKeys.OmdbApiKey.Should().Be("omdb-key");
+        viewModel.TmdbStatus.Should().Be("Optional · not configured");
+        live.Verify(
+            service => service.ApplySavedAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task TestProviderKey_ChangedWhileRunning_DoesNotApplyStaleResult()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var validation = new TaskCompletionSource<ProviderKeyValidationResult>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var validator = new Mock<IProviderKeyValidator>();
+        validator.Setup(service => service.ValidateAsync(
+                "omdb",
+                "old-key",
+                null,
+                It.IsAny<CancellationToken>()))
+            .Returns(validation.Task);
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            providerKeyValidator: validator.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.OmdbApiKey = "old-key";
+        var test = viewModel.TestOmdbApiKeyCommand.ExecuteAsync(null);
+
+        viewModel.OmdbApiKey = "new-key";
+        validation.SetResult(new(
+            ProviderKeyValidationStatus.InvalidKey,
+            "Invalid key"));
+        await test;
+
+        viewModel.OmdbTestStatus.Should().BeEmpty();
+        viewModel.OmdbTestValidationStatus.Should().BeNull();
+        viewModel.OmdbStatusHasError.Should().BeFalse();
+        viewModel.OmdbStatus.Should().Be("Not saved");
+    }
+
+    [Fact]
+    public async Task RapidPatternEdits_PersistOnlyNewestValidSnapshot()
+    {
+        var settings = new AppSettings();
+        var savedPatterns = new List<string>();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns<Action<AppSettings>, CancellationToken>((update, _) =>
+            {
+                update(settings);
+                savedPatterns.Add(settings.RenamePatterns.MoviePattern);
+                return Task.CompletedTask;
+            });
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.MovieRenamePattern = "{n";
+        viewModel.MovieRenamePattern = "{n} ({y}){extension}";
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        savedPatterns.Should().Equal("{n} ({y}){extension}");
+        settings.RenamePatterns.MoviePattern.Should()
+            .Be("{n} ({y}){extension}");
+    }
+
+    [Fact]
+    public async Task PatternPersistenceFailure_LeavesLastValidValuePersisted()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new SettingsPersistenceException("write failed"));
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.MovieRenamePattern = "{n}{extension}";
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        settings.RenamePatterns.MoviePattern.Should()
+            .Be(RenameSettings.DefaultMoviePattern);
+        viewModel.MovieRenamePattern.Should().Be("{n}{extension}");
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should().Contain("last valid patterns remain active");
+    }
+
+    [Fact]
+    public async Task NamingStyles_ApplyAbovePatternsWithoutSeedingPresets()
+    {
+        var settings = new AppSettings
+        {
+            RenamePatterns = new()
+            {
+                MoviePattern = "{n}{extension}",
+                SeriesPattern = "{n}{extension}",
+                AnimePattern = "{n}{extension}"
+            },
+            OutputFolders = new()
+            {
+                MoviesRoot = @"D:\Movies",
+                SeriesRoot = @"E:\Series"
+            }
+        };
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var viewModel = new SettingsViewModel(repository.Object);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.ApplyNamingStyleCommand.Execute("Simple In-Place");
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        viewModel.MovieRenamePattern.Should().Be("{n} ({y}){extension}");
+        viewModel.SeriesRenamePattern.Should()
+            .Be("{n} - {s00e00} - {t}{extension}");
+        settings.OutputFolders.MoviesRoot.Should().BeEmpty();
+        settings.OutputFolders.SeriesRoot.Should().BeEmpty();
+        settings.Presets.Should().BeEmpty(
+            "starter preset seeding belongs to issue 220");
     }
 
     [Theory]
@@ -611,7 +806,7 @@ public sealed class SettingsViewModelTests
         await viewModel.TestOmdbApiKeyCommand.ExecuteAsync(null);
 
         viewModel.OmdbTestStatus.Should().Be(expectedText);
-        viewModel.CanClearOmdbApiKey.Should().BeFalse();
+        viewModel.CanClearOmdbApiKey.Should().BeTrue();
         validator.VerifyAll();
     }
 
@@ -693,7 +888,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SaveSettings_CredentialRecoveryCompleted_HidesNoticeFromSharedState()
+    public async Task ProviderSave_CredentialRecoveryCompleted_HidesNoticeFromSharedState()
     {
         string? currentArchivePath =
             "C:\\profile\\credentials.unreadable-test.dat";
@@ -722,7 +917,7 @@ public sealed class SettingsViewModelTests
         viewModel.ShowCredentialRecoveryNotice.Should().BeTrue();
         viewModel.OmdbApiKey = "replacement-key";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.SaveOmdbApiKeyCommand.ExecuteAsync(null);
 
         viewModel.ShowCredentialRecoveryNotice.Should().BeFalse();
         viewModel.CredentialRecoveryArchivePath.Should().BeEmpty();
@@ -730,7 +925,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SaveSettings_OmdbAndTvdbPin_AreIncludedInSharedSettingsUpdate()
+    public async Task ProviderSave_OmdbAndTvdbPin_PersistOnlyTheirProviders()
     {
         var settings = new AppSettings();
         var repository = new Mock<ISettingsRepository>();
@@ -745,11 +940,14 @@ public sealed class SettingsViewModelTests
         var viewModel = new SettingsViewModel(repository.Object);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.OmdbApiKey = "omdb-key";
+        viewModel.TvdbApiKey = "tvdb-key";
         viewModel.TvdbPin = "subscriber-pin";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.SaveOmdbApiKeyCommand.ExecuteAsync(null);
+        await viewModel.SaveTvdbApiKeyCommand.ExecuteAsync(null);
 
         settings.ApiKeys.OmdbApiKey.Should().Be("omdb-key");
+        settings.ApiKeys.TvdbApiKey.Should().Be("tvdb-key");
         settings.ApiKeys.TvdbPin.Should().Be("subscriber-pin");
     }
 
@@ -782,7 +980,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SaveSettings_InvalidRenameBinding_DoesNotPersistAndExplainsToken()
+    public async Task InvalidRenameBinding_DoesNotPersistAndExplainsToken()
     {
         var repository = new Mock<ISettingsRepository>();
         repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
@@ -791,11 +989,11 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.MovieRenamePattern = "{unknownMediaToken}";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.WaitForPendingSettingsSavesAsync();
 
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
         viewModel.StatusMessage.Should()
-            .Contain("Settings were not changed")
+            .Contain("Pattern not saved")
             .And.Contain("unknownMediaToken");
         viewModel.RenamePreview.Should().Contain("unknownMediaToken");
         repository.Verify(
@@ -806,7 +1004,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SaveSettings_UnbalancedRenamePattern_DoesNotPersist()
+    public async Task UnbalancedRenamePattern_DoesNotPersist()
     {
         var repository = new Mock<ISettingsRepository>();
         repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
@@ -815,11 +1013,11 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.MovieRenamePattern = "{n";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.WaitForPendingSettingsSavesAsync();
 
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
         viewModel.StatusMessage.Should()
-            .Contain("Settings were not changed")
+            .Contain("Pattern not saved")
             .And.Contain("Unbalanced");
         viewModel.RenamePreview.Should().Contain("Unbalanced");
         repository.Verify(
@@ -830,7 +1028,7 @@ public sealed class SettingsViewModelTests
     }
 
     [Fact]
-    public async Task SaveSettings_ScribanExpression_UsesRealEnginePreview()
+    public async Task ValidScribanExpression_InstantlyUsesRealEnginePreview()
     {
         var repository = new Mock<ISettingsRepository>();
         repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
@@ -843,7 +1041,7 @@ public sealed class SettingsViewModelTests
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
         viewModel.MovieRenamePattern = "{{ mm.upper_first n }}";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.WaitForPendingSettingsSavesAsync();
 
         viewModel.RenamePreview.Should().StartWith("Movie (in place): Inception.mkv");
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Success);
@@ -857,7 +1055,7 @@ public sealed class SettingsViewModelTests
     [Theory]
     [InlineData(true, "persistent cache")]
     [InlineData(false, "after restart")]
-    public async Task SaveSettings_LiveApplyFails_DistinguishesCachePurgeFromOtherFailures(
+    public async Task ProviderSave_LiveApplyFails_DistinguishesCachePurgeFromOtherFailures(
         bool purgeFailed,
         string expectedWarning)
     {
@@ -876,14 +1074,14 @@ public sealed class SettingsViewModelTests
         var viewModel = new SettingsViewModel(
             repository.Object, liveSettingsService: liveSettings.Object);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.TmdbApiKey = "synthetic-key";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.SaveTmdbApiKeyCommand.ExecuteAsync(null);
 
         repository.Verify(repo => repo.UpdateAsync(
             It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()), Times.Once);
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Warning);
         viewModel.StatusMessage.Should().Contain("saved").And.Contain(expectedWarning);
-        viewModel.CanSaveSettings.Should().BeTrue();
     }
 
     [Fact]
@@ -905,23 +1103,20 @@ public sealed class SettingsViewModelTests
         viewModel.StatusMessage.Should().Contain("could not be loaded");
         viewModel.StatusMessage.Should().Contain("Existing settings were not changed");
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
-
         viewModel.HasLoadedSettings.Should().BeFalse();
-        viewModel.CanSaveSettings.Should().BeFalse();
         viewModel.NeedsSettingsLoadRetry.Should().BeTrue();
-        viewModel.SaveSettingsCommand.CanExecute(null).Should().BeFalse();
+        viewModel.SaveTmdbApiKeyCommand.CanExecute(null).Should().BeFalse();
         viewModel.TmdbApiKey.Should().Be("existing-key");
         viewModel.MovieRenamePattern.Should().Be("existing-pattern");
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
-        viewModel.StatusMessage.Should().Contain("cannot be saved");
+        viewModel.StatusMessage.Should().Contain("could not be loaded");
         repository.Verify(
             repo => repo.UpdateAsync(It.IsAny<Action<AppSettings>>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
     [Fact]
-    public async Task SaveFailure_ReportsThatPersistedSettingsWereNotChanged()
+    public async Task ProviderSaveFailure_ReportsThatPersistedCredentialsWereNotChanged()
     {
         var repository = new Mock<ISettingsRepository>();
         repository
@@ -934,17 +1129,17 @@ public sealed class SettingsViewModelTests
             .ThrowsAsync(new SettingsPersistenceException("locked"));
         var viewModel = new SettingsViewModel(repository.Object);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.TmdbApiKey = "replacement-key";
 
-        await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+        await viewModel.SaveTmdbApiKeyCommand.ExecuteAsync(null);
 
         viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
-        viewModel.StatusMessage.Should().Contain("Settings were not changed");
-        viewModel.CanSaveSettings.Should().BeTrue();
-        viewModel.SaveSettingsCommand.CanExecute(null).Should().BeTrue();
+        viewModel.StatusMessage.Should().Contain("TMDB was not changed");
+        viewModel.SaveTmdbApiKeyCommand.CanExecute(null).Should().BeTrue();
     }
 
     [Fact]
-    public async Task ThemeOnlySave_PreservesPresetsIntegrationsCredentialsAndUnknownFields()
+    public async Task AppearanceSave_PreservesPresetsIntegrationsCredentialsAndUnknownFields()
     {
         var directory = Directory.CreateTempSubdirectory("mediamatch_viewmodel_settings_").FullName;
         try
@@ -964,9 +1159,8 @@ public sealed class SettingsViewModelTests
             var viewModel = new SettingsViewModel(repository);
             await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
-            viewModel.CanSaveSettings.Should().BeTrue();
             viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
-            await viewModel.SaveSettingsCommand.ExecuteAsync(null);
+            await viewModel.WaitForPendingSettingsSavesAsync();
 
             var loaded = await repository.LoadAsync();
             loaded.ThemeMode.Should().Be(ThemeMode.Dark);
