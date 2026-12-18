@@ -249,10 +249,22 @@ changing files. If an unexpected I/O failure still occurs after pre-flight,
 the command exits 1 and reports any partial state explicitly in its result;
 GUI undo behavior remains unchanged.
 
-## Unapproved preview restrictions
+## Accepted differences and ongoing safety gates
 
-The reviewed source has the following retained restrictions; they are not
-waived parity differences:
+D-Q1 approves the documented host differences in this section and in the
+accepted-native-behavior and mNamer-mapping tables above. These accepted
+differences do not waive the retained safety restrictions below.
+
+### Accepted differences
+
+- Native Windows behavior may differ in console presentation and in host-native
+  options where the tables above mark a supported-with-difference mapping.
+- Native dry-run behavior and mNamer-compatible option mappings follow the
+  documented contracts, including D6 `match` semantics.
+
+### Ongoing safety gates
+
+The following restrictions remain in effect and are not waived by D-Q1:
 
 - Rename hits may be limited for review with `--hits`; unresolved candidates must still be selected.
 - Native console rename mutation is restricted to reviewed plans. Windows
@@ -261,7 +273,9 @@ waived parity differences:
   native rename mutation remains unavailable.
 - Native post-actions are gated pending an approved reviewed-plan post-action
   design. Use the terminal `mediamatch` CLI for current post-action execution.
-- Full native/CLI parity and the `match` migration decision remain incomplete.
+- Full native/CLI parity remains incomplete. D6 makes unified Tier 0-3 lookup
+  the approved default `match` behavior; filename-only compatibility remains
+  opt-in and does not remove mutation or provider-safety gates.
 - Configured `movie_api`/`episode_api` defaults are provider-only selection,
   not identity authority. Without `--media`, each file now routes to the
   configured provider for its detected domain (source `36e3df3`); files whose
@@ -325,9 +339,10 @@ entry, including `entryId`, `sessionId`, `original`, `newPath`, `state`,
 
 > **Status: proposed, not implemented, and not approved.** Rows in this section
 > are audit findings for the "Media Match Cross-Platform CLI Parity & Polish"
-> epic (#54). They do not change the retained safety contract, the
-> automation envelope, the exit codes above, or the maintainer approval still
-> pending for #42–#47. The design reference is
+> epic (#54). They do not change the retained safety contract or automation
+> envelope. D-Q1 has approved only the differences and safety contracts
+> documented in the accepted/native tables and the ongoing safety-gate section.
+> The design reference is
 > [xbox/cli](https://github.com/xbox/cli) (`docs/commands.md`,
 > `docs/safety.md`, `docs/commands/context.md`, `docs/cli-for-agents.md`,
 > `docs/installation.md`). Where a convention conflicts with a MediaMatch
@@ -415,14 +430,13 @@ native smoke on `macos-26-intel`; the macOS arm64 leg retains its existing
 native smoke. The exact-source results below identify what actually ran for
 each reviewed revision.
 
-## Current candidate source
+## Historical candidate sources
 
-Candidate T is the private `0.3.0-preview.10` package based on the merged fix
-wave. The integration tip is
-`e166e7fb4c88bc61198df651bff968f96964a323`, which also contains the pinned
-native retest runbook. Candidate T has not produced a native Windows 11
-acceptance verdict, and the 1.0.0 source identity prepared for the stable lane
-does not change that evidence boundary.
+Candidate S and Candidate T are historical private validation candidates.
+Candidate T was the private `0.3.0-preview.10` package based on a prior merged
+fix wave. It did not establish a native Windows 11 acceptance verdict, and
+preparing 1.0.0 source does not change that evidence boundary. Candidate
+references in this document are not release or acceptance claims.
 
 Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical
 source-approved command checkpoint. Its full local solution run passed 1,707

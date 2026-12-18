@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0]
 
-This entry records the prepared 1.0.0 source identity for the held stable release lane.
-It is not a public release, publication event, or statement of native-UI acceptance.
+This entry records the prepared 1.0.0 source identity and remains neutral to
+package, publication, and native-acceptance status. It makes no release or
+sign-off claim.
 
 ### Added
 - Unified metadata provider resolution with keyless TVMaze and Wikidata fallbacks, resilient caching, and provider-specific diagnostics
@@ -42,9 +43,9 @@ It is not a public release, publication event, or statement of native-UI accepta
 - Provider credentials remain protected in the settings store and telemetry avoids private data
 
 ### Known limitations
-- The held `1.0.0` package identity has no public release or in-app updater, Microsoft Store listing, signing approval, or native Windows 11 designer sign-off
+- The 1.0 source does not imply a public release, in-app updater, Microsoft Store listing, signing approval, or native Windows 11 designer sign-off
 - Native UX, keyboard, Narrator, High Contrast, ReFS copy-on-write, WinGet/NAS distribution, and Uno Linux/macOS acceptance remain separate gates
-- The Windows shell extension, Store package, and external ReFS/native entry points are not included in the held 1.0.0 scope
+- The Windows shell extension, Store package, and external ReFS/native entry points are not included in the 1.0 scope
 
 ## [0.2.0] — 2026-04-27
 
