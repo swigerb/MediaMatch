@@ -507,8 +507,12 @@ jobs:
                 throw 'Expected two committed undo entries for the movie and companion.'
               }
 
+              $sessionIds = @($journal.sessionId | Select-Object -Unique)
+              if ($sessionIds.Count -ne 1) {
+                throw 'Expected the movie and companion to share one undo session.'
+              }
               $undone = Invoke-CliJson -Arguments @(
-                'undo', '--last', '--yes', '--json')
+                'undo', [string]$sessionIds[0], '--yes', '--json')
               $undoRows = @($undone.items)
               if ($undoRows.Count -ne 2 -or
                   ($undoRows | Where-Object { -not $_.applied -or -not $_.succeeded })) {
