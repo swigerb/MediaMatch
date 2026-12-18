@@ -207,7 +207,6 @@
                     Content="Open Settings"
                     Visibility="Collapsed"
                     Click="WelcomeSettingsButton_Click"
-                    Style="{StaticResource AccentButtonStyle}"
                     AutomationProperties.Name="Open Settings for optional provider keys"
                     AutomationProperties.AutomationId="WelcomeOpenSettingsButton" />
             </InfoBar.ActionButton>

@@ -11,6 +11,9 @@ public interface IHomePanelStatusProvider : INotifyPropertyChanged
     /// <summary>Gets context-specific counts and selection details.</summary>
     string ShellStatusMetrics { get; }
 
+    /// <summary>Gets compact metrics for a constrained shell status bar.</summary>
+    string ShellCompactStatusMetrics => ShellStatusMetrics;
+
     /// <summary>Gets whether the panel is currently performing work.</summary>
     bool ShellIsBusy { get; }
 

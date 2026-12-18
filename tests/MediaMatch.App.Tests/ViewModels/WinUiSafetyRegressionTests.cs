@@ -1332,12 +1332,12 @@ public sealed class WinUiSafetyRegressionTests
                      "PresetsPanel",
                      "FileMatchingCommandBar",
                      "RenameBatchProgressArea",
-                     "WorkflowGuidanceArea",
                      "RenameModeSummary"
                  })
         {
             codeBehind.Should().Contain($"{shellName}.Visibility = renameVisibility");
         }
+        codeBehind.Should().Contain("WorkflowGuidanceArea.Visibility = guidanceVisibility");
 
         codeBehind.Should().Contain("if (!IsRenameModeActive)")
             .And.Contain("PageKeyboardAccelerator_Invoked")
@@ -2452,11 +2452,17 @@ public sealed class WinUiSafetyRegressionTests
         homeXaml.Should().Contain("AutomationProperties.AutomationId=\"HomeNotificationBar\"")
             .And.Contain("CloseButtonClick=\"NotificationBar_CloseButtonClick\"")
             .And.Contain("AutomationProperties.AutomationId=\"WelcomeOpenSettingsButton\"");
-        homeCode.Should().Contain("\"TVmaze, Wikidata, AniList, and Jikan")
+        homeCode.Should().Contain("InfoBarSeverity.Informational")
+            .And.Contain("BYOK")
             .And.Contain("PersistWelcomeDismissalAsync()")
             .And.Contain("UpdateAsync(_ => { })")
             .And.Contain("_notificationContentChangedHandler")
-            .And.Contain("_showingFirstRunWelcome = false;");
+            .And.Contain("ConsumeForOperationNotification()")
+            .And.Contain("ClearNotificationForNavigation()")
+            .And.Contain("AddFilesButton.Focus(FocusState.Programmatic)");
+        homeXaml.Should().NotContain(
+            "Style=\"{StaticResource AccentButtonStyle}\"\n" +
+            "                    AutomationProperties.Name=\"Open Settings for optional provider keys\"");
         settingsXaml.Should().NotContain("SettingsWelcomeBanner");
     }
 
@@ -2515,8 +2521,28 @@ public sealed class WinUiSafetyRegressionTests
         home.Should().NotContain("HomeStatusBar")
             .And.NotContain("StatusMessageText");
         shell.Should().NotContain("x:Name=\"VersionText\"")
+            .And.NotContain("MaxWidth=\"280\"")
             .And.Contain("ToolTipService.ToolTip=\"Logs &amp; Diagnostics\"")
+            .And.Contain("ToolTipService.Placement=\"Left\"")
             .And.Contain("Glyph=\"&#xE9D9;\"");
+    }
+
+    [Fact]
+    public void BrowserPickerSmoke_UsesRenameRouteWithoutWeakeningWorkflow()
+    {
+        var smoke = Read("scripts/smoke/browser-picker-preview.py");
+
+        smoke.Should().Contain(
+                "control(page, \"MainNavigationHome\", \"Rename page\")")
+            .And.Contain(
+                "to_have_attribute(\"aria-label\", \"Rename page\")")
+            .And.Contain("activate(rename)")
+            .And.Contain("chooser_info.value.set_files(sample_path)")
+            .And.Contain("activate(preview)")
+            .And.Contain("No match found from any provider")
+            .And.Contain("Browser preview failed:")
+            .And.Contain("os.unlink(sample_path)")
+            .And.NotContain("Home page");
     }
 
     [Theory]

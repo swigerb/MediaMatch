@@ -24,7 +24,7 @@ public sealed partial class HomePage : Page
 
     public void ShowFirstRunWelcome()
     {
-        WelcomeInfoBar.Severity = InfoBarSeverity.Success;
+        WelcomeInfoBar.Severity = InfoBarSeverity.Informational;
         WelcomeInfoBar.IsOpen = true;
     }
 

@@ -523,6 +523,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 
     public string ShellStatusMetrics => FileCountDisplay;
 
+    public string ShellCompactStatusMetrics =>
+        $"{OriginalFiles.Count} files · {MatchedCount} matched · " +
+        $"{SelectedReviewedFileCount} selected · {NeedsReviewCount} to review";
+
     public bool ShellIsBusy => IsProcessing || IsScanning;
 
     public bool ShellIsLoading => IsScanning;

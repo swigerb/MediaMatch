@@ -13,9 +13,9 @@
         <InfoBar
             x:Name="WelcomeInfoBar"
             Grid.Row="0"
-            Title="Ready to rename"
-            Message="TVmaze, Wikidata, AniList, and Jikan are ready to use. Add your own provider keys in Settings whenever you need expanded coverage."
-            Severity="Success"
+            Title="Welcome to Media Match"
+            Message="TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage."
+            Severity="Informational"
             IsOpen="False"
             IsClosable="True"
             CloseButtonClick="WelcomeInfoBar_CloseButtonClick"

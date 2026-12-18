@@ -35,6 +35,10 @@ public sealed partial class MainWindow : Window
     private bool _isProgrammaticSelection;
     private double _consoleHeight = DefaultConsoleHeight;
     private string _currentHomeMode = "rename";
+    private string _shellStatusPanelName = string.Empty;
+    private string _shellStatusMessage = string.Empty;
+    private string _shellStatusMetrics = string.Empty;
+    private string _shellCompactStatusMetrics = string.Empty;
 
     public MainWindow()
     {
@@ -45,6 +49,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/AppIcon.ico");
         ApplyMinimumWindowSize();
+        StatusBarGrid.SizeChanged += (_, _) => ApplyShellStatusPresentation();
         if (Content is FrameworkElement windowContent)
         {
             _windowContent = windowContent;
@@ -584,17 +589,26 @@ public sealed partial class MainWindow : Window
         string panelName,
         string message,
         string metrics,
+        string compactMetrics,
         bool isBusy)
     {
+        _shellStatusPanelName = panelName;
+        _shellStatusMessage = message;
+        _shellStatusMetrics = metrics;
+        _shellCompactStatusMetrics = compactMetrics;
         StatusBarGrid.Visibility = Visibility.Visible;
-        StatusMessageText.Text = message;
-        StatusMetricsText.Text = metrics;
         StatusBusyRing.IsActive = isBusy;
         ToolTipService.SetToolTip(StatusMessageText, message);
         ToolTipService.SetToolTip(StatusMetricsText, metrics);
-        AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
+        AutomationProperties.SetName(
+            StatusBarGrid,
+            $"{panelName} status: {message}. {metrics}");
+        AutomationProperties.SetHelpText(
+            StatusBarGrid,
+            $"{panelName} metrics: {metrics}");
         AutomationProperties.SetName(StatusMessageText, $"{panelName}: {message}");
         AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {metrics}");
+        ApplyShellStatusPresentation();
     }
 
     internal void AnnounceShellStatus(string announcement) =>
@@ -602,12 +616,31 @@ public sealed partial class MainWindow : Window
 
     private void ClearShellStatus()
     {
+        _shellStatusPanelName = string.Empty;
+        _shellStatusMessage = string.Empty;
+        _shellStatusMetrics = string.Empty;
+        _shellCompactStatusMetrics = string.Empty;
         StatusMessageText.Text = string.Empty;
         StatusMetricsText.Text = string.Empty;
         StatusBusyRing.IsActive = false;
         AutomationProperties.SetName(StatusBarGrid, "Application status");
         AutomationProperties.SetName(StatusMessageText, "Application status");
         AutomationProperties.SetName(StatusMetricsText, "Application status metrics");
+        AutomationProperties.SetHelpText(StatusBarGrid, string.Empty);
+    }
+
+    private void ApplyShellStatusPresentation()
+    {
+        if (string.IsNullOrEmpty(_shellStatusPanelName))
+            return;
+
+        var presentation = HomeShellStatusLayoutPolicy.GetPresentation(
+            StatusBarGrid.ActualWidth,
+            _shellStatusMessage,
+            _shellStatusMetrics,
+            _shellCompactStatusMetrics);
+        StatusMessageText.Text = presentation.Message;
+        StatusMetricsText.Text = presentation.Metrics;
     }
 
     private async void LogViewer_Click(object sender, RoutedEventArgs e)

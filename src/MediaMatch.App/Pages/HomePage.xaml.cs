@@ -27,9 +27,8 @@ public sealed partial class HomePage : Page
     private readonly EventHandler _notificationContentChangedHandler;
     private readonly NotificationService _notificationService;
     private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
+    private readonly HomeNotificationState _notificationState = new();
     private string _activeMode = "rename";
-    private bool _showingFirstRunWelcome;
-    private bool _welcomeDismissedThisSession;
 
     public HomePage()
     {
@@ -63,8 +62,9 @@ public sealed partial class HomePage : Page
         ViewModel.SetNotificationService(_notificationService);
         _notificationContentChangedHandler = (_, _) =>
         {
-            _showingFirstRunWelcome = false;
+            _notificationState.ConsumeForOperationNotification();
             WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+            UpdateActiveToolContext();
         };
 
         // Rebuild the presets flyout whenever the collection changes.
@@ -84,6 +84,7 @@ public sealed partial class HomePage : Page
                     CompletedBatchActionStrip,
                     ViewModel.CompletedBatchSummary);
             }
+            UpdateNotificationScope();
             UpdateActiveToolStatus();
         };
         _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
@@ -132,24 +133,44 @@ public sealed partial class HomePage : Page
             "first-run",
             StringComparison.Ordinal);
         SetActiveMode(isFirstRun ? "rename" : parameter);
-        if (isFirstRun && !_welcomeDismissedThisSession)
+        if (_notificationState.TryBeginWelcome(
+                isFirstRun,
+                _activeMode,
+                ViewModel.OriginalFiles.Count))
+        {
             ShowFirstRunWelcome();
+        }
+    }
+
+    protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
+    {
+        if (!e.Cancel)
+            ClearNotificationForNavigation();
+
+        base.OnNavigatingFrom(e);
     }
 
     private void ShowFirstRunWelcome()
     {
-        _showingFirstRunWelcome = true;
-        NotificationBar.Title = "Ready to rename";
+        NotificationBar.Title = "Welcome to Media Match";
         NotificationBar.Message =
-            "TVmaze, Wikidata, AniList, and Jikan are ready to use. Add your own provider keys in Settings whenever you need expanded coverage.";
-        NotificationBar.Severity = InfoBarSeverity.Success;
+            "TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage.";
+        NotificationBar.Severity = InfoBarSeverity.Informational;
         NotificationBar.IsClosable = true;
         WelcomeSettingsButton.Visibility = Visibility.Visible;
         NotificationBar.IsOpen = true;
+        UpdateActiveToolContext();
     }
 
-    private async void NotificationBar_CloseButtonClick(InfoBar sender, object args) =>
-        await PersistWelcomeDismissalAsync();
+    private async void NotificationBar_CloseButtonClick(InfoBar sender, object args)
+    {
+        var dismissedWelcome = _notificationState.IsWelcomeActive;
+        var dismissed = await PersistWelcomeDismissalAsync();
+        NotificationBar.IsOpen = false;
+        UpdateActiveToolContext();
+        if (dismissed && dismissedWelcome)
+            DispatcherQueue.TryEnqueue(() => AddFilesButton.Focus(FocusState.Programmatic));
+    }
 
     private async void WelcomeSettingsButton_Click(object sender, RoutedEventArgs e)
     {
@@ -162,15 +183,15 @@ public sealed partial class HomePage : Page
 
     private async Task<bool> PersistWelcomeDismissalAsync()
     {
-        if (!_showingFirstRunWelcome)
+        if (!_notificationState.ConsumeForDismissal())
             return true;
 
-        _showingFirstRunWelcome = false;
-        _welcomeDismissedThisSession = true;
         WelcomeSettingsButton.Visibility = Visibility.Collapsed;
         try
         {
             await App.GetService<ISettingsRepository>().UpdateAsync(_ => { });
+            NotificationBar.IsOpen = false;
+            UpdateActiveToolContext();
         }
         catch (SettingsPersistenceException ex)
         {
@@ -485,7 +506,7 @@ public sealed partial class HomePage : Page
 
     private void SetActiveMode(string? mode)
     {
-        _activeMode = mode switch
+        var nextMode = mode switch
         {
             "episodes" => "episodes",
             "subtitles" => "subtitles",
@@ -494,6 +515,13 @@ public sealed partial class HomePage : Page
             "list" => "list",
             _ => "rename"
         };
+        if (!string.Equals(nextMode, "rename", StringComparison.Ordinal))
+        {
+            _notificationState.ScopeToMode(nextMode);
+            ClearNotificationForNavigation();
+        }
+
+        _activeMode = nextMode;
         ApplyActiveMode();
     }
 
@@ -942,10 +970,15 @@ public sealed partial class HomePage : Page
     private void UpdateActiveToolContext()
     {
         var renameVisibility = IsRenameModeActive ? Visibility.Visible : Visibility.Collapsed;
+        var guidanceVisibility = HomeNotificationState.ShouldShowWorkflowGuidance(
+            _activeMode,
+            NotificationBar.IsOpen)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         PresetsPanel.Visibility = renameVisibility;
         FileMatchingCommandBar.Visibility = renameVisibility;
         RenameBatchProgressArea.Visibility = renameVisibility;
-        WorkflowGuidanceArea.Visibility = renameVisibility;
+        WorkflowGuidanceArea.Visibility = guidanceVisibility;
         RenameModeSummary.Visibility = renameVisibility;
         UpdateActiveToolStatus();
         UpdateHomeContentHeight();
@@ -962,6 +995,7 @@ public sealed partial class HomePage : Page
             panelName,
             provider.ShellStatusMessage,
             provider.ShellStatusMetrics,
+            provider.ShellCompactStatusMetrics,
             provider.ShellIsBusy);
         if (_statusAnnouncementPolicy.TryGetAnnouncement(
                 provider,
@@ -972,6 +1006,28 @@ public sealed partial class HomePage : Page
         {
             App.MainWindow.AnnounceShellStatus(announcement);
         }
+    }
+
+    private void UpdateNotificationScope()
+    {
+        if (!_notificationState.ConsumeForWorkflowStart(ViewModel.OriginalFiles.Count))
+            return;
+
+        NotificationBar.IsOpen = false;
+        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        UpdateActiveToolContext();
+    }
+
+    private void ClearNotificationForNavigation()
+    {
+        _notificationState.ScopeToMode("non-rename");
+        if (!NotificationBar.IsOpen)
+            return;
+
+        NotificationBar.IsOpen = false;
+        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        _notificationService.Clear();
+        UpdateActiveToolContext();
     }
 
     private bool IsTextEntryFocused()

@@ -40,9 +40,9 @@ public sealed class NotificationService
         if (_infoBar is null) return;
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
-            ContentChanged?.Invoke(this, EventArgs.Empty);
             _infoBar.IsOpen = false;
             ClearExclusiveContent();
+            ContentChanged?.Invoke(this, EventArgs.Empty);
         });
     }
 
@@ -52,13 +52,13 @@ public sealed class NotificationService
 
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
-            ContentChanged?.Invoke(this, EventArgs.Empty);
             _infoBar.Message = message;
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;
             ClearExclusiveContent();
             // InfoBar owns the accessibility notification when IsOpen and LiveSetting change.
             _infoBar.IsOpen = true;
+            ContentChanged?.Invoke(this, EventArgs.Empty);
         });
     }
 
