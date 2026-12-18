@@ -27,7 +27,7 @@ The fix-wave findings and issue mapping are:
 | F-07 | #47 | #187 | F-07 provider counter |
 | F-08 | #180 | #184 | T5 |
 | F-09 | #181 / #167 D-36 | #185 | T9, T10 |
-| #138 / D-Q8 | Native 1.0 acceptance | — | T0, U-UP, U-D, U-FR, U-B, U-68, U-39, U-NAR, U-F, U-HC, U-OMDB, T16, Evidence gate, IDENTITY-POST |
+| #138 / D-Q8 | Native 1.0 acceptance | — | U-D, U-B, U-F, U-HC, T16, T0, U-UP, U-FR, U-68, U-39, U-NAR, U-OMDB, Evidence gate, IDENTITY-POST |
 
 F-04, F-05, F-06 and F-10 remain open (unresolved) or explicitly out of the fix wave; this runbook does not resolve them. Scout must follow the exclusion and BLOCKED sections below.
 
@@ -186,7 +186,7 @@ git diff --exit-code $u $m
 
 The landing must be a fast-forward only: immediately before a maintainer-authorized `git push origin <U>:master`, require `git merge-base --is-ancestor origin/master <U>` to succeed. GitHub's merge button cannot fast-forward.
 
-**Post-push verification.** After the maintainer-authorized fast-forward push, if the preceding command block shows that `origin/master` differs from `U`, STOP and report; do not continue. If `origin/master` equals `U`, record its exact source and tree equality and apply the release-workflow artifact rule:
+**Post-push `origin/master` verification (do not stop before U lands).** After the maintainer-authorized fast-forward push, run the preceding `origin/master` comparison again if needed. If it shows that `origin/master` differs from `U`, STOP and report; do not continue or treat the comparison as complete before U is landed. If `origin/master` equals `U`, record its exact source and tree equality and apply the release-workflow artifact rule:
 
 Record the release-workflow Setup and full NUPKG SHA-256, bytes and installed ProductVersion. If they equal the natively tested installer, bind them. Otherwise rerun T0, U-UP, U-D, T4/F-07, T17-absent and T17-seeded against that installer. Until those reruns exist, IDENTITY-POST is BLOCKED; never substitute the locally built installer's results.
 
@@ -282,6 +282,7 @@ This test requires the approved preview.9 Setup from source `1d674fc83ee331791ec
 10. Verify the install root has one current package:
 
    ```powershell
+   Get-Content "$env:LOCALAPPDATA\MediaMatch.Desktop\current\sq.version"
    Test-Path "$env:LOCALAPPDATA\MediaMatch.Desktop"
    Get-ChildItem -LiteralPath "$env:LOCALAPPDATA\MediaMatch.Desktop" |
      Select-Object Name,FullName,Mode,Length
@@ -292,7 +293,7 @@ This test requires the approved preview.9 Setup from source `1d674fc83ee331791ec
    ([xml](Get-Content -Raw -LiteralPath $sqVersion)).package.metadata.channel
    ```
 
-   The listing is expected to show `current` plus Velopack's own files. Record the full listing and the full `sq.version` content verbatim, and record the `package/metadata/channel` element value as `<channel>`. Require the installed `ProductVersion` to equal `1.0.0+<U SHA>` and `<channel>` to be `win-x64`. If `sq.version` is missing, is not parseable XML or has no `channel` element, the channel subcheck is BLOCKED, never PASS.
+   The listing is expected to show `current` plus Velopack's own files. Record the full listing and the full `sq.version` content verbatim, and record the `package/metadata/channel` element value as `<channel>` using the observed result of `Get-Content "$env:LOCALAPPDATA\MediaMatch.Desktop\current\sq.version"`. Require the installed `ProductVersion` to equal `1.0.0+<U SHA>` and `<channel>` to be `win-x64`. If `sq.version` is missing or empty, or is not parseable XML or has no `channel` element, record the empty/missing observation as observed and mark the channel subcheck `BLOCKED`, never PASS.
 
 11. Record that there is no second install directory below `%LOCALAPPDATA%` and that no `%LOCALAPPDATA%\MediaMatch.Desktop.*` rollback sibling remains. Closing, relaunching and launching through the existing Start-menu/desktop shortcut must open the `1.0.0` app.
 12. Uninstall from Settings > Apps > Installed apps > Media Match > Uninstall. Repeat the F-01 default-profile existence check from T17: account for the step 3 preview.9 observation and do not count a pre-existing `True` result against Candidate U. If the step 3 result was `False`, it must remain `False`; if it was `True`, record whether Candidate U changed that state. Only the isolated settings and logs remain, and the shortcut and installed app disappear.
@@ -529,11 +530,11 @@ Run one mixed batch with one already-organized item and one real Copy. Only the 
 
 Repeat section 4 of `docs/releases/windows-0.3.0-preview.7-acceptance.md` with the exact Candidate U build, an explicit per-media template and an explicit disposable output root.
 
-1. Use an approved local NFO/metadata fixture, labeled as local, whose provider metadata contains hostile titles with `..` and `CON`. Preview twice and require the same contained destination each time. Each named warning must identify the unsafe field/token that caused deterministic sanitization. A missing fixture is BLOCKED.
+1. Use an approved local NFO/metadata fixture, labeled `local`, whose provider metadata contains hostile titles with `..` and `CON`. The hostile title fixtures come from this approved local fixture, not from an external or unapproved source. Preview twice and require the same contained destination each time. Each named warning must identify the unsafe field/token that caused deterministic sanitization. A missing fixture is `BLOCKED`.
 2. Test an unknown token and a missing required token. Require an actionable warning that names the token and category; require Apply to be unavailable and the inventory and History to remain unchanged.
 3. Save an invalid custom template, preview it and require a visible actionable invalid-template diagnostic, no applicable plan and unchanged inventory and History.
 4. Use an approved multi-disc music fixture. Preview only: require valid, contained proposed names but make `Warnings[0]` the actionable reason the item is not apply-ready; Apply must be unavailable and the inventory must remain unchanged. A missing approved fixture leaves this subcase BLOCKED without converting the other template checks to PASS.
-5. Configure the Settings Movies root to differ from the TV root, select no preset with an `OutputFolder` (a preset output folder overrides the roots and is not refused), and load one movie item plus one episode item in the same Home batch. Record the refusal text `Match error: Movies and TV files require different output roots. Select a preset output folder or process each media type separately.`; do not report mixed-root support.
+5. Optional mixed-root subcheck: configure the Settings Movies root to differ from the TV root, select no preset with an `OutputFolder` (a preset output folder overrides the roots and is not refused), and load one movie item plus one episode item in the same Home batch. Record the refusal text `Match error: Movies and TV files require different output roots. Select a preset output folder or process each media type separately.`; do not report mixed-root support.
 
 PASS only if the sanitization, unknown/missing-token and invalid-template cases independently meet the stated result, the approved multi-disc preview remains not apply-ready through `Warnings[0]` with no inventory or History mutation, and the distinct-root batch under the stated preconditions is refused with the exact text recorded.
 
@@ -864,7 +865,7 @@ The independent designer's verdict must be bound to the exact Candidate U source
 
 1. The evidence `README.md` identity block containing Candidate U, source SHA, tree hash, Setup SHA-256, full NUPKG SHA-256, package name, channel, package ID, product version, Windows build and display scale.
 2. The public `observations.json` with step-level PASS/FAIL/BLOCKED/NOT RUN outcomes, source/tree fields, installer and full-package fields and each relevant result reason.
-3. Screenshots of every tested state at 100% and 200% text scale: at minimum T1 empty Home, U-FR onboarding and clean Home, T2 theme/size states, T9 recovery, T10 History, T12 load/clear, U-UP upgrade and U-FR first-run states. Include the U-B console/focus/modal/repeat states, U-F episode scroll-resume states and U-HC raw full-window pairs described in item 8. For T2, T9, T10, T2a-T2g and T6/T6b, also capture Aquatic and Desert where the runbook says High Contrast.
+3. Screenshots of every tested state at 100% and 200% text scale: at minimum T1 empty Home, U-FR onboarding and clean Home, T2 theme/size states, T9 recovery, T10 History, T12 load/clear, U-UP upgrade and U-FR first-run states. Include the U-B console/focus/modal/repeat states, U-F episode scroll-resume states and U-HC raw full-window pairs described in item 8, so item 3 explicitly includes the U-B, U-F and U-HC captures already enumerated in item 8. For T2, T9, T10, T2a-T2g and T6/T6b, also capture Aquatic and Desert where the runbook says High Contrast.
 4. Window-size metadata and one screenshot for default, minimum 520x640 effective pixels (DIP) and maximized when supported. Include physical resolution and DPI.
 5. UIA tree excerpts for names, roles, AutomationIds, enabled states and visible text for the tested controls. For T12/U-NAR live-region states, include `StatusMessageText`, event id `20024`, `UIA_LiveSettingPropertyId` and the exact value `1 (Polite)`.
 6. A Narrator transcript or audio capture for U-NAR and T12, with timestamps and exact verbatim phrases. UIA evidence alone is not Narrator evidence.
@@ -874,7 +875,7 @@ The independent designer's verdict must be bound to the exact Candidate U source
 
 BLOCKED items are reported as `BLOCKED`, not passed. In particular, U-39 is BLOCKED without a real Explorer folder drop, U-OMDB is BLOCKED without a real maintainer key, U-68 is not passed if fewer than 10 repeatable UIA cancellations succeed, and U-NAR is BLOCKED or FAIL rather than PASS without a human/Narrator transcript or audio.
 
-Scout/human-watched evidence does not itself issue independent designer sign-off. Kobayashi must review the SHA-bound evidence and issue an explicit exact-build verdict, either through the hosted repository gate (schema `.github/schemas/ux-designer-signoff.schema.json`) or under the maintainer-approved D-Q8 route; a D-Q8 verdict is recorded as such and is never presented as a trusted hosted artifact, and hosted `MISSING_SIGNOFF` is not success. The hosted route still requires `head_sha` and the independent reviewer fields defined in that schema; a host or screenshot is not sign-off.
+Scout/human-watched evidence does not itself issue independent designer sign-off. Kobayashi must review the SHA-bound evidence and may issue an explicit exact-build verdict through either the hosted repository gate (schema `.github/schemas/ux-designer-signoff.schema.json`) or the maintainer-approved D-Q8 route. A D-Q8 verdict is recorded as such and is never presented as a trusted hosted artifact. Hosted `MISSING_SIGNOFF` is not success. The hosted route still requires `head_sha` and the independent reviewer fields defined in that schema; a host or screenshot is not sign-off.
 
 ## 8. Result template
 
