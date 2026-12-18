@@ -20,6 +20,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UnixHardLinkHandler>();
         services.AddSingleton<IHardLinkHandler>(sp => sp.GetRequiredService<UnixHardLinkHandler>());
         services.AddSingleton<IUnixHardLinkHandler>(sp => sp.GetRequiredService<UnixHardLinkHandler>());
+        services.AddSingleton<UnixFileIdentityProvider>();
+        services.AddSingleton<IFileIdentityProvider>(
+            sp => sp.GetRequiredService<UnixFileIdentityProvider>());
         services.AddSingleton<INetworkPathDetector, UnixNetworkPathDetector>();
         services.AddSingleton<IFileCloneService, CopyFallbackCloneService>();
 

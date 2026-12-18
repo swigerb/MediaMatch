@@ -25,6 +25,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     private readonly string _journalPath;
     private readonly string _journalLockPath;
     private readonly IMutationBoundary? _mutationBoundary;
+    private readonly IFileIdentityProvider? _fileIdentityProvider;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly object _mutationLeaseSync = new();
     private readonly Guid _mutationLeaseId = Guid.NewGuid();
@@ -36,12 +37,14 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         IFileSystem fileSystem,
         ILogger<UndoService>? logger = null,
         string? journalPath = null,
-        IMutationBoundary? mutationBoundary = null)
+        IMutationBoundary? mutationBoundary = null,
+        IFileIdentityProvider? fileIdentityProvider = null)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         _fileSystem = fileSystem;
         _logger = logger ?? NullLogger<UndoService>.Instance;
         _mutationBoundary = mutationBoundary;
+        _fileIdentityProvider = fileIdentityProvider;
         _journalPath = journalPath ?? new MediaMatchPaths().UndoJournalPath;
         _journalLockPath = _journalPath + ".lock";
     }
@@ -58,7 +61,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(entries);
         var recordable = entries
-            .Where(entry => !FileOrganizationNoOp.IsSameFileDestination(
+            .Where(entry => !IsSameFileDestination(
                 entry.OriginalPath,
                 entry.NewPath,
                 entry.Action))
@@ -90,10 +93,10 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
                 var duplicate = journal.FindIndex(existing =>
                     existing.SessionId == effectiveSessionId &&
-                    DestinationPathSafety.PathsReferToSameLocation(
+                    PathsReferToSameFile(
                         existing.OriginalPath,
                         normalized.OriginalPath) &&
-                    DestinationPathSafety.PathsReferToSameLocation(
+                    PathsReferToSameFile(
                         existing.NewPath,
                         normalized.NewPath) &&
                     existing.Action == normalized.Action &&
@@ -127,7 +130,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (FileOrganizationNoOp.IsSameFileDestination(
+        if (IsSameFileDestination(
                 entry.OriginalPath,
                 entry.NewPath,
                 entry.Action))
@@ -493,7 +496,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
         try
         {
-            if (FileOrganizationNoOp.IsSameFileDestination(
+            if (IsSameFileDestination(
                     entry.OriginalPath,
                     entry.NewPath,
                     entry.Action))
@@ -768,7 +771,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry ReconcileInterruptedUndo(UndoEntry entry)
     {
-        if (FileOrganizationNoOp.IsSameFileDestination(
+        if (IsSameFileDestination(
                 entry.OriginalPath,
                 entry.NewPath,
                 entry.Action))
@@ -1007,7 +1010,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         UndoEntry entry,
         UndoEntryResult result)
     {
-        if (FileOrganizationNoOp.IsSameFileDestination(
+        if (IsSameFileDestination(
                 entry.OriginalPath,
                 entry.NewPath,
                 entry.Action))
@@ -1054,6 +1057,54 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         {
             if (File.Exists(tempPath))
                 File.Delete(tempPath);
+        }
+    }
+
+    private bool IsSameFileDestination(
+        string source,
+        string? destination,
+        RenameAction action) =>
+        FileOrganizationNoOp.IsSameFileDestination(
+            source,
+            destination,
+            action,
+            _fileIdentityProvider,
+            _logger);
+
+    private bool PathsReferToSameFile(string left, string right)
+    {
+        if (_fileIdentityProvider is not null &&
+            File.Exists(left) &&
+            File.Exists(right))
+        {
+            try
+            {
+                var sameIdentity = _fileIdentityProvider.AreSameFile(left, right);
+                if (sameIdentity.HasValue)
+                    return sameIdentity.Value;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "File identity comparison failed for {LeftPath} and {RightPath}; path comparison will be used",
+                    left,
+                    right);
+            }
+        }
+
+        try
+        {
+            return DestinationPathSafety.PathsReferToSameLocation(left, right);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Could not safely compare {LeftPath} and {RightPath}; paths will be treated as different",
+                left,
+                right);
+            return false;
         }
     }
 

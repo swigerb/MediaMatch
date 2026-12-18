@@ -9,6 +9,7 @@ using MediaMatch.Core.Services;
 using MediaMatch.Infrastructure;
 using MediaMatch.Infrastructure.Persistence;
 using MediaMatch.Infrastructure.Sqlite;
+using MediaMatch.Infrastructure.Unix.FileSystem;
 using MediaMatch.Infrastructure.Unix.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Metrics;
@@ -90,6 +91,12 @@ internal static class CliComposition
             llmConfig: settings.LlmSettings,
             appSettings: settings,
             persistentCacheDirectory: paths.CacheDirectory);
+        if (!OperatingSystem.IsWindows())
+        {
+            services.AddSingleton<UnixFileIdentityProvider>();
+            services.AddSingleton<IFileIdentityProvider>(
+                sp => sp.GetRequiredService<UnixFileIdentityProvider>());
+        }
         services.AddSingleton<IMediaProviderRegistry, MediaProviderRegistry>();
         services.AddSingleton<TieredMetadataResolver>();
         services.AddMediaMatchSqliteCache(
@@ -112,7 +119,9 @@ internal static class CliComposition
             new UndoService(
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetService<Microsoft.Extensions.Logging.ILogger<UndoService>>(),
-                paths.UndoJournalPath));
+                paths.UndoJournalPath,
+                fileIdentityProvider:
+                sp.GetService<IFileIdentityProvider>()));
         services.AddSingleton<IUndoService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IUndoJournalService>(sp => sp.GetRequiredService<UndoService>());
         services.AddSingleton<IFileOrganizationService>(sp => new FileOrganizationService(
@@ -120,7 +129,8 @@ internal static class CliComposition
             sp.GetRequiredService<IFileSystem>(),
             sp.GetService<Microsoft.Extensions.Logging.ILogger<FileOrganizationService>>(),
             sp.GetRequiredService<IUndoJournalService>(),
-            sp.GetRequiredService<ReviewedPlanExecutionGuard>()));
+            sp.GetRequiredService<ReviewedPlanExecutionGuard>(),
+            fileIdentityProvider: sp.GetService<IFileIdentityProvider>()));
         services.AddSingleton<MetadataProviderChain>();
         services.AddSingleton<PostProcessPipeline>();
         services.AddSingleton<MediaMatch.Application.Detection.MusicDetector>();
