@@ -789,6 +789,79 @@ exit /b %ERRORLEVEL%
 }
 
 Describe 'ux-audit reviewer tool allow-list' {
+    It 'passes no broad or WinApp shell grant to the interactive worker in every target' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $workerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-worker.ps1'
+        $fakeBin = Join-Path $TestDrive 'bin'
+        $fakeCopilot = Join-Path $fakeBin 'copilot.cmd'
+        $manifestPath = Join-Path $TestDrive 'manifest.json'
+        $argumentsPath = Join-Path $TestDrive 'arguments.json'
+        New-Item -ItemType Directory -Force -Path $fakeBin | Out-Null
+        @'
+@echo off
+echo {"schemaVersion":1,"verdict":"NOT_SIGNED_OFF","scope":"windows-preview","deterministic":{"verdict":"NOT_SIGNED_OFF","findings":[]},"reviewer":{"verdict":"NOT_SIGNED_OFF","findings":[],"blockedChecks":[]}}
+exit /b 0
+'@ | Set-Content -LiteralPath $fakeCopilot -Encoding ascii
+
+        [ordered]@{
+            root = $repoRoot
+            changedFiles = @('src/MediaMatch.App/MainWindow.xaml')
+        } | ConvertTo-Json -Depth 5 |
+            Set-Content -LiteralPath $manifestPath -Encoding utf8
+
+        $originalTarget = $env:MEDIAMATCH_UX_TARGET
+        $originalCommand = $env:MEDIAMATCH_UX_REVIEWER_COMMAND
+        $originalArgumentsPath = $env:MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH
+        $originalOptedIn = $env:MEDIAMATCH_UX_REVIEWER
+        try {
+            $env:MEDIAMATCH_UX_REVIEWER_COMMAND = $fakeCopilot
+            $env:MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH = $argumentsPath
+            $env:MEDIAMATCH_UX_REVIEWER = '1'
+
+            foreach ($target in @('none', 'sandbox')) {
+                Remove-Item -LiteralPath $argumentsPath -Force -ErrorAction SilentlyContinue
+                $env:MEDIAMATCH_UX_TARGET = $target
+                & $workerPath -ManifestPath $manifestPath -TimeoutSeconds 30
+                $LASTEXITCODE | Should -Be 0
+
+                Test-Path -LiteralPath $argumentsPath -PathType Leaf |
+                    Should -BeTrue
+                $captured = Get-Content -LiteralPath $argumentsPath -Raw |
+                    ConvertFrom-Json -ErrorAction Stop
+                $arguments = @($captured.arguments)
+                $joinedArguments = $arguments -join "`n"
+
+                $joinedArguments | Should -Not -Match '(?i)(^|[\r\n ])(?:--allow-all-tools|--allow-all|--yolo)(?=$|[\r\n ])'
+                @($arguments | Where-Object { [string]$_ -match '(?i)^shell\(winapp' }) |
+                    Should -BeNullOrEmpty
+
+                for ($index = 0; $index -lt $arguments.Count - 1; $index++) {
+                    if ([string]$arguments[$index] -ieq '--allow-tool') {
+                        [string]$arguments[$index + 1] |
+                            Should -Not -Match '(?i)^shell'
+                    }
+                }
+                @($captured.allowedToolArguments).Count | Should -Be 0
+            }
+        } finally {
+            $env:MEDIAMATCH_UX_TARGET = $originalTarget
+            $env:MEDIAMATCH_UX_REVIEWER_COMMAND = $originalCommand
+            $env:MEDIAMATCH_UX_REVIEWER_ARGUMENTS_PATH = $originalArgumentsPath
+            $env:MEDIAMATCH_UX_REVIEWER = $originalOptedIn
+        }
+    }
+
+    It 'documents that the interactive worker has no WinApp shell access' {
+        $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $workerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-worker.ps1'
+        $documentationPath = Join-Path $repoRoot 'docs/ux-review-gate.md'
+        $worker = Get-Content -LiteralPath $workerPath -Raw
+        $documentation = Get-Content -LiteralPath $documentationPath -Raw
+
+        $worker | Should -Match 'no WinApp shell access under -p'
+        $documentation | Should -Match 'worker has no WinApp shell access under `-p`'
+    }
+
     It 'denies the reviewer all WinApp shell access' {
         $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $reviewerPath = Join-Path $repoRoot '.github/hooks/scripts/ux-audit-run-reviewer.ps1'
