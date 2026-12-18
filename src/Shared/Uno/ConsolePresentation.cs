@@ -38,7 +38,8 @@ public sealed record ConsoleEntry
         bool isSensitive = false,
         string? severityLabel = null,
         bool copyAsRaw = false,
-        int? exitCode = null)
+        int? exitCode = null,
+        string? progressKey = null)
     {
         Kind = kind;
         Text = ConsoleTextSanitizer.Sanitize(text, isSensitive);
@@ -53,6 +54,7 @@ public sealed record ConsoleEntry
         _severityLabel = severityLabel;
         CopyAsRaw = copyAsRaw;
         ExitCode = exitCode;
+        ProgressKey = progressKey;
     }
 
     private readonly string? _severityLabel;
@@ -98,6 +100,8 @@ public sealed record ConsoleEntry
     public bool CopyAsRaw { get; }
 
     public int? ExitCode { get; }
+
+    public string? ProgressKey { get; }
 
     public string SeverityLabel => _severityLabel ??
         Kind switch
@@ -226,6 +230,15 @@ public sealed partial class ConsoleViewModel : ViewModelBase
 
     public bool CanCancelCommand => IsBusy;
 
+    public bool IsStatusError =>
+        StatusText.Equals("Copy failed", StringComparison.Ordinal) ||
+        StatusText.StartsWith("Failed (exit", StringComparison.Ordinal) ||
+        StatusText.StartsWith("Usage error (exit", StringComparison.Ordinal);
+
+    public string StatusAccessibilityName => IsStatusError
+        ? $"Command status error: {StatusText}"
+        : $"Command status: {StatusText}";
+
     public string ToggleVisibilityAccessibilityName =>
         IsExpanded ? "Hide command console" : "Show command console";
 
@@ -263,6 +276,12 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(ToggleVisibilityAccessibilityName));
         OnPropertyChanged(nameof(ToggleVisibilityGlyph));
+    }
+
+    partial void OnStatusTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsStatusError));
+        OnPropertyChanged(nameof(StatusAccessibilityName));
     }
 
     partial void OnDiscardedEntryCountChanged(int value)
@@ -319,6 +338,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             return;
 
         RecordHistory(commandLine);
+        LiveRegionText = string.Empty;
         IsBusy = true;
         StatusText = "Running";
         var batch = new List<ConsoleEntry>(32);
@@ -401,7 +421,9 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         Entries.Clear();
         DiscardedEntryCount = 0;
         StatusText = "Output cleared";
-        LiveRegionText = "Command output cleared.";
+        // Clearing is silent to avoid an unnecessary announcement; the empty value resets
+        // dedupe so an identical later terminal or copy outcome is still announced.
+        LiveRegionText = string.Empty;
         OnPropertyChanged(nameof(RetentionStatus));
     }
 
@@ -411,16 +433,12 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         try
         {
             await _clipboard.SetTextAsync(BuildCopyText());
-            StatusText = Entries.Count == 0 ? "No output to copy" : "Output copied";
-            LiveRegionText = Entries.Count == 0
-                ? "There is no command output to copy."
-                : "Command output copied to the clipboard.";
+            AnnounceCopyOutcome(Entries.Count == 0 ? "No output to copy" : "Output copied");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Console copy failed");
-            StatusText = "Copy failed";
-            LiveRegionText = "Copy failed. See MediaMatch diagnostics for details.";
+            AnnounceCopyOutcome("Copy failed");
         }
     }
 
@@ -428,6 +446,13 @@ public sealed partial class ConsoleViewModel : ViewModelBase
     {
         _acceptsCancellation = false;
         _executionCancellation?.Cancel();
+    }
+
+    private void AnnounceCopyOutcome(string outcome)
+    {
+        StatusText = outcome;
+        LiveRegionText = string.Empty;
+        LiveRegionText = outcome;
     }
 
     private async Task StreamEntriesAsync(
@@ -451,9 +476,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
             moveNextTask = enumerator.MoveNextAsync().AsTask();
             while (true)
             {
-                var completedTask = flushTask is null
-                    ? await Task.WhenAny(moveNextTask)
-                    : await Task.WhenAny(moveNextTask, flushTask);
+                var completedTask = await SelectNextWorkAsync(moveNextTask, flushTask);
 
                 if (ReferenceEquals(completedTask, moveNextTask))
                 {
@@ -461,7 +484,7 @@ public sealed partial class ConsoleViewModel : ViewModelBase
                         break;
 
                     var entry = enumerator.Current;
-                    batch.Add(entry);
+                    AddToBatch(batch, entry);
                     if (entry.ExitCode.HasValue)
                         completion.ExitCode = entry.ExitCode;
                     moveNextTask = enumerator.MoveNextAsync().AsTask();
@@ -550,35 +573,80 @@ public sealed partial class ConsoleViewModel : ViewModelBase
         if (batch.Count == 0)
             return;
 
+        var preDispatchDiscardCount = 0;
+        IReadOnlyCollection<ConsoleEntry> retained = batch;
+        if (batch.Count > _outputRetention)
+        {
+            preDispatchDiscardCount = batch.Count - _outputRetention;
+            retained = batch
+                .Skip(preDispatchDiscardCount)
+                .ToArray();
+        }
+
         await _dispatcher.InvokeAsync(
-            () => AppendEntriesOnUiThread(batch),
+            () => AppendEntriesOnUiThread(retained, preDispatchDiscardCount),
             cancellationToken);
     }
 
-    private void AppendEntriesOnUiThread(IReadOnlyCollection<ConsoleEntry> entries)
+    private void AppendEntriesOnUiThread(
+        IReadOnlyCollection<ConsoleEntry> entries,
+        int preDispatchDiscardCount = 0)
     {
-        var discardedCount = 0;
-        foreach (var entry in entries)
-        {
-            Entries.Add(entry);
-            if (Entries.Count > _outputRetention)
-            {
-                Entries.RemoveAt(0);
-                discardedCount++;
-            }
-        }
+        var excess = Math.Max(0, Entries.Count + entries.Count - _outputRetention);
+        var existingDiscardCount = Math.Min(excess, Entries.Count);
+        for (var index = 0; index < existingDiscardCount; index++)
+            Entries.RemoveAt(0);
 
+        foreach (var entry in entries)
+            Entries.Add(entry);
+
+        var discardedCount = preDispatchDiscardCount + existingDiscardCount;
         if (discardedCount > 0)
             DiscardedEntryCount += discardedCount;
         OnPropertyChanged(nameof(RetentionStatus));
     }
 
+    private static void AddToBatch(
+        List<ConsoleEntry> batch,
+        ConsoleEntry entry)
+    {
+        if (entry.Kind == ConsoleEntryKind.Progress &&
+            !string.IsNullOrWhiteSpace(entry.ProgressKey))
+        {
+            for (var index = batch.Count - 1; index >= 0; index--)
+            {
+                if (batch[index].Kind == ConsoleEntryKind.Progress &&
+                    string.Equals(
+                        batch[index].ProgressKey,
+                        entry.ProgressKey,
+                        StringComparison.Ordinal))
+                {
+                    batch.RemoveAt(index);
+                    break;
+                }
+            }
+        }
+
+        batch.Add(entry);
+    }
+
     private static bool IsAttentionEntry(ConsoleEntry entry) =>
         entry.Kind is
-            ConsoleEntryKind.Progress or
             ConsoleEntryKind.Warning or
             ConsoleEntryKind.Cancelled or
             ConsoleEntryKind.Error;
+
+    internal static async Task<Task> SelectNextWorkAsync(
+        Task<bool> moveNextTask,
+        Task? flushTask)
+    {
+        if (flushTask?.IsCompleted == true)
+            return flushTask;
+
+        return flushTask is null
+            ? await Task.WhenAny(moveNextTask)
+            : await Task.WhenAny(moveNextTask, flushTask);
+    }
 
     private void ApplyCompletionStatus(int exitCode)
     {

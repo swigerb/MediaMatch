@@ -61,14 +61,10 @@ try {
     $deterministic = Invoke-UxStaticAudit -Root $manifest.root -Files @($manifest.changedFiles)
     $target = if ($env:MEDIAMATCH_UX_TARGET) { [string]$env:MEDIAMATCH_UX_TARGET } else { 'none' }
     $targetApproved = $target -ceq 'sandbox'
+    # Copilot CLI matches shell allow-tool rules by command name, not by WinApp verb.
+    # The interactive worker therefore has no WinApp shell access under -p;
+    # do not broaden this to shell(winapp:*).
     $allowToolArguments = [Collections.Generic.List[string]]::new()
-    if ($targetApproved) {
-        foreach ($argument in @(
-            '--allow-tool', 'shell(winapp run:*)',
-            '--allow-tool', 'shell(winapp ui inspect:*)',
-            '--allow-tool', 'shell(winapp ui screenshot:*)'
-        )) { $allowToolArguments.Add($argument) }
-    }
     $reviewer = [ordered]@{
         status = 'BLOCKED'
         exitCode = $null

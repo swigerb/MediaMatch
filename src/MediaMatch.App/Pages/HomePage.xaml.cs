@@ -22,6 +22,7 @@ public sealed partial class HomePage : Page
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly PropertyChangedEventHandler _shellStatusPropertyChangedHandler;
+    private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
 
     public HomePage()
     {
@@ -64,6 +65,13 @@ public sealed partial class HomePage : Page
                 UpdateMatchModeVisualState();
             if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
                 UpdateWorkflowSeverity();
+            if (e.PropertyName == nameof(HomeViewModel.CompletedBatchSummary) &&
+                IsLoaded)
+            {
+                LiveRegionAnnouncer.Raise(
+                    CompletedBatchActionStrip,
+                    ViewModel.CompletedBatchSummary);
+            }
             UpdateActiveToolStatus();
         };
         _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
@@ -73,6 +81,7 @@ public sealed partial class HomePage : Page
 
     private void HomePage_Loaded(object sender, RoutedEventArgs e)
     {
+        EpisodesPanel.ViewModel.AttachToLiveConfiguration();
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
@@ -92,6 +101,7 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
+        EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
@@ -141,6 +151,14 @@ public sealed partial class HomePage : Page
     // still virtualize and scroll internally instead of measuring every item.
     private void UpdateHomeContentHeight()
     {
+        var emptyStateActionsVisibility = HomePageLayoutMetrics.ShowEmptyStateControls(
+            HomePageScrollViewer.ViewportWidth,
+            HomePageScrollViewer.ViewportHeight)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        if (EmptyStateActions.Visibility != emptyStateActionsVisibility)
+            EmptyStateActions.Visibility = emptyStateActionsVisibility;
+
         var rows = HomeContentGrid.RowDefinitions;
         var rowHeights = new double[rows.Count];
         for (var i = 0; i < rows.Count; i++)
@@ -154,13 +172,36 @@ public sealed partial class HomePage : Page
                 RenamePanel.RowSpacing,
                 PairedReviewBorder.BorderThickness.Top + PairedReviewBorder.BorderThickness.Bottom,
                 listViewportMinimum));
-        var minimumListArea = RenamePanel.Visibility == Visibility.Visible ? pairedPaneMinimum : 0;
+        FrameworkElement? activeFlexibleRow = null;
+        var minimumListArea = 0.0;
+        if (RenamePanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = RenamePanel;
+            minimumListArea = pairedPaneMinimum;
+        }
         if (EpisodesPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = EpisodesPanel;
             minimumListArea = EpisodesPanel.MinHeight;
+        }
         else if (SubtitlesPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = SubtitlesPanel;
             minimumListArea = SubtitlesPanel.MinHeight;
+        }
         else if (FilterPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = FilterPanel;
             minimumListArea = FilterPanel.MinHeight;
+        }
+        else if (SfvPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = SfvPanel;
+        }
+        else if (ListPanel.Visibility == Visibility.Visible)
+        {
+            activeFlexibleRow = ListPanel;
+        }
 
         var target = HomePageLayoutMetrics.ContentHeight(
             HomePageScrollViewer.ViewportHeight,
@@ -168,7 +209,9 @@ public sealed partial class HomePage : Page
             HomeContentGrid.RowSpacing,
             rowHeights,
             Grid.GetRow(RenamePanel),
-            minimumListArea);
+            minimumListArea,
+            activeFlexibleRow?.Margin.Top ?? 0,
+            activeFlexibleRow?.Margin.Bottom ?? 0);
 
         if (double.IsNaN(target))
             return;
@@ -477,11 +520,13 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var originalFocusState = button.FocusState;
         await ViewModel.MatchByProviderIdCommand.ExecuteAsync(row);
-        if (button.IsLoaded && button.IsEnabled)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(
+            button,
+            "MatchByProviderIdButton",
+            pair,
+            originalFocusState);
     }
 
     private async void ChooseMatch_Click(object sender, RoutedEventArgs args)
@@ -493,11 +538,134 @@ public sealed partial class HomePage : Page
             return;
         }
 
+        var originalFocusState = button.FocusState;
         await ViewModel.ChooseMatchCommand.ExecuteAsync(row);
-        if (button.IsLoaded)
-            button.Focus(FocusState.Programmatic);
-        else
-            PairedReviewList.Focus(FocusState.Programmatic);
+        RestoreReviewFocus(
+            button,
+            "ChooseMatchButton",
+            pair,
+            originalFocusState,
+            preferAffectedRow: true);
+    }
+
+    private async void MatchPreviewButton_Click(
+        object sender,
+        RoutedEventArgs args) =>
+        await RunMatchWithFocusReturnAsync();
+
+    private async Task RunMatchWithFocusReturnAsync()
+    {
+        if (!ViewModel.MatchCommand.CanExecute(null))
+            return;
+
+        var returnTarget =
+            FocusManager.GetFocusedElement(XamlRoot) as Control ??
+            MatchPreviewButton;
+        var originalFocusState = returnTarget.FocusState;
+        await ViewModel.MatchCommand.ExecuteAsync(null);
+        RestoreReviewFocus(
+            returnTarget,
+            "MatchPreviewButton",
+            affectedRow: null,
+            originalFocusState);
+    }
+
+    private void RestoreReviewFocus(
+        Control invoker,
+        string automationId,
+        PairedReviewItemViewModel? affectedRow,
+        FocusState originalFocusState,
+        bool preferAffectedRow = false) =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            var focusedElement =
+                FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+            if (!FocusReturnPolicy.ShouldRestore(
+                    hasFocusedElement: focusedElement is not null,
+                    focusedAutomationId: focusedElement is null
+                        ? null
+                        : FocusReturnPolicy.ResolveFocusIdentity(
+                            AutomationProperties.GetAutomationId(focusedElement),
+                            GetElementName(focusedElement)),
+                    focusedIsUsable: IsUsableFocusedElement(focusedElement),
+                    isCapturedElement: ReferenceEquals(
+                        focusedElement,
+                        invoker),
+                    restoreCapturedElement: true))
+            {
+                return;
+            }
+
+            var affectedRowAction =
+                FindActionableReviewControl(affectedRow);
+            var rowAction = FindActionableReviewControl();
+            var invokerCandidate = new FocusReturnCandidate<Control>(
+                ResolveCandidateIdentity(invoker, automationId),
+                invoker,
+                CanReceiveFocus(invoker));
+            var affectedRowCandidate = new FocusReturnCandidate<Control>(
+                ResolveCandidateIdentity(affectedRowAction, "ChooseMatchButton"),
+                affectedRowAction,
+                CanReceiveFocus(affectedRowAction));
+            var rowCandidate = new FocusReturnCandidate<Control>(
+                ResolveCandidateIdentity(rowAction, "ChooseMatchButton"),
+                rowAction,
+                CanReceiveFocus(rowAction));
+            var listCandidate = new FocusReturnCandidate<Control>(
+                "PairedReviewList",
+                PairedReviewList,
+                CanReceiveFocus(PairedReviewList));
+            var candidates = preferAffectedRow
+                ? new[]
+                {
+                    affectedRowCandidate,
+                    invokerCandidate,
+                    rowCandidate,
+                    listCandidate
+                }
+                : new[]
+                {
+                    invokerCandidate,
+                    affectedRowCandidate,
+                    rowCandidate,
+                    listCandidate
+                };
+            var focusState =
+                originalFocusState == FocusState.Keyboard
+                    ? FocusState.Keyboard
+                    : FocusState.Programmatic;
+            foreach (var target in FocusReturnPolicy.OrderAvailable(candidates))
+            {
+                if (target.Focus(focusState))
+                    return;
+            }
+        });
+
+    private Control? FindActionableReviewControl(
+        PairedReviewItemViewModel? affectedRow = null)
+    {
+        for (var index = 0; index < PairedReviewList.Items.Count; index++)
+        {
+            if (affectedRow is not null &&
+                !ReferenceEquals(PairedReviewList.Items[index], affectedRow))
+            {
+                continue;
+            }
+
+            if (PairedReviewList.ContainerFromIndex(index) is not DependencyObject container)
+                continue;
+
+            var target = FindDescendant<Control>(
+                container,
+                child =>
+                    CanReceiveFocus(child) &&
+                    AutomationProperties.GetAutomationId(child) is
+                        "ChooseMatchButton" or "MatchByProviderIdButton");
+            if (target is not null)
+                return target;
+        }
+
+        return null;
     }
 
     private async void EditDestinationFileName_Click(object sender, RoutedEventArgs args)
@@ -613,7 +781,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.M when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(ViewModel.MatchCommand.CanExecute(null)))
-                    await ViewModel.MatchCommand.ExecuteAsync(null);
+                    await RunMatchWithFocusReturnAsync();
                 break;
 
             case VirtualKey.T when
@@ -737,6 +905,17 @@ public sealed partial class HomePage : Page
         AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
         AutomationProperties.SetName(StatusMessageText, $"{panelName}: {provider.ShellStatusMessage}");
         AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {provider.ShellStatusMetrics}");
+        if (_statusAnnouncementPolicy.TryGetAnnouncement(
+                provider,
+                provider.ShellIsBusy,
+                provider.ShellIsLoading,
+                provider.ShellStatusMessage,
+                out var announcement))
+        {
+            LiveRegionAnnouncer.Raise(
+                StatusMessageText,
+                announcement);
+        }
     }
 
     private bool IsTextEntryFocused()
@@ -767,6 +946,57 @@ public sealed partial class HomePage : Page
         }
 
         return false;
+    }
+
+    private static bool CanReceiveFocus(Control? control) =>
+        control is { IsLoaded: true, IsEnabled: true, Visibility: Visibility.Visible };
+
+    private static string? GetElementName(DependencyObject element) =>
+        element switch
+        {
+            FrameworkElement frameworkElement => frameworkElement.Name,
+            Microsoft.UI.Xaml.Documents.TextElement textElement => textElement.Name,
+            _ => null
+        };
+
+    private static bool IsUsableFocusedElement(DependencyObject? element) =>
+        FocusReturnPolicy.IsUsableFocusedElement(
+            hasElement: element is not null,
+            isControl: element is Control,
+            isFrameworkElement: element is FrameworkElement,
+            isLoaded: element is FrameworkElement
+                { IsLoaded: true },
+            isEnabled: element is not Control control ||
+                control.IsEnabled,
+            isVisible: element is not FrameworkElement frameworkElement ||
+                frameworkElement.Visibility == Visibility.Visible);
+
+    private static string ResolveCandidateIdentity(
+        Control? control,
+        string fallbackAutomationId) =>
+        FocusReturnPolicy.ResolveCandidateIdentity(
+            control is null
+                ? null
+                : AutomationProperties.GetAutomationId(control),
+            control?.Name,
+            fallbackAutomationId);
+
+    private static T? FindDescendant<T>(
+        DependencyObject root,
+        Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match && predicate(match))
+                return match;
+            var descendant = FindDescendant(child, predicate);
+            if (descendant is not null)
+                return descendant;
+        }
+
+        return null;
     }
 
     private void SelectAllSourceFiles_Click(object sender, RoutedEventArgs e)

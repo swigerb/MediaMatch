@@ -227,6 +227,14 @@ After this PR is on the default branch, use an active UX PR such as #96:
 - A compromised Hyper-V host can falsify host-local facts. Keep the Hyper-V host physically and
   administratively separate from general development workstations.
 
+## Interactive worker permissions
+
+The optional interactive worker invokes Copilot CLI with `-p`. Copilot CLI matches shell
+`--allow-tool` rules by command name, so verb-scoped rules such as `shell(winapp run:*)`,
+`shell(winapp ui inspect:*)`, and `shell(winapp ui screenshot:*)` match no command. The interactive
+worker has no WinApp shell access under `-p`; do not broaden its permission boundary to
+`shell(winapp:*)`. Native UI evidence remains limited to the protected Hyper-V capture path.
+
 ## Local validation
 
 With PowerShell 7, Pester 5.7.1+, and PSScriptAnalyzer:

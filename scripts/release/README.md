@@ -1,16 +1,25 @@
 # Windows release packaging
 
-Run the Windows 11 x64 Velopack packaging route from PowerShell at the repository root:
+Run the default Windows 11 x64 Velopack packaging route from PowerShell at the repository root:
 
 ```powershell
 .\scripts\release\pack-windows.ps1
 ```
 
 The script restores through `https://packagefeedproxy.microsoft.io/nuget/v3/index.json`, publishes
-an unpackaged self-contained WinUI payload and creates the `win-x64-preview` Velopack release.
-The version comes from the shared `<Version>` property in `Directory.Build.props`. Preview.3
-artifacts therefore go under `artifacts\preview.3\publish\win-x64` and
-`artifacts\preview.3\velopack`.
+an unpackaged self-contained WinUI payload and selects the Velopack channel from the shared
+`<Version>` property in `Directory.Build.props`. Versions with a prerelease label use
+`win-x64-preview`; label-less stable versions use `win-x64`. The prepared `1.0.0` identity
+therefore uses `artifacts\1.0.0\publish\win-x64`, `artifacts\1.0.0\velopack`, and stable
+`win-x64` artifact names when a package is built.
+
+Pass `-RuntimeIdentifier win-arm64` to produce the separate native ARM64 channel
+(`win-arm64-preview` for prereleases or `win-arm64` for stable versions). The default invocation
+and x64 artifact names remain unchanged. The ARM64 path performs a PE scan after publish,
+after packaging, and on the generated installer; every native executable must report ARM64
+machine `0xAA64`, while architecture-neutral managed IL is accepted. For GitHub releases, run
+both architectures with separate `-ArtifactRoot` values and upload the resulting release assets
+to the same release.
 
 Release notes are selected as `docs\releases\windows-<Version>.md`; the packaging route fails
 before restore when that file is absent. Store packaging keeps the numeric four-part
@@ -19,12 +28,15 @@ MSBuild version.
 
 `-Version` is optional, but when supplied it must exactly match the project property; a mismatch
 stops before restore or publish. `-ArtifactRoot` can isolate validation output outside the default
-release directory. The package ID remains `MediaMatch.Desktop`.
+release directory. `-RuntimeIdentifier` accepts `win-x64` or `win-arm64` and defaults to `win-x64`.
+The package ID remains `MediaMatch.Desktop`.
 
 The Velopack package ID remains `MediaMatch.Desktop` for upgrade compatibility. The friendly
 package, shortcut, executable, and installer title is `Media Match`. The installer owns only
 `%LOCALAPPDATA%\MediaMatch.Desktop`. Application settings, logs, cache, and undo data continue to
 use `%LOCALAPPDATA%\MediaMatch`, outside the directory Velopack removes during uninstall.
+Because both architectures share a package ID, uninstall an x64 package before switching to
+ARM64 (or vice versa) until the cross-architecture replacement path has native evidence.
 
 The package uses the newer cyan/blue/purple M artwork from `site/assets`. The M mark is embedded
 in the executable and package icon; the full site logo is used as installer splash artwork. The
@@ -80,9 +92,10 @@ separately. Existing drafts are never deleted or replaced, and release upload ne
 mode.
 
 Binaries remain local to that single job. No `upload-artifact` or `download-artifact` transfer is
-used: the original Velopack filenames are uploaded to a newly created draft prerelease, downloaded
-back with the same job token, and compared by filename, size, SHA-256 and payload manifest. The
-workflow verifies the release identity, target SHA, exact tag, draft/prerelease flags and exact
+used: the original Velopack filenames are uploaded to a newly created draft (prerelease or stable,
+as selected), downloaded back with the same job token, and compared by filename, size, SHA-256 and
+payload manifest. The workflow verifies the release identity, target SHA, exact tag,
+draft/prerelease flags and exact
 asset set before and after transfer. Because GitHub's release listing is eventually consistent,
 post-mutation checks poll for at most 120 seconds only while the draft is absent or the uploaded
 asset set is still a strict subset. Other observed changes fail immediately. The upload and
@@ -95,11 +108,34 @@ Velopack installer is verified as `NotSigned`; Windows Smart App Control or Smar
 unsigned installer. The workflow also does not launch the GUI on the hosted runner because that
 runner is not native Windows 11 designer sign-off.
 
+## Cutting a stable release
+
+The stable path remains default-OFF. The normal workflow inputs still select a prerelease. A
+label-less stable version must be prepared separately and dispatched with `prerelease=false`;
+`prerelease=true` is rejected for a label-less version, and `prerelease=false` is rejected for a
+version with a prerelease label.
+
+1. Prepare the stable version and its `docs\releases\windows-<Version>.md` notes in the held
+   release lane. The `1.0.0` identity and notes state the unsigned SmartScreen warning and that
+   upgrading requires running the new Setup.exe because in-app updates are not implemented.
+2. Dispatch the Windows candidate workflow for the exact source SHA with `create_draft=true` and
+   `prerelease=false`. The workflow creates a private draft containing both the unchanged
+   `win-x64` channel and the separate `win-arm64` channel; it never publishes it.
+3. Confirm the local and downloaded-candidate verification results, the exact tag and source SHA,
+   the expected draft/non-prerelease flags, and the release asset set.
+4. Obtain independent code review and the required native maintainer checks, including the
+   preview-to-stable and ARM64-native paths. Resolve pending D-Q3 (no automatic NAS/WinGet),
+   D-Q5 (stable `win-x64` channel), and D-Q7 (unsigned installer) decisions.
+5. The maintainer reviews the draft and publishes it by hand only after every chosen gate is met.
+   NAS and WinGet packaging remain separate explicit dispatches after that publication.
+
 After independent review, any native Windows 11 sign-off, and maintainer approval, publish the draft
-from the GitHub Releases page or with an explicit maintainer command. Publishing is the event that
-triggers `winget-publish.yml`; the release workflow never performs that transition. Roll back an
-unwanted candidate before publication by deleting that specific draft release manually. The
-workflow does not perform deletion or mutate an existing release.
+from the GitHub Releases page or with an explicit maintainer command. Publishing does not trigger
+NAS or WinGet automation. The maintainer must explicitly dispatch `nas-build.yml` or
+`winget-publish.yml` with a label-less stable release tag after deciding their artifacts are ready.
+The release workflow never performs that transition or dispatch. Roll back an unwanted candidate
+before publication by deleting that specific draft release manually. The workflow does not perform
+deletion or mutate an existing release.
 
 ## Visual evidence in Windows Sandbox
 

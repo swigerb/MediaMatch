@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
@@ -167,6 +168,8 @@ public sealed partial class LogViewerDialog : ContentDialog
             case DiagnosticsExportStatus.Cancelled:
                 break;
         }
+
+        LiveRegionAnnouncer.Raise(ExportStatusText, ExportStatusText.Text);
     }
 
     private void TabSelector_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

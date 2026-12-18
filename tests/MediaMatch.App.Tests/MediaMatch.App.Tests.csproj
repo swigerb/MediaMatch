@@ -67,15 +67,21 @@
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\SettingsViewModel.cs" Link="LinkedSources\SettingsViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\ViewModels\LocalImdbIndexViewModel.cs" Link="LinkedSources\LocalImdbIndexViewModel.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\LocalImdbIndexAnnouncementPolicy.cs" Link="LinkedSources\LocalImdbIndexAnnouncementPolicy.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\LiveRegionAnnouncementPolicy.cs" Link="LinkedSources\LiveRegionAnnouncementPolicy.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\LiveRegionAnnouncementObserver.cs" Link="LinkedSources\LiveRegionAnnouncementObserver.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\HomeStatusAnnouncementPolicy.cs" Link="LinkedSources\HomeStatusAnnouncementPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\SettingsStartupState.cs" Link="LinkedSources\SettingsStartupState.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\WorkflowServiceRegistration.cs" Link="LinkedSources\WorkflowServiceRegistration.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\VelopackStartup.cs" Link="LinkedSources\VelopackStartup.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsolePresentation.cs" Link="LinkedSources\ConsolePresentation.cs" />
+    <Compile Include="..\..\src\Shared\Uno\ConsolePaneLayoutPolicy.cs" Link="LinkedSources\ConsolePaneLayoutPolicy.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleOutputFollowState.cs" Link="LinkedSources\ConsoleOutputFollowState.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleHostAdapter.cs" Link="LinkedSources\ConsoleHostAdapter.cs" />
     <Compile Include="..\..\src\Shared\Uno\ApplicationCommandExecutor.cs" Link="LinkedSources\ApplicationCommandExecutor.cs" />
     <Compile Include="..\..\src\Shared\Uno\PortableHomePageCoordinator.cs" Link="LinkedSources\PortableHomePageCoordinator.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="LinkedSources\ConsoleNavigationActivationGate.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\HomePageLayoutMetrics.cs" Link="LinkedSources\HomePageLayoutMetrics.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\FocusReturnPolicy.cs" Link="LinkedSources\FocusReturnPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\PresetManagerSession.cs" Link="LinkedSources\PresetManagerSession.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\KeyboardShortcutPolicy.cs" Link="LinkedSources\KeyboardShortcutPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Dialogs\LogViewerEntries.cs" Link="LinkedSources\LogViewerEntries.cs" />

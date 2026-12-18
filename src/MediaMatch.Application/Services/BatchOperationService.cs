@@ -16,6 +16,7 @@ public sealed class BatchOperationService : IBatchOperationService
     private readonly ILogger<BatchOperationService> _logger;
     private readonly int _maxConcurrency;
     private readonly IUndoService? _undoService;
+    private readonly IFileIdentityProvider? _fileIdentityProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BatchOperationService"/> class.
@@ -28,13 +29,15 @@ public sealed class BatchOperationService : IBatchOperationService
         IFileOrganizationService organizationService,
         ILogger<BatchOperationService>? logger = null,
         int maxConcurrency = 4,
-        IUndoService? undoService = null)
+        IUndoService? undoService = null,
+        IFileIdentityProvider? fileIdentityProvider = null)
     {
         ArgumentNullException.ThrowIfNull(organizationService);
         _organizationService = organizationService;
         _logger = logger ?? NullLogger<BatchOperationService>.Instance;
         _maxConcurrency = Math.Max(1, maxConcurrency);
         _undoService = undoService;
+        _fileIdentityProvider = fileIdentityProvider;
     }
 
     /// <inheritdoc/>
@@ -79,7 +82,17 @@ public sealed class BatchOperationService : IBatchOperationService
                 var result = results[index];
                 var batchItem = batchItems[index];
                 batchItem.NewPath = result.NewPath;
-                if (result.Success)
+                if (FileOrganizationNoOp.IsSameFileDestination(
+                        result,
+                        plan.Action,
+                        _fileIdentityProvider,
+                        _logger) ||
+                    FileOrganizationNoOp.HasAlreadyOrganizedMessage(result))
+                {
+                    batchItem.Status = BatchFileStatus.Skipped;
+                    batchItem.Error = FileOrganizationNoOp.Message;
+                }
+                else if (result.Success)
                 {
                     batchItem.Status = BatchFileStatus.Success;
                     job.CompletedCount++;
@@ -144,6 +157,7 @@ public sealed class BatchOperationService : IBatchOperationService
                 item.Status is BatchFileStatus.Pending or BatchFileStatus.Processing))
             {
                 item.Status = BatchFileStatus.Skipped;
+                item.Error = "Not applied: cancelled before this file was processed.";
             }
         }
 
@@ -241,6 +255,7 @@ public sealed class BatchOperationService : IBatchOperationService
             foreach (var item in batchItems.Where(i => i.Status == BatchFileStatus.Pending))
             {
                 item.Status = BatchFileStatus.Skipped;
+                item.Error = "Not applied: cancelled before this file was processed.";
             }
             _logger.LogInformation("Batch operation cancelled after {Completed}/{Total} files",
                 completed, filePaths.Count);

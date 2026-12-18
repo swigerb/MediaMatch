@@ -30,6 +30,7 @@
                         <Setter Target="DetailsPane.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="DetailsPane.(Grid.Row)" Value="1" />
                         <Setter Target="DetailRow.Height" Value="3*" />
+                        <Setter Target="DetailRow.MinHeight" Value="220" />
                         <Setter Target="TabGroups.Orientation" Value="Vertical" />
                     </VisualState.Setters>
                 </VisualState>
@@ -170,6 +171,7 @@
                 </StackPanel>
 
                 <TextBlock
+                    x:Name="FilterStatusText"
                     Grid.Row="3"
                     Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     Style="{ThemeResource CaptionTextBlockStyle}"
@@ -192,6 +194,7 @@
             <Border
                 x:Name="FilePane"
                 Grid.Column="0"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">
@@ -201,6 +204,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <TextBlock
+                        x:Name="FilterFileSummaryText"
                         Grid.Row="0"
                         Margin="12,8,12,0"
                         Text="{x:Bind ViewModel.FileListSummary, Mode=OneWay}"
@@ -240,7 +244,7 @@
                                     <TextBlock
                                         Text="{x:Bind FolderName, Mode=OneWay}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DataTemplate>
@@ -252,6 +256,7 @@
             <Border
                 x:Name="DetailsPane"
                 Grid.Column="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8">
@@ -361,6 +366,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <TextBlock
+                            x:Name="FilterDetailMessageText"
                             Text="{x:Bind ViewModel.DetailMessage, Mode=OneWay}"
                             Style="{ThemeResource BodyTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"

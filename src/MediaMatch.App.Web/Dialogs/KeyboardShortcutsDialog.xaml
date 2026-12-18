@@ -11,7 +11,14 @@
     mc:Ignorable="d"
     AutomationProperties.Name="Keyboard shortcuts reference">
 
-    <StackPanel MinWidth="400" Spacing="16">
+    <ScrollViewer x:Name="ShortcutScrollViewer"
+                  VerticalScrollBarVisibility="Auto"
+                  IsTabStop="True"
+                  Padding="4"
+                  UseSystemFocusVisuals="True"
+                  AutomationProperties.Name="Keyboard shortcut list"
+                  AutomationProperties.AutomationId="ShortcutScrollViewer">
+        <StackPanel MinWidth="400" Spacing="16">
         <TextBlock
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
@@ -76,5 +83,6 @@
                 <TextBlock Grid.Row="1" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Move focus to next control" />
             </Grid>
         </StackPanel>
-    </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

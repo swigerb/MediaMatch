@@ -312,6 +312,7 @@
                 VerticalAlignment="Center"
                 Visibility="{x:Bind ViewModel.IsVerifying, Mode=OneWay}" />
             <TextBlock
+                x:Name="SfvStatusText"
                 Grid.Row="1"
                 Grid.Column="0"
                 Grid.ColumnSpan="2"

@@ -114,7 +114,7 @@
                              AutomationProperties.Name="{Binding TheTvdb.PrimaryLink.AutomationName}"
                              AutomationProperties.AutomationId="TheTvdbSourceLink"/>
 
-            <ItemsControl ItemsSource="{Binding OptionalSources}">
+            <ItemsControl ItemsSource="{Binding OptionalSources}" IsTabStop="False">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="metadata:ProviderAttribution">
                         <StackPanel Spacing="4">

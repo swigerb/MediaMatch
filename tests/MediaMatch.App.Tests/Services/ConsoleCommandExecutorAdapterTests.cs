@@ -10,6 +10,77 @@ namespace MediaMatch.App.Tests.Services;
 
 public sealed class ConsoleCommandExecutorAdapterTests
 {
+    [Theory]
+    [InlineData("help", "--help")]
+    [InlineData("help rename", "rename --help")]
+    public async Task ExecuteAsync_HelpAlias_MatchesFlagHelpWithoutDispatch(
+        string alias,
+        string flagHelp)
+    {
+        var aliasExecutor = new RecordingCommandExecutor();
+        var flagExecutor = new RecordingCommandExecutor();
+        var aliasHost = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(aliasExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath());
+        var flagHost = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(flagExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        var aliasEntries = await ReadAsync(aliasHost.ExecuteAsync(alias));
+        var flagEntries = await ReadAsync(flagHost.ExecuteAsync(flagHelp));
+
+        aliasEntries.Last().ExitCode.Should().Be(MediaMatchExitCodes.Success);
+        aliasEntries.Select(entry => entry.Text)
+            .Should().Equal(flagEntries.Select(entry => entry.Text));
+        aliasExecutor.Request.Should().BeNull();
+        flagExecutor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UnknownHelpTarget_IsUsageErrorWithoutDispatch()
+    {
+        var commandExecutor = new RecordingCommandExecutor();
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath());
+
+        var entries = await ReadAsync(sut.ExecuteAsync("help nosuch"));
+
+        entries.Last().ExitCode.Should().Be(MediaMatchExitCodes.UsageOrConfiguration);
+        entries.Select(entry => entry.Text).Should().Contain(text =>
+            text.Contains("Unknown help target 'nosuch'.", StringComparison.Ordinal) &&
+            text.Contains("Valid commands:", StringComparison.Ordinal));
+        commandExecutor.Request.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ScanPathNamedHelp_DispatchesAsPath()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_console_help_path_");
+        Directory.CreateDirectory(Path.Combine(root.FullName, "help"));
+        var commandExecutor = new RecordingCommandExecutor();
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            root.FullName);
+
+        try
+        {
+            var entries = await ReadAsync(sut.ExecuteAsync("scan help"));
+
+            entries.Last().ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            commandExecutor.Request.Should().BeOfType<ScanRequest>()
+                .Which.Paths.Should().Equal("help");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ExecuteAsync_QuotedRelativePath_DispatchesTypedRequestAndStreamsEvents()
     {
@@ -79,6 +150,148 @@ public sealed class ConsoleCommandExecutorAdapterTests
         finally
         {
             root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProducerQueue_IsBounded()
+    {
+        const int capacity = 4;
+        var file = Path.GetTempFileName();
+        var commandExecutor = new BoundedProbeCommandExecutor(capacity);
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath(),
+            capacity);
+        using var cancellation = new CancellationTokenSource();
+        var enumerator = sut.ExecuteAsync($"scan \"{file}\"", cancellation.Token)
+            .GetAsyncEnumerator(cancellation.Token);
+
+        try
+        {
+            (await enumerator.MoveNextAsync()).Should().BeTrue();
+            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            await Task.Delay(100);
+
+            commandExecutor.CompletedWrites.Should().BeLessThanOrEqualTo(capacity + 1,
+                "the queue can hold only its capacity after one event has been consumed");
+            commandExecutor.CompletedWrites.Should().BeGreaterThan(0);
+            commandExecutor.AttemptedWrites.Should().BeGreaterThan(commandExecutor.CompletedWrites);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await enumerator.DisposeAsync();
+            File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "Esc cancellation")]
+    [InlineData(false, "consumer disposal")]
+    public async Task ExecuteAsync_FullQueueAndStoppedConsumer_CompletesProducer(
+        bool cancelBeforeDispose,
+        string stopReason)
+    {
+        const int capacity = 4;
+        var file = Path.GetTempFileName();
+        var commandExecutor = new BoundedProbeCommandExecutor(capacity);
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath(),
+            capacity);
+        using var cancellation = new CancellationTokenSource();
+        var enumerator = sut.ExecuteAsync($"scan \"{file}\"", cancellation.Token)
+            .GetAsyncEnumerator(cancellation.Token);
+
+        try
+        {
+            (await enumerator.MoveNextAsync()).Should().BeTrue();
+            await commandExecutor.QueuePressureObserved.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            commandExecutor.CompletedWrites.Should().Be(capacity + 1);
+
+            if (cancelBeforeDispose)
+                cancellation.Cancel();
+
+            await enumerator.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            await commandExecutor.ProducerStopped.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            commandExecutor.FinalResultAttempted.Task.IsCompletedSuccessfully
+                .Should().BeTrue($"{stopReason} must release the final-result write");
+        }
+        finally
+        {
+            cancellation.Cancel();
+            commandExecutor.ReleaseProducer.TrySetResult();
+            await enumerator.DisposeAsync();
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ConsumerFaultWithFullQueue_CompletesProducer()
+    {
+        const int capacity = 4;
+        var file = Path.GetTempFileName();
+        var commandExecutor = new BoundedProbeCommandExecutor(capacity);
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath(),
+            capacity);
+
+        try
+        {
+            var consume = async () =>
+            {
+                await foreach (var unused in sut.ExecuteAsync($"scan \"{file}\""))
+                {
+                    await commandExecutor.QueuePressureObserved.Task
+                        .WaitAsync(TimeSpan.FromSeconds(2));
+                    throw new InvalidOperationException("consumer failed");
+                }
+            };
+
+            await consume.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("consumer failed");
+            await commandExecutor.ProducerStopped.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            commandExecutor.FinalResultAttempted.Task.IsCompletedSuccessfully.Should().BeTrue();
+        }
+        finally
+        {
+            commandExecutor.ReleaseProducer.TrySetResult();
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BoundedQueue_NeverDropsErrorsOrChangesTheirOrder()
+    {
+        const int errorCount = 32;
+        var commandExecutor = new ErrorFloodCommandExecutor(errorCount);
+        var sut = new ConsoleCommandExecutorAdapter(
+            CreateCommandLine(commandExecutor),
+            new RejectingInteraction(),
+            Path.GetTempPath(),
+            pendingOutputCapacity: 2);
+
+        var file = Path.GetTempFileName();
+        try
+        {
+            var entries = await ReadAsync(
+                sut.ExecuteAsync($"scan \"{file}\""));
+
+            entries.Where(entry => entry.Kind == ConsoleEntryKind.Error)
+                .Select(entry => entry.Text)
+                .Should().Equal(Enumerable.Range(0, errorCount).Select(index => $"error {index}"));
+            entries.Take(errorCount).Should().OnlyContain(entry => entry.Kind == ConsoleEntryKind.Error);
+            entries[^2].ExitCode.Should().Be(MediaMatchExitCodes.Success);
+            entries[^1].Text.Should().Be("Exit code: 0.");
+        }
+        finally
+        {
+            File.Delete(file);
         }
     }
 
@@ -369,7 +582,80 @@ public sealed class ConsoleCommandExecutorAdapterTests
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return CommandExecutionResult.Success(request.Command);
         }
+    }
 
+    private sealed class BoundedProbeCommandExecutor(int capacity) : ICommandExecutor
+    {
+        public TaskCompletionSource QueuePressureObserved { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource ProducerStopped { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource ReleaseProducer { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource FinalResultAttempted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int AttemptedWrites { get; private set; }
+
+        public int CompletedWrites { get; private set; }
+
+        public async Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var writer = new CommandEventWriter(context);
+            try
+            {
+                while (true)
+                {
+                    AttemptedWrites++;
+                    if (AttemptedWrites == capacity + 2)
+                        QueuePressureObserved.TrySetResult();
+                    if (AttemptedWrites >= capacity + 3)
+                        await ReleaseProducer.Task.WaitAsync(cancellationToken);
+
+                    await writer.WriteProgressAsync(
+                        "Scan",
+                        AttemptedWrites,
+                        int.MaxValue,
+                        cancellationToken: cancellationToken);
+                    CompletedWrites++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                FinalResultAttempted.TrySetResult();
+                throw;
+            }
+            finally
+            {
+                ProducerStopped.TrySetResult();
+            }
+        }
+    }
+
+    private sealed class ErrorFloodCommandExecutor(int count) : ICommandExecutor
+    {
+        public async Task<CommandExecutionResult> ExecuteAsync(
+            CommandRequest request,
+            CommandExecutionContext context,
+            CancellationToken cancellationToken = default)
+        {
+            var writer = new CommandEventWriter(context);
+            for (var index = 0; index < count; index++)
+            {
+                await writer.WriteMessageAsync(
+                    $"error {index}",
+                    CommandMessageSeverity.Error,
+                    cancellationToken);
+            }
+
+            return CommandExecutionResult.Success(request.Command);
+        }
     }
 
     private sealed class SensitiveCommandExecutor : ICommandExecutor

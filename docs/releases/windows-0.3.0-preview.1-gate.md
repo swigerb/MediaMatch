@@ -1,7 +1,8 @@
 # Release gate: MediaMatch 0.3.0-preview.1 (Windows 11 x64, Velopack test prerelease)
 
-> Historical preview.1 checkpoint. For the current private candidate, see
-> [preview.9 release notes](windows-0.3.0-preview.9.md). The evidence, exclusions
+> Historical preview.1 checkpoint. For Candidate T, see
+> [preview.10 release notes](windows-0.3.0-preview.10.md). For the prepared stable
+> identity, see [the 1.0.0 release notes](windows-1.0.0.md). The evidence, exclusions
 > and residual risks below describe preview.1, not the current implementation.
 
 Status: **release candidate built and verified locally** — not published. License resolved as MIT (2026-12-12); publication remains a separate maintainer decision. Owner: Keaton (release lead). Requested by swigerb, 2026-12-12.

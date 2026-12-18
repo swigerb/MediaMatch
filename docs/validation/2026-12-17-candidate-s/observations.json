@@ -1,0 +1,494 @@
+{
+  "candidate": "S",
+  "source": "1d674fc83ee331791ecc4bfc86f12456489bf206",
+  "productVersion": "0.3.0-preview.9+1d674fc83ee331791ecc4bfc86f12456489bf206",
+  "installer": {
+    "sha256": "9974321C18DEB1DB7EF85BF0B0BE7E1752D43631DD8ED93F88D29874080A4C0F",
+    "bytes": 117017883,
+    "authenticode": "NotSigned"
+  },
+  "date": "2026-12-17",
+  "scope": "Human-watched Scout observations only. No independent sign-off.",
+  "privateEntriesChecked": 479,
+  "allSteps": {
+    "PASS": 12,
+    "FAIL": 6,
+    "BLOCKED": 5,
+    "NOT RUN": 0
+  },
+  "nativeSteps": {
+    "PASS": 7,
+    "FAIL": 6,
+    "BLOCKED": 5,
+    "NOT RUN": 0
+  },
+  "steps": {
+    "2.1": {
+      "result": "PASS",
+      "windows": 11,
+      "scalePercent": 150.0,
+      "dpi": 144
+    },
+    "2.2": {
+      "result": "PASS",
+      "defaultProfileExisted": false,
+      "installationExisted": false
+    },
+    "2.3": {
+      "result": "PASS",
+      "syntheticFiles": 507,
+      "emptyBatchFiles": 500,
+      "initialOutputFiles": 0
+    },
+    "2.4": {
+      "result": "PASS",
+      "elevated": false,
+      "isolatedRootsVerified": true
+    },
+    "2.5": {
+      "result": "PASS",
+      "matchedApprovedRebuild": true,
+      "matchedHistoricalV5": false
+    },
+    "T0": {
+      "result": "FAIL",
+      "autoLaunched": true,
+      "firstScreenAction": "Go to Rename",
+      "footer": "v0.3.0-preview.9",
+      "fileVersion": "0.3.0.9",
+      "diagnostics": "Application: 0.3.0-preview.9+1d674fc83ee331791ecc4bfc86f12456489bf206"
+    },
+    "T1": {
+      "result": "PASS",
+      "enabled": {
+        "EmptyStateAddFilesButton": true,
+        "EmptyStateAddFolderButton": true,
+        "AddFilesButton": true,
+        "AddFolderButton": true,
+        "MatchPreviewButton": false,
+        "RenameApplyButton": false
+      }
+    },
+    "T2": {
+      "result": "PASS",
+      "emptyThemes": [
+        "Dark",
+        "Light",
+        "Aquatic"
+      ],
+      "loaded": [
+        {
+          "cell": "T2-Aquatic-default-loaded",
+          "size": "2880x1537",
+          "listHeight": 567,
+          "dropHeight": 571,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Aquatic-maximized-loaded",
+          "size": "3862x2110",
+          "listHeight": 1129,
+          "dropHeight": 1134,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Aquatic-minimum-loaded",
+          "size": "780x960",
+          "listHeight": 70,
+          "dropHeight": 72,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Dark-default-loaded",
+          "size": "2880x1537",
+          "listHeight": 569,
+          "dropHeight": 573,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Dark-maximized-loaded",
+          "size": "3862x2110",
+          "listHeight": 1131,
+          "dropHeight": 1136,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Dark-minimum-loaded",
+          "size": "780x960",
+          "listHeight": 70,
+          "dropHeight": 72,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Light-default-loaded",
+          "size": "2880x1537",
+          "listHeight": 569,
+          "dropHeight": 573,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Light-maximized-loaded",
+          "size": "3862x2110",
+          "listHeight": 1131,
+          "dropHeight": 1136,
+          "listTabVisible": true,
+          "consoleTitle": true
+        },
+        {
+          "cell": "T2-Light-minimum-loaded",
+          "size": "780x960",
+          "listHeight": 70,
+          "dropHeight": 72,
+          "listTabVisible": true,
+          "consoleTitle": true
+        }
+      ]
+    },
+    "T3": {
+      "result": "BLOCKED",
+      "timingIncludesDriver": true,
+      "transitions": [
+        {
+          "action": "Ctrl+Shift+C at CommandConsoleInput",
+          "observedMs": 322,
+          "openAfter": false,
+          "focus": "MainNavigationConsole"
+        },
+        {
+          "action": "UIA reopen after CommandConsoleInput",
+          "observedMs": 305,
+          "openAfter": true,
+          "focus": "CommandConsoleInput"
+        },
+        {
+          "action": "Ctrl+Shift+C at CommandConsoleToggleButton",
+          "observedMs": 320,
+          "openAfter": false,
+          "focus": "MainNavigationConsole"
+        },
+        {
+          "action": "UIA reopen after CommandConsoleToggleButton",
+          "observedMs": 299,
+          "openAfter": true,
+          "focus": "CommandConsoleInput"
+        },
+        {
+          "action": "Ctrl+Shift+C at MainNavigationHome",
+          "observedMs": 322,
+          "openAfter": false,
+          "focus": "MainNavigationConsole"
+        },
+        {
+          "action": "UIA reopen after MainNavigationHome",
+          "observedMs": 324,
+          "openAfter": true,
+          "focus": "CommandConsoleInput"
+        },
+        {
+          "action": "Mouse click MainNavigationConsole",
+          "observedMs": 547,
+          "openAfter": false,
+          "focus": "MainNavigationConsole"
+        }
+      ]
+    },
+    "T4": {
+      "result": "BLOCKED",
+      "copy": {
+        "selection": [
+          "On",
+          "Off",
+          "On"
+        ],
+        "unchangedTestPlan": true,
+        "sourceCountAfter": 507,
+        "destinations": 2,
+        "reviewedPathsAndHashesMatch": true,
+        "exactUndo": true
+      },
+      "move": {
+        "selection": [
+          "On",
+          "Off",
+          "On"
+        ],
+        "unchangedTestPlan": true,
+        "sourceCountAfter": 505,
+        "destinations": 2,
+        "reviewedPathsAndHashesMatch": true,
+        "exactUndo": true
+      },
+      "explicitProviderMarkers": {
+        "lookup": 0,
+        "copy": 0,
+        "move": 0
+      },
+      "providerCallsDuringApply": null
+    },
+    "T5": {
+      "result": "FAIL",
+      "helpExitCodes": {
+        "help": 2,
+        "help rename": 2,
+        "--help": 0,
+        "rename --help": 0
+      },
+      "historyRestored": true,
+      "unchangedInventories": true,
+      "observedChildProcesses": 0
+    },
+    "T6": {
+      "result": "PASS",
+      "cancellation": [
+        {
+          "method": "Escape",
+          "uniqueNames": 5,
+          "exit": "Command status: Cancelled (exit 130)",
+          "dismissed": true,
+          "responsive": true,
+          "diffs": 0
+        },
+        {
+          "method": "Mouse",
+          "uniqueNames": 5,
+          "exit": "Command status: Cancelled (exit 130)",
+          "dismissed": true,
+          "responsive": true,
+          "diffs": 0
+        },
+        {
+          "method": "UIA Invoke",
+          "uniqueNames": 5,
+          "exit": "Command status: Cancelled (exit 130)",
+          "dismissed": true,
+          "responsive": true,
+          "diffs": 0
+        }
+      ],
+      "invokeMs": 359
+    },
+    "T7": {
+      "result": "FAIL",
+      "repeatSelected": "Rename metrics: 2 file(s) | 2 matched | 2/2 selected for Apply | 0 needs review",
+      "testPlanApplyEnabled": true,
+      "actual": "Rename: Done — 2 applied, 0 failed.",
+      "outputFiles": 2,
+      "changedPathsOrHashes": 0,
+      "sizesAndWriteTimesMatch": true,
+      "invalidPatternsChangedFiles": false
+    },
+    "T8": {
+      "result": "PASS",
+      "syntheticMarkerMatches": {
+        "exportMatches": 0,
+        "logMatches": 0,
+        "settingsMatches": 0
+      },
+      "viewerRows": 0,
+      "unsavedClearEnabled": false,
+      "discarded": true
+    },
+    "T9": {
+      "result": "PASS",
+      "surfaces": [
+        "shortcuts",
+        "expression",
+        "preset-editor",
+        "preset-manager",
+        "mediainfo",
+        "match",
+        "logs",
+        "episodes",
+        "Subtitles",
+        "Sfv",
+        "Filter",
+        "List"
+      ],
+      "themes": [
+        {
+          "theme": "Dark",
+          "cases": 12,
+          "unnamed": 0.0,
+          "scroll": [
+            "0",
+            "5.937363992521109",
+            "100",
+            "0"
+          ],
+          "endFelina": true,
+          "returnPilot": true
+        },
+        {
+          "theme": "Light",
+          "cases": 12,
+          "unnamed": 0.0,
+          "scroll": [
+            "0",
+            "5.937363992521109",
+            "100",
+            "0"
+          ],
+          "endFelina": true,
+          "returnPilot": true
+        },
+        {
+          "theme": "Aquatic",
+          "cases": 12,
+          "unnamed": 0.0,
+          "scroll": [
+            "0",
+            "5.937363992521109",
+            "100",
+            "0"
+          ],
+          "endFelina": true,
+          "returnPilot": true
+        }
+      ],
+      "automaticEsc": {
+        "dialog": "MatchRecoveryDialog",
+        "trigger": "MatchPreviewButton",
+        "after": "PART_BackButton",
+        "closed": true
+      },
+      "manualEsc": {
+        "Dark": "ChooseMatchButton",
+        "Light": "ChooseMatchButton",
+        "Aquatic": "ChooseMatchButton"
+      }
+    },
+    "T10": {
+      "result": "FAIL",
+      "reverts": [
+        {
+          "remaining": 1,
+          "sourceDelta": 0,
+          "focusId": "PART_BackButton"
+        },
+        {
+          "remaining": 0,
+          "sourceDelta": 0,
+          "focusId": "PART_BackButton"
+        }
+      ],
+      "remainingSessionCount": 1,
+      "samePathRecords": 2,
+      "activeMissingDestinations": 2
+    },
+    "T11": {
+      "result": "PASS",
+      "persisted": true,
+      "lockedWrite": {
+        "saveInvoked": true,
+        "unchanged": true,
+        "unsaved": true
+      },
+      "corruptLaunch": {
+        "attempts": 1,
+        "responsive": true,
+        "restored": true
+      },
+      "restoredBackupVerified": true
+    },
+    "T12": {
+      "result": "FAIL",
+      "ui": {
+        "load": "Rename: 500 file(s) loaded",
+        "clear": "Rename: No files loaded. Add files to begin."
+      },
+      "liveEventId": 20024,
+      "unavailableSources": 0,
+      "events": [
+        {
+          "Phase": "load",
+          "Id": "StatusMessageText",
+          "Text": "Rename: 500 file(s) loaded"
+        },
+        {
+          "Phase": "load",
+          "Id": "StatusMessageText",
+          "Text": "Rename: 500 file(s) loaded"
+        }
+      ],
+      "elapsedBetweenLoadEventsMs": 16.48,
+      "perPhase": {
+        "load": 2,
+        "clear": 0
+      }
+    },
+    "T13": {
+      "result": "BLOCKED",
+      "dragDelivered": false,
+      "originalDelta": 0
+    },
+    "T14": {
+      "result": "BLOCKED",
+      "speech": null,
+      "consoleLiveRegion": true,
+      "keyboardFocus": [
+        "MainNavigationHome",
+        "MainNavigationSettings",
+        "AddFilesButton",
+        "AddFolderButton",
+        "ListItem",
+        "ShortcutScrollViewer",
+        "AddFilesButton",
+        "CommandConsoleInput"
+      ]
+    },
+    "T15": {
+      "result": "BLOCKED",
+      "homeOptions": [
+        "OMDb - TV (API Key) (Configure key in Settings)",
+        "OMDb - Movies (API Key) (Configure key in Settings)"
+      ],
+      "episodes": [
+        "TVmaze"
+      ],
+      "omdbMatch": false
+    },
+    "T16": {
+      "result": "PASS",
+      "scanFiles": 10500,
+      "progressWhileRunning": "5803/10500",
+      "progressObservedMs": 488,
+      "status": "Command status: Completed (exit 0)",
+      "elapsedIncludingDriverMs": 1831,
+      "responsiveSamples": 9,
+      "totalSamples": 9,
+      "retention": "1000 entries shown; 9506 older entries discarded.",
+      "copiedLines": 1000,
+      "afterClear": "0 entries shown.",
+      "mediaDelta": 0,
+      "outputDelta": 0
+    },
+    "T17": {
+      "result": "FAIL",
+      "defaultProfileExists": {
+        "beforeInstall": false,
+        "afterAppClose": false,
+        "duringRemoval": true,
+        "afterRemoval": true,
+        "final": true
+      },
+      "check": "Existence only; writer unknown",
+      "installedAppAbsent": true,
+      "settingsMatch": true,
+      "overridesRemoved": 2,
+      "displayRestored": true,
+      "originals": 507,
+      "originalDelta": 0,
+      "stressCount": 10500,
+      "finalFixtureFiles": 11007,
+      "diffSinceT16": 0,
+      "outputCount": 0
+    }
+  }
+}

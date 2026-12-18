@@ -24,6 +24,7 @@
         <TitleBar
             x:Name="AppTitleBar"
             Title="Media Match"
+            IsTabStop="False"
             BackRequested="TitleBar_BackRequested"
             IsBackButtonVisible="{x:Bind NavFrame.CanGoBack, Mode=OneWay}"
             IsPaneToggleButtonVisible="True"
@@ -99,10 +100,13 @@
                 AutomationProperties.Name="Resize command console"
                 AutomationProperties.HelpText="Drag, or use Up and Down to resize. Home minimizes and End maximizes."
                 AutomationProperties.AutomationId="CommandConsoleSplitter"
+                UseSystemFocusVisuals="True"
                 AccessKey="R">
                 <controls:GridSplitter.Template>
                     <ControlTemplate TargetType="controls:GridSplitter">
                         <Border
+                            Control.IsTemplateFocusTarget="True"
+                            FocusVisualMargin="-2"
                             Background="{ThemeResource DividerStrokeColorDefaultBrush}"
                             CornerRadius="2"
                             MinHeight="4"
@@ -230,7 +234,7 @@
                         <TextBlock
                             x:Name="SplashVersionText"
                             FontSize="13"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             HorizontalAlignment="Center"
                             Margin="0,-8,0,0" />
 

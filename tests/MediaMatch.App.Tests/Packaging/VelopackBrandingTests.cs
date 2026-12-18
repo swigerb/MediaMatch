@@ -8,7 +8,7 @@ public sealed class VelopackBrandingTests
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
     [Fact]
-    public void ProjectMetadata_UsesSharedPreview8VersionAndFriendlyMediaMatchName()
+    public void ProjectMetadata_UsesSharedStableVersionAndFriendlyMediaMatchName()
     {
         var buildProperties = XDocument.Load(
             Path.Combine(RepositoryRoot, "Directory.Build.props"));
@@ -17,9 +17,9 @@ public sealed class VelopackBrandingTests
             Path.Combine(RepositoryRoot, "src", "MediaMatch.App", "MediaMatch.App.csproj"));
         var properties = project.Root!.Element("PropertyGroup")!;
 
-        versionProperties.Element("Version")!.Value.Should().Be("0.3.0-preview.9");
-        versionProperties.Element("AssemblyVersion")!.Value.Should().Be("0.3.0.9");
-        versionProperties.Element("FileVersion")!.Value.Should().Be("0.3.0.9");
+        versionProperties.Element("Version")!.Value.Should().Be("1.0.0");
+        versionProperties.Element("AssemblyVersion")!.Value.Should().Be("1.0.0.0");
+        versionProperties.Element("FileVersion")!.Value.Should().Be("1.0.0.0");
         properties.Element("Version").Should().BeNull();
         properties.Element("AssemblyVersion").Should().BeNull();
         properties.Element("FileVersion").Should().BeNull();

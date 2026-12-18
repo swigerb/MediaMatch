@@ -64,8 +64,10 @@
             IsOpen="False"
             AutomationProperties.Name="History operations toolbar">
             <AppBarButton
-                Command="{x:Bind ViewModel.RevertSelectedCommand}"
+                x:Name="UndoSelectedSessionButton"
+                Click="UndoSelectedSession_Click"
                 Icon="Undo"
+                IsEnabled="{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}"
                 Label="Revert Selected"
                 TabIndex="1"
                 ToolTipService.ToolTip="Revert the selected session"
@@ -98,12 +100,14 @@
                 Title="Legacy session"
                 Message="This session has no stable identity and cannot be safely reverted." />
             <Expander
+                x:Name="LastUndoResultExpander"
                 HorizontalAlignment="Stretch"
                 HorizontalContentAlignment="Stretch"
                 IsExpanded="False"
                 Visibility="{x:Bind ViewModel.HasUndoResults, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
                 <Expander.Header>
                     <TextBlock
+                        x:Name="LastUndoSummaryText"
                         Text="{x:Bind ViewModel.LastUndoSummary, Mode=OneWay}"
                         TextWrapping="Wrap"
                         AutomationProperties.LiveSetting="Polite" />
@@ -116,8 +120,7 @@
                         <DataTemplate>
                             <TextBlock
                                 Text="{Binding}"
-                                TextWrapping="Wrap"
-                                AutomationProperties.LiveSetting="Polite" />
+                                TextWrapping="Wrap" />
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
@@ -145,7 +148,7 @@
                     Text="No rename history" />
                 <TextBlock
                     HorizontalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Text="Rename operations will appear here after you process files." />
             </StackPanel>
 
@@ -179,6 +182,7 @@
                         AutomationProperties.HeadingLevel="Level2" />
 
                     <TextBox
+                        x:Name="HistorySearchBox"
                         Grid.Row="1"
                         PlaceholderText="Search history"
                         Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -187,6 +191,7 @@
 
                     <Grid Grid.Row="2">
                         <ListView
+                            x:Name="HistorySessionList"
                             ItemsSource="{x:Bind ViewModel.FilteredSessions, Mode=OneWay}"
                             SelectedItem="{x:Bind ViewModel.SelectedSession, Mode=TwoWay}"
                             SelectionMode="Single"
@@ -230,10 +235,10 @@
                                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="{x:Bind Summary, Mode=OneTime}" />
                                             <TextBlock
-                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="·" />
                                             <TextBlock
-                                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                 Text="{x:Bind MediaType, Mode=OneTime}" />
                                         </StackPanel>
                                     </Grid>
@@ -242,6 +247,7 @@
                         </ListView>
 
                         <TextBlock
+                            x:Name="NoMatchingSessionsText"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -319,13 +325,14 @@
                                         Grid.Column="0"
                                         ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" MaxWidth="520" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock
                                             Grid.Column="0"
                                             MinWidth="0"
+                                            MaxWidth="520"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Style="{StaticResource CaptionTextBlockStyle}"
                                             Text="{x:Bind DirectoryLabel, Mode=OneTime}"
@@ -368,6 +375,7 @@
             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             CornerRadius="4">
             <TextBlock
+                x:Name="HistoryStatusText"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 AutomationProperties.LiveSetting="Polite" />

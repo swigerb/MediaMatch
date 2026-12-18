@@ -113,7 +113,7 @@
                                         FontSize="12"
                                         Text="{Binding Name}" />
                                     <TextBlock
-                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
                                         Text="{Binding Description}"
                                         TextTrimming="CharacterEllipsis" />

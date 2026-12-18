@@ -5,6 +5,7 @@ using MediaMatch.App.ViewModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
@@ -19,6 +20,7 @@ public sealed partial class CommandConsolePane : UserControl
     private readonly NotifyCollectionChangedEventHandler _entriesChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly ConsoleOutputFollowState _outputFollow = new();
+    private readonly LiveRegionAnnouncementObserver _liveRegionObserver;
     private ScrollViewer? _outputScroller;
     private bool _isObservingOutputLayout;
     private int _trimmedOutputEntries;
@@ -43,10 +45,18 @@ public sealed partial class CommandConsolePane : UserControl
 
         _entriesChangedHandler = OutputEntries_CollectionChanged;
         _viewModelPropertyChangedHandler = ViewModel_PropertyChanged;
+        _liveRegionObserver = new(
+            ViewModel,
+            nameof(ConsoleViewModel.LiveRegionText),
+            () => ViewModel.LiveRegionText,
+            text => LiveRegionAnnouncer.Raise(
+                CommandConsoleLiveRegion,
+                text));
 
         Loaded += CommandConsolePane_Loaded;
         Unloaded += CommandConsolePane_Unloaded;
         OutputList.Loaded += OutputList_Loaded;
+        OutputList.ContainerContentChanging += OutputList_ContainerContentChanging;
         OutputList.AddHandler(
             UIElement.PointerWheelChangedEvent,
             new PointerEventHandler(OutputList_PointerWheelChanged),
@@ -81,14 +91,17 @@ public sealed partial class CommandConsolePane : UserControl
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Entries.CollectionChanged += _entriesChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        _liveRegionObserver.Attach();
         _isDisposed = false;
         AttachOutputScroller();
+        UpdateConsoleEntryLayouts();
     }
 
     private void CommandConsolePane_Unloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.Entries.CollectionChanged -= _entriesChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        _liveRegionObserver.Detach();
         DetachOutputScroller();
         ViewModel.Dispose();
         _isDisposed = true;
@@ -159,19 +172,39 @@ public sealed partial class CommandConsolePane : UserControl
         await ViewModel.ExecuteCommand.ExecuteAsync(null);
     }
 
-    private void CommandConsoleToggleAccelerator_Invoked(
-        KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        if (KeyboardShortcutPolicy.CanToggleConsole(App.MainWindow.HasOpenModalDialog()))
-            ToggleRequested?.Invoke(this, EventArgs.Empty);
-    }
-
     private void MoveCaretToEnd() =>
         CommandInput.Select(CommandInput.Text.Length, 0);
 
     private void OutputList_Loaded(object sender, RoutedEventArgs e) =>
         AttachOutputScroller();
+
+    private void CommandConsolePane_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateConsoleEntryLayouts();
+
+    private void OutputList_ContainerContentChanging(
+        ListViewBase sender,
+        ContainerContentChangingEventArgs args) =>
+        ApplyConsoleEntryLayout(args.ItemContainer);
+
+    private void UpdateConsoleEntryLayouts()
+    {
+        foreach (var item in OutputList.Items)
+        {
+            if (OutputList.ContainerFromItem(item) is SelectorItem container)
+                ApplyConsoleEntryLayout(container);
+        }
+    }
+
+    private void ApplyConsoleEntryLayout(SelectorItem container)
+    {
+        if (container.ContentTemplateRoot is Control entryRoot)
+        {
+            VisualStateManager.GoToState(
+                entryRoot,
+                ConsolePaneLayoutPolicy.EntryLayoutState(ActualWidth),
+                useTransitions: false);
+        }
+    }
 
     private void AttachOutputScroller()
     {

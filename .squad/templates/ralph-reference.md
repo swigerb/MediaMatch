@@ -107,6 +107,11 @@ This runs as a standalone local process (not inside Copilot) that:
 | **Local watchdog** | You're away but machine is on | `npx @bradygaster/squad-cli watch --interval 10` |
 | **Cloud heartbeat** | Fully unattended | `squad-heartbeat.yml` — event-based only (cron disabled) |
 
+In this repository, the cloud heartbeat handles same-repository PR closures through a guarded
+`pull_request` event. Fork closures are intentionally skipped because their jobs cannot receive
+write permission; the scheduled local watchdog, issue-triggered heartbeat, and manual dispatch
+paths continue to triage that work.
+
 ### Ralph State
 
 Ralph's state is session-scoped (not persisted to disk):

@@ -43,6 +43,9 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets the per-entry outcomes from the latest selected-session revert.</summary>
     public ObservableCollection<string> LastUndoResults { get; } = [];
 
+    /// <summary>Occurs after a selected-session revert attempt finishes.</summary>
+    public event EventHandler? RevertCompleted;
+
     /// <summary>Gets or sets the text used to filter history sessions.</summary>
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -65,6 +68,9 @@ public partial class HistoryViewModel : ViewModelBase
     /// <summary>Gets the summary for the last revert.</summary>
     [ObservableProperty]
     public partial string LastUndoSummary { get; set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether the last revert attempt succeeded.</summary>
+    internal bool LastRevertSucceeded { get; private set; }
 
     /// <summary>Gets a value indicating whether the current search has no matches.</summary>
     public bool HasNoSearchResults => HasHistory && FilteredSessions.Count == 0;
@@ -188,6 +194,7 @@ public partial class HistoryViewModel : ViewModelBase
         try
         {
             var result = await _undoService.UndoSessionAsync(SelectedSession.SessionId);
+            LastRevertSucceeded = true;
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
@@ -200,10 +207,13 @@ public partial class HistoryViewModel : ViewModelBase
 
             await LoadHistoryAsync();
             StatusMessage = revertSummary;
+            RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
+            LastRevertSucceeded = false;
             StatusMessage = $"Revert error: {ex.Message}";
+            RevertCompleted?.Invoke(this, EventArgs.Empty);
         }
     }
 
