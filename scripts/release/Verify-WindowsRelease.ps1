@@ -20,12 +20,18 @@ foreach ($directory in @($ExpectedDirectory, $DownloadedDirectory)) {
     }
 }
 
-$expectedVerificationPath = Join-Path $ExpectedDirectory 'release-verification.json'
-$downloadedVerificationPath = Join-Path $DownloadedDirectory 'release-verification.json'
-if (-not (Test-Path -LiteralPath $expectedVerificationPath -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $downloadedVerificationPath -PathType Leaf)) {
-    throw 'The build and downloaded release must both contain release-verification.json.'
+$expectedVerificationFiles = @(Get-ChildItem -LiteralPath $ExpectedDirectory -File |
+    Where-Object Name -like 'release-verification*.json')
+$downloadedVerificationFiles = @(Get-ChildItem -LiteralPath $DownloadedDirectory -File |
+    Where-Object Name -like 'release-verification*.json')
+if ($expectedVerificationFiles.Count -ne 1 -or
+    $downloadedVerificationFiles.Count -ne 1 -or
+    $downloadedVerificationFiles[0].Name -cne $expectedVerificationFiles[0].Name) {
+    throw 'The build and downloaded release must each contain one matching ' +
+        'release-verification manifest.'
 }
+$expectedVerificationPath = $expectedVerificationFiles[0].FullName
+$downloadedVerificationPath = $downloadedVerificationFiles[0].FullName
 
 $expectedVerification = Get-Content -LiteralPath $expectedVerificationPath -Raw |
     ConvertFrom-Json -ErrorAction Stop
@@ -39,6 +45,32 @@ if ($expectedVerification.sourceSha -ne $SourceSha) {
 }
 if ($expectedVerification.version -ne $Version) {
     throw "Expected version '$($expectedVerification.version)' does not equal '$Version'."
+}
+$runtimeProperty = $expectedVerification.PSObject.Properties['runtimeIdentifier']
+$runtimeIdentifier = if ($null -eq $runtimeProperty) {
+    'win-x64'
+}
+else {
+    [string]$runtimeProperty.Value
+}
+if ([string]::IsNullOrWhiteSpace($runtimeIdentifier)) {
+    $runtimeIdentifier = 'win-x64'
+}
+if ($runtimeIdentifier -notin @('win-x64', 'win-arm64')) {
+    throw "Unsupported release runtime identifier '$runtimeIdentifier'."
+}
+$downloadedRuntimeProperty =
+    $downloadedVerification.PSObject.Properties['runtimeIdentifier']
+if ($null -ne $downloadedRuntimeProperty -and
+    [string]$downloadedRuntimeProperty.Value -cne $runtimeIdentifier) {
+    throw 'The downloaded release runtime identifier differs from the build manifest.'
+}
+if ($runtimeIdentifier -eq 'win-arm64' -and
+    ([int64]$expectedVerification.architecture.publishPeFiles -le 0 -or
+     [int64]$expectedVerification.architecture.packagePeFiles -le 0 -or
+     [int64]$expectedVerification.architecture.portablePeFiles -le 0 -or
+     [int64]$expectedVerification.architecture.outputPeFiles -le 0)) {
+    throw 'The ARM64 release manifest is missing PE architecture scan evidence.'
 }
 if ($expectedVerification.authenticode.status -ne 'NotSigned' -or
     $downloadedVerification.authenticode.status -ne 'NotSigned') {
@@ -100,31 +132,37 @@ $downloadedVerificationHash =
     (Get-FileHash -LiteralPath $downloadedVerificationPath -Algorithm SHA256).
         Hash.ToLowerInvariant()
 if ($expectedVerificationHash -ne $downloadedVerificationHash) {
-    throw 'The downloaded release-verification.json differs from the build artifact.'
+    throw "The downloaded $($expectedVerificationFiles[0].Name) differs from the build artifact."
 }
 
-$expectedChecksumPath = Join-Path $ExpectedDirectory 'SHA256SUMS.txt'
-$downloadedChecksumPath = Join-Path $DownloadedDirectory 'SHA256SUMS.txt'
+$checksumName = if ($runtimeIdentifier -eq 'win-arm64') {
+    'SHA256SUMS.win-arm64.txt'
+}
+else {
+    'SHA256SUMS.txt'
+}
+$expectedChecksumPath = Join-Path $ExpectedDirectory $checksumName
+$downloadedChecksumPath = Join-Path $DownloadedDirectory $checksumName
 if (-not (Test-Path -LiteralPath $expectedChecksumPath -PathType Leaf) -or
     -not (Test-Path -LiteralPath $downloadedChecksumPath -PathType Leaf)) {
-    throw 'The build and downloaded release must both contain SHA256SUMS.txt.'
+    throw "The build and downloaded release must both contain $checksumName."
 }
 if ((Get-FileHash -LiteralPath $expectedChecksumPath -Algorithm SHA256).Hash -ne
     (Get-FileHash -LiteralPath $downloadedChecksumPath -Algorithm SHA256).Hash) {
-    throw 'The downloaded SHA256SUMS.txt differs from the build artifact.'
+    throw "The downloaded $checksumName differs from the build artifact."
 }
 
 $expectedNames = @($expectedVerification.files | ForEach-Object name)
-$expectedNames += 'release-verification.json'
+$expectedNames += $expectedVerificationFiles[0].Name
 $expectedNames = @($expectedNames | Sort-Object)
 if (@($expectedNames | Select-Object -Unique).Count -ne $expectedNames.Count) {
-    throw 'release-verification.json contains duplicate release asset names.'
+    throw "$($expectedVerificationFiles[0].Name) contains duplicate release asset names."
 }
 $actualExpectedNames = @(Get-ChildItem -LiteralPath $ExpectedDirectory -File |
     ForEach-Object Name |
     Sort-Object)
 if (($actualExpectedNames -join "`n") -ne ($expectedNames -join "`n")) {
-    throw "Expected asset set differs from release-verification.json. Found: $(
+    throw "Expected asset set differs from $($expectedVerificationFiles[0].Name). Found: $(
         $actualExpectedNames -join ', ')."
 }
 $downloadedNames = @(Get-ChildItem -LiteralPath $DownloadedDirectory -File |
@@ -159,13 +197,14 @@ foreach ($record in $expectedVerification.files) {
         Hash.ToLowerInvariant()
     $actualSize = (Get-Item -LiteralPath $downloadedPath).Length
     if ($expectedHash -ne $record.sha256 -or $expectedSize -ne $record.size) {
-        throw "$($record.name) differs from release-verification.json in the expected directory."
+        throw "$($record.name) differs from $($expectedVerificationFiles[0].Name) " +
+            'in the expected directory.'
     }
     if ($actualHash -ne $record.sha256) {
-        throw "$($record.name) SHA-256 differs from release-verification.json."
+        throw "$($record.name) SHA-256 differs from $($expectedVerificationFiles[0].Name)."
     }
     if ($actualSize -ne $record.size) {
-        throw "$($record.name) size differs from release-verification.json."
+        throw "$($record.name) size differs from $($expectedVerificationFiles[0].Name)."
     }
     $summaryRows.Add(
         "| ``$($record.name)`` | $actualSize | ``$actualHash`` | Match |")
@@ -174,28 +213,28 @@ foreach ($record in $expectedVerification.files) {
 $checksumEntries = [ordered]@{}
 foreach ($line in Get-Content -LiteralPath $downloadedChecksumPath) {
     if ($line -notmatch '^([0-9a-fA-F]{64})\s{2}(.+)$') {
-        throw "Invalid SHA256SUMS.txt line: $line"
+        throw "Invalid $checksumName line: $line"
     }
     if ($checksumEntries.Contains($Matches[2])) {
-        throw "SHA256SUMS.txt contains duplicate entry: $($Matches[2])"
+        throw "$checksumName contains duplicate entry: $($Matches[2])"
     }
     $checksumEntries[$Matches[2]] = $Matches[1].ToLowerInvariant()
 }
 $checksummedNames = @($checksumEntries.Keys | Sort-Object)
 $expectedChecksummedNames = @(
     $expectedVerification.files |
-        Where-Object name -notin @('SHA256SUMS.txt') |
+        Where-Object name -notin @($checksumName) |
         ForEach-Object name |
         Sort-Object
 )
 if (($checksummedNames -join "`n") -ne ($expectedChecksummedNames -join "`n")) {
-    throw 'SHA256SUMS.txt does not cover the expected release assets.'
+    throw "$checksumName does not cover the expected release assets."
 }
 foreach ($name in $checksummedNames) {
     $actualHash = (Get-FileHash -LiteralPath (Join-Path $DownloadedDirectory $name) `
         -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualHash -ne $checksumEntries[$name]) {
-        throw "SHA256SUMS.txt hash for $name does not match the downloaded asset."
+        throw "$checksumName hash for $name does not match the downloaded asset."
     }
 }
 
@@ -211,6 +250,34 @@ $fullPackage = @(Get-ChildItem -LiteralPath $DownloadedDirectory -File |
 if ($fullPackage.Count -ne 1) {
     throw "Expected one downloaded full nupkg, found $($fullPackage.Count)."
 }
+if ($runtimeIdentifier -eq 'win-arm64') {
+    & (Join-Path $PSScriptRoot 'Assert-WindowsPeArchitecture.ps1') `
+        -Directory $DownloadedDirectory `
+        -RuntimeIdentifier $runtimeIdentifier | Out-Null
+
+    $portablePackages = @(Get-ChildItem -LiteralPath $DownloadedDirectory -File `
+        -Filter '*-Portable.zip')
+    if ($portablePackages.Count -ne 1) {
+        throw "Expected one downloaded portable ZIP, found $($portablePackages.Count)."
+    }
+    $portableExtractDirectory = Join-Path ([System.IO.Path]::GetTempPath()) (
+        'mediamatch-portable-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Path $portableExtractDirectory -Force | Out-Null
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory(
+            $portablePackages[0].FullName,
+            $portableExtractDirectory)
+        & (Join-Path $PSScriptRoot 'Assert-WindowsPeArchitecture.ps1') `
+            -Directory $portableExtractDirectory `
+            -RuntimeIdentifier $runtimeIdentifier | Out-Null
+    }
+    finally {
+        if (Test-Path -LiteralPath $portableExtractDirectory) {
+            Remove-Item -LiteralPath $portableExtractDirectory -Recurse -Force
+        }
+    }
+}
 
 $extractDirectory = Join-Path ([System.IO.Path]::GetTempPath()) (
     'mediamatch-release-' + [guid]::NewGuid().ToString('N'))
@@ -224,6 +291,11 @@ try {
     $appRoot = Join-Path $extractDirectory 'lib\app'
     if (-not (Test-Path -LiteralPath $appRoot -PathType Container)) {
         throw 'The full nupkg does not contain the expected lib\app payload.'
+    }
+    if ($runtimeIdentifier -eq 'win-arm64') {
+        & (Join-Path $PSScriptRoot 'Assert-WindowsPeArchitecture.ps1') `
+            -Directory $appRoot `
+            -RuntimeIdentifier $runtimeIdentifier | Out-Null
     }
     $payloadFiles = @(Get-ChildItem -LiteralPath $appRoot -File -Recurse)
     $expectedPayloadPaths = @($expectedVerification.payloadFiles |

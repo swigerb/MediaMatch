@@ -24,7 +24,9 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <Platform Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</Platform>
+    <Platform Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</Platform>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MediaMatchStore)' == 'true'">
@@ -149,9 +151,9 @@
            Text="The MediaMatch Store configuration builds unsigned packages only; Microsoft signs them after certification." />
     <Error Condition="'$(MediaMatchStore)' == 'true' and '$(GenerateTemporaryStoreCertificate)' != 'false'"
            Text="Temporary certificate generation is not supported by the unsigned Store configuration." />
-    <Error Condition="'$(MediaMatchStore)' == 'true' and
+    <Error Condition="('$(MediaMatchStore)' == 'true' or '$(MediaMatchVelopack)' == 'true') and
                       '$(RuntimeIdentifier)' != 'win-x64' and
                       '$(RuntimeIdentifier)' != 'win-arm64'"
-           Text="Store packaging requires RuntimeIdentifier win-x64 or win-arm64." />
+           Text="Windows packaging requires RuntimeIdentifier win-x64 or win-arm64." />
   </Target>
 </Project>
