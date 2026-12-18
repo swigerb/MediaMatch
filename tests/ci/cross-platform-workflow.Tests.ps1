@@ -71,6 +71,9 @@ Describe 'Cross-platform archive verification' {
             [IO.File]::WriteAllText(
                 (Join-Path $stage 'MediaMatch.CLI.exe'),
                 'synthetic executable')
+            [IO.File]::WriteAllText(
+                (Join-Path $stage 'MediaMatch.CLI.runtimeconfig.json'),
+                '{"runtimeOptions":{"framework":{"name":"Microsoft.NETCore.App","version":"11.0.0"}}}')
             if ($LowercaseLicenseEntry) {
                 Rename-Item `
                     -LiteralPath (Join-Path $stage 'LICENSE.txt') `
@@ -115,7 +118,12 @@ Describe 'Cross-platform archive verification' {
             New-Item -ItemType Directory -Force -Path $fakeBin | Out-Null
             @(
                 '@echo off'
+                'if "%~1"=="--list-runtimes" ('
+                '  echo Microsoft.NETCore.App 11.0.2 [fake-runtime-path]'
+                '  exit /b 0'
+                ')'
                 'echo 11.0.101'
+                'exit /b 0'
             ) | Set-Content -LiteralPath (Join-Path $fakeBin 'dotnet.cmd')
 
             $source = $script:ArchiveVerificationScript `
@@ -202,6 +210,12 @@ Describe 'Cross-platform archive verification' {
         $summary = Get-Content -LiteralPath (Join-Path $script:TestRoot 'summary.md') -Raw
         $summary | Should -Match '\|\s*Workflow event\s*\|\s*`pull_request`\s*\|'
         $summary | Should -Match '\|\s*PR head SHA\s*\|\s*`bbbb'
+        $summary | Should -Match '\|\s*CLI runtime\s*\|\s*`Microsoft\.NETCore\.App '
+        $summary | Should -Match '11\.0\.2'
+        $summary | Should -Match 'requested `11\.0\.0`'
+        $summary | Should -Match 'MediaMatch\.CLI\.runtimeconfig\.json'
+        Test-Path -LiteralPath (Join-Path $script:TestRoot 'stage/System.Private.CoreLib.dll') |
+            Should -BeFalse
     }
 
     It 'rejects a lowercased LICENSE.txt archive entry' {
@@ -252,6 +266,10 @@ Describe 'Cross-platform archive verification' {
             Should -Match 'checkedOutTreeExitCode -ne 0'
         $script:ArchiveVerificationScript |
             Should -Match 'sdkVersionExitCode -ne 0'
+        $script:ArchiveVerificationScript |
+            Should -Match 'runtimesExitCode -ne 0'
+        $script:ArchiveVerificationScript |
+            Should -Not -Match 'System\.Private\.CoreLib'
         $script:ArchiveVerificationScript |
             Should -Match "Description:"
         $script:ArchiveVerificationScript |

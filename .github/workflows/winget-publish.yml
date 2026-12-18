@@ -46,6 +46,20 @@ jobs:
             throw "Release '$env:RELEASE_TAG' must exist, be published, and not be a prerelease."
           }
 
+      - name: Resolve release tag commit
+        id: tag
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $tagOutput = & git rev-parse "refs/tags/$env:RELEASE_TAG^{commit}"
+          $tagExitCode = $LASTEXITCODE
+          $tagSha = ($tagOutput | Out-String).Trim().ToLowerInvariant()
+          if ($tagExitCode -ne 0 -or $tagSha -cnotmatch '^[0-9a-f]{40}$') {
+            throw "Unable to resolve release tag '$env:RELEASE_TAG' to one commit."
+          }
+          echo "SHA=$tagSha" >> $env:GITHUB_OUTPUT
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -70,7 +84,8 @@ jobs:
           -c Release -r win-x64 --self-contained
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
-          --source https://api.nuget.org/v3/index.json
+          -p:DebugSymbols=false
+          -p:DebugType=None
           -o publish/win-x64
 
       - name: Create ZIP archive
@@ -109,6 +124,8 @@ jobs:
               throw "Published THIRD_PARTY_LICENSES/$relativePath differs from the repository source."
             }
           }
+          Get-ChildItem publish/win-x64 -File -Recurse -Filter '*.pdb' |
+            Remove-Item -Force
           $zipName = "MediaMatch-CLI-${{ steps.version.outputs.VERSION }}-win-x64.zip"
           Compress-Archive -Path publish/win-x64/* -DestinationPath $zipName
           echo "ZIP_NAME=$zipName" >> $env:GITHUB_OUTPUT
@@ -192,6 +209,7 @@ jobs:
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ steps.version.outputs.VERSION }}
+          RELEASE_TAG_SHA: ${{ steps.tag.outputs.SHA }}
         run: |
           $smokeRoot = Join-Path $env:RUNNER_TEMP 'MediaMatch-winget-smoke'
           $extractDirectory = Join-Path $smokeRoot 'extracted'
@@ -220,10 +238,16 @@ jobs:
             throw "Extracted CLI version command failed with exit code $LASTEXITCODE."
           }
           $actualVersion = ($versionOutput | Out-String).Trim()
+          if ($env:RELEASE_TAG_SHA -cnotmatch '^[0-9a-f]{40}$') {
+            throw "Resolved release tag SHA '$env:RELEASE_TAG_SHA' is not a full lowercase commit ID."
+          }
           $expectedVersionPattern =
-            '^(?:' + [regex]::Escape($env:RELEASE_VERSION) + ')(?:\+[0-9a-f]{40})?$'
+            '^(?:' + [regex]::Escape($env:RELEASE_VERSION) + ')\+' +
+            [regex]::Escape($env:RELEASE_TAG_SHA) +
+            '$'
           if ($actualVersion -cnotmatch $expectedVersionPattern) {
-            throw "Extracted CLI version '$actualVersion' does not match '$env:RELEASE_VERSION'."
+            throw "Extracted CLI version '$actualVersion' does not match " +
+              "'$env:RELEASE_VERSION+$env:RELEASE_TAG_SHA'."
           }
 
           & $entry --help
