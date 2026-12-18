@@ -758,10 +758,18 @@ public sealed class HomeViewModelProductionTests
                 RenameAction.Move,
                 sources,
                 sources.Select(source => Path.Combine(output, Path.GetFileName(source))).ToArray());
-            var candidates = plan.Items.Select(item => item.Identity!).ToArray();
+            var resolvedItems = plan.Items;
+            var candidates = resolvedItems.Select(item => item.Identity!).ToArray();
             plan = plan with
             {
-                Items = plan.Items.Select(item => item with { Candidates = candidates }).ToArray()
+                Items = resolvedItems
+                    .Select(item => item with
+                    {
+                        NewPath = null,
+                        Success = false,
+                        Candidates = candidates
+                    })
+                    .ToArray()
             };
             var selection = MatchSelection.FromIdentity(candidates[0]);
             var firstSelection = new TaskCompletionSource<MatchSelection?>(
@@ -786,7 +794,8 @@ public sealed class HomeViewModelProductionTests
                 .Returns((string path, MatchSelection _, string _, string _, CancellationToken _) =>
                     path == sources[0] && !asynchronousSelection
                         ? firstPreview.Task
-                        : Task.FromResult(plan.Items.Single(item => item.OriginalPath == path)));
+                        : Task.FromResult(
+                            resolvedItems.Single(item => item.OriginalPath == path)));
             var vm = CreateProductionSelectionViewModel(preview.Object, output);
             var dialogContexts = new List<SynchronizationContext?>();
             var statusContexts = new List<SynchronizationContext?>();
@@ -812,7 +821,7 @@ public sealed class HomeViewModelProductionTests
                 };
                 command = vm.MatchCommand.ExecuteAsync(null);
                 firstSelection.SetResult(selection);
-                firstPreview.SetResult(plan.Items[0]);
+                firstPreview.SetResult(resolvedItems[0]);
                 SpinWait.SpinUntil(() =>
                 {
                     uiContext.Drain();
@@ -829,6 +838,175 @@ public sealed class HomeViewModelProductionTests
             statusContexts.Should().NotBeEmpty().And.OnlyContain(context => context == uiContext,
                 "restoring the status after a dialog updates the WinUI status bar");
             vm.MatchedFiles.Should().HaveCount(2);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_ApplySeriesChoice_PropagatesOnlyToMatchingSeriesCandidates()
+    {
+        var root = Directory.CreateTempSubdirectory(
+            "mediamatch_series_propagation_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var first = Path.Combine(root, "The.Office.S01E01.mkv");
+            var second = Path.Combine(root, "The.Office.S01E02.mkv");
+            var resolved = Path.Combine(root, "The.Office.S01E03.mkv");
+            var unrelated = Path.Combine(root, "Severance.S01E01.mkv");
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(second, "second");
+            await File.WriteAllTextAsync(resolved, "resolved");
+            await File.WriteAllTextAsync(unrelated, "unrelated");
+            var firstChoice = new MatchIdentity(
+                MediaType.TvSeries,
+                "The Office",
+                2005,
+                1,
+                1,
+                "Pilot",
+                "TVmaze",
+                "526",
+                ProviderKey: "tvmaze");
+            var secondChoice = firstChoice with
+            {
+                EpisodeNumber = 2,
+                EpisodeTitle = "Diversity Day"
+            };
+            var unrelatedChoice = new MatchIdentity(
+                MediaType.TvSeries,
+                "Severance",
+                2022,
+                1,
+                1,
+                "Good News About Hell",
+                "TVmaze",
+                "449",
+                ProviderKey: "tvmaze");
+            var resolvedChoice = firstChoice with
+            {
+                EpisodeNumber = 3,
+                EpisodeTitle = "Health Care"
+            };
+            FileOrganizationResult Ambiguous(string path, MatchIdentity choice) =>
+                new(
+                    path,
+                    null,
+                    0,
+                    MediaType.TvSeries,
+                    ["Ambiguous match requires explicit manual selection"],
+                    false,
+                    null,
+                    [
+                        choice,
+                        choice with { Title = "Different Series", ProviderId = "999" }
+                    ]);
+
+            var plan = new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                [
+                    Ambiguous(first, firstChoice),
+                    Ambiguous(second, secondChoice),
+                    new FileOrganizationResult(
+                        resolved,
+                        Path.Combine(output, Path.GetFileName(resolved)),
+                        1,
+                        MediaType.TvSeries,
+                        [],
+                        true,
+                        resolvedChoice,
+                        [
+                            resolvedChoice,
+                            resolvedChoice with
+                            {
+                                Title = "Different Series",
+                                ProviderId = "999"
+                            }
+                        ]),
+                    Ambiguous(unrelated, unrelatedChoice)
+                ]);
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            preview.As<IMatchSelectionPreviewService>()
+                .Setup(service => service.PreviewSelectedAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()))
+                .Returns((string path, MatchSelection selection, string _, string _, CancellationToken _) =>
+                    Task.FromResult(new FileOrganizationResult(
+                        path,
+                        Path.Combine(output, Path.GetFileName(path)),
+                        1,
+                        MediaType.TvSeries,
+                        [],
+                        true,
+                        path == first
+                            ? firstChoice
+                            : path == second
+                                ? secondChoice
+                                : unrelatedChoice,
+                        Candidates: [
+                            path == first
+                                ? firstChoice
+                                : path == second
+                                    ? secondChoice
+                                    : unrelatedChoice
+                        ])));
+            var vm = CreateProductionSelectionViewModel(preview.Object, output);
+            var reviews = 0;
+            vm.MatchReviewSelector = (path, _, _) =>
+            {
+                reviews++;
+                return Task.FromResult(
+                    path == unrelated
+                        ? (Selection: (MatchSelection?)null, ApplySeriesChoice: false)
+                        : (Selection: (MatchSelection?)MatchSelection.FromIdentity(firstChoice),
+                            ApplySeriesChoice: true));
+            };
+            vm.AddFiles([first, second, resolved, unrelated]);
+
+            await vm.MatchCommand.ExecuteAsync(null);
+
+            reviews.Should().Be(2, "the unrelated series must still be reviewed");
+            preview.As<IMatchSelectionPreviewService>().Verify(
+                service => service.PreviewSelectedAsync(
+                    second,
+                    It.Is<MatchSelection>(selection =>
+                        selection.ProviderId == "526" &&
+                        selection.ProviderName == "tvmaze"),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            vm.MatchedFiles.Single(row => row.FilePath == second)
+                .ProviderId.Should().Be("526");
+            preview.As<IMatchSelectionPreviewService>().Verify(
+                service => service.PreviewSelectedAsync(
+                    resolved,
+                    It.IsAny<MatchSelection>(),
+                    It.IsAny<string>(),
+                    output,
+                    It.IsAny<CancellationToken>()),
+                Times.Never,
+                "a successful/manual row must not be overwritten");
+            vm.MatchedFiles.Single(row => row.FilePath == resolved)
+                .ProviderId.Should().Be("526");
+            vm.MatchedFiles.Single(row => row.FilePath == unrelated)
+                .IsMatched.Should().BeFalse();
         }
         finally
         {
@@ -2958,6 +3136,61 @@ public sealed class HomeViewModelProductionTests
             paths.Add(path);
         }
         return paths;
+    }
+
+    [Fact]
+    public async Task RowCommands_MoveAndRemoveOnlyTheTargetedReviewUnit()
+    {
+        var root = Directory.CreateTempSubdirectory(
+            "mediamatch_row_commands_").FullName;
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var sources = new[]
+            {
+                Path.Combine(root, "Series.S01E01.mkv"),
+                Path.Combine(root, "Series.S01E02.mkv")
+            };
+            foreach (var source in sources)
+                await File.WriteAllTextAsync(source, Path.GetFileName(source));
+            var plan = CreatePlan(
+                output,
+                RenameAction.Move,
+                sources,
+                sources.Select(source => Path.Combine(output, Path.GetFileName(source))).ToArray());
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(plan);
+            var vm = CreateProductionSelectionViewModel(preview.Object, output);
+            vm.AddFiles(sources);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var first = vm.MatchedFiles.Single(row => row.FilePath == sources[0]);
+            var second = vm.MatchedFiles.Single(row => row.FilePath == sources[1]);
+
+            vm.MoveReviewRowDownCommand.CanExecute(first).Should().BeTrue();
+            vm.MoveReviewRowDownCommand.Execute(first);
+            vm.OriginalFiles.Select(row => row.FilePath)
+                .Should().Equal(sources[1], sources[0]);
+
+            vm.RemoveReviewRowCommand.CanExecute(second).Should().BeTrue();
+            vm.RemoveReviewRowCommand.Execute(second);
+
+            vm.OriginalFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(sources[0]);
+            vm.MatchedFiles.Should().ContainSingle()
+                .Which.FilePath.Should().Be(sources[0]);
+            vm.PairedReviewRows.Should().ContainSingle()
+                .Which.Key.Should().Be(sources[0]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static FileOrganizationPlan CreatePlan(

@@ -126,7 +126,9 @@ public sealed class OpportunisticMatcher
                                 Country: seriesInfo?.Country,
                                 Synopsis: seriesInfo?.Overview,
                                 PosterUrl: seriesInfo?.PosterUrl,
-                                ProviderKey: GetProviderKey(provider)));
+                                ProviderKey: GetProviderKey(provider),
+                                Status: seriesInfo?.Status,
+                                EpisodeTitle: match.Candidate.Title));
                         }
                     }
                 }

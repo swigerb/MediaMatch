@@ -24,13 +24,63 @@
             <Run FontWeight="SemiBold" Text="{x:Bind ViewModel.FileName, Mode=OneWay}" />
         </TextBlock>
 
+        <Grid
+            x:Name="ManualSearchPanel"
+            ColumnSpacing="8"
+            Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibilityInverse(ViewModel.IsProviderIdOnly), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="ManualSearchInput"
+                Header="Manual title search"
+                KeyDown="ManualSearchInput_KeyDown"
+                PlaceholderText="Enter a movie or series title"
+                Text="{x:Bind ViewModel.ManualSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                AutomationProperties.Name="Manual title search"
+                AutomationProperties.AutomationId="ManualTitleSearchInput" />
+            <Button
+                Grid.Column="1"
+                VerticalAlignment="Bottom"
+                Content="Search"
+                Click="ManualSearch_Click"
+                IsEnabled="{x:Bind ViewModel.CanSearch, Mode=OneWay}"
+                AutomationProperties.Name="Search by title"
+                AutomationProperties.AutomationId="ManualTitleSearchButton" />
+        </Grid>
+
+        <Grid
+            ColumnSpacing="8"
+            Visibility="{x:Bind HasText(ViewModel.SearchStatus), Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ProgressRing
+                Width="16"
+                Height="16"
+                IsActive="{x:Bind ViewModel.IsSearching, Mode=OneWay}"
+                Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(ViewModel.IsSearching), Mode=OneWay}" />
+            <TextBlock
+                x:Name="ManualSearchStatusText"
+                Grid.Column="1"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind ViewModel.SearchStatus, Mode=OneWay}"
+                TextWrapping="Wrap"
+                AutomationProperties.LiveSetting="Polite"
+                AutomationProperties.AutomationId="ManualTitleSearchStatus" />
+        </Grid>
+
         <ListView
             x:Name="SuggestionsList"
             AutomationProperties.Name="Match suggestions"
             AutomationProperties.AutomationId="MatchSuggestionsList"
-            MaxHeight="280"
+            MaxHeight="260"
             ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
             SelectionChanged="SuggestionsList_SelectionChanged"
+            DoubleTapped="SuggestionsList_DoubleTapped"
             SelectionMode="Single">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:MatchSuggestionItem">
@@ -82,6 +132,12 @@
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind EpisodeTitle, Mode=OneTime}"
+                                TextTrimming="CharacterEllipsis"
+                                Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(HasEpisodeTitle), Mode=OneTime}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
                                 Text="{x:Bind ProviderName, Mode=OneTime}" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -112,16 +168,20 @@
             </ListView.ItemTemplate>
         </ListView>
 
-        <Border
-            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="{ThemeResource ControlCornerRadius}"
-            Padding="12">
+        <CheckBox
+            Content="Apply this series choice to all matching files in this batch"
+            IsChecked="{x:Bind ViewModel.ApplySeriesChoice, Mode=TwoWay}"
+            Visibility="{x:Bind local:MatchSelectionDialog.BoolToVisibility(ViewModel.CanApplySeriesChoice), Mode=OneWay}"
+            AutomationProperties.Name="Apply this series choice to all matching files in this batch"
+            AutomationProperties.AutomationId="ApplySeriesChoiceToBatch" />
+
+        <Expander
+            x:Name="ProviderIdOverride"
+            Header="{x:Bind ViewModel.ProviderIdOverrideHeader, Mode=OneWay}"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            AutomationProperties.AutomationId="ProviderIdOverrideExpander">
             <StackPanel Spacing="8">
-                <TextBlock
-                    Style="{StaticResource BodyStrongTextBlockStyle}"
-                    Text="{x:Bind ViewModel.ProviderIdHeading, Mode=OneTime}" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource CaptionTextBlockStyle}"
@@ -182,6 +242,6 @@
                     AutomationProperties.AutomationId="ProviderIdValidation"
                     AutomationProperties.LiveSetting="Assertive" />
             </StackPanel>
-        </Border>
+        </Expander>
     </StackPanel>
 </ContentDialog>

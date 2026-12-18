@@ -12,7 +12,7 @@
     PrimaryButtonText="Apply"
     mc:Ignorable="d">
 
-    <StackPanel MinWidth="560" Spacing="12">
+    <StackPanel MinWidth="0" MaxWidth="560" Spacing="12">
         <TextBlock
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             Style="{StaticResource BodyTextBlockStyle}"
@@ -28,7 +28,10 @@
             SelectionMode="Single">
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid Padding="8,10" ColumnSpacing="12">
+                    <Grid
+                        Padding="8,10"
+                        ColumnSpacing="12"
+                        AutomationProperties.Name="{Binding AccessibleName}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="60" />
                             <ColumnDefinition Width="*" />
@@ -42,12 +45,15 @@
                             Height="80"
                             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                             CornerRadius="4">
-                            <FontIcon
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                FontSize="24"
-                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                                Glyph="&#xE8B9;" />
+                            <Grid>
+                                <FontIcon
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="24"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Glyph="&#xE8B9;" />
+                                <Image Source="{Binding ArtworkUrl}" Stretch="UniformToFill" />
+                            </Grid>
                         </Border>
 
                         <!-- Match info -->
@@ -55,6 +61,16 @@
                             <TextBlock
                                 FontWeight="SemiBold"
                                 Text="{Binding Title}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{Binding DetailsText}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{Binding EpisodeTitle}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -1118,6 +1118,40 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void HomePage_RowMenu_ExposesEveryIssue221ActionAndStableTarget()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var identifiers = document.Descendants()
+            .Where(element => element.Name.LocalName == "MenuFlyoutItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
+        var expected = new[]
+        {
+            "EditMatchRowMenuItem",
+            "EditDestinationFilenameRowMenuItem",
+            "EditFormatRowMenuItem",
+            "RematchReviewRowMenuItem",
+            "MoveReviewRowUpMenuItem",
+            "MoveReviewRowDownMenuItem",
+            "RevealReviewRowMenuItem",
+            "InspectRenameFileMediaInfo",
+            "RemoveReviewRowMenuItem"
+        };
+        identifiers.Should().Contain(expected);
+        document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "MenuFlyoutItem" &&
+                expected.Contains(
+                    (string?)element.Attribute("AutomationProperties.AutomationId") ?? string.Empty))
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("Tag") ==
+                "{x:Bind Key, Mode=OneWay}");
+    }
+
+    [Fact]
     public void HomePage_ShortNarrowLayoutPreservesCompleteReviewRowsAtWidthTransitions()
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
@@ -2014,7 +2048,9 @@ public sealed class WinUiSafetyRegressionTests
         presetEditor.Should().Contain("ViewModel.RenamePattern = expression");
 
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
-        var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);
+        var start = homeViewModel.IndexOf(
+            "private async Task EditFormatCoreAsync",
+            StringComparison.Ordinal);
         start.Should().BeGreaterThan(0);
         var end = homeViewModel.IndexOf("[RelayCommand]", start, StringComparison.Ordinal);
         var editFormat = homeViewModel[start..end];
@@ -2471,7 +2507,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(31);
+        liveRegions.Should().HaveCount(32);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

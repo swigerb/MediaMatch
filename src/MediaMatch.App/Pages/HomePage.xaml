@@ -911,6 +911,91 @@
                                     <Grid.ContextFlyout>
                                         <MenuFlyout>
                                             <MenuFlyoutItem
+                                                Text="Edit Match…"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanEditMatch, Mode=OneWay}"
+                                                Click="EditMatch_Click"
+                                                ToolTipService.ToolTip="Review or replace this row's metadata match"
+                                                AutomationProperties.Name="Edit Match…"
+                                                AutomationProperties.AutomationId="EditMatchRowMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE70F;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem
+                                                Text="Edit Destination Filename…"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanEditDestination, Mode=OneWay}"
+                                                Click="EditDestinationFilename_Click"
+                                                ToolTipService.ToolTip="Edit only this row's proposed destination filename"
+                                                AutomationProperties.Name="Edit Destination Filename…"
+                                                AutomationProperties.AutomationId="EditDestinationFilenameRowMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE8AC;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem
+                                                Text="Edit Format…"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                Click="EditFormat_Click"
+                                                ToolTipService.ToolTip="Open the rename expression editor"
+                                                AutomationProperties.Name="Edit Format…"
+                                                AutomationProperties.AutomationId="EditFormatRowMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE8A1;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem
+                                                Text="Rematch Row"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanRematch, Mode=OneWay}"
+                                                Click="RematchRow_Click"
+                                                ToolTipService.ToolTip="Rebuild this row's proposal with automatic matching"
+                                                AutomationProperties.Name="Rematch Row"
+                                                AutomationProperties.AutomationId="RematchReviewRowMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE777;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem
+                                                Text="Move Up"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanMoveUp, Mode=OneWay}"
+                                                Click="MoveRowUp_Click"
+                                                ToolTipService.ToolTip="Move this row earlier in the review list"
+                                                AutomationProperties.Name="Move Up"
+                                                AutomationProperties.AutomationId="MoveReviewRowUpMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE74A;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem
+                                                Text="Move Down"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanMoveDown, Mode=OneWay}"
+                                                Click="MoveRowDown_Click"
+                                                ToolTipService.ToolTip="Move this row later in the review list"
+                                                AutomationProperties.Name="Move Down"
+                                                AutomationProperties.AutomationId="MoveReviewRowDownMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE74B;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem
+                                                Text="Reveal in File Explorer"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanReveal, Mode=OneWay}"
+                                                Click="RevealInExplorer_Click"
+                                                ToolTipService.ToolTip="Reveal the source file in File Explorer"
+                                                AutomationProperties.Name="Reveal in File Explorer"
+                                                AutomationProperties.AutomationId="RevealReviewRowMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE8A7;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutItem
                                                 Text="Inspect MediaInfo"
                                                 Tag="{x:Bind Key, Mode=OneWay}"
                                                 Click="InspectMediaInfo_Click"
@@ -918,6 +1003,19 @@
                                                 AutomationProperties.AutomationId="InspectRenameFileMediaInfo">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE946;" />
+                                                </MenuFlyoutItem.Icon>
+                                            </MenuFlyoutItem>
+                                            <MenuFlyoutSeparator />
+                                            <MenuFlyoutItem
+                                                Text="Remove from List"
+                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                IsEnabled="{x:Bind CanRemove, Mode=OneWay}"
+                                                Click="RemoveFromList_Click"
+                                                ToolTipService.ToolTip="Remove only this file and its companion unit from the list"
+                                                AutomationProperties.Name="Remove from List"
+                                                AutomationProperties.AutomationId="RemoveReviewRowMenuItem">
+                                                <MenuFlyoutItem.Icon>
+                                                    <FontIcon Glyph="&#xE74D;" />
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                         </MenuFlyout>

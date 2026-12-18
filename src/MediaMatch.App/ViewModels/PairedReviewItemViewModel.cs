@@ -80,6 +80,26 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     public string MatchByProviderIdHelpText => _review?.MatchByProviderIdHelpText ??
         "No configured exact-ID provider is available for this reviewed unit";
     public bool CanResolveConflict => _review?.CanResolveConflict == true;
+    public bool CanEditDestination => _review is
+    {
+        IsCompleted: false,
+        IsSkipped: false
+    };
+    public bool CanEditMatch => _review is
+    {
+        IsCompleted: false,
+        IsSkipped: false
+    };
+    public bool CanRematch => _review is
+    {
+        IsCompleted: false,
+        IsSkipped: false
+    };
+    public bool CanRemove => _source is not null && _review?.IsCompleted != true;
+    public bool CanReveal => !string.IsNullOrWhiteSpace(Key);
+    public bool CanMoveUp { get; private set; }
+    public bool CanMoveDown { get; private set; }
+    public int RowIndex { get; private set; }
     public bool ShowMatchActions =>
         _review?.ShowMatchActions == true &&
         (CanChooseMatch || CanMatchByProviderId);
@@ -128,6 +148,17 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
             _review.PropertyChanged += OnChildPropertyChanged;
 
         OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>Updates keyboard and menu availability from this row's rendered position.</summary>
+    public void UpdatePosition(int index, int count)
+    {
+        RowIndex = index;
+        CanMoveUp = index > 0 && _source is not null;
+        CanMoveDown = index >= 0 && index < count - 1 && _source is not null;
+        OnPropertyChanged(nameof(RowIndex));
+        OnPropertyChanged(nameof(CanMoveUp));
+        OnPropertyChanged(nameof(CanMoveDown));
     }
 
     private void OnChildPropertyChanged(object? sender, PropertyChangedEventArgs e) =>

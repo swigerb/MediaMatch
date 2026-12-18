@@ -19,13 +19,16 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
     public ExpressionEditorViewModel ViewModel { get; }
 
     public string Expression => ViewModel.Expression;
+    public string? InvokingFilePath { get; }
 
     public ExpressionEditorDialog(
         IExpressionEngine expressionEngine,
         string? initialExpression = null,
         bool applyMode = false,
-        string? initialCategory = null)
+        string? initialCategory = null,
+        string? invokingFilePath = null)
     {
+        InvokingFilePath = invokingFilePath;
         ViewModel = new ExpressionEditorViewModel(expressionEngine, applyMode);
         InitializeComponent();
         PrimaryButtonText = applyMode ? "Apply" : "Save to Settings…";

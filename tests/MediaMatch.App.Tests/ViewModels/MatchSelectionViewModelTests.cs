@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using FluentAssertions;
 using MediaMatch.App.Dialogs;
+using MediaMatch.Commands;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
 
@@ -8,6 +9,138 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class MatchSelectionViewModelTests
 {
+    [Fact]
+    public void ConsoleCandidatePresentation_IncludesEveryDifferentiatingField()
+    {
+        var identity = new MatchIdentity(
+            MediaType.TvSeries,
+            "The Office",
+            2005,
+            1,
+            1,
+            "Pilot",
+            "TVmaze",
+            "526",
+            Network: "NBC",
+            Country: "US",
+            PosterUrl: "https://example.test/office.jpg",
+            PremiereYear: 2005,
+            Status: "Ended",
+            ProviderKey: "tvmaze");
+
+        var option = CommandCandidatePresentation.Create(0, identity);
+
+        option.Detail.Should()
+            .Contain("2005")
+            .And.Contain("NBC")
+            .And.Contain("US")
+            .And.Contain("Ended")
+            .And.Contain("Pilot");
+        option.PosterUrl.Should().Be("https://example.test/office.jpg");
+        option.AccessibleName.Should().ContainAll("The Office", "Pilot", "TVmaze");
+    }
+
+    [Fact]
+    public async Task ManualSearch_ResultsExposeStatusEpisodeAndPoster()
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("The.Office.mkv", [], MediaType.TvSeries);
+        sut.ConfigureManualSearch((_, _, _) => Task.FromResult<IReadOnlyList<MatchIdentity>>(
+            [
+                new MatchIdentity(
+                    MediaType.TvSeries,
+                    "The Office",
+                    2005,
+                    1,
+                    1,
+                    "Pilot",
+                    "TVmaze",
+                    "526",
+                    Network: "NBC",
+                    Country: "US",
+                    PosterUrl: "https://example.test/office.jpg",
+                    Status: "Ended",
+                    ProviderKey: "tvmaze")
+            ]));
+        sut.ManualSearchQuery = "The Office";
+
+        var applied = await sut.SearchAsync();
+
+        applied.Should().BeTrue();
+        var result = sut.Suggestions.Should().ContainSingle().Which;
+        result.DetailsText.Should().ContainAll("2005", "NBC", "US", "Ended");
+        result.EpisodeTitle.Should().Be("Pilot");
+        result.HasArtwork.Should().BeTrue();
+        result.AccessibleName.Should().ContainAll("Pilot", "Ended", "TVmaze ID 526");
+        sut.SearchStatus.Should().Contain("Found 1 match");
+    }
+
+    [Fact]
+    public async Task ManualSearch_ObsoleteQueryCannotReplaceNewerResults()
+    {
+        var first = new TaskCompletionSource<IReadOnlyList<MatchIdentity>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("source.mkv", [], MediaType.Movie);
+        sut.ConfigureManualSearch((_, query, _) =>
+            query == "old"
+                ? first.Task
+                : Task.FromResult<IReadOnlyList<MatchIdentity>>(
+                    [
+                        new MatchIdentity(
+                            MediaType.Movie,
+                            "New Result",
+                            2026,
+                            null,
+                            null,
+                            null,
+                            "TMDb",
+                            "2",
+                            ProviderKey: "tmdb")
+                    ]));
+        sut.ManualSearchQuery = "old";
+        var oldSearch = sut.SearchAsync();
+        sut.ManualSearchQuery = "new";
+        var newSearchApplied = await sut.SearchAsync();
+
+        first.SetResult(
+        [
+            new MatchIdentity(
+                MediaType.Movie,
+                "Old Result",
+                2020,
+                null,
+                null,
+                null,
+                "TMDb",
+                "1",
+                ProviderKey: "tmdb")
+        ]);
+        var oldSearchApplied = await oldSearch;
+
+        newSearchApplied.Should().BeTrue();
+        oldSearchApplied.Should().BeFalse();
+        sut.Suggestions.Should().ContainSingle()
+            .Which.Title.Should().Be("New Result");
+        sut.SearchStatus.Should().Contain("Found 1 match");
+    }
+
+    [Fact]
+    public async Task ManualSearch_NoMatchesReportsAVisibleFallback()
+    {
+        var sut = new MatchSelectionViewModel();
+        sut.LoadSuggestions("source.mkv", [], MediaType.Movie);
+        sut.ConfigureManualSearch((_, _, _) =>
+            Task.FromResult<IReadOnlyList<MatchIdentity>>([]));
+        sut.ManualSearchQuery = "missing";
+
+        var applied = await sut.SearchAsync();
+
+        applied.Should().BeTrue();
+        sut.Suggestions.Should().BeEmpty();
+        sut.SearchStatus.Should().Be("No matches found for \"missing\".");
+    }
+
     [Fact]
     public void SuggestionName_SameTitleAndScore_AnnouncesDistinctSeriesAndEpisode()
     {
@@ -120,12 +253,12 @@ public sealed class MatchSelectionViewModelTests
         var sut = CreateProviderIdViewModel(MediaType.Movie);
 
         sut.SelectedProviderName = "Wikidata";
-        sut.ProviderIdPlaceholder.Should().Be("Q83495");
+        sut.ProviderIdPlaceholder.Should().Be("Example: Q83495");
         sut.ProviderIdAccessibleName.Should().Be("Provider ID (Wikidata QID)");
         sut.ProviderIdLocationHelp.Should().Contain("canonical Wikidata QID");
 
         sut.SelectedProviderName = "TMDb";
-        sut.ProviderIdPlaceholder.Should().Be("11538");
+        sut.ProviderIdPlaceholder.Should().Be("Example: 11538");
         sut.ProviderIdAccessibleName.Should().Be("Provider ID (positive whole number)");
         sut.ProviderIdLocationHelp.Should().Contain("positive whole-number ID");
     }
@@ -179,7 +312,7 @@ public sealed class MatchSelectionViewModelTests
 
         sut.SelectedSelection.Should().BeNull();
         sut.ValidationMessage.Should().BeEmpty();
-        sut.ProviderIdPlaceholder.Should().Be("11538");
+        sut.ProviderIdPlaceholder.Should().Be("Example: 11538");
         sut.ProviderIdAccessibleName.Should().Be("Provider ID (positive whole number)");
 
         sut.TryCreateSelection(out selection).Should().BeFalse();
