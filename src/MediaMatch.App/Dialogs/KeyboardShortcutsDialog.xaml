@@ -122,7 +122,7 @@
                     <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + 1 through 6" />
                     </Border>
-                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Switch Home tabs: Rename, Episodes, Subtitles, SFV, Filter, or List" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Switch workspaces: Rename, Episodes, Subtitles, Checksums, Filter, or List" VerticalAlignment="Center" TextWrapping="Wrap" />
 
                     <Border Grid.Row="1" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + ," />

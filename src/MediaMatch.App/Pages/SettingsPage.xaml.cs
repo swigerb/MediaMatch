@@ -61,12 +61,7 @@ public sealed partial class SettingsPage : Page
         // Load persisted settings when navigating to this page
         await ViewModel.LoadSettingsCommand.ExecuteAsync(null);
 
-        // Show welcome banner if this is a first-run redirect
-        if (e.Parameter is string param && param == "first-run")
-        {
-            ViewModel.ShowWelcomeBanner = true;
-        }
-        else if (e.Parameter is "opensubtitles")
+        if (e.Parameter is "opensubtitles")
         {
             FocusProviderControl(OpenSubtitlesKey);
         }

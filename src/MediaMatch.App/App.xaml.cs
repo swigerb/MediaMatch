@@ -81,8 +81,8 @@ public partial class App : Microsoft.UI.Xaml.Application
             }
             else if (!settingsRepo.SettingsFileExists())
             {
-                MainWindow.NavigateToSettings(firstRun: true);
-                initialPage = "First-run Settings";
+                MainWindow.NavigateToHome(firstRun: true);
+                initialPage = "First-run Rename";
             }
             else
             {

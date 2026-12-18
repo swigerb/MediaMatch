@@ -58,16 +58,89 @@
                 <NavigationView.MenuItems>
                     <NavigationViewItem
                         x:Name="HomeNavigationItem"
-                        Content="Home"
+                        Content="Rename"
                         Tag="home"
-                        AutomationProperties.Name="Home page"
+                        AutomationProperties.Name="Rename page"
                         AutomationProperties.AutomationId="MainNavigationHome"
+                        AutomationProperties.AcceleratorKey="Control+1"
                         AccessKey="H">
                         <NavigationViewItem.Icon>
-                            <FontIcon Glyph="&#xE80F;" />
+                            <FontIcon Glyph="&#xE8AC;" />
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem Content="History" Tag="history"
+                    <NavigationViewItem
+                        x:Name="EpisodesNavigationItem"
+                        Content="Episodes"
+                        Tag="episodes"
+                        AutomationProperties.Name="Episodes page"
+                        AutomationProperties.AutomationId="MainNavigationEpisodes"
+                        AutomationProperties.AcceleratorKey="Control+2">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE7F4;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem
+                        x:Name="SubtitlesNavigationItem"
+                        Content="Subtitles"
+                        Tag="subtitles"
+                        AutomationProperties.Name="Subtitles page"
+                        AutomationProperties.AutomationId="MainNavigationSubtitles"
+                        AutomationProperties.AcceleratorKey="Control+3">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xED1E;" />
+                        </NavigationViewItem.Icon>
+                    </NavigationViewItem>
+                    <NavigationViewItem
+                        x:Name="ToolsNavigationItem"
+                        Content="Tools"
+                        SelectsOnInvoked="False"
+                        IsExpanded="True"
+                        AutomationProperties.Name="Tools"
+                        AutomationProperties.AutomationId="MainNavigationTools">
+                        <NavigationViewItem.Icon>
+                            <FontIcon Glyph="&#xE90F;" />
+                        </NavigationViewItem.Icon>
+                        <NavigationViewItem.MenuItems>
+                            <NavigationViewItem
+                                x:Name="ChecksumsNavigationItem"
+                                Content="Checksums"
+                                Tag="checksums"
+                                AutomationProperties.Name="Checksums page"
+                                AutomationProperties.AutomationId="MainNavigationChecksums"
+                                AutomationProperties.AcceleratorKey="Control+4">
+                                <NavigationViewItem.Icon>
+                                    <FontIcon Glyph="&#xE73E;" />
+                                </NavigationViewItem.Icon>
+                            </NavigationViewItem>
+                            <NavigationViewItem
+                                x:Name="FilterNavigationItem"
+                                Content="Filter"
+                                Tag="filter"
+                                AutomationProperties.Name="Filter page"
+                                AutomationProperties.AutomationId="MainNavigationFilter"
+                                AutomationProperties.AcceleratorKey="Control+5">
+                                <NavigationViewItem.Icon>
+                                    <FontIcon Glyph="&#xE71C;" />
+                                </NavigationViewItem.Icon>
+                            </NavigationViewItem>
+                            <NavigationViewItem
+                                x:Name="ListNavigationItem"
+                                Content="List"
+                                Tag="list"
+                                AutomationProperties.Name="List page"
+                                AutomationProperties.AutomationId="MainNavigationList"
+                                AutomationProperties.AcceleratorKey="Control+6">
+                                <NavigationViewItem.Icon>
+                                    <FontIcon Glyph="&#xE8FD;" />
+                                </NavigationViewItem.Icon>
+                            </NavigationViewItem>
+                        </NavigationViewItem.MenuItems>
+                    </NavigationViewItem>
+                    <NavigationViewItemSeparator />
+                    <NavigationViewItem
+                        x:Name="HistoryNavigationItem"
+                        Content="History"
+                        Tag="history"
                         AutomationProperties.Name="History page"
                         AutomationProperties.AutomationId="MainNavigationHistory"
                         AccessKey="I">
@@ -75,7 +148,10 @@
                             <FontIcon Glyph="&#xE81C;" />
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
-                    <NavigationViewItem Content="About" Tag="about"
+                    <NavigationViewItem
+                        x:Name="AboutNavigationItem"
+                        Content="About"
+                        Tag="about"
                         AutomationProperties.Name="About page"
                         AutomationProperties.AutomationId="MainNavigationAbout"
                         AccessKey="B">
@@ -84,7 +160,12 @@
                         </NavigationViewItem.Icon>
                     </NavigationViewItem>
                 </NavigationView.MenuItems>
-                <Frame x:Name="NavFrame" AutomationProperties.Name="Page content" />
+                <Frame
+                    x:Name="NavFrame"
+                    CacheSize="4"
+                    Navigated="NavFrame_Navigated"
+                    AutomationProperties.Name="Page content"
+                    AutomationProperties.AutomationId="NavFrame" />
             </NavigationView>
 
             <controls:GridSplitter
@@ -123,12 +204,16 @@
 
         <!-- Status Bar -->
         <Grid Grid.Row="2"
+              x:Name="StatusBarGrid"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
               BorderThickness="0,1,0,0"
-              Padding="8,0">
+              Padding="8,0"
+              AutomationProperties.Name="Application status"
+              AutomationProperties.AutomationId="HomeStatusBar">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button
@@ -148,16 +233,42 @@
                 <FontIcon Glyph="&#xE756;" FontSize="14"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
-            <TextBlock
-                x:Name="VersionText"
+            <Grid
                 Grid.Column="1"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                FontSize="12"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Padding="4" />
-            <Button
+                MinWidth="0"
+                Margin="8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    x:Name="StatusMessageText"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis"
+                    AutomationProperties.LiveSetting="Polite"
+                    AutomationProperties.AutomationId="HomeStatusMessage" />
+                <TextBlock
+                    x:Name="StatusMetricsText"
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Margin="12,0,0,0"
+                    MaxWidth="280"
+                    TextTrimming="CharacterEllipsis"
+                    AutomationProperties.AutomationId="HomeStatusMetrics" />
+            </Grid>
+            <ProgressRing
+                x:Name="StatusBusyRing"
                 Grid.Column="2"
+                Width="20"
+                Height="20"
+                Margin="0,0,8,0"
+                IsActive="False"
+                AutomationProperties.Name="Processing"
+                AutomationProperties.AutomationId="HomeStatusBusy" />
+            <Button
+                Grid.Column="3"
                 Click="LogViewer_Click"
                 ToolTipService.ToolTip="Logs &amp; Diagnostics"
                 Background="Transparent"
@@ -168,7 +279,7 @@
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Open log viewer"
                 AutomationProperties.AutomationId="LogViewerButton">
-                <FontIcon Glyph="&#xEA37;" FontSize="14"
+                <FontIcon Glyph="&#xE9D9;" FontSize="14"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
         </Grid>
@@ -198,9 +309,9 @@
             <!-- Centered card — roughly 1/3 of the window -->
             <!-- Outer glow border for 3D depth effect -->
             <Border
+                Margin="16"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                MinWidth="540"
                 MaxWidth="640"
                 MinHeight="380"
                 CornerRadius="12"
@@ -222,18 +333,34 @@
                         VerticalAlignment="Center"
                         Spacing="20">
 
-                        <!-- Full Media Match logo; the wordmark is part of the source artwork. -->
                         <Image
-                            Source="Assets/MediaMatch_Logo.png"
-                            MaxWidth="520"
-                            MaxHeight="280"
+                            Source="Assets/MediaMatch_Mark.png"
+                            MaxWidth="240"
+                            MaxHeight="226"
                             HorizontalAlignment="Center"
-                            Stretch="Uniform" />
+                            Stretch="Uniform"
+                            AutomationProperties.AccessibilityView="Raw"
+                            AutomationProperties.Name="Media Match mark" />
+
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Style="{StaticResource TitleLargeTextBlockStyle}"
+                            AutomationProperties.Name="Media Match">
+                            <Run Text="Media " Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            <Run Text="Match" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                        </TextBlock>
+                        <TextBlock
+                            Text="OPEN SOURCE MEDIA MATCHING &amp; ORGANIZATION"
+                            HorizontalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            TextAlignment="Center"
+                            TextWrapping="WrapWholeWords" />
 
                         <!-- Version -->
                         <TextBlock
                             x:Name="SplashVersionText"
-                            FontSize="13"
+                            Style="{StaticResource CaptionTextBlockStyle}"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             HorizontalAlignment="Center"
                             Margin="0,-8,0,0" />
@@ -246,7 +373,7 @@
                                 HorizontalAlignment="Center" />
                             <TextBlock
                                 Text="Loading…"
-                                FontSize="12"
+                                Style="{StaticResource CaptionTextBlockStyle}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 HorizontalAlignment="Center" />
                         </StackPanel>

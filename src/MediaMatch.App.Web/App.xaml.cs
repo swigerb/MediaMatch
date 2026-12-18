@@ -49,9 +49,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
         if (!settingsRepo.SettingsFileExists())
-        {
-            MainWindow.NavigateToSettings();
-        }
+            MainWindow.NavigateToHome(firstRun: true);
     }
 
     private static IServiceProvider ConfigureServices()

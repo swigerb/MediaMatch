@@ -4,12 +4,14 @@ using MediaMatch.Application.Metadata;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
@@ -22,7 +24,12 @@ public sealed partial class HomePage : Page
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly PropertyChangedEventHandler _shellStatusPropertyChangedHandler;
+    private readonly EventHandler _notificationContentChangedHandler;
+    private readonly NotificationService _notificationService;
     private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
+    private string _activeMode = "rename";
+    private bool _showingFirstRunWelcome;
+    private bool _welcomeDismissedThisSession;
 
     public HomePage()
     {
@@ -51,9 +58,14 @@ public sealed partial class HomePage : Page
         UpdateDatasourceMenuAvailability();
 
         // Wire the notification InfoBar to the NotificationService
-        var notificationService = App.GetService<NotificationService>();
-        notificationService.SetInfoBar(NotificationBar);
-        ViewModel.SetNotificationService(notificationService);
+        _notificationService = App.GetService<NotificationService>();
+        _notificationService.SetInfoBar(NotificationBar);
+        ViewModel.SetNotificationService(_notificationService);
+        _notificationContentChangedHandler = (_, _) =>
+        {
+            _showingFirstRunWelcome = false;
+            WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        };
 
         // Rebuild the presets flyout whenever the collection changes.
         // Store the handler so we can unsubscribe on Unloaded — HomeViewModel is a
@@ -86,10 +98,13 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        _notificationService.ContentChanged -= _notificationContentChangedHandler;
+        _notificationService.ContentChanged += _notificationContentChangedHandler;
         SubscribeToPanelStatus();
         UpdateMatchModeVisualState();
         UpdateWorkflowSeverity();
         UpdateActiveToolContext();
+        ApplyActiveMode();
         RebuildPresetsFlyout();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
@@ -99,12 +114,76 @@ public sealed partial class HomePage : Page
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        _notificationService.ContentChanged -= _notificationContentChangedHandler;
         UnsubscribeFromPanelStatus();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+
+        var parameter = e.Parameter as string;
+        var isFirstRun = string.Equals(
+            parameter,
+            "first-run",
+            StringComparison.Ordinal);
+        SetActiveMode(isFirstRun ? "rename" : parameter);
+        if (isFirstRun && !_welcomeDismissedThisSession)
+            ShowFirstRunWelcome();
+    }
+
+    private void ShowFirstRunWelcome()
+    {
+        _showingFirstRunWelcome = true;
+        NotificationBar.Title = "Ready to rename";
+        NotificationBar.Message =
+            "TVmaze, Wikidata, AniList, and Jikan are ready to use. Add your own provider keys in Settings whenever you need expanded coverage.";
+        NotificationBar.Severity = InfoBarSeverity.Success;
+        NotificationBar.IsClosable = true;
+        WelcomeSettingsButton.Visibility = Visibility.Visible;
+        NotificationBar.IsOpen = true;
+    }
+
+    private async void NotificationBar_CloseButtonClick(InfoBar sender, object args) =>
+        await PersistWelcomeDismissalAsync();
+
+    private async void WelcomeSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (await PersistWelcomeDismissalAsync())
+        {
+            NotificationBar.IsOpen = false;
+            App.GetService<INavigationService>().NavigateTo("settings");
+        }
+    }
+
+    private async Task<bool> PersistWelcomeDismissalAsync()
+    {
+        if (!_showingFirstRunWelcome)
+            return true;
+
+        _showingFirstRunWelcome = false;
+        _welcomeDismissedThisSession = true;
+        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        try
+        {
+            await App.GetService<ISettingsRepository>().UpdateAsync(_ => { });
+        }
+        catch (SettingsPersistenceException ex)
+        {
+            App.GetService<ILogger<HomePage>>().LogWarning(
+                ex,
+                "Unable to persist first-run welcome dismissal");
+            App.GetService<NotificationService>().ShowWarning(
+                "The welcome was dismissed, but this preference could not be saved. It may appear again next time.");
+            return false;
+        }
+
+        return true;
+    }
 
     private void UpdateDatasourceMenuAvailability()
     {
@@ -404,20 +483,32 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void ModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void SetActiveMode(string? mode)
     {
-        NotificationBar.IsOpen = false;
-        // Show/hide panels based on selected mode
-        RenamePanel.Visibility = sender.SelectedItem == RenameMode ? Visibility.Visible : Visibility.Collapsed;
-        EpisodesPanel.Visibility = sender.SelectedItem == EpisodesMode ? Visibility.Visible : Visibility.Collapsed;
-        SubtitlesPanel.Visibility = sender.SelectedItem == SubtitlesMode ? Visibility.Visible : Visibility.Collapsed;
-        SfvPanel.Visibility = sender.SelectedItem == SfvMode ? Visibility.Visible : Visibility.Collapsed;
-        FilterPanel.Visibility = sender.SelectedItem == FilterMode ? Visibility.Visible : Visibility.Collapsed;
-        ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
+        _activeMode = mode switch
+        {
+            "episodes" => "episodes",
+            "subtitles" => "subtitles",
+            "checksums" => "checksums",
+            "filter" => "filter",
+            "list" => "list",
+            _ => "rename"
+        };
+        ApplyActiveMode();
+    }
+
+    private void ApplyActiveMode()
+    {
+        RenamePanel.Visibility = _activeMode == "rename" ? Visibility.Visible : Visibility.Collapsed;
+        EpisodesPanel.Visibility = _activeMode == "episodes" ? Visibility.Visible : Visibility.Collapsed;
+        SubtitlesPanel.Visibility = _activeMode == "subtitles" ? Visibility.Visible : Visibility.Collapsed;
+        SfvPanel.Visibility = _activeMode == "checksums" ? Visibility.Visible : Visibility.Collapsed;
+        FilterPanel.Visibility = _activeMode == "filter" ? Visibility.Visible : Visibility.Collapsed;
+        ListPanel.Visibility = _activeMode == "list" ? Visibility.Visible : Visibility.Collapsed;
         UpdateActiveToolContext();
-        if (sender.SelectedItem == EpisodesMode)
+        if (_activeMode == "episodes")
             EpisodesPanel.NotifyLoadedFilesChanged();
-        if (sender.SelectedItem == SubtitlesMode)
+        if (_activeMode == "subtitles")
             SubtitlesPanel.ViewModel.NotifyLoadedFilesChanged();
     }
 
@@ -428,7 +519,7 @@ public sealed partial class HomePage : Page
         if (e.LoadedFiles.Count == 0)
             return;
 
-        ModeSelectorBar.SelectedItem = RenameMode;
+        App.MainWindow.NavigateToHome("rename");
         await ViewModel.PreviewEpisodesHandoffAsync(e);
     }
 
@@ -473,7 +564,7 @@ public sealed partial class HomePage : Page
         foreach (var file in ViewModel.OriginalFiles)
             file.IsSelected = selectedPaths.Contains(file.FilePath);
 
-        ModeSelectorBar.SelectedItem = RenameMode;
+        App.MainWindow.NavigateToHome("rename");
         ViewModel.StatusMessage = addedCount == 0
             ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
             : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
@@ -719,15 +810,6 @@ public sealed partial class HomePage : Page
             return;
         }
 
-        if (sender.Modifiers == VirtualKeyModifiers.Control &&
-            (int)sender.Key >= (int)VirtualKey.Number1 &&
-            (int)sender.Key <= (int)VirtualKey.Number6)
-        {
-            SelectModeByShortcut((int)sender.Key - (int)VirtualKey.Number1);
-            args.Handled = true;
-            return;
-        }
-
         var canRunRenameCommand = (bool commandEnabled) =>
             KeyboardShortcutPolicy.CanRunRenameCommand(
                 IsRenameModeActive,
@@ -807,24 +889,7 @@ public sealed partial class HomePage : Page
             await ViewModel.RenameCommand.ExecuteAsync(null);
     }
 
-    private void SelectModeByShortcut(int modeIndex)
-    {
-        SelectorBarItem?[] modes =
-        [
-            RenameMode,
-            EpisodesMode,
-            SubtitlesMode,
-            SfvMode,
-            FilterMode,
-            ListMode
-        ];
-        if ((uint)modeIndex < (uint)modes.Length)
-            ModeSelectorBar.SelectedItem = modes[modeIndex];
-    }
-
-    private bool IsRenameModeActive =>
-        ModeSelectorBar.SelectedItem is null ||
-        ReferenceEquals(ModeSelectorBar.SelectedItem, RenameMode);
+    private bool IsRenameModeActive => _activeMode == "rename";
 
     private IEnumerable<IHomePanelStatusProvider> PanelStatusProviders()
     {
@@ -850,32 +915,28 @@ public sealed partial class HomePage : Page
 
     private IHomePanelStatusProvider ActivePanelStatusProvider()
     {
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, EpisodesMode))
-            return EpisodesPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
-            return SubtitlesPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
-            return SfvPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
-            return FilterPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
-            return ListPanel.ViewModel;
-        return ViewModel;
+        return _activeMode switch
+        {
+            "episodes" => EpisodesPanel.ViewModel,
+            "subtitles" => SubtitlesPanel.ViewModel,
+            "checksums" => SfvPanel.ViewModel,
+            "filter" => FilterPanel.ViewModel,
+            "list" => ListPanel.ViewModel,
+            _ => ViewModel
+        };
     }
 
     private string ActivePanelLabel()
     {
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, EpisodesMode))
-            return "Episodes";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
-            return "Subtitles";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
-            return "SFV";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
-            return "Filter";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
-            return "List";
-        return "Rename";
+        return _activeMode switch
+        {
+            "episodes" => "Episodes",
+            "subtitles" => "Subtitles",
+            "checksums" => "Checksums",
+            "filter" => "Filter",
+            "list" => "List",
+            _ => "Rename"
+        };
     }
 
     private void UpdateActiveToolContext()
@@ -897,14 +958,11 @@ public sealed partial class HomePage : Page
 
         var provider = ActivePanelStatusProvider();
         var panelName = ActivePanelLabel();
-        StatusMessageText.Text = provider.ShellStatusMessage;
-        StatusMetricsText.Text = provider.ShellStatusMetrics;
-        StatusBusyRing.IsActive = provider.ShellIsBusy;
-        ToolTipService.SetToolTip(StatusMessageText, provider.ShellStatusMessage);
-        ToolTipService.SetToolTip(StatusMetricsText, provider.ShellStatusMetrics);
-        AutomationProperties.SetName(StatusBarGrid, $"{panelName} status");
-        AutomationProperties.SetName(StatusMessageText, $"{panelName}: {provider.ShellStatusMessage}");
-        AutomationProperties.SetName(StatusMetricsText, $"{panelName} metrics: {provider.ShellStatusMetrics}");
+        App.MainWindow.UpdateShellStatus(
+            panelName,
+            provider.ShellStatusMessage,
+            provider.ShellStatusMetrics,
+            provider.ShellIsBusy);
         if (_statusAnnouncementPolicy.TryGetAnnouncement(
                 provider,
                 provider.ShellIsBusy,
@@ -912,9 +970,7 @@ public sealed partial class HomePage : Page
                 provider.ShellStatusMessage,
                 out var announcement))
         {
-            LiveRegionAnnouncer.Raise(
-                StatusMessageText,
-                announcement);
+            App.MainWindow.AnnounceShellStatus(announcement);
         }
     }
 

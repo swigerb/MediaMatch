@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MediaMatch.App.Services;
@@ -9,6 +10,8 @@ namespace MediaMatch.App.Services;
 public sealed class NotificationService
 {
     private InfoBar? _infoBar;
+
+    public event EventHandler? ContentChanged;
 
     /// <summary>
     /// Binds the service to an InfoBar control on the page.
@@ -35,7 +38,12 @@ public sealed class NotificationService
     public void Clear()
     {
         if (_infoBar is null) return;
-        App.MainWindow.DispatcherQueue.TryEnqueue(() => _infoBar.IsOpen = false);
+        App.MainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            ContentChanged?.Invoke(this, EventArgs.Empty);
+            _infoBar.IsOpen = false;
+            ClearExclusiveContent();
+        });
     }
 
     private void Show(string message, InfoBarSeverity severity)
@@ -44,11 +52,23 @@ public sealed class NotificationService
 
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
+            ContentChanged?.Invoke(this, EventArgs.Empty);
             _infoBar.Message = message;
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;
+            ClearExclusiveContent();
             // InfoBar owns the accessibility notification when IsOpen and LiveSetting change.
             _infoBar.IsOpen = true;
         });
+    }
+
+    private void ClearExclusiveContent()
+    {
+        if (_infoBar is null)
+            return;
+
+        _infoBar.Title = string.Empty;
+        if (_infoBar.ActionButton is FrameworkElement action)
+            action.Visibility = Visibility.Collapsed;
     }
 }

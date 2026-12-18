@@ -95,12 +95,9 @@ public partial class App : Microsoft.UI.Xaml.Application
             return;
         }
 
-        // On first launch, navigate to Settings
         var settingsRepo = _serviceProvider.GetRequiredService<ISettingsRepository>();
         if (!settingsRepo.SettingsFileExists())
-        {
-            MainWindow.NavigateToSettings();
-        }
+            MainWindow.NavigateToHome(firstRun: true);
     }
 
     private static async Task ExitSmokeAsync()

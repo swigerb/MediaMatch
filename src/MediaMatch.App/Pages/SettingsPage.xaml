@@ -65,25 +65,6 @@
                     </InfoBar.Content>
                 </InfoBar>
 
-                <InfoBar
-                    IsClosable="True"
-                    IsOpen="{x:Bind ViewModel.ShowWelcomeBanner, Mode=TwoWay}"
-                    Message="Ready to match TV shows (TVmaze) and movies (Wikidata) right away. Optionally add TMDB, TVDB, or OpenSubtitles API keys below for expanded coverage."
-                    Severity="Success"
-                    Title="Ready to rename"
-                    Visibility="{x:Bind ViewModel.ShowWelcomeBanner, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
-                    AutomationProperties.AutomationId="SettingsWelcomeBanner"
-                    AutomationProperties.Name="First-run welcome">
-                    <InfoBar.ActionButton>
-                        <Button
-                            Command="{x:Bind ViewModel.NavigateToHomeCommand}"
-                            Content="Go to Rename"
-                            Style="{StaticResource AccentButtonStyle}"
-                            AutomationProperties.AutomationId="SettingsGoToRenameButton"
-                            AutomationProperties.Name="Go to Rename" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-
                 <Expander
                     HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch"

@@ -10,6 +10,7 @@
     xmlns:controls="using:MediaMatch.App.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
+    NavigationCacheMode="Required"
     AllowDrop="True"
     DragOver="Page_DragOver"
     Drop="Page_Drop"
@@ -48,12 +49,6 @@
         <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
     </Page.KeyboardAccelerators>
 
     <Grid x:Name="HomeLayoutRoot">
@@ -103,25 +98,9 @@
             <VisualStateGroup x:Name="PageLayoutStates">
                 <VisualState x:Name="NarrowPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
-                        <Setter Target="SfvMode.Text" Value="SFV" />
-                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
-                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
-                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
-                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
-                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
-                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
-                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
-                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
-                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
-                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
-                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -129,25 +108,9 @@
                 </VisualState>
                 <VisualState x:Name="MinimumPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
-                        <Setter Target="SfvMode.Text" Value="SFV" />
-                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
-                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
-                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
-                        <Setter Target="StatusMessageText.TextWrapping" Value="Wrap" />
-                        <Setter Target="StatusMessageText.TextTrimming" Value="None" />
-                        <Setter Target="StatusMessageText.MaxLines" Value="3" />
-                        <Setter Target="StatusMessageText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.(Grid.Row)" Value="1" />
-                        <Setter Target="StatusMetricsText.(Grid.Column)" Value="0" />
-                        <Setter Target="StatusMetricsText.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="StatusMetricsText.Margin" Value="0,4,0,0" />
-                        <Setter Target="StatusBusyRing.(Grid.Row)" Value="0" />
-                        <Setter Target="StatusBusyRing.(Grid.Column)" Value="2" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="520" />
@@ -173,7 +136,6 @@
                         <Setter Target="SfvPanel.Margin" Value="0,4,0,0" />
                         <Setter Target="FilterPanel.Margin" Value="0,4,0,0" />
                         <Setter Target="ListPanel.Margin" Value="0,4,0,0" />
-                        <Setter Target="StatusBarGrid.Margin" Value="0,4,0,0" />
                         <Setter Target="RenamePanel.RowSpacing" Value="4" />
                         <Setter Target="WorkflowGuidanceBar.Visibility" Value="Collapsed" />
                         <Setter Target="CompactWorkflowGuidanceBorder.Visibility" Value="Visible" />
@@ -227,7 +189,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Notification InfoBar -->
@@ -237,90 +198,43 @@
             Margin="0,0,0,8"
             IsClosable="True"
             IsOpen="False"
+            CloseButtonClick="NotificationBar_CloseButtonClick"
             AutomationProperties.LiveSetting="Assertive"
-            AutomationProperties.AutomationId="HomeNotificationBar" />
+            AutomationProperties.AutomationId="HomeNotificationBar">
+            <InfoBar.ActionButton>
+                <Button
+                    x:Name="WelcomeSettingsButton"
+                    Content="Open Settings"
+                    Visibility="Collapsed"
+                    Click="WelcomeSettingsButton_Click"
+                    Style="{StaticResource AccentButtonStyle}"
+                    AutomationProperties.Name="Open Settings for optional provider keys"
+                    AutomationProperties.AutomationId="WelcomeOpenSettingsButton" />
+            </InfoBar.ActionButton>
+        </InfoBar>
 
-        <!-- Mode SelectorBar + Presets -->
-        <Grid Grid.Row="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <ScrollViewer
-                x:Name="SelectorBarScrollViewer"
-                Grid.Column="0"
-                MinWidth="0"
-                HorizontalScrollBarVisibility="Auto"
-                HorizontalScrollMode="Enabled"
-                IsHorizontalRailEnabled="True"
-                VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled"
-                ZoomMode="Disabled">
-                <SelectorBar
-                    x:Name="ModeSelectorBar"
-                    MinWidth="0"
-                    SelectionChanged="ModeSelectorBar_SelectionChanged"
-                    AutomationProperties.Name="Modes"
-                    AutomationProperties.AutomationId="HomeModeSelector">
-                    <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
-                                     AutomationProperties.Name="Rename mode"
-                                     AutomationProperties.AcceleratorKey="Control+1"
-                                     AutomationProperties.AutomationId="HomeModeRename" />
-                    <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
-                                     AutomationProperties.Name="Episodes mode"
-                                     AutomationProperties.AcceleratorKey="Control+2"
-                                     AutomationProperties.AutomationId="HomeModeEpisodes" />
-                    <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
-                                     ToolTipService.ToolTip="Subtitles (Preview)"
-                                     AutomationProperties.Name="Subtitles mode"
-                                     AutomationProperties.AcceleratorKey="Control+3"
-                                     AutomationProperties.AutomationId="HomeModeSubtitles"
-                                     AutomationProperties.HelpText="Preview feature" />
-                    <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
-                                     ToolTipService.ToolTip="SFV verification (Preview)"
-                                     AutomationProperties.Name="SFV verification mode"
-                                     AutomationProperties.AcceleratorKey="Control+4"
-                                     AutomationProperties.AutomationId="HomeModeSfv"
-                                     AutomationProperties.HelpText="Preview feature" />
-                    <SelectorBarItem x:Name="FilterMode" Text="Filter"
-                                     AutomationProperties.Name="Filter mode"
-                                     AutomationProperties.AcceleratorKey="Control+5"
-                                     AutomationProperties.AutomationId="HomeModeFilter" />
-                    <SelectorBarItem x:Name="ListMode" Text="List"
-                                     AutomationProperties.Name="List mode"
-                                     AutomationProperties.AcceleratorKey="Control+6"
-                                     AutomationProperties.AutomationId="HomeModeList" />
-                </SelectorBar>
-            </ScrollViewer>
-
-            <StackPanel
-                x:Name="PresetsPanel"
-                Grid.Column="1"
-                Orientation="Horizontal"
-                Spacing="4"
-                VerticalAlignment="Center">
-                <DropDownButton
-                    x:Name="PresetsDropDown"
-                    AutomationProperties.Name="Presets"
-                    AutomationProperties.AutomationId="HomeRenamePresets"
-                    AutomationProperties.AcceleratorKey="Control+P"
-                    ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE762;" FontSize="14" />
-                        <TextBlock Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
-                    </StackPanel>
-                    <DropDownButton.Flyout>
-                        <MenuFlyout x:Name="PresetsFlyout" />
-                    </DropDownButton.Flyout>
-                </DropDownButton>
-            </StackPanel>
-        </Grid>
+        <StackPanel
+            x:Name="PresetsPanel"
+            Grid.Row="1"
+            Orientation="Horizontal"
+            HorizontalAlignment="Right"
+            Spacing="4"
+            VerticalAlignment="Center">
+            <DropDownButton
+                x:Name="PresetsDropDown"
+                AutomationProperties.Name="Presets"
+                AutomationProperties.AutomationId="HomeRenamePresets"
+                AutomationProperties.AcceleratorKey="Control+P"
+                ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE762;" FontSize="14" />
+                    <TextBlock Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
+                </StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="PresetsFlyout" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </StackPanel>
 
         <CommandBar
             x:Name="FileMatchingCommandBar"
@@ -1110,50 +1024,6 @@
         <controls:FilterPanel Grid.Row="6" x:Name="FilterPanel" Margin="0,8,0,0" Visibility="Collapsed" />
         <controls:ListPanel Grid.Row="6" x:Name="ListPanel" Margin="0,8,0,0" Visibility="Collapsed" />
 
-        <!-- Status Bar -->
-        <Grid
-            x:Name="StatusBarGrid"
-            Grid.Row="7"
-            Margin="0,8,0,0"
-            Padding="12,8"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            CornerRadius="4"
-            AutomationProperties.AutomationId="HomeStatusBar">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <TextBlock
-                x:Name="StatusMessageText"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Rename status"
-                AutomationProperties.LiveSetting="Polite"
-                TextTrimming="CharacterEllipsis"
-                TextWrapping="NoWrap" />
-            <TextBlock
-                x:Name="StatusMetricsText"
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Margin="16,0"
-                Text="No files loaded"
-                TextWrapping="Wrap"
-                AutomationProperties.AutomationId="HomeStatusMetrics" />
-            <ProgressRing
-                x:Name="StatusBusyRing"
-                Grid.Column="2"
-                Width="20"
-                Height="20"
-                IsActive="False"
-                AutomationProperties.Name="Processing"
-                AutomationProperties.AutomationId="HomeStatusBusy" />
-        </Grid>
         </Grid>
         </ScrollViewer>
     </Grid>

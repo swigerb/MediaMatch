@@ -6,11 +6,31 @@
     <Grid Padding="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <InfoBar
+            x:Name="WelcomeInfoBar"
+            Grid.Row="0"
+            Title="Ready to rename"
+            Message="TVmaze, Wikidata, AniList, and Jikan are ready to use. Add your own provider keys in Settings whenever you need expanded coverage."
+            Severity="Success"
+            IsOpen="False"
+            IsClosable="True"
+            CloseButtonClick="WelcomeInfoBar_CloseButtonClick"
+            AutomationProperties.AutomationId="HomeWelcomeInfoBar">
+            <InfoBar.ActionButton>
+                <Button
+                    Content="Open Settings"
+                    Click="WelcomeSettingsButton_Click"
+                    AutomationProperties.Name="Open Settings for optional provider keys"
+                    AutomationProperties.AutomationId="WelcomeOpenSettingsButton" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
         <!-- Toolbar -->
-        <CommandBar Grid.Row="0" DefaultLabelPosition="Right">
+        <CommandBar Grid.Row="1" DefaultLabelPosition="Right">
             <AppBarButton Icon="OpenFile" Label="Load" Click="LoadFiles_Click"
                           AutomationProperties.Name="Load files" />
             <AppBarButton Icon="Preview" Label="Preview" Click="Preview_Click"
@@ -20,7 +40,7 @@
         </CommandBar>
 
         <!-- Dual-pane file list -->
-        <Grid Grid.Row="1" Margin="0,12,0,0">
+        <Grid Grid.Row="2" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="12" />
