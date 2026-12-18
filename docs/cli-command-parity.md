@@ -412,7 +412,8 @@ Status: Proposed (#55).
 | Distribution | Self-contained single-file for four RIDs, no .NET required, WinGet, Homebrew tap, `install.sh` | Executable named `mediamatch`. Self-contained single-file plus ReadyToRun for `win-x64`, `win-arm64`, `osx-arm64`, `linux-x64` with SHA256SUMS. WinGet arm64, `swigerb/homebrew-tap`, `install.sh` with checksum verification. Native AOT is a spike; Scriban and reflection-based provider JSON are the known blockers | Proposed (#59) |
 
 Until these rows are implemented and approved, the terminal executable is
-`MediaMatch.CLI`. It is exposed as `mediamatch` only through the WinGet alias.
+`MediaMatch.CLI`. It would be exposed as `mediamatch` through the WinGet alias
+once that route ships (D-Q3).
 Framework-dependent archives still require the .NET 11 runtime.
 
 ## Standalone publish

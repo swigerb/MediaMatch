@@ -281,18 +281,18 @@ This test requires the approved preview.9 Setup from source `1d674fc83ee331791ec
 9. Open Settings > Apps > Installed apps, search for `Media Match`. Velopack is expected to leave one Apps entry with version `1.0.0`; record every matching row and verify there is no preview.9 entry or duplicate Media Match entry.
 10. Verify the install root has one current package:
 
-   First run `git grep -n sq.version` in the repository. If it documents an installed-channel field, use that documented read. Otherwise run the following and record the exact installed content without inferring a field:
-
    ```powershell
    Test-Path "$env:LOCALAPPDATA\MediaMatch.Desktop"
    Get-ChildItem -LiteralPath "$env:LOCALAPPDATA\MediaMatch.Desktop" |
      Select-Object Name,FullName,Mode,Length
    Get-Item -LiteralPath "$env:LOCALAPPDATA\MediaMatch.Desktop\current\MediaMatch.App.exe" |
      Select-Object FullName,VersionInfo
-   Get-Content "$env:LOCALAPPDATA\MediaMatch.Desktop\current\sq.version"
+   $sqVersion = "$env:LOCALAPPDATA\MediaMatch.Desktop\current\sq.version"
+   Get-Content -Raw -LiteralPath $sqVersion
+   ([xml](Get-Content -Raw -LiteralPath $sqVersion)).package.metadata.channel
    ```
 
-   The listing is expected to show `current` plus Velopack's own files. Record the full listing and the returned `sq.version` content as `<channel>`. Require the installed `ProductVersion` to equal `1.0.0+<U SHA>` and `<channel>` to be `win-x64`.
+   The listing is expected to show `current` plus Velopack's own files. Record the full listing and the full `sq.version` content verbatim, and record the `package/metadata/channel` element value as `<channel>`. Require the installed `ProductVersion` to equal `1.0.0+<U SHA>` and `<channel>` to be `win-x64`. If `sq.version` is missing, is not parseable XML or has no `channel` element, the channel subcheck is BLOCKED, never PASS.
 
 11. Record that there is no second install directory below `%LOCALAPPDATA%` and that no `%LOCALAPPDATA%\MediaMatch.Desktop.*` rollback sibling remains. Closing, relaunching and launching through the existing Start-menu/desktop shortcut must open the `1.0.0` app.
 12. Uninstall from Settings > Apps > Installed apps > Media Match > Uninstall. Repeat the F-01 default-profile existence check from T17: account for the step 3 preview.9 observation and do not count a pre-existing `True` result against Candidate U. If the step 3 result was `False`, it must remain `False`; if it was `True`, record whether Candidate U changed that state. Only the isolated settings and logs remain, and the shortcut and installed app disappear.
@@ -533,9 +533,9 @@ Repeat section 4 of `docs/releases/windows-0.3.0-preview.7-acceptance.md` with t
 2. Test an unknown token and a missing required token. Require an actionable warning that names the token and category; require Apply to be unavailable and the inventory and History to remain unchanged.
 3. Save an invalid custom template, preview it and require a visible actionable invalid-template diagnostic, no applicable plan and unchanged inventory and History.
 4. Use an approved multi-disc music fixture. Preview only: require valid, contained proposed names but make `Warnings[0]` the actionable reason the item is not apply-ready; Apply must be unavailable and the inventory must remain unchanged. A missing approved fixture leaves this subcase BLOCKED without converting the other template checks to PASS.
-5. Load items resolving to two distinct configured roots in one Home batch; record the refusal text; do not report mixed-root support.
+5. Configure the Settings Movies root to differ from the TV root, select no preset with an `OutputFolder` (a preset output folder overrides the roots and is not refused), and load one movie item plus one episode item in the same Home batch. Record the refusal text `Match error: Movies and TV files require different output roots. Select a preset output folder or process each media type separately.`; do not report mixed-root support.
 
-PASS only if the sanitization, unknown/missing-token and invalid-template cases independently meet the stated result, the approved multi-disc preview remains not apply-ready through `Warnings[0]` with no inventory or History mutation, and the distinct-root batch is refused with its exact text recorded.
+PASS only if the sanitization, unknown/missing-token and invalid-template cases independently meet the stated result, the approved multi-disc preview remains not apply-ready through `Warnings[0]` with no inventory or History mutation, and the distinct-root batch under the stated preconditions is refused with the exact text recorded.
 
 ### T2a-T2g: no-op guidance and accessibility
 
