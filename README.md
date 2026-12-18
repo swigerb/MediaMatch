@@ -20,12 +20,12 @@
 
 ---
 
-MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from the planned 1.0 scope.
+MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. The 1.0 scope is a Windows 11 x64 WinUI 3 desktop app and a cross-platform CLI. The Windows 11 right-click context menu is excluded.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **Current release status:** `1.0.0` is the prepared source version in `Directory.Build.props` for a held stable Windows package. It has not been built or published as a 1.0.0 artifact and has no native Windows 11 acceptance sign-off. Candidate T remains the private `0.3.0-preview.10` test candidate; the planned stable scope is the Windows 11 x64 GUI plus the cross-platform CLI. The macOS/Linux GUI remains preview, with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md) and [Candidate T notes](docs/releases/windows-0.3.0-preview.10.md).
+> **1.0 scope status:** `1.0.0` is the prepared repository source version. This status is neutral to package, publication, and native acceptance results: no delivery or sign-off result is implied before it is separately verified. The supported scope is the Windows 11 x64 WinUI GUI plus the cross-platform CLI. macOS/Linux GUI heads remain preview with Home **Rename** disabled. See the [1.0.0 release notes](docs/releases/windows-1.0.0.md).
 
-The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
+The [command compatibility matrix](docs/cli-command-parity.md) separates current source behavior, accepted host differences, and ongoing safety gates. Candidate S/T results are historical and are not evidence for later source or package revisions.
 
 ### Preview feature status
 
@@ -152,19 +152,30 @@ These helpers are implemented components, not a claim that every entry point use
 
 ## Distribution
 
-| Platform | Status | Install |
-|----------|--------|---------|
-| **Windows 11 x64 CLI** | ✅ Public release | [v0.2.0 Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) |
-| **Windows 11 x64 GUI** | 🟡 Held stable source | [1.0.0 release notes](docs/releases/windows-1.0.0.md); no 1.0 package, public GUI release, or WinGet release is claimed |
-| **Microsoft Store** | Preparation only | [MightyB Store readiness](docs/distribution/store-readiness.md); no Media Match listing has been submitted |
-| **macOS** | 🧪 In Development | Uno Platform desktop head — experimental; build from source on macOS |
-| **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
-| **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
+| Platform or route | 1.0 support status | Availability and limitations |
+|---|---|---|
+| **Windows 11 x64 WinUI GUI** | Supported target | Setup package route; installer behavior and upgrade evidence must be verified before delivery. |
+| **CLI win-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI linux-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI osx-arm64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI osx-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
+| **CLI win-arm64 / linux-arm64** | Build-only | Cross-published builds exist, but no runtime-support claim is made. |
+| **macOS/Linux GUI heads** | Preview | Uno Platform preview heads; Home Rename is disabled. |
+| **Web GUI head** | Preview | Build/use support is not included in the supported matrix. |
+| **Microsoft Store / shell extension** | Not included | Deferred separately; no Store or package claim is made. |
 
-The prepared 1.0.0 source targets the Windows 11 x64 GUI and cross-platform CLI. Its Windows
-installer remains unsigned, so SmartScreen can warn before installation. The in-app updater is
-still a stub; existing preview users must run the new stable Setup.exe to upgrade, and the
-preview-to-stable upgrade path still requires a native maintainer check.
+Historical distribution: v0.2.0 published a [Windows CLI ZIP](https://github.com/swigerb/MediaMatch/releases/download/v0.2.0/MediaMatch-CLI-0.2.0-win-x64.zip) and [Synology SPK/QNAP QPKG assets](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0). Those assets are historical and are not 1.0 distribution commitments.
+
+The CLI can be built from source (at the release tag once published) with the reproducible framework-dependent commands below. This repository does not promise prebuilt archives, WinGet, Homebrew, NAS packages, or expiring GitHub Actions artifacts as release assets. On Windows use `.\MediaMatch.CLI.exe`; on Unix use `./MediaMatch.CLI`. Both forms require the matching .NET 11 runtime and the whole extracted/published folder.
+
+```powershell
+dotnet publish src\MediaMatch.CLI -c Release -r win-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-win-x64
+dotnet publish src\MediaMatch.CLI -c Release -r linux-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-linux-x64
+dotnet publish src\MediaMatch.CLI -c Release -r osx-arm64 --self-contained false -o artifacts\publish\MediaMatch.CLI-osx-arm64
+dotnet publish src\MediaMatch.CLI -c Release -r osx-x64 --self-contained false -o artifacts\publish\MediaMatch.CLI-osx-x64
+```
+
+Use SDK `11.0.101`, selected by `global.json`. These commands reproduce framework-dependent publishes; they do not promise prebuilt downloads or a stable install channel.
 
 ---
 
@@ -172,11 +183,10 @@ preview-to-stable upgrade path still requires a native maintainer check.
 
 ### Windows 11 package status
 
-No 1.0.0 package is published. Use only an unsigned x64 Velopack package and matching hashes
-that the maintainer explicitly supplies after all held conditions are met. The [1.0.0 release
-notes](docs/releases/windows-1.0.0.md) describe the intended package, upgrade path, limitations
-and pending evidence boundaries. Candidate T remains a separate, private
-`0.3.0-preview.10` package candidate.
+The 1.0.0 source is prepared, but this README does not claim that a package or release exists.
+Use only a package and matching evidence that a maintainer explicitly supplies. The
+[1.0.0 release notes](docs/releases/windows-1.0.0.md) describe the
+supported scope, package identity, upgrade route, limitations, and evidence boundaries.
 
 The stable artifact name is `MediaMatch.Desktop-win-x64-Setup.exe`. Package metadata and shortcuts
 use **Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
@@ -205,7 +215,7 @@ Validated adjacent NFO/XML sidecars, TVMaze episodes, and Wikidata movie identit
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) (11.0.101; see `global.json`)
-- **Windows GUI**: Windows 11 x64 for the held stable package. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
+- **Windows GUI**: Windows 11 x64 in the 1.0 supported scope. The App project declares Windows 10 1809 (`10.0.17763.0`) as its minimum and targets `10.0.26100.0`; source builds require the pinned Windows App SDK and compatible desktop toolchain
 - **macOS**: Xcode (CI pins 26.6); no Mac Catalyst workload is required
 - **Linux**: `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev`
 - Windows App SDK and Windows SDK versions pinned by the App project; use a compatible Visual Studio Windows desktop build toolchain
@@ -254,12 +264,12 @@ are required. The test creates synthetic bytes only and performs all mutation in
 
 ### CLI Usage
 
-v0.2.0 has a publicly released Windows CLI ZIP and public NAS CLI packages.
-The newer shared command contract, scan/match migration, mNamer option mapping,
-safety differences and standalone publish commands are documented in
-[CLI command compatibility](docs/cli-command-parity.md). The master CLI contract
-remains under [#22](https://github.com/swigerb/MediaMatch/issues/22);
-do not treat preview.2 or winget manifest templates as public CLI releases.
+The shared command contract, scan/match migration, mNamer option mapping,
+safety differences, and standalone publish commands are documented in
+[CLI command compatibility](docs/cli-command-parity.md). The CLI route for 1.0
+can be built from source (at the release tag once published) with the reproducible
+framework-dependent commands above. This route does not imply prebuilt archives
+or NAS/WinGet packages.
 
 The terminal CLI and the in-app command console accept the same help forms.
 Use `help` for root help and `help <command>` for command help; `--help` and
