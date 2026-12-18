@@ -315,7 +315,7 @@ jobs:
           $archiveEntries | ForEach-Object { Write-Host "  $_" }
           $duplicateEntries = @(
             $archiveEntries |
-              Group-Object -CaseSensitive |
+              Group-Object |
               Where-Object Count -gt 1
           )
           if ($duplicateEntries.Count -ne 0) {

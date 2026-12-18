@@ -48,7 +48,11 @@ Describe 'Cross-platform archive verification' {
 
         function Invoke-ArchiveVerification {
             param(
-                [switch]$LowercaseLicenseEntry
+                [switch]$LowercaseLicenseEntry,
+                [switch]$DuplicateLicenseEntry,
+                [switch]$LowercaseThirdPartyLicenseEntry,
+                [switch]$LowercaseExtractedThirdPartyLicenseDirectory,
+                [switch]$LowercaseExecutableEntry
             )
 
             $stage = Join-Path $script:TestRoot 'stage'
@@ -72,11 +76,40 @@ Describe 'Cross-platform archive verification' {
                     -LiteralPath (Join-Path $stage 'LICENSE.txt') `
                     -NewName 'license.txt'
             }
+            if ($LowercaseThirdPartyLicenseEntry) {
+                Rename-Item `
+                    -LiteralPath (Join-Path $stage 'THIRD_PARTY_LICENSES') `
+                    -NewName 'third_party_licenses'
+            }
+            if ($LowercaseExecutableEntry) {
+                Rename-Item `
+                    -LiteralPath (Join-Path $stage 'MediaMatch.CLI.exe') `
+                    -NewName 'mediamatch.cli.exe'
+            }
 
             Compress-Archive `
                 -Path (Join-Path $stage '*') `
                 -DestinationPath (Join-Path $archiveRoot 'MediaMatch-CLI-test.zip') `
                 -Force
+            if ($DuplicateLicenseEntry) {
+                $archivePath = Join-Path $archiveRoot 'MediaMatch-CLI-test.zip'
+                $zip = [IO.Compression.ZipFile]::Open(
+                    $archivePath,
+                    [IO.Compression.ZipArchiveMode]::Update)
+                try {
+                    $entry = $zip.CreateEntry('license.txt')
+                    $writer = [IO.StreamWriter]::new($entry.Open())
+                    try {
+                        $writer.Write([IO.File]::ReadAllText((Join-Path $stage 'LICENSE.txt')))
+                    }
+                    finally {
+                        $writer.Dispose()
+                    }
+                }
+                finally {
+                    $zip.Dispose()
+                }
+            }
 
             $fakeBin = Join-Path $script:TestRoot 'fake-bin'
             New-Item -ItemType Directory -Force -Path $fakeBin | Out-Null
@@ -88,6 +121,15 @@ Describe 'Cross-platform archive verification' {
             $source = $script:ArchiveVerificationScript `
                 -replace '\$\{\{\s*matrix\.rid\s*\}\}', 'test' `
                 -replace "'\$\{\{\s*matrix\.native\s*\}\}' -eq 'true'", "'false' -eq 'true'"
+            if ($LowercaseExtractedThirdPartyLicenseDirectory) {
+                $pattern =
+                    '(?m)^(\s*)Expand-Archive -LiteralPath \$archive -DestinationPath \$extracted -Force$'
+                $replacement =
+                    '$1Expand-Archive -LiteralPath $archive -DestinationPath $extracted -Force' +
+                    "`n`$1Rename-Item -LiteralPath (Join-Path `$extracted 'THIRD_PARTY_LICENSES') " +
+                    "-NewName 'third_party_licenses'"
+                $source = $source -replace $pattern, $replacement
+            }
             $scriptPath = Join-Path $script:TestRoot 'verify-archive.ps1'
             [IO.File]::WriteAllText($scriptPath, $source)
 
@@ -168,6 +210,39 @@ Describe 'Cross-platform archive verification' {
         $result.Succeeded | Should -BeFalse
         $result.Output |
             Should -Match 'Archive must contain exactly one entry named LICENSE\.txt'
+    }
+
+    It 'rejects a differently cased duplicate LICENSE.txt archive entry' {
+        $result = Invoke-ArchiveVerification -DuplicateLicenseEntry
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output |
+            Should -Match 'Archive contains duplicate file entries: LICENSE\.txt'
+    }
+
+    It 'rejects a lowercased third-party license archive entry' {
+        $result = Invoke-ArchiveVerification -LowercaseThirdPartyLicenseEntry
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output |
+            Should -Match 'Archive must contain exactly one entry named THIRD_PARTY_LICENSES/'
+    }
+
+    It 'rejects differently cased extracted third-party license names' {
+        $result = Invoke-ArchiveVerification `
+            -LowercaseExtractedThirdPartyLicenseDirectory
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output |
+            Should -Match 'Extracted third-party license file set differs from the repository'
+    }
+
+    It 'rejects a lowercased executable archive entry' {
+        $result = Invoke-ArchiveVerification -LowercaseExecutableEntry
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output |
+            Should -Match 'Archive must contain exactly one executable entry named MediaMatch\.CLI\.exe'
     }
 
     It 'checks command failures and smoke output contracts explicitly' {
