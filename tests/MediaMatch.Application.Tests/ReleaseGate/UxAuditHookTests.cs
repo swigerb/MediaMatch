@@ -1095,6 +1095,8 @@ public sealed class UxAuditHookTests
     [Theory]
     [InlineData(null, false)]
     [InlineData("sandbox", true)]
+    [InlineData("host", false)]
+    [InlineData("Sandbox", false)]
     public void SessionEnd_ReviewerToolArgs_KeepWinAppShellDisabledForEveryTarget(
         string? target,
         bool authorizesLiveUi)
