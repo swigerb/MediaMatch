@@ -330,17 +330,37 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void ConflictDialog_OffersOnlyNoOverwriteRecoveryActions()
+    public void HomePage_ConflictRow_OffersOnlyNoOverwriteRecoveryActions()
     {
         var document = XDocument.Parse(
-            Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml"));
+            Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var conflictRow = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "StackPanel" &&
+                ((string?)element.Attribute("Visibility")) ==
+                    "{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}");
+        var conflictButtons = conflictRow.Elements()
+            .Where(element => element.Name.LocalName == "Button")
+            .ToList();
 
-        ((string?)document.Root!.Attribute("PrimaryButtonText")).Should().Be("Edit filename");
-        ((string?)document.Root.Attribute("SecondaryButtonText")).Should().Be("Choose another folder");
-        ((string?)document.Root.Attribute("CloseButtonText")).Should().Be("Skip");
-        Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml").Should().NotContain("Overwrite");
-        Read("src/MediaMatch.App/Dialogs/ConflictDialog.xaml.cs")
-            .Should().NotContain("ConflictResolution.Overwrite");
+        conflictButtons.Select(element => (
+                (string?)element.Attribute("AutomationProperties.AutomationId"),
+                (string?)element.Attribute("Content"),
+                (string?)element.Attribute("Click"),
+                (string?)element.Attribute("Command")))
+            .Should().Equal(
+                ("EditConflictFileNameButton", "Edit filename", "EditDestinationFileName_Click", null),
+                ("ChooseConflictFolderButton", "Choose folder", "ChooseDestinationFolder_Click", null),
+                ("SkipConflictButton", "Skip", "SkipReviewedUnit_Click", null));
+        conflictRow.Elements().Should().HaveCount(3);
+        conflictButtons.Should().OnlyContain(element =>
+            ((string?)element.Attribute("AutomationProperties.Name"))
+                != null);
+        conflictRow.DescendantsAndSelf()
+            .Attributes()
+            .Should()
+            .NotContain(attribute =>
+                attribute.Value.Contains("Overwrite", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -2577,10 +2597,10 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (21, 9),
-            ["MediaMatch.App.Linux"] = (20, 5),
-            ["MediaMatch.App.macOS"] = (20, 5),
-            ["MediaMatch.App.Web"] = (19, 5)
+            ["MediaMatch.App"] = (20, 9),
+            ["MediaMatch.App.Linux"] = (19, 5),
+            ["MediaMatch.App.macOS"] = (19, 5),
+            ["MediaMatch.App.Web"] = (18, 5)
         };
         files.Select(path => Path.GetRelativePath(sourceDirectory, path).Split(
                 [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],

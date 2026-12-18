@@ -124,7 +124,7 @@ The following local and registered providers also expose attribution metadata:
 - **Splash Screen** — Branded splash screen with MediaMatch logo on startup
 - **Version Display** — Current version shown in the status bar
 - **Dark Mode & HiDPI** — Windows 11 Immersive Dark Mode, 4K/HiDPI support, configurable font scaling
-- **Enhanced Dialogs** — `ConflictDialog` with plain-language explanations; `MatchSelectionDialog` with poster thumbnails
+- **Conflict Recovery & Matching** — Conflicts are resolved inline on the Home review row (edit filename, choose another folder, or skip; never overwrite); `MatchSelectionDialog` presents match suggestions with poster thumbnails
 - **Accessibility** — Automation names, keyboard bindings and progress/notification controls are present; full keyboard, Narrator, theme and minimum-window acceptance is not yet certified
 - **Keyboard Shortcuts Dialog** — Press `F1` for a full shortcut reference
 

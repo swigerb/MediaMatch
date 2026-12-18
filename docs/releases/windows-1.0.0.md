@@ -50,8 +50,8 @@ by these notes. These notes make no settings-preserved or uninstall-first promis
   post-1.0 work.
 - [Issue #38](https://github.com/swigerb/MediaMatch/issues/38) remains deferred:
   Microsoft Store publication, Partner Center identity, and WACK are post-1.0 work.
-- The separate File Conflict dialog is not reachable on any host; conflicts are
-  resolved through the inline conflict row on Home
+- Conflicts are resolved through the inline conflict row on Home; there is no
+  separate File Conflict dialog
   ([#195](https://github.com/swigerb/MediaMatch/issues/195)).
 - Same-file detection still compares normalized path spelling and does not
   resolve every 8.3, junction, symlink, drive-letter/UNC, or extended-path alias
