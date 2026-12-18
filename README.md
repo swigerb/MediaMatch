@@ -190,8 +190,9 @@ Use only a package and matching evidence that a maintainer explicitly supplies. 
 supported scope, package identity, upgrade route, limitations, and evidence boundaries.
 
 The 1.0.0 stable artifact name is `MediaMatch.Desktop-win-x64-Setup.exe`. The first release after
-1.0 also supplies `MediaMatch.Desktop-win-arm64-Setup.exe` on the `win-arm64` channel. Download
-the installer that matches the device architecture. Package metadata and shortcuts use
+1.0 also supplies `MediaMatch.Desktop-win-arm64-Setup.exe` on the `win-arm64` channel, as
+described in the prepared [1.1.0 release notes](docs/releases/windows-1.1.0.md). Download the
+installer that matches the device architecture. Package metadata and shortcuts use
 **Media Match**, while the technical package identity remains `MediaMatch.Desktop`. The
 per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the
 `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under

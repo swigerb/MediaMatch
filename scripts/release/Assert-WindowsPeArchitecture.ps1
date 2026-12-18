@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)]
     [string]$Directory,
     [Parameter(Mandatory)]
-    [ValidateSet('win-x64', 'win-arm64')]
+    [ValidateSet('win-arm64')]
     [string]$RuntimeIdentifier
 )
 
@@ -66,6 +66,7 @@ function Get-PeInfo {
                 path = [System.IO.Path]::GetRelativePath($Directory, $File.FullName).Replace('\', '/')
                 machine = $machine
                 managedIl = $false
+                corFlags = 0
                 resourceOnly = $false
             }
         }
@@ -83,6 +84,7 @@ function Get-PeInfo {
         }
 
         $managedIl = $false
+        $corFlags = 0
         $resourceOnly = $false
         $stream.Position = $optionalHeaderOffset + 16
         $entryPoint = Read-UInt32 -Reader $reader
@@ -144,6 +146,7 @@ function Get-PeInfo {
             path = [System.IO.Path]::GetRelativePath($Directory, $File.FullName).Replace('\', '/')
             machine = $machine
             managedIl = $managedIl
+            corFlags = $corFlags
             resourceOnly = $resourceOnly
         }
     }
@@ -153,12 +156,7 @@ function Get-PeInfo {
     }
 }
 
-$expectedMachine = if ($RuntimeIdentifier -eq 'win-arm64') {
-    0xAA64
-}
-else {
-    0x8664
-}
+$expectedMachine = 0xAA64
 $peFiles = @(
     Get-ChildItem -LiteralPath $Directory -File -Recurse |
         ForEach-Object { Get-PeInfo -File $_ } |
@@ -169,15 +167,19 @@ if ($peFiles.Count -eq 0) {
 }
 
 $wrongArchitecture = @($peFiles | Where-Object {
+    $architectureNeutralManagedIl =
+        $_.managedIl -and
+        $_.machine -eq 0x014C -and
+        ($_.corFlags -band 0x00000002) -eq 0
     $_.machine -ne $expectedMachine -and
-        -not $_.managedIl -and
+        -not $architectureNeutralManagedIl -and
         -not $_.resourceOnly
 })
 if ($wrongArchitecture.Count -ne 0) {
     $details = $wrongArchitecture | ForEach-Object {
         '{0} (0x{1:X4})' -f $_.path, $_.machine
     }
-    throw "$RuntimeIdentifier payload contains incompatible native PE files: $($details -join ', ')."
+    throw "$RuntimeIdentifier payload contains incompatible PE files: $($details -join ', ')."
 }
 
 $peFiles
