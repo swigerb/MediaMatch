@@ -3,7 +3,6 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Services;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MediaMatch.App.Controls;
@@ -53,13 +52,6 @@ public sealed partial class LocalImdbIndexControl : UserControl
             ViewModel.ProgressPercent,
             ViewModel.ProgressText,
             ViewModel.ErrorText);
-        if (target == LocalImdbIndexLiveRegion.Progress)
-        {
-            AutomationProperties.SetName(
-                LocalImdbIndexProgressText,
-                ViewModel.ProgressText);
-        }
-
         if (target == LocalImdbIndexLiveRegion.Progress)
         {
             LiveRegionAnnouncer.Raise(

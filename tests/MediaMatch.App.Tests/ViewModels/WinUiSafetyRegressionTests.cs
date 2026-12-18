@@ -2471,7 +2471,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(30);
+        liveRegions.Should().HaveCount(31);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -2564,6 +2564,40 @@ public sealed class WinUiSafetyRegressionTests
                 @"LiveRegionAnnouncer\.Raise\(\s*StatusMessageText,")
             .Should()
             .ContainSingle();
+    }
+
+    [Fact]
+    public void SubtitlePanel_StatusTextUsesPoliteLiveRegionWithoutDoubleAnnouncement()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var status = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") ==
+                "SubtitleStatusMessage");
+        var summary = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") ==
+                "SubtitleDownloadSummaryInfoBar");
+        var codeBehind = Regex.Replace(
+            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
+            @"\s+",
+            string.Empty);
+
+        ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should()
+            .Be("Polite");
+        ((string?)summary.Attribute("AutomationProperties.LiveSetting")).Should()
+            .Be("Polite");
+        codeBehind.Should().Contain(
+            "if(!ViewModel.HasDownloadSummary)LiveRegionAnnouncer.Raise(SubtitleStatusMessage,text);",
+            "the summary InfoBar exclusively announces completed download summaries");
+        Regex.Matches(
+                Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
+                @"LiveRegionAnnouncer\.Raise\(\s*SubtitleDownloadSummaryInfoBar,")
+            .Should().BeEmpty(
+                "InfoBar owns its native announcement");
     }
 
     // The ContentDialog's built-in ContentScrollViewer did not scroll in preview.7 (Kobayashi r2 B3/B4),

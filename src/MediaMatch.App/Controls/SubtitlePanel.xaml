@@ -253,10 +253,12 @@
         <!-- Status bar -->
         <StackPanel Grid.Row="5" Spacing="4">
             <TextBlock
+                x:Name="SubtitleStatusMessage"
                 Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                 Style="{ThemeResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}" />
+                Visibility="{x:Bind local:SubtitlePanel.ShowStatusMessage(ViewModel.HasDownloadSummary), Mode=OneWay}"
+                AutomationProperties.LiveSetting="Polite" />
             <InfoBar
                 x:Name="SubtitleDownloadSummaryInfoBar"
                 IsOpen="{x:Bind ViewModel.HasDownloadSummary, Mode=OneWay}"
