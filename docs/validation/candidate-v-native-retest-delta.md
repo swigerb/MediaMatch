@@ -86,19 +86,24 @@ as above. A provider, alias, or platform capability that cannot be created is
 
 Retest the Match-cancel and History-revert follow-ups from #191 and PR #207.
 Do not reduce this to a source-text or unit-test result. Use the installed
-`<V>` Setup for every step; do not use PR #207's historical head or launch
-profile.
+`<V>` Setup for every step; keep the U section 3.3 isolated settings and log
+profile unchanged. Do not use PR #207's historical head or launch profile.
 
 For the installed-build History failure setup:
 
-1. Start from a disposable profile with `MEDIAMATCH_SETTINGS_DIR` unset, so
-   the lock is `%LOCALAPPDATA%\MediaMatch\undo.json.lock`.
+1. Use the U section 3.3 disposable profile and start the installed app from a
+   shell that inherited its `MEDIAMATCH_SETTINGS_DIR` and
+   `MEDIAMATCH_LOG_DIR` values.
 2. Apply a search filter and successfully revert one session.
 3. Without navigating away, select a second filtered session.
-4. Hold the lock from a separate non-elevated PowerShell process:
+4. Start a new, separate, non-elevated PowerShell process. Print
+   `$env:MEDIAMATCH_SETTINGS_DIR` first. The printed directory must be the
+   exact U section 3.3 isolated settings directory; otherwise the setup is
+   invalid. Hold that directory's undo journal lock:
 
    ```powershell
-   $lockPath = Join-Path "$env:LOCALAPPDATA\MediaMatch" "undo.json.lock"
+   $env:MEDIAMATCH_SETTINGS_DIR
+   $lockPath = Join-Path $env:MEDIAMATCH_SETTINGS_DIR 'undo.json.lock'
    Write-Host "Holding $lockPath"
    $lock = [System.IO.File]::Open(
        $lockPath,
@@ -115,8 +120,9 @@ For the installed-build History failure setup:
 
 5. Invoke Revert while the lock is held. Keep it held until the visible
    `Revert error:` status appears or for at least 60 seconds. Release the lock
-   after the observation. Treat any lock path other than
-   `%LOCALAPPDATA%\MediaMatch\undo.json.lock` as an invalid setup.
+   after the observation. Treat a missing printed settings directory, or a
+   lock path outside the U section 3.3 isolated settings directory, as an
+   invalid setup.
 
 PR #207 is a reference for the fallback order and stale-result rules, not the
 build identity or launch profile.
@@ -129,6 +135,8 @@ stolen. Repeat in Light, Dark, and High Contrast, including 520x640 DIP layout.
 For successful and failed History reverts, verify:
 
 - success settles on `HistoryRevertResultToggle`;
+- `HistoryRevertResultToggle` is assigned at runtime as the Expander header's
+  AutomationId, so Inspect may report the Expander before the assigned ID;
 - a failed revert retains a usable captured revert control or falls back to the
   remaining session row, History list, Revert action, or search box;
 - stale success state is not used after a failure;
@@ -139,8 +147,9 @@ For successful and failed History reverts, verify:
 - the active search filter remains intact;
 - keyboard and pointer initiation retain the appropriate focus visual.
 
-Native failure setup and exact fallback order come from PR #207. A missing
-native Narrator or focus observation is `BLOCKED`, not PASS.
+The failure setup is the installed-build procedure above; #207 is a reference
+for fallback order only. A missing native Narrator or focus observation is
+`BLOCKED`, not PASS.
 
 ### V-131: Subtitle panel summary and progress status
 
@@ -204,9 +213,11 @@ Obtain the ARM64 Setup by one of these routes and reconcile it by U section 3.4
 2. **Route A x64-PC build:** build exact `<V>` on an x64 PC with
    `pack-windows.ps1 -RuntimeIdentifier win-arm64`, preserve the same
    `MediaMatch.Desktop` package identity and `<V>` source/tree, then hand that
-   artifact to the ARM64 PC as the exact-build candidate.
+   artifact to the ARM64 PC as the exact-build candidate. For Route A, U
+   section 3.2 step 9 is substituted with the ARM64 Setup name
+   `MediaMatch.Desktop-win-arm64-Setup.exe` and the `win-arm64` channel.
 
-Do not fetch a local script, another revision, or an arbitrary workflow artifact.
+Do not use a script from any other revision or an arbitrary workflow artifact.
 The ARM64 Setup actually installed must be the SHA-bound artifact reconciled in
 the evidence and by `IDENTITY-POST`.
 
@@ -220,8 +231,10 @@ Verify:
    contains channel `win-arm64`;
 3. Task Manager > Details > Architecture shows `ARM64` for the running
    MediaMatch process, not `x64`;
-4. require PowerShell 7 (`pwsh`) and download the exact `<V>` script without
-   cloning or using a local checkout:
+4. require PowerShell 7 (`pwsh`). On the disposable image, install it with
+   `winget install --id Microsoft.PowerShell -e` when it is absent. If that
+   installation is unavailable, record ARM-ID as `BLOCKED`. Download the exact
+   `<V>` script without cloning or using a local checkout:
 
    ```powershell
    $script = "$env:TEMP\Assert-WindowsPeArchitecture.ps1"
@@ -232,6 +245,7 @@ Verify:
    pwsh -NoProfile -ExecutionPolicy Bypass -File $script `
      -Directory "$env:LOCALAPPDATA\MediaMatch.Desktop\current" `
      -RuntimeIdentifier win-arm64
+   if ($LASTEXITCODE -ne 0) { 'ARM-ID FAIL' }
    ```
 
    Record the script download SHA-256 under
@@ -255,7 +269,7 @@ Run these U runbook tests as an ARM64 subset. Required tests are marked first:
 | T1 | Required | clean first Home |
 | T2 | Required | themes and layout |
 | T4/F-07 | Required | Copy/Move/Test/undo and provider-call delta |
-| T5 | Required | CLI help if run; in-app console no ARM-specific change |
+| T5 | Required | in-app console half required; terminal half optional and covered by ARM-CLI if run. Record `in-app PASS; terminal NOT RUN` when the terminal half is not run |
 | T6 | Optional | ambiguous picker smoke |
 | T7 | Required | repeat Copy/no-op and undo |
 | T9/T10 | Required | Match cancel and History revert focus |
@@ -279,6 +293,15 @@ must not be invented or substituted for ARM-ID or ARM-SMOKE.
 
 ARM-SMOKE PASS requires the required rows to pass. Optional rows are BLOCKED or
 NOT RUN if unavailable; they do not convert required failures into PASS.
+
+U section 7 and "Evidence for the independent designer" apply to PC-ARM64 for
+every ARM-SMOKE row that is run. Use the ARM64 identity block with channel
+`win-arm64`, Setup name `MediaMatch.Desktop-win-arm64-Setup.exe` and its
+SHA-256. For the ARM64 Kobayashi verdict, captures of T1, T2, U-FR, T9/T10 and
+V-191 are required at 100% and 200% text scale in Light, Dark, Aquatic and
+Desert at the default size, 520x640 DIP and maximized, with physical resolution
+and DPI recorded. Preserve the required UIA excerpts and the redacted ZIP and
+manifest for that same ARM64 evidence set.
 
 ### ARM-CLI
 
@@ -308,6 +331,11 @@ evidence/
       tree.txt
       x64-setup-sha256.txt
     screenshots/
+    narrator/
+    uia/
+    redacted/
+      evidence.zip
+      manifest.sha256
   PC-ARM64/
     README.md
     observations.json
@@ -317,6 +345,10 @@ evidence/
       arm64-setup-sha256.txt
     screenshots/
     narrator/
+    uia/
+    redacted/
+      evidence.zip
+      manifest.sha256
 ```
 
 Each PC's `README.md` must include:

@@ -31,7 +31,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 
 | Area | Status |
 |------|--------|
-| Native Windows GUI | **Preview source; 1.0 packages prepared** — Windows 11 x64 and native ARM64 packages; native acceptance pending |
+| Native Windows GUI | **Preview source; 1.0 packaging prepared** — Windows 11 x64 and native ARM64 packages; native acceptance pending |
 | Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
 | Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
