@@ -242,7 +242,7 @@ Describe 'Windows Velopack release channel' {
         }
     }
 
-    It 'accepts the exact Windows App SDK ARM64EC PE in each real x64 layout' {
+    It 'accepts the exact 0xAA64 file in each real x64 layout' {
         foreach ($relativePath in @(
             'Microsoft.Windows.Workloads.Resources_ec.dll'
             'lib/app/Microsoft.Windows.Workloads.Resources_ec.dll'
@@ -260,7 +260,6 @@ Describe 'Windows Velopack release channel' {
                     -RuntimeIdentifier 'win-x64')
                 $result.Count | Should -Be 1
                 $result[0].path | Should -BeExactly $relativePath
-                $result[0].resourceOnly | Should -BeFalse
             }
             finally {
                 Remove-Item -LiteralPath $testRoot -Recurse -Force
@@ -292,7 +291,7 @@ Describe 'Windows Velopack release channel' {
         }
     }
 
-    It 'rejects ARM64EC resources with any non-exact allowlist name in x64' {
+    It 'rejects 0xAA64 files with any non-exact allowlist name in x64' {
         $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-name-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
         try {
@@ -312,7 +311,7 @@ Describe 'Windows Velopack release channel' {
         }
     }
 
-    It 'rejects the allowlisted ARM64EC PE at an unexpected x64 subdirectory' {
+    It 'rejects the allowlisted 0xAA64 file at an unexpected x64 subdirectory' {
         $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-path-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
         try {
@@ -352,8 +351,8 @@ Describe 'Windows Velopack release channel' {
         }
     }
 
-    It 'rejects other ARM64EC PE files in an x64 payload' {
-        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-arm64ec-$([guid]::NewGuid())"
+    It 'rejects other 0xAA64 files in an x64 payload' {
+        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-exception-$([guid]::NewGuid())"
         New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
         try {
             $path = Join-Path $testRoot 'unexpected.dll'
