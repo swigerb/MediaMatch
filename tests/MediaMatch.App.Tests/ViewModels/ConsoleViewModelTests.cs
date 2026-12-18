@@ -480,6 +480,60 @@ public sealed class ConsoleViewModelTests
             .Should().BeLessThanOrEqualTo(640 - 48 - 40);
     }
 
+    [Fact]
+    public void ConsolePaneHeightState_RepeatedEndAndWindowResize_PreservesManualRestoreHeight()
+    {
+        var state = new ConsolePaneHeightState(240);
+
+        state.Resize(320, 520);
+        state.Expand(520);
+        state.Expand(520);
+        state.Reflow(480);
+
+        state.Height.Should().Be(480);
+        state.IsExpanded.Should().BeTrue();
+        state.RestoreHeight.Should().Be(320);
+
+        state.ToggleExpanded(480);
+
+        state.Height.Should().Be(320);
+        state.IsExpanded.Should().BeFalse();
+        state.RestoreHeight.Should().Be(320);
+    }
+
+    [Fact]
+    public void ConsolePaneHeightState_RepeatedToggleAndCompactReflow_RestoresPreferredHeight()
+    {
+        var state = new ConsolePaneHeightState(240);
+        state.Resize(320, 520);
+
+        state.ToggleExpanded(520);
+        state.Reflow(244);
+        state.ToggleExpanded(244);
+        state.Reflow(520);
+
+        state.Height.Should().Be(320);
+        state.PreferredHeight.Should().Be(320);
+        state.IsExpanded.Should().BeFalse();
+
+        state.ToggleExpanded(520);
+        state.Resize(260, 520);
+
+        state.Height.Should().Be(260);
+        state.PreferredHeight.Should().Be(260);
+        state.IsExpanded.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(520, 472)]
+    [InlineData(728, 680)]
+    [InlineData(1280, 912)]
+    public void ContentDialogLayoutPolicy_DiagnosticsWidthClearsViewportChrome(
+        double viewportWidth,
+        double expectedContentWidth) =>
+        ContentDialogLayoutPolicy.DiagnosticsContentWidth(viewportWidth)
+            .Should().Be(expectedContentWidth);
+
     [Theory]
     [InlineData("Apply move to 2 file(s) from reviewed plan rename.json?", "Confirm rename plan")]
     [InlineData("Remove the local IMDb index? This disables offline IMDb matching.", "Confirm local IMDb index removal")]

@@ -13,6 +13,7 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
+            <x:Double x:Key="ContentDialogMaxWidth">960</x:Double>
             <!-- Level badge colors resolve per theme and re-resolve when the theme changes.
                  Light/Dark pair semantic background fills with primary text (>= 4.5:1);
                  HighContrast uses system Window/WindowText colors with a WindowText outline. -->
@@ -45,7 +46,7 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <Grid x:Name="ContentRoot" MinWidth="0" MinHeight="360" MaxWidth="920" RowSpacing="8">
+    <Grid x:Name="ContentRoot" MinWidth="0" MinHeight="360" MaxWidth="912" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -313,6 +314,7 @@
         <!-- Footer status bar -->
         <Grid Grid.Row="3" ColumnSpacing="16">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -322,28 +324,27 @@
                 FontSize="11"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{ThemeResource CaptionTextBlockStyle}" />
-            <StackPanel
+            <TextBlock
+                x:Name="ExportStatusText"
                 Grid.Column="1"
-                HorizontalAlignment="Right"
-                Orientation="Horizontal"
-                Spacing="8">
-                <TextBlock
-                    x:Name="ExportStatusText"
-                    VerticalAlignment="Center"
-                    FontSize="11"
-                    TextAlignment="Right"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Style="{ThemeResource CaptionTextBlockStyle}"
-                    AutomationProperties.LiveSetting="Polite"
-                    TextWrapping="WrapWholeWords" />
-                <Button
-                    x:Name="OpenExportedFileButton"
-                    Content="Open file"
-                    Click="OpenExportedFile_Click"
-                    Visibility="Collapsed"
-                    AutomationProperties.Name="Open exported diagnostics file"
-                    AutomationProperties.AutomationId="DiagnosticsOpenExportedFileButton" />
-            </StackPanel>
+                MinWidth="0"
+                MaxLines="2"
+                VerticalAlignment="Center"
+                FontSize="11"
+                TextAlignment="Right"
+                TextTrimming="CharacterEllipsis"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{ThemeResource CaptionTextBlockStyle}"
+                AutomationProperties.LiveSetting="Polite"
+                TextWrapping="WrapWholeWords" />
+            <Button
+                x:Name="OpenExportedFileButton"
+                Grid.Column="2"
+                Content="Open file"
+                Click="OpenExportedFile_Click"
+                Visibility="Collapsed"
+                AutomationProperties.Name="Open exported diagnostics file"
+                AutomationProperties.AutomationId="DiagnosticsOpenExportedFileButton" />
         </Grid>
     </Grid>
 </ContentDialog>

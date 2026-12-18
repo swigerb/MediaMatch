@@ -37,6 +37,88 @@ public static class ConsolePaneLayoutPolicy
     }
 }
 
+public sealed class ConsolePaneHeightState
+{
+    public ConsolePaneHeightState(double initialHeight)
+    {
+        PreferredHeight = ConsolePaneLayoutPolicy.ClampConsoleHeight(
+            initialHeight,
+            ConsolePaneLayoutPolicy.MaximumConsoleHeight);
+        RestoreHeight = PreferredHeight;
+        Height = PreferredHeight;
+    }
+
+    public double Height { get; private set; }
+
+    public double PreferredHeight { get; private set; }
+
+    public double RestoreHeight { get; private set; }
+
+    public bool IsExpanded { get; private set; }
+
+    public void Resize(double requestedHeight, double availableHeight)
+    {
+        PreferredHeight = ConsolePaneLayoutPolicy.ClampConsoleHeight(
+            requestedHeight,
+            ConsolePaneLayoutPolicy.MaximumConsoleHeight);
+        Height = ConsolePaneLayoutPolicy.ClampConsoleHeight(
+            PreferredHeight,
+            availableHeight);
+        IsExpanded = false;
+    }
+
+    public void Expand(double availableHeight)
+    {
+        if (!IsExpanded)
+            RestoreHeight = PreferredHeight;
+
+        Height = ConsolePaneLayoutPolicy.ClampConsoleHeight(
+            availableHeight,
+            availableHeight);
+        IsExpanded = true;
+    }
+
+    public void ToggleExpanded(double availableHeight)
+    {
+        if (!IsExpanded)
+        {
+            Expand(availableHeight);
+            return;
+        }
+
+        PreferredHeight = RestoreHeight;
+        Height = ConsolePaneLayoutPolicy.ClampConsoleHeight(
+            PreferredHeight,
+            availableHeight);
+        IsExpanded = false;
+    }
+
+    public void Reflow(double availableHeight)
+    {
+        Height = ConsolePaneLayoutPolicy.ClampConsoleHeight(
+            IsExpanded ? availableHeight : PreferredHeight,
+            availableHeight);
+    }
+}
+
+public static class ContentDialogLayoutPolicy
+{
+    public const double DiagnosticsMinimumContentWidth = 320;
+    public const double DiagnosticsMaximumContentWidth = 912;
+
+    public static double DiagnosticsContentWidth(double viewportWidth) =>
+        Math.Clamp(
+            viewportWidth - 48,
+            DiagnosticsMinimumContentWidth,
+            DiagnosticsMaximumContentWidth);
+
+    public static double DiagnosticsContentMaxHeight(double viewportHeight) =>
+        Math.Max(360, viewportHeight - 120);
+
+    public static double ShortcutsContentMaxHeight(double viewportHeight) =>
+        Math.Max(360, viewportHeight - 160);
+}
+
 public static class ConsoleInteractionPresentation
 {
     public static string ConfirmationTitle(string prompt)

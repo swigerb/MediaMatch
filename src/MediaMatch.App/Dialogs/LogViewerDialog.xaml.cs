@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
@@ -121,8 +122,10 @@ public sealed partial class LogViewerDialog : ContentDialog
         if (XamlRoot is null)
             return;
 
-        ContentRoot.Width = Math.Clamp(XamlRoot.Size.Width - 48, 320, 920);
-        ContentRoot.MaxHeight = Math.Max(360, XamlRoot.Size.Height - 120);
+        ContentRoot.Width =
+            ContentDialogLayoutPolicy.DiagnosticsContentWidth(XamlRoot.Size.Width);
+        ContentRoot.MaxHeight =
+            ContentDialogLayoutPolicy.DiagnosticsContentMaxHeight(XamlRoot.Size.Height);
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -206,6 +209,7 @@ public sealed partial class LogViewerDialog : ContentDialog
                 break;
         }
 
+        ToolTipService.SetToolTip(ExportStatusText, ExportStatusText.Text);
         ApplyViewState();
         LiveRegionAnnouncer.Raise(ExportStatusText, ExportStatusText.Text);
     }

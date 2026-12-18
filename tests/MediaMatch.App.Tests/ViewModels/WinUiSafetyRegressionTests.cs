@@ -1958,9 +1958,8 @@ public sealed class WinUiSafetyRegressionTests
         splitterCode.Should().Contain("case VirtualKey.Home:");
         splitterCode.Should().Contain("case VirtualKey.End:");
         code.Should().Contain("ConsolePaneLayoutPolicy.MinimumConsoleHeight");
-        code.Should().Contain("ConsolePaneLayoutPolicy.MaximumConsoleHeight");
         code.Should().Contain("ConsolePaneLayoutPolicy.AvailableConsoleHeight");
-        code.Should().Contain("ConsolePaneLayoutPolicy.ClampConsoleHeight");
+        code.Should().Contain("ConsolePaneHeightState");
         code.Should().Contain("ToggleConsoleHeight()");
         code.Should().Contain("SetHeightExpansionState");
         paneXaml.Should().Contain("CommandConsoleExpandButton");
@@ -2134,11 +2133,45 @@ public sealed class WinUiSafetyRegressionTests
         xaml.Should().Contain("IsDynamicOverflowEnabled=\"True\"")
             .And.Contain("MaxWidth=\"960\"")
             .And.Contain("DiagnosticsOpenExportedFileButton")
-            .And.Contain("TextWrapping=\"WrapWholeWords\"");
+            .And.Contain("TextWrapping=\"WrapWholeWords\"")
+            .And.Contain("ContentDialogMaxWidth");
         xaml.Should().NotContain("FullSizeDesired=\"True\"");
         code.Should().Contain("ViewModel.CanOpenExportedFile")
             .And.Contain("StorageFile.GetFileFromPathAsync(path)")
-            .And.Contain("Launcher.LaunchFileAsync(file)");
+            .And.Contain("Launcher.LaunchFileAsync(file)")
+            .And.Contain("ContentDialogLayoutPolicy.DiagnosticsContentWidth")
+            .And.Contain("XamlRoot_Changed");
+
+        var widthResource = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Key",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "ContentDialogMaxWidth");
+        widthResource.Name.LocalName.Should().Be("Double");
+        widthResource.Value.Should().Be("960");
+        document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) == "ContentRoot")
+            .Attribute("MaxWidth")!.Value.Should().Be("912");
+
+        var footerStatus = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) == "ExportStatusText");
+        ((string?)footerStatus.Attribute("Grid.Column")).Should().Be("1");
+        var footerGrid = footerStatus.Parent!;
+        footerGrid.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(XName.Get("Name",
+                    "http://schemas.microsoft.com/winfx/2006/xaml")) ==
+                "OpenExportedFileButton")
+            .Attribute("Grid.Column")!.Value.Should().Be("2");
+        footerGrid.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ColumnDefinition" &&
+                (string?)element.Attribute("Width") == "*")
+            .Should().NotBeNull();
     }
 
     [Fact]
@@ -2151,7 +2184,11 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("BorderThickness=\"0\"")
             .And.Contain("UseSystemFocusVisuals=\"True\"");
         code.Should().Contain("ShortcutScrollViewer.MaxHeight")
-            .And.Contain("XamlRoot.Size.Height - 160");
+            .And.Contain("ContentDialogLayoutPolicy.ShortcutsContentMaxHeight")
+            .And.Contain("XamlRoot.Changed +=")
+            .And.Contain("XamlRoot.Changed -=")
+            .And.Contain("VirtualKey.Home")
+            .And.Contain("VirtualKey.End");
     }
 
     [Fact]
