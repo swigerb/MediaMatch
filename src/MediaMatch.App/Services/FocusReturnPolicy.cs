@@ -57,10 +57,11 @@ internal static class FocusReturnPolicy
         bool hasFocusedElement,
         string? focusedAutomationId,
         bool focusedIsUsable,
-        bool isCapturedElement) =>
+        bool isCapturedElement,
+        bool restoreCapturedElement) =>
         !hasFocusedElement ||
         !focusedIsUsable ||
-        isCapturedElement ||
+        (isCapturedElement && restoreCapturedElement) ||
         IsTitleBarNavigationPart(focusedAutomationId);
 
     public static T? Select<T>(

@@ -119,7 +119,8 @@ public sealed partial class HistoryPage : Page
                 focusedIsUsable: IsUsableFocusedElement(focusedElement),
                 isCapturedElement: ReferenceEquals(
                     focusedElement,
-                    focusTarget)))
+                    focusTarget),
+                restoreCapturedElement: restoreResultHeader))
         {
             return;
         }

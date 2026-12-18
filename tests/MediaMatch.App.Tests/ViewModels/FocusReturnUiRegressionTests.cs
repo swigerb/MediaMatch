@@ -69,6 +69,7 @@ public sealed class FocusReturnUiRegressionTests
             .And.Contain("\"ExpanderHeader\"")
             .And.Contain(
                 "\"HistoryRevertResultToggle\"")
+            .And.Contain("restoreCapturedElement: restoreResultHeader")
             .And.Contain("LastUndoResultExpander.UpdateLayout()")
             .And.Contain("originalFocusState == FocusState.Keyboard")
             .And.Contain("headerToggle.Focus(focusState)");

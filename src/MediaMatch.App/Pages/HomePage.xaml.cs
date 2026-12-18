@@ -590,7 +590,8 @@ public sealed partial class HomePage : Page
                     focusedIsUsable: IsUsableFocusedElement(focusedElement),
                     isCapturedElement: ReferenceEquals(
                         focusedElement,
-                        invoker)))
+                        invoker),
+                    restoreCapturedElement: true))
             {
                 return;
             }
