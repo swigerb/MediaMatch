@@ -8,9 +8,10 @@ Center account is connected. Do not upload, publish, or associate a package
 until the owner reserves a new MediaMatch product and confirms its exact
 identity values.
 
-The Velopack route remains separate. `scripts\release\pack-windows.ps1` still
-publishes the per-user `MediaMatch.Desktop` installer under `win-x64-preview`.
-The Store route never enables `MediaMatchVelopack`, excludes the Velopack
+The Velopack route remains separate. `scripts\release\pack-windows.ps1`
+publishes the per-user `MediaMatch.Desktop` installer under `win-x64-preview`
+for prerelease versions and `win-x64` for label-less stable versions. The
+Store route never enables `MediaMatchVelopack`, excludes the Velopack
 package reference, and does not run `VelopackApp.Build().Run()`. Microsoft
 Store owns updates for the MSIX channel; future Velopack direct updates must
 not be activated in a Store build.

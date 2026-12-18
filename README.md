@@ -23,7 +23,7 @@
 MediaMatch includes media scanning and renaming components for TV shows, movies, anime, and music, with online metadata from TVMaze, Wikidata, TMDb, TVDb, AniDB, MusicBrainz, and more. A .NET 11 WinUI 3 desktop app and Spectre.Console CLI are present; the Windows 11 right-click context menu is excluded from this prerelease.
 
 **TV and movie matching work without a provider key** — TVMaze's public API is available for TV episodes, and Wikidata is available for movie identity when no keyed movie provider matches. Configured TMDb/TVDb providers retain precedence. Provider keys and the datasource apply to the next match without restarting. Valid adjacent NFO/XML sidecars can also match offline. The Settings save confirms **Saved — applies to the next match.**
-> **Current release status:** `0.3.0-preview.10` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0. Preview.10 has not been publicly released and is not covered by a native Windows 11 acceptance sign-off. See the [preview.10 candidate notes](docs/releases/windows-0.3.0-preview.10.md).
+> **Current release status:** `0.3.0-preview.10` is the canonical source version in `Directory.Build.props`. It is a private, unsigned Windows 11 x64 Velopack test candidate toward 1.0.0 and has not been publicly released or covered by a native Windows 11 acceptance sign-off. The planned 1.0.0 scope is the Windows 11 x64 GUI plus the cross-platform CLI. The macOS/Linux GUI remains preview, with Home **Rename** disabled. See the [preview.10 candidate notes](docs/releases/windows-0.3.0-preview.10.md).
 
 The [command compatibility matrix](docs/cli-command-parity.md) separates published source, current GUI source and packaged preview evidence. Source `34807d6dfbdc236258721cd15500c9199e0c75cd` remains a historical 1,707-pass/3-skip checkpoint, not the current revision and not evidence for later changes.
 
@@ -31,7 +31,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 
 | Area | Status |
 |------|--------|
-| Native Windows GUI | **Preview** — included in the test prerelease |
+| Native Windows GUI | **Preview source; planned for 1.0** — Windows 11 x64 only in the stable scope |
 | Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
 | Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
@@ -42,11 +42,11 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates publish
 | Undo journal | **Preview** — durable forward/undo transitions, recovery, mutation leases and artifact-ownership checks; no 100-entry truncation ([#15](https://github.com/swigerb/MediaMatch/issues/15)) |
 | Collision preflight | **Preview** — whole-plan collisions are checked before file changes ([#30](https://github.com/swigerb/MediaMatch/issues/30)) |
 | Shell extension | **Excluded** — deferred from this package ([#20](https://github.com/swigerb/MediaMatch/issues/20)) |
-| macOS/Linux/Uno and WebAssembly | **Planned/development** — not included in the Windows prerelease |
-| CLI contract | **Source/CI preview** — shared System.CommandLine commands, structured JSON, exit codes, live keyless TVMaze/Wikidata fallbacks and reviewed plans are implemented; native and packaged preview acceptance are tracked separately |
+| macOS/Linux/Uno and WebAssembly | **GUI preview** — macOS/Linux GUI builds are not the stable desktop target, and Home **Rename** remains disabled there; WebAssembly is not included in 1.0 |
+| CLI contract | **Planned for 1.0** — shared System.CommandLine commands, structured JSON, exit codes, keyless TVMaze/Wikidata fallbacks and reviewed plans form the cross-platform CLI scope |
 | Hosted cross-platform proof | **CI preview** — Linux/macOS Uno builds and cross-platform smoke jobs are implemented, Windows/Linux ARM64 remain cross-publish-only, and the macOS x64 CLI leg uses `macos-26-intel` with native smoke |
 | Native UX human gate | **BLOCKED** — master CI is green, but the latest checked UX audit run 49799128922 failed and native Windows 11 keyboard, Narrator, High Contrast and macOS shortcut acceptance remain unverified ([#138](https://github.com/swigerb/MediaMatch/issues/138)) |
-| Automatic updates | **Not implemented** — checks report unsupported, never a successful up-to-date result |
+| Automatic updates | **Not implemented** — upgrade by running the new Setup.exe; in-app checks remain unsupported and are not part of 1.0 |
 | Microsoft Store | **Preparation only** — separate unsigned MSIX lane; Media Match's own Partner Center identity and certification are still required |
 
 ---
@@ -161,6 +161,11 @@ These helpers are implemented components, not a claim that every entry point use
 | **Linux** | 🧪 In Development | Uno Platform head — build from source (requires X11 libs) |
 | **NAS CLI** | ✅ Public release (v0.2.0) | [Synology SPK](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) and [QNAP QPKG](https://github.com/swigerb/MediaMatch/releases/tag/v0.2.0) assets |
 
+The first stable release is planned to include the Windows 11 x64 GUI and cross-platform CLI. Its
+Windows installer remains unsigned, so SmartScreen can warn before installation. The in-app updater
+is still a stub; existing preview users must run the new stable Setup.exe to upgrade, and the
+preview-to-stable upgrade path still requires a native maintainer check.
+
 ---
 
 ## Quick Start
@@ -169,7 +174,7 @@ These helpers are implemented components, not a claim that every entry point use
 
 Use only the unsigned x64 Velopack test installer and matching hashes supplied for preview.10. The SHA-256 values, sizes and build commit are recorded in the [preview.10 notes](docs/releases/windows-0.3.0-preview.10.md) after the candidate is built; until then, use only the values in the exact maintainer handoff. Do not substitute hashes or source evidence from earlier previews. Preview.10 is private and is not installed or published automatically.
 
-The artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so execution requires maintainer consent and native UX acceptance remains open.
+The preview artifact name is `MediaMatch.Desktop-win-x64-preview-Setup.exe`. A future label-less stable version uses the `win-x64` channel and `MediaMatch.Desktop-win-x64-Setup.exe` name. Package metadata and shortcuts use **Media Match**, while the technical package identity remains `MediaMatch.Desktop` for preview upgrades. The per-user Setup.exe shows Velopack progress rather than MSI pages. Uninstall removes the `%LOCALAPPDATA%\MediaMatch.Desktop` app directory; settings and undo data remain under `%LOCALAPPDATA%\MediaMatch\` unless independently changed. The installer is unsigned, so SmartScreen can warn before installation; execution requires maintainer consent and native UX acceptance remains open.
 
 **First run**
 

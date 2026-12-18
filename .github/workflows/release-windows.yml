@@ -14,7 +14,12 @@ on:
         type: string
         default: ''
       create_draft:
-        description: Create a private draft GitHub prerelease after local verification
+        description: Create a private draft GitHub release after local verification
+        required: true
+        type: boolean
+        default: true
+      prerelease:
+        description: Mark the draft release as a prerelease; must agree with the version label
         required: true
         type: boolean
         default: true
@@ -56,6 +61,7 @@ jobs:
         env:
           SOURCE_SHA_INPUT: ${{ inputs.source_sha }}
           DISPATCHED_SHA: ${{ github.sha }}
+          REQUESTED_PRERELEASE: ${{ inputs.prerelease }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           if ([string]::IsNullOrWhiteSpace($env:SOURCE_SHA_INPUT)) {
@@ -84,6 +90,16 @@ jobs:
             throw 'Directory.Build.props must contain exactly one Version property.'
           }
           $version = $versionNodes[0].Trim()
+          $versionPattern = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?<prerelease>-(?:(?:0|[1-9][0-9]*)|(?:[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))(?:\.(?:(?:0|[1-9][0-9]*)|(?:[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$'
+          $versionMatch = [regex]::Match($version, $versionPattern)
+          if (-not $versionMatch.Success) {
+            throw "Version '$version' is not a supported semantic version."
+          }
+          $versionHasPrereleaseLabel = $versionMatch.Groups['prerelease'].Success
+          $expectedPrerelease = [bool]::Parse($env:REQUESTED_PRERELEASE)
+          if ($expectedPrerelease -ne $versionHasPrereleaseLabel) {
+            throw "Requested prerelease=$expectedPrerelease does not agree with version '$version'."
+          }
           $notesPath = "docs/releases/windows-$version.md"
           if (-not (Test-Path -LiteralPath $notesPath -PathType Leaf)) {
             throw "Required release notes are missing: $notesPath"
@@ -100,6 +116,7 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           "tag=v$version" >> $env:GITHUB_OUTPUT
           "vpk_version=$vpkVersion" >> $env:GITHUB_OUTPUT
+          "prerelease=$($expectedPrerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Require absent release and tag
         if: ${{ inputs.create_draft }}
@@ -220,7 +237,7 @@ jobs:
             -SourceSha $env:RELEASE_SOURCE_SHA `
             -Version $env:RELEASE_VERSION
 
-      - name: Create private draft prerelease
+      - name: Create private draft release
         id: create-release
         if: ${{ inputs.create_draft }}
         shell: pwsh
@@ -230,8 +247,10 @@ jobs:
           RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
           RELEASE_TITLE_SUFFIX: ${{ inputs.release_title_suffix }}
+          RELEASE_PRERELEASE: ${{ steps.metadata.outputs.prerelease }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          $expectedPrerelease = [bool]::Parse($env:RELEASE_PRERELEASE)
           .\scripts\release\Assert-WindowsReleaseAbsent.ps1 `
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG
@@ -240,9 +259,13 @@ jobs:
           if (-not [string]::IsNullOrWhiteSpace($env:RELEASE_TITLE_SUFFIX)) {
             $title += " $($env:RELEASE_TITLE_SUFFIX.Trim())"
           }
+          $prereleaseArguments = @()
+          if ($expectedPrerelease) {
+            $prereleaseArguments += '--prerelease'
+          }
           gh release create $env:RELEASE_TAG `
             --draft `
-            --prerelease `
+            @prereleaseArguments `
             --target $env:RELEASE_SOURCE_SHA `
             --title $title `
             --notes-file "docs/releases/windows-$($env:RELEASE_VERSION).md"
@@ -251,6 +274,7 @@ jobs:
             -Repository $env:GITHUB_REPOSITORY `
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
+            -ExpectedPrerelease $expectedPrerelease `
             -RequireNoAssets `
             -WaitSeconds 120 `
             -PollIntervalSeconds 5
@@ -265,8 +289,10 @@ jobs:
           RELEASE_ID: ${{ steps.create-release.outputs.release_id }}
           RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+          RELEASE_PRERELEASE: ${{ steps.metadata.outputs.prerelease }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          $expectedPrerelease = [bool]::Parse($env:RELEASE_PRERELEASE)
           function Invoke-GhReleaseWithVisibilityRetry {
             param([Parameter(Mandatory)][string[]]$Arguments)
 
@@ -306,6 +332,7 @@ jobs:
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedPrerelease $expectedPrerelease `
             -RequireNoAssets `
             -WaitSeconds 120 `
             -PollIntervalSeconds 5
@@ -326,6 +353,7 @@ jobs:
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedPrerelease $expectedPrerelease `
             -ExpectedAssetNames $expectedAssetNames `
             -WaitSeconds 120 `
             -PollIntervalSeconds 5
@@ -340,8 +368,10 @@ jobs:
           RELEASE_SOURCE_SHA: ${{ steps.metadata.outputs.source_sha }}
           RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
           RELEASE_TAG: ${{ steps.metadata.outputs.tag }}
+          RELEASE_PRERELEASE: ${{ steps.metadata.outputs.prerelease }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          $expectedPrerelease = [bool]::Parse($env:RELEASE_PRERELEASE)
           function Invoke-GhReleaseWithVisibilityRetry {
             param([Parameter(Mandatory)][string[]]$Arguments)
 
@@ -385,6 +415,7 @@ jobs:
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedPrerelease $expectedPrerelease `
             -ExpectedAssetNames $expectedAssetNames `
             -WaitSeconds 120 `
             -PollIntervalSeconds 5 | Out-Null
@@ -405,6 +436,7 @@ jobs:
             -Tag $env:RELEASE_TAG `
             -ExpectedTargetSha $env:RELEASE_SOURCE_SHA `
             -ExpectedReleaseId $env:RELEASE_ID `
+            -ExpectedPrerelease $expectedPrerelease `
             -ExpectedAssetNames $expectedAssetNames `
             -WaitSeconds 120 `
             -PollIntervalSeconds 5 | Out-Null

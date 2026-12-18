@@ -1,0 +1,206 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+Describe 'Stable release state assertion' {
+    BeforeAll {
+        $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $script:AssertionScript = Join-Path $script:RepoRoot `
+            'scripts/release/Assert-GitHubReleaseState.ps1'
+        $script:SourceSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    }
+
+    BeforeEach {
+        $script:TestRoot = Join-Path $env:TEMP "MediaMatch-tests/release-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $script:TestRoot | Out-Null
+        $script:FakeGh = Join-Path $script:TestRoot 'gh.ps1'
+        @'
+param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArguments)
+Write-Output $env:FAKE_RELEASE_JSON
+exit 0
+'@ | Set-Content -LiteralPath $script:FakeGh
+    }
+
+    AfterEach {
+        Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
+        Remove-Item Env:FAKE_RELEASE_JSON -ErrorAction SilentlyContinue
+    }
+
+    It 'accepts a draft with the expected stable state' {
+        $env:FAKE_RELEASE_JSON = @(
+            @(
+                @{
+                    id = 9
+                    tag_name = 'v1.0.0'
+                    draft = $true
+                    prerelease = $false
+                    target_commitish = $script:SourceSha
+                    assets = @()
+                }
+            )
+        ) | ConvertTo-Json -Compress -Depth 5
+
+        {
+            & $script:AssertionScript `
+                -Repository 'swigerb/MediaMatch' `
+                -Tag 'v1.0.0' `
+                -ExpectedTargetSha $script:SourceSha `
+                -ExpectedPrerelease $false `
+                -GhPath $script:FakeGh
+        } | Should -Not -Throw
+    }
+
+    It 'rejects a prerelease when stable state was requested' {
+        $env:FAKE_RELEASE_JSON = @(
+            @(
+                @{
+                    id = 9
+                    tag_name = 'v1.0.0'
+                    draft = $true
+                    prerelease = $true
+                    target_commitish = $script:SourceSha
+                    assets = @()
+                }
+            )
+        ) | ConvertTo-Json -Compress -Depth 5
+
+        {
+            & $script:AssertionScript `
+                -Repository 'swigerb/MediaMatch' `
+                -Tag 'v1.0.0' `
+                -ExpectedTargetSha $script:SourceSha `
+                -ExpectedPrerelease $false `
+                -GhPath $script:FakeGh
+        } | Should -Throw '*prerelease flag*'
+    }
+}
+
+Describe 'Stable release dispatch provenance' {
+    BeforeAll {
+        $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+    }
+
+    It 'binds <Workflow> to a validated, published stable tag before side effects' `
+        -ForEach @(
+            @{ Workflow = '.github/workflows/nas-build.yml' },
+            @{ Workflow = '.github/workflows/winget-publish.yml' }
+        ) {
+        param($Workflow)
+
+        $text = Get-Content -LiteralPath (Join-Path $script:RepoRoot $Workflow) -Raw
+        $validation = $text.IndexOf('Validate stable release tag', [StringComparison]::Ordinal)
+        $checkout = $text.IndexOf('ref: refs/tags/${{ inputs.release_tag }}',
+            [StringComparison]::Ordinal)
+        $state = $text.IndexOf('gh release view', [StringComparison]::Ordinal)
+        $build = $text.IndexOf('Setup .NET', [StringComparison]::Ordinal)
+
+        $validation | Should -BeGreaterOrEqual 0
+        $checkout | Should -BeGreaterThan $validation
+        $state | Should -BeGreaterThan $checkout
+        $build | Should -BeGreaterThan $state
+        $text | Should -Match '--json isDraft,isPrerelease'
+        $text | Should -Match 'false,false'
+
+        $inRunBlock = $false
+        foreach ($line in ($text -split "`r?`n")) {
+            if ($line -match '^\s{8}run:') {
+                $inRunBlock = $true
+                continue
+            }
+            if ($inRunBlock -and
+                -not [string]::IsNullOrWhiteSpace($line) -and
+                $line -notmatch '^\s{10}') {
+                $inRunBlock = $false
+            }
+            if ($inRunBlock) {
+                $line | Should -Not -Match '\$\{\{\s*inputs\.'
+            }
+        }
+    }
+}
+
+Describe 'Windows release SemVer and command contract' {
+    BeforeAll {
+        $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $script:ChannelScript = Join-Path $script:RepoRoot `
+            'scripts/release/Get-WindowsVelopackChannel.ps1'
+        $workflow = Get-Content -LiteralPath `
+            (Join-Path $script:RepoRoot '.github/workflows/release-windows.yml') -Raw
+        $patternLines = @(
+            $workflow -split "`r?`n" |
+                Where-Object { $_ -match '^\s*\$versionPattern = ' }
+        )
+        $patternLines.Count | Should -Be 1
+        $script:WorkflowVersionPattern =
+            (($patternLines[0] -replace '^\s*\$versionPattern = ', '').Trim()).Trim("'")
+        $script:ReleaseWindowsWorkflow = $workflow
+    }
+
+    It 'classifies <Version> consistently in the workflow and channel script' `
+        -TestCases @(
+            @{
+                Version = '0.3.0-preview.10'
+                Valid = $true
+                Prerelease = $true
+                Channel = 'win-x64-preview'
+            },
+            @{
+                Version = '1.0.0'
+                Valid = $true
+                Prerelease = $false
+                Channel = 'win-x64'
+            },
+            @{
+                Version = '1.0.0+sha.abc'
+                Valid = $true
+                Prerelease = $false
+                Channel = 'win-x64'
+            },
+            @{
+                Version = '1.0.0-beta'
+                Valid = $true
+                Prerelease = $true
+                Channel = 'win-x64-preview'
+            },
+            @{
+                Version = '1.0.0-rc.1+abc'
+                Valid = $true
+                Prerelease = $true
+                Channel = 'win-x64-preview'
+            },
+            @{ Version = '01.0.0'; Valid = $false },
+            @{ Version = '1.0.0.0'; Valid = $false },
+            @{ Version = '1.0.0-rc..1'; Valid = $false },
+            @{ Version = '1.0.0-01'; Valid = $false },
+            @{ Version = '1.0.0+'; Valid = $false }
+        ) {
+        param($Version, $Valid, $Prerelease, $Channel)
+
+        $workflowMatch = [regex]::Match($Version, $script:WorkflowVersionPattern)
+        $workflowMatch.Success | Should -Be $Valid
+        if ($Valid) {
+            $workflowMatch.Groups['prerelease'].Success | Should -Be $Prerelease
+            & $script:ChannelScript -Version $Version | Should -Be $Channel
+        }
+        else {
+            { & $script:ChannelScript -Version $Version } |
+                Should -Throw '*not a supported semantic version*'
+        }
+    }
+
+    It 'keeps literal prerelease flags inside the controlled argument array' {
+        $start = $script:ReleaseWindowsWorkflow.IndexOf(
+            'gh release create $env:RELEASE_TAG',
+            [StringComparison]::Ordinal)
+        $start | Should -BeGreaterOrEqual 0
+        $end = $script:ReleaseWindowsWorkflow.IndexOf(
+            '--notes-file',
+            $start,
+            [StringComparison]::Ordinal)
+        $end | Should -BeGreaterThan $start
+        $command = $script:ReleaseWindowsWorkflow.Substring($start, $end - $start)
+
+        $command | Should -Not -Match '--prerelease'
+        $script:ReleaseWindowsWorkflow |
+            Should -Match '\$prereleaseArguments \+= ''--prerelease'''
+    }
+}
