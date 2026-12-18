@@ -45,7 +45,6 @@ public sealed partial class HomePage : Page
         FilterPanel.UseLoadedRenameFilesRequested += FilterPanel_UseLoadedRenameFilesRequested;
         FilterPanel.SendFilteredFilesRequested += FilterPanel_SendFilteredFilesRequested;
         FilterPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
-        SfvPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         ListPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         HomeContentGrid.ContextRequested += HomeContentGrid_ContextRequested;
         UpdateDatasourceMenuAvailability();
@@ -870,7 +869,7 @@ public sealed partial class HomePage : Page
         if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
             return "Subtitles";
         if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
-            return "SFV";
+            return "Checksums";
         if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
             return "Filter";
         if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
@@ -1036,7 +1035,7 @@ public sealed partial class HomePage : Page
                 continue;
 
             if (row.ContentTemplateRoot is FrameworkElement { ContextFlyout: MenuFlyout menu } target &&
-                menu.Items.FirstOrDefault() is MenuFlyoutItem { Tag: string { Length: > 0 } })
+                menu.Items.FirstOrDefault() is MenuFlyoutItem { Tag: string { Length: > 0 } or SfvFileItemViewModel })
             {
                 args.Handled = true;
                 menu.ShowAt(target);

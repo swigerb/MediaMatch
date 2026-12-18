@@ -8,6 +8,44 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class ListPanelViewModelTests
 {
     [Fact]
+    public void LoadedFiles_EditsUpdatePreviewAndInvalidateStaleExportsWithoutWritingSources()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var first = Path.Combine(directory.FullName, "first.mkv");
+            var second = Path.Combine(directory.FullName, "second.mp4");
+            File.WriteAllText(first, "first");
+            File.WriteAllText(second, "second");
+            var vm = CreateViewModel(new ScribanExpressionEngine());
+            vm.AddFiles([first, second]);
+            vm.Files.Select(file => file.Output).Should().Equal("Sequence - 01", "Sequence - 02");
+            vm.Pattern = "{i} - {fn}{ext}";
+            vm.StartNumber = 3;
+            vm.StepNumber = 4;
+            vm.Files.Select(file => file.Output).Should().Equal("3 - first.mkv", "7 - second.mp4");
+            vm.CanExport.Should().BeTrue();
+            vm.Pattern = "{bad";
+            vm.CanExport.Should().BeFalse();
+            vm.Files.Should().OnlyContain(file => file.Output == "");
+            vm.PatternValidationMessage.Should().Contain("Unbalanced");
+            vm.Pattern = "{folder} - {file}";
+            vm.Files[0].Output.Should().Be($"{directory.Name} - first.mkv");
+            vm.StartNumber = int.MaxValue;
+            vm.CanExport.Should().BeFalse();
+            vm.PatternValidationMessage.Should().Contain("too large");
+            vm.StartNumber = 1;
+            vm.CanExport.Should().BeTrue();
+            File.ReadAllText(first).Should().Be("first");
+            File.ReadAllText(second).Should().Be("second");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void ApplyPattern_GeneratedSequence_UsesStartStepAndInclusiveEnd()
     {
         var vm = CreateViewModel(new ScribanExpressionEngine());

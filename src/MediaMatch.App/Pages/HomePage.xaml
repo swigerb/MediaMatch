@@ -105,7 +105,6 @@
                     <VisualState.Setters>
                         <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
-                        <Setter Target="SfvMode.Text" Value="SFV" />
                         <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
                         <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
@@ -131,7 +130,6 @@
                     <VisualState.Setters>
                         <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
                         <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
-                        <Setter Target="SfvMode.Text" Value="SFV" />
                         <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
                         <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
                         <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
@@ -282,12 +280,11 @@
                                      AutomationProperties.AcceleratorKey="Control+3"
                                      AutomationProperties.AutomationId="HomeModeSubtitles"
                                      AutomationProperties.HelpText="Preview feature" />
-                    <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
-                                     ToolTipService.ToolTip="SFV verification (Preview)"
-                                     AutomationProperties.Name="SFV verification mode"
+                    <SelectorBarItem x:Name="SfvMode" Text="Checksums"
+                                     ToolTipService.ToolTip="Calculate and verify checksums"
+                                     AutomationProperties.Name="Checksums"
                                      AutomationProperties.AcceleratorKey="Control+4"
-                                     AutomationProperties.AutomationId="HomeModeSfv"
-                                     AutomationProperties.HelpText="Preview feature" />
+                                     AutomationProperties.AutomationId="HomeModeSfv" />
                     <SelectorBarItem x:Name="FilterMode" Text="Filter"
                                      AutomationProperties.Name="Filter mode"
                                      AutomationProperties.AcceleratorKey="Control+5"

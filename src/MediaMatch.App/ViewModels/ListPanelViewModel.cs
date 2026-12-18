@@ -19,6 +19,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     private const int MaxGeneratedItems = 10_000;
     private readonly IExpressionEngine? _expressionEngine;
     private readonly ILogger<ListPanelViewModel> _logger;
+    private string? _previewError;
 
     /// <summary>Gets the collection of generated or real file list entries.</summary>
     public ObservableCollection<ListFileItemViewModel> Files { get; } = [];
@@ -49,8 +50,8 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     /// <summary>Gets a value indicating whether any list entries exist.</summary>
     public bool HasFiles => Files.Count > 0;
 
-    /// <summary>Gets a value indicating whether the collection contains existing files.</summary>
-    public bool HasRealFiles => Files.Any(file => !file.IsGenerated && File.Exists(file.FilePath));
+    /// <summary>Real rows stay in file mode even if the source disappears during editing.</summary>
+    public bool HasRealFiles => Files.Count > 0 && !Files[0].IsGenerated;
 
     /// <summary>Gets a value indicating whether the collection contains generated entries.</summary>
     public bool IsGeneratedList => Files.Count > 0 && !HasRealFiles;
@@ -100,27 +101,26 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                     out var error))
                 return error ?? "Invalid pattern.";
 
-            return GetSequenceValidationMessage();
+            return _previewError ?? GetSequenceValidationMessage();
         }
     }
 
     /// <summary>Gets a value indicating whether the sequence can be generated.</summary>
     public bool CanGenerate =>
-        IsPatternValid &&
-        string.IsNullOrEmpty(GetSequenceValidationMessage());
+        string.IsNullOrEmpty(PatternValidationMessage);
 
     /// <summary>Gets a value indicating whether real files can be sent to Rename.</summary>
     public bool CanSendToRename => GetRealFilePaths().Count > 0;
 
     /// <summary>Gets a value indicating whether list output can be exported.</summary>
     public bool CanExport =>
-        Files.Count > 0 &&
+        Files.Count > 0 && CanGenerate &&
         Files.All(file => !string.IsNullOrWhiteSpace(file.Output));
 
     public string ShellStatusMessage =>
-        string.IsNullOrWhiteSpace(StatusMessage)
-            ? "Load files, or generate a sequence to export."
-            : StatusMessage;
+        !string.IsNullOrWhiteSpace(StatusMessage) ? StatusMessage :
+        HasRealFiles ? "Preview only. Send the source files to Rename to review changes." :
+        "Load files, or generate a sequence to export.";
 
     public string ShellStatusMetrics =>
         HasRealFiles
@@ -145,17 +145,15 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     {
         _expressionEngine = expressionEngine;
         _logger = logger ?? NullLogger<ListPanelViewModel>.Instance;
-
-        Files.CollectionChanged += (_, _) => NotifyListStateChanged();
     }
 
-    partial void OnPatternChanged(string value) => NotifyValidationChanged();
+    partial void OnPatternChanged(string value) => RefreshPreview();
 
-    partial void OnStartNumberChanged(int value) => NotifyValidationChanged();
+    partial void OnStartNumberChanged(int value) => RefreshPreview();
 
-    partial void OnStepNumberChanged(int value) => NotifyValidationChanged();
+    partial void OnStepNumberChanged(int value) => RefreshPreview();
 
-    partial void OnToNumberChanged(int value) => NotifyValidationChanged();
+    partial void OnToNumberChanged(int value) => RefreshPreview();
 
     /// <summary>Adds existing files and removes generated placeholders.</summary>
     public void AddFiles(IEnumerable<string> filePaths)
@@ -176,8 +174,7 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             {
                 FileName = file.Name,
                 FilePath = file.FullName,
-                FolderName = file.Directory?.Name ?? string.Empty,
-                Output = file.Name
+                FolderName = file.Directory?.Name ?? string.Empty
             });
         }
 
@@ -196,19 +193,38 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             if (existing.Add(file.FilePath))
                 Files.Add(file);
         }
+        RefreshPreview();
+    }
+
+    private void RefreshPreview()
+    {
+        _previewError = null;
+        StatusMessage = string.Empty;
+        if (HasRealFiles)
+        {
+            ApplyPattern();
+            return;
+        }
+        else if (IsGeneratedList)
+        {
+            // Generated sequences require an explicit action; don't export stale output.
+            Files.Clear();
+        }
+
+        NotifyListStateChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanGenerate))]
     private void ApplyPattern()
     {
+        _previewError = null;
         if (!CanGenerate)
         {
-            StatusMessage = PatternValidationMessage;
+            foreach (var file in Files)
+                file.Output = string.Empty;
+            NotifyListStateChanged();
             return;
         }
-
-        if (_expressionEngine is null)
-            return;
 
         try
         {
@@ -240,16 +256,18 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
                     Files.Add(item);
             }
 
-            StatusMessage = IsGeneratedList
-                ? $"Generated {Files.Count} list item(s)."
-                : $"Applied pattern to {Files.Count} file(s).";
+            StatusMessage = IsGeneratedList ? "Sequence ready to export." : string.Empty;
         }
         catch (Exception ex) when (
-            ex is ArgumentException or InvalidOperationException or OverflowException)
+            ex is ArgumentException or InvalidOperationException or OverflowException
+                or Scriban.Syntax.ScriptRuntimeException)
         {
             _logger.LogWarning(ex, "List pattern could not be applied");
-            StatusMessage = ex.Message;
+            _previewError = ex is OverflowException ? "The sequence number is too large." : ex.Message;
+            foreach (var file in Files)
+                file.Output = string.Empty;
         }
+        NotifyListStateChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanSendToRename))]
@@ -276,7 +294,9 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
     private void Clear()
     {
         Files.Clear();
+        _previewError = null;
         StatusMessage = string.Empty;
+        NotifyListStateChanged();
     }
 
 #if WINDOWS
@@ -413,16 +433,9 @@ public partial class ListPanelViewModel : ViewModelBase, IHomePanelStatusProvide
             .Select(file => file.FilePath)
             .ToArray();
 
-    private void NotifyValidationChanged()
-    {
-        OnPropertyChanged(nameof(IsPatternValid));
-        OnPropertyChanged(nameof(PatternValidationMessage));
-        OnPropertyChanged(nameof(CanGenerate));
-        ApplyPatternCommand.NotifyCanExecuteChanged();
-    }
-
     private void NotifyListStateChanged()
     {
+        OnPropertyChanged(nameof(IsPatternValid));
         OnPropertyChanged(nameof(HasFiles));
         OnPropertyChanged(nameof(HasRealFiles));
         OnPropertyChanged(nameof(IsGeneratedList));

@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,12 +17,25 @@ public sealed partial class MediaInfoInspectorDialog : ContentDialog
     {
         ViewModel = viewModel;
         InitializeComponent();
+        Opened += (_, _) =>
+        {
+            UpdateContentHeight(XamlRoot);
+            XamlRoot.Changed += Root_Changed;
+        };
+        Closed += (_, _) => XamlRoot.Changed -= Root_Changed;
 
         if (!string.IsNullOrEmpty(filePath))
         {
             Loaded += async (_, _) => await ViewModel.LoadFileCommand.ExecuteAsync(filePath);
         }
     }
+
+    private void Root_Changed(XamlRoot sender, XamlRootChangedEventArgs args) =>
+        UpdateContentHeight(sender);
+
+    // Keep scrolling inside the active stream list, clear of the title and Close row.
+    private void UpdateContentHeight(XamlRoot root) =>
+        InspectorRoot.MaxHeight = Math.Max(0, root.Size.Height - 216);
 
     private async void OpenFile_Click(object sender, RoutedEventArgs e)
     {
@@ -42,9 +56,12 @@ public sealed partial class MediaInfoInspectorDialog : ContentDialog
     private void CopyToClipboard_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.CopyToClipboardCommand.Execute(null);
+        LiveRegionAnnouncer.Raise(MediaInfoCopyStatus, ViewModel.CopyStatus);
     }
 
     // x:Bind helpers
+    public bool CanOpenFile(bool isLoading) => !isLoading;
+
     public Visibility BoolToVisibility(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
 

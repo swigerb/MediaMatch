@@ -10,6 +10,43 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class FilterPanelViewModelTests
 {
     [Fact]
+    public void FilterCounts_SearchAndReload_CountsOtherCategoriesAndHandsOffOnlyVisibleFiles()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var song = Path.Combine(directory, "Opening.flac");
+            var subtitle = Path.Combine(directory, "Opening.srt");
+            var extra = Path.Combine(directory, "Closing.srt");
+            foreach (var path in new[] { song, subtitle, extra })
+                File.WriteAllText(path, "file");
+            var vm = new FilterPanelViewModel();
+            vm.AddFiles([song, subtitle, extra]);
+            vm.SubtitlesLabel.Should().Be("Subtitles (2)");
+            vm.SelectedFile = vm.Files[0];
+            vm.IncludeSubtitles = true;
+            vm.SearchText = "Opening";
+            vm.SelectedFile.Should().BeNull();
+            vm.MusicLabel.Should().Be("Music (1)");
+            vm.SubtitlesLabel.Should().Be("Subtitles (1)");
+            vm.GetFilteredFilePaths().Should().Equal(subtitle);
+
+            vm.ClearCommand.Execute(null);
+            vm.SubtitlesLabel.Should().Be("Subtitles (0)");
+            vm.UseLoadedRenameFiles([song, song]);
+            vm.SelectedFile = vm.FilteredFiles.Single();
+            vm.SelectedTabIndex = 4;
+            vm.ShellStatusMetrics.Should().Contain("Parsed Filename");
+            vm.MusicLabel.Should().Be("Music (1)");
+            vm.GetFilteredFilePaths().Should().Equal(song);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
     public void SelectedFileChanged_RefreshesLocalDetailsAndClearResetsThem()
     {
         var directory = CreateTempDirectory();
