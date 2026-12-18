@@ -130,15 +130,19 @@ Describe 'WinGet package notice verification' {
         function Invoke-SmokeStep {
             param(
                 [AllowNull()]
-                [string]$VersionOutput
+                [object]$VersionOutput
             )
 
             $fakeCliPath = Join-Path $script:TestRoot 'fake-cli.cmd'
-            @(
+            $fakeCli = @(
                 '@echo off'
                 'if "%~1"=="--version" ('
-                '  if not defined FAKE_CLI_VERSION exit /b 0'
-                '  echo %FAKE_CLI_VERSION%'
+            )
+            if ($null -ne $VersionOutput) {
+                $fakeCli += @($VersionOutput -split "`r?`n" |
+                    ForEach-Object { "  echo $_" })
+            }
+            $fakeCli += @(
                 '  exit /b 0'
                 ')'
                 'if "%~1"=="--help" exit /b 0'
@@ -147,7 +151,8 @@ Describe 'WinGet package notice verification' {
                 '  exit /b 0'
                 ')'
                 'exit /b 1'
-            ) | Set-Content -LiteralPath $fakeCliPath
+            )
+            $fakeCli | Set-Content -LiteralPath $fakeCliPath
 
             $zipPath = Join-Path $script:TestRoot 'smoke-package.zip'
             Compress-Archive `
@@ -156,16 +161,9 @@ Describe 'WinGet package notice verification' {
 
             $previousRunnerTemp = $env:RUNNER_TEMP
             $previousReleaseVersion = $env:RELEASE_VERSION
-            $previousFakeCliVersion = $env:FAKE_CLI_VERSION
             try {
                 $env:RUNNER_TEMP = $script:SmokeRunnerTemp
                 $env:RELEASE_VERSION = '1.0.0'
-                if ($null -eq $VersionOutput) {
-                    Remove-Item Env:FAKE_CLI_VERSION -ErrorAction SilentlyContinue
-                }
-                else {
-                    $env:FAKE_CLI_VERSION = $VersionOutput
-                }
 
                 # Only the executable path is replaced; all other smoke-block
                 # lines are extracted directly from the workflow.
@@ -186,12 +184,6 @@ Describe 'WinGet package notice verification' {
                 }
                 else {
                     $env:RELEASE_VERSION = $previousReleaseVersion
-                }
-                if ($null -eq $previousFakeCliVersion) {
-                    Remove-Item Env:FAKE_CLI_VERSION -ErrorAction SilentlyContinue
-                }
-                else {
-                    $env:FAKE_CLI_VERSION = $previousFakeCliVersion
                 }
             }
         }
@@ -408,6 +400,34 @@ Describe 'WinGet package notice verification' {
     It 'rejects the smoke CLI version with a non-hex suffix' {
         $result = Invoke-SmokeStep `
             -VersionOutput ('1.0.0+' + ('g' * 40 -join ''))
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
+    }
+
+    It 'rejects the smoke CLI version with a prerelease suffix' {
+        $result = Invoke-SmokeStep -VersionOutput '1.0.0-preview.1'
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
+    }
+
+    It 'rejects the smoke CLI version with a fourth component' {
+        $result = Invoke-SmokeStep -VersionOutput '1.0.0.0'
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
+    }
+
+    It 'rejects the smoke CLI version when dots are used as metacharacters' {
+        $result = Invoke-SmokeStep -VersionOutput '1x0x0'
+
+        $result.Succeeded | Should -BeFalse
+        $result.Output | Should -Match "does not match '1\.0\.0'"
+    }
+
+    It 'rejects multi-line smoke CLI version output' {
+        $result = Invoke-SmokeStep -VersionOutput "1.0.0`nunexpected"
 
         $result.Succeeded | Should -BeFalse
         $result.Output | Should -Match "does not match '1\.0\.0'"
