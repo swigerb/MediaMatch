@@ -1007,7 +1007,9 @@ public sealed class WindowsReleaseWorkflowTests
 
         using var fixture = new WindowsReleaseFixture();
         fixture.MutateNupkgInnerAssembly();
-        fixture.Verify(expectedSuccess: false, expectedError: "ProductVersion");
+        fixture.Verify(
+            expectedSuccess: false,
+            expectedError: "Nupkg MediaMatch.App.dll ProductVersion");
     }
 
     private sealed class NativePathCommandFixture : IDisposable
@@ -1689,7 +1691,43 @@ public sealed class WindowsReleaseWorkflowTests
                     "MediaMatch.Desktop-win-x64-preview-Setup.exe");
                 File.Copy(systemBinary, setupPath, true);
             }
+            var signature = ProcessSignatureStatus(
+                Path.Combine(_expected, "MediaMatch.Desktop-win-x64-preview-Setup.exe"));
+            signature.Should().Be(
+                "Valid",
+                "the live Authenticode fixture must not pass an unsigned or unknown status");
             RefreshReleaseMetadata();
+        }
+
+        private static string ProcessSignatureStatus(string path)
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "pwsh",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-NoLogo");
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-NonInteractive");
+            start.ArgumentList.Add("-Command");
+            start.ArgumentList.Add(
+                "$signature = Get-AuthenticodeSignature -LiteralPath " +
+                $"'{path.Replace("'", "''")}'; Write-Output $signature.Status");
+
+            using var process = Process.Start(start) ??
+                throw new InvalidOperationException("Unable to start pwsh.");
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            process.ExitCode.Should().Be(
+                0,
+                "stdout: {0}\nstderr: {1}",
+                stdout,
+                stderr);
+            return stdout.Trim();
         }
 
         public void MutateNupkgPayload(string mutation)

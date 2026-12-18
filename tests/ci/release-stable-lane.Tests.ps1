@@ -1,6 +1,84 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+Describe 'GitHub release visibility retry' {
+    BeforeAll {
+        $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+        $script:RetryScript = Join-Path $script:RepoRoot `
+            'scripts/release/Invoke-GhReleaseWithVisibilityRetry.ps1'
+        $script:Workflow = Join-Path $script:RepoRoot `
+            '.github/workflows/release-windows.yml'
+    }
+
+    BeforeEach {
+        $script:TestRoot = Join-Path $env:TEMP "MediaMatch-tests/release-retry-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $script:TestRoot | Out-Null
+        $script:FakeGh = Join-Path $script:TestRoot 'gh.ps1'
+        $script:CountFile = Join-Path $script:TestRoot 'gh-count.txt'
+        @'
+param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArguments)
+$count = if (Test-Path -LiteralPath $env:FAKE_GH_COUNT_FILE) {
+    [int](Get-Content -LiteralPath $env:FAKE_GH_COUNT_FILE -Raw)
+} else {
+    0
+}
+$count++
+Set-Content -LiteralPath $env:FAKE_GH_COUNT_FILE -Value $count
+if ($count -eq 1) {
+    Write-Output 'release not found'
+    exit 1
+}
+Write-Output 'release upload succeeded'
+exit 0
+'@ | Set-Content -LiteralPath $script:FakeGh
+    }
+
+    AfterEach {
+        Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
+        Remove-Item Env:FAKE_GH_COUNT_FILE -ErrorAction SilentlyContinue
+    }
+
+    It 'retries extracted assets until gh reports release visibility' {
+        $env:FAKE_GH_COUNT_FILE = $script:CountFile
+        {
+            & $script:RetryScript `
+                -Arguments @('upload', 'v1.0.0', 'MediaMatch.zip') `
+                -GhPath $script:FakeGh `
+                -WaitSeconds 2 `
+                -PollIntervalSeconds 0.01
+        } | Should -Not -Throw
+
+        [int](Get-Content -LiteralPath $script:CountFile -Raw) |
+            Should -Be 2
+    }
+
+    It 'does not retry gh failures outside release visibility' {
+        $otherFakeGh = Join-Path $script:TestRoot 'other-gh.ps1'
+        @'
+param([Parameter(ValueFromRemainingArguments = $true)][string[]]$CliArguments)
+Write-Output 'authentication required'
+exit 1
+'@ | Set-Content -LiteralPath $otherFakeGh
+
+        {
+            & $script:RetryScript `
+                -Arguments @('upload', 'v1.0.0', 'MediaMatch.zip') `
+                -GhPath $otherFakeGh `
+                -WaitSeconds 2 `
+                -PollIntervalSeconds 0.01
+        } | Should -Throw '*authentication required*'
+    }
+
+    It 'workflow uses the extracted retry script for upload and download' {
+        $workflow = Get-Content -LiteralPath $script:Workflow -Raw
+        $workflow | Should -Match 'Invoke-GhReleaseWithVisibilityRetry\.ps1'
+        ($workflow.Split("`n") |
+            Where-Object { $_ -match 'Invoke-GhReleaseWithVisibilityRetry\.ps1' }).Count |
+            Should -Be 2
+        $workflow | Should -Not -Match 'function\s+Invoke-GhReleaseWithVisibilityRetry'
+    }
+}
+
 Describe 'Stable release state assertion' {
     BeforeAll {
         $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
