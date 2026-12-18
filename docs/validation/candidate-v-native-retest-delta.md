@@ -5,8 +5,10 @@ This document applies the existing
 Candidate V on two disposable Windows 11 PCs. It does not replace the U runbook,
 and it makes no hosted or native acceptance claim.
 
-Candidate V is the re-cut 1.0.0 candidate at PR #215. The coordinator freezes
-one source SHA and one tree for both architectures before testing.
+Candidate V is the re-cut 1.0.0 candidate from
+`swigerb-integration-1-1` and PR #215. The coordinator freezes one source SHA
+and one tree for both architectures before testing; do not infer the build from
+the PR title or a package label.
 
 ## Identity substitutions
 
@@ -35,6 +37,12 @@ release-workflow artifact only counts after the source, tree, package identity,
 and installer hash are reconciled by the U runbook's `IDENTITY-POST` procedure.
 
 ## PC-X64
+
+Apply U runbook sections 2 (Ground rules), 3.1 (Candidate identity), and 3.3
+(Isolated profile setup) unchanged, substituting the Candidate V values above.
+For the x64 build, section 3.2 may be satisfied by the coordinator-published
+release-workflow artifact reconciled by U section 3.4 (`IDENTITY-POST`) or by a
+Route A build made on an x64 PC from exact `<V>`.
 
 Use the whole U runbook unchanged, substituting the Candidate V identity and
 asset names above. Keep the U test IDs, procedures, PASS/FAIL criteria, evidence
@@ -77,7 +85,41 @@ as above. A provider, alias, or platform capability that cannot be created is
 ### V-191: focus recovery
 
 Retest the Match-cancel and History-revert follow-ups from #191 and PR #207.
-Do not reduce this to a source-text or unit-test result.
+Do not reduce this to a source-text or unit-test result. Use the installed
+`<V>` Setup for every step; do not use PR #207's historical head or launch
+profile.
+
+For the installed-build History failure setup:
+
+1. Start from a disposable profile with `MEDIAMATCH_SETTINGS_DIR` unset, so
+   the lock is `%LOCALAPPDATA%\MediaMatch\undo.json.lock`.
+2. Apply a search filter and successfully revert one session.
+3. Without navigating away, select a second filtered session.
+4. Hold the lock from a separate non-elevated PowerShell process:
+
+   ```powershell
+   $lockPath = Join-Path "$env:LOCALAPPDATA\MediaMatch" "undo.json.lock"
+   Write-Host "Holding $lockPath"
+   $lock = [System.IO.File]::Open(
+       $lockPath,
+       [System.IO.FileMode]::OpenOrCreate,
+       [System.IO.FileAccess]::ReadWrite,
+       [System.IO.FileShare]::None)
+   try {
+       Write-Host "Confirm Revert, then press Enter only after the error appears."
+       [void][Console]::ReadLine()
+   } finally {
+       $lock.Dispose()
+   }
+   ```
+
+5. Invoke Revert while the lock is held. Keep it held until the visible
+   `Revert error:` status appears or for at least 60 seconds. Release the lock
+   after the observation. Treat any lock path other than
+   `%LOCALAPPDATA%\MediaMatch\undo.json.lock` as an invalid setup.
+
+PR #207 is a reference for the fallback order and stale-result rules, not the
+build identity or launch profile.
 
 For Match cancellation, verify final keyboard focus recovers to the affected
 review row or its actionable review control after cancellation, never
@@ -123,20 +165,50 @@ review the plan, and select Apply.
 PASS requires:
 
 - exactly the shipped inline conflict row, not a separate File Conflict dialog;
-- recovery is limited to Edit filename, Choose another folder, and Skip;
+- the visible recovery controls are `Edit filename`, `Choose folder`, and `Skip`;
+- the controls have AutomationIds `EditConflictFileNameButton`,
+  `ChooseConflictFolderButton`, and `SkipConflictButton`; `Choose folder` has
+  the accessible name `Choose another destination folder`;
 - no overwrite action is reachable;
 - unresolved conflict state blocks Apply;
 - keyboard focus and AutomationIds make all three recovery choices operable;
 - Cancel or Skip leaves the source and existing destination unchanged.
+  Capture the conflict row in Light, Dark, and High Contrast at 520x640 DIP;
+  verify Narrator can read the row and the available recovery actions.
 
 The dialog and its dead view model must remain absent. Native absence evidence
 is recorded when the dialog cannot be opened and no dialog appears.
 
 ## PC-ARM64: Snapdragon Surface Laptop
 
-The ARM64 PC must be native ARM64 Windows, not x64 emulation. Before installing,
-uninstall any x64 MediaMatch desktop package. Do not launch or repackage by
-substituting the x64 Setup.
+The ARM64 PC must be native ARM64 Windows, not x64 emulation.
+
+Apply U runbook sections 2 (Ground rules), 3.1 (Candidate identity), and 3.3
+(Isolated profile setup) unchanged, substituting ARM64 Setup and channel names.
+Before installation, preflight both `%LOCALAPPDATA%\MediaMatch` and
+`%LOCALAPPDATA%\MediaMatch.Desktop`. If either exists on a real or undisposable
+profile, STOP or use a clean disposable image; do not back up or merge it.
+Do not uninstall x64 MediaMatch during the preflight. `Uninstall` is separate
+from T17 and is a valid switch step only for a machine already running x64
+MediaMatch. For PC-ARM64 evidence, the clean absent-profile T17 case requires a
+pristine image with neither default path present; the synthetic seeded T17
+case is run only on a reset disposable image by pre-seeding
+`%LOCALAPPDATA%\MediaMatch` with synthetic sentinels as U section 3.3/T17
+require. T17-absent and T17-seeded remain separate PASS cases.
+
+Obtain the ARM64 Setup by one of these routes and reconcile it by U section 3.4
+(`IDENTITY-POST`):
+
+1. **Coordinator build:** use the exact ARM64 Setup and full NUPKG handed off
+   on PR #215, with matching source `<V>`, tree `<V tree>`, and SHA-256 values.
+2. **Route A x64-PC build:** build exact `<V>` on an x64 PC with
+   `pack-windows.ps1 -RuntimeIdentifier win-arm64`, preserve the same
+   `MediaMatch.Desktop` package identity and `<V>` source/tree, then hand that
+   artifact to the ARM64 PC as the exact-build candidate.
+
+Do not fetch a local script, another revision, or an arbitrary workflow artifact.
+The ARM64 Setup actually installed must be the SHA-bound artifact reconciled in
+the evidence and by `IDENTITY-POST`.
 
 ### ARM-ID: architecture and package identity
 
@@ -148,17 +220,30 @@ Verify:
    contains channel `win-arm64`;
 3. Task Manager > Details > Architecture shows `ARM64` for the running
    MediaMatch process, not `x64`;
-4. run:
+4. require PowerShell 7 (`pwsh`) and download the exact `<V>` script without
+   cloning or using a local checkout:
 
    ```powershell
-   & .\scripts\release\Assert-WindowsPeArchitecture.ps1 `
+   $script = "$env:TEMP\Assert-WindowsPeArchitecture.ps1"
+   Invoke-WebRequest `
+     -Uri "https://raw.githubusercontent.com/swigerb/MediaMatch/<V>/scripts/release/Assert-WindowsPeArchitecture.ps1" `
+     -OutFile $script
+   Get-FileHash -Algorithm SHA256 $script
+   pwsh -NoProfile -ExecutionPolicy Bypass -File $script `
      -Directory "$env:LOCALAPPDATA\MediaMatch.Desktop\current" `
      -RuntimeIdentifier win-arm64
    ```
 
+   Record the script download SHA-256 under
+   `PC-ARM64/identity/` and save the `pwsh` output as evidence.
+
 PASS requires the script to complete without incompatible PE findings and
-the Task Manager process architecture to be `ARM64`. If either check is
-impossible or contradictory, ARM-ID is BLOCKED or FAIL rather than PASS.
+the Task Manager process architecture to be `ARM64`. If `pwsh` 7 is absent,
+the exact `<V>` script cannot be downloaded, or the script SHA-256 cannot be
+recorded, ARM-ID is BLOCKED. Windows PowerShell 5.1 is not a substitute. If
+script or process evidence is contradictory, ARM-ID is FAIL rather than PASS.
+Optionally, right-click the Details column header and choose **Select columns**
+then enable **Architecture**.
 
 ### ARM-SMOKE
 
@@ -176,8 +261,8 @@ Run these U runbook tests as an ARM64 subset. Required tests are marked first:
 | T9/T10 | Required | Match cancel and History revert focus |
 | T11 | Required | settings persistence |
 | T12/U-NAR | Required | live-region UIA and human Narrator evidence |
-| T13 | Optional | rename/case behavior if not covered by T7 |
-| T14 | Optional | local-index progress smoke |
+| T13 | Optional | U T13 real Explorer drag-and-drop; BLOCKED unless a real physical Explorer drag is available |
+| T14 | Optional | U T14 Narrator and UIA; UIA may be recorded separately, but audio or a verbatim maintainer/Narrator transcript is required |
 | T16 | Optional | bounded console stream |
 | U-B | Optional | console chord and 520x640 layout |
 | U-68 | Optional | UIA cancellation repetition |
@@ -185,6 +270,8 @@ Run these U runbook tests as an ARM64 subset. Required tests are marked first:
 | U-39 | Optional | real Explorer folder drop; required only if a real physical drop is available |
 | V-190 | Required | aliases, no-op, no clobber, negative control |
 | V-191 | Required | native focus and Narrator recovery |
+| V-131 | Optional | subtitle summary/live-region status and local-index progress; Narrator ownership is required |
+| V-195 | Optional | inline conflict row, visible and accessible recovery controls, and unresolved-Apply block |
 | T17 | Required | absent-profile and seeded-profile uninstall behavior |
 
 U-UP does not apply because no ARM64 preview.9 package existed. U-UP evidence
@@ -229,6 +316,7 @@ evidence/
       tree.txt
       arm64-setup-sha256.txt
     screenshots/
+    narrator/
 ```
 
 Each PC's `README.md` must include:
@@ -243,13 +331,17 @@ Each PC's `README.md` must include:
 - screen resolution and scale;
 - exact test verdicts and evidence timestamps.
 
+Record human Narrator evidence in a separate `narrator/` folder containing
+audio or an exact verbatim maintainer/Narrator transcript with timestamps.
+UIA observations do not prove speech.
+
 A screenshot or audit run alone is not a sign-off. `NOT RUN` and `BLOCKED` are
 not success.
 
 ## Exact-build verdict and D-Q8 gate
 
 D-Q8 requires an explicit exact-build Kobayashi verdict per architecture.
-Microsoft Scout's two-PC run may provide observations, but only one of these
+Microsoft Scout's two-PC run may provide observations, but either of these
 satisfies the independent sign-off gate:
 
 1. a hosted UX-designer sign-off artifact whose `head_sha` and independent

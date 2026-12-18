@@ -31,7 +31,7 @@ The [command compatibility matrix](docs/cli-command-parity.md) separates current
 
 | Area | Status |
 |------|--------|
-| Native Windows GUI | **Preview source; planned for 1.0** — Windows 11 x64 only in the stable scope |
+| Native Windows GUI | **Preview source; 1.0 packages prepared** — Windows 11 x64 and native ARM64 packages; native acceptance pending |
 | Automatic matching | **Preview** — validated title/year and episode identity, including bounded date/folder hints; ambiguous matches require explicit selection and GUI rows require review |
 | Local NFO/XML and offline metadata | **Preview** — recognized, identity-complete sidecars are checked locally before online providers; incomplete or unrelated XML produces no match |
 | Subtitles | **Preview/gated** — language/extension mapping and destination checks have source coverage; native panel acceptance remains open ([#23](https://github.com/swigerb/MediaMatch/issues/23)) |
@@ -154,8 +154,8 @@ These helpers are implemented components, not a claim that every entry point use
 
 | Platform or route | 1.0 support status | Availability and limitations |
 |---|---|---|
-| **Windows 11 x64 WinUI GUI** | Supported target | Setup package route; installer behavior and upgrade evidence must be verified before delivery. |
-| **Windows 11 ARM64 WinUI GUI** | 1.0 Candidate V | Native `win-arm64` Velopack package alongside the x64 package; Snapdragon-native acceptance is a maintainer verification gate. |
+| **Windows 11 x64 WinUI GUI** | Supported target (native acceptance pending) | Setup package route; installer behavior and upgrade evidence must be verified before delivery. |
+| **Windows 11 ARM64 WinUI GUI** | Supported target (native acceptance pending) | Native `win-arm64` Velopack package alongside the x64 package; Snapdragon-native acceptance is a maintainer verification gate. |
 | **CLI win-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
 | **CLI linux-x64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
 | **CLI osx-arm64** | Supported once extracted-archive proof exists | Framework-dependent; requires the matching .NET 11 runtime and the whole extracted folder. |
