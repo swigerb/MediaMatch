@@ -66,6 +66,25 @@ Describe 'Windows Velopack release channel' {
             }
         }
 
+        function New-ResourceOnlyPe {
+            [CmdletBinding(SupportsShouldProcess)]
+            param(
+                [Parameter(Mandatory)][string]$Path,
+                [Parameter(Mandatory)][uint16]$Machine
+            )
+
+            $bytes = [byte[]]::new(0x400)
+            [BitConverter]::GetBytes([uint16]0x5A4D).CopyTo($bytes, 0)
+            [BitConverter]::GetBytes([uint32]0x80).CopyTo($bytes, 0x3C)
+            [BitConverter]::GetBytes([uint32]0x00004550).CopyTo($bytes, 0x80)
+            [BitConverter]::GetBytes($Machine).CopyTo($bytes, 0x84)
+            [BitConverter]::GetBytes([uint16]0x00F0).CopyTo($bytes, 0x94)
+            [BitConverter]::GetBytes([uint16]0x020B).CopyTo($bytes, 0x98)
+            if ($PSCmdlet.ShouldProcess($Path, 'Create synthetic resource-only PE')) {
+                [IO.File]::WriteAllBytes($Path, $bytes)
+            }
+        }
+
         $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
         $script:ChannelScript = Join-Path $script:RepoRoot `
             'scripts/release/Get-WindowsVelopackChannel.ps1'
@@ -190,6 +209,114 @@ Describe 'Windows Velopack release channel' {
                 & $script:PeArchitectureScript `
                     -Directory $testRoot `
                     -RuntimeIdentifier 'win-arm64'
+            } | Should -Throw '*0x014C*'
+        }
+        finally {
+            Remove-Item -LiteralPath $testRoot -Recurse -Force
+        }
+    }
+
+    It 'accepts the exact Windows App SDK ARM64EC resource in an x64 payload' {
+        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-allow-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+        try {
+            $path = Join-Path `
+                $testRoot `
+                'Microsoft.Windows.Workloads.Resources_ec.dll'
+            New-ResourceOnlyPe -Path $path -Machine 0xAA64
+
+            $result = @(& $script:PeArchitectureScript `
+                -Directory $testRoot `
+                -RuntimeIdentifier 'win-x64')
+            $result.Count | Should -Be 1
+            $result[0].resourceOnly | Should -BeTrue
+        }
+        finally {
+            Remove-Item -LiteralPath $testRoot -Recurse -Force
+        }
+    }
+
+    It 'accepts x64 native PE and architecture-neutral IL in an x64 payload' {
+        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-valid-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+        try {
+            New-ResourceOnlyPe `
+                -Path (Join-Path $testRoot 'native.exe') `
+                -Machine 0x8664
+            Copy-Item `
+                -LiteralPath (Join-Path `
+                    ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) `
+                    'Accessibility.dll') `
+                -Destination (Join-Path $testRoot 'managed.dll')
+
+            $result = @(& $script:PeArchitectureScript `
+                -Directory $testRoot `
+                -RuntimeIdentifier 'win-x64')
+            $result.Count | Should -Be 2
+            @($result | Where-Object managedIl).Count | Should -Be 1
+        }
+        finally {
+            Remove-Item -LiteralPath $testRoot -Recurse -Force
+        }
+    }
+
+    It 'rejects ARM64EC resources with any non-exact allowlist name in x64' {
+        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-name-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+        try {
+            $path = Join-Path `
+                $testRoot `
+                'Microsoft.Windows.Workloads.Resources_ec.backup.dll'
+            New-ResourceOnlyPe -Path $path -Machine 0xAA64
+
+            {
+                & $script:PeArchitectureScript `
+                    -Directory $testRoot `
+                    -RuntimeIdentifier 'win-x64'
+            } | Should -Throw '*0xAA64*'
+        }
+        finally {
+            Remove-Item -LiteralPath $testRoot -Recurse -Force
+        }
+    }
+
+    It 'rejects other ARM64EC PE files in an x64 payload' {
+        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x64-arm64ec-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+        try {
+            $path = Join-Path $testRoot 'unexpected.dll'
+            New-ResourceOnlyPe -Path $path -Machine 0xAA64
+
+            {
+                & $script:PeArchitectureScript `
+                    -Directory $testRoot `
+                    -RuntimeIdentifier 'win-x64'
+            } | Should -Throw '*0xAA64*'
+        }
+        finally {
+            Remove-Item -LiteralPath $testRoot -Recurse -Force
+        }
+    }
+
+    It 'rejects x86 managed IL requiring 32-bit execution in an x64 payload' {
+        $testRoot = Join-Path $env:TEMP "MediaMatch-tests/pe-x86-x64-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+        try {
+            $path = Join-Path $testRoot 'managed-x86.dll'
+            Copy-Item `
+                -LiteralPath (Join-Path `
+                    ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) `
+                    'Accessibility.dll') `
+                -Destination $path
+            Set-ManagedPeHeader `
+                -Path $path `
+                -Machine 0x014C `
+                -AdditionalCorFlags 0x00000002
+
+            {
+                & $script:PeArchitectureScript `
+                    -Directory $testRoot `
+                    -RuntimeIdentifier 'win-x64'
             } | Should -Throw '*0x014C*'
         }
         finally {
