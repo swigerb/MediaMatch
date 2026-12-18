@@ -215,9 +215,9 @@ unimplemented non-safety capabilities:
 than being reinterpreted as a rename. The supported save flow is:
 
 ```console
-mediamatch rename <paths> --dry-run --save-plan reviewed-plan.json
-mediamatch rename --plan reviewed-plan.json
-mediamatch rename --plan reviewed-plan.json --yes
+MediaMatch.CLI rename <paths> --dry-run --save-plan reviewed-plan.json
+MediaMatch.CLI rename --plan reviewed-plan.json
+MediaMatch.CLI rename --plan reviewed-plan.json --yes
 ```
 
 `--dry-run` is recommended while inspecting a save, but `--save-plan` itself is
