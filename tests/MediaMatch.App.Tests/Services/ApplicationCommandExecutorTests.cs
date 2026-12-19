@@ -896,6 +896,56 @@ public sealed class ApplicationCommandExecutorTests
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task ExecuteAsync_SubtitleRequestFailure_UsesRuntimeFailureExit(
+        HttpStatusCode statusCode)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_native_opensubtitles_request_");
+        var file = Path.Combine(root.FullName, "Dune.2021.mkv");
+        await File.WriteAllTextAsync(file, "media");
+        var diagnostics = new ProviderFailureDiagnostics();
+        var provider = new Mock<ISubtitleProvider>(MockBehavior.Strict);
+        provider.SetupGet(candidate => candidate.Name).Returns("OpenSubtitles");
+        provider.SetupGet(candidate => candidate.IsAvailable).Returns(true);
+        provider.Setup(candidate => candidate.SearchAsync(
+                "Dune.2021",
+                "en",
+                It.IsAny<CancellationToken>()))
+            .Callback(() => diagnostics.RecordRequestFailure(
+                "OpenSubtitles",
+                statusCode))
+            .ReturnsAsync([]);
+        var settings = new Mock<ISettingsRepository>(MockBehavior.Strict);
+        settings.Setup(repository => repository.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AppSettings());
+        var executor = CreateExecutor(
+            settings.Object,
+            Mock.Of<IFileOrganizationService>(),
+            subtitleProviders: [provider.Object],
+            providerFailureDiagnostics: diagnostics);
+
+        try
+        {
+            var result = await executor.ExecuteAsync(
+                new SubtitleRequest(
+                    file,
+                    "en",
+                    new CommandOutputOptions(Format: CommandOutputFormat.Json)),
+                CreateContext(root.FullName, new RecordingConsoleOutput()));
+
+            result.Status.Should().Be("error");
+            result.ExitCode.Should().Be(MediaMatchExitCodes.OperationalFailure);
+            result.Errors.Should().ContainSingle()
+                .Which.Should().Contain($"HTTP {(int)statusCode}");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("prompt")]
     [InlineData("cancel")]
     [InlineData("batch")]

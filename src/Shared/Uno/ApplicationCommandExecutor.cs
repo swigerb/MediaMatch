@@ -1386,10 +1386,14 @@ public sealed class ApplicationCommandExecutor : ICommandExecutor
             .Concat(providerErrors)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+        var hasConfigurationFailure = failureScope.Failures.Any(
+            failure => failure.IsConfigurationOrAvailabilityFailure);
         return result with
         {
             Status = "error",
-            ExitCode = MediaMatchExitCodes.UsageOrConfiguration,
+            ExitCode = hasConfigurationFailure
+                ? MediaMatchExitCodes.UsageOrConfiguration
+                : MediaMatchExitCodes.OperationalFailure,
             Errors = errors,
             Message = providerErrors[0]
         };

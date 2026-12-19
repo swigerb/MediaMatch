@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MediaMatch.Application.Services;
 using MediaMatch.App.Services;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -20,8 +21,14 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     private readonly ISubtitleDownloadService? _downloadService;
     private readonly IFolderPickerService? _folderPicker;
     private readonly INavigationService? _navigationService;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly ILogger<SubtitlePanelViewModel> _logger;
     private Func<IReadOnlyList<string>>? _loadedFilesProvider;
+    private CancellationTokenSource? _operationCancellation;
+    private IReadOnlyList<string> _sourceVideoPaths = [];
+    private int _operationId;
+    private bool _usesCustomDestination;
+    private bool _settingDefaultDestination;
 
     /// <summary>Gets the collection of subtitle search results.</summary>
     public ObservableCollection<SubtitleResultViewModel> Results { get; } = [];
@@ -40,15 +47,35 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
 
     /// <summary>Gets or sets the status message displayed in the panel.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShellStatusMessage))]
     public partial string StatusMessage { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether the user needs to configure API credentials.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShellStatusMessage))]
     public partial bool NeedsLogin { get; set; }
 
     /// <summary>Gets or sets the explicitly selected destination folder.</summary>
     [ObservableProperty]
     public partial string DestinationFolder { get; set; } = string.Empty;
+
+    /// <summary>Gets the current source video used for source-relative subtitle saving.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DestinationDisplayText))]
+    [NotifyPropertyChangedFor(nameof(HasSourceVideo))]
+    public partial string SourceVideoPath { get; private set; } = string.Empty;
+
+    /// <summary>Gets the latest actionable subtitle provider failure.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSearchFailure))]
+    [NotifyPropertyChangedFor(nameof(SearchFailureRequiresConfiguration))]
+    [NotifyPropertyChangedFor(nameof(ShellStatusMessage))]
+    public partial string SearchFailureMessage { get; private set; } = string.Empty;
+
+    /// <summary>Gets whether the latest failure requires updating provider configuration.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SearchFailureRequiresConfiguration))]
+    public partial bool SearchFailureIsAuthentication { get; private set; }
 
     /// <summary>Gets or sets whether a batch download is running.</summary>
     [ObservableProperty]
@@ -74,10 +101,33 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     /// <summary>Gets a value indicating whether any search results exist.</summary>
     public bool HasResults => Results.Count > 0;
 
+    public bool HasSourceVideo => !string.IsNullOrWhiteSpace(SourceVideoPath);
+
+    public bool HasSearchFailure => !string.IsNullOrWhiteSpace(SearchFailureMessage);
+
+    public bool SearchFailureRequiresConfiguration =>
+        HasSearchFailure && SearchFailureIsAuthentication;
+
+    public string DestinationDisplayText
+    {
+        get
+        {
+            if (_usesCustomDestination)
+                return DestinationFolder;
+
+            if (Results.Any(result => string.IsNullOrWhiteSpace(result.SourceVideoPath)))
+                return "Choose a custom folder";
+
+            return "Same folder as source video";
+        }
+    }
+
     public string ShellStatusMessage =>
-        NeedsLogin || string.IsNullOrWhiteSpace(StatusMessage)
-            ? "Search for subtitles to begin."
-            : StatusMessage;
+        NeedsLogin || HasSearchFailure
+            ? string.Empty
+            : string.IsNullOrWhiteSpace(StatusMessage)
+                ? "Search for subtitles to begin."
+                : StatusMessage;
 
     public string ShellStatusMetrics =>
         $"{Results.Count} result(s) | {Results.Count(result => result.IsSelected)} selected";
@@ -90,8 +140,10 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     public bool CanDownload =>
         _downloadService is not null &&
         !IsDownloading &&
-        !string.IsNullOrWhiteSpace(DestinationFolder) &&
-        Results.Any(result => result.IsSelected);
+        Results.Any(result => result.IsSelected) &&
+        Results
+            .Where(result => result.IsSelected)
+            .All(result => TryGetDestinationFolder(result, out _));
 
     /// <summary>Explains why the download command is currently unavailable.</summary>
     public string DownloadHint
@@ -102,8 +154,10 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                 return "Subtitle downloads are not available in this configuration.";
             if (IsDownloading)
                 return "Wait for the current download to finish.";
-            if (string.IsNullOrWhiteSpace(DestinationFolder))
-                return "Choose a destination folder, then select subtitles to download.";
+            if (Results
+                .Where(result => result.IsSelected)
+                .Any(result => !TryGetDestinationFolder(result, out _)))
+                return "Drop a supported video or choose a custom folder, then select subtitles.";
             if (!Results.Any(result => result.IsSelected))
                 return "Select at least one subtitle to download.";
             return string.Empty;
@@ -147,12 +201,14 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         ISubtitleDownloadService? downloadService,
         IFolderPickerService? folderPicker,
         INavigationService? navigationService,
-        ILogger<SubtitlePanelViewModel>? logger)
+        ILogger<SubtitlePanelViewModel>? logger,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         _subtitleProvider = subtitleProvider;
         _downloadService = downloadService;
         _folderPicker = folderPicker;
         _navigationService = navigationService;
+        _failureDiagnostics = failureDiagnostics;
         _logger = logger ?? NullLogger<SubtitlePanelViewModel>.Instance;
 
         Results.CollectionChanged += (_, args) =>
@@ -168,16 +224,24 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
                     item.PropertyChanged -= Result_PropertyChanged;
             }
             OnPropertyChanged(nameof(HasResults));
+            OnPropertyChanged(nameof(DestinationDisplayText));
             NotifyDownloadStateChanged();
         };
     }
 
-    partial void OnDestinationFolderChanged(string value) => NotifyDownloadStateChanged();
+    partial void OnDestinationFolderChanged(string value)
+    {
+        if (!_settingDefaultDestination &&
+            !string.IsNullOrWhiteSpace(value) &&
+            _sourceVideoPaths.Count == 0)
+        {
+            _usesCustomDestination = true;
+        }
+        OnPropertyChanged(nameof(DestinationDisplayText));
+        NotifyDownloadStateChanged();
+    }
 
     partial void OnIsDownloadingChanged(bool value) => NotifyDownloadStateChanged();
-
-    partial void OnNeedsLoginChanged(bool value) =>
-        OnPropertyChanged(nameof(ShellStatusMessage));
 
     /// <summary>Provides the files currently loaded in Rename.</summary>
     public void SetLoadedFilesProvider(Func<IReadOnlyList<string>> provider)
@@ -189,6 +253,55 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     /// <summary>Notifies the panel that the loaded Rename files changed.</summary>
     public void NotifyLoadedFilesChanged() => UseLoadedFilesCommand.NotifyCanExecuteChanged();
 
+    /// <summary>Loads supported videos dropped directly on the Subtitles panel.</summary>
+    public async Task LoadDroppedVideosAsync(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var sourceVideos = paths
+            .Where(path =>
+                !string.IsNullOrWhiteSpace(path) &&
+                File.Exists(path) &&
+                MediaFileDiscovery.IsSupportedVideo(path))
+            .Select(Path.GetFullPath)
+            .Distinct(comparer)
+            .ToArray();
+
+        if (sourceVideos.Length == 0)
+        {
+            StatusMessage =
+                "Drop a supported video file (for example .mkv, .mp4, or .avi).";
+            return;
+        }
+
+        SetSourceVideos(sourceVideos);
+        SearchQuery = Path.GetFileNameWithoutExtension(sourceVideos[0]);
+        await SearchQueriesAsync(
+            sourceVideos
+                .Select(path => new SubtitleSearchRequest(
+                    Path.GetFileNameWithoutExtension(path),
+                    path))
+                .ToArray(),
+            SearchMode.DroppedVideos);
+    }
+
+    /// <summary>Reports a native storage-item failure without exposing exception details.</summary>
+    public void ReportDroppedItemsError(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        _logger.LogWarning(ex, "Subtitle source video drop failed");
+        BeginOperation();
+        IsSearching = false;
+        IsDownloading = false;
+        DownloadSummary = SubtitleDownloadSummary.None;
+        SetSearchFailure(
+            "The dropped video could not be read. Try dropping it again.",
+            isAuthentication: false);
+        StatusMessage = string.Empty;
+    }
+
     [RelayCommand]
     private void OpenSettings() => _navigationService?.NavigateTo("settings", "opensubtitles");
 
@@ -197,7 +310,15 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     {
         if (string.IsNullOrWhiteSpace(SearchQuery)) return;
 
-        await SearchQueriesAsync(new[] { SearchQuery }, SearchMode.Query);
+        SetSourceVideos(_sourceVideoPaths);
+        await SearchQueriesAsync(
+            new[]
+            {
+                new SubtitleSearchRequest(
+                    SearchQuery,
+                    _sourceVideoPaths.Count == 1 ? _sourceVideoPaths[0] : null)
+            },
+            SearchMode.Query);
     }
 
     [RelayCommand]
@@ -210,66 +331,128 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             return;
         }
 
-        var queries = paths
-            .Select(Path.GetFileNameWithoutExtension)
-            .OfType<string>()
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        var sourceVideos = paths
+            .Where(MediaFileDiscovery.IsSupportedVideo)
             .ToArray();
-        await SearchQueriesAsync(queries, SearchMode.LoadedFiles);
-    }
-
-    private async Task SearchQueriesAsync(
-        IReadOnlyList<string> queries,
-        SearchMode mode)
-    {
-        if (_subtitleProvider is null || !_subtitleProvider.IsAvailable)
+        if (sourceVideos.Length == 0)
         {
-            NeedsLogin = true;
-            StatusMessage = string.Empty;
+            StatusMessage = "Load a supported video file in Rename first.";
             return;
         }
 
+        SetSourceVideos(sourceVideos);
+        await SearchQueriesAsync(
+            sourceVideos
+                .Select(path => new SubtitleSearchRequest(
+                    Path.GetFileNameWithoutExtension(path),
+                    path))
+                .ToArray(),
+            SearchMode.LoadedFiles);
+    }
+
+    private async Task SearchQueriesAsync(
+        IReadOnlyList<SubtitleSearchRequest> requests,
+        SearchMode mode)
+    {
+        var operationId = BeginOperation();
+        var cancellationToken = _operationCancellation!.Token;
+        ResetOperationFeedback();
+
+        if (_subtitleProvider is null || !_subtitleProvider.IsAvailable)
+        {
+            NeedsLogin = true;
+            Results.Clear();
+            StatusMessage = string.Empty;
+            IsSearching = false;
+            IsDownloading = false;
+            return;
+        }
+
+        var operationScope = _failureDiagnostics?.BeginScope();
         NeedsLogin = false;
         IsSearching = true;
+        IsDownloading = false;
         Results.Clear();
         var language = LanguageCodes[Math.Clamp(
             SelectedLanguageIndex, 0, LanguageCodes.Length - 1)];
         StatusMessage = mode == SearchMode.LoadedFiles
-            ? $"Searching {queries.Count} loaded file(s)..."
-            : $"Searching for \"{queries[0]}\"...";
+            ? $"Searching {requests.Count} loaded file(s)..."
+            : $"Searching for \"{requests[0].Query}\"...";
 
         try
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var query in queries)
+            foreach (var queryGroup in requests.GroupBy(
+                         request => request.Query,
+                         StringComparer.OrdinalIgnoreCase))
             {
-                var subtitles = await _subtitleProvider.SearchAsync(query, language);
-                foreach (var sub in subtitles)
-                {
-                    if (!seen.Add(GetSubtitleKey(sub)))
-                        continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                var subtitles = await _subtitleProvider.SearchAsync(
+                    queryGroup.Key,
+                    language,
+                    cancellationToken);
+                if (!IsCurrentOperation(operationId, cancellationToken))
+                    return;
 
-                    Results.Add(new SubtitleResultViewModel
+                foreach (var request in queryGroup)
+                {
+                    foreach (var sub in subtitles)
                     {
-                        Title = sub.Name,
-                        Language = sub.Language,
-                        SubtitleCount = 1,
-                        Descriptor = sub
-                    });
+                        var resultKey = string.Join(
+                            "|",
+                            request.SourceVideoPath,
+                            GetSubtitleKey(sub));
+                        if (!seen.Add(resultKey))
+                            continue;
+
+                        Results.Add(new SubtitleResultViewModel
+                        {
+                            Title = sub.Name,
+                            Language = sub.Language,
+                            SubtitleCount = 1,
+                            Descriptor = sub,
+                            SourceVideoPath = request.SourceVideoPath ?? string.Empty
+                        });
+                    }
                 }
             }
 
-            StatusMessage = $"{Results.Count} subtitle(s) found.";
+            var failures = operationScope?.Failures ?? [];
+            if (failures.Count > 0)
+            {
+                if (!IsCurrentOperation(operationId, cancellationToken))
+                    return;
+
+                var failure = failures[0];
+                SetSearchFailure(
+                    failure.Message,
+                    failure.Kind == ProviderFailureKind.Authentication);
+                StatusMessage = string.Empty;
+            }
+            else
+            {
+                StatusMessage = $"{Results.Count} subtitle(s) found.";
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
+            if (!IsCurrentOperation(operationId, cancellationToken))
+                return;
+
             _logger.LogError(ex, "Subtitle search failed for {Query}", SearchQuery);
-            StatusMessage = $"Search error: {ex.Message}";
+            SetSearchFailure(
+                "OpenSubtitles search could not be completed. Try again.",
+                isAuthentication: false);
+            StatusMessage = string.Empty;
         }
         finally
         {
-            IsSearching = false;
+            operationScope?.Dispose();
+            if (operationId == _operationId)
+                IsSearching = false;
         }
     }
 
@@ -310,7 +493,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     private enum SearchMode
     {
         Query,
-        LoadedFiles
+        LoadedFiles,
+        DroppedVideos
     }
 
     [RelayCommand]
@@ -323,8 +507,10 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             var folder = await _folderPicker.PickFolderAsync();
             if (!string.IsNullOrWhiteSpace(folder))
             {
+                _usesCustomDestination = true;
                 DestinationFolder = Path.GetFullPath(folder);
-                StatusMessage = $"Subtitles will be saved to {DestinationFolder}.";
+                StatusMessage = $"Subtitles will be saved to this custom folder: {DestinationFolder}.";
+                DownloadSummary = SubtitleDownloadSummary.None;
             }
         }
         catch (Exception ex)
@@ -337,16 +523,33 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
     [RelayCommand(CanExecute = nameof(CanDownload))]
     private async Task DownloadSelectedAsync()
     {
-        if (_downloadService is null || string.IsNullOrWhiteSpace(DestinationFolder)) return;
+        if (_downloadService is null) return;
 
-        var selected = Results.Where(r => r.IsSelected).ToList();
+        var selected = Results
+            .Where(result => result.IsSelected)
+            .ToList();
         if (selected.Count == 0)
         {
             StatusMessage = "No subtitles selected.";
             return;
         }
 
-        DownloadSummary = SubtitleDownloadSummary.None;
+        var batch = selected
+            .Select(result => new SubtitleDownloadItem(
+                result,
+                TryGetDestinationFolder(result, out var destination)
+                    ? destination
+                    : string.Empty))
+            .ToArray();
+        if (batch.Any(item => string.IsNullOrWhiteSpace(item.DestinationFolder)))
+        {
+            StatusMessage = "Choose a destination for every selected subtitle.";
+            return;
+        }
+
+        var operationId = BeginOperation();
+        var cancellationToken = _operationCancellation!.Token;
+        ResetOperationFeedback();
         foreach (var sub in selected)
         {
             sub.OutputPath = string.Empty;
@@ -354,29 +557,56 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         }
 
         StatusMessage = $"Downloading {selected.Count} subtitle(s)...";
+        IsSearching = false;
         IsDownloading = true;
+        using var failureScope = _failureDiagnostics?.BeginScope();
         try
         {
-            foreach (var sub in selected)
+            foreach (var item in batch)
             {
+                var sub = item.Result;
                 try
                 {
                     sub.OutputPath = await _downloadService.DownloadAndSaveAsync(
-                        sub.Descriptor, DestinationFolder);
+                        sub.Descriptor,
+                        item.DestinationFolder,
+                        cancellationToken);
                     sub.DownloadState = SubtitleDownloadState.Success;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
                 }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Subtitle download failed for {Subtitle}", sub.Title);
-                    sub.OutputPath = ex.Message;
+                    sub.OutputPath = "Download failed. Check the destination and try again.";
                     sub.DownloadState = SubtitleDownloadState.Error;
                 }
             }
 
+            if (!IsCurrentOperation(operationId, cancellationToken))
+                return;
+
             var succeeded = selected.Count(item => item.DownloadState == SubtitleDownloadState.Success);
-            StatusMessage = succeeded == selected.Count
-                ? $"Downloaded {succeeded} subtitle(s) to {DestinationFolder}."
-                : $"Downloaded {succeeded} of {selected.Count} subtitle(s); {selected.Count - succeeded} failed.";
+            var failure = failureScope?.Failures.FirstOrDefault();
+            if (failure is not null)
+            {
+                SetSearchFailure(
+                    failure.Message,
+                    failure.Kind == ProviderFailureKind.Authentication);
+            }
+            else if (succeeded < selected.Count)
+            {
+                SetSearchFailure(
+                    $"Downloaded {succeeded} of {selected.Count} subtitle(s). " +
+                    "One or more files could not be downloaded. Check the destination and try again.",
+                    isAuthentication: false);
+            }
+
+            StatusMessage = HasSearchFailure
+                ? string.Empty
+                : FormatDownloadSuccess(batch, succeeded);
             DownloadSummary = succeeded switch
             {
                 0 => SubtitleDownloadSummary.Error,
@@ -386,7 +616,8 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
         }
         finally
         {
-            IsDownloading = false;
+            if (operationId == _operationId)
+                IsDownloading = false;
         }
     }
 
@@ -396,12 +627,149 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             NotifyDownloadStateChanged();
     }
 
+    private void SetSourceVideos(IReadOnlyList<string> paths)
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        _sourceVideoPaths = paths
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(Path.GetFullPath)
+            .Distinct(comparer)
+            .ToArray();
+        SourceVideoPath = _sourceVideoPaths.FirstOrDefault() ?? string.Empty;
+        OnPropertyChanged(nameof(DestinationDisplayText));
+        if (!_usesCustomDestination)
+            SetDefaultDestination();
+        else
+            NotifyDownloadStateChanged();
+    }
+
+    private int BeginOperation()
+    {
+        _operationCancellation?.Cancel();
+        _operationCancellation?.Dispose();
+        _operationCancellation = new CancellationTokenSource();
+        return Interlocked.Increment(ref _operationId);
+    }
+
+    private bool IsCurrentOperation(
+        int operationId,
+        CancellationToken cancellationToken) =>
+        operationId == _operationId &&
+        !cancellationToken.IsCancellationRequested;
+
+    private void SetSearchFailure(
+        string message,
+        bool isAuthentication)
+    {
+        NeedsLogin = false;
+        SearchFailureIsAuthentication = isAuthentication;
+        SearchFailureMessage = message;
+    }
+
+    [RelayCommand]
+    private void UseSourceFolder()
+    {
+        if (_sourceVideoPaths.Count == 0)
+            return;
+
+        _usesCustomDestination = false;
+        SetDefaultDestination();
+        DownloadSummary = SubtitleDownloadSummary.None;
+        var folders = GetSourceFolders();
+        StatusMessage = folders.Count == 1
+            ? $"Subtitles will be saved beside the source video in {folders[0]}."
+            : $"Subtitles will be saved beside each source video in {folders.Count} folders.";
+    }
+
     private void NotifyDownloadStateChanged()
     {
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(DownloadHint));
         DownloadSelectedCommand.NotifyCanExecuteChanged();
     }
+
+    private void ResetOperationFeedback()
+    {
+        NeedsLogin = false;
+        SearchFailureMessage = string.Empty;
+        SearchFailureIsAuthentication = false;
+        DownloadSummary = SubtitleDownloadSummary.None;
+    }
+
+    private bool TryGetDestinationFolder(
+        SubtitleResultViewModel result,
+        out string destinationFolder)
+    {
+        if (_usesCustomDestination)
+        {
+            destinationFolder = DestinationFolder;
+            return !string.IsNullOrWhiteSpace(destinationFolder);
+        }
+
+        if (!string.IsNullOrWhiteSpace(result.SourceVideoPath))
+        {
+            destinationFolder = Path.GetDirectoryName(result.SourceVideoPath) ?? string.Empty;
+            return !string.IsNullOrWhiteSpace(destinationFolder);
+        }
+
+        destinationFolder = DestinationFolder;
+        return !string.IsNullOrWhiteSpace(destinationFolder);
+    }
+
+    private IReadOnlyList<string> GetSourceFolders()
+    {
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        return _sourceVideoPaths
+            .Select(Path.GetDirectoryName)
+            .OfType<string>()
+            .Distinct(comparer)
+            .ToArray();
+    }
+
+    private void SetDefaultDestination()
+    {
+        var sourceFolders = GetSourceFolders();
+        _settingDefaultDestination = true;
+        try
+        {
+            DestinationFolder = sourceFolders.Count == 1
+                ? sourceFolders[0]
+                : string.Empty;
+        }
+        finally
+        {
+            _settingDefaultDestination = false;
+        }
+        NotifyDownloadStateChanged();
+    }
+
+    private static string FormatDownloadSuccess(
+        IReadOnlyList<SubtitleDownloadItem> batch,
+        int succeeded)
+    {
+        var destinationFolders = batch
+            .Select(item => item.DestinationFolder)
+            .Distinct(
+                OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase
+                    : StringComparer.Ordinal)
+            .ToArray();
+        return destinationFolders.Length == 1
+            ? $"Downloaded {succeeded} subtitle(s) to {destinationFolders[0]}."
+            : $"Downloaded {succeeded} subtitle(s) to their selected folders.";
+    }
+
+    private sealed record SubtitleSearchRequest(
+        string Query,
+        string? SourceVideoPath);
+
+    private sealed record SubtitleDownloadItem(
+        SubtitleResultViewModel Result,
+        string DestinationFolder);
 }
 
 /// <summary>
@@ -438,8 +806,20 @@ public partial class SubtitleResultViewModel : ViewModelBase
     /// <summary>Gets or sets the underlying subtitle descriptor from the provider.</summary>
     public SubtitleDescriptor Descriptor { get; set; } = null!;
 
+    /// <summary>Gets or sets the source video associated with this search result.</summary>
+    public string SourceVideoPath { get; init; } = string.Empty;
+
     /// <summary>Gets the accessible name for selecting this result.</summary>
-    public string SelectionAutomationName => $"Select {Title}, {Language}";
+    public string SelectionAutomationName =>
+        string.IsNullOrWhiteSpace(SourceVideoPath)
+            ? $"Select {Title}, {Language}"
+            : $"Select {Title}, {Language} for source video {SourceVideoPath}";
+
+    /// <summary>Gets the visible source-video association for this result.</summary>
+    public string SourceLabel =>
+        string.IsNullOrWhiteSpace(SourceVideoPath)
+            ? string.Empty
+            : $"Source: {SourceVideoPath}";
 
     /// <summary>Gets a visible label for the per-item download outcome.</summary>
     public string StateLabel => DownloadState switch

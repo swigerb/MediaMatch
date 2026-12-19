@@ -14,6 +14,13 @@ public sealed class MediaFileDiscovery
             ".mp3", ".flac", ".m4a", ".ogg", ".wav", ".wma", ".aac", ".opus",
         };
 
+    private static readonly HashSet<string> VideoExtensions =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mkv", ".mp4", ".avi", ".wmv", ".flv", ".mov", ".m4v",
+            ".mpg", ".mpeg", ".ts", ".m2ts", ".vob", ".webm", ".ogv",
+        };
+
     private readonly MediaPathFilter _filter;
 
     /// <summary>Initializes media discovery with the shared path filter.</summary>
@@ -72,6 +79,11 @@ public sealed class MediaFileDiscovery
             .OrderBy(path => path, comparer)
             .ToArray();
     }
+
+    /// <summary>Gets whether a path has a supported video extension.</summary>
+    public static bool IsSupportedVideo(string path) =>
+        !string.IsNullOrWhiteSpace(path) &&
+        VideoExtensions.Contains(Path.GetExtension(path));
 
     private bool IsIncluded(string filePath, MediaPathFilterOptions options) =>
         MediaExtensions.Contains(Path.GetExtension(filePath)) &&

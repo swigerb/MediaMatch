@@ -32,6 +32,19 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
             configurationKey));
     }
 
+    public void RecordRequestFailure(
+        string providerName,
+        HttpStatusCode? statusCode = null)
+    {
+        var kind = statusCode switch
+        {
+            HttpStatusCode.TooManyRequests => ProviderFailureKind.Throttled,
+            >= HttpStatusCode.InternalServerError => ProviderFailureKind.ServerError,
+            _ => ProviderFailureKind.RequestError
+        };
+        Record(new ProviderFailure(providerName, kind, statusCode));
+    }
+
     private sealed class FailureContext
     {
         private readonly List<ProviderFailure> _failures = [];
