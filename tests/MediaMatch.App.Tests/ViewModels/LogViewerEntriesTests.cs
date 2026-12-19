@@ -161,6 +161,8 @@ public sealed class LogViewerEntriesTests
 
         result.Status.Should().Be(DiagnosticsExportStatus.Cancelled);
         target.WriteCount.Should().Be(0);
+        viewModel.CanOpenExportedFile.Should().BeFalse();
+        viewModel.LastExportedPath.Should().BeNull();
     }
 
     [Fact]
@@ -185,12 +187,36 @@ public sealed class LogViewerEntriesTests
             PickedPath = "diagnostics.txt",
             WriteFailure = failure
         };
+        var viewModel = new LogViewerViewModel();
 
-        var result = await new LogViewerViewModel().ExportAsync(target, SystemInfo);
+        var result = await viewModel.ExportAsync(target, SystemInfo);
 
         result.Status.Should().Be(DiagnosticsExportStatus.Failed);
         result.Exception.Should().BeSameAs(failure);
         result.Path.Should().BeNull();
+        viewModel.CanOpenExportedFile.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ExportAsync_FailedAttemptAfterSuccess_ClearsPreviousExport()
+    {
+        var viewModel = new LogViewerViewModel();
+        var successfulTarget = new StubExportTarget { PickedPath = "first.txt" };
+        await viewModel.ExportAsync(successfulTarget, SystemInfo);
+        viewModel.CanOpenExportedFile.Should().BeTrue();
+
+        var failure = new IOException("disk unavailable");
+        var failedTarget = new StubExportTarget
+        {
+            PickedPath = "second.txt",
+            WriteFailure = failure
+        };
+        var result = await viewModel.ExportAsync(failedTarget, SystemInfo);
+
+        result.Status.Should().Be(DiagnosticsExportStatus.Failed);
+        result.Exception.Should().BeSameAs(failure);
+        viewModel.LastExportedPath.Should().BeNull();
+        viewModel.CanOpenExportedFile.Should().BeFalse();
     }
 
     [Fact]
@@ -231,6 +257,8 @@ public sealed class LogViewerEntriesTests
         target.Content.Should().Contain("hidden by search");
         target.Content.Should().Contain("Traces (1)");
         target.Content.Should().Contain("tmdb.search");
+        viewModel.LastExportedPath.Should().Be(target.PickedPath);
+        viewModel.CanOpenExportedFile.Should().BeTrue();
     }
 
     [Fact]

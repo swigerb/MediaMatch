@@ -35,6 +35,8 @@ public sealed class LogViewerViewModel
     public string SearchPlaceholder => IsTraceDataset ? "Search traces..." : "Search logs...";
     public string SearchAutomationName => IsTraceDataset ? "Search traces" : "Search logs";
     public string ClearButtonText => IsTraceDataset ? "Clear traces" : "Clear logs";
+    public string? LastExportedPath { get; private set; }
+    public bool CanOpenExportedFile => LastExportedPath is not null;
     public string EmptyTraceMessage => !IsTraceDataset || TraceEntries.Count > 0
         ? string.Empty
         : _allTraces.Count == 0 ? "No traces recorded yet." : "No traces match your search.";
@@ -104,6 +106,7 @@ public sealed class LogViewerViewModel
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(systemInfo);
+        LastExportedPath = null;
 
         try
         {
@@ -119,6 +122,7 @@ public sealed class LogViewerViewModel
                 _allLogs,
                 _allTraces);
             await target.WriteAllTextAsync(path, content, cancellationToken);
+            LastExportedPath = path;
             return DiagnosticsExportResult.Succeeded(path);
         }
         catch (OperationCanceledException ex)
