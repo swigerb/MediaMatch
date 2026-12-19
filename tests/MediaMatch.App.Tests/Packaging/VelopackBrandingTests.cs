@@ -123,7 +123,7 @@ public sealed class VelopackBrandingTests
         {
             xaml.Should().Contain(automationId);
         }
-        controlCode.Should().Contain("DefaultButton = ContentDialogButton.Close");
+        controlCode.Should().Contain("DefaultButton = ContentDialogButton.Primary");
         controlCode.Should().Contain("LocalImdbIndexTerms.Notice");
     }
 

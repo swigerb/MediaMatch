@@ -10,6 +10,7 @@ using MediaMatch.Core.Providers;
 using MediaMatch.Core.Services;
 using MediaMatch.Commands;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.App.Services;
@@ -18,6 +19,7 @@ internal static class WorkflowServiceRegistration
 {
     internal static IServiceCollection AddDesktopWorkflows(this IServiceCollection services)
     {
+        services.TryAddSingleton<SettingsPersistenceCoordinator>();
         services.AddMediaMatchApplication();
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();

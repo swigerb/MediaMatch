@@ -263,7 +263,7 @@ public sealed class SettingsRepositoryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SaveAndUpdateAsync_SuccessfulAtomicWrite_ClearsCredentialRecovery(
+    public async Task SuccessfulAtomicWrite_ClearsRecoveryOnlyForExplicitCredentials(
         bool update)
     {
         var dir = CreateTempSettingsDir();
@@ -295,7 +295,45 @@ public sealed class SettingsRepositoryTests
                 });
             }
 
-            repo.CredentialRecoveryArchivePath.Should().BeNull();
+            if (update)
+            {
+                repo.CredentialRecoveryArchivePath
+                    .Should().NotBeNullOrWhiteSpace(
+                        "a preference-only update must not mutate recovered credentials");
+            }
+            else
+            {
+                repo.CredentialRecoveryArchivePath.Should().BeNull();
+            }
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateAsync_PreferenceOnly_DoesNotRewriteCredentialStore()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var store = new Mock<ISecureCredentialStore>();
+            store.Setup(service => service.LoadAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Dictionary<string, string>());
+            using var repo = new SettingsRepository(
+                new PassthroughEncryption(),
+                dir,
+                credentialStore: store.Object);
+
+            await repo.UpdateAsync(
+                settings => settings.ThemeMode = ThemeMode.Dark);
+
+            store.Verify(
+                service => service.SaveAsync(
+                    It.IsAny<IReadOnlyDictionary<string, string>>(),
+                    It.IsAny<CancellationToken>()),
+                Times.Never);
         }
         finally
         {

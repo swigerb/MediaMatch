@@ -465,6 +465,103 @@ public sealed class ConsoleViewModelTests
         ConsolePaneLayoutPolicy.EntryLayoutState(paneWidth).Should().Be(expectedState);
 
     [Fact]
+    public void ConsolePaneLayoutPolicy_MinimumWindow_ReservesWorkspaceAndConsole()
+    {
+        var available = ConsolePaneLayoutPolicy.AvailableConsoleHeight(
+            viewportHeight: 640,
+            titleHeight: 48,
+            footerHeight: 40,
+            splitterHeight: 8);
+
+        available.Should().Be(244);
+        ConsolePaneLayoutPolicy.ClampConsoleHeight(0, available)
+            .Should().Be(220);
+        (ConsolePaneLayoutPolicy.MinimumWorkspaceHeight + 8 + available)
+            .Should().BeLessThanOrEqualTo(640 - 48 - 40);
+    }
+
+    [Fact]
+    public void ConsolePaneHeightState_RepeatedEndAndWindowResize_PreservesManualRestoreHeight()
+    {
+        var state = new ConsolePaneHeightState(240);
+
+        state.Resize(320, 520);
+        state.ApplySplitterTarget(
+            ConsolePaneSplitterTarget.Maximum, state.Height, 0, 520);
+        state.ApplySplitterTarget(
+            ConsolePaneSplitterTarget.Maximum, state.Height, 0, 520);
+        state.Reflow(520);
+
+        state.Height.Should().Be(520);
+        state.IsExpanded.Should().BeTrue();
+        state.RestoreHeight.Should().Be(320);
+
+        state.ToggleExpanded(520);
+
+        state.Height.Should().Be(320);
+        state.IsExpanded.Should().BeFalse();
+        state.RestoreHeight.Should().Be(320);
+    }
+
+    [Fact]
+    public void ConsolePaneHeightState_RepeatedToggleAndCompactReflow_RestoresPreferredHeight()
+    {
+        var state = new ConsolePaneHeightState(240);
+        state.Resize(320, 520);
+
+        state.ToggleExpanded(520);
+        state.Reflow(244);
+        state.ToggleExpanded(244);
+        state.Reflow(520);
+
+        state.Height.Should().Be(320);
+        state.PreferredHeight.Should().Be(320);
+        state.IsExpanded.Should().BeFalse();
+
+        state.ToggleExpanded(520);
+        state.Resize(260, 520);
+
+        state.Height.Should().Be(260);
+        state.PreferredHeight.Should().Be(260);
+        state.IsExpanded.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(520, 444)]
+    [InlineData(728, 652)]
+    [InlineData(1280, 908)]
+    public void ContentDialogLayoutPolicy_DiagnosticsWidthClearsViewportChrome(
+        double viewportWidth,
+        double expectedContentWidth)
+    {
+        var contentWidth =
+            ContentDialogLayoutPolicy.DiagnosticsContentWidth(viewportWidth);
+
+        contentWidth.Should().Be(expectedContentWidth);
+        foreach (var horizontalBorder in new[] { 2, 4 })
+        {
+            var outerWidth = contentWidth
+                + ContentDialogLayoutPolicy.DiagnosticsHorizontalPadding
+                + horizontalBorder;
+            outerWidth.Should().BeLessThanOrEqualTo(
+                ContentDialogLayoutPolicy.DiagnosticsMaximumOuterWidth);
+            if (viewportWidth < 1000)
+                outerWidth.Should().BeLessThanOrEqualTo(
+                    viewportWidth
+                    - ContentDialogLayoutPolicy.DiagnosticsViewportClearance);
+        }
+    }
+
+    [Theory]
+    [InlineData("Apply move to 2 file(s) from reviewed plan rename.json?", "Confirm rename plan")]
+    [InlineData("Remove the local IMDb index? This disables offline IMDb matching.", "Confirm local IMDb index removal")]
+    [InlineData("Run an external command?", "Confirm command action")]
+    public void ConsoleInteractionPresentation_ConfirmationTitle_UsesSafeTaskSpecificCopy(
+        string prompt,
+        string expected) =>
+        ConsoleInteractionPresentation.ConfirmationTitle(prompt).Should().Be(expected);
+
+    [Fact]
     public async Task ExecuteAsync_Failure_KeepsRawExceptionOutOfObservableStateAndLogsIt()
     {
         var logger = new RecordingLogger<ConsoleViewModel>();

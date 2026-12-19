@@ -1502,6 +1502,189 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task MatchWithDatasourceCommand_AutoMatchOptIn_RunsOnlyForEffectiveSwitch()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_auto_datasource_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Show.S01E01.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "source");
+            var preview = new Mock<IRenamePreviewService>();
+            preview.As<IDatasourceRenamePreviewService>()
+                .Setup(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { source })),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    "tvmaze",
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    output,
+                    RenameAction.Move,
+                    [FileOrganizationResult.Failed(source, "reviewed")]));
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            vm.AutoMatchOnDatasourceSwitch = true;
+            vm.AddFiles([source]);
+
+            await vm.MatchWithDatasourceCommand.ExecuteAsync("tvmaze");
+            await vm.MatchWithDatasourceCommand.ExecuteAsync("tvmaze");
+
+            preview.As<IDatasourceRenamePreviewService>().Verify(
+                service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    "tvmaze",
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            vm.ActiveDatasource.Should().Be("tvmaze");
+            vm.ActiveDatasourceLabel.Should().Be("TVmaze");
+            vm.MatchedFiles.Should().ContainSingle();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AddDroppedPathsAsync_AutoMatchOptIn_RunsOncePerSuccessfulNewFile()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_auto_drop_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "Show.S01E01.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(source, "source");
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { source })),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FileOrganizationPlan(
+                    Guid.NewGuid(),
+                    output,
+                    RenameAction.Move,
+                    [FileOrganizationResult.Failed(source, "reviewed")]));
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            vm.AutoMatchOnDrop = true;
+
+            await vm.AddDroppedPathsAsync([source]);
+            await vm.AddDroppedPathsAsync([source]);
+
+            preview.Verify(
+                service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+            vm.MatchedFiles.Should().ContainSingle();
+            vm.CanApplyRenames.Should().BeFalse();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task MatchCommand_FileAddedDuringPreview_DiscardsStaleResult()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_stale_preview_").FullName;
+        try
+        {
+            var first = Path.Combine(root, "First.S01E01.mkv");
+            var second = Path.Combine(root, "Second.S01E02.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            await File.WriteAllTextAsync(first, "first");
+            await File.WriteAllTextAsync(second, "second");
+            var planReady = new TaskCompletionSource<FileOrganizationPlan>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var preview = new Mock<IRenamePreviewService>();
+            preview
+                .Setup(service => service.PreviewPlanAsync(
+                    It.Is<IReadOnlyList<string>>(paths => paths.SequenceEqual(new[] { first })),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .Returns(planReady.Task);
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var vm = new HomeViewModel(
+                null,
+                null,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+            vm.AddFiles([first]);
+
+            var matching = vm.MatchCommand.ExecuteAsync(null);
+            vm.AddFiles([second]);
+            planReady.SetResult(new FileOrganizationPlan(
+                Guid.NewGuid(),
+                output,
+                RenameAction.Move,
+                [FileOrganizationResult.Failed(first, "stale")]));
+            await matching;
+
+            vm.MatchedFiles.Should().BeEmpty();
+            vm.CanApplyRenames.Should().BeFalse();
+            vm.StatusMessage.Should().Contain("Files changed while matching");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task MatchCommand_LegacyPresetDatasource_RecoversToAutomatic()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_legacy_datasource_").FullName;
@@ -1802,7 +1985,7 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
-    public async Task SourceSelection_SelectAllThenRemove_ActsOnlyOnCheckedRows()
+    public async Task SourceRemoval_ExplicitKeyIgnoresCheckedSelection()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_checkbox_selection_").FullName;
         try
@@ -1828,10 +2011,12 @@ public sealed class HomeViewModelProductionTests
             vm.OriginalFiles.Should().OnlyContain(file => file.IsSelected);
 
             vm.OriginalFiles[1].IsSelected = false;
-            vm.RemoveSelectedCommand.Execute(null);
+            vm.RemoveSelectedCommand.Execute(vm.OriginalFiles[0].RowKey);
 
-            vm.OriginalFiles.Should().ContainSingle()
-                .Which.FilePath.Should().Be(sources[1]);
+            vm.OriginalFiles.Select(row => row.FilePath)
+                .Should().Equal(sources[1], sources[2]);
+            vm.OriginalFiles[0].IsSelected.Should().BeFalse();
+            vm.OriginalFiles[1].IsSelected.Should().BeTrue();
         }
         finally
         {
@@ -2268,6 +2453,14 @@ public sealed class HomeViewModelProductionTests
             var (vm, _) = CreateViewModel(output, plan, batch.Object);
             vm.AddFiles([source, subtitle]);
             await vm.MatchCommand.ExecuteAsync(null);
+            vm.PairedReviewRows.Should().HaveCount(2);
+            vm.PairedReviewRows.Should().OnlyContain(pair =>
+                pair.Source != null &&
+                pair.Review != null &&
+                pair.Source.RowId == pair.Review.RowId &&
+                pair.Key == pair.Source.RowKey);
+            vm.PairedReviewRows.Select(pair => pair.Source!.FilePath)
+                .Should().BeEquivalentTo(source, subtitle);
             vm.MatchedFiles.Single(row => row.FilePath == source).IsSelected = true;
 
             await vm.RenameCommand.ExecuteAsync(null);
@@ -2535,6 +2728,141 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Fact]
+    public async Task RenameCommand_ReaddRematchAfterTwoMoves_PreservesIndependentRowIdentity()
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_row_identity_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "source.mkv");
+            var output = Directory.CreateDirectory(Path.Combine(root, "output")).FullName;
+            var destinations = new[]
+            {
+                Path.Combine(output, "matched-1.mkv"),
+                Path.Combine(output, "matched-2.mkv"),
+                Path.Combine(output, "matched-3.mkv")
+            };
+            await File.WriteAllTextAsync(source, "first");
+            var previewNumber = 0;
+            var preview = new Mock<IRenamePreviewService>();
+            preview.Setup(service => service.PreviewPlanAsync(
+                    It.IsAny<IReadOnlyList<string>>(),
+                    It.IsAny<string>(),
+                    output,
+                    RenameAction.Move,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    IReadOnlyList<string> paths,
+                    string _,
+                    string outputRoot,
+                    RenameAction action,
+                    CancellationToken _) =>
+                {
+                    var destination = destinations[previewNumber++];
+                    return CreatePlan(outputRoot, action, paths, [destination]);
+                });
+            var undo = new Mock<IUndoService>();
+            undo.Setup(service => service.CanUndoAsync()).ReturnsAsync(false);
+            undo.Setup(service => service.RecordAsync(
+                    It.IsAny<IReadOnlyList<UndoEntry>>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = output,
+                    SeriesRoot = output
+                }
+            });
+            var batch = new BatchOperationService(
+                new FileOrganizationService(
+                    preview.Object,
+                    new PhysicalFileSystem()));
+            var vm = new HomeViewModel(
+                batch,
+                undo.Object,
+                null,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview.Object);
+
+            vm.AddFiles([source]);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var firstSource = vm.OriginalFiles.Single();
+            var firstKey = firstSource.RowKey;
+            vm.PairedReviewRows.Single().Review!.RowId.Should().Be(firstSource.RowId);
+            await vm.RenameCommand.ExecuteAsync(null);
+            firstSource.FilePath.Should().Be(destinations[0]);
+            File.Exists(source).Should().BeFalse();
+
+            await File.WriteAllTextAsync(source, "second");
+            vm.AddFiles([source, source]);
+            vm.OriginalFiles.Should().HaveCount(2);
+            var secondSource = vm.OriginalFiles.Single(row =>
+                row.FilePath == source);
+            var secondKey = secondSource.RowKey;
+            firstSource.IsSelected.Should().BeFalse();
+            secondSource.IsSelected.Should().BeTrue();
+            vm.PairedReviewRows.Select(pair => pair.Key)
+                .Should().OnlyHaveUniqueItems();
+
+            await vm.MatchCommand.ExecuteAsync(null);
+            vm.PairedReviewRows.Single(pair => pair.Source == secondSource)
+                .Review!.RowId.Should().Be(secondSource.RowId);
+            await vm.RenameCommand.ExecuteAsync(null);
+            secondSource.FilePath.Should().Be(destinations[1]);
+            File.Exists(source).Should().BeFalse();
+
+            await File.WriteAllTextAsync(source, "third");
+            vm.AddFiles([source, source]);
+            vm.OriginalFiles.Should().HaveCount(3);
+            var thirdSource = vm.OriginalFiles.Single(row =>
+                row.FilePath == source);
+            var thirdKey = thirdSource.RowKey;
+            new[] { firstKey, secondKey, thirdKey }.Should().OnlyHaveUniqueItems();
+            firstSource.IsSelected.Should().BeFalse();
+            secondSource.IsSelected.Should().BeFalse();
+            thirdSource.IsSelected.Should().BeTrue();
+            vm.OriginalFiles.Single(row => row.RowId == firstSource.RowId)
+                .CurrentPath.Should().Be(destinations[0]);
+            vm.OriginalFiles.Single(row => row.RowId == secondSource.RowId)
+                .CurrentPath.Should().Be(destinations[1]);
+
+            vm.RemoveSelectedCommand.Execute(thirdKey);
+            vm.OriginalFiles.Select(row => row.RowId)
+                .Should().BeEquivalentTo([firstSource.RowId, secondSource.RowId]);
+            firstSource.IsSelected.Should().BeFalse();
+            secondSource.IsSelected.Should().BeFalse();
+            File.Exists(destinations[0]).Should().BeTrue();
+            File.Exists(destinations[1]).Should().BeTrue();
+
+            await File.WriteAllTextAsync(source, "fourth");
+            vm.AddFiles([source]);
+            var fourthSource = vm.OriginalFiles.Single(row =>
+                row.FilePath == source);
+            await vm.MatchCommand.ExecuteAsync(null);
+            var fourthPair = vm.PairedReviewRows.Single(pair =>
+                pair.Source == fourthSource);
+            fourthPair.Review.Should().NotBeNull();
+            fourthPair.Key.Should().Be(fourthSource.RowKey);
+            fourthPair.Review!.RowId.Should().Be(fourthSource.RowId);
+            fourthPair.CurrentPath.Should().Be(source);
+            fourthPair.PreviewDestination.Should().Be(destinations[2]);
+            vm.PairedReviewRows.Select(pair => pair.Key)
+                .Should().OnlyHaveUniqueItems();
+            File.ReadAllText(destinations[0]).Should().Be("first");
+            File.ReadAllText(destinations[1]).Should().Be("second");
+            File.ReadAllText(source).Should().Be("fourth");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RenameCommand_MoveAcrossFolders_TracksCurrentPathsAndClearsOnlyCompleted()
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_move_completed_").FullName;
@@ -2588,7 +2916,8 @@ public sealed class HomeViewModelProductionTests
             vm.ClearCompletedCommand.Execute(null);
 
             vm.HasCompletedBatch.Should().BeFalse();
-            vm.PairedReviewRows.Should().ContainSingle().Which.Key.Should().Be(sources[1]);
+            vm.PairedReviewRows.Should().ContainSingle()
+                .Which.Key.Should().Be(vm.OriginalFiles[0].RowKey);
             vm.MatchedFiles.Should().ContainSingle()
                 .Which.FilePath.Should().Be(sources[1]);
             vm.OriginalFiles.Should().ContainSingle()
