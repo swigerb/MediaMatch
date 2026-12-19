@@ -764,6 +764,38 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void SettingsLifetime_ProductionWiringFlushesNavigationAndAppClose()
+    {
+        var app = Read("src/MediaMatch.App/App.xaml.cs");
+        var page = Read("src/MediaMatch.App/Pages/SettingsPage.xaml.cs");
+        var registration =
+            Read("src/MediaMatch.App/Services/WorkflowServiceRegistration.cs");
+        var coordinator =
+            Read("src/MediaMatch.App/Services/CoordinatedSettingsRepository.cs");
+
+        app.Should()
+            .Contain("MainWindow.AppWindow.Closing += OnMainWindowClosing")
+            .And.Contain("args.Cancel = true")
+            .And.Contain("GetRequiredService<SettingsPersistenceCoordinator>()")
+            .And.Contain(".FlushAsync()")
+            .And.Contain("_settingsCloseFlushGate.AllowClose()")
+            .And.Contain("MainWindow.Close()");
+        page.Should()
+            .Contain("override async void OnNavigatedFrom")
+            .And.Contain("await ViewModel.WaitForPendingSettingsSavesAsync()");
+        registration.Should().Contain(
+            "TryAddSingleton<SettingsPersistenceCoordinator>()");
+        coordinator.Should().Contain(
+            "await _coordinator.FlushAsync().ConfigureAwait(false)");
+
+        var smoke = Read("scripts/release/smoke-windows.ps1");
+        smoke.Should()
+            .Contain("\"SettingsTmdbApiKey\"")
+            .And.Contain("\"SettingsSaveTmdbApiKey\"")
+            .And.NotContain("\"SettingsSaveButton\"");
+    }
+
+    [Fact]
     public void HomePage_RoutesBothDropTargetsThroughTheDiscoveryBatch()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");

@@ -44,13 +44,13 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly INavigationService? _navigationService;
     private readonly IProviderKeyValidator? _providerKeyValidator;
     private readonly IExpressionEngine _expressionEngine;
+    private readonly SettingsPersistenceCoordinator _settingsPersistenceCoordinator;
     private SettingsDraft? _savedDraft;
     private bool _isApplyingCredentialRecoveryState;
-    private Task _appearancePersistenceTask = Task.CompletedTask;
-    private Task _patternPersistenceTask = Task.CompletedTask;
-    private Task _outputFolderPersistenceTask = Task.CompletedTask;
     private int _appearanceSaveVersion;
+    private int _appearanceInputVersion;
     private int _patternSaveVersion;
+    private int _patternInputVersion;
     private int _outputFolderSaveVersion;
     private int _tmdbTestVersion;
     private int _omdbTestVersion;
@@ -513,6 +513,9 @@ public partial class SettingsViewModel : ViewModelBase
     /// <param name="metadataCache">Persistent metadata cache to clear.</param>
     /// <param name="expressionEngine">Expression engine used to validate rename patterns.</param>
     /// <param name="navigationService">Navigation service used by the first-run action.</param>
+    /// <param name="settingsPersistenceCoordinator">
+    /// Coordinates pending preference saves across transient Settings pages.
+    /// </param>
     public SettingsViewModel(
         ISettingsRepository settingsRepository,
         IMemoryCache? memoryCache = null,
@@ -522,7 +525,8 @@ public partial class SettingsViewModel : ViewModelBase
         IExpressionEngine? expressionEngine = null,
         INavigationService? navigationService = null,
         IProviderKeyValidator? providerKeyValidator = null,
-        IMediaProviderRegistry? providerRegistry = null)
+        IMediaProviderRegistry? providerRegistry = null,
+        SettingsPersistenceCoordinator? settingsPersistenceCoordinator = null)
     {
         _settingsRepository = settingsRepository;
         _memoryCache = memoryCache;
@@ -532,6 +536,8 @@ public partial class SettingsViewModel : ViewModelBase
         _navigationService = navigationService;
         _providerKeyValidator = providerKeyValidator;
         _expressionEngine = expressionEngine ?? new ScribanExpressionEngine();
+        _settingsPersistenceCoordinator =
+            settingsPersistenceCoordinator ?? new SettingsPersistenceCoordinator();
         BuiltInProviders = CreateBuiltInProviders(providerRegistry);
         RefreshCredentialRecoveryNotice();
         UpdateRenamePreview();
@@ -1103,39 +1109,41 @@ public partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        var version = ++_appearanceSaveVersion;
         var theme = SelectedThemeIndex;
         var fontScale = SelectedFontScaleIndex;
         var animeLanguage = SelectedAnimeTitleLanguageIndex;
-        _appearancePersistenceTask = PersistAppearanceAfterAsync(
-            _appearancePersistenceTask,
-            version,
-            theme,
-            fontScale,
-            animeLanguage);
-    }
-
-    private async Task PersistAppearanceAfterAsync(
-        Task previousSave,
-        int version,
-        int theme,
-        int fontScale,
-        int animeLanguage)
-    {
-        await WaitForEarlierSaveAsync(previousSave);
-        await Task.Delay(InstantApplyDelay);
-        if (version != Volatile.Read(ref _appearanceSaveVersion))
-            return;
-
+        var inputVersion = ++_appearanceInputVersion;
         if (!Enum.IsDefined(typeof(ThemeMode), theme) ||
             !Enum.IsDefined(typeof(FontScale), fontScale) ||
             !Enum.IsDefined(typeof(AnimeTitleLanguage), animeLanguage))
         {
             SetStatus(
-                "Choose a valid appearance option. The previous value is still saved.",
+                "Choose a valid appearance option. The last valid value remains saved.",
                 SettingsStatusSeverity.Error);
             return;
         }
+
+        var version = ++_appearanceSaveVersion;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.Appearance,
+            InstantApplyDelay,
+            () => PersistAppearanceAsync(
+                version,
+                inputVersion,
+                theme,
+                fontScale,
+                animeLanguage));
+    }
+
+    private async Task PersistAppearanceAsync(
+        int version,
+        int inputVersion,
+        int theme,
+        int fontScale,
+        int animeLanguage)
+    {
+        if (version != Volatile.Read(ref _appearanceSaveVersion))
+            return;
 
         try
         {
@@ -1168,7 +1176,8 @@ public partial class SettingsViewModel : ViewModelBase
             };
         }
 
-        if (version == Volatile.Read(ref _appearanceSaveVersion))
+        if (version == Volatile.Read(ref _appearanceSaveVersion) &&
+            inputVersion == Volatile.Read(ref _appearanceInputVersion))
         {
             SetStatus("Appearance saved.", SettingsStatusSeverity.Success);
         }
@@ -1183,38 +1192,44 @@ public partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        var version = ++_patternSaveVersion;
         var snapshot = (
             MovieRenamePattern,
             SeriesRenamePattern,
             AnimeRenamePattern);
-        _patternPersistenceTask = PersistPatternsAfterAsync(
-            _patternPersistenceTask,
-            version,
-            snapshot.MovieRenamePattern,
-            snapshot.SeriesRenamePattern,
-            snapshot.AnimeRenamePattern);
-    }
-
-    private async Task PersistPatternsAfterAsync(
-        Task previousSave,
-        int version,
-        string movie,
-        string series,
-        string anime)
-    {
-        await WaitForEarlierSaveAsync(previousSave);
-        await Task.Delay(InstantApplyDelay);
-        if (version != Volatile.Read(ref _patternSaveVersion))
-            return;
-
-        if (!TryValidateRenamePatterns(movie, series, anime, out var error))
+        var inputVersion = ++_patternInputVersion;
+        if (!TryValidateRenamePatterns(
+                snapshot.MovieRenamePattern,
+                snapshot.SeriesRenamePattern,
+                snapshot.AnimeRenamePattern,
+                out var error))
         {
             SetStatus(
                 $"Pattern not saved. {error} The last valid pattern remains active.",
                 SettingsStatusSeverity.Error);
             return;
         }
+
+        var version = ++_patternSaveVersion;
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.Patterns,
+            InstantApplyDelay,
+            () => PersistPatternsAsync(
+                version,
+                inputVersion,
+                snapshot.MovieRenamePattern,
+                snapshot.SeriesRenamePattern,
+                snapshot.AnimeRenamePattern));
+    }
+
+    private async Task PersistPatternsAsync(
+        int version,
+        int inputVersion,
+        string movie,
+        string series,
+        string anime)
+    {
+        if (version != Volatile.Read(ref _patternSaveVersion))
+            return;
 
         try
         {
@@ -1246,7 +1261,8 @@ public partial class SettingsViewModel : ViewModelBase
             };
         }
 
-        if (version == Volatile.Read(ref _patternSaveVersion))
+        if (version == Volatile.Read(ref _patternSaveVersion) &&
+            inputVersion == Volatile.Read(ref _patternInputVersion))
             SetStatus("Patterns saved.", SettingsStatusSeverity.Success);
     }
 
@@ -1262,21 +1278,20 @@ public partial class SettingsViewModel : ViewModelBase
         var version = ++_outputFolderSaveVersion;
         var movies = MovieOutputFolder;
         var series = SeriesOutputFolder;
-        _outputFolderPersistenceTask = PersistOutputFoldersAfterAsync(
-            _outputFolderPersistenceTask,
-            version,
-            movies,
-            series);
+        _ = _settingsPersistenceCoordinator.ScheduleAsync(
+            SettingsPersistenceScope.OutputFolders,
+            InstantApplyDelay,
+            () => PersistOutputFoldersAsync(
+                version,
+                movies,
+                series));
     }
 
-    private async Task PersistOutputFoldersAfterAsync(
-        Task previousSave,
+    private async Task PersistOutputFoldersAsync(
         int version,
         string movies,
         string series)
     {
-        await WaitForEarlierSaveAsync(previousSave);
-        await Task.Delay(InstantApplyDelay);
         if (version != Volatile.Read(ref _outputFolderSaveVersion))
             return;
 
@@ -1312,28 +1327,9 @@ public partial class SettingsViewModel : ViewModelBase
             SetStatus("Output folders saved.", SettingsStatusSeverity.Success);
     }
 
-    private async Task WaitForEarlierSaveAsync(Task previousSave)
-    {
-        try
-        {
-            await previousSave;
-        }
-        catch (Exception)
-        {
-            SetStatus(
-                "A previous settings save did not finish. The latest edit will be retried now.",
-                SettingsStatusSeverity.Warning);
-        }
-    }
-
     /// <summary>Waits for currently queued instant-apply operations.</summary>
-    public async Task WaitForPendingSettingsSavesAsync()
-    {
-        await Task.WhenAll(
-            _appearancePersistenceTask,
-            _patternPersistenceTask,
-            _outputFolderPersistenceTask);
-    }
+    public Task WaitForPendingSettingsSavesAsync() =>
+        _settingsPersistenceCoordinator.FlushAsync();
 
     private void NotifyProviderStateChanged()
     {
