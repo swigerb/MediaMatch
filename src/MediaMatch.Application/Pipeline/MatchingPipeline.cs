@@ -37,6 +37,7 @@ public sealed class MatchingPipeline :
     private readonly AppSettings? _appSettings;
     private readonly IMediaProviderRegistry? _providerRegistry;
     private readonly TieredMetadataResolver? _tieredResolver;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly ILogger<MatchingPipeline> _logger;
 
     /// <summary>Confidence threshold above which we short-circuit and stop searching.</summary>
@@ -58,7 +59,8 @@ public sealed class MatchingPipeline :
         ILogger<MatchingPipeline>? logger = null,
         AppSettings? appSettings = null,
         IMediaProviderRegistry? providerRegistry = null,
-        TieredMetadataResolver? tieredResolver = null)
+        TieredMetadataResolver? tieredResolver = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
         ArgumentNullException.ThrowIfNull(movieProviders);
@@ -72,6 +74,7 @@ public sealed class MatchingPipeline :
         _appSettings = appSettings;
         _providerRegistry = providerRegistry;
         _tieredResolver = tieredResolver;
+        _failureDiagnostics = failureDiagnostics;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
 
@@ -90,7 +93,8 @@ public sealed class MatchingPipeline :
         EpisodeMatcher episodeMatcher,
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<IMovieProvider> movieProviders,
-        ILogger<MatchingPipeline>? logger = null)
+        ILogger<MatchingPipeline>? logger = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(detector);
         ArgumentNullException.ThrowIfNull(releaseParser);
@@ -100,6 +104,7 @@ public sealed class MatchingPipeline :
         _episodeProviders = episodeProviders.ToList();
         _movieProviders = movieProviders.ToList();
         _logger = logger ?? NullLogger<MatchingPipeline>.Instance;
+        _failureDiagnostics = failureDiagnostics;
         _enableOpportunisticMode = true;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
@@ -366,6 +371,8 @@ public sealed class MatchingPipeline :
             return [];
 
         var candidates = new List<MatchIdentity>();
+        using var failureScope = _failureDiagnostics?.BeginScope(
+            captureUnavailable: true);
         var attemptedProviders = 0;
         var successfulProviders = 0;
         var registeredProviders = _providerRegistry?.GetProviders(
@@ -384,9 +391,12 @@ public sealed class MatchingPipeline :
             {
                 ct.ThrowIfCancellationRequested();
                 attemptedProviders++;
+                var key = GetProviderId(provider);
+                if (!string.IsNullOrWhiteSpace(key))
+                    legacyKeys.Add(key);
+                var failuresBefore = failureScope?.Failures.Count ?? 0;
                 try
                 {
-                    var key = GetProviderId(provider);
                     var movies = await provider
                         .SearchAsync(query.Trim(), detection.ReleaseInfo.Year, ct)
                         .ConfigureAwait(false);
@@ -425,9 +435,11 @@ public sealed class MatchingPipeline :
                             PremiereYear: movie.Year,
                             ProviderKey: key));
                     }
-                    if (!string.IsNullOrWhiteSpace(key))
-                        legacyKeys.Add(key);
-                    successfulProviders++;
+                    if (failureScope is null ||
+                        failureScope.Failures.Count == failuresBefore)
+                    {
+                        successfulProviders++;
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -445,9 +457,12 @@ public sealed class MatchingPipeline :
             {
                 ct.ThrowIfCancellationRequested();
                 attemptedProviders++;
+                var key = GetProviderId(provider);
+                if (!string.IsNullOrWhiteSpace(key))
+                    legacyKeys.Add(key);
+                var failuresBefore = failureScope?.Failures.Count ?? 0;
                 try
                 {
-                    var key = GetProviderId(provider);
                     var seriesResults = await provider
                         .SearchAsync(query.Trim(), ct)
                         .ConfigureAwait(false);
@@ -497,9 +512,11 @@ public sealed class MatchingPipeline :
                             info?.Status,
                             ProviderKey: key));
                     }
-                    if (!string.IsNullOrWhiteSpace(key))
-                        legacyKeys.Add(key);
-                    successfulProviders++;
+                    if (failureScope is null ||
+                        failureScope.Failures.Count == failuresBefore)
+                    {
+                        successfulProviders++;
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -516,6 +533,7 @@ public sealed class MatchingPipeline :
         {
             ct.ThrowIfCancellationRequested();
             attemptedProviders++;
+            var failuresBefore = failureScope?.Failures.Count ?? 0;
             try
             {
                 var kind = detection.MediaType == MediaType.Movie
@@ -592,7 +610,11 @@ public sealed class MatchingPipeline :
                         ExternalIds: candidate.Ids,
                         ProviderKey: provider.Id));
                 }
-                successfulProviders++;
+                if (failureScope is null ||
+                    failureScope.Failures.Count == failuresBefore)
+                {
+                    successfulProviders++;
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

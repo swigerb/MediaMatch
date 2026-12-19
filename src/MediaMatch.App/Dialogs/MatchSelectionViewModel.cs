@@ -327,9 +327,9 @@ public partial class MatchSelectionViewModel : ObservableObject
     public void CancelManualSearch()
     {
         Interlocked.Increment(ref _searchVersion);
-        _searchCancellation?.Cancel();
-        _searchCancellation?.Dispose();
+        var cancellation = _searchCancellation;
         _searchCancellation = null;
+        cancellation?.Cancel();
         IsSearching = false;
         OnPropertyChanged(nameof(CanSearch));
     }

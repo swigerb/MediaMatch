@@ -1,14 +1,166 @@
 using System.Collections.Specialized;
+using System.Net;
 using FluentAssertions;
+using MediaMatch.Application.Metadata;
+using MediaMatch.Application.Pipeline;
 using MediaMatch.App.Dialogs;
 using MediaMatch.Commands;
+using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
+using MediaMatch.Core.Providers;
+using MediaMatch.Infrastructure.Caching;
+using MediaMatch.Infrastructure.Http;
+using MediaMatch.Infrastructure.Providers;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Moq.Protected;
 
 namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class MatchSelectionViewModelTests
 {
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK)]
+    [InlineData(false, HttpStatusCode.OK)]
+    [InlineData(true, HttpStatusCode.TooManyRequests)]
+    [InlineData(false, HttpStatusCode.TooManyRequests)]
+    [InlineData(true, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(false, HttpStatusCode.ServiceUnavailable)]
+    public async Task ManualSearch_ProductionProviderAdapters_DistinguishFailure(
+        bool tv,
+        HttpStatusCode code)
+    {
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected().Setup<Task<HttpResponseMessage>>(
+            "SendAsync",
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(() => new HttpResponseMessage(code)
+            {
+                Content = new StringContent(tv ? "[]" : "{\"search\":[]}")
+            });
+        using var client = new HttpClient(handler.Object, disposeHandler: false);
+        var diagnostics = new ProviderFailureDiagnostics();
+        var providerId = tv ? "tvmaze" : "wikidata";
+        var http = new MediaMatchHttpClient(
+            client,
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0,
+            failureDiagnostics: diagnostics,
+            providerName: providerId);
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory);
+        var config = new ApiConfiguration();
+        var legacyEpisode = tv
+            ? new TvMazeEpisodeProvider(
+                http,
+                cache,
+                config,
+                NullLogger<TvMazeEpisodeProvider>.Instance)
+            : null;
+        var legacyMovie = tv
+            ? null
+            : new WikidataMovieProvider(http, cache, config);
+        IMediaMetadataProvider adapter = legacyEpisode is not null
+            ? new LegacyMediaMetadataProviderAdapter(
+                "tvmaze",
+                "TVmaze",
+                null,
+                legacyEpisode,
+                ProviderAuthMode.Keyless)
+            : legacyMovie!;
+        var registry = new MediaProviderRegistry([adapter]);
+        var pipeline = new MatchingPipeline(
+            legacyEpisode is null ? [] : [legacyEpisode],
+            legacyMovie is null ? [] : [legacyMovie],
+            providerRegistry: registry,
+            failureDiagnostics: diagnostics);
+        var file = tv ? "Barry.S04E01.mkv" : "Movie.2020.mkv";
+        var vm = new MatchSelectionViewModel();
+        vm.LoadSuggestions(file, [], tv ? MediaType.TvSeries : MediaType.Movie);
+        vm.ConfigureManualSearch((_, query, token) =>
+            pipeline.SearchByTitleAsync(file, query, token));
+        vm.ManualSearchQuery = tv ? "Barry" : "Movie";
+
+        var result = await vm.SearchAsync();
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+        vm.SearchStatus.Should().StartWith(
+            code == HttpStatusCode.OK ? "No matches found" : "Search failed");
+        result.Should().Be(code == HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task ManualSearch_ProductionAuthenticatedProvider_DistinguishesEmptyAndAuthFailure(
+        HttpStatusCode code)
+    {
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected().Setup<Task<HttpResponseMessage>>(
+            "SendAsync",
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(code)
+            {
+                Content = new StringContent("{\"results\":[]}")
+            });
+        using var client = new HttpClient(handler.Object, disposeHandler: false);
+        var diagnostics = new ProviderFailureDiagnostics();
+        var http = new MediaMatchHttpClient(
+            client,
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0,
+            failureDiagnostics: diagnostics,
+            providerName: "tmdb");
+        using var memory = new MemoryCache(new MemoryCacheOptions());
+        var cache = new MetadataCache(memory);
+        var config = new ApiConfiguration { TmdbApiKey = "test-key" };
+        var tmdb = new TmdbMovieProvider(
+            http,
+            cache,
+            config,
+            NullLogger<TmdbMovieProvider>.Instance,
+            failureDiagnostics: diagnostics);
+        var registry = new MediaProviderRegistry(
+        [
+            new LegacyMediaMetadataProviderAdapter(
+                "tmdb",
+                "TMDb",
+                tmdb,
+                null,
+                ProviderAuthMode.ApiKey)
+        ]);
+        var pipeline = new MatchingPipeline(
+            [],
+            [tmdb],
+            providerRegistry: registry,
+            failureDiagnostics: diagnostics);
+        var vm = new MatchSelectionViewModel();
+        vm.LoadSuggestions("Movie.2020.mkv", [], MediaType.Movie);
+        vm.ConfigureManualSearch((_, query, token) =>
+            pipeline.SearchByTitleAsync("Movie.2020.mkv", query, token));
+        vm.ManualSearchQuery = "Movie";
+
+        var result = await vm.SearchAsync();
+
+        handler.Protected().Verify(
+            "SendAsync",
+            Times.Once(),
+            ItExpr.IsAny<HttpRequestMessage>(),
+            ItExpr.IsAny<CancellationToken>());
+        vm.SearchStatus.Should().StartWith(
+            code == HttpStatusCode.OK ? "No matches found" : "Search failed");
+        result.Should().Be(code == HttpStatusCode.OK);
+    }
+
     [Fact]
     public void ConsoleCandidatePresentation_IncludesEveryDifferentiatingField()
     {
@@ -81,12 +233,18 @@ public sealed class MatchSelectionViewModelTests
         var oldSearchResult = new TaskCompletionSource<IReadOnlyList<MatchIdentity>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var invocationCount = 0;
+        var oldSearchToken = CancellationToken.None;
         var sut = new MatchSelectionViewModel();
         sut.LoadSuggestions("source.mkv", [], MediaType.Movie);
-        sut.ConfigureManualSearch((_, query, _) =>
-            ++invocationCount == 1
-                ? oldSearchResult.Task
-                : Task.FromResult<IReadOnlyList<MatchIdentity>>(
+        sut.ConfigureManualSearch((_, query, token) =>
+        {
+            if (++invocationCount == 1)
+            {
+                oldSearchToken = token;
+                return oldSearchResult.Task;
+            }
+
+            return Task.FromResult<IReadOnlyList<MatchIdentity>>(
                 [
                     new MatchIdentity(
                         MediaType.Movie,
@@ -98,12 +256,19 @@ public sealed class MatchSelectionViewModelTests
                         "TMDb",
                         "2",
                         ProviderKey: "tmdb")
-                ]));
+                ]);
+        });
         sut.ManualSearchQuery = "old";
         var oldSearch = sut.SearchAsync();
 
         sut.ManualSearchQuery = "replacement";
 
+        var registerCanceledSearchToken = () =>
+        {
+            using var registration = oldSearchToken.Register(static () => { });
+        };
+        registerCanceledSearchToken.Should().NotThrow(
+            "the superseded provider may still own and observe its cancellation token");
         sut.CanSearch.Should().BeTrue(
             "editing the box must re-enable the UI-reachable search action");
         (await sut.SearchAsync()).Should().BeTrue();

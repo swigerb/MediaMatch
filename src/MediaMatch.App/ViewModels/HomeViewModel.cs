@@ -1449,7 +1449,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                         plan with { Items = reviewedItems },
                         preview,
                         reviewedItems[targetIndex],
-                        selection.Selection))
+                        selection.Selection,
+                        selected.Identity))
                 {
                     continue;
                 }
@@ -1475,7 +1476,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         FileOrganizationPlan plan,
         FileOrganizationResult source,
         FileOrganizationResult target,
-        MatchSelection selection)
+        MatchSelection selection,
+        MatchIdentity selectedIdentity)
     {
         if (target.Success ||
             selection.ProviderId is null ||
@@ -1505,6 +1507,24 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 Normalization.NormalizeName(sourceSeries),
                 Normalization.NormalizeName(targetSeries),
                 StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parser = new ReleaseInfoParser();
+        var sourceYear = parser.ParseYear(Path.GetFileName(source.OriginalPath));
+        var targetYear = parser.ParseYear(Path.GetFileName(target.OriginalPath));
+        var selectedYear = selectedIdentity.Year ?? selection.Year;
+        if (sourceYear.HasValue &&
+            selectedYear.HasValue &&
+            sourceYear.Value != selectedYear.Value)
+        {
+            return false;
+        }
+
+        var expectedYear = selectedYear ?? sourceYear;
+        if (targetYear.HasValue &&
+            (!expectedYear.HasValue || targetYear.Value != expectedYear.Value))
         {
             return false;
         }
@@ -1914,7 +1934,8 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                             _approvedPlan,
                             primary,
                             item,
-                            selection.Selection))
+                            selection.Selection,
+                            exactPreview.Identity))
                     .ToList();
                 foreach (var target in targets)
                 {

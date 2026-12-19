@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using MediaMatch.Core.Observability;
+using MediaMatch.Core.Providers;
 using Microsoft.Extensions.Logging;
 
 namespace MediaMatch.Infrastructure.Http;
@@ -32,6 +33,8 @@ public sealed class MediaMatchHttpClient
     private readonly Queue<DateTimeOffset> _requestTimestamps = new();
     private readonly int _rateLimitMax;
     private readonly bool _useInternalTransportPolicies;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
+    private readonly string _providerName;
     private const int RateLimitWindow = 10;
 
     /// <summary>
@@ -56,7 +59,9 @@ public sealed class MediaMatchHttpClient
         TimeSpan? operationTimeout = null,
         TimeSpan? maxRetryDelay = null,
         int rateLimitMax = 38,
-        bool useInternalTransportPolicies = true)
+        bool useInternalTransportPolicies = true,
+        IProviderFailureDiagnostics? failureDiagnostics = null,
+        string providerName = "metadata provider")
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxRetries);
         ArgumentOutOfRangeException.ThrowIfLessThan(rateLimitMax, 1);
@@ -65,6 +70,10 @@ public sealed class MediaMatchHttpClient
         _maxRetries = maxRetries;
         _rateLimitMax = rateLimitMax;
         _useInternalTransportPolicies = useInternalTransportPolicies;
+        _failureDiagnostics = failureDiagnostics;
+        _providerName = string.IsNullOrWhiteSpace(providerName)
+            ? "metadata provider"
+            : providerName;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _operationTimeout = operationTimeout ?? TimeSpan.FromSeconds(30);
         _maxRetryDelay = maxRetryDelay ?? TimeSpan.FromSeconds(Math.Min(30, _operationTimeout.TotalSeconds));
@@ -280,8 +289,9 @@ public sealed class MediaMatchHttpClient
                 else if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 {
                     _logger.LogWarning(
-                        "Rate-limit retries exhausted on {Url}; returning an empty provider result.",
+                        "Rate-limit retries exhausted on {Url}; returning no provider result.",
                         SensitiveDataRedactor.RedactUrl(url));
+                    RecordUnavailableFailure(HttpStatusCode.TooManyRequests);
                     return default;
                 }
                 else
@@ -303,6 +313,7 @@ public sealed class MediaMatchHttpClient
             }
             catch (HttpRequestException ex)
             {
+                RecordUnavailableFailure(ex.StatusCode);
                 throw SensitiveDataRedactor.RedactException(ex);
             }
             await Task.Delay(delay, _timeProvider, token).ConfigureAwait(false);
@@ -350,6 +361,9 @@ public sealed class MediaMatchHttpClient
             request.Headers.TryAddWithoutValidation(key, value);
         }
     }
+
+    private void RecordUnavailableFailure(HttpStatusCode? statusCode) =>
+        _failureDiagnostics?.RecordUnavailable(_providerName, statusCode);
 
     private async Task EnforceRateLimitAsync(CancellationToken ct)
     {

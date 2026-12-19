@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using MediaMatch.Core.Configuration;
+using MediaMatch.Core.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
@@ -144,7 +145,9 @@ public static class ProviderHttpClients
                 provider,
                 TimeSpan.FromSeconds(configuration.TimeoutSeconds)),
             TimeSpan.FromSeconds(Math.Min(30, configuration.TimeoutSeconds)),
-            useInternalTransportPolicies: false);
+            useInternalTransportPolicies: false,
+            failureDiagnostics: services.GetService<IProviderFailureDiagnostics>(),
+            providerName: provider);
     }
 
     /// <summary>Returns the versioned User-Agent used for provider requests.</summary>
