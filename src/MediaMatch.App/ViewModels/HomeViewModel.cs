@@ -3061,11 +3061,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             path => _workflowSettings.SelectRenamePattern(
                 settings,
                 identityPaths[path],
-                SelectedPreset?.RenamePattern,
-                SelectedPreset),
+                preset: SelectedPreset),
             OperatingSystem.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal);
+        if (SelectedPreset?.InPlace == true &&
+            string.IsNullOrWhiteSpace(SelectedPreset.OutputFolder))
+        {
+            var sourceRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(filePaths);
+            return new PreviewConfiguration(patterns, sourceRoot, InPlace: true);
+        }
+
         var detector = new MediaDetector();
         var outputRoots = filePaths
             .Select(path =>

@@ -743,6 +743,111 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MatchCommand_SimpleInPlacePreset_UsesDefaultsAndIgnoresLibraryRoots(
+        bool useSingleLibraryRoot)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_home_simple_in_place_").FullName;
+        try
+        {
+            var movieFolder = Directory.CreateDirectory(Path.Combine(root, "incoming", "movies")).FullName;
+            var episodeFolder = Directory.CreateDirectory(Path.Combine(root, "incoming", "episodes")).FullName;
+            var movieOutput = Directory.CreateDirectory(Path.Combine(root, "library", "movies")).FullName;
+            var seriesOutput = useSingleLibraryRoot
+                ? movieOutput
+                : Directory.CreateDirectory(Path.Combine(root, "library", "series")).FullName;
+            var movie = Path.Combine(movieFolder, "Dune.2021.mkv");
+            var episode = Path.Combine(episodeFolder, "Barry.S01E01.mkv");
+            await File.WriteAllTextAsync(movie, "movie");
+            await File.WriteAllTextAsync(episode, "episode");
+
+            var movieProvider = new Mock<IMovieProvider>(MockBehavior.Strict);
+            movieProvider.SetupGet(provider => provider.Name).Returns("fixture-movie");
+            movieProvider.Setup(provider => provider.SearchAsync(
+                    "Dune",
+                    2021,
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new Movie("Dune", 2021, TmdbId: 1)]);
+            movieProvider.Setup(provider => provider.GetMovieInfoAsync(
+                    It.IsAny<Movie>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(MovieInfo("Dune", 2021, 1));
+
+            var episodeProvider = new Mock<IEpisodeProvider>(MockBehavior.Strict);
+            episodeProvider.SetupGet(provider => provider.Name).Returns("fixture-tv");
+            episodeProvider.Setup(provider => provider.SearchAsync(
+                    "Barry",
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new SearchResult("Barry", 42)]);
+            episodeProvider.Setup(provider => provider.GetEpisodesAsync(
+                    It.IsAny<SearchResult>(),
+                    It.IsAny<SortOrder>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new Episode("Barry", 1, 1, "Pilot")]);
+            episodeProvider.Setup(provider => provider.GetSeriesInfoAsync(
+                    It.IsAny<SearchResult>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new SeriesInfo(
+                    "Barry",
+                    "42",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    []));
+
+            var pipeline = new MatchingPipeline(
+                [episodeProvider.Object],
+                [movieProvider.Object]);
+            var preview = new RenamePreviewService(
+                pipeline,
+                new ScribanExpressionEngine());
+            var settings = new Mock<ISettingsRepository>();
+            settings.Setup(repository => repository.LoadAsync()).ReturnsAsync(new AppSettings
+            {
+                OutputFolders = new OutputFolderSettings
+                {
+                    MoviesRoot = movieOutput,
+                    SeriesRoot = seriesOutput
+                }
+            });
+            var batch = new Mock<IBatchOperationService>(MockBehavior.Strict);
+            var viewModel = new HomeViewModel(
+                batch.Object,
+                null,
+                pipeline,
+                NullLogger<HomeViewModel>.Instance,
+                settings.Object,
+                preview)
+            {
+                SelectedPreset = PresetStarterCatalog.Create()
+                    .Single(candidate => candidate.Name == "Simple In-Place")
+            };
+            viewModel.AddFiles([movie, episode]);
+
+            await viewModel.MatchCommand.ExecuteAsync(null);
+
+            var movieRow = viewModel.MatchedFiles.Single(row => row.FilePath == movie);
+            var episodeRow = viewModel.MatchedFiles.Single(row => row.FilePath == episode);
+            movieRow.NewFileName.Should().Be("Dune (2021).mkv");
+            episodeRow.NewFileName.Should().Be("Barry - S01E01 - Pilot.mkv");
+            movieRow.NewFolder.Should().Be(movieFolder);
+            episodeRow.NewFolder.Should().Be(episodeFolder);
+            (await File.ReadAllTextAsync(movie)).Should().Be("movie");
+            (await File.ReadAllTextAsync(episode)).Should().Be("episode");
+            Directory.GetFiles(movieFolder).Should().Equal(movie);
+            Directory.GetFiles(episodeFolder).Should().Equal(episode);
+            batch.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task MatchCommand_MultipleAsyncReviews_KeepsDialogCallbacksOnUiContext(

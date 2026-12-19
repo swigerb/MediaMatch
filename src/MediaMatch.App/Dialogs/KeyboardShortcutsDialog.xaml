@@ -54,6 +54,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource ShortcutKeycapStyle}">
@@ -100,6 +101,15 @@
                         <TextBlock Text="Ctrl + P" />
                     </Border>
                     <TextBlock Grid.Row="8" Grid.Column="1" Text="Open Presets" VerticalAlignment="Center" />
+
+                    <Border Grid.Row="9" Style="{StaticResource ShortcutKeycapStyle}">
+                        <TextBlock Text="Ctrl + Shift + 1 through 9" />
+                    </Border>
+                    <TextBlock Grid.Row="9" Grid.Column="1"
+                               Text="Apply a preset assigned to that numbered slot"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="ShortcutPresetRange" />
                 </Grid>
             </StackPanel>
 

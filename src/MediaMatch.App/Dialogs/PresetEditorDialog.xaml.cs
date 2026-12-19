@@ -48,7 +48,9 @@ public sealed partial class PresetEditorDialog : ContentDialog
         IEnumerable<string>? existingPresetNames,
         IDialogService dialogService,
         IExpressionEngine expressionEngine,
-        MediaMatch.Core.Services.IMediaProviderRegistry? providerRegistry = null)
+        MediaMatch.Core.Services.IMediaProviderRegistry? providerRegistry = null,
+        IEnumerable<string?>? existingPresetShortcuts = null,
+        string? originalShortcut = null)
     {
         ArgumentNullException.ThrowIfNull(dialogService);
         ArgumentNullException.ThrowIfNull(expressionEngine);
@@ -58,19 +60,30 @@ public sealed partial class PresetEditorDialog : ContentDialog
             existingPresetNames,
             existingPreset?.Name,
             expressionEngine,
-            providerRegistry);
+            providerRegistry,
+            existingPresetShortcuts,
+            originalShortcut);
         InitializeComponent();
         BuildDatasourceFlyout();
         AutomationProperties.GetDescribedBy(PresetNameTextBox)
             .Add(PresetNameValidationInfoBar);
         AutomationProperties.GetDescribedBy(RenamePatternTextBox)
             .Add(PresetExpressionValidationMessage);
+        AutomationProperties.GetDescribedBy(RenamePatternTextBox)
+            .Add(PresetExpressionValidationError);
+        AutomationProperties.GetDescribedBy(PresetKeyboardShortcutComboBox)
+            .Add(PresetShortcutValidationMessage);
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(
                     PresetEditorViewModel.RenamePatternValidationMessage))
             {
                 AnnounceExpressionValidationChange();
+            }
+            if (e.PropertyName == nameof(
+                    PresetEditorViewModel.KeyboardShortcutValidationMessage))
+            {
+                AnnounceShortcutValidationChange();
             }
             if (e.PropertyName == nameof(PresetEditorViewModel.SelectedDatasourceIndex))
                 UpdateDatasourceChecks();
@@ -191,10 +204,37 @@ public sealed partial class PresetEditorDialog : ContentDialog
         Hide();
     }
 
-    private void AnnounceExpressionValidationChange() =>
+    private void AnnounceExpressionValidationChange()
+    {
+        if (ViewModel.HasRenamePatternValidationError)
+        {
+            LiveRegionAnnouncer.Raise(
+                PresetExpressionValidationError,
+                ViewModel.RenamePatternValidationMessage);
+            return;
+        }
+
         LiveRegionAnnouncer.Raise(
             PresetExpressionValidationMessage,
             ViewModel.RenamePatternValidationMessage);
+    }
+
+    private void AnnounceShortcutValidationChange() =>
+        LiveRegionAnnouncer.Raise(
+            PresetShortcutValidationMessage,
+            ViewModel.KeyboardShortcutValidationMessage);
+
+    public static Visibility BoolToVisibility(bool value) =>
+        value ? Visibility.Visible : Visibility.Collapsed;
+
+    public static Visibility InverseBoolToVisibility(bool value) =>
+        value ? Visibility.Collapsed : Visibility.Visible;
+
+    public static string DatasourceAutomationName(string? datasource) =>
+        $"Datasource: {datasource ?? "Automatic (Smart)"}";
+
+    public static string DatasourceHelpText(string? datasource) =>
+        $"Current datasource: {datasource ?? "Automatic (Smart)"}";
 
     private async void BrowseInputFolder_Click(object sender, RoutedEventArgs e)
     {

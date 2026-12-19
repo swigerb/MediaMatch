@@ -102,6 +102,7 @@ public sealed class SettingsRepository :
             if (!File.Exists(_settingsPath))
             {
                 var emptySettings = new AppSettings();
+                PresetSettingsMigration.Apply(emptySettings);
                 try
                 {
                     ApplyCredentialValues(
@@ -340,7 +341,14 @@ public sealed class SettingsRepository :
                     .ConfigureAwait(false);
                 var migrated = credentialResolution == CredentialResolution.Migrated;
                 if (credentialResolution != CredentialResolution.LegacyPreserved)
+                {
                     migrated |= MigrateLegacyRenamePatterns(document, settings);
+                    migrated |= MigratePresetSettings(document, settings);
+                }
+                else
+                {
+                    PresetSettingsMigration.Apply(settings);
+                }
                 return (document, settings, migrated);
             }
         }
@@ -559,6 +567,31 @@ public sealed class SettingsRepository :
             SetCanonicalProperty(document, "renamePatterns", renamePatterns);
 
         return migrated;
+    }
+
+    private static bool MigratePresetSettings(
+        JsonObject document,
+        AppSettings settings)
+    {
+        var shortcutMigrated = PresetShortcutPolicy.Migrate(settings.Presets);
+        PresetSettingsMigration.Apply(settings);
+        if (!shortcutMigrated)
+            return false;
+
+        var canonical = JsonSerializer.SerializeToNode(
+                settings,
+                SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
+            ?? throw new SettingsPersistenceException(
+                "Settings migration could not serialize presets.");
+        SetCanonicalProperty(
+            document,
+            "presets",
+            canonical["presets"]?.DeepClone());
+        SetCanonicalProperty(
+            document,
+            "presetStarterSeedVersion",
+            canonical["presetStarterSeedVersion"]?.DeepClone());
+        return true;
     }
 
     private static bool MigrateLegacyPattern(

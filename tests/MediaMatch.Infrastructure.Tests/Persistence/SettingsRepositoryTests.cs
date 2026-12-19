@@ -78,6 +78,79 @@ public sealed class SettingsRepositoryTests
     }
 
     [Fact]
+    public async Task LoadAsync_MigratesPresetShortcutsAndSeedsMissingStarters()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(dir, "settings.json"),
+                """
+                {
+                  "presets": [
+                    { "name": "Legacy A", "keyboardShortcut": "Ctrl+1" },
+                    { "name": "Legacy B", "keyboardShortcut": "Ctrl+NumPad1" }
+                  ]
+                }
+                """);
+            using var repo = new SettingsRepository(
+                new PassthroughEncryption(),
+                dir);
+
+            var settings = await repo.LoadAsync();
+
+            settings.Presets.Single(preset => preset.Name == "Legacy A")
+                .KeyboardShortcut.Should().Be("Ctrl+Shift+1");
+            settings.Presets.Single(preset => preset.Name == "Legacy B")
+                .KeyboardShortcut.Should().BeEmpty();
+            settings.Presets.Select(preset => preset.Name).Should().Contain(
+                "Plex TV Shows",
+                "Plex Movies",
+                "Jellyfin TV Shows",
+                "Simple In-Place");
+
+            var persisted = JsonNode.Parse(
+                await File.ReadAllTextAsync(Path.Combine(dir, "settings.json")))!
+                .AsObject();
+            persisted["presetStarterSeedVersion"]!.GetValue<int>()
+                .Should().Be(PresetStarterCatalog.CurrentSeedVersion);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAsync_NoLegacyPresetShortcut_SeedsInMemoryWithoutChangingBytes()
+    {
+        var dir = CreateTempSettingsDir();
+        try
+        {
+            var path = Path.Combine(dir, "settings.json");
+            var original =
+                "{\"cacheDurationMinutes\":77,\"futureSetting\":{\"keep\":\"exactly\"}}\n"u8.ToArray();
+            await File.WriteAllBytesAsync(path, original);
+            using var repo = new SettingsRepository(
+                new PassthroughEncryption(),
+                dir);
+
+            var settings = await repo.LoadAsync();
+
+            settings.Presets.Select(preset => preset.Name).Should().Equal(
+                "Plex TV Shows",
+                "Plex Movies",
+                "Jellyfin TV Shows",
+                "Simple In-Place");
+            (await File.ReadAllBytesAsync(path)).Should().Equal(original);
+        }
+        finally
+        {
+            SafeDelete(dir);
+        }
+    }
+
+    [Fact]
     public void AppSettings_DefaultValues_AreCorrect()
     {
         var settings = new AppSettings();
@@ -235,6 +308,7 @@ public sealed class SettingsRepositoryTests
                 MultiEpisodeNaming = MultiEpisodeNamingStrategy.Jellyfin,
                 PreferLocalMetadata = false,
                 MusicRenamePattern = "{artist}/{album}/{track}.{ext}",
+                PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion,
             };
             original.ApiKeys.TmdbApiKey = "tmdb-secret";
             original.ApiKeys.TvdbApiKey = "tvdb-secret";
@@ -385,7 +459,11 @@ public sealed class SettingsRepositoryTests
             var loaded = await repo.LoadAsync();
 
             loaded.CacheDurationMinutes.Should().Be(60);
-            loaded.Presets.Should().BeEmpty();
+            loaded.Presets.Select(preset => preset.Name).Should().Equal(
+                "Plex TV Shows",
+                "Plex Movies",
+                "Jellyfin TV Shows",
+                "Simple In-Place");
         }
         finally { SafeDelete(dir); }
     }
@@ -451,7 +529,8 @@ public sealed class SettingsRepositoryTests
             {
                 CacheDurationMinutes = 75,
                 ThemeMode = ThemeMode.Light,
-                FontScale = FontScale.Small
+                FontScale = FontScale.Small,
+                PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion
             };
             initial.Plex.Url = "https://plex.local";
             initial.Plex.Token = "plex-token";
@@ -734,6 +813,8 @@ public sealed class SettingsRepositoryTests
         {
             using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
             var initial = new AppSettings();
+            initial.PresetStarterSeedVersion =
+                PresetStarterCatalog.CurrentSeedVersion;
             initial.Presets.Add(new PresetDefinitionSettings
             {
                 Name = "Existing",
@@ -779,6 +860,7 @@ public sealed class SettingsRepositoryTests
                     { "name": "A", "futureField": "belongs-to-A" },
                     { "name": "B" }
                   ],
+                  "presetStarterSeedVersion": 1,
                   "postProcessActions": [
                     {
                       "name": "custom-script",
@@ -862,6 +944,8 @@ public sealed class SettingsRepositoryTests
         {
             using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
             var initial = new AppSettings();
+            initial.PresetStarterSeedVersion =
+                PresetStarterCatalog.CurrentSeedVersion;
             initial.Presets.Add(new PresetDefinitionSettings
             {
                 Name = "B",
@@ -913,7 +997,10 @@ public sealed class SettingsRepositoryTests
         {
             var path = Path.Combine(dir, "settings.json");
             await File.WriteAllTextAsync(path, """
-                { "presets": [{ "name": "A", "futureField": "belongs-to-original-A" }] }
+                {
+                  "presets": [{ "name": "A", "futureField": "belongs-to-original-A" }],
+                  "presetStarterSeedVersion": 1
+                }
                 """);
             using var repo = new SettingsRepository(new PassthroughEncryption(), dir);
 

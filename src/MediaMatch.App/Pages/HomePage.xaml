@@ -307,16 +307,33 @@
                 VerticalAlignment="Center">
                 <DropDownButton
                     x:Name="PresetsDropDown"
+                    MaxWidth="320"
                     AutomationProperties.Name="Presets"
                     AutomationProperties.AutomationId="HomeRenamePresets"
                     AutomationProperties.AcceleratorKey="Control+P"
                     ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE762;" FontSize="14" />
-                        <TextBlock Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
+                        <TextBlock
+                            MaxWidth="264"
+                            Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
                     </StackPanel>
                     <DropDownButton.Flyout>
-                        <MenuFlyout x:Name="PresetsFlyout" />
+                        <MenuFlyout
+                            x:Name="PresetsFlyout"
+                            Placement="BottomEdgeAlignedRight"
+                            Closed="PresetsFlyout_Closed"
+                            AutomationProperties.Name="Presets menu"
+                            AutomationProperties.AutomationId="PresetMenu">
+                            <MenuFlyout.MenuFlyoutPresenterStyle>
+                                <Style TargetType="MenuFlyoutPresenter">
+                                    <Setter Property="MinWidth" Value="280" />
+                                    <Setter Property="MaxWidth" Value="520" />
+                                </Style>
+                            </MenuFlyout.MenuFlyoutPresenterStyle>
+                        </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
             </StackPanel>

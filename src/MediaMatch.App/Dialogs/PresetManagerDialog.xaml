@@ -30,16 +30,23 @@
                     <Grid
                         Padding="4,8"
                         ColumnSpacing="8"
-                        AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.PresetDisplayName(Name), Mode=OneTime}">
+                        AutomationProperties.Name="{x:Bind dialogs:PresetManagerDialog.PresetDisplayName(Name), Mode=OneTime}"
+                        AutomationProperties.HelpText="{x:Bind dialogs:PresetManagerDialog.PresetSummary(InputFolder, OutputFolder, Datasource, KeyboardShortcut, RenameActionType, InPlace), Mode=OneTime}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock
-                            Grid.Column="0"
-                            VerticalAlignment="Center"
-                            Text="{x:Bind Name, Mode=OneTime}" />
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{x:Bind Name, Mode=OneTime}" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="{x:Bind dialogs:PresetManagerDialog.PresetSummary(InputFolder, OutputFolder, Datasource, KeyboardShortcut, RenameActionType, InPlace), Mode=OneTime}"
+                                TextTrimming="CharacterEllipsis"
+                                ToolTipService.ToolTip="{x:Bind dialogs:PresetManagerDialog.PresetSummary(InputFolder, OutputFolder, Datasource, KeyboardShortcut, RenameActionType, InPlace), Mode=OneTime}"
+                                AutomationProperties.AutomationId="PresetSummary" />
+                        </StackPanel>
                         <Button
                             Grid.Column="1"
                             Content="&#xE70F;"

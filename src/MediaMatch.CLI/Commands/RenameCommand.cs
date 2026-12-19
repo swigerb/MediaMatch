@@ -882,9 +882,13 @@ internal sealed class RenameCommand
         var mediaSpecificFormat = mediaType == MediaType.Movie
             ? movieFormat
             : episodeFormat;
-        var overrideValue = explicitPattern
-            ?? mediaSpecificFormat
-            ?? preset?.RenamePattern;
+        var overrideValue = !string.IsNullOrWhiteSpace(explicitPattern)
+            ? explicitPattern
+            : !string.IsNullOrWhiteSpace(mediaSpecificFormat)
+                ? mediaSpecificFormat
+                : string.IsNullOrWhiteSpace(preset?.RenamePattern)
+                    ? null
+                    : preset.RenamePattern;
         var overrides = overrideValue is null
             ? null
             : new RenamePatternOverrides(
@@ -964,6 +968,24 @@ internal sealed class RenameCommand
         {
             inPlace = false;
             return TryNormalizeOutputRoot(preset.OutputFolder, out outputRoot, out error);
+        }
+
+        if (preset?.InPlace == true)
+        {
+            try
+            {
+                outputRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
+                inPlace = true;
+                error = null;
+                return true;
+            }
+            catch (InvalidOperationException ex)
+            {
+                outputRoot = string.Empty;
+                inPlace = false;
+                error = $"{ex.Message} Specify --output to authorize one explicit destination root.";
+                return false;
+            }
         }
 
         var configuredRoots = files

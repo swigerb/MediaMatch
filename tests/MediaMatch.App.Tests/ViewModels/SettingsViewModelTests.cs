@@ -951,6 +951,7 @@ public sealed class SettingsViewModelTests
         {
             var repository = new SettingsRepository(new PassthroughEncryption(), directory);
             var initial = CreatePopulatedSettings();
+            initial.PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion;
             await repository.SaveAsync(initial);
 
             var path = Path.Combine(directory, "settings.json");
