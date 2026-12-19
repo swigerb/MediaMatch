@@ -88,6 +88,12 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        await ViewModel.WaitForPendingSettingsSavesAsync();
+    }
+
     private void FocusProviderControl(FrameworkElement control)
     {
         ProvidersGroup.IsExpanded = true;
@@ -133,6 +139,11 @@ public sealed partial class SettingsPage : Page
         _retryLoadSettingsButton.Visibility = ViewModel.NeedsSettingsLoadRetry
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private void GoToApiKeys_Click(object sender, RoutedEventArgs e)
+    {
+        FocusProviderControl(TmdbApiKeyBox);
     }
 
     private void AnnounceProviderTestResult(string? propertyName)

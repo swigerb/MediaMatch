@@ -12,6 +12,13 @@ public sealed class BoolToVisibilityConverter : IValueConverter
     {
         if (value is bool b)
         {
+            if (string.Equals(
+                    parameter?.ToString(),
+                    "Inverse",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                b = !b;
+            }
             return b ? Visibility.Visible : Visibility.Collapsed;
         }
         return Visibility.Collapsed;
