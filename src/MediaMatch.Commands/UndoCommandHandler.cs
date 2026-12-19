@@ -260,7 +260,21 @@ public sealed class UndoCommandHandler
         if (entry.Action == RenameAction.Move)
         {
             if (_fileSystem.FileExists(entry.OriginalPath))
-                return "Original path is no longer free.";
+            {
+                var originalIdentity =
+                    _fileSystem.GetFileArtifactIdentity(entry.OriginalPath);
+                var pathsReferToSameLocation =
+                    string.Equals(
+                        Path.GetFullPath(entry.OriginalPath),
+                        Path.GetFullPath(entry.NewPath),
+                        OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal);
+                if (entry.DisplacedPath is not null ||
+                    !pathsReferToSameLocation ||
+                    originalIdentity != destinationIdentity)
+                    return "Original path is no longer free.";
+            }
 
             return null;
         }
