@@ -83,17 +83,28 @@ public sealed class ConflictResolutionSafetyTests
                 new PhysicalFileSystem(),
                 journalPath: journalPath);
             var journal = await restarted.GetJournalAsync();
-            journal.Should().ContainSingle();
-            journal.Single().State.Should().BeOneOf(
-                UndoEntryState.Committed,
-                UndoEntryState.Pending,
-                UndoEntryState.Failed);
+            var restoredBeforeRestart =
+                (await File.ReadAllBytesAsync(destination)).SequenceEqual(existing) &&
+                (await File.ReadAllBytesAsync(source)).SequenceEqual(incoming);
+            if (restoredBeforeRestart)
+            {
+                journal.Should().BeEmpty(
+                    "a successful atomic rollback leaves no recoverable entry");
+            }
+            else
+            {
+                journal.Should().ContainSingle();
+                journal.Single().State.Should().BeOneOf(
+                    UndoEntryState.Committed,
+                    UndoEntryState.Pending,
+                    UndoEntryState.RollbackFailed);
+            }
 
             var undoCount = await restarted.UndoAsync(plan.Id);
 
             (await File.ReadAllBytesAsync(destination)).Should().Equal(existing);
             (await File.ReadAllBytesAsync(source)).Should().Equal(incoming);
-            undoCount.Should().BeGreaterThanOrEqualTo(0);
+            undoCount.Should().Be(restoredBeforeRestart ? 0 : 1);
             Directory.EnumerateFiles(root, ".mediamatch-replace-*")
                 .Should().BeEmpty();
         }
