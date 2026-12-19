@@ -627,7 +627,8 @@ public sealed class HomeViewModelProductionTests
             {
                 Name = "Barry preset",
                 RenamePattern = "{n} - {s00e00}",
-                OutputFolder = presetRoot
+                OutputFolder = presetRoot,
+                InPlace = true
             };
             vm.SelectedRenameActionIndex = 1;
             vm.AddFiles([source]);
@@ -648,6 +649,51 @@ public sealed class HomeViewModelProductionTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task LoadPresetsAsync_ClearsActivePresetWithoutAutoApplyingReloadedPreset()
+    {
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(candidate => candidate.LoadAsync())
+            .ReturnsAsync(new AppSettings
+            {
+                Presets =
+                [
+                    new PresetDefinitionSettings
+                    {
+                        Name = "Reloaded",
+                        Datasource = "tmdb_tv",
+                        MatchMode = "strict",
+                        RenameActionType = RenameAction.Copy
+                    }
+                ]
+            });
+        var vm = new HomeViewModel(
+            null,
+            null,
+            null,
+            NullLogger<HomeViewModel>.Instance,
+            repository.Object);
+        vm.SelectedPreset = new PresetDefinitionSettings
+        {
+            Name = "Deleted",
+            Datasource = "tmdb",
+            MatchMode = "strict",
+            RenameActionType = RenameAction.Copy,
+            OutputFolder = @"C:\stale"
+        };
+        vm.PresetDatasourceWarning = "stale warning";
+
+        await vm.LoadPresetsAsync();
+
+        vm.SelectedPreset.Should().BeNull();
+        vm.HasActivePreset.Should().BeFalse();
+        vm.Presets.Should().ContainSingle().Which.Name.Should().Be("Reloaded");
+        vm.ActiveDatasource.Should().Be("auto");
+        vm.SelectedModeIndex.Should().Be(0);
+        vm.SelectedRenameActionIndex.Should().Be(0);
+        vm.PresetDatasourceWarning.Should().BeEmpty();
     }
 
     [Fact]
@@ -743,10 +789,12 @@ public sealed class HomeViewModelProductionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MatchCommand_SimpleInPlacePreset_UsesDefaultsAndIgnoresLibraryRoots(
-        bool useSingleLibraryRoot)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task MatchCommand_SimpleInPlaceName_UsesOnlyExplicitUserDestinationPolicy(
+        bool useSingleLibraryRoot,
+        bool seededInPlace)
     {
         var root = Directory.CreateTempSubdirectory("mediamatch_home_simple_in_place_").FullName;
         try
@@ -757,8 +805,8 @@ public sealed class HomeViewModelProductionTests
             var seriesOutput = useSingleLibraryRoot
                 ? movieOutput
                 : Directory.CreateDirectory(Path.Combine(root, "library", "series")).FullName;
-            var movie = Path.Combine(movieFolder, "Dune.2021.mkv");
-            var episode = Path.Combine(episodeFolder, "Barry.S01E01.mkv");
+            var movie = Path.Combine(movieFolder, "Dune.2021.avi");
+            var episode = Path.Combine(episodeFolder, "Barry.S01E01.avi");
             await File.WriteAllTextAsync(movie, "movie");
             await File.WriteAllTextAsync(episode, "episode");
 
@@ -822,8 +870,16 @@ public sealed class HomeViewModelProductionTests
                 settings.Object,
                 preview)
             {
-                SelectedPreset = PresetStarterCatalog.Create()
-                    .Single(candidate => candidate.Name == "Simple In-Place")
+                SelectedPreset = seededInPlace
+                    ? PresetStarterCatalog.Create()
+                        .Single(candidate => candidate.Name == "Simple In-Place")
+                    : new PresetDefinitionSettings
+                    {
+                        Name = "Simple In-Place",
+                        RenamePattern = string.Empty,
+                        InPlace = false,
+                        IncludeFilter = "*.avi"
+                    }
             };
             viewModel.AddFiles([movie, episode]);
 
@@ -831,10 +887,20 @@ public sealed class HomeViewModelProductionTests
 
             var movieRow = viewModel.MatchedFiles.Single(row => row.FilePath == movie);
             var episodeRow = viewModel.MatchedFiles.Single(row => row.FilePath == episode);
-            movieRow.NewFileName.Should().Be("Dune (2021).mkv");
-            episodeRow.NewFileName.Should().Be("Barry - S01E01 - Pilot.mkv");
-            movieRow.NewFolder.Should().Be(movieFolder);
-            episodeRow.NewFolder.Should().Be(episodeFolder);
+            movieRow.NewFileName.Should().Be("Dune (2021).avi");
+            episodeRow.NewFileName.Should().Be("Barry - S01E01 - Pilot.avi");
+            if (seededInPlace)
+            {
+                movieRow.NewFolder.Should().Be(movieFolder);
+                episodeRow.NewFolder.Should().Be(episodeFolder);
+            }
+            else
+            {
+                movieRow.NewFolder.Should().StartWith(
+                    movieOutput + Path.DirectorySeparatorChar);
+                episodeRow.NewFolder.Should().StartWith(
+                    seriesOutput + Path.DirectorySeparatorChar);
+            }
             (await File.ReadAllTextAsync(movie)).Should().Be("movie");
             (await File.ReadAllTextAsync(episode)).Should().Be("episode");
             Directory.GetFiles(movieFolder).Should().Equal(movie);

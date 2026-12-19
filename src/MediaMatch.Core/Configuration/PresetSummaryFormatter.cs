@@ -15,11 +15,11 @@ public static class PresetSummaryFormatter
         var input = string.IsNullOrWhiteSpace(inputFolder)
             ? "current folder"
             : inputFolder.Trim();
-        var output = inPlace
-            ? "in place"
-            : string.IsNullOrWhiteSpace(outputFolder)
-                ? "Default output folders"
-                : outputFolder.Trim();
+        var output = !string.IsNullOrWhiteSpace(outputFolder)
+            ? outputFolder.Trim()
+            : inPlace
+                ? "in place"
+                : "Default output folders";
         var shortcut = string.IsNullOrWhiteSpace(keyboardShortcut)
             ? "none"
             : keyboardShortcut.Trim();

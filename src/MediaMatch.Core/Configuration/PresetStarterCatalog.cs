@@ -63,20 +63,6 @@ public static class PresetSettingsMigration
         ArgumentNullException.ThrowIfNull(settings);
 
         var changed = PresetShortcutPolicy.Migrate(settings.Presets);
-        var legacyInPlace = settings.Presets.FirstOrDefault(
-            preset =>
-                string.Equals(
-                    preset.Name,
-                    "Simple In-Place",
-                    StringComparison.Ordinal) &&
-                string.IsNullOrWhiteSpace(preset.RenamePattern) &&
-                string.IsNullOrWhiteSpace(preset.OutputFolder));
-        if (legacyInPlace is { InPlace: false })
-        {
-            legacyInPlace.InPlace = true;
-            changed = true;
-        }
-
         if (settings.PresetStarterSeedVersion >= PresetStarterCatalog.CurrentSeedVersion)
             return changed;
 

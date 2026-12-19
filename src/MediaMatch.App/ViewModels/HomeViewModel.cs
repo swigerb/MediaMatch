@@ -3065,6 +3065,14 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             OperatingSystem.IsWindows()
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(SelectedPreset?.OutputFolder))
+        {
+            return new PreviewConfiguration(
+                patterns,
+                Path.GetFullPath(SelectedPreset.OutputFolder),
+                InPlace: false);
+        }
+
         if (SelectedPreset?.InPlace == true &&
             string.IsNullOrWhiteSpace(SelectedPreset.OutputFolder))
         {
@@ -3082,9 +3090,6 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 ? StringComparer.OrdinalIgnoreCase
                 : StringComparer.Ordinal)
             .ToList();
-
-        if (!string.IsNullOrWhiteSpace(SelectedPreset?.OutputFolder))
-            outputRoots = [SelectedPreset.OutputFolder];
 
         if (outputRoots.All(string.IsNullOrWhiteSpace))
         {
@@ -3368,6 +3373,7 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         try
         {
             var settings = await _settingsRepository.LoadAsync();
+            SelectedPreset = null;
             Presets.Clear();
             foreach (var p in settings.Presets)
                 Presets.Add(p);
@@ -3391,6 +3397,9 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             ActiveDatasource = "auto";
             ActiveDatasourceLabel = "Auto";
             ActiveMatchMode = "smart";
+            SelectedModeIndex = 0;
+            SelectedRenameActionIndex = 0;
+            PresetDatasourceWarning = string.Empty;
             return;
         }
         ApplyPreset(value);

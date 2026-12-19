@@ -70,9 +70,26 @@ public static class PresetShortcutPolicy
 
         var changed = false;
         var assigned = new HashSet<int>();
+
+        foreach (var preset in presets)
+        {
+            if (!TryParseNumber(preset.KeyboardShortcut, out var number) ||
+                IsReserved(preset.KeyboardShortcut))
+                continue;
+
+            if (assigned.Add(number))
+                continue;
+
+            preset.KeyboardShortcut = string.Empty;
+            changed = true;
+        }
+
         foreach (var preset in presets)
         {
             var migrated = Canonicalize(preset.KeyboardShortcut);
+            if (!IsReserved(preset.KeyboardShortcut))
+                continue;
+
             if (!string.IsNullOrEmpty(migrated) &&
                 TryParseNumber(migrated, out var number) &&
                 assigned.Add(number))
@@ -93,6 +110,17 @@ public static class PresetShortcutPolicy
                 preset.KeyboardShortcut = string.Empty;
                 changed = true;
             }
+        }
+
+        foreach (var preset in presets.Where(preset =>
+                     !IsReserved(preset.KeyboardShortcut) &&
+                     string.IsNullOrEmpty(Canonicalize(preset.KeyboardShortcut))))
+        {
+            if (string.IsNullOrEmpty(preset.KeyboardShortcut))
+                continue;
+
+            preset.KeyboardShortcut = string.Empty;
+            changed = true;
         }
 
         return changed;

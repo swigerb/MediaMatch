@@ -90,6 +90,54 @@ public sealed class R3ProductionWiringTests
         document.RootElement.GetProperty("items").EnumerateArray().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task RenameJson_ExplicitPresetOutputPrecedesStaleInPlaceFlag()
+    {
+        using var fixture = new CliProcessFixture();
+        var root = Path.Combine(fixture.Root, "incoming");
+        var output = Path.Combine(fixture.Root, "library");
+        Directory.CreateDirectory(root);
+        var movie = Path.Combine(root, "Conflict.Movie.2020.mkv");
+        await File.WriteAllTextAsync(movie, "source");
+        await File.WriteAllTextAsync(
+            Path.ChangeExtension(movie, ".nfo"),
+            "<movie><title>Conflict Movie</title><year>2020</year></movie>");
+        await fixture.WriteSettingsAsync(new AppSettings
+        {
+            PresetStarterSeedVersion = PresetStarterCatalog.CurrentSeedVersion,
+            Presets =
+            [
+                new PresetDefinitionSettings
+                {
+                    Name = "Explicit output",
+                    OutputFolder = output,
+                    InPlace = true,
+                    RenamePattern = "{n} ({y})"
+                }
+            ]
+        });
+
+        var result = await fixture.RunAsync(
+            "rename",
+            "--path",
+            movie,
+            "--dry-run",
+            "--preset",
+            "Explicit output",
+            "--format",
+            "json");
+
+        result.ExitCode.Should().Be(0, result.StandardOutput + result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().NotBeEmpty();
+        items
+            .Should().OnlyContain(item =>
+                item.GetProperty("newPath").GetString()!
+                    .StartsWith(output, StringComparison.OrdinalIgnoreCase));
+        Directory.Exists(output).Should().BeFalse();
+    }
+
     private sealed class CliProcessFixture : IDisposable
     {
         public CliProcessFixture()

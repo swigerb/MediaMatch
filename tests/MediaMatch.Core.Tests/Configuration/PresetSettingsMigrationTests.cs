@@ -43,6 +43,30 @@ public sealed class PresetSettingsMigrationTests
     }
 
     [Fact]
+    public void Migrate_CanonicalOwnerPrecedesLegacyAndOldDuplicatesAreDeterministic()
+    {
+        var presets = new List<PresetDefinitionSettings>
+        {
+            new() { Name = "Legacy", KeyboardShortcut = "Ctrl+1" },
+            new() { Name = "Canonical", KeyboardShortcut = "Ctrl+Shift+1" },
+            new() { Name = "Legacy duplicate", KeyboardShortcut = "Ctrl+NumPad1" },
+            new() { Name = "Canonical duplicate", KeyboardShortcut = "Ctrl+Shift+1" },
+            new() { Name = "Legacy 2 first", KeyboardShortcut = "Ctrl+2" },
+            new() { Name = "Legacy 2 second", KeyboardShortcut = "Ctrl+NumPad2" }
+        };
+
+        PresetShortcutPolicy.Migrate(presets).Should().BeTrue();
+
+        presets.Select(preset => preset.KeyboardShortcut).Should().Equal(
+            string.Empty,
+            "Ctrl+Shift+1",
+            string.Empty,
+            string.Empty,
+            "Ctrl+Shift+2",
+            string.Empty);
+    }
+
+    [Fact]
     public void Apply_SeedsFourSafeStartersOnce()
     {
         var settings = new AppSettings();
@@ -126,7 +150,7 @@ public sealed class PresetSettingsMigrationTests
     }
 
     [Fact]
-    public void Apply_LegacySimpleInPlace_AddsExplicitInPlaceMetadata()
+    public void Apply_UserPresetNamedSimpleInPlace_PreservesExplicitDestinationPolicy()
     {
         var settings = new AppSettings
         {
@@ -145,6 +169,19 @@ public sealed class PresetSettingsMigrationTests
         PresetSettingsMigration.Apply(settings);
 
         settings.Presets.Single(preset => preset.Name == "Simple In-Place")
-            .InPlace.Should().BeTrue();
+            .InPlace.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PresetSummary_ExplicitOutputOverridesStaleInPlaceFlag()
+    {
+        PresetSummaryFormatter.Format(
+                "input",
+                @"C:\library\movies",
+                "auto",
+                string.Empty,
+                MediaMatch.Core.Enums.RenameAction.Move,
+                inPlace: true)
+            .Should().Contain(@"Output: C:\library\movies");
     }
 }

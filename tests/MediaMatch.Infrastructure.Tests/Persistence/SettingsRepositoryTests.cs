@@ -143,6 +143,7 @@ public sealed class SettingsRepositoryTests
                 "Jellyfin TV Shows",
                 "Simple In-Place");
             (await File.ReadAllBytesAsync(path)).Should().Equal(original);
+            Directory.GetFiles(dir).Should().Equal(path);
         }
         finally
         {
@@ -464,6 +465,7 @@ public sealed class SettingsRepositoryTests
                 "Plex Movies",
                 "Jellyfin TV Shows",
                 "Simple In-Place");
+            Directory.GetFiles(dir).Should().BeEmpty();
         }
         finally { SafeDelete(dir); }
     }

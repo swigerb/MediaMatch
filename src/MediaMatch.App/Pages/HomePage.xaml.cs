@@ -411,11 +411,11 @@ public sealed partial class HomePage : Page
         var shortcut = string.IsNullOrWhiteSpace(preset.KeyboardShortcut)
             ? "none"
             : preset.KeyboardShortcut;
-        var output = preset.InPlace
-            ? "in place"
-            : string.IsNullOrWhiteSpace(preset.OutputFolder)
-                ? "Default output folders"
-                : preset.OutputFolder;
+        var output = !string.IsNullOrWhiteSpace(preset.OutputFolder)
+            ? preset.OutputFolder
+            : preset.InPlace
+                ? "in place"
+                : "Default output folders";
         return $"Folder: {inputFolder} · Provider: {provider} · Output: {output} · Shortcut: {shortcut}";
     }
 
