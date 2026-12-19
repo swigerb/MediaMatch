@@ -102,9 +102,9 @@ The following local and registered providers also expose attribution metadata:
 - **Toolbar Dropdown** — Quick preset switching directly from the main toolbar
 - **Keyboard Shortcuts** — Assign hotkeys to your most-used presets
 
-### History & Undo
-- **History Page** — Full rename history with session tracking and filtering
-- **Revert Capability** — Undo individual renames or entire sessions
+### History & Revert
+- **History Page** — Full rename history with session tracking, filtering, and per-file selection
+- **Scoped Revert** — Revert checked files or an entire session without changing unchecked history
 - **Write-ahead undo journal** — Forward and undo transitions persist before mutation. Recovery, cancellation and cross-process mutation leases have regression coverage; native workflow acceptance remains separate ([#15](https://github.com/swigerb/MediaMatch/issues/15))
 
 ### Checksum Verification (SFV)
@@ -215,7 +215,7 @@ the matching Setup.exe.
 
 To organize files into subfolders, choose an output folder in **Settings** or in a preset. The full naming pattern is applied under that folder. To switch back to renaming in place, clear the output folder, save settings, and make sure the active preset doesn't specify another folder. Run **Match** again to review the new destinations. **Copy** explicitly keeps the originals; **Test** makes no file changes.
 
-After **Apply**, use **Undo Batch** to revert that batch. Starting another match or changing the action or data source retires the inline undo button. To revert an earlier batch, select its session in **History**.
+After **Apply**, use **Revert Batch** to revert that batch. Starting another match or changing the action or data source retires the inline revert button. To revert an earlier batch, select its session in **History**, then choose **Revert Session** or check files and choose **Revert Checked Files**.
 
 In the current source build, **Ctrl+A** selects all rows on the focused side of the list. The lower-left footer button or **Ctrl+Shift+C** shows and hides the command console. This source behavior is not a claim that an installed preview package or native Windows 11 workflow has completed human acceptance.
 
@@ -415,7 +415,7 @@ silently uses an input file's parent as a library destination.
 | `Ctrl+O` | Add files |
 | `Ctrl+A` | Select all files |
 | `Delete` | Remove selected files |
-| `Ctrl+Z` | Undo the completed batch |
+| `Ctrl+Z` | Revert the completed batch |
 | `F5` | Refresh / re-scan folder |
 | `Ctrl+M` | Match and build a reviewable plan |
 | `Ctrl+Enter` | Apply the reviewed plan |

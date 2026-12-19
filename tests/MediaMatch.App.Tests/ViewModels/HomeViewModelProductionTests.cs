@@ -2207,7 +2207,7 @@ public sealed class HomeViewModelProductionTests
             service => service.UndoAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Never);
         vm.LastUndoResults.Should().ContainSingle().Which.Should().Contain("Reverted");
-        vm.StatusMessage.Should().Be("Reverted 1 operation(s).");
+        vm.StatusMessage.Should().Be("Reverted 1 file.");
         vm.HasCompletedBatch.Should().BeFalse();
         }
         finally
@@ -2295,7 +2295,7 @@ public sealed class HomeViewModelProductionTests
                 .ContainSingle(entry => entry.SessionId == sessionA);
             confirmedSession.Should().NotBeEmpty();
             confirmedSession.Should().Be(completedBatchId);
-            vm.StatusMessage.Should().Be("Reverted 1 operation(s).");
+            vm.StatusMessage.Should().Be("Reverted 1 file.");
         }
         finally
         {

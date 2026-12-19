@@ -312,7 +312,7 @@ public sealed class FileIdentityProviderTests
     }
 
     [WindowsFact]
-    public async Task UndoService_JunctionAliasRefusesAndPreservesFile()
+    public async Task UndoService_SelectedJunctionAliasRefusesAndPreservesFile()
     {
         var root = Directory.CreateTempSubdirectory("MediaMatch-identity-undo-");
         try
@@ -350,7 +350,9 @@ public sealed class FileIdentityProviderTests
                 journalPath: journal,
                 fileIdentityProvider: provider);
 
-            var result = await undo.UndoSessionAsync(sessionId);
+            var result = await undo.UndoSessionAsync(
+                sessionId,
+                [entry.EntryId]);
 
             result.SucceededCount.Should().Be(0);
             result.Entries.Should().ContainSingle().Which.Reason

@@ -493,7 +493,7 @@ public sealed class WinUiSafetyRegressionTests
             .ToList();
 
         actionIds.Should().Equal([
-            "UndoBatchButton",
+            "RevertBatchButton",
             "OpenCompletedFolderButton",
             "ClearCompletedButton"
         ]);
@@ -909,13 +909,17 @@ public sealed class WinUiSafetyRegressionTests
         var subtitles = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
         var checksums = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
 
-        history.Should().Contain("Click=\"UndoSelectedSession_Click\"")
+        history.Should().Contain("Click=\"RevertSession_Click\"")
             .And.Contain("IsEnabled=\"{x:Bind ViewModel.CanRevertSelected, Mode=OneWay}\"")
+            .And.Contain("Click=\"RevertCheckedFiles_Click\"")
+            .And.Contain("Label=\"Revert Session\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ClearHistoryCommand}\"");
-        history.Should().Contain("AutomationProperties.AutomationId=\"UndoSelectedSessionButton\"")
+        history.Should().Contain("AutomationProperties.AutomationId=\"RevertSessionButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"RevertCheckedFilesButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"ClearHistoryButton\"")
             .And.Contain("AutomationProperties.AutomationId=\"HistorySearchBox\"")
-            .And.Contain("AutomationProperties.AutomationId=\"RevealHistoryEntryButton\"");
+            .And.Contain("AutomationProperties.AutomationId=\"RevealHistoryEntryButton\"")
+            .And.Contain("AutomationProperties.AutomationId=\"HistoryEntryRevertCheckBox\"");
 
         subtitles.Should().Contain("Command=\"{x:Bind ViewModel.FindCommand}\"")
             .And.Contain("Command=\"{x:Bind ViewModel.ChooseDestinationCommand}\"")
@@ -942,6 +946,7 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("It will not undo, move, copy, delete, or otherwise change any files.");
         viewModel.Should().Contain(
             "Files from other history sessions will not be changed.");
+        viewModel.Should().Contain("Unchecked entries in this session will not be changed.");
         viewModel.Should().Contain("SecondaryButtonText = \"Clear\"")
             .And.Contain("DefaultButton = ContentDialogButton.Close")
             .And.NotContain("PrimaryButtonText = \"Clear\"");
@@ -969,7 +974,11 @@ public sealed class WinUiSafetyRegressionTests
         subtitle.Should().Contain("Target=\"FindSubtitlesButton.(Grid.Row)\" Value=\"1\"");
         subtitle.Should().NotContain("<StackPanel Grid.Row=\"0\" Orientation=\"Horizontal\"");
         history.Should().NotContain("MaxWidth=\"400\"");
-        history.Should().Contain("<Grid Grid.Row=\"0\" ColumnSpacing=\"8\">");
+        XDocument.Parse(history).Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Grid" &&
+                (string?)element.Attribute("Grid.Row") == "0" &&
+                (string?)element.Attribute("ColumnSpacing") == "8");
         history.Should().Contain("MinWidth=\"0\"");
     }
 
@@ -1408,8 +1417,8 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("IsTextEntryFocused");
         codeBehind.Should().Contain("FocusManager.GetFocusedElement");
         codeBehind.Should().NotContain("override void OnKeyboardAcceleratorInvoked");
-        codeBehind.Should().Contain("\"Nothing to undo.\"");
-        xaml.Should().Contain("AutomationProperties.AutomationId=\"UndoBatchButton\"");
+        codeBehind.Should().Contain("\"Nothing to revert.\"");
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"RevertBatchButton\"");
         xaml.Should().Contain("Command=\"{x:Bind ViewModel.UndoLastCommand}\"");
     }
 
@@ -1812,7 +1821,7 @@ public sealed class WinUiSafetyRegressionTests
             .Elements()
             .ToList();
         historyColumns.Select(column => (string?)column.Attribute("Width"))
-            .Should().Equal(["Auto", "Auto", "Auto"]);
+            .Should().Equal(["*", "Auto", "Auto"]);
 
         var filter = XDocument.Parse(Read(
             "src/MediaMatch.App/Controls/FilterPanel.xaml"));

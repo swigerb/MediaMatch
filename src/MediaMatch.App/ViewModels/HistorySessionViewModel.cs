@@ -22,6 +22,23 @@ public sealed class HistorySessionViewModel
     /// <summary>Gets the number of files in this session.</summary>
     public int FileCount => Entries.Count;
 
+    /// <summary>Gets the entries checked for a scoped revert.</summary>
+    public IReadOnlyList<HistoryEntryViewModel> CheckedEntries =>
+        DisplayEntries.Where(entry => entry.IsChecked).ToList();
+
+    /// <summary>Gets the entries that can currently be reverted.</summary>
+    public IReadOnlyList<HistoryEntryViewModel> RevertibleEntries =>
+        DisplayEntries.Where(entry => entry.IsRevertible).ToList();
+
+    /// <summary>Gets the number of entries that can currently be reverted.</summary>
+    public int RevertibleEntryCount => RevertibleEntries.Count;
+
+    /// <summary>Gets whether the session and all displayed entries have stable identities.</summary>
+    public bool HasStableIdentities =>
+        SessionId != Guid.Empty &&
+        DisplayEntries.All(entry => entry.EntryId != Guid.Empty) &&
+        DisplayEntries.Select(entry => entry.EntryId).Distinct().Count() == DisplayEntries.Count;
+
     /// <summary>Gets a human-readable summary of the session.</summary>
     public string Summary => $"{FileCount} file{(FileCount == 1 ? "" : "s")} renamed";
 

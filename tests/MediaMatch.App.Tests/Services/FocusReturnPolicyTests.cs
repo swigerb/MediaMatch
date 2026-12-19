@@ -188,7 +188,7 @@ public sealed class FocusReturnPolicyTests
     {
         FocusReturnPolicy.ShouldRestore(
                 hasFocusedElement: true,
-                focusedAutomationId: "UndoSelectedSessionButton",
+                focusedAutomationId: "RevertSessionButton",
                 focusedIsUsable: true,
                 isCapturedElement: true,
                 restoreCapturedElement: false)

@@ -43,6 +43,18 @@ public interface IUndoService
         Guid sessionId,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// Undoes only the specified stable entries from one selected session.
+    /// </summary>
+    /// <param name="sessionId">The stable session identity.</param>
+    /// <param name="entryIds">The stable identities of the files to revert.</param>
+    /// <param name="ct">A cancellation token.</param>
+    /// <returns>The per-entry outcomes for the requested files.</returns>
+    Task<UndoSessionResult> UndoSessionAsync(
+        Guid sessionId,
+        IReadOnlyCollection<Guid> entryIds,
+        CancellationToken ct = default);
+
     /// <summary>Clears undo records without modifying any files.</summary>
     /// <param name="ct">A cancellation token.</param>
     Task ClearAsync(CancellationToken ct = default);

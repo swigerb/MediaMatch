@@ -3,7 +3,6 @@ using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
@@ -31,11 +30,6 @@ public sealed partial class HistoryPage : Page
                 text => LiveRegionAnnouncer.Raise(HistoryStatusText, text)),
             new(
                 ViewModel,
-                nameof(HistoryViewModel.LastUndoSummary),
-                () => ViewModel.LastUndoSummary,
-                text => LiveRegionAnnouncer.Raise(LastUndoSummaryText, text)),
-            new(
-                ViewModel,
                 nameof(HistoryViewModel.HasNoSearchResults),
                 () => ViewModel.HasNoSearchResults
                     ? NoMatchingSessionsText.Text
@@ -60,7 +54,7 @@ public sealed partial class HistoryPage : Page
         await ViewModel.LoadHistoryCommand.ExecuteAsync(null);
     }
 
-    private async void UndoSelectedSession_Click(
+    private async void RevertSession_Click(
         object sender,
         RoutedEventArgs args)
     {
@@ -69,14 +63,38 @@ public sealed partial class HistoryPage : Page
 
         var focusTarget =
             FocusManager.GetFocusedElement(XamlRoot) as Control ??
-            UndoSelectedSessionButton;
+            RevertSessionButton;
+        await RunRevertAsync(
+            focusTarget,
+            () => ViewModel.RevertSelectedCommand.ExecuteAsync(null));
+    }
+
+    private async void RevertCheckedFiles_Click(
+        object sender,
+        RoutedEventArgs args)
+    {
+        if (!ViewModel.RevertCheckedFilesCommand.CanExecute(null))
+            return;
+
+        var focusTarget =
+            FocusManager.GetFocusedElement(XamlRoot) as Control ??
+            RevertCheckedFilesButton;
+        await RunRevertAsync(
+            focusTarget,
+            () => ViewModel.RevertCheckedFilesCommand.ExecuteAsync(null));
+    }
+
+    private async Task RunRevertAsync(
+        Control focusTarget,
+        Func<Task> revert)
+    {
         _pendingHistoryFocusTarget = focusTarget;
         _pendingHistoryFocusState = focusTarget.FocusState;
         _pendingHistoryFocusSessionIndex =
             ViewModel.FilteredSessions.IndexOf(ViewModel.SelectedSession!);
         try
         {
-            await ViewModel.RevertSelectedCommand.ExecuteAsync(null);
+            await revert();
         }
         finally
         {
@@ -90,21 +108,21 @@ public sealed partial class HistoryPage : Page
     {
         var previousSessionIndex = _pendingHistoryFocusSessionIndex ?? 0;
         var focusTarget =
-            _pendingHistoryFocusTarget ?? UndoSelectedSessionButton;
+            _pendingHistoryFocusTarget ?? RevertSessionButton;
         var originalFocusState = _pendingHistoryFocusState;
         DispatcherQueue.TryEnqueue(() =>
             RestoreHistoryRevertFocus(
                 previousSessionIndex,
                 focusTarget,
                 originalFocusState,
-                ViewModel.LastRevertSucceeded));
+                ViewModel.IsRevertResultOpen));
     }
 
     private void RestoreHistoryRevertFocus(
         int previousSessionIndex,
         Control focusTarget,
         FocusState originalFocusState,
-        bool restoreResultHeader,
+        bool restoreResult,
         int retryCount = 0)
     {
         var focusedElement =
@@ -120,37 +138,32 @@ public sealed partial class HistoryPage : Page
                 isCapturedElement: ReferenceEquals(
                     focusedElement,
                     focusTarget),
-                restoreCapturedElement: restoreResultHeader))
+                restoreCapturedElement: restoreResult))
         {
             return;
         }
 
-        if (restoreResultHeader)
+        if (restoreResult)
         {
-            LastUndoResultExpander.UpdateLayout();
-            var headerToggle =
-                FindDescendant<ToggleButton>(
-                    LastUndoResultExpander,
-                    toggle =>
-                        toggle.Name == "ExpanderHeader" &&
-                        toggle.IsLoaded &&
-                        toggle.Visibility == Visibility.Visible) ??
-                FindDescendant<ToggleButton>(
-                    LastUndoResultExpander,
-                    toggle =>
-                        toggle.IsLoaded &&
-                        toggle.Visibility == Visibility.Visible);
-            if (headerToggle is not null)
+            HistoryRevertResultInfoBar.UpdateLayout();
+            var resultDismiss =
+                FindDescendant<Button>(
+                    HistoryRevertResultInfoBar,
+                    button =>
+                        button.IsLoaded &&
+                        button.Visibility == Visibility.Visible &&
+                        button.IsEnabled);
+            if (resultDismiss is not null)
             {
                 AutomationProperties.SetAutomationId(
-                    headerToggle,
-                    "HistoryRevertResultToggle");
-                headerToggle.UseSystemFocusVisuals = true;
+                    resultDismiss,
+                    "HistoryRevertResultDismiss");
+                resultDismiss.UseSystemFocusVisuals = true;
                 var focusState =
                     originalFocusState == FocusState.Keyboard
                         ? FocusState.Keyboard
                         : FocusState.Programmatic;
-                if (headerToggle.Focus(focusState))
+                if (resultDismiss.Focus(focusState))
                     return;
             }
 
@@ -161,7 +174,7 @@ public sealed partial class HistoryPage : Page
                         previousSessionIndex,
                         focusTarget,
                         originalFocusState,
-                        restoreResultHeader,
+                        restoreResult,
                         retryCount + 1));
                 return;
             }
@@ -184,9 +197,9 @@ public sealed partial class HistoryPage : Page
                 HistorySessionList,
                 CanReceiveFocus(HistorySessionList)),
             new FocusReturnCandidate<Control>(
-                "UndoSelectedSessionButton",
-                UndoSelectedSessionButton,
-                CanReceiveFocus(UndoSelectedSessionButton)),
+                "RevertSessionButton",
+                RevertSessionButton,
+                CanReceiveFocus(RevertSessionButton)),
             new FocusReturnCandidate<Control>(
                 "HistorySearchBox",
                 HistorySearchBox,

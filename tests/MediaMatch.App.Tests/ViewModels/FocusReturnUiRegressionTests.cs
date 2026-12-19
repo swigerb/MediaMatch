@@ -46,35 +46,38 @@ public sealed class FocusReturnUiRegressionTests
     }
 
     [Fact]
-    public void HistoryPage_RevertCompletionTargetsResultHeaderWithoutExtraExpanderTabStop()
+    public void HistoryPage_RevertCompletionTargetsSemanticResultInfoBar()
     {
         var xaml = XDocument.Parse(Read(
             "src/MediaMatch.App/Pages/HistoryPage.xaml"));
-        var expander = xaml.Descendants()
+        var resultInfoBar = xaml.Descendants()
             .Single(element =>
                 (string?)element.Attribute(
                     XNamespace.Get(
                         "http://schemas.microsoft.com/winfx/2006/xaml") +
-                    "Name") == "LastUndoResultExpander");
+                    "Name") == "HistoryRevertResultInfoBar");
         var code = Read("src/MediaMatch.App/Pages/HistoryPage.xaml.cs");
         var viewModelCode = Read(
             "src/MediaMatch.App/ViewModels/HistoryViewModel.cs");
 
-        ((string?)expander.Attribute("IsTabStop")).Should().BeNull();
+        ((string?)resultInfoBar.Attribute("Severity")).Should()
+            .Be("{x:Bind ViewModel.RevertResultSeverity, Mode=OneWay}");
+        ((string?)resultInfoBar.Attribute("IsOpen")).Should()
+            .Be("{x:Bind ViewModel.IsRevertResultOpen, Mode=TwoWay}");
         code.Should().Contain(
                 "ViewModel.RevertCompleted += ViewModel_RevertCompleted")
             .And.Contain("FocusReturnPolicy.ShouldRestore(")
-            .And.Contain("ViewModel.LastRevertSucceeded")
-            .And.Contain("FindDescendant<ToggleButton>")
-            .And.Contain("\"ExpanderHeader\"")
+            .And.Contain("ViewModel.IsRevertResultOpen")
+            .And.Contain("FindDescendant<Button>")
             .And.Contain(
-                "\"HistoryRevertResultToggle\"")
-            .And.Contain("restoreCapturedElement: restoreResultHeader")
-            .And.Contain("LastUndoResultExpander.UpdateLayout()")
+                "\"HistoryRevertResultDismiss\"")
+            .And.Contain("restoreCapturedElement: restoreResult")
+            .And.Contain("HistoryRevertResultInfoBar.UpdateLayout()")
             .And.Contain("originalFocusState == FocusState.Keyboard")
-            .And.Contain("headerToggle.Focus(focusState)");
+            .And.Contain("resultDismiss.Focus(focusState)")
+            .And.NotContain("nameof(HistoryViewModel.LastUndoSummary)");
         viewModelCode.IndexOf(
-                "await LoadHistoryAsync();",
+                "await LoadHistoryCoreAsync(preserveRevertResult: true);",
                 StringComparison.Ordinal)
             .Should().BeLessThan(viewModelCode.IndexOf(
                 "RevertCompleted?.Invoke(this, EventArgs.Empty);",

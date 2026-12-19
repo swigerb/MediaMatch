@@ -324,8 +324,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 journal[index] = undoing;
                 await SaveJournalAsync(journal).ConfigureAwait(false);
 
-                var result = TryUndoEntry(undoing);
-                var recovered = RefuseSameFileUndoOrReconcile(undoing, result);
+                var attempt = TryUndoEntry(undoing);
+                var result = attempt.Result;
+                var recovered = RefuseSameFileUndoOrReconcile(
+                    undoing,
+                    result,
+                    attempt.MutationAttempted,
+                    entry.State);
                 if (recovered.State == UndoEntryState.Undone)
                     result = Result(
                         undoing,
@@ -361,32 +366,73 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         Guid sessionId,
         CancellationToken ct = default)
     {
+        return await UndoSessionScopeAsync(
+                sessionId,
+                selectedEntryIds: null,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<UndoSessionResult> UndoSessionAsync(
+        Guid sessionId,
+        IReadOnlyCollection<Guid> entryIds,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(entryIds);
+        var selectedEntryIds = entryIds.ToArray();
+        if (selectedEntryIds.Length == 0)
+            throw new ArgumentException(
+                "At least one entry id is required; an empty selection never reverts a session.",
+                nameof(entryIds));
+        if (selectedEntryIds.Any(entryId => entryId == Guid.Empty))
+            throw new ArgumentException("Entry ids must be stable identities.", nameof(entryIds));
+        if (selectedEntryIds.Distinct().Count() != selectedEntryIds.Length)
+            throw new ArgumentException("Entry ids must be unique.", nameof(entryIds));
+
+        return await UndoSessionScopeAsync(
+                sessionId,
+                selectedEntryIds,
+                ct)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<UndoSessionResult> UndoSessionScopeAsync(
+        Guid sessionId,
+        IReadOnlyCollection<Guid>? selectedEntryIds,
+        CancellationToken ct)
+    {
         if (sessionId == Guid.Empty)
             throw new ArgumentException("Session id is required.", nameof(sessionId));
 
         return _mutationBoundary is null
-            ? await UndoSessionCoreAsync(sessionId, ct).ConfigureAwait(false)
+            ? await UndoSessionCoreAsync(
+                    sessionId,
+                    selectedEntryIds,
+                    ct)
+                .ConfigureAwait(false)
             : await _mutationBoundary
                 .ExecuteAsync(
-                    token => UndoSessionCoreAsync(sessionId, token),
+                    token => UndoSessionCoreAsync(
+                        sessionId,
+                        selectedEntryIds,
+                        token),
                     ct)
                 .ConfigureAwait(false);
     }
 
     private async Task<UndoSessionResult> UndoSessionCoreAsync(
         Guid sessionId,
+        IReadOnlyCollection<Guid>? selectedEntryIds,
         CancellationToken ct)
     {
         return await WithJournalLockAsync(async () =>
         {
             var journal = await LoadJournalAsync().ConfigureAwait(false);
-            var selected = journal
-                .Select((entry, index) => (entry, index))
-                .Where(candidate =>
-                    candidate.entry.SessionId == sessionId &&
-                    IsUndoable(candidate.entry.State))
-                .OrderByDescending(candidate => candidate.index)
-                .ToList();
+            var selected = SelectSessionEntries(
+                journal,
+                sessionId,
+                selectedEntryIds);
             var results = new List<UndoEntryResult>(selected.Count);
             if (selected.Count > 0)
                 EnsureMutationLease();
@@ -403,8 +449,13 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 journal[index] = undoing;
                 await SaveJournalAsync(journal).ConfigureAwait(false);
 
-                var result = TryUndoEntry(undoing);
-                var recovered = RefuseSameFileUndoOrReconcile(undoing, result);
+                var attempt = TryUndoEntry(undoing);
+                var result = attempt.Result;
+                var recovered = RefuseSameFileUndoOrReconcile(
+                    undoing,
+                    result,
+                    attempt.MutationAttempted,
+                    entry.State);
                 if (recovered.State == UndoEntryState.Undone)
                     result = Result(
                         undoing,
@@ -426,6 +477,65 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
             return new UndoSessionResult(results);
         }, ct).ConfigureAwait(false);
+    }
+
+    private static List<(UndoEntry entry, int index)> SelectSessionEntries(
+        List<UndoEntry> journal,
+        Guid sessionId,
+        IReadOnlyCollection<Guid>? selectedEntryIds)
+    {
+        if (selectedEntryIds is not null)
+            ValidateSelectedEntryIds(journal, sessionId, selectedEntryIds);
+
+        var selectedIds = selectedEntryIds?.ToHashSet();
+        var selected = journal
+            .Select((entry, index) => (entry, index))
+            .Where(candidate =>
+                candidate.entry.SessionId == sessionId &&
+                IsUndoable(candidate.entry.State) &&
+                (selectedIds is null || selectedIds.Contains(candidate.entry.EntryId)))
+            .ToList();
+
+        foreach (var candidate in selected)
+        {
+            if (candidate.entry.EntryId == Guid.Empty)
+                throw new InvalidOperationException(
+                    "The session contains an entry without a stable identity; no files were reverted.");
+
+            if (journal.Count(entry => entry.EntryId == candidate.entry.EntryId) != 1)
+                throw new InvalidOperationException(
+                    $"Undo entry '{candidate.entry.EntryId}' is ambiguous in the journal; no files were reverted.");
+        }
+
+        return selected
+            .OrderByDescending(candidate => candidate.index)
+            .ToList();
+    }
+
+    private static void ValidateSelectedEntryIds(
+        List<UndoEntry> journal,
+        Guid sessionId,
+        IReadOnlyCollection<Guid> selectedEntryIds)
+    {
+        foreach (var entryId in selectedEntryIds)
+        {
+            var matches = journal
+                .Where(entry => entry.EntryId == entryId)
+                .ToList();
+            if (matches.Count != 1)
+                throw new InvalidOperationException(
+                    matches.Count == 0
+                        ? $"Undo entry '{entryId}' is missing or stale; no files were reverted."
+                        : $"Undo entry '{entryId}' is ambiguous in the journal; no files were reverted.");
+
+            var entry = matches[0];
+            if (entry.SessionId != sessionId)
+                throw new InvalidOperationException(
+                    $"Undo entry '{entryId}' belongs to a different session; no files were reverted.");
+            if (!IsUndoable(entry.State))
+                throw new InvalidOperationException(
+                    $"Undo entry '{entryId}' is no longer revertible; no files were reverted.");
+        }
     }
 
     /// <inheritdoc />
@@ -488,14 +598,19 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
         }, ct).ConfigureAwait(false);
     }
 
-    private UndoEntryResult TryUndoEntry(UndoEntry entry)
+    private (UndoEntryResult Result, bool MutationAttempted) TryUndoEntry(
+        UndoEntry entry)
     {
         if (!IsUndoable(entry.State) && entry.State != UndoEntryState.Undoing)
-            return Result(
-                entry,
-                false,
-                entry.StateReason ?? $"Entry is {entry.State.ToString().ToLowerInvariant()} and is not undoable.");
+            return (
+                Result(
+                    entry,
+                    false,
+                    entry.StateReason ??
+                    $"Entry is {entry.State.ToString().ToLowerInvariant()} and is not undoable."),
+                false);
 
+        var mutationAttempted = false;
         try
         {
             if (IsSameFileDestination(
@@ -503,15 +618,17 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     entry.NewPath,
                     entry.Action))
             {
-                return Result(
-                    entry,
-                    false,
-                    "Entry is not undoable because source and destination are the same file; " +
-                    "the file was left unchanged. Review and remove this legacy journal entry.");
+                return (
+                    Result(
+                        entry,
+                        false,
+                        "Entry is not undoable because source and destination are the same file; " +
+                        "the file was left unchanged. Review and remove this legacy journal entry."),
+                    false);
             }
 
             if (!_fileSystem.FileExists(entry.NewPath))
-                return Result(entry, false, "Destination is missing.");
+                return (Result(entry, false, "Destination is missing."), false);
 
             if (entry.DestinationLength is not null &&
                 entry.DestinationLastWriteTimeUtc is not null)
@@ -523,7 +640,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     entry.DestinationCreationTimeUtc is not null &&
                     current.CreationTimeUtc != entry.DestinationCreationTimeUtc)
                 {
-                    return Result(entry, false, "Destination changed after it was created.");
+                    return (
+                        Result(entry, false, "Destination changed after it was created."),
+                        false);
                 }
             }
 
@@ -534,8 +653,11 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                         _fileSystem,
                         entry.NewPath,
                         entry.OriginalPath))
-                    return Result(entry, false, "Original path is no longer free.");
+                    return (
+                        Result(entry, false, "Original path is no longer free."),
+                        false);
 
+                mutationAttempted = true;
                 var dir = Path.GetDirectoryName(entry.OriginalPath);
                 if (!string.IsNullOrEmpty(dir))
                     _fileSystem.CreateDirectory(dir);
@@ -546,7 +668,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                     entry.OriginalPath,
                     entry.EntryId);
                 CleanupOwnedDirectories(entry);
-                return Result(entry, true, "Moved destination back to the original path.");
+                return (
+                    Result(entry, true, "Moved destination back to the original path."),
+                    true);
             }
 
             if (entry.Action is RenameAction.Copy
@@ -557,14 +681,27 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             {
                 if (entry.DestinationLength is null ||
                     entry.DestinationLastWriteTimeUtc is null)
-                    return Result(entry, false, "Destination identity was not recorded; unsafe to delete.");
+                    return (
+                        Result(
+                            entry,
+                            false,
+                            "Destination identity was not recorded; unsafe to delete."),
+                        false);
 
+                mutationAttempted = true;
                 _fileSystem.DeleteFile(entry.NewPath);
                 CleanupOwnedDirectories(entry);
-                return Result(entry, true, "Removed the unchanged destination; original preserved.");
+                return (
+                    Result(
+                        entry,
+                        true,
+                        "Removed the unchanged destination; original preserved."),
+                    true);
             }
 
-            return Result(entry, false, $"Action '{entry.Action}' is not undoable.");
+            return (
+                Result(entry, false, $"Action '{entry.Action}' is not undoable."),
+                false);
         }
         catch (Exception ex)
         {
@@ -573,7 +710,7 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
                 ? $"Undo failed. Temporary path retained: " +
                     $"'{recoveryException.TemporaryPath}'. {ex.Message}"
                 : $"Undo failed: {ex.Message}";
-            return Result(entry, false, reason);
+            return (Result(entry, false, reason), mutationAttempted);
         }
     }
 
@@ -1010,7 +1147,9 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
 
     private UndoEntry RefuseSameFileUndoOrReconcile(
         UndoEntry entry,
-        UndoEntryResult result)
+        UndoEntryResult result,
+        bool mutationAttempted,
+        UndoEntryState priorState)
     {
         if (IsSameFileDestination(
                 entry.OriginalPath,
@@ -1020,6 +1159,16 @@ public sealed class UndoService : IUndoService, IUndoJournalService, IDisposable
             return entry with
             {
                 State = UndoEntryState.Failed,
+                StateReason = result.Reason,
+                MutationLeaseId = null
+            };
+        }
+
+        if (!result.Success && !mutationAttempted)
+        {
+            return entry with
+            {
+                State = priorState,
                 StateReason = result.Reason,
                 MutationLeaseId = null
             };

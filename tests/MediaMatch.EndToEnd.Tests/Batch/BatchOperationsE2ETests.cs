@@ -626,6 +626,213 @@ public sealed class BatchOperationsE2ETests : IDisposable
     }
 
     [Fact]
+    public async Task UndoSessionAsync_SelectedEntries_RevertOnlyStableCheckedIds()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var firstOriginal = Path.Combine(tempDir.RootPath, "first-original.mkv");
+        var firstDestination = Path.Combine(tempDir.RootPath, "first-copy.mkv");
+        var secondOriginal = Path.Combine(tempDir.RootPath, "second-original.mkv");
+        var secondDestination = Path.Combine(tempDir.RootPath, "second-copy.mkv");
+        await File.WriteAllTextAsync(firstOriginal, "first");
+        await File.WriteAllTextAsync(firstDestination, "first");
+        await File.WriteAllTextAsync(secondOriginal, "second");
+        await File.WriteAllTextAsync(secondDestination, "second");
+        using var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+        [
+            new UndoEntry(
+                firstOriginal,
+                firstDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy),
+            new UndoEntry(
+                secondOriginal,
+                secondDestination,
+                DateTimeOffset.UtcNow.AddSeconds(-1),
+                MediaType.Movie,
+                Action: RenameAction.Copy)
+        ], sessionId);
+        var journal = await service.GetJournalAsync();
+        var checkedEntry = journal.Single(entry => entry.NewPath == firstDestination);
+
+        var result = await service.UndoSessionAsync(
+            sessionId,
+            [checkedEntry.EntryId]);
+
+        result.SucceededCount.Should().Be(1);
+        result.Entries.Should().ContainSingle().Which.EntryId.Should()
+            .Be(checkedEntry.EntryId);
+        File.Exists(firstDestination).Should().BeFalse();
+        File.ReadAllText(firstOriginal).Should().Be("first");
+        File.ReadAllText(secondDestination).Should().Be("second");
+        (await service.GetJournalAsync()).Should()
+            .ContainSingle(entry => entry.NewPath == secondDestination);
+    }
+
+    [Fact]
+    public async Task UndoSessionAsync_EmptyOrStaleSelection_PerformsNoMutation()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var original = Path.Combine(tempDir.RootPath, "original.mkv");
+        var destination = Path.Combine(tempDir.RootPath, "copy.mkv");
+        await File.WriteAllTextAsync(original, "original");
+        await File.WriteAllTextAsync(destination, "original");
+        var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
+        using var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: journalPath);
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+            [new UndoEntry(
+                original,
+                destination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                Action: RenameAction.Copy)],
+            sessionId);
+        var journalBefore = await File.ReadAllTextAsync(journalPath);
+        var recordedId = (await service.GetJournalAsync()).Single().EntryId;
+
+        var empty = () => service.UndoSessionAsync(sessionId, []);
+        var stale = () => service.UndoSessionAsync(
+            sessionId,
+            [Guid.NewGuid()]);
+        var wrongSession = () => service.UndoSessionAsync(
+            Guid.NewGuid(),
+            [recordedId]);
+
+        await empty.Should().ThrowAsync<ArgumentException>();
+        await stale.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*missing or stale*");
+        await wrongSession.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*different session*");
+        File.ReadAllText(destination).Should().Be("original");
+        (await File.ReadAllTextAsync(journalPath)).Should().Be(journalBefore);
+    }
+
+    [Fact]
+    public async Task UndoSessionAsync_AmbiguousOrMixedSelection_PerformsNoMutation()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var firstOriginal = Path.Combine(tempDir.RootPath, "first-original.mkv");
+        var firstDestination = Path.Combine(tempDir.RootPath, "first-copy.mkv");
+        var secondOriginal = Path.Combine(tempDir.RootPath, "second-original.mkv");
+        var secondDestination = Path.Combine(tempDir.RootPath, "second-copy.mkv");
+        await File.WriteAllTextAsync(firstOriginal, "first");
+        await File.WriteAllTextAsync(firstDestination, "first");
+        await File.WriteAllTextAsync(secondOriginal, "second");
+        await File.WriteAllTextAsync(secondDestination, "second");
+        var journalPath = Path.Combine(tempDir.RootPath, "undo.json");
+        using var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: journalPath);
+        var sessionId = Guid.NewGuid();
+        var duplicateId = Guid.NewGuid();
+        await service.RecordAsync(
+        [
+            new UndoEntry(
+                firstOriginal,
+                firstDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                EntryId: duplicateId,
+                Action: RenameAction.Copy),
+            new UndoEntry(
+                secondOriginal,
+                secondDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie,
+                EntryId: duplicateId,
+                Action: RenameAction.Copy)
+        ], sessionId);
+        var journalBefore = await File.ReadAllTextAsync(journalPath);
+
+        var ambiguous = () => service.UndoSessionAsync(
+            sessionId,
+            [duplicateId]);
+        var mixed = () => service.UndoSessionAsync(
+            sessionId,
+            [duplicateId, Guid.NewGuid()]);
+        var wholeSession = () => service.UndoSessionAsync(sessionId);
+
+        await ambiguous.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*ambiguous*");
+        await mixed.Should().ThrowAsync<InvalidOperationException>();
+        await wholeSession.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*ambiguous*");
+        File.ReadAllText(firstDestination).Should().Be("first");
+        File.ReadAllText(secondDestination).Should().Be("second");
+        (await File.ReadAllTextAsync(journalPath)).Should().Be(journalBefore);
+    }
+
+    [Fact]
+    public async Task UndoSessionAsync_SelectedPartialFailure_PreservesUncheckedAndAllowsRetry()
+    {
+        using var tempDir = new TempDirectoryFixture();
+        var goodOriginal = Path.Combine(tempDir.RootPath, "good-original.mkv");
+        var goodDestination = Path.Combine(tempDir.RootPath, "good-new.mkv");
+        var conflictOriginal = Path.Combine(tempDir.RootPath, "conflict-original.mkv");
+        var conflictDestination = Path.Combine(tempDir.RootPath, "conflict-new.mkv");
+        var uncheckedOriginal = Path.Combine(tempDir.RootPath, "unchecked-original.mkv");
+        var uncheckedDestination = Path.Combine(tempDir.RootPath, "unchecked-new.mkv");
+        await File.WriteAllTextAsync(goodDestination, "good");
+        await File.WriteAllTextAsync(conflictOriginal, "unrelated occupant");
+        await File.WriteAllTextAsync(conflictDestination, "conflict");
+        await File.WriteAllTextAsync(uncheckedDestination, "unchecked");
+        using var service = new UndoService(
+            new PhysicalFileSystem(),
+            journalPath: Path.Combine(tempDir.RootPath, "undo.json"));
+        var sessionId = Guid.NewGuid();
+        await service.RecordAsync(
+        [
+            new UndoEntry(
+                goodOriginal,
+                goodDestination,
+                DateTimeOffset.UtcNow,
+                MediaType.Movie),
+            new UndoEntry(
+                conflictOriginal,
+                conflictDestination,
+                DateTimeOffset.UtcNow.AddSeconds(-1),
+                MediaType.Movie),
+            new UndoEntry(
+                uncheckedOriginal,
+                uncheckedDestination,
+                DateTimeOffset.UtcNow.AddSeconds(-2),
+                MediaType.Movie)
+        ], sessionId);
+        var journal = await service.GetJournalAsync();
+        var goodId = journal.Single(entry => entry.NewPath == goodDestination).EntryId;
+        var conflictId = journal.Single(entry => entry.NewPath == conflictDestination).EntryId;
+
+        var first = await service.UndoSessionAsync(
+            sessionId,
+            [goodId, conflictId]);
+
+        first.SucceededCount.Should().Be(1);
+        first.Entries.Single(entry => entry.EntryId == conflictId)
+            .Success.Should().BeFalse();
+        File.ReadAllText(goodOriginal).Should().Be("good");
+        File.ReadAllText(conflictOriginal).Should().Be("unrelated occupant");
+        File.ReadAllText(conflictDestination).Should().Be("conflict");
+        File.ReadAllText(uncheckedDestination).Should().Be("unchecked");
+        (await service.GetJournalAsync()).Should().HaveCount(2);
+
+        File.Delete(conflictOriginal);
+        var retry = await service.UndoSessionAsync(sessionId, [conflictId]);
+
+        retry.SucceededCount.Should().Be(1);
+        File.ReadAllText(conflictOriginal).Should().Be("conflict");
+        File.ReadAllText(uncheckedDestination).Should().Be("unchecked");
+        (await service.GetJournalAsync()).Should()
+            .ContainSingle(entry => entry.NewPath == uncheckedDestination);
+    }
+
+    [Fact]
     public async Task UndoService_Interrupted150FileBatch_RecoversAndUndoesEveryEntry()
     {
         using var tempDir = new TempDirectoryFixture();
