@@ -198,6 +198,28 @@ public sealed class LogViewerEntriesTests
     }
 
     [Fact]
+    public async Task ExportAsync_FailedAttemptAfterSuccess_ClearsPreviousExport()
+    {
+        var viewModel = new LogViewerViewModel();
+        var successfulTarget = new StubExportTarget { PickedPath = "first.txt" };
+        await viewModel.ExportAsync(successfulTarget, SystemInfo);
+        viewModel.CanOpenExportedFile.Should().BeTrue();
+
+        var failure = new IOException("disk unavailable");
+        var failedTarget = new StubExportTarget
+        {
+            PickedPath = "second.txt",
+            WriteFailure = failure
+        };
+        var result = await viewModel.ExportAsync(failedTarget, SystemInfo);
+
+        result.Status.Should().Be(DiagnosticsExportStatus.Failed);
+        result.Exception.Should().BeSameAs(failure);
+        viewModel.LastExportedPath.Should().BeNull();
+        viewModel.CanOpenExportedFile.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ExportAsync_CancellationDuringWrite_ReportsCancellation()
     {
         var cancellation = new CancellationToken(canceled: true);

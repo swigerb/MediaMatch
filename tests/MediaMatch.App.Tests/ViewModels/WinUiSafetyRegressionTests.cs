@@ -1960,6 +1960,12 @@ public sealed class WinUiSafetyRegressionTests
         code.Should().Contain("ConsolePaneLayoutPolicy.MinimumConsoleHeight");
         code.Should().Contain("ConsolePaneLayoutPolicy.AvailableConsoleHeight");
         code.Should().Contain("ConsolePaneHeightState");
+        var resizeHandler = code[
+            code.IndexOf("private void ConsoleSplitter_ResizeRequested", StringComparison.Ordinal)..
+            code.IndexOf("private void ToggleConsoleHeight", StringComparison.Ordinal)];
+        resizeHandler.Should().Contain("ApplySplitterTarget");
+        resizeHandler.Should().NotContain("_consoleHeightState.Resize");
+        resizeHandler.Should().NotContain("_consoleHeightState.Expand");
         code.Should().Contain("ToggleConsoleHeight()");
         code.Should().Contain("SetHeightExpansionState");
         paneXaml.Should().Contain("CommandConsoleExpandButton");
@@ -2131,7 +2137,6 @@ public sealed class WinUiSafetyRegressionTests
             .Where(element => element.Name.LocalName == "CommandBar")
             .Should().ContainSingle();
         xaml.Should().Contain("IsDynamicOverflowEnabled=\"True\"")
-            .And.Contain("MaxWidth=\"960\"")
             .And.Contain("DiagnosticsOpenExportedFileButton")
             .And.Contain("TextWrapping=\"WrapWholeWords\"")
             .And.Contain("ContentDialogMaxWidth");
@@ -2153,7 +2158,7 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attribute(XName.Get("Name",
                     "http://schemas.microsoft.com/winfx/2006/xaml")) == "ContentRoot")
-            .Attribute("MaxWidth")!.Value.Should().Be("912");
+            .Attribute("MaxWidth")!.Value.Should().Be("908");
 
         var footerStatus = document.Descendants()
             .Single(element =>

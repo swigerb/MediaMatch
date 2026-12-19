@@ -56,6 +56,24 @@ public sealed class ConsolePaneHeightState
 
     public bool IsExpanded { get; private set; }
 
+    public void ApplySplitterTarget(
+        ConsolePaneSplitterTarget target,
+        double actualHeight,
+        double heightDelta,
+        double availableHeight)
+    {
+        if (target == ConsolePaneSplitterTarget.Maximum)
+        {
+            Expand(availableHeight);
+            return;
+        }
+
+        var requestedHeight = target == ConsolePaneSplitterTarget.Minimum
+            ? ConsolePaneLayoutPolicy.MinimumConsoleHeight
+            : actualHeight + heightDelta;
+        Resize(requestedHeight, availableHeight);
+    }
+
     public void Resize(double requestedHeight, double availableHeight)
     {
         PreferredHeight = ConsolePaneLayoutPolicy.ClampConsoleHeight(
@@ -101,14 +119,31 @@ public sealed class ConsolePaneHeightState
     }
 }
 
+public enum ConsolePaneSplitterTarget
+{
+    Relative,
+    Minimum,
+    Maximum
+}
+
 public static class ContentDialogLayoutPolicy
 {
     public const double DiagnosticsMinimumContentWidth = 320;
-    public const double DiagnosticsMaximumContentWidth = 912;
+    public const double DiagnosticsMaximumOuterWidth = 960;
+    public const double DiagnosticsHorizontalPadding = 48;
+    public const double DiagnosticsHorizontalBorder = 4;
+    public const double DiagnosticsViewportClearance = 24;
+    public const double DiagnosticsMaximumContentWidth =
+        DiagnosticsMaximumOuterWidth
+        - DiagnosticsHorizontalPadding
+        - DiagnosticsHorizontalBorder;
 
     public static double DiagnosticsContentWidth(double viewportWidth) =>
         Math.Clamp(
-            viewportWidth - 48,
+            viewportWidth
+            - DiagnosticsViewportClearance
+            - DiagnosticsHorizontalPadding
+            - DiagnosticsHorizontalBorder,
             DiagnosticsMinimumContentWidth,
             DiagnosticsMaximumContentWidth);
 

@@ -486,15 +486,17 @@ public sealed class ConsoleViewModelTests
         var state = new ConsolePaneHeightState(240);
 
         state.Resize(320, 520);
-        state.Expand(520);
-        state.Expand(520);
-        state.Reflow(480);
+        state.ApplySplitterTarget(
+            ConsolePaneSplitterTarget.Maximum, state.Height, 0, 520);
+        state.ApplySplitterTarget(
+            ConsolePaneSplitterTarget.Maximum, state.Height, 0, 520);
+        state.Reflow(520);
 
-        state.Height.Should().Be(480);
+        state.Height.Should().Be(520);
         state.IsExpanded.Should().BeTrue();
         state.RestoreHeight.Should().Be(320);
 
-        state.ToggleExpanded(480);
+        state.ToggleExpanded(520);
 
         state.Height.Should().Be(320);
         state.IsExpanded.Should().BeFalse();
@@ -525,14 +527,30 @@ public sealed class ConsoleViewModelTests
     }
 
     [Theory]
-    [InlineData(520, 472)]
-    [InlineData(728, 680)]
-    [InlineData(1280, 912)]
+    [InlineData(520, 444)]
+    [InlineData(728, 652)]
+    [InlineData(1280, 908)]
     public void ContentDialogLayoutPolicy_DiagnosticsWidthClearsViewportChrome(
         double viewportWidth,
-        double expectedContentWidth) =>
-        ContentDialogLayoutPolicy.DiagnosticsContentWidth(viewportWidth)
-            .Should().Be(expectedContentWidth);
+        double expectedContentWidth)
+    {
+        var contentWidth =
+            ContentDialogLayoutPolicy.DiagnosticsContentWidth(viewportWidth);
+
+        contentWidth.Should().Be(expectedContentWidth);
+        foreach (var horizontalBorder in new[] { 2, 4 })
+        {
+            var outerWidth = contentWidth
+                + ContentDialogLayoutPolicy.DiagnosticsHorizontalPadding
+                + horizontalBorder;
+            outerWidth.Should().BeLessThanOrEqualTo(
+                ContentDialogLayoutPolicy.DiagnosticsMaximumOuterWidth);
+            if (viewportWidth < 1000)
+                outerWidth.Should().BeLessThanOrEqualTo(
+                    viewportWidth
+                    - ContentDialogLayoutPolicy.DiagnosticsViewportClearance);
+        }
+    }
 
     [Theory]
     [InlineData("Apply move to 2 file(s) from reviewed plan rename.json?", "Confirm rename plan")]

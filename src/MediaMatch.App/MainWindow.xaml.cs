@@ -329,16 +329,17 @@ public sealed partial class MainWindow : Window
             return;
 
         var maximum = AvailableConsoleHeight;
-        var requested = e.Target switch
+        var target = e.Target switch
         {
-            GridSplitterResizeTarget.Minimum => MinimumConsoleHeight,
-            GridSplitterResizeTarget.Maximum => maximum,
-            _ => ConsoleContentRow.ActualHeight + e.HeightDelta
+            GridSplitterResizeTarget.Minimum => ConsolePaneSplitterTarget.Minimum,
+            GridSplitterResizeTarget.Maximum => ConsolePaneSplitterTarget.Maximum,
+            _ => ConsolePaneSplitterTarget.Relative
         };
-        if (e.Target == GridSplitterResizeTarget.Maximum)
-            _consoleHeightState.Expand(maximum);
-        else
-            _consoleHeightState.Resize(requested, maximum);
+        _consoleHeightState.ApplySplitterTarget(
+            target,
+            ConsoleContentRow.ActualHeight,
+            e.HeightDelta,
+            maximum);
 
         ApplyConsoleHeight();
     }

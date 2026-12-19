@@ -8,8 +8,7 @@
     xmlns:local="using:MediaMatch.App.Dialogs"
     mc:Ignorable="d"
     Title="Logs &amp; Diagnostics"
-    CloseButtonText="Close"
-    MaxWidth="960">
+    CloseButtonText="Close">
 
     <ContentDialog.Resources>
         <ResourceDictionary>
@@ -46,7 +45,7 @@
         </ResourceDictionary>
     </ContentDialog.Resources>
 
-    <Grid x:Name="ContentRoot" MinWidth="0" MinHeight="360" MaxWidth="912" RowSpacing="8">
+    <Grid x:Name="ContentRoot" MinWidth="0" MinHeight="360" MaxWidth="908" RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
