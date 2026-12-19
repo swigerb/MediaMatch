@@ -9,6 +9,166 @@ namespace MediaMatch.Application.Tests.Services;
 
 public sealed class ConflictResolutionSafetyTests
 {
+    [Theory]
+    [InlineData(RenameAction.Copy, false)]
+    [InlineData(RenameAction.Move, false)]
+    [InlineData(RenameAction.Copy, true)]
+    [InlineData(RenameAction.Move, true)]
+    public async Task ApplyAsync_PostMutationFailure_RestartUndoRestoresOriginalPaths(
+        RenameAction action,
+        bool wrongHash)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_post_mutation_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "incoming.mkv");
+            var destination = Path.Combine(root, "existing.mkv");
+            var incoming = new byte[] { 1, 2, 3, 4, 5 };
+            var existing = new byte[] { 9, 9, 9 };
+            await File.WriteAllBytesAsync(source, incoming);
+            await File.WriteAllBytesAsync(destination, existing);
+
+            var checksum = new ChecksumService();
+            var existingHash = await checksum.ComputeAsync(
+                destination,
+                ChecksumAlgorithm.Sha256);
+            var journalPath = Path.Combine(root, "undo.json");
+            using var cts = new CancellationTokenSource();
+            var postMutationChecksum = new PostMutationChecksum(
+                destination,
+                root,
+                cts.Cancel,
+                wrongHash);
+            var plan = ReplacePlan(
+                root,
+                source,
+                destination,
+                existingHash,
+                action);
+
+            Exception? thrown = null;
+            IReadOnlyList<FileOrganizationResult>? results = null;
+            using (var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath))
+            {
+                var sut = new FileOrganizationService(
+                    Mock.Of<IRenamePreviewService>(),
+                    new PhysicalFileSystem(),
+                    undoJournal: undo,
+                    fileIdentityProvider: DifferentIdentity(),
+                    checksumService: postMutationChecksum);
+                try
+                {
+                    results = await sut.ApplyAsync(plan, cts.Token);
+                }
+                catch (Exception exception)
+                {
+                    thrown = exception;
+                }
+            }
+
+            postMutationChecksum.Hits.Should().BeGreaterThan(0);
+            if (wrongHash)
+            {
+                thrown.Should().BeNull();
+                results.Should().ContainSingle().Which.Success.Should().BeFalse();
+            }
+            else
+            {
+                thrown.Should().BeOfType<OperationCanceledException>();
+            }
+
+            using var restarted = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var journal = await restarted.GetJournalAsync();
+            journal.Should().ContainSingle();
+            journal.Single().State.Should().BeOneOf(
+                UndoEntryState.Committed,
+                UndoEntryState.Pending,
+                UndoEntryState.Failed);
+
+            var undoCount = await restarted.UndoAsync(plan.Id);
+
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(existing);
+            (await File.ReadAllBytesAsync(source)).Should().Equal(incoming);
+            undoCount.Should().BeGreaterThanOrEqualTo(0);
+            Directory.EnumerateFiles(root, ".mediamatch-replace-*")
+                .Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(RenameAction.Copy)]
+    [InlineData(RenameAction.Move)]
+    public async Task UndoSessionAsync_EqualLengthChangedTargetAndRestoredMtime_PreservesChangedTarget(
+        RenameAction action)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_equal_length_drift_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "incoming.mkv");
+            var destination = Path.Combine(root, "existing.mkv");
+            var incoming = new byte[] { 0x10, 0x20, 0x30, 0x40 };
+            var existing = new byte[] { 0xA1, 0xB2, 0xC3, 0xD4 };
+            var changed = new byte[] { 0x55, 0x66, 0x77, 0x88 };
+            await File.WriteAllBytesAsync(source, incoming);
+            await File.WriteAllBytesAsync(destination, existing);
+            var checksum = new ChecksumService();
+            var existingHash = await checksum.ComputeAsync(
+                destination,
+                ChecksumAlgorithm.Sha256);
+            var journalPath = Path.Combine(root, "undo.json");
+
+            var plan = ReplacePlan(
+                root,
+                source,
+                destination,
+                existingHash,
+                action);
+            using (var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath))
+            {
+                var sut = new FileOrganizationService(
+                    Mock.Of<IRenamePreviewService>(),
+                    new PhysicalFileSystem(),
+                    undoJournal: undo,
+                    fileIdentityProvider: DifferentIdentity(),
+                    checksumService: checksum);
+                (await sut.ApplyAsync(plan)).Should().ContainSingle()
+                    .Which.Success.Should().BeTrue();
+            }
+
+            using var restarted = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var entry = (await restarted.GetJournalAsync()).Should()
+                .ContainSingle().Which;
+            var restoredMtime = File.GetLastWriteTimeUtc(entry.NewPath);
+            await File.WriteAllBytesAsync(entry.NewPath, changed);
+            File.SetLastWriteTimeUtc(entry.NewPath, restoredMtime);
+
+            var result = await restarted.UndoSessionAsync(plan.Id);
+
+            result.SucceededCount.Should().Be(0);
+            result.NotUndoneCount.Should().Be(1);
+            (await File.ReadAllBytesAsync(entry.NewPath)).Should().Equal(changed);
+            File.GetLastWriteTimeUtc(entry.NewPath).Should().Be(restoredMtime);
+            if (action == RenameAction.Copy)
+                (await File.ReadAllBytesAsync(source)).Should().Equal(incoming);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void FindAutoNumberedPath_UsesDiskAndPlan_ChoosesFirstAvailable()
     {
@@ -537,6 +697,137 @@ public sealed class ConflictResolutionSafetyTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Theory]
+    [InlineData(RenameAction.Copy, "intact")]
+    [InlineData(RenameAction.Move, "intact")]
+    [InlineData(RenameAction.Copy, "missing-backup")]
+    [InlineData(RenameAction.Move, "missing-backup")]
+    [InlineData(RenameAction.Copy, "changed-backup")]
+    [InlineData(RenameAction.Move, "changed-backup")]
+    public async Task UndoSessionAsync_ReplacementBackupDrift_RefusesUnsafeMutation(
+        RenameAction action,
+        string scenario)
+    {
+        var root = Directory.CreateTempSubdirectory("mediamatch_backup_drift_").FullName;
+        try
+        {
+            var source = Path.Combine(root, "incoming.mkv");
+            var destination = Path.Combine(root, "existing.mkv");
+            var incoming = new byte[] { 0x10, 0x20, 0x30, 0x40 };
+            var existing = new byte[] { 0xA1, 0xB2, 0xC3, 0xD4 };
+            await File.WriteAllBytesAsync(source, incoming);
+            await File.WriteAllBytesAsync(destination, existing);
+            var checksum = new ChecksumService();
+            var existingHash = await checksum.ComputeAsync(
+                destination,
+                ChecksumAlgorithm.Sha256);
+            var plan = ReplacePlan(
+                root,
+                source,
+                destination,
+                existingHash,
+                action);
+            var journalPath = Path.Combine(root, "undo.json");
+
+            using (var undo = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath))
+            {
+                var sut = new FileOrganizationService(
+                    Mock.Of<IRenamePreviewService>(),
+                    new PhysicalFileSystem(),
+                    undoJournal: undo,
+                    fileIdentityProvider: DifferentIdentity(),
+                    checksumService: checksum);
+                (await sut.ApplyAsync(plan)).Should().ContainSingle()
+                    .Which.Success.Should().BeTrue();
+            }
+
+            using var restarted = new UndoService(
+                new PhysicalFileSystem(),
+                journalPath: journalPath);
+            var entry = (await restarted.GetJournalAsync()).Should()
+                .ContainSingle().Which;
+            entry.DisplacedPath.Should().NotBeNullOrWhiteSpace();
+
+            if (scenario == "missing-backup")
+                File.Delete(entry.DisplacedPath!);
+            if (scenario == "changed-backup")
+                await File.WriteAllBytesAsync(entry.DisplacedPath!, [0xFF, 0xEE]);
+
+            var result = await restarted.UndoSessionAsync(plan.Id);
+
+            if (scenario == "intact")
+            {
+                result.SucceededCount.Should().Be(1);
+                (await File.ReadAllBytesAsync(destination)).Should().Equal(existing);
+                (await File.ReadAllBytesAsync(source)).Should().Equal(incoming);
+                File.Exists(entry.DisplacedPath).Should().BeFalse();
+                return;
+            }
+
+            result.SucceededCount.Should().Be(0);
+            result.NotUndoneCount.Should().Be(1);
+            File.Exists(destination).Should().BeTrue(
+                "unsafe recovery must not remove the current destination");
+            (await File.ReadAllBytesAsync(destination)).Should().Equal(incoming);
+            if (action == RenameAction.Copy)
+                (await File.ReadAllBytesAsync(source)).Should().Equal(incoming);
+            if (scenario == "changed-backup")
+                (await File.ReadAllBytesAsync(entry.DisplacedPath!)).Should().Equal([0xFF, 0xEE]);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class PostMutationChecksum(
+        string destination,
+        string folder,
+        Action onPostMutation,
+        bool returnWrongHash) : IChecksumService
+    {
+        private readonly ChecksumService _inner = new();
+
+        public int Hits { get; private set; }
+
+        public async Task<string> ComputeAsync(
+            string filePath,
+            ChecksumAlgorithm algorithm,
+            IProgress<double>? progress = null,
+            CancellationToken ct = default)
+        {
+            if (string.Equals(filePath, destination, StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(destination) &&
+                Directory.GetFiles(folder, ".mediamatch-replace-*").Length > 0)
+            {
+                Hits++;
+                if (returnWrongHash)
+                    return "00";
+                onPostMutation();
+                ct.ThrowIfCancellationRequested();
+            }
+
+            return await _inner.ComputeAsync(
+                filePath,
+                algorithm,
+                progress,
+                ct);
+        }
+
+        public Task<bool> VerifyAsync(
+            string filePath,
+            string expectedHash,
+            ChecksumAlgorithm algorithm,
+            CancellationToken ct = default) =>
+            _inner.VerifyAsync(
+                filePath,
+                expectedHash,
+                algorithm,
+                ct);
     }
 
     private static FileOrganizationPlan ReplacePlan(
