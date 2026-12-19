@@ -1,5 +1,6 @@
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Application.Services;
 using MediaMatch.Core.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -8,6 +9,53 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class SfvPanelViewModelTests
 {
+    [Fact]
+    public async Task VerifyAll_EmbeddedChecksums_VerifiesOnlyValidCrc32AndResetsOnAlgorithmChange()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var names = new[] { "[Group] Show [cbf43926] [1080p]", "Mismatch [CBF43927]", "Bad [CBF4392G]", "Absent [FansubHD]" };
+            var paths = names.Select(name => Path.Combine(directory.FullName, name + ".mkv")).ToArray();
+            foreach (var path in paths)
+                await File.WriteAllTextAsync(path, "123456789");
+
+            var vm = new SfvPanelViewModel(new ChecksumService(), null);
+            vm.AddFiles(paths);
+            vm.VerifyActionLabel.Should().Be("Verify checksums");
+            await vm.VerifyAllCommand.ExecuteAsync(null);
+            vm.Files.Select(file => file.State).Should().Equal(
+                SfvState.Match, SfvState.Mismatch, SfvState.Calculated, SfvState.Calculated);
+            vm.Files[1].AutomationName.Should().Contain("actual CBF43926").And.Contain("expected CBF43927");
+            vm.Files[2].StateLabel.Should().Contain("invalid filename CRC32");
+            vm.Files[3].StateLabel.Should().Be("Calculated");
+            vm.Files.Should().OnlyContain(file => file.CanCopyHash && file.HashValue == "CBF43926");
+
+            vm.RemoveFile(vm.Files[1]);
+            vm.Files.Select(file => file.FilePath).Should().Equal(paths[0], paths[2], paths[3]);
+            (await File.ReadAllTextAsync(paths[1])).Should().Be("123456789");
+            vm.SelectedAlgorithmIndex = 3;
+            vm.Files.Should().OnlyContain(file => !file.CanCopyHash && file.ExpectedHash == "");
+            await vm.VerifyAllCommand.ExecuteAsync(null);
+            vm.Files.Should().OnlyContain(file => file.State == SfvState.Calculated && file.HashValue.Length == 64);
+            vm.SelectedAlgorithmIndex = 0;
+            vm.Files[0].ExpectedHash.Should().Be("CBF43926");
+            vm.CanExportSfv.Should().BeFalse();
+
+            var manifest = Path.Combine(directory.FullName, "test.sfv");
+            await File.WriteAllTextAsync(manifest, $"{Path.GetFileName(paths[0])} 00000000");
+            vm.AddChecksumManifest(manifest);
+            vm.CanChangeAlgorithm.Should().BeFalse();
+            await vm.VerifyAllCommand.ExecuteAsync(null);
+            vm.Files.Should().ContainSingle().Which.State.Should().Be(SfvState.Mismatch);
+            vm.Files[0].ExpectedHash.Should().Be("00000000");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void CalculatedState_UsesNeutralIconAndDescribesActualChecksum()
     {

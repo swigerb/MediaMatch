@@ -35,6 +35,7 @@
                 MinWidth="0"
                 VerticalAlignment="Center"
                 Text="{x:Bind ViewModel.FilePath, Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.FilePath, Mode=OneWay}"
                 TextTrimming="CharacterEllipsis"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -46,7 +47,7 @@
                 MinHeight="32"
                 Content="Open file"
                 Click="OpenFile_Click"
-                Style="{ThemeResource AccentButtonStyle}"
+                IsEnabled="{x:Bind CanOpenFile(ViewModel.IsLoading), Mode=OneWay}"
                 AutomationProperties.Name="Open file"
                 AutomationProperties.AutomationId="OpenFileButton" />
         </Grid>
@@ -109,15 +110,15 @@
                         <DataTemplate x:DataType="vm:PropertyItem">
                             <Grid Padding="4,4" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="200" />
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="3*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock
                                     Grid.Column="0"
                                     Text="{x:Bind Key, Mode=OneTime}"
                                     FontWeight="SemiBold"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    TextTrimming="CharacterEllipsis" />
+                                    TextWrapping="Wrap" />
                                 <TextBlock
                                     Grid.Column="1"
                                     Text="{x:Bind Value, Mode=OneTime}"
@@ -150,15 +151,15 @@
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="200" />
-                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="3*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
                                                     Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    TextTrimming="CharacterEllipsis" />
+                                                    TextWrapping="Wrap" />
                                                 <TextBlock
                                                     Grid.Column="1"
                                                     Text="{x:Bind Value, Mode=OneTime}"
@@ -195,15 +196,15 @@
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="200" />
-                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="3*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
                                                     Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    TextTrimming="CharacterEllipsis" />
+                                                    TextWrapping="Wrap" />
                                                 <TextBlock
                                                     Grid.Column="1"
                                                     Text="{x:Bind Value, Mode=OneTime}"
@@ -240,15 +241,15 @@
                                         <DataTemplate x:DataType="vm:PropertyItem">
                                             <Grid Padding="4,2" ColumnSpacing="12">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="200" />
-                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="3*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     Grid.Column="0"
                                                     Text="{x:Bind Key, Mode=OneTime}"
                                                     FontWeight="SemiBold"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    TextTrimming="CharacterEllipsis" />
+                                                    TextWrapping="Wrap" />
                                                 <TextBlock
                                                     Grid.Column="1"
                                                     Text="{x:Bind Value, Mode=OneTime}"
@@ -288,8 +289,12 @@
         <Grid
             Grid.Row="4"
             ColumnSpacing="12"
-            Margin="0,12,0,0"
+            Margin="0,8,0,8"
             Visibility="{x:Bind BoolToVisibility(ViewModel.HasResult), Mode=OneWay}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -303,10 +308,17 @@
             <ToggleSwitch
                 Grid.Column="1"
                 IsOn="{x:Bind ViewModel.ShowRawValues, Mode=TwoWay}"
-                Header="Show raw ffprobe tags"
+                Header="Raw tags"
                 HorizontalAlignment="Right"
                 AutomationProperties.Name="Show raw ffprobe tags"
                 AutomationProperties.AutomationId="ShowRawMediaInfoToggle" />
+            <TextBlock
+                x:Name="MediaInfoCopyStatus"
+                Grid.Row="1" Grid.ColumnSpan="2"
+                Text="{x:Bind ViewModel.CopyStatus, Mode=OneWay}"
+                TextWrapping="Wrap"
+                AutomationProperties.LiveSetting="Polite"
+                AutomationProperties.AutomationId="MediaInfoCopyStatus" />
         </Grid>
     </Grid>
 </ContentDialog>
