@@ -767,6 +767,34 @@ public sealed partial class HomePage : Page
         }
     }
 
+    private async void AutoNumberReviewedUnit_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
+            ViewModel.AutoNumberReviewedUnitCommand.CanExecute(row))
+        {
+            await ViewModel.AutoNumberReviewedUnitCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void ReplaceReviewedUnit_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
+            ViewModel.ReplaceReviewedUnitCommand.CanExecute(row))
+        {
+            var operation = ViewModel.ReplaceReviewedUnitCommand.ExecuteAsync(row);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ViewModel.BatchProgress.IsRunning)
+                    CancelBatchButton.Focus(FocusState.Programmatic);
+            });
+            await operation;
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
     private async void PageKeyboardAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)

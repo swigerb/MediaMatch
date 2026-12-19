@@ -11,6 +11,53 @@ namespace MediaMatch.Commands.Tests;
 
 public sealed class UndoCommandHandlerTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CaseOnlyMove_RestoresNameThroughCommand(bool last)
+    {
+        using var fixture = new UndoFixture();
+        var sessionId = Guid.NewGuid();
+        var folder = fixture.CreateDirectory("case-only");
+        var destination = Path.Combine(folder, "Movie.mkv");
+        var expectedBytes = new byte[] { 0x4D, 0x65, 0x64, 0x69, 0x61, 0x4D, 0x61, 0x74, 0x63, 0x68 };
+        await File.WriteAllBytesAsync(destination, expectedBytes);
+
+        var original = Path.Combine(folder, "movie.mkv");
+        if (!File.Exists(original))
+        {
+            return;
+        }
+
+        var entry = new UndoEntry(
+            original,
+            destination,
+            DateTimeOffset.UtcNow,
+            MediaType.Movie,
+            SessionId: sessionId,
+            Action: RenameAction.Move);
+        await fixture.Service.RecordAsync([entry], sessionId);
+
+        var result = await fixture.Handler.ExecuteAsync(
+            new UndoRequest(
+                last ? null : sessionId,
+                last,
+                false,
+                true,
+                new CommandOutputOptions(CommandOutputFormat.Json)),
+            fixture.CreateContext());
+
+        result.ExitCode.Should().Be(
+            MediaMatchExitCodes.Success,
+            result.Message + " " + result.Items);
+        var actualPath = Directory.EnumerateFiles(folder)
+            .Single(path => string.Equals(
+                Path.GetFileName(path),
+                "movie.mkv",
+                StringComparison.Ordinal));
+        (await File.ReadAllBytesAsync(actualPath)).Should().Equal(expectedBytes);
+    }
+
     [Fact]
     public async Task ExecuteAsync_ListAndPreview_ExposeJournalWithoutMutatingFiles()
     {

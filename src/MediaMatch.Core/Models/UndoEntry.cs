@@ -19,6 +19,9 @@ namespace MediaMatch.Core.Models;
 /// <param name="StateReason">Diagnostic context for non-committed entries.</param>
 /// <param name="MutationLeaseId">The live owner lease for an in-progress mutation.</param>
 /// <param name="CreatedDirectories">Directories created for the mutation and safe to remove when empty.</param>
+/// <param name="DisplacedPath">The durable path holding content displaced by an approved replacement.</param>
+/// <param name="DisplacedSha256">The expected SHA-256 of the displaced content.</param>
+/// <param name="CreatedContentSha256">The expected SHA-256 of the replacement artifact.</param>
 public sealed record UndoEntry(
     string OriginalPath,
     string NewPath,
@@ -33,4 +36,7 @@ public sealed record UndoEntry(
     UndoEntryState State = UndoEntryState.Committed,
     string? StateReason = null,
     Guid? MutationLeaseId = null,
-    IReadOnlyList<string>? CreatedDirectories = null);
+    IReadOnlyList<string>? CreatedDirectories = null,
+    string? DisplacedPath = null,
+    string? DisplacedSha256 = null,
+    string? CreatedContentSha256 = null);
