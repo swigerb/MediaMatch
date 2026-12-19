@@ -15,7 +15,8 @@ public sealed partial class TvMazeEpisodeProvider :
     IEpisodeProvider,
     IProviderIdentity,
     IConfiguredMetadataProvider,
-    IExactIdMetadataProvider
+    IExactIdMetadataProvider,
+    IEpisodeProviderCapabilities
 {
     private readonly MediaMatchHttpClient _http;
     private readonly MetadataCache _cache;
@@ -31,6 +32,9 @@ public sealed partial class TvMazeEpisodeProvider :
 
     /// <summary>TVmaze public API requests do not require credentials.</summary>
     public bool IsConfigured => true;
+
+    /// <inheritdoc />
+    public bool SupportsLocalizedEpisodeTitles => false;
 
     /// <summary>Initializes a new TVmaze provider.</summary>
     public TvMazeEpisodeProvider(

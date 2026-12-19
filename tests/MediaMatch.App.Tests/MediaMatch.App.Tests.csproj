@@ -83,6 +83,7 @@
     <Compile Include="..\..\src\Shared\Uno\PortableHomePageCoordinator.cs" Link="LinkedSources\PortableHomePageCoordinator.cs" />
     <Compile Include="..\..\src\Shared\Uno\ConsoleNavigationActivationGate.cs" Link="LinkedSources\ConsoleNavigationActivationGate.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\HomePageLayoutMetrics.cs" Link="LinkedSources\HomePageLayoutMetrics.cs" />
+    <Compile Include="..\..\src\MediaMatch.App\Services\ThumbnailUriPolicy.cs" Link="LinkedSources\ThumbnailUriPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\FocusReturnPolicy.cs" Link="LinkedSources\FocusReturnPolicy.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\PresetManagerSession.cs" Link="LinkedSources\PresetManagerSession.cs" />
     <Compile Include="..\..\src\MediaMatch.App\Services\KeyboardShortcutPolicy.cs" Link="LinkedSources\KeyboardShortcutPolicy.cs" />

@@ -83,7 +83,8 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISubtitleDownloadService>(),
             sp.GetRequiredService<IFolderPickerService>(),
             sp.GetService<INavigationService>(),
-            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
+            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>(),
+            sp.GetService<IProviderFailureDiagnostics>()));
         services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
             sp.GetRequiredService<IChecksumService>(),
             sp.GetRequiredService<ILogger<SfvPanelViewModel>>()));

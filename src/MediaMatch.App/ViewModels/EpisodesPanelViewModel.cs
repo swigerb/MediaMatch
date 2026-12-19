@@ -90,6 +90,49 @@ public partial class EpisodesPanelViewModel
     /// <summary>Gets a value indicating whether no episodes are loaded and no search is running.</summary>
     public bool HasNoEpisodes => Episodes.Count == 0 && !IsSearching;
 
+    /// <summary>Gets whether the selected provider supports localized episode titles.</summary>
+    public bool IsLanguageSelectionEnabled
+    {
+        get
+        {
+            if (SelectedDatasourceIndex < 0 ||
+                SelectedDatasourceIndex >= _datasources.Count)
+                return true;
+
+            return _datasources[SelectedDatasourceIndex].Provider is not
+                       IEpisodeProviderCapabilities capabilities ||
+                   capabilities.SupportsLocalizedEpisodeTitles;
+        }
+    }
+
+    public bool IsLanguageSelectionDisabled => !IsLanguageSelectionEnabled;
+
+    public string LanguageSelectionExplanation =>
+        "TVmaze does not provide localized episode titles. Select another datasource to use Language.";
+
+    public string LanguageSelectionTooltip =>
+        IsLanguageSelectionEnabled
+            ? string.Empty
+            : LanguageSelectionExplanation;
+
+    public int SelectedEpisodeCount =>
+        EpisodeGroups.Sum(group => group.Episodes.Count(item => item.IsSelected));
+
+    public string EpisodeSelectionSummary =>
+        SelectedEpisodeCount == 1
+            ? "1 episode selected"
+            : $"{SelectedEpisodeCount} episodes selected";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSeriesThumbnail))]
+    public partial string SelectedSeriesThumbnailUrl { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedSeriesTitle { get; private set; } = string.Empty;
+
+    public bool HasSeriesThumbnail =>
+        !string.IsNullOrWhiteSpace(SelectedSeriesThumbnailUrl);
+
     /// <summary>Gets a value indicating whether candidate cards are available.</summary>
     public bool HasCandidates => Candidates.Count > 0;
 
@@ -168,12 +211,20 @@ public partial class EpisodesPanelViewModel
             OnPropertyChanged(nameof(ShowEmptyState));
             CopyEpisodeListCommand.NotifyCanExecuteChanged();
             SendToRenameCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(SelectedEpisodeCount));
+            OnPropertyChanged(nameof(EpisodeSelectionSummary));
         };
         Candidates.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasCandidates));
             OnPropertyChanged(nameof(HasNoEpisodes));
             OnPropertyChanged(nameof(ShowEmptyState));
+        };
+        EpisodeGroups.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(SelectedEpisodeCount));
+            OnPropertyChanged(nameof(EpisodeSelectionSummary));
+            SendToRenameCommand.NotifyCanExecuteChanged();
         };
     }
 
@@ -212,6 +263,9 @@ public partial class EpisodesPanelViewModel
         SelectedDatasourceIndex = preservedIndex >= 0
             ? preservedIndex
             : DatasourceOptions.Length > 0 ? 0 : -1;
+        OnPropertyChanged(nameof(IsLanguageSelectionEnabled));
+        OnPropertyChanged(nameof(IsLanguageSelectionDisabled));
+        OnPropertyChanged(nameof(LanguageSelectionTooltip));
         OnPropertyChanged(nameof(ShellStatusMetrics));
     }
 
@@ -286,6 +340,14 @@ public partial class EpisodesPanelViewModel
     {
         OnPropertyChanged(nameof(HasNoEpisodes));
         OnPropertyChanged(nameof(ShowEmptyState));
+    }
+
+    partial void OnSelectedDatasourceIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsLanguageSelectionEnabled));
+        OnPropertyChanged(nameof(IsLanguageSelectionDisabled));
+        OnPropertyChanged(nameof(LanguageSelectionExplanation));
+        OnPropertyChanged(nameof(LanguageSelectionTooltip));
     }
 
     /// <summary>Configures the on-disk file list used to guard the Rename handoff.</summary>
@@ -462,6 +524,13 @@ public partial class EpisodesPanelViewModel
             return;
         }
 
+        var selectedEpisodes = GetSelectedEpisodes();
+        if (selectedEpisodes.Count == 0)
+        {
+            StatusMessage = "Select at least one episode to send to Rename.";
+            return;
+        }
+
         RenameHandoffRequested?.Invoke(
             this,
             new EpisodesRenameHandoffEventArgs(
@@ -469,14 +538,14 @@ public partial class EpisodesPanelViewModel
                 _selectedProviderName!,
                 _selectedSeries!,
                 _selectedSeriesInfo!,
-                Episodes.ToArray()));
+                selectedEpisodes));
     }
 
     private bool CanSendToRename =>
         _selectedProviderName is not null &&
         _selectedSeries is not null &&
         _selectedSeriesInfo is not null &&
-        Episodes.Count > 0 &&
+        SelectedEpisodeCount > 0 &&
         GetRealLoadedFiles().Count > 0;
 
     private async Task FindAniDbAsync(
@@ -656,14 +725,23 @@ public partial class EpisodesPanelViewModel
 
     private void PopulateEpisodes(IEnumerable<Episode> episodes)
     {
-        var filtered = episodes.Where(IsInSelectedSeason).ToList();
+        var filtered = episodes
+            .Where(IsInSelectedSeason)
+            .OrderBy(episode => episode.Season)
+            .ThenBy(episode => episode.EpisodeNumber)
+            .ThenBy(episode => episode.EndEpisode ?? episode.EpisodeNumber)
+            .ThenBy(episode => episode.AirDate ?? new SimpleDate(9999, 12, 31))
+            .ThenBy(episode => episode.Title, StringComparer.Ordinal)
+            .ToList();
         EpisodeGroups.Clear();
         foreach (var group in filtered.GroupBy(episode => episode.Season)
                      .OrderBy(group => group.Key))
         {
             EpisodeGroups.Add(new EpisodeSeasonGroup(
                 group.Key == 0 ? "Specials" : $"Season {group.Key}",
-                group.Select(episode => new EpisodeListItem(episode))
+                group.Select(episode => new EpisodeListItem(
+                        episode,
+                        NotifyEpisodeSelectionChanged))
                     .ToList()
                     .AsReadOnly()));
         }
@@ -708,6 +786,8 @@ public partial class EpisodesPanelViewModel
         _selectedProviderName = providerName;
         _selectedSeries = series;
         _selectedSeriesInfo = seriesInfo;
+        SelectedSeriesTitle = seriesInfo.Name;
+        SelectedSeriesThumbnailUrl = seriesInfo.PosterUrl ?? string.Empty;
         SendToRenameCommand.NotifyCanExecuteChanged();
     }
 
@@ -716,6 +796,23 @@ public partial class EpisodesPanelViewModel
         _selectedProviderName = null;
         _selectedSeries = null;
         _selectedSeriesInfo = null;
+        SelectedSeriesTitle = string.Empty;
+        SelectedSeriesThumbnailUrl = string.Empty;
+        SendToRenameCommand.NotifyCanExecuteChanged();
+    }
+
+    private IReadOnlyList<Episode> GetSelectedEpisodes() =>
+        EpisodeGroups
+            .SelectMany(group => group.Episodes)
+            .Where(item => item.IsSelected)
+            .Select(item => item.Episode)
+            .ToArray();
+
+    private void NotifyEpisodeSelectionChanged()
+    {
+        OnPropertyChanged(nameof(SelectedEpisodeCount));
+        OnPropertyChanged(nameof(EpisodeSelectionSummary));
+        SendToRenameCommand.NotifyCanExecuteChanged();
     }
 
     private IReadOnlyList<string> GetRealLoadedFiles()
@@ -847,6 +944,7 @@ public sealed class SeriesCandidate
         Country = info?.Country;
         Status = info?.Status;
         EpisodeCount = info?.EpisodeCount;
+        ThumbnailUrl = info?.PosterUrl;
     }
 
     internal SearchResult Result { get; }
@@ -858,6 +956,7 @@ public sealed class SeriesCandidate
     public string? Country { get; }
     public string? Status { get; }
     public int? EpisodeCount { get; }
+    public string? ThumbnailUrl { get; }
 
     public string MetadataSummary
     {
@@ -906,10 +1005,15 @@ public sealed record EpisodeSeasonGroup(
     IReadOnlyList<EpisodeListItem> Episodes);
 
 /// <summary>An episode formatted for the grouped list.</summary>
-public sealed class EpisodeListItem
+public sealed partial class EpisodeListItem : ObservableObject
 {
-    public EpisodeListItem(Episode episode)
+    private readonly Action? _selectionChanged;
+
+    public EpisodeListItem(
+        Episode episode,
+        Action? selectionChanged = null)
     {
+        _selectionChanged = selectionChanged;
         Episode = episode;
         Code = $"S{episode.Season:D2}E{episode.EpisodeNumber:D2}";
         if (episode.EndEpisode is int endEpisode &&
@@ -924,6 +1028,15 @@ public sealed class EpisodeListItem
     public Episode Episode { get; }
     public string Code { get; }
     public string AirDateText { get; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    public string SelectionAutomationName =>
+        $"Select {Code}: {Episode.Title} for Rename";
+
+    partial void OnIsSelectedChanged(bool value) =>
+        _selectionChanged?.Invoke();
 }
 
 /// <summary>Details for an explicit handoff to the Rename mode.</summary>

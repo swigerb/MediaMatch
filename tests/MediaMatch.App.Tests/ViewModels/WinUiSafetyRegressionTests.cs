@@ -304,6 +304,72 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void Issue223Panels_ExposeDropSelectionCapabilityAndClippingContracts()
+    {
+        var subtitles = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
+        var episodes = XDocument.Parse(
+            Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        ((string?)subtitles.Root!.Attribute("AllowDrop")).Should().Be("True");
+        subtitles.Descendants().Should().Contain(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "UseSubtitleSourceFolderButton");
+        subtitles.Descendants().Should().Contain(element =>
+            (string?)element.Attribute("Text") ==
+            "{x:Bind ViewModel.DestinationDisplayText, Mode=OneWay}");
+
+        var language = episodes.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "EpisodeLanguageSelector");
+        ((string?)language.Attribute("IsEnabled")).Should().Contain(
+            "IsLanguageSelectionEnabled");
+        ((string?)language.Attribute("ToolTipService.ToolTip")).Should().Contain(
+            "LanguageSelectionTooltip");
+        episodes.Descendants().Should().Contain(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") == "SendEpisodes");
+        episodes.Descendants().Where(element => element.Name.LocalName == "CheckBox")
+            .Should().Contain(element =>
+                (string?)element.Attribute("IsChecked") ==
+                "{Binding IsSelected, Mode=TwoWay}");
+        episodes.Descendants().Where(element => element.Name.LocalName == "Image")
+            .Should().HaveCountGreaterThanOrEqualTo(2);
+        episodes.Descendants().Where(element => element.Name.LocalName == "Image")
+            .Select(element => (string?)element.Attribute("Source"))
+            .Should().OnlyContain(source =>
+                source != null &&
+                source.Contains("local:EpisodesPanel.CreateImageSource", StringComparison.Ordinal))
+            .And.NotContain(source =>
+                source == "{x:Bind ViewModel.SelectedSeriesThumbnailUrl, Mode=OneWay}" ||
+                source == "{Binding ThumbnailUrl}");
+        var candidates = episodes.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "SeriesCandidatesList");
+        candidates.Ancestors()
+            .First(element => element.Name.LocalName == "ScrollViewer")
+            .Attribute("Padding")!
+            .Value.Should().Be("8,8,8,24");
+        var scroller = episodes.Descendants().Single(element =>
+            (string?)element.Attribute(xamlNamespace + "Name") ==
+            "EpisodeResultsScrollViewer");
+        scroller.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "StackPanel" &&
+            (string?)element.Attribute("Padding") == "0,0,0,24");
+
+        var sourcePath = XName.Get(
+            "ToolTipService.ToolTip",
+            string.Empty);
+        subtitles.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") ==
+                "{x:Bind SourceLabel, Mode=OneWay}" &&
+            (string?)element.Attribute("TextWrapping") == "Wrap" &&
+            (string?)element.Attribute("IsTextSelectionEnabled") == "True" &&
+            element.Attribute(sourcePath) != null);
+    }
+
+    [Fact]
     public void EpisodesPanel_UsesOnlyTheHomeInfoBarLiveRegionForStatusMessages()
     {
         var panel = XDocument.Parse(
@@ -1957,7 +2023,7 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)scroller.Attribute("UseSystemFocusVisuals")).Should().Be("True");
         ((string?)scroller.Attribute("AutomationProperties.Name")).Should()
             .Be("Episode results");
-        ((int?)scroller.Attribute("Padding")).Should().Be(8);
+        ((string?)scroller.Attribute("Padding")).Should().Be("8,8,8,24");
         scroller.Attribute("Margin").Should().BeNull(
             "the result scroller must remain inside the rounded results border");
         border.Attribute("CornerRadius").Should().NotBeNull();
@@ -2894,7 +2960,8 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(29);
+        liveRegions.Should().HaveCount(27,
+            "the Subtitle panel delegates search status to Home instead of owning a duplicate live region");
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -2985,32 +3052,20 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void SubtitlePanel_StatusTextUsesPoliteLiveRegionWithoutDoubleAnnouncement()
+    public void SubtitlePanel_UsesOneHomeStatusLineAndCriticalFailureInfoBar()
     {
-        var document = XDocument.Parse(
-            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml"));
-        var xamlNamespace = XNamespace.Get(
-            "http://schemas.microsoft.com/winfx/2006/xaml");
-        var status = document.Descendants()
-            .Single(element =>
+        var xaml = Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var failure = document.Descendants().Single(element =>
                 (string?)element.Attribute(xamlNamespace + "Name") ==
-                "SubtitleStatusMessage");
-        var summary = document.Descendants()
-            .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") ==
-                "SubtitleDownloadSummaryInfoBar");
-        var codeBehind = Regex.Replace(
-            Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
-            @"\s+",
-            string.Empty);
+                "SubtitleFailureInfoBar");
 
-        ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should()
-            .Be("Polite");
-        ((string?)summary.Attribute("AutomationProperties.LiveSetting")).Should()
-            .Be("Polite");
-        codeBehind.Should().Contain(
-            "if(!ViewModel.HasDownloadSummary)LiveRegionAnnouncer.Raise(SubtitleStatusMessage,text);",
-            "the summary InfoBar exclusively announces completed download summaries");
+        xaml.Should().NotContain("SubtitleStatusMessage",
+                "the Home status bar is the only visible workflow status line");
+        ((string?)failure.Attribute("Severity")).Should().Be("Error");
+        xaml.Should().NotContain("SubtitleDownloadSummaryInfoBar",
+            "a duplicate panel-local completion notification must not appear below the Home status line");
         Regex.Matches(
                 Read("src/MediaMatch.App/Controls/SubtitlePanel.xaml.cs"),
                 @"LiveRegionAnnouncer\.Raise\(\s*SubtitleDownloadSummaryInfoBar,")

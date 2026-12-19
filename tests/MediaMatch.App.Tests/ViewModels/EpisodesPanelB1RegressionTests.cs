@@ -78,6 +78,7 @@ public sealed class EpisodesPanelB1RegressionTests
             viewModel.RenameHandoffRequested += (_, args) => handoff = args;
 
             await viewModel.FindCommand.ExecuteAsync(null);
+            viewModel.EpisodeGroups[0].Episodes[0].IsSelected = true;
             viewModel.SendToRenameCommand.Execute(null);
 
             viewModel.StatusMessage.Should().NotContain("error");

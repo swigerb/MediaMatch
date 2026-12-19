@@ -9,10 +9,23 @@ public sealed record ProviderFailure(
     HttpStatusCode? HttpStatusCode = null,
     string? ConfigurationKey = null)
 {
+    public bool IsConfigurationOrAvailabilityFailure =>
+        Kind is ProviderFailureKind.Authentication or
+            ProviderFailureKind.NotConfigured or
+            ProviderFailureKind.Unavailable;
+
     public string Message => Kind switch
     {
         ProviderFailureKind.Authentication when HttpStatusCode is { } code && ConfigurationKey is not null =>
             $"{ProviderName} rejected the configured API key (HTTP {(int)code}). Update {ConfigurationKey}.",
+        ProviderFailureKind.Throttled =>
+            $"{ProviderName} rate-limited the request (HTTP 429). Wait and try again.",
+        ProviderFailureKind.ServerError when HttpStatusCode is { } code =>
+            $"{ProviderName} server request failed (HTTP {(int)code}). Try again later.",
+        ProviderFailureKind.RequestError =>
+            HttpStatusCode is { } code
+                ? $"{ProviderName} request failed (HTTP {(int)code}). Check the request and try again."
+                : $"{ProviderName} request could not be completed. Check the connection and try again.",
         ProviderFailureKind.NotConfigured => $"Provider '{ProviderName}' is not configured.",
         ProviderFailureKind.Unavailable => $"Provider '{ProviderName}' is unavailable.",
         _ => throw new InvalidOperationException("Incomplete provider failure.")
@@ -30,6 +43,9 @@ public sealed record ProviderFailure(
 public enum ProviderFailureKind
 {
     Authentication,
+    Throttled,
+    ServerError,
+    RequestError,
     NotConfigured,
     Unavailable
 }
@@ -46,6 +62,10 @@ public interface IProviderFailureDiagnostics
         string providerName,
         HttpStatusCode statusCode,
         string configurationKey);
+
+    void RecordRequestFailure(
+        string providerName,
+        HttpStatusCode? statusCode = null);
 }
 
 public interface IProviderFailureScope : IDisposable
