@@ -10,6 +10,7 @@ namespace MediaMatch.App.Services;
 public sealed class NotificationService
 {
     private InfoBar? _infoBar;
+    private int _generation;
 
     public event EventHandler? ContentChanged;
 
@@ -20,7 +21,11 @@ public sealed class NotificationService
     public void SetInfoBar(InfoBar infoBar)
     {
         _infoBar = infoBar;
+        Dismiss();
     }
+
+    /// <summary>Gets whether the bound InfoBar is showing an operation notification.</summary>
+    public bool HasActiveNotification { get; private set; }
 
     public void ShowSuccess(string message)
         => Show(message, InfoBarSeverity.Success);
@@ -38,12 +43,23 @@ public sealed class NotificationService
     public void Clear()
     {
         if (_infoBar is null) return;
+        var generation = Interlocked.Increment(ref _generation);
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
+            if (generation != Volatile.Read(ref _generation))
+                return;
+            HasActiveNotification = false;
             _infoBar.IsOpen = false;
             ClearExclusiveContent();
             ContentChanged?.Invoke(this, EventArgs.Empty);
         });
+    }
+
+    /// <summary>Invalidates queued work when the user closes the bar or leaves the workspace.</summary>
+    public void Dismiss()
+    {
+        Interlocked.Increment(ref _generation);
+        HasActiveNotification = false;
     }
 
     private void Show(
@@ -53,11 +69,14 @@ public sealed class NotificationService
     {
         if (_infoBar is null) return;
 
+        var generation = Volatile.Read(ref _generation);
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
-            if (shouldShow is not null && !shouldShow())
+            if (generation != Volatile.Read(ref _generation) ||
+                shouldShow is not null && !shouldShow())
                 return;
 
+            HasActiveNotification = true;
             _infoBar.Message = message;
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;

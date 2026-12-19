@@ -8,6 +8,7 @@ using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -62,8 +63,11 @@ public sealed partial class HomePage : Page
         ViewModel.SetNotificationService(_notificationService);
         _notificationContentChangedHandler = (_, _) =>
         {
-            _notificationState.ConsumeForOperationNotification();
-            WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+            if (_notificationService.HasActiveNotification)
+            {
+                _notificationState.ConsumeForOperationNotification();
+                HideWelcomeAction();
+            }
             UpdateActiveToolContext();
         };
 
@@ -75,16 +79,9 @@ public sealed partial class HomePage : Page
         {
             if (e.PropertyName == nameof(HomeViewModel.ActiveMatchMode))
                 UpdateMatchModeVisualState();
-            if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
-                UpdateWorkflowSeverity();
-            if (e.PropertyName == nameof(HomeViewModel.CompletedBatchSummary) &&
-                IsLoaded)
-            {
-                LiveRegionAnnouncer.Raise(
-                    CompletedBatchActionStrip,
-                    ViewModel.CompletedBatchSummary);
-            }
             UpdateNotificationScope();
+            if (e.PropertyName == nameof(HomeViewModel.PrimaryAction))
+                UpdatePrimaryCallToAction();
             UpdateActiveToolStatus();
         };
         _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
@@ -103,8 +100,7 @@ public sealed partial class HomePage : Page
         _notificationService.ContentChanged += _notificationContentChangedHandler;
         SubscribeToPanelStatus();
         UpdateMatchModeVisualState();
-        UpdateWorkflowSeverity();
-        UpdateActiveToolContext();
+        UpdatePrimaryCallToAction();
         ApplyActiveMode();
         RebuildPresetsFlyout();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
@@ -152,6 +148,7 @@ public sealed partial class HomePage : Page
 
     private void ShowFirstRunWelcome()
     {
+        AutomationProperties.SetAutomationId(NotificationBar, "HomeNotificationBar");
         NotificationBar.Title = "Welcome to Media Match";
         NotificationBar.Message =
             "TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage.";
@@ -162,11 +159,19 @@ public sealed partial class HomePage : Page
         UpdateActiveToolContext();
     }
 
+    private void HideWelcomeAction()
+    {
+        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetAutomationId(NotificationBar, "WorkflowGuidanceBar");
+    }
+
     private async void NotificationBar_CloseButtonClick(InfoBar sender, object args)
     {
         var dismissal = _notificationState.BeginWelcomeDismissal();
+        _notificationService.Dismiss();
+        HideWelcomeAction();
         NotificationBar.IsOpen = false;
-        UpdateActiveToolContext();
+        DispatcherQueue.TryEnqueue(UpdateRenameNotification);
         if (dismissal is null)
             return;
 
@@ -182,8 +187,7 @@ public sealed partial class HomePage : Page
             return;
 
         NotificationBar.IsOpen = false;
-        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
-        UpdateActiveToolContext();
+        HideWelcomeAction();
         var persistence = PersistWelcomeDismissalAsync(dismissal.Value);
         App.GetService<INavigationService>().NavigateTo("settings");
         await ReportWelcomePersistenceAsync(dismissal.Value, persistence);
@@ -349,13 +353,71 @@ public sealed partial class HomePage : Page
 
     private void UpdateWorkflowSeverity()
     {
-        WorkflowGuidanceBar.Severity = ViewModel.WorkflowSeverity switch
+        NotificationBar.Severity = ViewModel.WorkflowSeverity switch
         {
             HomeWorkflowSeverity.Success => InfoBarSeverity.Success,
             HomeWorkflowSeverity.Warning => InfoBarSeverity.Warning,
             HomeWorkflowSeverity.Error => InfoBarSeverity.Error,
             _ => InfoBarSeverity.Informational
         };
+    }
+
+    private void UpdateRenameNotification()
+    {
+        if (!IsLoaded || !HomeNotificationState.ShouldShowWorkflowGuidance(
+                _activeMode, _notificationState.IsWelcomeActive || _notificationService.HasActiveNotification))
+            return;
+
+        NotificationBar.Title = ViewModel.WorkflowStepTitle;
+        NotificationBar.Message = ViewModel.WorkflowGuidance;
+        NotificationBar.IsClosable = false;
+        UpdateWorkflowSeverity();
+        NotificationBar.IsOpen = true;
+    }
+
+    private void UpdatePrimaryCallToAction()
+    {
+        if (!IsLoaded)
+            return;
+
+        Style? accentStyle = null;
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
+                "AccentButtonStyle",
+                out var resource))
+        {
+            accentStyle = resource as Style;
+        }
+        Style? accentSplitStyle = null;
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
+                "AccentSplitButtonStyle",
+                out var splitResource))
+        {
+            accentSplitStyle = splitResource as Style;
+        }
+        ResourceDictionary? accentSplitResources = null;
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
+                "AccentSplitButtonResources",
+                out var splitResources))
+        {
+            accentSplitResources = splitResources as ResourceDictionary;
+        }
+
+        var useAccentSplit = ViewModel.PrimaryAction == RenamePrimaryAction.Match;
+        AddFilesButton.Style =
+            ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles
+                ? accentStyle
+                : null;
+        MatchPreviewButton.Style =
+            useAccentSplit
+                ? accentSplitStyle
+                : null;
+        MatchPreviewButton.Resources.MergedDictionaries.Clear();
+        if (useAccentSplit && accentSplitResources is not null)
+            MatchPreviewButton.Resources.MergedDictionaries.Add(accentSplitResources);
+        RenameApplyButton.Style =
+            ViewModel.PrimaryAction == RenamePrimaryAction.Apply
+                ? accentStyle
+                : null;
     }
 
     private void RebuildPresetsFlyout()
@@ -608,9 +670,6 @@ public sealed partial class HomePage : Page
 
     private void PairedReviewList_KeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (args.Key != VirtualKey.Space)
-            return;
-
         var focused = args.OriginalSource as DependencyObject
             ?? FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
         if (focused is null)
@@ -622,16 +681,21 @@ public sealed partial class HomePage : Page
 
             if (element is ListViewItem { Content: PairedReviewItemViewModel pair })
             {
-                if (IsWithinReviewRegion(focused))
+                if (args.Key == VirtualKey.Delete)
                 {
-                    if (pair.Review?.IsMatched != true)
+                    RemovePair(pair.Key);
+                    PairedReviewList.Focus(FocusState.Programmatic);
+                    args.Handled = true;
+                    return;
+                }
+                if (args.Key != VirtualKey.Space)
+                    return;
+                if (ViewModel.HasReviewRows)
+                {
+                    if (!pair.CanChangeInclusion)
                         return;
-                    pair.IsReviewSelected = !pair.IsReviewSelected;
                 }
-                else
-                {
-                    pair.IsSourceSelected = !pair.IsSourceSelected;
-                }
+                pair.IsIncluded = !pair.IsIncluded;
                 args.Handled = true;
                 return;
             }
@@ -676,14 +740,17 @@ public sealed partial class HomePage : Page
     }
 
     private async void MatchPreviewButton_Click(
-        object sender,
-        RoutedEventArgs args) =>
+        SplitButton sender,
+        SplitButtonClickEventArgs args) =>
         await RunMatchWithFocusReturnAsync();
 
     private async Task RunMatchWithFocusReturnAsync()
     {
         if (!ViewModel.MatchCommand.CanExecute(null))
+        {
+            ViewModel.StatusMessage = ViewModel.WorkflowGuidance;
             return;
+        }
 
         var returnTarget =
             FocusManager.GetFocusedElement(XamlRoot) as Control ??
@@ -858,7 +925,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.A when sender.Modifiers == VirtualKeyModifiers.Control:
                 if (!IsRenameModeActive)
                     return;
-                if (IsWithinReviewRegion())
+                if (ViewModel.HasReviewRows || IsWithinReviewRegion())
                 {
                     if (ViewModel.SelectAllReviewedCommand.CanExecute(null))
                         ViewModel.SelectAllReviewedCommand.Execute(null);
@@ -871,9 +938,8 @@ public sealed partial class HomePage : Page
                 break;
 
             case VirtualKey.Delete when sender.Modifiers == VirtualKeyModifiers.None:
-                if (IsRenameModeActive && ViewModel.RemoveSelectedCommand.CanExecute(null))
-                    ViewModel.RemoveSelectedCommand.Execute(null);
-                args.Handled = true;
+                if (IsRenameModeActive && TryRemoveFocusedPair())
+                    args.Handled = true;
                 break;
 
             case VirtualKey.Z when sender.Modifiers == VirtualKeyModifiers.Control:
@@ -978,15 +1044,9 @@ public sealed partial class HomePage : Page
     private void UpdateActiveToolContext()
     {
         var renameVisibility = IsRenameModeActive ? Visibility.Visible : Visibility.Collapsed;
-        var guidanceVisibility = HomeNotificationState.ShouldShowWorkflowGuidance(
-            _activeMode,
-            NotificationBar.IsOpen)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
         PresetsPanel.Visibility = renameVisibility;
         FileMatchingCommandBar.Visibility = renameVisibility;
         RenameBatchProgressArea.Visibility = renameVisibility;
-        WorkflowGuidanceArea.Visibility = guidanceVisibility;
         RenameModeSummary.Visibility = renameVisibility;
         UpdateActiveToolStatus();
         UpdateHomeContentHeight();
@@ -997,18 +1057,20 @@ public sealed partial class HomePage : Page
         if (!IsLoaded)
             return;
 
+        UpdateRenameNotification();
         var provider = ActivePanelStatusProvider();
         var panelName = ActivePanelLabel();
+        // Rename owns its messages in the InfoBar. Keep only counts and busy state in the footer.
         App.MainWindow.UpdateShellStatus(
             panelName,
-            provider.ShellStatusMessage,
+            IsRenameModeActive ? string.Empty : provider.ShellStatusMessage,
             provider.ShellStatusMetrics,
             provider.ShellCompactStatusMetrics,
             provider.ShellHasLoadedItems,
-            provider.ShellStatusIsError ||
-                NotificationBar.IsOpen &&
-                NotificationBar.Severity == InfoBarSeverity.Error,
+            !IsRenameModeActive && provider.ShellStatusIsError,
             provider.ShellIsBusy);
+        if (IsRenameModeActive)
+            return;
         if (_statusAnnouncementPolicy.TryGetAnnouncement(
                 provider,
                 provider.ShellIsBusy,
@@ -1026,20 +1088,15 @@ public sealed partial class HomePage : Page
             return;
 
         NotificationBar.IsOpen = false;
-        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
-        UpdateActiveToolContext();
+        HideWelcomeAction();
     }
 
     private void ClearNotificationForNavigation()
     {
         _notificationState.ScopeToMode("non-rename");
-        if (!NotificationBar.IsOpen)
-            return;
-
+        _notificationService.Dismiss();
         NotificationBar.IsOpen = false;
-        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
-        _notificationService.Clear();
-        UpdateActiveToolContext();
+        HideWelcomeAction();
     }
 
     private bool IsTextEntryFocused()
@@ -1123,20 +1180,108 @@ public sealed partial class HomePage : Page
         return null;
     }
 
-    private void SelectAllSourceFiles_Click(object sender, RoutedEventArgs e)
+    private void SelectAllIncludedFiles_Click(object sender, RoutedEventArgs e)
     {
-        var selectAll = ViewModel.AreAllOriginalFilesSelected != true;
-        ViewModel.SetOriginalFilesSelected(selectAll);
+        var selectAll = ViewModel.AreAllRowsIncluded != true;
+        ViewModel.SetIncludedFilesSelected(selectAll);
         if (sender is CheckBox checkBox)
             checkBox.IsChecked = selectAll;
     }
 
-    private void SelectAllReviewedFiles_Click(object sender, RoutedEventArgs e)
+    private void RemovePair_Click(object sender, RoutedEventArgs e)
     {
-        var selectAll = ViewModel.AreAllReviewedFilesSelected != true;
-        ViewModel.SetReviewedFilesSelected(selectAll);
-        if (sender is CheckBox checkBox)
-            checkBox.IsChecked = selectAll;
+        if (sender is not Button { DataContext: PairedReviewItemViewModel pair })
+            return;
+
+        RemovePair(pair.Key);
+        PairedReviewList.Focus(FocusState.Programmatic);
+    }
+
+    private void RemoveContextPair_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string { Length: > 0 } key })
+            return;
+
+        RemovePair(key);
+        PairedReviewList.Focus(FocusState.Programmatic);
+    }
+
+    private void RemovePair(string key)
+    {
+        if (ViewModel.RemoveSelectedCommand.CanExecute(key))
+            ViewModel.RemoveSelectedCommand.Execute(key);
+    }
+
+    private bool TryRemoveFocusedPair()
+    {
+        for (var element = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             element is not null;
+             element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is not ListViewItem { Content: PairedReviewItemViewModel pair })
+                continue;
+
+            RemovePair(pair.Key);
+            PairedReviewList.Focus(FocusState.Programmatic);
+            return true;
+        }
+
+        return false;
+    }
+
+    private void PairedReviewRow_PointerEntered(
+        object sender,
+        PointerRoutedEventArgs e) =>
+        SetRemoveButtonOpacity(sender as DependencyObject, 1);
+
+    private void PairedReviewRow_PointerExited(
+        object sender,
+        PointerRoutedEventArgs e)
+    {
+        if (sender is DependencyObject row &&
+            !RowContainsFocus(row))
+        {
+            SetRemoveButtonOpacity(row, 0);
+        }
+    }
+
+    private void PairedReviewRow_GotFocus(object sender, RoutedEventArgs e) =>
+        SetRemoveButtonOpacity(sender as DependencyObject, 1);
+
+    private void PairedReviewRow_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (sender is DependencyObject row)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!RowContainsFocus(row))
+                    SetRemoveButtonOpacity(row, 0);
+            });
+        }
+    }
+
+    private bool RowContainsFocus(DependencyObject row)
+    {
+        for (var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+             focused is not null;
+             focused = VisualTreeHelper.GetParent(focused))
+        {
+            if (ReferenceEquals(focused, row))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static void SetRemoveButtonOpacity(DependencyObject? root, double opacity)
+    {
+        if (root is null)
+            return;
+
+        FindDescendant<Button>(
+            root,
+            child => AutomationProperties.GetAutomationId(child) ==
+                "RemovePairedFileButton")?.Opacity = opacity;
     }
 
     private async void MediaInfoInspector_Click(object sender, RoutedEventArgs e)
@@ -1160,7 +1305,8 @@ public sealed partial class HomePage : Page
                 continue;
 
             if (row.ContentTemplateRoot is FrameworkElement { ContextFlyout: MenuFlyout menu } target &&
-                menu.Items.FirstOrDefault() is MenuFlyoutItem { Tag: string { Length: > 0 } })
+                menu.Items.OfType<MenuFlyoutItem>()
+                    .Any(item => item.Tag is string { Length: > 0 }))
             {
                 args.Handled = true;
                 menu.ShowAt(target);

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MediaMatch.App.Services;
+using MediaMatch.App.ViewModels;
 using MediaMatch.Core.Paths;
 using MediaMatch.Infrastructure.Observability;
 using Microsoft.UI.Xaml;
@@ -7,7 +8,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Serilog;
 using Serilog.Events;
+using Windows.Storage;
 using Windows.Storage.Pickers;
+using Windows.System;
 
 namespace MediaMatch.App.Dialogs;
 
@@ -32,6 +35,8 @@ public sealed partial class LogViewerDialog : ContentDialog
         LevelFilter.SelectionChanged += LevelFilter_SelectionChanged;
         SearchBox.TextChanged += SearchBox_TextChanged;
         LoadLogs();
+        Opened += LogViewerDialog_Opened;
+        Closed += LogViewerDialog_Closed;
 
         _activityListener = new ActivityListener
         {
@@ -83,10 +88,44 @@ public sealed partial class LogViewerDialog : ContentDialog
             : Visibility.Visible;
         SearchBox.PlaceholderText = ViewModel.SearchPlaceholder;
         AutomationProperties.SetName(SearchBox, ViewModel.SearchAutomationName);
-        ClearButtonLabel.Text = ViewModel.ClearButtonText;
+        ClearButton.Label = ViewModel.ClearButtonText;
         AutomationProperties.SetName(ClearButton, ViewModel.ClearButtonText);
         ToolTipService.SetToolTip(ClearButton, ViewModel.ClearButtonText);
         LogCountText.Text = ViewModel.FooterText;
+        OpenExportedFileButton.Visibility = ViewModel.CanOpenExportedFile
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void LogViewerDialog_Opened(
+        ContentDialog sender,
+        ContentDialogOpenedEventArgs args)
+    {
+        UpdateResponsiveBounds();
+        if (XamlRoot is not null)
+            XamlRoot.Changed += XamlRoot_Changed;
+    }
+
+    private void LogViewerDialog_Closed(
+        ContentDialog sender,
+        ContentDialogClosedEventArgs args)
+    {
+        if (XamlRoot is not null)
+            XamlRoot.Changed -= XamlRoot_Changed;
+    }
+
+    private void XamlRoot_Changed(XamlRoot sender, XamlRootChangedEventArgs args) =>
+        UpdateResponsiveBounds();
+
+    private void UpdateResponsiveBounds()
+    {
+        if (XamlRoot is null)
+            return;
+
+        ContentRoot.Width =
+            ContentDialogLayoutPolicy.DiagnosticsContentWidth(XamlRoot.Size.Width);
+        ContentRoot.MaxHeight =
+            ContentDialogLayoutPolicy.DiagnosticsContentMaxHeight(XamlRoot.Size.Height);
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -149,6 +188,7 @@ public sealed partial class LogViewerDialog : ContentDialog
     private async void ExportDiagnostics_Click(object sender, RoutedEventArgs e)
     {
         ExportStatusText.Text = string.Empty;
+        OpenExportedFileButton.Visibility = Visibility.Collapsed;
         var result = await ViewModel.ExportAsync(
             new FileSavePickerDiagnosticsExportTarget(),
             DiagnosticsSystemInfo.Create());
@@ -167,6 +207,31 @@ public sealed partial class LogViewerDialog : ContentDialog
                 break;
             case DiagnosticsExportStatus.Cancelled:
                 break;
+        }
+
+        ToolTipService.SetToolTip(ExportStatusText, ExportStatusText.Text);
+        ApplyViewState();
+        LiveRegionAnnouncer.Raise(ExportStatusText, ExportStatusText.Text);
+    }
+
+    private async void OpenExportedFile_Click(object sender, RoutedEventArgs e)
+    {
+        var path = ViewModel.LastExportedPath;
+        if (path is null)
+            return;
+
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            if (!await Launcher.LaunchFileAsync(file))
+                throw new IOException($"Windows could not open {Path.GetFileName(path)}.");
+
+            ExportStatusText.Text = $"Opened {Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Failed to open exported diagnostics file");
+            ExportStatusText.Text = "Could not open exported file";
         }
 
         LiveRegionAnnouncer.Raise(ExportStatusText, ExportStatusText.Text);

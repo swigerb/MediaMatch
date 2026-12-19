@@ -35,9 +35,11 @@ public sealed partial class LocalImdbIndexControl : UserControl
         {
             await ViewModel.LoadAsync();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            ViewModel.SetError($"The local index status could not be read: {ex.Message}");
+            ViewModel.SetError(
+                "The local index status could not be read. Choose Repair / Re-download, or remove the index and try again.",
+                needsRepair: true);
         }
     }
 
@@ -78,7 +80,7 @@ public sealed partial class LocalImdbIndexControl : UserControl
             },
             PrimaryButtonText = "Accept and download",
             CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close
+            DefaultButton = ContentDialogButton.Primary
         };
         var result = await App.GetService<IDialogService>().ShowAsync(dialog);
         return result == ContentDialogResult.Primary;
