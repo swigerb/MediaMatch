@@ -1,0 +1,34 @@
+{
+  "product": "Media Match",
+  "platform": "Windows ARM64",
+  "releaseSignOff": false,
+  "candidateV": {
+    "desktop": {
+      "result": "BLOCKED",
+      "reason": "Exact candidate installer not validated on a clean disposable image."
+    },
+    "cli": {
+      "result": "PASS",
+      "checks": ["native execution", "help", "scan", "keyless match", "dry-run", "move", "undo", "confirmation required", "occupied destination refused"]
+    },
+    "regularSourceSuite": { "passed": 3083, "failed": 0, "skipped": 10 },
+    "separateProbes": [
+      { "finding": "Unquoted response-file arguments with spaces", "failed": 2 },
+      { "finding": "Live lookup test assumes a single search result", "failed": 1 }
+    ]
+  },
+  "earlyDesktop": {
+    "countsTowardCandidateAcceptance": false,
+    "fileChecks": { "copy": "PASS", "move": "PASS", "undo": "PASS", "repeatCopy": "PASS" },
+    "consoleCancellation": { "passed": 10, "attempted": 10 },
+    "findings": [
+      { "issues": [181, 191], "result": "FAIL", "area": "Automatic match cancellation and History focus" },
+      { "issues": [74], "result": "FAIL", "area": "Undo Batch focus" },
+      { "issues": [195], "result": "FAIL", "area": "Compact conflict controls" }
+    ]
+  },
+  "reviewFollowUps": [
+    { "pullRequest": 238, "retest": "Checked-only result focus and compact layout" },
+    { "pullRequest": 243, "retest": "Maximized state and clean Settings selector" }
+  ]
+}
