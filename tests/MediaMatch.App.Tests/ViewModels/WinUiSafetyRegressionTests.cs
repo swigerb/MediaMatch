@@ -2477,6 +2477,23 @@ public sealed class WinUiSafetyRegressionTests
         dialog.Attribute("SecondaryButtonText").Should().BeNull();
         dialog.Attribute("DefaultButton").Should().BeNull();
         ((string?)dialog.Attribute("CloseButtonText")).Should().Be("Close");
+        ((double?)dialog.Attribute("MaxWidth")).Should().Be(780);
+        dialog.Descendants()
+            .Should().Contain(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "ContentDialogMaxWidth" &&
+                element.Value == "780",
+                "the WinUI template otherwise caps the dialog at its 548 DIP resource");
+        ((string?)dialog.Attribute("PrimaryButtonStyle"))
+            .Should().Be("{ThemeResource AccentButtonStyle}");
+        var previewTarget = dialog.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                    "ExpressionPreviewTargetSelector");
+        previewTarget.Attribute("SelectionChanged").Should().BeNull();
+        previewTarget.Descendants()
+            .Should().OnlyContain(element =>
+                element.Attribute("IsSelected") == null);
 
         var help = dialog.Descendants()
             .Single(element =>
@@ -2493,6 +2510,20 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("CloseButtonText = \"Cancel\"");
         codeBehind.Should().Contain("ExpressionEditorSaveDestination.Visibility = Visibility.Collapsed");
         codeBehind.Should().Contain("public string Expression => ViewModel.Expression");
+        codeBehind.Should().Contain("public string? InvokingFilePath => ViewModel.InvokingFilePath");
+        codeBehind.Should().Contain("string? invokingFilePath = null");
+        codeBehind.Should().Contain("DefaultButton = ContentDialogButton.Primary");
+        codeBehind.Should().Contain(
+            "PrimaryButtonClick += ExpressionEditorDialog_PrimaryButtonClick");
+        codeBehind.Should().Match(
+            "*ExpressionEditorDialog_PrimaryButtonClick*ViewModel.TryValidateForCommit()*args.Cancel = true*");
+        var attachPreviewHandler = codeBehind.IndexOf(
+            "PreviewTargetSelector.SelectionChanged +=",
+            StringComparison.Ordinal);
+        attachPreviewHandler.Should().BeGreaterThan(
+            codeBehind.IndexOf("InitializeComponent();", StringComparison.Ordinal));
+        attachPreviewHandler.Should().BeGreaterThan(
+            codeBehind.IndexOf("LoadedFilePreviewTarget.IsSelected = true", StringComparison.Ordinal));
 
         var presetEditor = Read(
             "src/MediaMatch.App/Dialogs/PresetEditorDialog.xaml.cs");
@@ -2501,12 +2532,13 @@ public sealed class WinUiSafetyRegressionTests
         presetEditor.Should().Contain("ViewModel.RenamePattern = expression");
 
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
-        var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);
+        var start = homeViewModel.IndexOf("private Task EditFormatAsync()", StringComparison.Ordinal);
         start.Should().BeGreaterThan(0);
         var end = homeViewModel.IndexOf("[RelayCommand]", start, StringComparison.Ordinal);
         var editFormat = homeViewModel[start..end];
         editFormat.Should().Contain("ContentDialogResult.Primary");
         editFormat.Should().Contain("SaveToSettings(settings.RenamePatterns)");
+        editFormat.Should().Contain("InvalidateApprovedPlan()");
         editFormat.Should().Contain("Saved expression to Settings > Patterns >");
 
         var home = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
@@ -2516,6 +2548,66 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)button.Attribute("Label")).Should().Be("Expression sandbox");
         ((string?)button.Attribute("AutomationProperties.Name"))
             .Should().Be("Open expression sandbox");
+    }
+
+    [Fact]
+    public void ExpressionEditor_ExamplesRequireExplicitUseAndExposeHomeFormatCoreSeam()
+    {
+        var document = XDocument.Parse(
+            Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml"));
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var examples = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ExamplesListView");
+
+        ((string?)examples.Attribute("SelectionMode")).Should().Be("None");
+        examples.Attribute("SelectionChanged").Should().BeNull();
+        var usePattern = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("Click") == "UsePatternButton_Click");
+        ((string?)usePattern.Attribute("Content")).Should().Be("Use pattern");
+        ((string?)usePattern.Attribute("AutomationProperties.Name")).Should().Be(
+            "{x:Bind UseAutomationName, Mode=OneTime}");
+        ((string?)usePattern.Attribute("Tag")).Should().Be(
+            "{x:Bind Expression, Mode=OneTime}");
+        var copyableText = examples.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                ((string?)element.Attribute("Text") == "{x:Bind Expression, Mode=OneTime}" ||
+                 (string?)element.Attribute("Text") == "{x:Bind Preview, Mode=OneTime}"));
+        copyableText.Should().HaveCount(2).And.OnlyContain(element =>
+                (string?)element.Attribute("TextWrapping") == "Wrap" &&
+                (string?)element.Attribute("IsTextSelectionEnabled") == "True");
+        ((string?)usePattern.Attribute("AutomationProperties.AutomationId"))
+            .Should().Be("{x:Bind UseAutomationId, Mode=OneTime}");
+        examples.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                (((string?)element.Attribute("Text")) == "→" ||
+                 ((string?)element.Attribute("Text")) == "{x:Bind Preview, Mode=OneTime}"))
+            .Should().HaveCount(2).And.OnlyContain(element =>
+                (string?)element.Attribute("Foreground") ==
+                    "{ThemeResource TextFillColorSecondaryBrush}" &&
+                element.Attribute("Opacity") == null);
+        document.Descendants()
+            .Where(element => (string?)element.Attribute("Click") == "TokenButton_Click")
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("AutomationProperties.HelpText") ==
+                "{x:Bind Description, Mode=OneTime}");
+
+        var codeBehind = Read("src/MediaMatch.App/Dialogs/ExpressionEditorDialog.xaml.cs");
+        codeBehind.Should().Contain("UsePatternButton_Click");
+        codeBehind.Should().NotContain("ExamplesListView_SelectionChanged");
+
+        var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
+        homeViewModel.Should().Contain("private Task EditFormatAsync() =>");
+        homeViewModel.Should().Contain(
+            "EditFormatCoreAsync(invokingFilePath: null)");
+        homeViewModel.Should().Contain(
+            "private async Task EditFormatCoreAsync(string? invokingFilePath)");
+        homeViewModel.Should().Contain(
+            "new ExpressionEditorDialog(expressionEngine, SelectedPreset?.RenamePattern, invokingFilePath: invokingFilePath)");
+        homeViewModel.Should().NotContain("EditFormatForRowAsync");
     }
 
     [Fact]
@@ -2763,13 +2855,26 @@ public sealed class WinUiSafetyRegressionTests
             .Should().ContainSingle();
         document.Descendants().Should()
             .Contain(element => element.Name.LocalName == "ItemsRepeater");
-        ((int?)filterSelector.Attribute("MaxColumns")).Should().BeLessThanOrEqualTo(2);
+        filterSelector.Name.LocalName.Should().Be("SelectorBar");
         filterSelector.Descendants()
-            .Where(element => element.Name.LocalName == "RadioButton")
+            .Where(element => element.Name.LocalName == "SelectorBarItem")
             .Should().HaveCount(5)
             .And.OnlyContain(element =>
                 !string.IsNullOrWhiteSpace(
                     (string?)element.Attribute("AutomationProperties.Name")));
+        xaml.Should().Contain("PlaceholderText=\"Search tokens...\"");
+        xaml.Should().Contain("AutomationProperties.AutomationId=\"ExpressionPreviewTargetSelector\"");
+        document.Descendants()
+            .Where(element =>
+                element.Attribute("AutomationProperties.AutomationId")?.Value is
+                    "ExpressionPreview" or "ExpressionPreviewTargetStatus")
+            .Should().HaveCount(2).And.OnlyContain(element =>
+                (string?)element.Attribute("TextWrapping") == "Wrap");
+        document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "TextBlock" &&
+                element.Attribute("TextTrimming") is not null)
+            .Should().BeEmpty();
     }
 
     [Fact]
@@ -3223,7 +3328,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(29);
+        liveRegions.Should().HaveCount(31);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

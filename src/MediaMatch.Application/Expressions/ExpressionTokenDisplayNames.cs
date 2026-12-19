@@ -26,6 +26,7 @@ internal static class ExpressionTokenDisplayNames
         ["airdate"] = "Episode air date",
         ["absolute"] = "Absolute episode number",
         ["jellyfin"] = "Jellyfin-compatible name",
+        ["plex"] = "Plex-compatible name",
         ["genre"] = "Genre",
         ["genres"] = "Genre",
         ["rating"] = "Rating",

@@ -6,4 +6,9 @@ namespace MediaMatch.App.ViewModels;
 /// <param name="Name">The token syntax (e.g., "{n}").</param>
 /// <param name="Description">A human-readable description of the token.</param>
 /// <param name="Category">The token category (e.g., Common, Series, Movie).</param>
-public sealed record TokenInfo(string Name, string Description, string Category);
+public sealed record TokenInfo(string Name, string Description, string Category)
+{
+    /// <summary>Gets a stable automation identifier for this token.</summary>
+    public string AutomationId =>
+        $"ExpressionToken-{string.Concat(Name.Where(char.IsLetterOrDigit))}";
+}
