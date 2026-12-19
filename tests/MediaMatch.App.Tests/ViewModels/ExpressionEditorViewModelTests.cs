@@ -5,6 +5,7 @@ using MediaMatch.Core.Enums;
 using MediaMatch.Core.Expressions;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Services;
+using MediaMatch.Infrastructure.Persistence;
 using Moq;
 
 namespace MediaMatch.App.Tests.ViewModels;
@@ -327,7 +328,8 @@ public sealed class ExpressionEditorViewModelTests
     public async Task LoadedFileTarget_UsesProductionRelativePreview()
     {
         var preview = new Mock<IRenamePreviewService>();
-        var filePath = Path.Combine(Path.GetTempPath(), "MediaMatch Loaded", "Source.mkv");
+        using var input = new TemporaryFile();
+        var filePath = input.Path;
         preview.Setup(service => service.PreviewAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 "{n} {resolution}",
@@ -365,13 +367,14 @@ public sealed class ExpressionEditorViewModelTests
     [Fact]
     public async Task LoadedFileTarget_Typing_DebouncesAndOnlyProbesLatestExpression()
     {
+        using var input = new TemporaryFile();
         var preview = new Mock<IRenamePreviewService>();
         preview.Setup(service => service.PreviewAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
-        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+        var vm = CreateViewModel(preview.Object, input.Path);
 
         vm.Expression = "first";
         vm.Expression = "latest";
@@ -390,13 +393,14 @@ public sealed class ExpressionEditorViewModelTests
     [Fact]
     public async Task LoadedFileTarget_UnexpectedException_ShowsActionableMessage()
     {
+        using var input = new TemporaryFile();
         var preview = new Mock<IRenamePreviewService>();
         preview.Setup(service => service.PreviewAsync(
                 It.IsAny<IReadOnlyList<string>>(),
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("private provider detail"));
-        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+        var vm = CreateViewModel(preview.Object, input.Path);
 
         vm.Expression = "{n}";
         await vm.RefreshPreviewAsync();
@@ -411,6 +415,7 @@ public sealed class ExpressionEditorViewModelTests
     [Fact]
     public async Task LoadedFileTarget_MissingPreview_ShowsFailureWithoutFakeName()
     {
+        using var input = new TemporaryFile();
         var preview = new Mock<IRenamePreviewService>();
         preview.Setup(service => service.PreviewAsync(
                 It.IsAny<IReadOnlyList<string>>(),
@@ -419,22 +424,23 @@ public sealed class ExpressionEditorViewModelTests
             .ReturnsAsync(
             [
                 FileOrganizationResult.Failed(
-                    @"C:\Loaded\Missing.mkv",
+                    input.Path,
                     "Could not read media information from this file.")
             ]);
-        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Missing.mkv");
+        var vm = CreateViewModel(preview.Object, input.Path);
 
         vm.Expression = "{n}";
         await vm.RefreshPreviewAsync();
 
         vm.Preview.Should().BeEmpty();
         vm.PreviewTargetStatus.Should().Contain("Could not read");
-        vm.IsValid.Should().BeTrue("the expression remains valid even when target probing fails");
+        vm.IsValid.Should().BeFalse("the expression is invalid for the selected target");
     }
 
     [Fact]
     public async Task LoadedFileTarget_ChangingExpression_CancelsAndIgnoresStalePreview()
     {
+        using var input = new TemporaryFile();
         var preview = new Mock<IRenamePreviewService>();
         var oldResult = new TaskCompletionSource<IReadOnlyList<FileOrganizationResult>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -458,24 +464,28 @@ public sealed class ExpressionEditorViewModelTests
             .ReturnsAsync(
             [
                 new FileOrganizationResult(
-                    @"C:\Loaded\Source.mkv",
-                    @"C:\Loaded\New preview.mkv",
+                    input.Path,
+                    Path.Combine(input.DirectoryPath, "New preview.mkv"),
                     0.95f,
                     MediaType.Movie,
                     [],
                     true)
             ]);
-        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+        var vm = CreateViewModel(preview.Object, input.Path);
 
         vm.Expression = "old";
         await oldStarted.Task;
         vm.Expression = "new";
+        vm.Preview.Should().BeEmpty();
+        vm.IsValid.Should().BeFalse();
+        Action save = () => vm.SaveToSettings(new RenameSettings());
+        save.Should().Throw<InvalidOperationException>();
         await vm.RefreshPreviewAsync();
         oldResult.SetResult(
         [
             new FileOrganizationResult(
-                @"C:\Loaded\Source.mkv",
-                @"C:\Loaded\Old stale.mkv",
+                input.Path,
+                Path.Combine(input.DirectoryPath, "Old stale.mkv"),
                 0.95f,
                 MediaType.Movie,
                 [],
@@ -488,8 +498,202 @@ public sealed class ExpressionEditorViewModelTests
     }
 
     [Fact]
+    public async Task LoadedFileTarget_ChangingCategory_ClearsAndBlocksPreviousPreview()
+    {
+        using var input = new TemporaryFile();
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                "{n}",
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new FileOrganizationResult(
+                    input.Path,
+                    Path.Combine(input.DirectoryPath, "Original preview.mkv"),
+                    0.95f,
+                    MediaType.Movie,
+                    [],
+                    true)
+            ]);
+        var vm = CreateViewModel(preview.Object, input.Path);
+        vm.Expression = "{n}";
+        await vm.RefreshPreviewAsync();
+        vm.Preview.Should().Be("Original preview.mkv");
+
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                "{n}",
+                It.IsAny<CancellationToken>()))
+            .Returns(async (
+                IReadOnlyList<string> _,
+                string _,
+                CancellationToken token) =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                return Array.Empty<FileOrganizationResult>();
+            });
+        vm.SelectedCategory = ExpressionEditorViewModel.CategoryMovies;
+
+        vm.Preview.Should().BeEmpty();
+        vm.IsValid.Should().BeFalse();
+        vm.IsPreviewLoading.Should().BeTrue();
+        vm.TryValidateForCommit().Should().BeFalse();
+        vm.CancelPendingPreview();
+        await vm.RefreshPreviewAsync();
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_MissingFile_BlocksPreviewAndSaveWithoutCallingService()
+    {
+        using var input = new TemporaryFile();
+        input.Delete();
+        var preview = new Mock<IRenamePreviewService>(MockBehavior.Strict);
+        var vm = CreateViewModel(preview.Object, input.Path);
+        var settings = new RenameSettings();
+        var original = settings.SeriesPattern;
+
+        vm.Expression = "{n}";
+        await vm.RefreshPreviewAsync();
+
+        vm.Preview.Should().BeEmpty();
+        vm.IsValid.Should().BeFalse();
+        vm.PreviewTargetStatus.Should().Contain("unavailable");
+        Action save = () => vm.SaveToSettings(settings);
+        save.Should().Throw<InvalidOperationException>()
+            .WithMessage("*selected preview target*");
+        settings.SeriesPattern.Should().Be(original);
+        preview.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_FileRemovedDuringPreview_DiscardsResult()
+    {
+        using var input = new TemporaryFile();
+        var preview = new Mock<IRenamePreviewService>();
+        var result = new TaskCompletionSource<IReadOnlyList<FileOrganizationResult>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((IReadOnlyList<string> _, string _, CancellationToken _) =>
+            {
+                started.TrySetResult();
+                return result.Task;
+            });
+        var vm = CreateViewModel(preview.Object, input.Path);
+        vm.Expression = "{n}";
+        await started.Task;
+
+        input.Delete();
+        result.SetResult(
+        [
+            new FileOrganizationResult(
+                input.Path,
+                Path.Combine(input.DirectoryPath, "Removed preview.mkv"),
+                0.95f,
+                MediaType.Movie,
+                [],
+                true)
+        ]);
+        await vm.RefreshPreviewAsync();
+
+        vm.Preview.Should().BeEmpty();
+        vm.IsValid.Should().BeFalse();
+        vm.PreviewTargetStatus.Should().Contain("removed");
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_RemovedAfterSuccess_BlocksApplyAndProductionSave()
+    {
+        using var input = new TemporaryFile();
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new FileOrganizationResult(
+                    input.Path,
+                    Path.Combine(input.DirectoryPath, "Valid preview.mkv"),
+                    0.95f,
+                    MediaType.Movie,
+                    [],
+                    true)
+            ]);
+        var vm = new ExpressionEditorViewModel(
+            _engine.Object,
+            isEmbedded: true,
+            renamePreviewService: preview.Object,
+            invokingFilePath: input.Path);
+        vm.Expression = "{n}";
+        await vm.RefreshPreviewAsync();
+        vm.IsValid.Should().BeTrue();
+        input.Delete();
+
+        vm.TryGetAppliedExpression(true, out var applied)
+            .Should().BeFalse();
+        applied.Should().BeEmpty();
+
+        var settings = new RenameSettings();
+        var original = settings.SeriesPattern;
+        var directory = Directory.CreateTempSubdirectory("MediaMatch-expression-settings-");
+        try
+        {
+            using var repository = new SettingsRepository(
+                Mock.Of<ISettingsEncryption>(),
+                directory.FullName,
+                credentialStore: Mock.Of<ISecureCredentialStore>());
+            var save = () => repository.UpdateAsync(
+                appSettings => vm.SaveToSettings(appSettings.RenamePatterns));
+
+            await save.Should().ThrowAsync<InvalidOperationException>();
+            repository.SettingsFileExists().Should().BeFalse();
+            settings.SeriesPattern.Should().Be(original);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadedFileTarget_FailureCanRecoverExplicitlyWithSyntheticTarget()
+    {
+        using var input = new TemporaryFile();
+        var preview = new Mock<IRenamePreviewService>();
+        preview.Setup(service => service.PreviewAsync(
+                It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                FileOrganizationResult.Failed(
+                    input.Path,
+                    "Required token is unavailable for this file.")
+            ]);
+        var vm = CreateViewModel(preview.Object, input.Path);
+        vm.Expression = "{n} [{hdr}]";
+        await vm.RefreshPreviewAsync();
+        vm.IsValid.Should().BeFalse();
+
+        vm.SelectedPreviewTarget =
+            ExpressionEditorViewModel.PreviewTargetSynthetic;
+
+        vm.Preview.Should().Be("{n} [{hdr}]");
+        vm.PreviewTargetStatus.Should().Be("Showing synthetic sample data.");
+        vm.IsValid.Should().BeTrue();
+        vm.SaveToSettings(new RenameSettings());
+    }
+
+    [Fact]
     public async Task SwitchingToSynthetic_CancelsLoadedPreviewAndRestoresSample()
     {
+        using var input = new TemporaryFile();
         var preview = new Mock<IRenamePreviewService>();
         var result = new TaskCompletionSource<IReadOnlyList<FileOrganizationResult>>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -506,7 +710,7 @@ public sealed class ExpressionEditorViewModelTests
                 started.TrySetResult();
                 return result.Task;
             });
-        var vm = CreateViewModel(preview.Object, @"C:\Loaded\Source.mkv");
+        var vm = CreateViewModel(preview.Object, input.Path);
         vm.Expression = "{n}";
         await started.Task;
 
@@ -641,5 +845,25 @@ public sealed class ExpressionEditorViewModelTests
         }
 
         return count;
+    }
+
+    private sealed class TemporaryFile : IDisposable
+    {
+        private readonly DirectoryInfo _directory =
+            Directory.CreateTempSubdirectory("MediaMatch-expression-");
+
+        public TemporaryFile()
+        {
+            Path = System.IO.Path.Combine(_directory.FullName, "Source.mkv");
+            File.WriteAllText(Path, "test");
+        }
+
+        public string Path { get; }
+
+        public string DirectoryPath => _directory.FullName;
+
+        public void Delete() => File.Delete(Path);
+
+        public void Dispose() => _directory.Delete(recursive: true);
     }
 }

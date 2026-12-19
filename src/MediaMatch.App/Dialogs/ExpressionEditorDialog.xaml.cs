@@ -41,6 +41,7 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         SecondaryButtonText = applyMode ? string.Empty : "Copy Expression";
         IsPrimaryButtonEnabled = ViewModel.IsValid;
         IsSecondaryButtonEnabled = ViewModel.IsValid;
+        PrimaryButtonClick += ExpressionEditorDialog_PrimaryButtonClick;
         SecondaryButtonClick += ExpressionEditorDialog_SecondaryButtonClick;
         ViewModel.PropertyChanged += (_, e) =>
         {
@@ -148,6 +149,18 @@ public sealed partial class ExpressionEditorDialog : ContentDialog
         LiveRegionAnnouncer.Raise(
             ExpressionEditorHelpText,
             ExpressionEditorHelpText.Text);
+    }
+
+    private void ExpressionEditorDialog_PrimaryButtonClick(
+        ContentDialog sender,
+        ContentDialogButtonClickEventArgs args)
+    {
+        if (ViewModel.TryValidateForCommit())
+            return;
+
+        args.Cancel = true;
+        AnnounceValidationChange();
+        AnnouncePreviewStatusChange();
     }
 
     private void UsePatternButton_Click(object sender, RoutedEventArgs e)

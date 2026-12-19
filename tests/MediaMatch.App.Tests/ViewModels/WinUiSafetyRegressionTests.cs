@@ -2026,6 +2026,10 @@ public sealed class WinUiSafetyRegressionTests
         codeBehind.Should().Contain("public string? InvokingFilePath => ViewModel.InvokingFilePath");
         codeBehind.Should().Contain("string? invokingFilePath = null");
         codeBehind.Should().Contain("DefaultButton = ContentDialogButton.Primary");
+        codeBehind.Should().Contain(
+            "PrimaryButtonClick += ExpressionEditorDialog_PrimaryButtonClick");
+        codeBehind.Should().Match(
+            "*ExpressionEditorDialog_PrimaryButtonClick*ViewModel.TryValidateForCommit()*args.Cancel = true*");
         var attachPreviewHandler = codeBehind.IndexOf(
             "PreviewTargetSelector.SelectionChanged +=",
             StringComparison.Ordinal);

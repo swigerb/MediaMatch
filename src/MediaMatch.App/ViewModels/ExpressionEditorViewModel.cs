@@ -43,6 +43,7 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     private CancellationTokenSource? _previewCancellation;
     private int _previewVersion;
     private Task _activePreviewTask = Task.CompletedTask;
+    private LoadedPreviewIdentity? _validLoadedPreview;
 
     /// <summary>Gets or sets the expression text being edited.</summary>
     [ObservableProperty]
@@ -288,10 +289,32 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     /// </summary>
     public bool TryGetAppliedExpression(bool applyRequested, out string expression)
     {
-        expression = applyRequested && IsEmbedded && IsValid
+        expression = applyRequested && IsEmbedded && TryValidateForCommit()
             ? Expression
             : string.Empty;
         return !string.IsNullOrEmpty(expression);
+    }
+
+    /// <summary>
+    /// Revalidates the selected preview target immediately before an action commits it.
+    /// </summary>
+    public bool TryValidateForCommit()
+    {
+        if (!IsValid)
+            return false;
+
+        if (SelectedPreviewTarget != PreviewTargetLoadedFile)
+            return true;
+
+        if (!TryCreateLoadedPreviewIdentity(out var current) ||
+            _validLoadedPreview != current)
+        {
+            MarkLoadedPreviewUnavailable(
+                "The loaded file is no longer available. Choose it again or use synthetic samples.");
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>Refreshes the active preview and waits for any loaded-file probe to finish.</summary>
@@ -304,14 +327,16 @@ public partial class ExpressionEditorViewModel : ViewModelBase
     {
         _previewCancellation?.Cancel();
         Interlocked.Increment(ref _previewVersion);
+        IsPreviewLoading = false;
     }
 
     /// <summary>Updates exactly the settings pattern selected by the active category.</summary>
     public void SaveToSettings(RenameSettings renameSettings)
     {
         ArgumentNullException.ThrowIfNull(renameSettings);
-        if (!IsValid)
-            throw new InvalidOperationException("Only a valid expression can be saved.");
+        if (!TryValidateForCommit())
+            throw new InvalidOperationException(
+                "Only a valid expression for the selected preview target can be saved.");
 
         switch (SelectedCategory)
         {
@@ -389,51 +414,60 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 
     private void ValidateAndPreview(string expression)
     {
+        _validLoadedPreview = null;
+        Preview = string.Empty;
+        IsValid = false;
+        CancelPendingPreview();
+
         if (string.IsNullOrWhiteSpace(expression))
         {
-            IsValid = false;
             ValidationMessage = "Enter an expression";
-            Preview = string.Empty;
+            PreviewTargetStatus = SelectedPreviewTarget == PreviewTargetLoadedFile
+                ? "Enter an expression to preview the loaded file."
+                : "Showing synthetic sample data.";
             IsPreviewLoading = false;
-            CancelPendingPreview();
             return;
         }
 
         var valid = _expressionEngine.Validate(expression, _activeBindings, out var error);
-        IsValid = valid;
-        ValidationMessage = valid
-            ? "Valid expression"
-            : ExpressionValidationFormatter.Format(error);
-
-        if (valid)
+        if (!valid)
         {
-            if (SelectedPreviewTarget == PreviewTargetLoadedFile && HasInvokingFile)
-            {
-                IsPreviewLoading = true;
-                QueueLoadedFilePreview();
-            }
-            else
-            {
-                CancelPendingPreview();
-                try
-                {
-                    Preview = _expressionEngine.Evaluate(expression, _activeBindings);
-                    PreviewTargetStatus = "Showing synthetic sample data.";
-                }
-                catch
-                {
-                    Preview = string.Empty;
-                    PreviewTargetStatus = "Synthetic preview could not be evaluated.";
-                }
-                IsPreviewLoading = false;
-            }
-        }
-        else
-        {
-            Preview = string.Empty;
+            ValidationMessage = ExpressionValidationFormatter.Format(error);
+            PreviewTargetStatus = SelectedPreviewTarget == PreviewTargetLoadedFile
+                ? "Correct the expression before previewing the loaded file."
+                : "Correct the expression to update the synthetic preview.";
             IsPreviewLoading = false;
-            CancelPendingPreview();
+            return;
         }
+
+        if (SelectedPreviewTarget == PreviewTargetLoadedFile)
+        {
+            if (!HasInvokingFile)
+            {
+                MarkLoadedPreviewUnavailable("Loaded-file preview is unavailable.");
+                return;
+            }
+
+            IsPreviewLoading = true;
+            ValidationMessage = "Previewing the loaded file...";
+            PreviewTargetStatus = $"Previewing {InvokingFileDisplayName}...";
+            QueueLoadedFilePreview();
+            return;
+        }
+
+        try
+        {
+            Preview = _expressionEngine.Evaluate(expression, _activeBindings);
+            IsValid = true;
+            ValidationMessage = "Valid expression";
+            PreviewTargetStatus = "Showing synthetic sample data.";
+        }
+        catch
+        {
+            ValidationMessage = "Synthetic preview could not be evaluated.";
+            PreviewTargetStatus = "Try another expression or preview target.";
+        }
+        IsPreviewLoading = false;
     }
 
     private void QueueLoadedFilePreview() =>
@@ -441,19 +475,13 @@ public partial class ExpressionEditorViewModel : ViewModelBase
 
     private async Task RefreshLoadedFilePreviewAsync()
     {
-        var path = InvokingFilePath;
-        var expression = Expression;
-        if (string.IsNullOrWhiteSpace(path) || _renamePreviewService is null)
+        if (!TryCreateLoadedPreviewIdentity(out var expectedIdentity) ||
+            _renamePreviewService is null)
         {
-            Preview = string.Empty;
-            IsPreviewLoading = false;
-            PreviewTargetStatus = "Loaded-file preview is unavailable.";
+            MarkLoadedPreviewUnavailable(
+                "The loaded file is unavailable. Choose it again or use synthetic samples.");
             return;
         }
-
-        if (string.IsNullOrWhiteSpace(expression) ||
-            !_expressionEngine.Validate(expression, out _))
-            return;
 
         _previewCancellation?.Cancel();
         var cts = new CancellationTokenSource();
@@ -464,27 +492,51 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         try
         {
             await Task.Delay(PreviewDebounceMilliseconds, cts.Token);
+            if (!TryCreateLoadedPreviewIdentity(out var beforeProbe) ||
+                beforeProbe != expectedIdentity)
+            {
+                if (!cts.IsCancellationRequested && version == _previewVersion)
+                    MarkLoadedPreviewUnavailable(
+                        "The loaded file changed before previewing. Select the file again.");
+                return;
+            }
+
             var results = await _renamePreviewService
-                .PreviewAsync((string[])[path], expression, cts.Token);
+                .PreviewAsync(
+                    (string[])[expectedIdentity.FilePath],
+                    expectedIdentity.Expression,
+                    cts.Token);
             if (cts.IsCancellationRequested || version != _previewVersion)
                 return;
+
+            if (!TryCreateLoadedPreviewIdentity(out var afterProbe) ||
+                afterProbe != expectedIdentity)
+            {
+                MarkLoadedPreviewUnavailable(
+                    "The loaded file changed or was removed during preview.");
+                return;
+            }
 
             var result = results.FirstOrDefault();
             if (result is not { Success: true, NewPath: { Length: > 0 } newPath })
             {
-                Preview = string.Empty;
-                PreviewTargetStatus = result?.Warnings.FirstOrDefault() ??
-                    "The loaded file could not be previewed.";
+                MarkLoadedPreviewUnavailable(
+                    result?.Warnings.FirstOrDefault() ??
+                    "The loaded file could not be previewed.");
                 return;
             }
 
-            var root = Path.GetDirectoryName(Path.GetFullPath(path));
+            var root = Path.GetDirectoryName(
+                Path.GetFullPath(expectedIdentity.FilePath));
             Preview = root is null
                 ? Path.GetFileName(newPath)
                 : Path.GetRelativePath(root, newPath);
             PreviewTargetStatus = result.Warnings.Count > 0
                 ? string.Join(Environment.NewLine, result.Warnings)
-                : $"Showing production preview for {Path.GetFileName(path)}.";
+                : $"Showing production preview for {Path.GetFileName(expectedIdentity.FilePath)}.";
+            _validLoadedPreview = afterProbe;
+            IsValid = true;
+            ValidationMessage = "Valid expression for the loaded file";
         }
         catch (OperationCanceledException)
         {
@@ -493,9 +545,8 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         {
             if (cts.IsCancellationRequested || version != _previewVersion)
                 return;
-            Preview = string.Empty;
-            PreviewTargetStatus =
-                "Loaded-file preview failed. Check the file and try again.";
+            MarkLoadedPreviewUnavailable(
+                "Loaded-file preview failed. Check the file and try again.");
         }
         finally
         {
@@ -505,6 +556,72 @@ public partial class ExpressionEditorViewModel : ViewModelBase
             if (ReferenceEquals(_previewCancellation, cts))
                 _previewCancellation = null;
         }
+    }
+
+    private bool TryCreateLoadedPreviewIdentity(
+        out LoadedPreviewIdentity identity)
+    {
+        identity = default;
+        var path = InvokingFilePath;
+        if (SelectedPreviewTarget != PreviewTargetLoadedFile ||
+            !HasInvokingFile ||
+            string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(path);
+            if (!TryGetFileFingerprint(fullPath, out var fingerprint))
+                return false;
+
+            identity = new LoadedPreviewIdentity(
+                Expression,
+                SelectedCategory,
+                fullPath,
+                fingerprint);
+            return true;
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetFileFingerprint(
+        string path,
+        out FileFingerprint fingerprint)
+    {
+        fingerprint = default;
+        try
+        {
+            var file = new FileInfo(path);
+            if (!file.Exists)
+                return false;
+
+            fingerprint = new FileFingerprint(
+                file.CreationTimeUtc,
+                file.LastWriteTimeUtc,
+                file.Length);
+            return true;
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    private void MarkLoadedPreviewUnavailable(string message)
+    {
+        _validLoadedPreview = null;
+        Preview = string.Empty;
+        IsValid = false;
+        ValidationMessage = "Expression is not valid for the loaded file";
+        PreviewTargetStatus = message;
+        IsPreviewLoading = false;
     }
 
     private static List<TokenInfo> BuildTokenList() =>
@@ -552,6 +669,17 @@ public partial class ExpressionEditorViewModel : ViewModelBase
         expression
             .Replace("{extension}", string.Empty, StringComparison.Ordinal)
             .Replace("{ext}", string.Empty, StringComparison.Ordinal);
+
+    private readonly record struct LoadedPreviewIdentity(
+        string Expression,
+        string Category,
+        string FilePath,
+        FileFingerprint File);
+
+    private readonly record struct FileFingerprint(
+        DateTime CreatedUtc,
+        DateTime LastWriteUtc,
+        long Length);
 }
 
 /// <summary>
