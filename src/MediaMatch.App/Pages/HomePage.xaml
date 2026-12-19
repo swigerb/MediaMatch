@@ -70,14 +70,14 @@
                 <VisualState x:Name="EpisodeMatchMode">
                     <VisualState.Setters>
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                         <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="MovieMatchMode">
                     <VisualState.Setters>
-                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource SystemFillColorCautionBrush}" />
@@ -85,7 +85,7 @@
                 </VisualState>
                 <VisualState x:Name="MusicMatchMode">
                     <VisualState.Setters>
-                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
                         <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
                         <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                         <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
@@ -94,8 +94,8 @@
                 <VisualState x:Name="SmartMatchMode">
                     <VisualState.Setters>
                         <Setter Target="MatchModeBannerBackground.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                        <Setter Target="MatchModeIcon.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                        <Setter Target="MatchModeText.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                         <Setter Target="PairedReviewBorder.BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
                     </VisualState.Setters>
                 </VisualState>
@@ -860,7 +860,7 @@
                                         <MenuFlyout>
                                             <MenuFlyoutItem
                                                 Text="Inspect MediaInfo"
-                                                Tag="{x:Bind Key, Mode=OneWay}"
+                                                Tag="{x:Bind CurrentPath, Mode=OneWay}"
                                                 Click="InspectMediaInfo_Click"
                                                 AutomationProperties.Name="Inspect MediaInfo"
                                                 AutomationProperties.AutomationId="InspectRenameFileMediaInfo">

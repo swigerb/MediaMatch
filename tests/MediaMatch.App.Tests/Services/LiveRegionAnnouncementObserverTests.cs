@@ -357,9 +357,12 @@ public sealed class LiveRegionAnnouncementObserverTests
 
             viewModel.SetOriginalFilesSelected(true);
             foreach (var path in paths.Take(paths.Length - 1))
-                viewModel.RemoveSelectedCommand.Execute(path);
+            {
+                viewModel.RemoveSelectedCommand.Execute(
+                    viewModel.OriginalFiles.Single(row => row.FilePath == path).RowKey);
+            }
             inventoryStatuses.Clear();
-            viewModel.RemoveSelectedCommand.Execute(paths[^1]);
+            viewModel.RemoveSelectedCommand.Execute(viewModel.OriginalFiles[0].RowKey);
 
             inventoryStatuses.Should().Equal("No files loaded. Add files to begin.");
             viewModel.OriginalFiles.Should().BeEmpty();

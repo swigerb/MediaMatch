@@ -1365,6 +1365,10 @@ public sealed class WinUiSafetyRegressionTests
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         var document = XDocument.Parse(xaml);
+        var app = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+        var accentDictionary = XDocument.Parse(
+            Read("src/MediaMatch.App/Styles/AccentSplitButton.xaml"));
+        var winUiTheme = LoadWinUiThemeXaml();
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
         var commandBar = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
@@ -1377,10 +1381,91 @@ public sealed class WinUiSafetyRegressionTests
             .Should().HaveCount(3);
         code.Should().Contain("Application.Current.Resources.TryGetValue(")
             .And.Contain("\"AccentButtonStyle\"")
-            .And.Contain("\"AccentSplitButtonStyle\"")
             .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles")
             .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Match")
             .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Apply");
+        var accentSource = app.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ResourceDictionary" &&
+                (string?)element.Attribute("Source") is
+                    "Styles/AccentSplitButton.xaml" or
+                    "Styles\\AccentSplitButton.xaml")
+            .Attribute("Source")!
+            .Value;
+        accentSource.Replace('\\', '/').Should().Be("Styles/AccentSplitButton.xaml");
+
+        var accentSplitStyle = accentDictionary.Descendants()
+            .SingleOrDefault(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "AccentSplitButtonStyle");
+        accentSplitStyle.Should().NotBeNull(
+            "Match must resolve an app-owned SplitButton accent style at runtime");
+        ((string?)accentSplitStyle!.Attribute("TargetType")).Should().Be("SplitButton");
+        ((string?)accentSplitStyle.Attribute("BasedOn")).Should()
+            .Be("{StaticResource SplitButtonStyle}");
+        accentDictionary.ToString().Should().NotContain("Color=\"",
+            "accent states must resolve semantic theme brushes rather than hard-coded colors");
+        winUiTheme.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle",
+                "the SplitButton style inherited by the app resource must resolve in WinUI");
+        code.Should().Contain("\"AccentSplitButtonResources\"")
+            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Add");
+
+        var requiredStateResources = new[]
+        {
+            "SplitButtonBackground",
+            "SplitButtonBackgroundPointerOver",
+            "SplitButtonBackgroundPressed",
+            "SplitButtonBackgroundDisabled",
+            "SplitButtonForeground",
+            "SplitButtonForegroundPointerOver",
+            "SplitButtonForegroundPressed",
+            "SplitButtonForegroundDisabled",
+            "SplitButtonForegroundSecondary",
+            "SplitButtonForegroundSecondaryPressed",
+            "SplitButtonBorderBrush",
+            "SplitButtonBorderBrushPointerOver",
+            "SplitButtonBorderBrushPressed",
+            "SplitButtonBorderBrushDisabled",
+            "SplitButtonBorderBrushDivider"
+        };
+        var accentResources = accentDictionary.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ResourceDictionary" &&
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "AccentSplitButtonResources");
+        foreach (var themeName in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var theme = accentResources.Descendants()
+                .Single(element =>
+                    element.Name.LocalName == "ResourceDictionary" &&
+                    (string?)element.Attribute(xamlNamespace + "Key") == themeName);
+            theme.Elements().Select(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key"))
+                .Should().BeEquivalentTo(requiredStateResources);
+            foreach (var resource in theme.Elements())
+            {
+                var target = (string?)resource.Attribute("ResourceKey");
+                target.Should().NotBeNullOrWhiteSpace();
+                WinUiResourceResolvesInTheme(winUiTheme, themeName, target!)
+                    .Should().BeTrue(
+                        $"the {themeName} accent alias {resource.Attribute(xamlNamespace + "Key")?.Value} " +
+                        $"must resolve to {target}");
+            }
+        }
+        var baseSplitStyle = winUiTheme.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle");
+        baseSplitStyle.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Setter" &&
+                (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
+                (string?)element.Attribute("Value") == "True",
+                "the accent style must retain the native keyboard focus visual");
 
         var pair = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
@@ -1401,6 +1486,45 @@ public sealed class WinUiSafetyRegressionTests
             .Should().Contain(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
                 "RemovePairedFileButton");
+        var commandIds = commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "AddFolderButton" or "MatchPreviewButton" or
+                    "RenameApplyButton" or "TestPlanButton" or "RenameActionSelector")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .ToArray();
+        commandIds.Take(4).Should().Equal([
+            "AddFilesButton",
+            "AddFolderButton",
+            "MatchPreviewButton",
+            "RenameApplyButton"
+        ], "all stage CTAs precede Test Plan, Action and dynamic overflow");
+
+        var matchModeStates = document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "VisualState" &&
+                (string?)element.Attribute(xamlNamespace + "Name") is
+                    "EpisodeMatchMode" or "MovieMatchMode" or "MusicMatchMode" or "SmartMatchMode")
+            .ToDictionary(
+                element => (string)element.Attribute(xamlNamespace + "Name")!,
+                element => element.Descendants()
+                    .Where(setter => setter.Name.LocalName == "Setter")
+                    .ToDictionary(
+                        setter => (string)setter.Attribute("Target")!,
+                        setter => (string?)setter.Attribute("Value")));
+        matchModeStates["EpisodeMatchMode"]["MatchModeIcon.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["EpisodeMatchMode"]["MatchModeText.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["SmartMatchMode"]["MatchModeIcon.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["SmartMatchMode"]["MatchModeText.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["MovieMatchMode"]["MatchModeBannerBackground.Background"]
+            .Should().Be("{ThemeResource SystemFillColorCautionBackgroundBrush}");
+        matchModeStates["MusicMatchMode"]["MatchModeBannerBackground.Background"]
+            .Should().Be("{ThemeResource SystemFillColorCriticalBackgroundBrush}");
     }
 
     [Fact]
@@ -2364,7 +2488,7 @@ public sealed class WinUiSafetyRegressionTests
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Pages/HomePage.xaml",
             "InspectRenameFileMediaInfo",
-            "Key");
+            "CurrentPath");
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Controls/FilterPanel.xaml",
             "InspectFilterFileMediaInfo",
@@ -2728,7 +2852,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (20, 9),
+            ["MediaMatch.App"] = (21, 9),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)
@@ -3113,6 +3237,67 @@ public sealed class WinUiSafetyRegressionTests
 
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
+
+    private static XDocument LoadWinUiThemeXaml()
+    {
+        var project = XDocument.Parse(
+            Read("src/MediaMatch.App/MediaMatch.App.csproj"));
+        var version = project.Descendants("PackageReference")
+            .Single(element =>
+                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK")
+            .Attribute("Version")!
+            .Value;
+        var packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
+            ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".nuget",
+                "packages");
+        var packageDirectory = Path.Combine(
+            packageRoot,
+            "microsoft.windowsappsdk.winui",
+            version);
+        var themePath = Directory.EnumerateFiles(
+                packageDirectory,
+                "generic.xaml",
+                SearchOption.AllDirectories)
+            .Single(path =>
+                path.Replace('\\', '/')
+                    .Contains(
+                        "/lib/net6.0-windows10.0.17763.0/",
+                        StringComparison.Ordinal));
+        return XDocument.Load(themePath);
+    }
+
+    private static bool WinUiResourceResolvesInTheme(
+        XDocument winUiTheme,
+        string themeName,
+        string resourceKey)
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeNames = new HashSet<string>(
+            ["Light", "Dark", "HighContrast"],
+            StringComparer.Ordinal);
+
+        return winUiTheme.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == resourceKey)
+            .Any(element =>
+            {
+                var declaredTheme = element.Ancestors()
+                    .Where(ancestor => ancestor.Name.LocalName == "ResourceDictionary")
+                    .Select(ancestor =>
+                        (string?)ancestor.Attribute(xamlNamespace + "Key"))
+                    .FirstOrDefault(value =>
+                        value is not null &&
+                        themeNames.Contains(value));
+                return declaredTheme is null ||
+                    string.Equals(
+                        declaredTheme,
+                        themeName,
+                        StringComparison.Ordinal);
+            });
+    }
 
     private static string FindRepositoryRoot()
     {

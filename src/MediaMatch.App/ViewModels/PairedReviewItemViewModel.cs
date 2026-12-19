@@ -18,13 +18,21 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
     /// <summary>Gets the review row that owns the right side of this pair.</summary>
     public FileItemViewModel? Review => _review;
 
-    public string Key => _source?.StableSourcePath ??
-        _review?.StableSourcePath ??
+    /// <summary>
+    /// Stable row-instance key used by reconciliation and removal commands. It is never a path.
+    /// </summary>
+    public string Key => _source?.RowKey ??
+        _review?.RowKey ??
         string.Empty;
     public bool HasReview => _review is not null;
     public bool HasNoReview => !HasReview;
     public string SourceFileName => _source?.OriginalFileName ?? _review?.OriginalFileName ?? string.Empty;
     public string CurrentFileName => _source?.IsCompleted == true ? _source.CurrentFileName : SourceFileName;
+
+    /// <summary>
+    /// Real current filesystem path for Inspect, Reveal and reviewed actions. Never use Key as a path.
+    /// </summary>
+    public string CurrentPath => _source?.CurrentPath ?? _review?.CurrentPath ?? string.Empty;
     public string SourceAutomationName => _source?.SourceAutomationName ??
         _review?.SourceAutomationName ?? SourceFileName;
     public string SourceSelectionAutomationName => _source?.SourceSelectionAutomationName ??
@@ -142,6 +150,13 @@ public sealed class PairedReviewItemViewModel : ViewModelBase
             _source.PropertyChanged -= OnChildPropertyChanged;
         if (_review is not null)
             _review.PropertyChanged -= OnChildPropertyChanged;
+
+        if (source is not null &&
+            review is not null &&
+            source.RowId != review.RowId)
+        {
+            review.AdoptRowIdentity(source);
+        }
 
         _source = source;
         _review = review;

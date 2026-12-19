@@ -13,6 +13,15 @@ public partial class FileItemViewModel : ViewModelBase
     private string? _completedOriginalPath;
     private string _stableSourcePath = string.Empty;
 
+    /// <summary>
+    /// Identifies this queued file instance independently of both its original and current paths.
+    /// Source and reviewed rows share this identity; filesystem paths remain operational data.
+    /// </summary>
+    public Guid RowId { get; private set; } = Guid.NewGuid();
+
+    /// <summary>Gets the immutable command and reconciliation key for this queued file instance.</summary>
+    public string RowKey => RowId.ToString("D");
+
     /// <summary>Creates a review row exclusively from one immutable preview result.</summary>
     public static FileItemViewModel FromPreview(
         FileOrganizationResult preview,
@@ -41,6 +50,8 @@ public partial class FileItemViewModel : ViewModelBase
         var identity = preview.Identity;
         var newPath = preview.NewPath ?? original?.FilePath ?? preview.OriginalPath;
 
+        if (original is not null)
+            RowId = original.RowId;
         OriginalFileName = original?.OriginalFileName
             ?? Path.GetFileName(preview.OriginalPath);
         NewFileName = Path.GetFileName(newPath);
@@ -330,10 +341,19 @@ public partial class FileItemViewModel : ViewModelBase
         ? CurrentPath
         : FilePath;
 
-    /// <summary>Gets the path key that remains stable when an applied move updates FilePath.</summary>
+    /// <summary>
+    /// Gets the first observed path for history only. It is not a row or removal key.
+    /// </summary>
     public string StableSourcePath => string.IsNullOrWhiteSpace(_stableSourcePath)
         ? FilePath
         : _stableSourcePath;
+
+    /// <summary>Associates a review row with an existing source row after a path-based import.</summary>
+    internal void AdoptRowIdentity(FileItemViewModel source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        RowId = source.RowId;
+    }
 
     /// <summary>Gets the current filename represented by a source row.</summary>
     public string CurrentFileName => Path.GetFileName(CurrentPath);

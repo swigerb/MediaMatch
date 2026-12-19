@@ -286,15 +286,26 @@ public sealed partial class HomePage : Page
         {
             accentSplitStyle = splitResource as Style;
         }
+        ResourceDictionary? accentSplitResources = null;
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(
+                "AccentSplitButtonResources",
+                out var splitResources))
+        {
+            accentSplitResources = splitResources as ResourceDictionary;
+        }
 
+        var useAccentSplit = ViewModel.PrimaryAction == RenamePrimaryAction.Match;
         AddFilesButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles
                 ? accentStyle
                 : null;
         MatchPreviewButton.Style =
-            ViewModel.PrimaryAction == RenamePrimaryAction.Match
+            useAccentSplit
                 ? accentSplitStyle
                 : null;
+        MatchPreviewButton.Resources.MergedDictionaries.Clear();
+        if (useAccentSplit && accentSplitResources is not null)
+            MatchPreviewButton.Resources.MergedDictionaries.Add(accentSplitResources);
         RenameApplyButton.Style =
             ViewModel.PrimaryAction == RenamePrimaryAction.Apply
                 ? accentStyle

@@ -884,10 +884,10 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
                 NotifyReviewSelectionChanged();
                 if (sender is FileItemViewModel row && MatchedFiles.Contains(row))
                 {
-                    foreach (var source in OriginalFiles)
+                    foreach (var source in OriginalFiles.Where(source =>
+                                 source.RowId == row.RowId))
                     {
-                        if (string.Equals(source.FilePath, row.FilePath, StringComparison.OrdinalIgnoreCase))
-                            source.ApplySourceMatch(row);
+                        source.ApplySourceMatch(row);
                     }
                 }
                 NotifyReviewStateChanged();
@@ -905,17 +905,17 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
     /// <summary>Mirrors each Matched Names row's state onto its Source Files row for accessible status.</summary>
     private void SyncSourceMatchStatuses(IEnumerable<FileItemViewModel>? sources = null)
     {
-        var rowsByPath = new Dictionary<string, FileItemViewModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in MatchedFiles)
-        {
-            if (!string.IsNullOrEmpty(row.FilePath))
-                rowsByPath.TryAdd(row.ReviewSourcePath, row);
-        }
+        var rowsById = MatchedFiles.ToDictionary(row => row.RowId);
+        var comparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var sourceRows = OriginalFiles;
 
+        AssociateImportedReviewRows(rowsById, comparer, sourceRows);
         foreach (var source in sources ?? OriginalFiles)
         {
             source.ApplySourceMatch(
-                rowsByPath.TryGetValue(source.FilePath, out var row) ? row : null);
+                rowsById.TryGetValue(source.RowId, out var row) ? row : null);
         }
     }
 
@@ -1016,23 +1016,22 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
 #endif
 
     [RelayCommand]
-    private void RemoveSelected(string? filePath = null)
+    private void RemoveSelected(string? rowKey = null)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (string.IsNullOrWhiteSpace(rowKey))
             return;
 
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
         var sourceToRemove = OriginalFiles
-            .Where(file =>
-                string.Equals(file.StableSourcePath, filePath, comparison) ||
-                string.Equals(file.FilePath, filePath, comparison))
+            .Where(file => string.Equals(
+                file.RowKey,
+                rowKey,
+                StringComparison.OrdinalIgnoreCase))
             .ToList();
         var matchedToRemove = MatchedFiles
-            .Where(file =>
-                string.Equals(file.StableSourcePath, filePath, comparison) ||
-                string.Equals(file.ReviewSourcePath, filePath, comparison))
+            .Where(file => string.Equals(
+                file.RowKey,
+                rowKey,
+                StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (sourceToRemove.Count == 0 && matchedToRemove.Count == 0)
             return;
@@ -2820,15 +2819,15 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         if (MatchedFiles.Count == 0)
             return;
 
-        var sortedPaths = MatchedFiles
+        var sortedRows = MatchedFiles
             .OrderBy(file => file.NewFileName, StringComparer.OrdinalIgnoreCase)
-            .Select(file => file.FilePath)
+            .Select(file => file.RowId)
             .ToArray();
-        var rank = sortedPaths
-            .Select((path, index) => (path, index))
-            .ToDictionary(entry => entry.path, entry => entry.index, StringComparer.OrdinalIgnoreCase);
+        var rank = sortedRows
+            .Select((rowId, index) => (rowId, index))
+            .ToDictionary(entry => entry.rowId, entry => entry.index);
         var sorted = OriginalFiles
-            .OrderBy(file => rank.TryGetValue(file.FilePath, out var index) ? index : int.MaxValue)
+            .OrderBy(file => rank.TryGetValue(file.RowId, out var index) ? index : int.MaxValue)
             .ThenBy(file => file.OriginalFileName, StringComparer.OrdinalIgnoreCase)
             .ToList();
         OriginalFiles.Clear();
@@ -2841,29 +2840,30 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
         var comparer = OperatingSystem.IsWindows()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
-        var reviews = MatchedFiles
-            .Where(file => !string.IsNullOrWhiteSpace(file.FilePath))
-            .ToDictionary(file => file.ReviewSourcePath, comparer);
-        var pairedPaths = new HashSet<string>(comparer);
+        var reviews = MatchedFiles.ToDictionary(file => file.RowId);
+        AssociateImportedReviewRows(reviews, comparer, OriginalFiles);
+        var pairedRowIds = new HashSet<Guid>();
         var desired = new List<(string Key, FileItemViewModel? Source, FileItemViewModel? Review)>();
 
         foreach (var source in OriginalFiles)
         {
-            var key = source.FilePath;
-            pairedPaths.Add(key);
+            var key = source.RowKey;
+            pairedRowIds.Add(source.RowId);
             desired.Add((
                 key,
                 source,
-                reviews.GetValueOrDefault(key)));
+                reviews.GetValueOrDefault(source.RowId)));
         }
 
         foreach (var review in MatchedFiles)
         {
-            if (pairedPaths.Add(review.ReviewSourcePath))
-                desired.Add((review.ReviewSourcePath, null, review));
+            if (pairedRowIds.Add(review.RowId))
+                desired.Add((review.RowKey, null, review));
         }
 
-        var existing = PairedReviewRows.ToDictionary(row => row.Key, comparer);
+        var existing = PairedReviewRows.ToDictionary(
+            row => row.Key,
+            StringComparer.OrdinalIgnoreCase);
         for (var index = 0; index < desired.Count; index++)
         {
             var item = desired[index];
@@ -2891,6 +2891,31 @@ public partial class HomeViewModel : ViewModelBase, IHomePanelStatusProvider
             var removed = PairedReviewRows[^1];
             PairedReviewRows.RemoveAt(PairedReviewRows.Count - 1);
             removed.Update(null, null);
+        }
+    }
+
+    private static void AssociateImportedReviewRows(
+        IDictionary<Guid, FileItemViewModel> reviewsById,
+        StringComparer pathComparer,
+        IReadOnlyCollection<FileItemViewModel> sourceRows)
+    {
+        var sourcesById = sourceRows.ToDictionary(source => source.RowId);
+        foreach (var review in reviewsById.Values
+                     .Where(review => !sourcesById.ContainsKey(review.RowId))
+                     .ToList())
+        {
+            var matchingSources = sourceRows
+                .Where(source => pathComparer.Equals(
+                    source.FilePath,
+                    review.ReviewSourcePath))
+                .Take(2)
+                .ToList();
+            if (matchingSources.Count != 1)
+                continue;
+
+            reviewsById.Remove(review.RowId);
+            review.AdoptRowIdentity(matchingSources[0]);
+            reviewsById.Add(review.RowId, review);
         }
     }
 
