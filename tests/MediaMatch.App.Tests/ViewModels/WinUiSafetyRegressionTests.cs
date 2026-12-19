@@ -2446,6 +2446,13 @@ public sealed class WinUiSafetyRegressionTests
         var homeXaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         var homeCode = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         var settingsXaml = Read("src/MediaMatch.App/Pages/SettingsPage.xaml");
+        var homeDocument = XDocument.Parse(homeXaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var welcomeSettingsButton = homeDocument.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "WelcomeSettingsButton");
+        welcomeSettingsButton.Attribute("Style").Should().BeNull(
+            "the welcome Settings action must remain secondary");
 
         app.Should().Contain("MainWindow.NavigateToHome(firstRun: true);")
             .And.NotContain("NavigateToSettings(firstRun:");
@@ -2458,11 +2465,42 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("UpdateAsync(_ => { })")
             .And.Contain("_notificationContentChangedHandler")
             .And.Contain("ConsumeForOperationNotification()")
-            .And.Contain("ClearNotificationForNavigation()")
             .And.Contain("AddFilesButton.Focus(FocusState.Programmatic)");
-        homeXaml.Should().NotContain(
-            "Style=\"{StaticResource AccentButtonStyle}\"\n" +
-            "                    AutomationProperties.Name=\"Open Settings for optional provider keys\"");
+
+        var normalizedHomeCode = homeCode
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n');
+        Regex.Matches(normalizedHomeCode,
+                @"\bClearNotificationForNavigation\s*\(\s*\)\s*;")
+            .Count.Should().Be(2,
+                "the navigation and mode-switch paths must clear the notification");
+
+        var navigatingFromStart = normalizedHomeCode.IndexOf(
+            "protected override void OnNavigatingFrom",
+            StringComparison.Ordinal);
+        var showWelcomeStart = normalizedHomeCode.IndexOf(
+            "private void ShowFirstRunWelcome",
+            StringComparison.Ordinal);
+        navigatingFromStart.Should().BeGreaterThanOrEqualTo(0);
+        showWelcomeStart.Should().BeGreaterThan(navigatingFromStart);
+        normalizedHomeCode.Substring(
+                navigatingFromStart,
+                showWelcomeStart - navigatingFromStart)
+            .Should().Contain("ClearNotificationForNavigation();");
+
+        var setActiveModeStart = normalizedHomeCode.IndexOf(
+            "private void SetActiveMode",
+            StringComparison.Ordinal);
+        var applyActiveModeStart = normalizedHomeCode.IndexOf(
+            "private void ApplyActiveMode",
+            StringComparison.Ordinal);
+        setActiveModeStart.Should().BeGreaterThanOrEqualTo(0);
+        applyActiveModeStart.Should().BeGreaterThan(setActiveModeStart);
+        normalizedHomeCode.Substring(
+                setActiveModeStart,
+                applyActiveModeStart - setActiveModeStart)
+            .Should().Contain("ClearNotificationForNavigation();");
+
         settingsXaml.Should().NotContain("SettingsWelcomeBanner");
     }
 
