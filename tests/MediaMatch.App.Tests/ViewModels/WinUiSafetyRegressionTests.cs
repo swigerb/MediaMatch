@@ -335,12 +335,38 @@ public sealed class WinUiSafetyRegressionTests
                 "{Binding IsSelected, Mode=TwoWay}");
         episodes.Descendants().Where(element => element.Name.LocalName == "Image")
             .Should().HaveCountGreaterThanOrEqualTo(2);
+        episodes.Descendants().Where(element => element.Name.LocalName == "Image")
+            .Select(element => (string?)element.Attribute("Source"))
+            .Should().OnlyContain(source =>
+                source != null &&
+                source.Contains("local:EpisodesPanel.CreateImageSource", StringComparison.Ordinal))
+            .And.NotContain(source =>
+                source == "{x:Bind ViewModel.SelectedSeriesThumbnailUrl, Mode=OneWay}" ||
+                source == "{Binding ThumbnailUrl}");
+        var candidates = episodes.Descendants().Single(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "SeriesCandidatesList");
+        candidates.Ancestors()
+            .First(element => element.Name.LocalName == "ScrollViewer")
+            .Attribute("Padding")!
+            .Value.Should().Be("8,8,8,24");
         var scroller = episodes.Descendants().Single(element =>
             (string?)element.Attribute(xamlNamespace + "Name") ==
             "EpisodeResultsScrollViewer");
         scroller.Descendants().Should().Contain(element =>
             element.Name.LocalName == "StackPanel" &&
-            (string?)element.Attribute("Padding") == "0,0,0,16");
+            (string?)element.Attribute("Padding") == "0,0,0,24");
+
+        var sourcePath = XName.Get(
+            "ToolTipService.ToolTip",
+            string.Empty);
+        subtitles.Descendants().Should().Contain(element =>
+            element.Name.LocalName == "TextBlock" &&
+            (string?)element.Attribute("Text") ==
+                "{x:Bind SourceLabel, Mode=OneWay}" &&
+            (string?)element.Attribute("TextWrapping") == "Wrap" &&
+            (string?)element.Attribute("IsTextSelectionEnabled") == "True" &&
+            element.Attribute(sourcePath) != null);
     }
 
     [Fact]
@@ -1723,7 +1749,7 @@ public sealed class WinUiSafetyRegressionTests
         ((string?)scroller.Attribute("UseSystemFocusVisuals")).Should().Be("True");
         ((string?)scroller.Attribute("AutomationProperties.Name")).Should()
             .Be("Episode results");
-        ((int?)scroller.Attribute("Padding")).Should().Be(8);
+        ((string?)scroller.Attribute("Padding")).Should().Be("8,8,8,24");
         scroller.Attribute("Margin").Should().BeNull(
             "the result scroller must remain inside the rounded results border");
         border.Attribute("CornerRadius").Should().NotBeNull();

@@ -118,13 +118,7 @@ public partial class SubtitlePanelViewModel : ViewModelBase, IHomePanelStatusPro
             if (Results.Any(result => string.IsNullOrWhiteSpace(result.SourceVideoPath)))
                 return "Choose a custom folder";
 
-            var sourceFolders = GetSourceFolders();
-            return sourceFolders.Count switch
-            {
-                0 => "Same folder as source video",
-                1 => $"Same folder as source video ({sourceFolders[0]})",
-                _ => $"Same folder as each source video ({sourceFolders.Count} folders)"
-            };
+            return "Same folder as source video";
         }
     }
 
@@ -817,13 +811,13 @@ public partial class SubtitleResultViewModel : ViewModelBase
     public string SelectionAutomationName =>
         string.IsNullOrWhiteSpace(SourceVideoPath)
             ? $"Select {Title}, {Language}"
-            : $"Select {Title}, {Language} for {Path.GetFileName(SourceVideoPath)}";
+            : $"Select {Title}, {Language} for source video {SourceVideoPath}";
 
     /// <summary>Gets the visible source-video association for this result.</summary>
     public string SourceLabel =>
         string.IsNullOrWhiteSpace(SourceVideoPath)
             ? string.Empty
-            : $"For {Path.GetFileName(SourceVideoPath)}";
+            : $"Source: {SourceVideoPath}";
 
     /// <summary>Gets a visible label for the per-item download outcome.</summary>
     public string StateLabel => DownloadState switch

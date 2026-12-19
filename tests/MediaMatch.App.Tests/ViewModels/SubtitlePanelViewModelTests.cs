@@ -14,6 +14,28 @@ namespace MediaMatch.App.Tests.ViewModels;
 public sealed class SubtitlePanelViewModelTests
 {
     [Fact]
+    public void SourceContext_IdenticalBasenames_DisambiguatesVisibleAndAccessibleLabels()
+    {
+        var firstPath = Path.Combine(
+            Path.GetTempPath(),
+            "Library A",
+            "Episode.mkv");
+        var secondPath = Path.Combine(
+            Path.GetTempPath(),
+            "Library B",
+            "Episode.mkv");
+        var first = CreateResult(firstPath);
+        var second = CreateResult(secondPath);
+
+        first.SourceLabel.Should().Be($"Source: {firstPath}");
+        second.SourceLabel.Should().Be($"Source: {secondPath}");
+        first.SelectionAutomationName.Should().Contain(firstPath);
+        second.SelectionAutomationName.Should().Contain(secondPath);
+        first.SourceLabel.Should().NotBe(second.SourceLabel);
+        first.SelectionAutomationName.Should().NotBe(second.SelectionAutomationName);
+    }
+
+    [Fact]
     public async Task FindAsync_EnglishSelection_SendsProviderLanguageCode()
     {
         var provider = new Mock<ISubtitleProvider>();
@@ -303,7 +325,7 @@ public sealed class SubtitlePanelViewModelTests
             await vm.LoadDroppedVideosAsync([first]);
             vm.DestinationFolder.Should().Be(root);
             vm.DestinationDisplayText.Should()
-                .Be($"Same folder as source video ({root})");
+                .Be("Same folder as source video");
 
             await vm.LoadDroppedVideosAsync([second]);
             vm.SourceVideoPath.Should().Be(second);
@@ -489,7 +511,7 @@ public sealed class SubtitlePanelViewModelTests
 
             vm.Results.Should().HaveCount(2);
             vm.DestinationDisplayText.Should()
-                .Be("Same folder as each source video (2 folders)");
+                .Be("Same folder as source video");
             var secondResult = vm.Results.Single(
                 result => result.SourceVideoPath == secondVideo);
             secondResult.IsSelected = true;
@@ -862,6 +884,14 @@ public sealed class SubtitlePanelViewModelTests
             Mock.Of<App.Services.INavigationService>(),
             NullLogger<SubtitlePanelViewModel>.Instance,
             diagnostics);
+
+    private static SubtitleResultViewModel CreateResult(string sourceVideoPath) =>
+        new()
+        {
+            Title = "Episode",
+            Language = "English",
+            SourceVideoPath = sourceVideoPath
+        };
 
     private static Mock<ISubtitleProvider> CreateSearchAndDownloadProvider()
     {

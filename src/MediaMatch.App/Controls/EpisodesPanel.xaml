@@ -5,6 +5,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:MediaMatch.App.Controls"
+    xmlns:vm="using:MediaMatch.App.ViewModels"
     mc:Ignorable="d">
 
     <Grid RowSpacing="8">
@@ -142,14 +144,14 @@
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 ZoomMode="Disabled"
-                Padding="8">
+                Padding="8,8,8,24">
                 <ItemsControl
                     IsTabStop="False"
                     ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneTime}"
                     AutomationProperties.Name="Series search results"
                     AutomationProperties.AutomationId="SeriesCandidatesList">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate>
+                        <DataTemplate x:DataType="vm:SeriesCandidate">
                             <Button
                                 Click="Candidate_Click"
                                 HorizontalAlignment="Stretch"
@@ -177,7 +179,7 @@
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center" />
                                             <Image
-                                                Source="{Binding ThumbnailUrl}"
+                                                Source="{x:Bind local:EpisodesPanel.CreateImageSource(ThumbnailUrl), Mode=OneTime}"
                                                 Stretch="UniformToFill"
                                                 AutomationProperties.AccessibilityView="Raw" />
                                         </Grid>
@@ -206,12 +208,12 @@
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 ZoomMode="Disabled"
-                Padding="8"
+                Padding="8,8,8,24"
                 IsTabStop="True"
                 UseSystemFocusVisuals="True"
                 AutomationProperties.Name="Episode results"
                 AutomationProperties.AutomationId="EpisodeResultsScrollViewer">
-                <StackPanel Spacing="8" Padding="0,0,0,16">
+                <StackPanel Spacing="8" Padding="0,0,0,24">
                     <Grid ColumnSpacing="12" Padding="4,0,4,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="72" />
@@ -229,7 +231,7 @@
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center" />
                                 <Image
-                                    Source="{x:Bind ViewModel.SelectedSeriesThumbnailUrl, Mode=OneWay}"
+                                    Source="{x:Bind local:EpisodesPanel.CreateImageSource(ViewModel.SelectedSeriesThumbnailUrl), Mode=OneWay}"
                                     Stretch="UniformToFill"
                                     AutomationProperties.AccessibilityView="Raw" />
                             </Grid>

@@ -227,7 +227,9 @@
                                     Text="{x:Bind SourceLabel, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                    TextTrimming="CharacterEllipsis" />
+                                    TextWrapping="Wrap"
+                                    IsTextSelectionEnabled="True"
+                                    ToolTipService.ToolTip="{x:Bind SourceLabel, Mode=OneWay}" />
                                 <TextBlock
                                     Text="{x:Bind OutputPath, Mode=OneWay}"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"

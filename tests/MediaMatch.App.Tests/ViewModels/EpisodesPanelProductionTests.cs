@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using FluentAssertions;
 using MediaMatch.App.ViewModels;
+using MediaMatch.App.Services;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Models;
 using MediaMatch.Core.Providers;
@@ -13,6 +14,32 @@ namespace MediaMatch.App.Tests.ViewModels;
 
 public sealed class EpisodesPanelProductionTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("poster.jpg")]
+    [InlineData("C:\\posters\\poster.jpg")]
+    [InlineData("file:///C:/posters/poster.jpg")]
+    [InlineData("ftp://cdn.example.com/poster.jpg")]
+    [InlineData("https://")]
+    public void ThumbnailUriPolicy_InvalidOrUnsafeValue_IsRejected(string? value)
+    {
+        ThumbnailUriPolicy.TryCreateHttpUri(value, out var uri).Should().BeFalse();
+        uri.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("http://cdn.example.com/poster.jpg")]
+    [InlineData("https://cdn.example.com/poster.jpg")]
+    public void ThumbnailUriPolicy_AbsoluteHttpValue_IsAccepted(string value)
+    {
+        ThumbnailUriPolicy.TryCreateHttpUri(value, out var uri).Should().BeTrue();
+        uri.Should().NotBeNull();
+        uri!.IsAbsoluteUri.Should().BeTrue();
+        uri.OriginalString.Should().Be(value);
+    }
+
     [Fact]
     public void RootProvider_DetachedTransientViewModels_CanBeCollected()
     {
