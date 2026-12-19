@@ -43,14 +43,20 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// Navigates to the Home page on launch or by request.
     /// </summary>
-    public void NavigateToHome()
+    public void NavigateToHome(bool firstRun = false)
     {
         SetSelectedItem(HomeNavigationItem);
+        if (firstRun && ContentFrame.Content is HomePage home)
+        {
+            home.ShowFirstRunWelcome();
+            return;
+        }
+
         ContentFrame.Navigate(typeof(HomePage));
     }
 
     /// <summary>
-    /// Navigates to the Settings page (used on first-run).
+    /// Navigates to the Settings page.
     /// </summary>
     public void NavigateToSettings()
     {

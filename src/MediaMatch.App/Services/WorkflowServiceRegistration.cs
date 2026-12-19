@@ -54,7 +54,9 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<MediaFileDiscovery>(),
             sp.GetRequiredService<ProductionWorkflowSettings>(),
             providerRegistry: sp.GetRequiredService<IMediaProviderRegistry>(),
-            navigationService: sp.GetService<INavigationService>()
+            navigationService: sp.GetService<INavigationService>(),
+            checksumService: sp.GetRequiredService<IChecksumService>(),
+            mediaInfoService: sp.GetRequiredService<IMediaInfoService>()
 #if !MEDIAMATH_TESTS
             , dialogService: sp.GetRequiredService<IDialogService>()
 #endif
@@ -83,7 +85,8 @@ internal static class WorkflowServiceRegistration
             sp.GetRequiredService<ISubtitleDownloadService>(),
             sp.GetRequiredService<IFolderPickerService>(),
             sp.GetService<INavigationService>(),
-            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>()));
+            sp.GetRequiredService<ILogger<SubtitlePanelViewModel>>(),
+            sp.GetService<IProviderFailureDiagnostics>()));
         services.AddTransient<SfvPanelViewModel>(sp => new SfvPanelViewModel(
             sp.GetRequiredService<IChecksumService>(),
             sp.GetRequiredService<ILogger<SfvPanelViewModel>>()));

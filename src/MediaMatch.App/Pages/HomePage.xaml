@@ -10,6 +10,7 @@
     xmlns:controls="using:MediaMatch.App.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
+    NavigationCacheMode="Required"
     AllowDrop="True"
     DragOver="Page_DragOver"
     Drop="Page_Drop"
@@ -48,12 +49,6 @@
         <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="T" Modifiers="Control,Shift" Invoked="PageKeyboardAccelerator_Invoked" />
         <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
-        <KeyboardAccelerator Key="Number6" Modifiers="Control" Invoked="PageKeyboardAccelerator_Invoked" />
     </Page.KeyboardAccelerators>
 
     <Grid x:Name="HomeLayoutRoot">
@@ -103,15 +98,9 @@
             <VisualStateGroup x:Name="PageLayoutStates">
                 <VisualState x:Name="NarrowPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
-                        <Setter Target="SfvMode.Text" Value="SFV" />
-                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
-                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
-                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -119,15 +108,9 @@
                 </VisualState>
                 <VisualState x:Name="MinimumPageLayout">
                     <VisualState.Setters>
-                        <Setter Target="SelectorBarScrollViewer.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="SubtitlesMode.Text" Value="Subtitles" />
-                        <Setter Target="SfvMode.Text" Value="SFV" />
-                        <Setter Target="PresetsPanel.(Grid.Row)" Value="1" />
-                        <Setter Target="PresetsPanel.(Grid.Column)" Value="0" />
-                        <Setter Target="PresetsPanel.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalContentAlignment" Value="Left" />
                         <Setter Target="FileMatchingCommandBar.HorizontalAlignment" Value="Left" />
+                        <Setter Target="PresetsPanel.HorizontalAlignment" Value="Left" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="520" />
@@ -204,11 +187,19 @@
             Grid.Row="0"
             Margin="0,0,0,8"
             IsClosable="True"
-            IsOpen="True"
-            Title="{x:Bind ViewModel.WorkflowStepTitle, Mode=OneWay}"
-            Message="{x:Bind ViewModel.WorkflowGuidance, Mode=OneWay}"
+            IsOpen="False"
+            CloseButtonClick="NotificationBar_CloseButtonClick"
             AutomationProperties.LiveSetting="Assertive"
             AutomationProperties.AutomationId="WorkflowGuidanceBar">
+            <InfoBar.ActionButton>
+                <Button
+                    x:Name="WelcomeSettingsButton"
+                    Content="Open Settings"
+                    Visibility="Collapsed"
+                    Click="WelcomeSettingsButton_Click"
+                    AutomationProperties.Name="Open Settings for optional provider keys"
+                    AutomationProperties.AutomationId="WelcomeOpenSettingsButton" />
+            </InfoBar.ActionButton>
             <InfoBar.Content>
                 <StackPanel
                     x:Name="CompletedBatchActionStrip"
@@ -218,12 +209,12 @@
                     Visibility="{x:Bind ViewModel.HasCompletedBatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                     AutomationProperties.AutomationId="CompletedBatchActionStrip">
                     <Button
-                        Content="Undo Batch"
+                        Content="Revert Batch"
                         Style="{StaticResource CompletedActionButtonStyle}"
                         Command="{x:Bind ViewModel.UndoLastCommand}"
-                        ToolTipService.ToolTip="Undo only this completed batch (Ctrl+Z)"
-                        AutomationProperties.Name="Undo this completed batch"
-                        AutomationProperties.AutomationId="UndoBatchButton"
+                        ToolTipService.ToolTip="Revert only this completed batch (Ctrl+Z)"
+                        AutomationProperties.Name="Revert this completed batch"
+                        AutomationProperties.AutomationId="RevertBatchButton"
                         AutomationProperties.AcceleratorKey="Control+Z" />
                     <Button
                         Content="Open Folder"
@@ -242,87 +233,45 @@
             </InfoBar.Content>
         </InfoBar>
 
-        <!-- Mode SelectorBar + Presets -->
-        <Grid Grid.Row="1">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <ScrollViewer
-                x:Name="SelectorBarScrollViewer"
-                Grid.Column="0"
-                MinWidth="0"
-                HorizontalScrollBarVisibility="Auto"
-                HorizontalScrollMode="Enabled"
-                IsHorizontalRailEnabled="True"
-                VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled"
-                ZoomMode="Disabled">
-                <SelectorBar
-                    x:Name="ModeSelectorBar"
-                    MinWidth="0"
-                    SelectionChanged="ModeSelectorBar_SelectionChanged"
-                    AutomationProperties.Name="Modes"
-                    AutomationProperties.AutomationId="HomeModeSelector">
-                    <SelectorBarItem x:Name="RenameMode" Text="Rename" IsSelected="True"
-                                     AutomationProperties.Name="Rename mode"
-                                     AutomationProperties.AcceleratorKey="Control+1"
-                                     AutomationProperties.AutomationId="HomeModeRename" />
-                    <SelectorBarItem x:Name="EpisodesMode" Text="Episodes"
-                                     AutomationProperties.Name="Episodes mode"
-                                     AutomationProperties.AcceleratorKey="Control+2"
-                                     AutomationProperties.AutomationId="HomeModeEpisodes" />
-                    <SelectorBarItem x:Name="SubtitlesMode" Text="Subtitles (Preview)"
-                                     ToolTipService.ToolTip="Subtitles (Preview)"
-                                     AutomationProperties.Name="Subtitles mode"
-                                     AutomationProperties.AcceleratorKey="Control+3"
-                                     AutomationProperties.AutomationId="HomeModeSubtitles"
-                                     AutomationProperties.HelpText="Preview feature" />
-                    <SelectorBarItem x:Name="SfvMode" Text="SFV (Preview)"
-                                     ToolTipService.ToolTip="SFV verification (Preview)"
-                                     AutomationProperties.Name="SFV verification mode"
-                                     AutomationProperties.AcceleratorKey="Control+4"
-                                     AutomationProperties.AutomationId="HomeModeSfv"
-                                     AutomationProperties.HelpText="Preview feature" />
-                    <SelectorBarItem x:Name="FilterMode" Text="Filter"
-                                     AutomationProperties.Name="Filter mode"
-                                     AutomationProperties.AcceleratorKey="Control+5"
-                                     AutomationProperties.AutomationId="HomeModeFilter" />
-                    <SelectorBarItem x:Name="ListMode" Text="List"
-                                     AutomationProperties.Name="List mode"
-                                     AutomationProperties.AcceleratorKey="Control+6"
-                                     AutomationProperties.AutomationId="HomeModeList" />
-                </SelectorBar>
-            </ScrollViewer>
-
-            <StackPanel
-                x:Name="PresetsPanel"
-                Grid.Column="1"
-                Orientation="Horizontal"
-                Spacing="4"
-                VerticalAlignment="Center">
-                <DropDownButton
-                    x:Name="PresetsDropDown"
-                    AutomationProperties.Name="Presets"
-                    AutomationProperties.AutomationId="HomeRenamePresets"
-                    AutomationProperties.AcceleratorKey="Control+P"
-                    ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="&#xE762;" FontSize="14" />
-                        <TextBlock Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
-                    </StackPanel>
-                    <DropDownButton.Flyout>
-                        <MenuFlyout x:Name="PresetsFlyout" />
-                    </DropDownButton.Flyout>
-                </DropDownButton>
-            </StackPanel>
-        </Grid>
+        <StackPanel
+            x:Name="PresetsPanel"
+            Grid.Row="1"
+            Orientation="Horizontal"
+            HorizontalAlignment="Right"
+            Spacing="4"
+            VerticalAlignment="Center">
+            <DropDownButton
+                x:Name="PresetsDropDown"
+                MaxWidth="320"
+                AutomationProperties.Name="Presets"
+                AutomationProperties.AutomationId="HomeRenamePresets"
+                AutomationProperties.AcceleratorKey="Control+P"
+                ToolTipService.ToolTip="Apply a saved preset (Ctrl+P)">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE762;" FontSize="14" />
+                    <TextBlock
+                        MaxWidth="264"
+                        Text="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.PresetsButtonText, Mode=OneWay}" />
+                </StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout
+                        x:Name="PresetsFlyout"
+                        Placement="BottomEdgeAlignedRight"
+                        Closed="PresetsFlyout_Closed"
+                        AutomationProperties.Name="Presets menu"
+                        AutomationProperties.AutomationId="PresetMenu">
+                        <MenuFlyout.MenuFlyoutPresenterStyle>
+                            <Style TargetType="MenuFlyoutPresenter">
+                                <Setter Property="MinWidth" Value="280" />
+                                <Setter Property="MaxWidth" Value="520" />
+                            </Style>
+                        </MenuFlyout.MenuFlyoutPresenterStyle>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </StackPanel>
 
         <CommandBar
             x:Name="FileMatchingCommandBar"
@@ -564,17 +513,74 @@
                             AutomationProperties.Name="Copy files"
                             AutomationProperties.AutomationId="RenameActionCopyMenuItem" />
                         <RadioMenuFlyoutItem
+                            Text="Hardlink"
+                            GroupName="RenameAction"
+                            IsChecked="{x:Bind ViewModel.IsHardlinkRenameAction, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SelectRenameActionCommand}"
+                            CommandParameter="Hardlink"
+                            AutomationProperties.Name="Hardlink: create hard links on the same volume"
+                            AutomationProperties.AutomationId="RenameActionHardlinkMenuItem" />
+                        <RadioMenuFlyoutItem
                             Text="Symlink"
                             GroupName="RenameAction"
                             IsChecked="{x:Bind ViewModel.IsSymlinkRenameAction, Mode=OneWay}"
                             Command="{x:Bind ViewModel.SelectRenameActionCommand}"
                             CommandParameter="Symlink"
-                            AutomationProperties.Name="Create symbolic links"
+                            AutomationProperties.Name="Symlink: create symbolic links"
                             AutomationProperties.AutomationId="RenameActionSymlinkMenuItem" />
                     </MenuFlyout>
                 </AppBarButton.Flyout>
             </AppBarButton>
             <CommandBar.SecondaryCommands>
+                <AppBarButton
+                    Label="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
+                    Icon="Repair"
+                    IsEnabled="{x:Bind ViewModel.HasDestinationConflicts, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.ConflictPolicyButtonLabel, Mode=OneWay}"
+                    AutomationProperties.AutomationId="BatchConflictPolicySelector">
+                    <AppBarButton.Flyout>
+                        <MenuFlyout Placement="Bottom">
+                            <RadioMenuFlyoutItem
+                                Text="Ask"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsAskConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Ask"
+                                AutomationProperties.Name="Ask: resolve each conflict individually"
+                                AutomationProperties.AutomationId="BatchConflictAskMenuItem" />
+                            <RadioMenuFlyoutItem
+                                Text="Skip"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsSkipConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Skip"
+                                AutomationProperties.Name="Skip: skip all selected destination conflicts"
+                                AutomationProperties.AutomationId="BatchConflictSkipMenuItem" />
+                            <RadioMenuFlyoutItem
+                                Text="Auto-number"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsAutoNumberConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Auto-number"
+                                AutomationProperties.Name="Auto-number: choose available numbered paths"
+                                AutomationProperties.AutomationId="BatchConflictAutoNumberMenuItem" />
+                            <RadioMenuFlyoutItem
+                                Text="Replace"
+                                GroupName="BatchConflictPolicy"
+                                IsChecked="{x:Bind ViewModel.IsReplaceConflictPolicy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.SelectBatchConflictPolicyCommand}"
+                                CommandParameter="Replace"
+                                AutomationProperties.Name="Replace: review replacement for all selected conflicts"
+                                AutomationProperties.AutomationId="BatchConflictReplaceMenuItem" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
+                                Text="{x:Bind ViewModel.ApplyConflictPolicyLabel, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.ApplyBatchConflictPolicyCommand}"
+                                AutomationProperties.Name="{x:Bind ViewModel.ApplyConflictPolicyLabel, Mode=OneWay}"
+                                AutomationProperties.AutomationId="ApplyBatchConflictPolicyMenuItem" />
+                        </MenuFlyout>
+                    </AppBarButton.Flyout>
+                </AppBarButton>
                 <AppBarButton
                     Icon="Sort"
                     Label="Sort source files"
@@ -640,6 +646,13 @@
                     Text="{x:Bind ViewModel.BatchProgress.CurrentFile, Mode=OneWay, FallbackValue=''}"
                     TextTrimming="CharacterEllipsis" />
             </Grid>
+            <Button
+                x:Name="CancelBatchButton"
+                HorizontalAlignment="Right"
+                Content="Cancel"
+                Command="{x:Bind ViewModel.CancelBatchCommand}"
+                AutomationProperties.Name="Cancel current file operation"
+                AutomationProperties.AutomationId="CancelBatchButton" />
         </StackPanel>
         </Grid>
 
@@ -962,6 +975,7 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
                                         <Grid ColumnSpacing="8">
                                             <Grid.ColumnDefinitions>
@@ -1037,35 +1051,91 @@
                                             MaxLines="2"
                                             TextTrimming="CharacterEllipsis"
                                             Visibility="{x:Bind HasPreviewWarning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                                        <StackPanel
+                                        <Grid
                                             Grid.ColumnSpan="3"
                                             Grid.Row="3"
                                             Margin="0,2,0,0"
-                                            Orientation="Horizontal"
-                                            Spacing="4"
+                                            ColumnSpacing="12"
                                             Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="Existing" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock
+                                                    Text="{x:Bind ExistingFileSummary, Mode=OneWay}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    TextWrapping="WrapWholeWords" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Incoming" FontWeight="SemiBold" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock
+                                                    Text="{x:Bind IncomingFileSummary, Mode=OneWay}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    TextWrapping="WrapWholeWords" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid
+                                            Grid.ColumnSpan="3"
+                                            Grid.Row="4"
+                                            Margin="0,2,0,0"
+                                            ColumnSpacing="4"
+                                            RowSpacing="4"
+                                            Visibility="{x:Bind CanResolveConflict, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
                                             <Button
-                                                MinHeight="28"
+                                                MinHeight="32"
                                                 Padding="6,2"
                                                 Content="Edit filename"
                                                 Click="EditDestinationFileName_Click"
-                                                AutomationProperties.Name="Edit destination filename"
+                                                AutomationProperties.Name="Edit filename for this destination"
                                                 AutomationProperties.AutomationId="EditConflictFileNameButton" />
                                             <Button
-                                                MinHeight="28"
+                                                Grid.Column="1"
+                                                MinHeight="32"
                                                 Padding="6,2"
                                                 Content="Choose folder"
                                                 Click="ChooseDestinationFolder_Click"
-                                                AutomationProperties.Name="Choose another destination folder"
+                                                AutomationProperties.Name="Choose folder for this destination"
                                                 AutomationProperties.AutomationId="ChooseConflictFolderButton" />
                                             <Button
-                                                MinHeight="28"
+                                                Grid.Row="1"
+                                                MinHeight="32"
+                                                Padding="6,2"
+                                                Content="Auto-number"
+                                                Click="AutoNumberReviewedUnit_Click"
+                                                IsEnabled="{x:Bind CanAutoNumberConflict, Mode=OneWay}"
+                                                AutomationProperties.Name="Auto-number this conflicted unit"
+                                                AutomationProperties.AutomationId="AutoNumberConflictButton" />
+                                            <Button
+                                                Grid.Column="1"
+                                                Grid.Row="1"
+                                                MinHeight="32"
+                                                Padding="6,2"
+                                                Content="Replace"
+                                                Click="ReplaceReviewedUnit_Click"
+                                                IsEnabled="{x:Bind CanReplaceConflict, Mode=OneWay}"
+                                                AutomationProperties.Name="Replace reviewed existing file after confirmation"
+                                                AutomationProperties.AutomationId="ReplaceConflictButton" />
+                                            <Button
+                                                Grid.Row="2"
+                                                Grid.ColumnSpan="2"
+                                                MinHeight="32"
                                                 Padding="6,2"
                                                 Content="Skip"
                                                 Click="SkipReviewedUnit_Click"
                                                 AutomationProperties.Name="Skip this reviewed file and companions"
                                                 AutomationProperties.AutomationId="SkipConflictButton" />
-                                        </StackPanel>
+                                        </Grid>
                                         <Button
                                             x:Name="RemovePairButton"
                                             Grid.Column="2"

@@ -2,7 +2,6 @@ using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Serilog;
 
 namespace MediaMatch.App.Controls;
 
@@ -16,18 +15,10 @@ public sealed partial class ListPanel : UserControl
 
     public ListPanel()
     {
-        InitializeComponent();
         ViewModel = new ListPanelViewModel();
+        InitializeComponent();
         Loaded += (_, _) => _validationObserver?.Attach();
         Unloaded += (_, _) => _validationObserver?.Detach();
-        try
-        {
-            Bindings.Update();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "ListPanel binding initialization failed");
-        }
     }
 
     public void SetViewModel(ListPanelViewModel vm)
@@ -48,6 +39,21 @@ public sealed partial class ListPanel : UserControl
     }
 
     public static bool Not(bool value) => !value;
+
+    public static Visibility ErrorVisibility(string message) =>
+        BoolToVisibility(!string.IsNullOrWhiteSpace(message));
+
+    private void InsertToken_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: string token })
+            return;
+
+        var start = PatternBox.SelectionStart;
+        var expression = $"{{{token}}}";
+        PatternBox.SelectedText = expression;
+        PatternBox.Select(start + expression.Length, 0);
+        PatternBox.Focus(FocusState.Programmatic);
+    }
 
     private void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
     {

@@ -107,6 +107,7 @@ internal static class CliComposition
         services.AddSingleton<IExpressionEngine, ScribanExpressionEngine>();
         services.AddSingleton<MediaMatch.Application.Detection.MediaDetector>();
         services.AddSingleton<IMatchingPipeline, MatchingPipeline>();
+        services.AddSingleton<IMediaInfoService, MediaInfoService>();
         services.AddSingleton<IRenamePreviewService, RenamePreviewService>();
         services.AddSingleton<IMediaAnalysisService, MediaAnalysisService>();
         services.AddSingleton<IFileSystem, PhysicalFileSystem>();

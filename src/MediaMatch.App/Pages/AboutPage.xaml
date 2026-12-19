@@ -24,11 +24,25 @@
             <!-- Header with logo -->
             <StackPanel Spacing="12" HorizontalAlignment="Center">
                 <Image
-                    Source="ms-appx:///Assets/MediaMatch_Logo.png"
-                    MaxWidth="520"
-                    MaxHeight="280"
+                    Source="ms-appx:///Assets/MediaMatch_Mark.png"
+                    MaxWidth="220"
+                    MaxHeight="208"
                     Stretch="Uniform"
-                    AutomationProperties.Name="Media Match logo" />
+                    AutomationProperties.AccessibilityView="Raw"
+                    AutomationProperties.Name="Media Match mark" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource TitleLargeTextBlockStyle}"
+                    AutomationProperties.Name="Media Match">
+                    <Run Text="Media " Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <Run Text="Match" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                </TextBlock>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    HorizontalAlignment="Center"
+                    Text="OPEN SOURCE MEDIA MATCHING &amp; ORGANIZATION"
+                    TextAlignment="Center"
+                    TextWrapping="WrapWholeWords" />
                 <TextBlock
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                     Style="{StaticResource SubtitleTextBlockStyle}"

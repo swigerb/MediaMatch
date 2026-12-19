@@ -55,7 +55,7 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
 
         SetFileBindings(b, filePath, parsedOriginalFileNameStem);
         SetTechnicalBindings(b, techInfo);
-        SetJellyfinBinding(b, episode, seriesInfo, endEpisode);
+        SetMediaServerBindings(b, episode, seriesInfo, endEpisode);
         return b;
     }
 
@@ -87,7 +87,7 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
 
         SetFileBindings(b, filePath, parsedOriginalFileNameStem);
         SetTechnicalBindings(b, techInfo);
-        SetJellyfinBinding(b, movie);
+        SetMediaServerBindings(b, movie);
         return b;
     }
 
@@ -148,29 +148,31 @@ public sealed class MediaBindings : ScriptObject, IMediaBindings
         b.SetValue("bitdepth", techInfo.BitDepth, readOnly: false);
     }
 
-    private static void SetJellyfinBinding(MediaBindings b, Episode episode, SeriesInfo? seriesInfo, int? endEpisode = null)
+    private static void SetMediaServerBindings(MediaBindings b, Episode episode, SeriesInfo? seriesInfo, int? endEpisode = null)
     {
-        string jellyfinName;
+        string mediaServerName;
         if (endEpisode.HasValue && endEpisode.Value != episode.EpisodeNumber)
         {
-            // Jellyfin multi-episode: SeriesName S01E01-S01E02
-            jellyfinName = $"{episode.SeriesName} S{episode.Season:D2}E{episode.EpisodeNumber:D2}-S{episode.Season:D2}E{endEpisode.Value:D2}";
+            // Multi-episode: SeriesName S01E01-S01E02
+            mediaServerName = $"{episode.SeriesName} S{episode.Season:D2}E{episode.EpisodeNumber:D2}-S{episode.Season:D2}E{endEpisode.Value:D2}";
         }
         else
         {
-            // Jellyfin naming: SeriesName - SXXEXX - Title
-            jellyfinName = $"{episode.SeriesName} - S{episode.Season:D2}E{episode.EpisodeNumber:D2}";
+            // Episode naming: SeriesName - SXXEXX - Title
+            mediaServerName = $"{episode.SeriesName} - S{episode.Season:D2}E{episode.EpisodeNumber:D2}";
             if (!string.IsNullOrWhiteSpace(episode.Title))
-                jellyfinName += $" - {episode.Title}";
+                mediaServerName += $" - {episode.Title}";
         }
-        b.SetValue("jellyfin", jellyfinName, readOnly: false);
+        b.SetValue("jellyfin", mediaServerName, readOnly: false);
+        b.SetValue("plex", mediaServerName, readOnly: false);
     }
 
-    private static void SetJellyfinBinding(MediaBindings b, Movie movie)
+    private static void SetMediaServerBindings(MediaBindings b, Movie movie)
     {
-        // Jellyfin naming: MovieName (Year)/MovieName (Year)
-        var jellyfinName = $"{movie.Name} ({movie.Year})";
-        b.SetValue("jellyfin", jellyfinName, readOnly: false);
+        // Media-server movie naming: MovieName (Year)
+        var mediaServerName = $"{movie.Name} ({movie.Year})";
+        b.SetValue("jellyfin", mediaServerName, readOnly: false);
+        b.SetValue("plex", mediaServerName, readOnly: false);
     }
 
     /// <summary>Create bindings for a music file.</summary>

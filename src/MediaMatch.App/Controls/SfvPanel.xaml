@@ -13,12 +13,8 @@
             <VisualStateGroup x:Name="SfvToolbarStates">
                 <VisualState x:Name="NarrowSfvToolbar">
                     <VisualState.Setters>
-                        <Setter Target="CalculateChecksumsControl.(Grid.Row)" Value="1" />
-                        <Setter Target="CalculateChecksumsControl.(Grid.Column)" Value="0" />
-                        <Setter Target="ExportSfvControl.(Grid.Row)" Value="1" />
-                        <Setter Target="ExportSfvControl.(Grid.Column)" Value="1" />
-                        <Setter Target="MoreChecksumCommands.(Grid.Row)" Value="1" />
-                        <Setter Target="MoreChecksumCommands.(Grid.Column)" Value="2" />
+                        <Setter Target="ChecksumActions.(Grid.Row)" Value="1" />
+                        <Setter Target="ChecksumActions.(Grid.Column)" Value="0" />
                     </VisualState.Setters>
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="0" />
@@ -26,7 +22,7 @@
                 </VisualState>
                 <VisualState x:Name="WideSfvToolbar">
                     <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="720" />
+                        <AdaptiveTrigger MinWindowWidth="1080" />
                     </VisualState.StateTriggers>
                 </VisualState>
             </VisualStateGroup>
@@ -43,8 +39,8 @@
             IsOpen="True"
             IsClosable="False"
             Severity="Informational"
-            Title="Checksum tools"
-            Message="Calculate checksums directly, or open a checksum manifest to verify files against expected values."
+            Title="Checksums"
+            Message="Load files to calculate hashes, or open a manifest to verify them. CRC32 also checks codes like [7CAC53F8] in filenames."
             Margin="12,8,12,0" />
 
         <!-- File list -->
@@ -71,21 +67,29 @@
                         <Grid.ContextFlyout>
                             <MenuFlyout>
                                 <MenuFlyoutItem
-                                    Text="Inspect MediaInfo"
-                                    Tag="{x:Bind FilePath, Mode=OneWay}"
-                                    Click="InspectMediaInfo_Click"
-                                    AutomationProperties.Name="Inspect checksum file in MediaInfo"
-                                    AutomationProperties.AutomationId="InspectSfvFileMediaInfo">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE946;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
+                                    Text="Copy hash" Icon="Copy"
+                                    Tag="{x:Bind}"
+                                    IsEnabled="{x:Bind CanCopyHash, Mode=OneWay}"
+                                    Click="CopyHash_Click"
+                                    AutomationProperties.Name="Copy hash"
+                                    AutomationProperties.AutomationId="CopyChecksumHash" />
+                                <MenuFlyoutItem
+                                    Text="Reveal in File Explorer" Icon="Folder"
+                                    Tag="{x:Bind}"
+                                    Click="RevealFile_Click"
+                                    AutomationProperties.Name="Reveal in File Explorer"
+                                    AutomationProperties.AutomationId="RevealChecksumFile" />
+                                <MenuFlyoutItem
+                                    Text="Remove from list" Icon="Remove"
+                                    Tag="{x:Bind}"
+                                    Click="RemoveFile_Click"
+                                    AutomationProperties.Name="Remove from checksum list"
+                                    AutomationProperties.AutomationId="RemoveChecksumFile" />
                             </MenuFlyout>
                         </Grid.ContextFlyout>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="32" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <FontIcon
@@ -120,32 +124,31 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                             <TextBlock
                                 Text="{x:Bind FileName, Mode=OneWay}"
-                                TextTrimming="CharacterEllipsis" />
+                                TextWrapping="Wrap" />
                             <TextBlock
                                 Text="{x:Bind StateLabel, Mode=OneWay}"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Style="{ThemeResource CaptionTextBlockStyle}" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" MinWidth="180" MaxWidth="280" VerticalAlignment="Center" Spacing="2">
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                TextWrapping="Wrap" />
                             <TextBlock
-                                Text="{x:Bind HashValue, Mode=OneWay}"
                                 FontFamily="Consolas"
                                 FontSize="12"
-                                VerticalAlignment="Center"
-                                TextTrimming="CharacterEllipsis"
-                                Visibility="{x:Bind local:SfvPanel.IsNotInProgress(State), Mode=OneWay}" />
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind local:SfvPanel.BoolToVisibility(CanCopyHash), Mode=OneWay}">
+                                <Run Text="Actual: " /><Run Text="{x:Bind HashValue, Mode=OneWay}" />
+                            </TextBlock>
                             <ProgressBar
                                 Value="{x:Bind Progress, Mode=OneWay}"
                                 Maximum="100"
                                 Visibility="{x:Bind local:SfvPanel.IsInProgress(State), Mode=OneWay}" />
                             <TextBlock
-                                Text="{x:Bind ExpectedHash, Mode=OneWay}"
                                 FontFamily="Consolas"
                                 FontSize="12"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextTrimming="CharacterEllipsis"
-                                Visibility="{x:Bind local:SfvPanel.ShowExpectedHash(State), Mode=OneWay}" />
+                                TextWrapping="Wrap"
+                                Visibility="{x:Bind local:SfvPanel.ShowExpectedHash(State), Mode=OneWay}">
+                                <Run Text="Expected: " /><Run Text="{x:Bind ExpectedHash, Mode=OneWay}" />
+                            </TextBlock>
                         </StackPanel>
                     </Grid>
                 </DataTemplate>
@@ -160,11 +163,6 @@
             Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.ShowEmptyState), Mode=OneWay}">
             <FontIcon Glyph="&#xE73E;" FontSize="36" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
-                <TextBlock
-                    VerticalAlignment="Center"
-                    Style="{ThemeResource BodyTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="Drop files here or" />
                 <HyperlinkButton
                     Padding="0"
                     VerticalAlignment="Center"
@@ -182,104 +180,76 @@
         </Border>
 
         <!-- Ordered toolbar -->
-        <Grid Grid.Row="1" Padding="12,4" ColumnSpacing="8" RowSpacing="8">
+        <Grid Grid.Row="1" Padding="12,4" ColumnSpacing="8" RowSpacing="8" HorizontalAlignment="Left">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Button
-                x:Name="LoadSfvFilesControl"
-                Grid.Row="0"
-                Grid.Column="0"
-                Command="{x:Bind ViewModel.LoadFilesCommand}"
-                AutomationProperties.Name="Load files"
-                AutomationProperties.AutomationId="LoadChecksumFilesButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE838;" FontSize="14" />
-                    <TextBlock Text="Load Files" />
-                </StackPanel>
-            </Button>
-            <Button
-                x:Name="OpenSfvManifestControl"
-                Grid.Row="0"
-                Grid.Column="1"
-                Command="{x:Bind ViewModel.LoadChecksumFileCommand}"
-                AutomationProperties.Name="Open checksum manifest"
-                AutomationProperties.AutomationId="OpenChecksumManifestButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE8E5;" FontSize="14" />
-                    <TextBlock Text="Open Manifest…" />
-                </StackPanel>
-            </Button>
-            <ComboBox
-                x:Name="SfvAlgorithmControl"
-                Grid.Row="0"
-                Grid.Column="2"
-                Header="Algorithm"
-                MinWidth="160"
-                ItemsSource="{x:Bind ViewModel.AlgorithmOptions, Mode=OneTime}"
-                SelectedIndex="{x:Bind ViewModel.SelectedAlgorithmIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Checksum algorithm"
-                AutomationProperties.AutomationId="ChecksumAlgorithmSelector" />
-            <Button
-                x:Name="CalculateChecksumsControl"
-                Grid.Row="0"
-                Grid.Column="3"
-                VerticalAlignment="Bottom"
-                Command="{x:Bind ViewModel.VerifyAllCommand}"
-                AutomationProperties.Name="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
-                AutomationProperties.AutomationId="CalculateChecksumsButton"
-                Style="{ThemeResource AccentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xE73E;" FontSize="14" />
-                    <TextBlock Text="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}" />
-                </StackPanel>
-            </Button>
-            <Button
-                x:Name="ExportSfvControl"
-                Grid.Row="0"
-                Grid.Column="4"
-                VerticalAlignment="Bottom"
-                Command="{x:Bind ViewModel.ExportSfvCommand}"
-                AutomationProperties.Name="Export SFV manifest"
-                AutomationProperties.AutomationId="ExportSfvButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xEDE1;" FontSize="14" />
-                    <TextBlock Text="Export .sfv" />
-                </StackPanel>
-            </Button>
-            <CommandBar
-                x:Name="MoreChecksumCommands"
-                Grid.Row="0"
-                Grid.Column="5"
-                DefaultLabelPosition="Collapsed"
-                Background="Transparent"
-                HorizontalAlignment="Right"
-                AutomationProperties.Name="More checksum commands">
-                <AppBarButton
-                    Icon="Cancel"
-                    Label="Cancel"
-                    Command="{x:Bind ViewModel.CancelCommand}"
-                    Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.IsVerifying), Mode=OneWay}"
-                    AutomationProperties.Name="Cancel checksum operation"
-                    AutomationProperties.AutomationId="CancelChecksumButton" />
-                <CommandBar.SecondaryCommands>
-                    <AppBarButton
-                        Icon="Delete"
-                        Label="Clear"
-                        Command="{x:Bind ViewModel.ClearCommand}"
-                        AutomationProperties.Name="Clear checksum file list"
-                        AutomationProperties.AutomationId="ClearChecksumFilesButton" />
-                </CommandBar.SecondaryCommands>
-            </CommandBar>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="LoadSfvFilesControl"
+                    Content="Load files"
+                    Command="{x:Bind ViewModel.LoadFilesCommand}"
+                    AutomationProperties.Name="Load files"
+                    AutomationProperties.AutomationId="LoadChecksumFilesButton" />
+                <Button
+                    x:Name="OpenSfvManifestControl"
+                    Content="Open manifest…"
+                    Command="{x:Bind ViewModel.LoadChecksumFileCommand}"
+                    AutomationProperties.Name="Open checksum manifest"
+                    AutomationProperties.AutomationId="OpenChecksumManifestButton" />
+                <ComboBox
+                    x:Name="SfvAlgorithmControl"
+                    MinWidth="132"
+                    IsEnabled="{x:Bind ViewModel.CanChangeAlgorithm, Mode=OneWay}"
+                    ToolTipService.ToolTip="Checksum algorithm (set by the manifest when loaded)"
+                    ItemsSource="{x:Bind ViewModel.AlgorithmOptions, Mode=OneTime}"
+                    SelectedIndex="{x:Bind ViewModel.SelectedAlgorithmIndex, Mode=TwoWay}"
+                    AutomationProperties.Name="Checksum algorithm"
+                    AutomationProperties.AutomationId="ChecksumAlgorithmSelector" />
+            </StackPanel>
+            <StackPanel x:Name="ChecksumActions" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button
+                    x:Name="CalculateChecksumsControl"
+                    Content="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.VerifyAllCommand}"
+                    AutomationProperties.Name="{x:Bind ViewModel.VerifyActionLabel, Mode=OneWay}"
+                    AutomationProperties.AutomationId="CalculateChecksumsButton"
+                    Style="{ThemeResource AccentButtonStyle}" />
+                <Button
+                    x:Name="ExportSfvControl"
+                    Content="Export .sfv"
+                    Command="{x:Bind ViewModel.ExportSfvCommand}"
+                    AutomationProperties.Name="Export SFV manifest"
+                    AutomationProperties.AutomationId="ExportSfvButton" />
+                <Button
+                    x:Name="MoreChecksumCommands"
+                    ToolTipService.ToolTip="More checksum commands"
+                    AutomationProperties.Name="More checksum commands">
+                    <SymbolIcon Symbol="More" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem
+                                Icon="Cancel"
+                                Text="Cancel"
+                                Command="{x:Bind ViewModel.CancelCommand}"
+                                Visibility="{x:Bind local:SfvPanel.BoolToVisibility(ViewModel.IsVerifying), Mode=OneWay}"
+                                AutomationProperties.Name="Cancel checksum operation"
+                                AutomationProperties.AutomationId="CancelChecksumButton" />
+                            <MenuFlyoutItem
+                                Icon="Remove"
+                                Text="Clear list"
+                                Command="{x:Bind ViewModel.ClearCommand}"
+                                AutomationProperties.Name="Clear checksum file list"
+                                AutomationProperties.AutomationId="ClearChecksumFilesButton" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- Total progress bar -->

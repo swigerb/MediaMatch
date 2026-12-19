@@ -177,6 +177,12 @@ public static class Program
             arguments.Add(preset.OutputFolder);
         }
 
+        if (preset.InPlace && !string.IsNullOrWhiteSpace(preset.Name))
+        {
+            arguments.Add("--preset");
+            arguments.Add(preset.Name);
+        }
+
         arguments.Add("--dry-run");
 
         return arguments;

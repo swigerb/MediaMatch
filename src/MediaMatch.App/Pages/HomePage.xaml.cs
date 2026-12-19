@@ -4,6 +4,7 @@ using MediaMatch.Application.Metadata;
 using MediaMatch.App.Dialogs;
 using MediaMatch.App.Services;
 using MediaMatch.App.ViewModels;
+using MediaMatch.Core.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -11,6 +12,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
@@ -23,7 +25,12 @@ public sealed partial class HomePage : Page
     private readonly NotifyCollectionChangedEventHandler _presetsChangedHandler;
     private readonly PropertyChangedEventHandler _viewModelPropertyChangedHandler;
     private readonly PropertyChangedEventHandler _shellStatusPropertyChangedHandler;
+    private readonly EventHandler _notificationContentChangedHandler;
     private readonly NotificationService _notificationService;
+    private readonly HomeStatusAnnouncementPolicy _statusAnnouncementPolicy = new();
+    private readonly HomeNotificationState _notificationState = new();
+    private string _activeMode = "rename";
+    private readonly List<KeyboardAccelerator> _presetAccelerators = [];
 
     public HomePage()
     {
@@ -46,16 +53,23 @@ public sealed partial class HomePage : Page
         FilterPanel.UseLoadedRenameFilesRequested += FilterPanel_UseLoadedRenameFilesRequested;
         FilterPanel.SendFilteredFilesRequested += FilterPanel_SendFilteredFilesRequested;
         FilterPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
-        SfvPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         ListPanel.InspectMediaInfoRequested += Panel_InspectMediaInfoRequested;
         HomeContentGrid.ContextRequested += HomeContentGrid_ContextRequested;
         UpdateDatasourceMenuAvailability();
 
         // Wire the notification InfoBar to the NotificationService
         _notificationService = App.GetService<NotificationService>();
-        _notificationService.SetInfoBar(NotificationBar, UpdateRenameNotification);
-        NotificationBar.CloseButtonClick += NotificationBar_CloseButtonClick;
+        _notificationService.SetInfoBar(NotificationBar);
         ViewModel.SetNotificationService(_notificationService);
+        _notificationContentChangedHandler = (_, _) =>
+        {
+            if (_notificationService.HasActiveNotification)
+            {
+                _notificationState.ConsumeForOperationNotification();
+                HideWelcomeAction();
+            }
+            UpdateActiveToolContext();
+        };
 
         // Rebuild the presets flyout whenever the collection changes.
         // Store the handler so we can unsubscribe on Unloaded — HomeViewModel is a
@@ -65,10 +79,9 @@ public sealed partial class HomePage : Page
         {
             if (e.PropertyName == nameof(HomeViewModel.ActiveMatchMode))
                 UpdateMatchModeVisualState();
-            if (e.PropertyName == nameof(HomeViewModel.WorkflowSeverity))
-                UpdateWorkflowSeverity();
-            UpdatePrimaryCallToAction();
-            UpdateRenameNotification();
+            UpdateNotificationScope();
+            if (e.PropertyName == nameof(HomeViewModel.PrimaryAction))
+                UpdatePrimaryCallToAction();
             UpdateActiveToolStatus();
         };
         _shellStatusPropertyChangedHandler = (_, _) => UpdateActiveToolStatus();
@@ -83,12 +96,12 @@ public sealed partial class HomePage : Page
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
         ViewModel.Presets.CollectionChanged += _presetsChangedHandler;
         ViewModel.PropertyChanged += _viewModelPropertyChangedHandler;
+        _notificationService.ContentChanged -= _notificationContentChangedHandler;
+        _notificationService.ContentChanged += _notificationContentChangedHandler;
         SubscribeToPanelStatus();
         UpdateMatchModeVisualState();
-        UpdateWorkflowSeverity();
         UpdatePrimaryCallToAction();
-        UpdateRenameNotification();
-        UpdateActiveToolContext();
+        ApplyActiveMode();
         RebuildPresetsFlyout();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         HomeContentGrid.LayoutUpdated += HomeContentGrid_LayoutUpdated;
@@ -98,12 +111,113 @@ public sealed partial class HomePage : Page
     {
         ViewModel.Presets.CollectionChanged -= _presetsChangedHandler;
         ViewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
+        _notificationService.ContentChanged -= _notificationContentChangedHandler;
         UnsubscribeFromPanelStatus();
+        ClearPresetAccelerators();
         HomeContentGrid.LayoutUpdated -= HomeContentGrid_LayoutUpdated;
         EpisodesPanel.ViewModel.DetachFromLiveConfiguration();
     }
 
     private void HomeContentGrid_LayoutUpdated(object? sender, object e) => UpdateHomeContentHeight();
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+
+        var parameter = e.Parameter as string;
+        var isFirstRun = string.Equals(
+            parameter,
+            "first-run",
+            StringComparison.Ordinal);
+        SetActiveMode(isFirstRun ? "rename" : parameter);
+        if (_notificationState.TryBeginWelcome(
+                isFirstRun,
+                _activeMode,
+                ViewModel.OriginalFiles.Count))
+        {
+            ShowFirstRunWelcome();
+        }
+    }
+
+    protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
+    {
+        if (!e.Cancel)
+            ClearNotificationForNavigation();
+
+        base.OnNavigatingFrom(e);
+    }
+
+    private void ShowFirstRunWelcome()
+    {
+        AutomationProperties.SetAutomationId(NotificationBar, "HomeNotificationBar");
+        NotificationBar.Title = "Welcome to Media Match";
+        NotificationBar.Message =
+            "TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage.";
+        NotificationBar.Severity = InfoBarSeverity.Informational;
+        NotificationBar.IsClosable = true;
+        WelcomeSettingsButton.Visibility = Visibility.Visible;
+        NotificationBar.IsOpen = true;
+        UpdateActiveToolContext();
+    }
+
+    private void HideWelcomeAction()
+    {
+        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetAutomationId(NotificationBar, "WorkflowGuidanceBar");
+    }
+
+    private async void NotificationBar_CloseButtonClick(InfoBar sender, object args)
+    {
+        var dismissal = _notificationState.BeginWelcomeDismissal();
+        _notificationService.Dismiss();
+        HideWelcomeAction();
+        NotificationBar.IsOpen = false;
+        DispatcherQueue.TryEnqueue(UpdateRenameNotification);
+        if (dismissal is null)
+            return;
+
+        AddFilesButton.Focus(FocusState.Programmatic);
+        var persistence = PersistWelcomeDismissalAsync(dismissal.Value);
+        await ReportWelcomePersistenceAsync(dismissal.Value, persistence);
+    }
+
+    private async void WelcomeSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dismissal = _notificationState.BeginWelcomeDismissal();
+        if (dismissal is null)
+            return;
+
+        NotificationBar.IsOpen = false;
+        HideWelcomeAction();
+        var persistence = PersistWelcomeDismissalAsync(dismissal.Value);
+        App.GetService<INavigationService>().NavigateTo("settings");
+        await ReportWelcomePersistenceAsync(dismissal.Value, persistence);
+    }
+
+    private Task<HomeWelcomePersistenceResult> PersistWelcomeDismissalAsync(
+        HomeWelcomeDismissal dismissal) =>
+        _notificationState.PersistWelcomeDismissalAsync(
+            dismissal,
+            () => App.GetService<ISettingsRepository>().UpdateAsync(_ => { }));
+
+    private async Task ReportWelcomePersistenceAsync(
+        HomeWelcomeDismissal dismissal,
+        Task<HomeWelcomePersistenceResult> persistence)
+    {
+        var result = await persistence;
+        if (result.Failure is null)
+            return;
+
+        App.GetService<ILogger<HomePage>>().LogWarning(
+            result.Failure,
+            "Unable to persist first-run welcome dismissal");
+        if (result.ShouldReportFailure)
+        {
+            App.GetService<NotificationService>().ShowWarning(
+                "The welcome was dismissed, but this preference could not be saved. It may appear again next time.",
+                () => _notificationState.IsDismissalCurrent(dismissal));
+        }
+    }
 
     private void UpdateDatasourceMenuAvailability()
     {
@@ -251,7 +365,8 @@ public sealed partial class HomePage : Page
 
     private void UpdateRenameNotification()
     {
-        if (!IsLoaded || !IsRenameModeActive || _notificationService.HasActiveNotification)
+        if (!IsLoaded || !HomeNotificationState.ShouldShowWorkflowGuidance(
+                _activeMode, _notificationState.IsWelcomeActive || _notificationService.HasActiveNotification))
             return;
 
         NotificationBar.Title = ViewModel.WorkflowStepTitle;
@@ -259,12 +374,6 @@ public sealed partial class HomePage : Page
         NotificationBar.IsClosable = false;
         UpdateWorkflowSeverity();
         NotificationBar.IsOpen = true;
-    }
-
-    private void NotificationBar_CloseButtonClick(InfoBar sender, object args)
-    {
-        _notificationService.Dismiss();
-        UpdateRenameNotification();
     }
 
     private void UpdatePrimaryCallToAction()
@@ -314,7 +423,9 @@ public sealed partial class HomePage : Page
 
     private void RebuildPresetsFlyout()
     {
+        ClearPresetAccelerators();
         PresetsFlyout.Items.Clear();
+        var assignedShortcutNumbers = new HashSet<int>();
 
         foreach (var preset in ViewModel.Presets)
         {
@@ -323,25 +434,32 @@ public sealed partial class HomePage : Page
             {
                 Text = preset.Name,
                 Tag = preset,
-                Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" }
+                Icon = new FontIcon { Glyph = isActive ? "\uE73E" : "\uE762" },
+                MinWidth = 280
             };
+            item.Resources["MenuFlyoutItemTextTrimming"] =
+                TextTrimming.CharacterEllipsis;
             AutomationProperties.SetName(item, item.Text);
+            AutomationProperties.SetAutomationId(
+                item,
+                $"PresetMenu{PresetAutomationId(preset.Name)}");
             var hint = PresetMenuHint(preset, ViewModel.GetDatasourceDisplayName);
             AutomationProperties.SetHelpText(item, hint);
-            ToolTipService.SetToolTip(item, hint);
-            if (!string.IsNullOrWhiteSpace(preset.KeyboardShortcut))
-                item.KeyboardAcceleratorTextOverride = preset.KeyboardShortcut;
+            ToolTipService.SetToolTip(item, $"{preset.Name}\n{hint}");
+            var canonicalShortcut =
+                Core.Configuration.PresetShortcutPolicy.Canonicalize(
+                    preset.KeyboardShortcut);
+            if (!string.IsNullOrWhiteSpace(canonicalShortcut))
+                item.KeyboardAcceleratorTextOverride = canonicalShortcut;
             if (isActive)
                 item.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             item.Click += (s, _) =>
             {
                 if (s is MenuFlyoutItem { Tag: Core.Configuration.PresetDefinitionSettings p })
-                {
-                    ViewModel.SelectedPreset = p;
-                    RebuildPresetsFlyout();
-                }
+                    ApplyPresetSelection(p);
             };
             PresetsFlyout.Items.Add(item);
+            AddPresetAccelerator(preset, assignedShortcutNumbers);
         }
 
         if (ViewModel.Presets.Count > 0)
@@ -355,6 +473,8 @@ public sealed partial class HomePage : Page
                     Text = "Clear Preset",
                     Icon = new FontIcon { Glyph = "\uE711" }
                 };
+                clearItem.Resources["MenuFlyoutItemTextTrimming"] =
+                    TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetName(clearItem, clearItem.Text);
                 clearItem.Click += (_, _) =>
                 {
@@ -371,8 +491,82 @@ public sealed partial class HomePage : Page
             Icon = new FontIcon { Glyph = "\uE70F" },
             Command = ViewModel.EditPresetsCommand
         };
+        editItem.Resources["MenuFlyoutItemTextTrimming"] =
+            TextTrimming.CharacterEllipsis;
         AutomationProperties.SetName(editItem, editItem.Text);
         PresetsFlyout.Items.Add(editItem);
+    }
+
+    private void AddPresetAccelerator(
+        Core.Configuration.PresetDefinitionSettings preset,
+        HashSet<int> assignedShortcutNumbers)
+    {
+        if (!Core.Configuration.PresetShortcutPolicy.TryParseNumber(
+                preset.KeyboardShortcut,
+                out var number) ||
+            !assignedShortcutNumbers.Add(number))
+        {
+            return;
+        }
+
+        var accelerator = new KeyboardAccelerator
+        {
+            Key = (VirtualKey)((int)VirtualKey.Number1 + number - 1),
+            Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift
+        };
+        accelerator.Invoked += (_, args) =>
+        {
+            args.Handled = true;
+            if (!KeyboardShortcutPolicy.CanRunRenameCommand(
+                    IsRenameModeActive,
+                    true,
+                    IsTextEntryFocused(),
+                    App.MainWindow.IsCommandConsoleOpen,
+                    App.MainWindow.HasOpenModalDialog()) ||
+                ReferenceEquals(ViewModel.SelectedPreset, preset))
+            {
+                return;
+            }
+
+            ApplyPresetSelection(preset);
+        };
+        KeyboardAccelerators.Add(accelerator);
+        _presetAccelerators.Add(accelerator);
+    }
+
+    private void ClearPresetAccelerators()
+    {
+        foreach (var accelerator in _presetAccelerators)
+            KeyboardAccelerators.Remove(accelerator);
+        _presetAccelerators.Clear();
+    }
+
+    private static string PresetAutomationId(string? name) =>
+        new((name ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
+
+    private void OpenPresetsFlyout()
+    {
+        if (PresetsDropDown.XamlRoot is null || PresetsFlyout.IsOpen)
+            return;
+        PresetsFlyout.ShowAt(PresetsDropDown);
+    }
+
+    private void PresetsFlyout_Closed(object? sender, object e)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is null)
+            PresetsDropDown.Focus(FocusState.Programmatic);
+    }
+
+    private void ApplyPresetSelection(
+        Core.Configuration.PresetDefinitionSettings preset)
+    {
+        if (ReferenceEquals(ViewModel.SelectedPreset, preset))
+            return;
+
+        ViewModel.SelectedPreset = preset;
+        ViewModel.StatusMessage =
+            $"Preset \"{preset.Name}\" applied. Choose Match to create a reviewed plan.";
+        RebuildPresetsFlyout();
     }
 
     private static string PresetMenuHint(
@@ -386,7 +580,12 @@ public sealed partial class HomePage : Page
         var shortcut = string.IsNullOrWhiteSpace(preset.KeyboardShortcut)
             ? "none"
             : preset.KeyboardShortcut;
-        return $"Folder: {inputFolder} · Provider: {provider} · Shortcut: {shortcut}";
+        var output = !string.IsNullOrWhiteSpace(preset.OutputFolder)
+            ? preset.OutputFolder
+            : preset.InPlace
+                ? "in place"
+                : "Default output folders";
+        return $"Folder: {inputFolder} · Provider: {provider} · Output: {output} · Shortcut: {shortcut}";
     }
 
     private void Page_DragOver(object sender, DragEventArgs e)
@@ -466,19 +665,39 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private void ModeSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void SetActiveMode(string? mode)
     {
-        // Show/hide panels based on selected mode
-        RenamePanel.Visibility = sender.SelectedItem == RenameMode ? Visibility.Visible : Visibility.Collapsed;
-        EpisodesPanel.Visibility = sender.SelectedItem == EpisodesMode ? Visibility.Visible : Visibility.Collapsed;
-        SubtitlesPanel.Visibility = sender.SelectedItem == SubtitlesMode ? Visibility.Visible : Visibility.Collapsed;
-        SfvPanel.Visibility = sender.SelectedItem == SfvMode ? Visibility.Visible : Visibility.Collapsed;
-        FilterPanel.Visibility = sender.SelectedItem == FilterMode ? Visibility.Visible : Visibility.Collapsed;
-        ListPanel.Visibility = sender.SelectedItem == ListMode ? Visibility.Visible : Visibility.Collapsed;
+        var nextMode = mode switch
+        {
+            "episodes" => "episodes",
+            "subtitles" => "subtitles",
+            "checksums" => "checksums",
+            "filter" => "filter",
+            "list" => "list",
+            _ => "rename"
+        };
+        if (!string.Equals(nextMode, "rename", StringComparison.Ordinal))
+        {
+            _notificationState.ScopeToMode(nextMode);
+            ClearNotificationForNavigation();
+        }
+
+        _activeMode = nextMode;
+        ApplyActiveMode();
+    }
+
+    private void ApplyActiveMode()
+    {
+        RenamePanel.Visibility = _activeMode == "rename" ? Visibility.Visible : Visibility.Collapsed;
+        EpisodesPanel.Visibility = _activeMode == "episodes" ? Visibility.Visible : Visibility.Collapsed;
+        SubtitlesPanel.Visibility = _activeMode == "subtitles" ? Visibility.Visible : Visibility.Collapsed;
+        SfvPanel.Visibility = _activeMode == "checksums" ? Visibility.Visible : Visibility.Collapsed;
+        FilterPanel.Visibility = _activeMode == "filter" ? Visibility.Visible : Visibility.Collapsed;
+        ListPanel.Visibility = _activeMode == "list" ? Visibility.Visible : Visibility.Collapsed;
         UpdateActiveToolContext();
-        if (sender.SelectedItem == EpisodesMode)
+        if (_activeMode == "episodes")
             EpisodesPanel.NotifyLoadedFilesChanged();
-        if (sender.SelectedItem == SubtitlesMode)
+        if (_activeMode == "subtitles")
             SubtitlesPanel.ViewModel.NotifyLoadedFilesChanged();
     }
 
@@ -489,7 +708,7 @@ public sealed partial class HomePage : Page
         if (e.LoadedFiles.Count == 0)
             return;
 
-        ModeSelectorBar.SelectedItem = RenameMode;
+        App.MainWindow.NavigateToHome("rename");
         await ViewModel.PreviewEpisodesHandoffAsync(e);
     }
 
@@ -534,7 +753,7 @@ public sealed partial class HomePage : Page
         foreach (var file in ViewModel.OriginalFiles)
             file.IsSelected = selectedPaths.Contains(file.FilePath);
 
-        ModeSelectorBar.SelectedItem = RenameMode;
+        App.MainWindow.NavigateToHome("rename");
         ViewModel.StatusMessage = addedCount == 0
             ? $"Selected {paths.Count} {source} file{(paths.Count == 1 ? string.Empty : "s")} in Rename."
             : $"Sent {addedCount} {source} file{(addedCount == 1 ? string.Empty : "s")} to Rename.";
@@ -767,6 +986,34 @@ public sealed partial class HomePage : Page
         }
     }
 
+    private async void AutoNumberReviewedUnit_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
+            ViewModel.AutoNumberReviewedUnitCommand.CanExecute(row))
+        {
+            await ViewModel.AutoNumberReviewedUnitCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void ReplaceReviewedUnit_Click(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: PairedReviewItemViewModel pair } &&
+            pair.Review is { } row &&
+            ViewModel.ReplaceReviewedUnitCommand.CanExecute(row))
+        {
+            var operation = ViewModel.ReplaceReviewedUnitCommand.ExecuteAsync(row);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ViewModel.BatchProgress.IsRunning)
+                    CancelBatchButton.Focus(FocusState.Programmatic);
+            });
+            await operation;
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
     private async void PageKeyboardAccelerator_Invoked(
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
@@ -782,15 +1029,6 @@ public sealed partial class HomePage : Page
                 isConsoleOpen,
                 hasOpenDialog))
         {
-            return;
-        }
-
-        if (sender.Modifiers == VirtualKeyModifiers.Control &&
-            (int)sender.Key >= (int)VirtualKey.Number1 &&
-            (int)sender.Key <= (int)VirtualKey.Number6)
-        {
-            SelectModeByShortcut((int)sender.Key - (int)VirtualKey.Number1);
-            args.Handled = true;
             return;
         }
 
@@ -827,7 +1065,7 @@ public sealed partial class HomePage : Page
                 if (IsRenameModeActive && ViewModel.UndoLastCommand.CanExecute(null))
                     ViewModel.UndoLastCommand.Execute(null);
                 else if (IsRenameModeActive)
-                    ViewModel.StatusMessage = "Nothing to undo.";
+                    ViewModel.StatusMessage = "Nothing to revert.";
                 args.Handled = true;
                 break;
 
@@ -859,7 +1097,7 @@ public sealed partial class HomePage : Page
             case VirtualKey.P when sender.Modifiers == VirtualKeyModifiers.Control:
                 args.Handled = true;
                 if (canRunRenameCommand(true))
-                    PresetsDropDown.Flyout.ShowAt(PresetsDropDown);
+                    OpenPresetsFlyout();
                 break;
         }
     }
@@ -872,24 +1110,7 @@ public sealed partial class HomePage : Page
             await ViewModel.RenameCommand.ExecuteAsync(null);
     }
 
-    private void SelectModeByShortcut(int modeIndex)
-    {
-        SelectorBarItem?[] modes =
-        [
-            RenameMode,
-            EpisodesMode,
-            SubtitlesMode,
-            SfvMode,
-            FilterMode,
-            ListMode
-        ];
-        if ((uint)modeIndex < (uint)modes.Length)
-            ModeSelectorBar.SelectedItem = modes[modeIndex];
-    }
-
-    private bool IsRenameModeActive =>
-        ModeSelectorBar.SelectedItem is null ||
-        ReferenceEquals(ModeSelectorBar.SelectedItem, RenameMode);
+    private bool IsRenameModeActive => _activeMode == "rename";
 
     private IEnumerable<IHomePanelStatusProvider> PanelStatusProviders()
     {
@@ -915,32 +1136,28 @@ public sealed partial class HomePage : Page
 
     private IHomePanelStatusProvider ActivePanelStatusProvider()
     {
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, EpisodesMode))
-            return EpisodesPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
-            return SubtitlesPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
-            return SfvPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
-            return FilterPanel.ViewModel;
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
-            return ListPanel.ViewModel;
-        return ViewModel;
+        return _activeMode switch
+        {
+            "episodes" => EpisodesPanel.ViewModel,
+            "subtitles" => SubtitlesPanel.ViewModel,
+            "checksums" => SfvPanel.ViewModel,
+            "filter" => FilterPanel.ViewModel,
+            "list" => ListPanel.ViewModel,
+            _ => ViewModel
+        };
     }
 
     private string ActivePanelLabel()
     {
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, EpisodesMode))
-            return "Episodes";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SubtitlesMode))
-            return "Subtitles";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, SfvMode))
-            return "SFV";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, FilterMode))
-            return "Filter";
-        if (ReferenceEquals(ModeSelectorBar.SelectedItem, ListMode))
-            return "List";
-        return "Rename";
+        return _activeMode switch
+        {
+            "episodes" => "Episodes",
+            "subtitles" => "Subtitles",
+            "checksums" => "Checksums",
+            "filter" => "Filter",
+            "list" => "List",
+            _ => "Rename"
+        };
     }
 
     private void UpdateActiveToolContext()
@@ -950,7 +1167,6 @@ public sealed partial class HomePage : Page
         FileMatchingCommandBar.Visibility = renameVisibility;
         RenameBatchProgressArea.Visibility = renameVisibility;
         RenameModeSummary.Visibility = renameVisibility;
-        UpdateRenameNotification();
         UpdateActiveToolStatus();
         UpdateHomeContentHeight();
     }
@@ -960,31 +1176,46 @@ public sealed partial class HomePage : Page
         if (!IsLoaded)
             return;
 
-        if (IsRenameModeActive)
-        {
-            UpdateRenameNotification();
-            return;
-        }
-        if (_notificationService.HasActiveNotification)
-            return;
-
+        UpdateRenameNotification();
         var provider = ActivePanelStatusProvider();
         var panelName = ActivePanelLabel();
-        NotificationBar.Title = panelName;
-        NotificationBar.Message = provider.ShellStatusMessage;
-        NotificationBar.Severity = InfoBarSeverity.Informational;
-        NotificationBar.IsClosable = false;
-        NotificationBar.IsOpen = true;
-        AutomationProperties.SetName(NotificationBar, $"{panelName} status");
-        AutomationProperties.SetHelpText(
-            NotificationBar,
-            $"{provider.ShellStatusMessage}. {provider.ShellStatusMetrics}");
-        ToolTipService.SetToolTip(
-            NotificationBar,
-            $"{provider.ShellStatusMessage} · {provider.ShellStatusMetrics}");
-        AutomationProperties.SetLiveSetting(
-            NotificationBar,
-            AutomationLiveSetting.Polite);
+        // Rename owns its messages in the InfoBar. Keep only counts and busy state in the footer.
+        App.MainWindow.UpdateShellStatus(
+            panelName,
+            IsRenameModeActive ? string.Empty : provider.ShellStatusMessage,
+            provider.ShellStatusMetrics,
+            provider.ShellCompactStatusMetrics,
+            provider.ShellHasLoadedItems,
+            !IsRenameModeActive && provider.ShellStatusIsError,
+            provider.ShellIsBusy);
+        if (IsRenameModeActive)
+            return;
+        if (_statusAnnouncementPolicy.TryGetAnnouncement(
+                provider,
+                provider.ShellIsBusy,
+                provider.ShellIsLoading,
+                provider.ShellStatusMessage,
+                out var announcement))
+        {
+            App.MainWindow.AnnounceShellStatus(announcement);
+        }
+    }
+
+    private void UpdateNotificationScope()
+    {
+        if (!_notificationState.ConsumeForWorkflowStart(ViewModel.OriginalFiles.Count))
+            return;
+
+        NotificationBar.IsOpen = false;
+        HideWelcomeAction();
+    }
+
+    private void ClearNotificationForNavigation()
+    {
+        _notificationState.ScopeToMode("non-rename");
+        _notificationService.Dismiss();
+        NotificationBar.IsOpen = false;
+        HideWelcomeAction();
     }
 
     private bool IsTextEntryFocused()
@@ -1194,7 +1425,7 @@ public sealed partial class HomePage : Page
 
             if (row.ContentTemplateRoot is FrameworkElement { ContextFlyout: MenuFlyout menu } target &&
                 menu.Items.OfType<MenuFlyoutItem>()
-                    .Any(item => item.Tag is string { Length: > 0 }))
+                    .Any(item => item.Tag is string { Length: > 0 } or SfvFileItemViewModel))
             {
                 args.Handled = true;
                 menu.ShowAt(target);

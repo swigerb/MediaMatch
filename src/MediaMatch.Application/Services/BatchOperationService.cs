@@ -82,12 +82,7 @@ public sealed class BatchOperationService : IBatchOperationService
                 var result = results[index];
                 var batchItem = batchItems[index];
                 batchItem.NewPath = result.NewPath;
-                if (FileOrganizationNoOp.IsSameFileDestination(
-                        result,
-                        plan.Action,
-                        _fileIdentityProvider,
-                        _logger) ||
-                    FileOrganizationNoOp.HasAlreadyOrganizedMessage(result))
+                if (FileOrganizationNoOp.HasAlreadyOrganizedMessage(result))
                 {
                     batchItem.Status = BatchFileStatus.Skipped;
                     batchItem.Error = FileOrganizationNoOp.Message;

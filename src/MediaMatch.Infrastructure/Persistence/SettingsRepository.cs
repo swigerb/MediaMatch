@@ -98,24 +98,15 @@ public sealed class SettingsRepository :
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await using var processLock = await AcquireCrossProcessLockAsync(ct).ConfigureAwait(false);
             if (!File.Exists(_settingsPath))
-            {
-                var emptySettings = new AppSettings();
-                try
-                {
-                    ApplyCredentialValues(
-                        emptySettings,
-                        await _credentialStore.LoadAsync(ct).ConfigureAwait(false));
-                    return emptySettings;
-                }
-                catch (CredentialStorageException ex)
-                {
-                    throw new SettingsPersistenceException(
-                        "Protected credentials could not be loaded safely.",
-                        ex);
-                }
-            }
+                return await LoadDefaultSettingsAsync(ct).ConfigureAwait(false);
+
+            await using var processLock = await AcquireCrossProcessLockAsync(
+                    ct,
+                    deleteOnCloseWhenCreated: true)
+                .ConfigureAwait(false);
+            if (!File.Exists(_settingsPath))
+                return await LoadDefaultSettingsAsync(ct).ConfigureAwait(false);
 
             var (document, settings, migrated) =
                 await LoadDocumentAsync(ct).ConfigureAwait(false);
@@ -201,6 +192,9 @@ public sealed class SettingsRepository :
                     updated,
                     SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
                 ?? throw new SettingsPersistenceException("Could not serialize updated settings.");
+            var presetsChanged = !JsonNode.DeepEquals(
+                beforeNode["presets"],
+                updatedNode["presets"]);
 
             var persisted = CloneSettings(updated);
             var credentialsChanged = !CredentialDictionariesEqual(
@@ -221,6 +215,16 @@ public sealed class SettingsRepository :
 
             var document = existingDocument ?? new JsonObject();
             ApplyChangedProperties(document, beforeNode, updatedNode, persistedNode);
+            if (presetsChanged &&
+                persistedNode.TryGetPropertyValue(
+                    "presetStarterSeedVersion",
+                    out var seedVersion))
+            {
+                SetCanonicalProperty(
+                    document,
+                    "presetStarterSeedVersion",
+                    seedVersion?.DeepClone());
+            }
             try
             {
                 await WriteDocumentAtomicallyAsync(document, ct).ConfigureAwait(false);
@@ -240,6 +244,25 @@ public sealed class SettingsRepository :
         finally
         {
             _lock.Release();
+        }
+    }
+
+    private async Task<AppSettings> LoadDefaultSettingsAsync(CancellationToken ct)
+    {
+        var settings = new AppSettings();
+        PresetSettingsMigration.Apply(settings);
+        try
+        {
+            ApplyCredentialValues(
+                settings,
+                await _credentialStore.LoadAsync(ct).ConfigureAwait(false));
+            return settings;
+        }
+        catch (CredentialStorageException ex)
+        {
+            throw new SettingsPersistenceException(
+                "Protected credentials could not be loaded safely.",
+                ex);
         }
     }
 
@@ -340,6 +363,7 @@ public sealed class SettingsRepository :
                     stream,
                     cancellationToken: ct).ConfigureAwait(false) as JsonObject
                     ?? throw new JsonException("Settings document must be a JSON object.");
+                ValidatePresetSettingsDocument(document);
                 var settings = document.Deserialize(
                         SettingsJsonSerializerContext.Default.AppSettings)
                     ?? throw new JsonException("Settings document could not be deserialized.");
@@ -352,7 +376,14 @@ public sealed class SettingsRepository :
                     .ConfigureAwait(false);
                 var migrated = credentialResolution == CredentialResolution.Migrated;
                 if (credentialResolution != CredentialResolution.LegacyPreserved)
+                {
                     migrated |= MigrateLegacyRenamePatterns(document, settings);
+                    migrated |= MigratePresetSettings(document, settings);
+                }
+                else
+                {
+                    PresetSettingsMigration.Apply(settings);
+                }
                 return (document, settings, migrated);
             }
         }
@@ -573,6 +604,135 @@ public sealed class SettingsRepository :
         return migrated;
     }
 
+    private static bool MigratePresetSettings(
+        JsonObject document,
+        AppSettings settings)
+    {
+        var originalShortcuts = settings.Presets
+            .Select(preset => preset.KeyboardShortcut)
+            .ToArray();
+        var shortcutMigrated = PresetShortcutPolicy.Migrate(settings.Presets);
+        PresetSettingsMigration.Apply(settings);
+        if (!shortcutMigrated)
+            return false;
+
+        var canonical = JsonSerializer.SerializeToNode(
+                settings,
+                SettingsJsonSerializerContext.Default.AppSettings) as JsonObject
+            ?? throw new SettingsPersistenceException(
+                "Settings migration could not serialize presets.");
+        if (canonical["presets"] is not JsonArray canonicalPresets)
+            throw new SettingsPersistenceException(
+                "Settings migration could not serialize presets.");
+
+        if (TryGetPropertyValueIgnoreCase(document, "presets", out var presetsValue) &&
+            presetsValue is JsonArray presets)
+        {
+            for (var index = 0; index < presets.Count; index++)
+            {
+                if (index >= originalShortcuts.Length ||
+                    string.Equals(
+                        originalShortcuts[index],
+                        settings.Presets[index].KeyboardShortcut,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    presets[index] is not JsonObject preset)
+                {
+                    continue;
+                }
+
+                SetCanonicalProperty(
+                    preset,
+                    "keyboardShortcut",
+                    JsonValue.Create(settings.Presets[index].KeyboardShortcut));
+            }
+
+            for (var index = presets.Count; index < canonicalPresets.Count; index++)
+                presets.Add(canonicalPresets[index]!.DeepClone());
+
+            SetCanonicalProperty(document, "presets", presets);
+        }
+        else
+        {
+            SetCanonicalProperty(
+                document,
+                "presets",
+                canonicalPresets.DeepClone());
+        }
+
+        SetCanonicalProperty(
+            document,
+            "presetStarterSeedVersion",
+            canonical["presetStarterSeedVersion"]?.DeepClone());
+        return true;
+    }
+
+    private static void ValidatePresetSettingsDocument(JsonObject document)
+    {
+        var seedVersionProperties = document
+            .Where(property => property.Key.Equals(
+                "presetStarterSeedVersion",
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (seedVersionProperties.Length > 1)
+            throw new SettingsPersistenceException(
+                "Settings contain ambiguous preset seed version properties.");
+
+        var presetsProperties = document
+            .Where(property => property.Key.Equals(
+                "presets",
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (presetsProperties.Length > 1)
+            throw new SettingsPersistenceException(
+                "Settings contain ambiguous presets properties.");
+        if (presetsProperties.Length == 0)
+            return;
+
+        var presets = presetsProperties[0].Value as JsonArray
+            ?? throw new SettingsPersistenceException(
+                "Settings presets must be an array.");
+        foreach (var (preset, index) in presets.Select((preset, index) => (preset, index)))
+        {
+            if (preset is not JsonObject presetObject)
+                throw new SettingsPersistenceException(
+                    $"Settings preset at index {index} must be an object.");
+
+            ValidateUniquePresetProperty(
+                presetObject,
+                "name",
+                index,
+                rejectNull: true);
+            ValidateUniquePresetProperty(
+                presetObject,
+                "keyboardShortcut",
+                index,
+                rejectNull: false);
+        }
+    }
+
+    private static void ValidateUniquePresetProperty(
+        JsonObject preset,
+        string propertyName,
+        int presetIndex,
+        bool rejectNull)
+    {
+        var matchingProperties = preset
+            .Where(property => property.Key.Equals(
+                propertyName,
+                StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (matchingProperties.Length > 1)
+            throw new SettingsPersistenceException(
+                $"Settings preset at index {presetIndex} contains ambiguous '{propertyName}' properties.");
+        if (rejectNull &&
+            matchingProperties.Length == 1 &&
+            matchingProperties[0].Value is null)
+        {
+            throw new SettingsPersistenceException(
+                $"Settings preset at index {presetIndex} contains an invalid '{propertyName}' property.");
+        }
+    }
+
     private static bool MigrateLegacyPattern(
         JsonObject document,
         string propertyName,
@@ -640,7 +800,9 @@ public sealed class SettingsRepository :
         }
     }
 
-    private async Task<FileStream> AcquireCrossProcessLockAsync(CancellationToken ct)
+    private async Task<FileStream> AcquireCrossProcessLockAsync(
+        CancellationToken ct,
+        bool deleteOnCloseWhenCreated = false)
     {
         try
         {
@@ -660,13 +822,19 @@ public sealed class SettingsRepository :
 
             try
             {
+                var deleteOnClose =
+                    deleteOnCloseWhenCreated &&
+                    !File.Exists(_settingsLockPath);
+                var options = FileOptions.Asynchronous;
+                if (deleteOnClose)
+                    options |= FileOptions.DeleteOnClose;
                 return new FileStream(
                     _settingsLockPath,
-                    FileMode.OpenOrCreate,
+                    deleteOnClose ? FileMode.CreateNew : FileMode.OpenOrCreate,
                     FileAccess.ReadWrite,
                     FileShare.None,
                     bufferSize: 1,
-                    FileOptions.Asynchronous);
+                    options);
             }
             catch (IOException ex)
             {

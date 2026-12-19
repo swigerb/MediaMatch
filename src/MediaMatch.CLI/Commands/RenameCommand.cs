@@ -882,9 +882,13 @@ internal sealed class RenameCommand
         var mediaSpecificFormat = mediaType == MediaType.Movie
             ? movieFormat
             : episodeFormat;
-        var overrideValue = explicitPattern
-            ?? mediaSpecificFormat
-            ?? preset?.RenamePattern;
+        var overrideValue = !string.IsNullOrWhiteSpace(explicitPattern)
+            ? explicitPattern
+            : !string.IsNullOrWhiteSpace(mediaSpecificFormat)
+                ? mediaSpecificFormat
+                : string.IsNullOrWhiteSpace(preset?.RenamePattern)
+                    ? null
+                    : preset.RenamePattern;
         var overrides = overrideValue is null
             ? null
             : new RenamePatternOverrides(
@@ -960,10 +964,56 @@ internal sealed class RenameCommand
             return TryNormalizeOutputRoot(settings.Output, out outputRoot, out error);
         }
 
+        var explicitRoots = files
+            .Select(file => DetectMediaType(file, settings.MediaTypeOverride) == MediaType.Movie
+                ? settings.MovieOutput
+                : settings.EpisodeOutput)
+            .ToArray();
+        if (explicitRoots.Any(root => !string.IsNullOrWhiteSpace(root)))
+        {
+            var distinctExplicitRoots = explicitRoots
+                .Distinct(OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase
+                    : StringComparer.Ordinal)
+                .ToArray();
+            inPlace = false;
+            if (explicitRoots.Any(string.IsNullOrWhiteSpace) ||
+                distinctExplicitRoots.Length != 1)
+            {
+                outputRoot = string.Empty;
+                error =
+                    "Movies and TV files require different output roots. Specify --output or process each media type separately.";
+                return false;
+            }
+
+            return TryNormalizeOutputRoot(
+                distinctExplicitRoots[0]!,
+                out outputRoot,
+                out error);
+        }
+
         if (!string.IsNullOrWhiteSpace(preset?.OutputFolder))
         {
             inPlace = false;
             return TryNormalizeOutputRoot(preset.OutputFolder, out outputRoot, out error);
+        }
+
+        if (preset?.InPlace == true)
+        {
+            try
+            {
+                outputRoot = RenamePlanDestinationNormalizer.GetCommonSourceRoot(files);
+                inPlace = true;
+                error = null;
+                return true;
+            }
+            catch (InvalidOperationException ex)
+            {
+                outputRoot = string.Empty;
+                inPlace = false;
+                error = $"{ex.Message} Specify --output to authorize one explicit destination root.";
+                return false;
+            }
         }
 
         var configuredRoots = files

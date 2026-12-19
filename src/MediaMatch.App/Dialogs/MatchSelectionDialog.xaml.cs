@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -112,7 +113,7 @@ public sealed partial class MatchSelectionDialog : ContentDialog
         BoolToVisibility(uri is not null);
 
     public static ImageSource? CreateImageSource(string? artworkUrl) =>
-        Uri.TryCreate(artworkUrl, UriKind.Absolute, out var artworkUri)
-            ? new BitmapImage(artworkUri)
+        ThumbnailUriPolicy.TryCreateHttpUri(artworkUrl, out var artworkUri)
+            ? new BitmapImage(artworkUri!)
             : null;
 }

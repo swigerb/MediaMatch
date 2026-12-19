@@ -7,11 +7,31 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <InfoBar
+            x:Name="WelcomeInfoBar"
+            Grid.Row="0"
+            Title="Welcome to Media Match"
+            Message="TVmaze, Wikidata, AniList, and Jikan work without keys. Optionally add your own (BYOK) API keys in Settings for expanded coverage."
+            Severity="Informational"
+            IsOpen="False"
+            IsClosable="True"
+            CloseButtonClick="WelcomeInfoBar_CloseButtonClick"
+            AutomationProperties.AutomationId="HomeWelcomeInfoBar">
+            <InfoBar.ActionButton>
+                <Button
+                    Content="Open Settings"
+                    Click="WelcomeSettingsButton_Click"
+                    AutomationProperties.Name="Open Settings for optional provider keys"
+                    AutomationProperties.AutomationId="WelcomeOpenSettingsButton" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
         <!-- Browser preview banner -->
-        <Border Grid.Row="0"
+        <Border Grid.Row="1"
                 Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
                 BorderBrush="{ThemeResource SystemFillColorCautionBrush}"
                 BorderThickness="1"
@@ -26,7 +46,7 @@
         </Border>
 
         <!-- Toolbar -->
-        <CommandBar Grid.Row="1" DefaultLabelPosition="Right">
+        <CommandBar Grid.Row="2" DefaultLabelPosition="Right">
             <AppBarButton Icon="OpenFile" Label="Upload Files" Click="LoadFiles_Click"
                           AutomationProperties.Name="Upload files"
                           AutomationProperties.AutomationId="UploadFilesButton" />
@@ -38,7 +58,7 @@
         </CommandBar>
 
         <!-- Dual-pane file list -->
-        <Grid Grid.Row="2" Margin="0,12,0,0">
+        <Grid Grid.Row="3" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="12" />

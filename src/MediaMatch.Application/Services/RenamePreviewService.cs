@@ -25,6 +25,7 @@ public sealed class RenamePreviewService :
     private readonly IExpressionEngine _expressionEngine;
     private readonly IFileIdentityProvider? _fileIdentityProvider;
     private readonly ILogger<RenamePreviewService>? _logger;
+    private readonly IMediaInfoService? _mediaInfoService;
     private readonly MusicDetector _musicDetector = new();
 
     /// <summary>
@@ -36,7 +37,8 @@ public sealed class RenamePreviewService :
         IMatchingPipeline pipeline,
         IExpressionEngine expressionEngine,
         IFileIdentityProvider? fileIdentityProvider = null,
-        ILogger<RenamePreviewService>? logger = null)
+        ILogger<RenamePreviewService>? logger = null,
+        IMediaInfoService? mediaInfoService = null)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
         ArgumentNullException.ThrowIfNull(expressionEngine);
@@ -45,6 +47,7 @@ public sealed class RenamePreviewService :
         _expressionEngine = expressionEngine;
         _fileIdentityProvider = fileIdentityProvider;
         _logger = logger;
+        _mediaInfoService = mediaInfoService;
     }
 
     /// <inheritdoc/>
@@ -250,12 +253,18 @@ public sealed class RenamePreviewService :
                     options,
                     ct)
                 .ConfigureAwait(false);
+            var mediaInfo = await ProbeMediaInfoAsync(
+                    filePath,
+                    renamePattern,
+                    ct)
+                .ConfigureAwait(false);
             return GeneratePreview(
                 filePath,
                 matchResult,
                 renamePattern,
                 outputRoot,
-                options.ParsedMetadata);
+                options.ParsedMetadata,
+                mediaInfo);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -395,12 +404,18 @@ public sealed class RenamePreviewService :
                         ct)
                     .ConfigureAwait(false)
                 : await MatchAsync(filePath, options, ct).ConfigureAwait(false);
+            var mediaInfo = await ProbeMediaInfoAsync(
+                    filePath,
+                    renamePattern,
+                    ct)
+                .ConfigureAwait(false);
             return GeneratePreview(
                 filePath,
                 matchResult,
                 renamePattern,
                 outputRoot,
-                options.ParsedMetadata);
+                options.ParsedMetadata,
+                mediaInfo);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -413,7 +428,8 @@ public sealed class RenamePreviewService :
         MatchResult matchResult,
         string renamePattern,
         string outputRoot,
-        ParsedMetadataTransformOptions options)
+        ParsedMetadataTransformOptions options,
+        MediaInfoResult? mediaInfo)
     {
         var warnings = new List<string>();
         if (matchResult.IsMatch && matchResult.Confidence < 0.5f)
@@ -446,7 +462,9 @@ public sealed class RenamePreviewService :
             : null;
         var identity = MatchIdentity.From(matchResult);
         var bindings = new SanitizedMediaBindings(
-            CreateBindings(matchResult, musicTrack, filePath, options),
+            MediaInfoExpressionBindings.Wrap(
+                CreateBindings(matchResult, musicTrack, filePath, options),
+                mediaInfo),
             renamePattern,
             warnings);
         if (!_expressionEngine.Validate(renamePattern, bindings, out var bindingError))
@@ -498,6 +516,38 @@ public sealed class RenamePreviewService :
             filePath, newPath, matchResult.Confidence, matchResult.MediaType,
             warnings, Success: true, identity, matchResult.Candidates);
     }
+
+    private async Task<MediaInfoResult?> ProbeMediaInfoAsync(
+        string filePath,
+        string renamePattern,
+        CancellationToken ct)
+    {
+        if (_mediaInfoService is null || !RequiresTechnicalProbe(renamePattern))
+            return null;
+
+        try
+        {
+            return await _mediaInfoService
+                .GetMediaInfoAsync(filePath, ct)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(
+                ex,
+                "Unable to probe technical expression values for {File}",
+                filePath);
+            return null;
+        }
+    }
+
+    private static bool RequiresTechnicalProbe(string expression) =>
+        new[] { "resolution", "hdr", "dovi", "acf", "bitdepth" }
+            .Any(token => expression.Contains(token, StringComparison.OrdinalIgnoreCase));
 
     private static IMediaBindings CreateBindings(
         MatchResult matchResult,

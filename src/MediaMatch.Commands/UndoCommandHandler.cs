@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Cryptography;
 using MediaMatch.Application.Services;
 using MediaMatch.Core.Enums;
 using MediaMatch.Core.Models;
@@ -193,6 +194,19 @@ public sealed class UndoCommandHandler
         if (destinationReparse is not null)
             return $"Destination path traverses a symbolic link or reparse point: {destinationReparse}";
 
+        if (entry.DisplacedPath is not null)
+        {
+            var recoveryReparse = FindReparsePoint(
+                entry.DisplacedPath,
+                includeFinalSegment: true);
+            if (recoveryReparse is not null)
+                return $"Displaced recovery path traverses a symbolic link or reparse point: {recoveryReparse}";
+
+            var replacementError = ValidateReplacementEvidence(entry);
+            if (replacementError is not null)
+                return replacementError;
+        }
+
         if (entry.Action == RenameAction.Symlink)
         {
             try
@@ -256,7 +270,8 @@ public sealed class UndoCommandHandler
                         OperatingSystem.IsWindows()
                             ? StringComparison.OrdinalIgnoreCase
                             : StringComparison.Ordinal);
-                if (!pathsReferToSameLocation ||
+                if (entry.DisplacedPath is not null ||
+                    !pathsReferToSameLocation ||
                     originalIdentity != destinationIdentity)
                     return "Original path is no longer free.";
             }
@@ -268,6 +283,57 @@ public sealed class UndoCommandHandler
             return "Original source is missing; unsafe to delete the destination.";
 
         return null;
+    }
+
+    private string? ValidateReplacementEvidence(UndoEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.DisplacedPath) ||
+            string.IsNullOrWhiteSpace(entry.DisplacedSha256) ||
+            string.IsNullOrWhiteSpace(entry.CreatedContentSha256))
+        {
+            return "Replacement recovery evidence is incomplete; unsafe to undo.";
+        }
+        if (string.Equals(
+                Path.GetFullPath(entry.NewPath),
+                Path.GetFullPath(entry.DisplacedPath),
+                OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal))
+        {
+            return "Destination and displaced recovery paths are the same location.";
+        }
+        if (!_fileSystem.FileExists(entry.DisplacedPath))
+            return "Displaced content is missing; unsafe to undo.";
+
+        if (!PathHashMatches(entry.NewPath, entry.CreatedContentSha256))
+            return "Created destination content changed; unsafe to undo.";
+        if (!PathHashMatches(entry.DisplacedPath, entry.DisplacedSha256))
+            return "Displaced content changed; unsafe to undo.";
+
+        return null;
+    }
+
+    private static bool PathHashMatches(string path, string expected)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read);
+            return string.Equals(
+                Convert.ToHexString(SHA256.HashData(stream)),
+                expected,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is
+            IOException or
+            UnauthorizedAccessException or
+            NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static string? FindReparsePoint(
