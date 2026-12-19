@@ -114,14 +114,14 @@ public sealed class HomePageLayoutMetricsTests
     }
 
     [Theory]
-    [InlineData(520, 320, false)]
-    [InlineData(520, 552, false)]
-    [InlineData(520, 640, false)]
+    [InlineData(520, 320, true)]
+    [InlineData(520, 552, true)]
+    [InlineData(520, 640, true)]
     [InlineData(520, 680, true)]
     [InlineData(780, 320, true)]
     [InlineData(double.NaN, 320, false)]
     [InlineData(520, double.NaN, false)]
-    public void EmptyStateControls_CompactViewport_AreHiddenWithoutLeavingFocusableStops(
+    public void EmptyStateControls_ValidViewport_RemainAvailableAtMinimumSize(
         double width, double height, bool expected)
     {
         HomePageLayoutMetrics.ShowEmptyStateControls(width, height).Should().Be(expected);

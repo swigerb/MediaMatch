@@ -497,6 +497,7 @@ public sealed class RenamePreviewServiceTests
         results.Should().HaveCount(1);
         results[0].Success.Should().BeFalse();
         results[0].Warnings.Should().Contain(w => w.Contains("No match"));
+        results[0].Warnings.Should().NotContain(w => w.Contains("Low confidence"));
     }
 
     [Fact]

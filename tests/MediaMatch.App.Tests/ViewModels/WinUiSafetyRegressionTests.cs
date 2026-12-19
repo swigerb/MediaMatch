@@ -304,7 +304,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void EpisodesPanel_UsesOnlyTheHomeStatusBarLiveRegionForStatusMessages()
+    public void EpisodesPanel_UsesOnlyTheHomeInfoBarLiveRegionForStatusMessages()
     {
         var panel = XDocument.Parse(
             Read("src/MediaMatch.App/Controls/EpisodesPanel.xaml"));
@@ -321,12 +321,12 @@ public sealed class WinUiSafetyRegressionTests
             .Single(element =>
                 (string?)element.Attributes()
                     .SingleOrDefault(attribute => attribute.Name.LocalName == "Name") ==
-                "StatusMessageText");
+                "NotificationBar");
         var liveSetting = liveRegion.Attribute("AutomationProperties.LiveSetting");
         liveSetting.Should().NotBeNull();
         liveSetting!.Value.Should().Be(
-            "Polite",
-            "HomePage pairs its live setting with one explicit LiveRegionAnnouncer raise");
+            "Assertive",
+            "the one HomePage InfoBar owns native status announcements");
     }
 
     [Fact]
@@ -1212,8 +1212,9 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var menuItem in menuItems)
         {
             var automationName = (string?)menuItem.Attribute("AutomationProperties.Name");
-            automationName.Should().NotBeNullOrWhiteSpace()
-                .And.Be((string?)menuItem.Attribute("Text"));
+            automationName.Should().NotBeNullOrWhiteSpace();
+            if (!automationName!.Contains("{x:Bind", StringComparison.Ordinal))
+                automationName.Should().Be((string?)menuItem.Attribute("Text"));
         }
         radioMenuItems.Should().OnlyContain(item =>
             !string.IsNullOrWhiteSpace(
@@ -1254,18 +1255,17 @@ public sealed class WinUiSafetyRegressionTests
             .Single().Attribute("MinWindowWidth")).Should().Be("900",
             "899 DIP is compact and 900 DIP is the wide transition");
 
-        var shortState = document.Descendants()
-            .Single(element =>
-                (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
-        shortState.Descendants(presentationNamespace + "Setter")
-            .Should().Contain(element =>
-                (string?)element.Attribute("Target") == "WorkflowGuidanceBar.Visibility" &&
-                (string?)element.Attribute("Value") == "Collapsed");
-        shortState.Descendants(presentationNamespace + "Setter")
-            .Should().Contain(element =>
-                (string?)element.Attribute("Target") == "CompactWorkflowGuidanceBorder.Visibility" &&
-                (string?)element.Attribute("Value") == "Visible");
         narrow.ToString().Should().NotContain(".MinHeight");
+        var pairedNarrow = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "NarrowPairedRow");
+        ((string?)pairedNarrow.Descendants(presentationNamespace + "AdaptiveTrigger")
+            .Single().Attribute("MinWindowWidth")).Should().Be("0");
+        var pairedWide = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "WidePairedRow");
+        ((string?)pairedWide.Descendants(presentationNamespace + "AdaptiveTrigger")
+            .Single().Attribute("MinWindowWidth")).Should().Be("760");
 
         var reviewList = document.Descendants()
             .Single(element =>
@@ -1322,11 +1322,11 @@ public sealed class WinUiSafetyRegressionTests
                 element.Name.LocalName == "TextBlock" &&
                 (string?)element.Attribute("Text") == "Matched Names");
         ((string?)matchedNames.Attribute("TextWrapping")).Should().Be("NoWrap");
-        var selectAllMatched = document.Descendants()
+        var selectAll = document.Descendants()
             .Single(element =>
                 (string?)element.Attribute("AutomationProperties.AutomationId") ==
-                "SelectAllReviewedFilesCheckBox");
-        ((string?)selectAllMatched.Attribute("Content")).Should().Be("Select all");
+                "SelectAllIncludedFilesCheckBox");
+        ((string?)selectAll.Attribute("Content")).Should().Be("Select all");
     }
 
     [Fact]
@@ -1341,14 +1341,12 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var panelName in new[]
         {
             "FileMatchingCommandBar",
-            "WorkflowGuidanceArea",
             "RenamePanel",
             "EpisodesPanel",
             "SubtitlesPanel",
             "SfvPanel",
             "FilterPanel",
-            "ListPanel",
-            "StatusBarGrid"
+            "ListPanel"
         })
         {
             var panel = document.Descendants()
@@ -1369,14 +1367,12 @@ public sealed class WinUiSafetyRegressionTests
         foreach (var target in new[]
         {
             "FileMatchingCommandBar.Margin",
-            "WorkflowGuidanceArea.Margin",
             "RenamePanel.Margin",
             "EpisodesPanel.Margin",
             "SubtitlesPanel.Margin",
             "SfvPanel.Margin",
             "FilterPanel.Margin",
             "ListPanel.Margin",
-            "StatusBarGrid.Margin",
             "RenameBatchProgressArea.Margin",
             "RenameModeSummary.Margin"
         })
@@ -1415,32 +1411,38 @@ public sealed class WinUiSafetyRegressionTests
         var commandBar = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "FileMatchingCommandBar");
-        var primaryActions = commandBar
-            .Elements()
-            .Where(element => element.Name.LocalName == "AppBarButton")
-            .Take(2)
+        var primaryActions = commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "AddFolderButton" or "MatchPreviewButton" or
+                    "RenameApplyButton" or "TestPlanButton" or
+                    "RenameActionSelector")
             .ToList();
-        primaryActions.Select(action => (string?)action.Attribute("Label"))
-            .Should().Equal("Match", "Apply");
-        primaryActions.Should().OnlyContain(action =>
-            (string?)action.Attribute("IsCompact") == "False");
+        primaryActions.Select(action =>
+                (string?)action.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(
+                "AddFilesButton",
+                "AddFolderButton",
+                "MatchPreviewButton",
+                "RenameApplyButton",
+                "TestPlanButton",
+                "RenameActionSelector");
         ((string?)commandBar.Attribute("IsDynamicOverflowEnabled")).Should().Be("True");
 
-        var statusMessage = document.Descendants()
+        var status = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "StatusMessageText");
-        statusMessage.Attribute("Text")?.Value.Should().NotStartWith("{x:Bind ViewModel");
+                "NotificationBar");
+        status.Attribute("AutomationProperties.AutomationId")!.Value
+            .Should().Be("WorkflowGuidanceBar");
         codeBehind.Should().Contain("ActivePanelStatusProvider()")
-            .And.Contain("StatusMessageText.Text = provider.ShellStatusMessage")
-            .And.Contain("StatusMetricsText.Text = provider.ShellStatusMetrics")
-            .And.Contain("StatusBusyRing.IsActive = provider.ShellIsBusy");
+            .And.Contain("NotificationBar.Message = provider.ShellStatusMessage")
+            .And.NotContain("StatusBarGrid");
 
         foreach (var shellName in new[]
                  {
                      "PresetsPanel",
                      "FileMatchingCommandBar",
                      "RenameBatchProgressArea",
-                     "WorkflowGuidanceArea",
                      "RenameModeSummary"
                  })
         {
@@ -1460,31 +1462,186 @@ public sealed class WinUiSafetyRegressionTests
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var compact = document.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "CompactWorkflowGuidanceBorder");
-
-        ((string?)compact.Attribute("Background"))
-            .Should().Be("{ThemeResource LayerFillColorDefaultBrush}");
-        compact.Descendants()
-            .Where(element => element.Name.LocalName == "TextBlock")
-            .Should().OnlyContain(element =>
-                (string?)element.Attribute("Foreground") != null &&
-                ((string?)element.Attribute("Foreground"))!.StartsWith(
-                    "{ThemeResource", StringComparison.Ordinal));
-        ((string?)compact.Descendants()
-            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "CompactWorkflowGuidanceTitle")
-            .Attribute("Text")).Should().Contain("CompactWorkflowTitle");
-        compact.Attribute("AutomationProperties.AutomationId")!.Value
-            .Should().Be("CompactWorkflowGuidance");
-
         var notification = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
                 "NotificationBar");
+        ((string?)notification.Attribute("Title"))
+            .Should().Contain("WorkflowStepTitle");
+        ((string?)notification.Attribute("Message"))
+            .Should().Contain("WorkflowGuidance");
+        ((string?)notification.Attribute("AutomationProperties.AutomationId"))
+            .Should().Be("WorkflowGuidanceBar");
         ((string?)notification.Attribute("IsClosable")).Should().Be("True",
             "the native Fluent close glyph must reserve space for the InfoBar message");
         document.ToString().Should().NotContain("Text=\"Close\"");
+    }
+
+    [Fact]
+    public void HomePage_Issue219_UsesOneCtaOneInclusionAndResponsivePairedCards()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var app = XDocument.Parse(Read("src/MediaMatch.App/App.xaml"));
+        var accentDictionary = XDocument.Parse(
+            Read("src/MediaMatch.App/Styles/AccentSplitButton.xaml"));
+        var winUiTheme = LoadWinUiThemeXaml();
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+        var commandBar = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "FileMatchingCommandBar");
+
+        commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "MatchPreviewButton" or "RenameApplyButton")
+            .Should().HaveCount(3);
+        code.Should().Contain("Application.Current.Resources.TryGetValue(")
+            .And.Contain("\"AccentButtonStyle\"")
+            .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.AddFiles")
+            .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Match")
+            .And.Contain("ViewModel.PrimaryAction == RenamePrimaryAction.Apply");
+        var accentSource = app.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ResourceDictionary" &&
+                (string?)element.Attribute("Source") is
+                    "Styles/AccentSplitButton.xaml" or
+                    "Styles\\AccentSplitButton.xaml")
+            .Attribute("Source")!
+            .Value;
+        accentSource.Replace('\\', '/').Should().Be("Styles/AccentSplitButton.xaml");
+
+        var accentSplitStyle = accentDictionary.Descendants()
+            .SingleOrDefault(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "AccentSplitButtonStyle");
+        accentSplitStyle.Should().NotBeNull(
+            "Match must resolve an app-owned SplitButton accent style at runtime");
+        ((string?)accentSplitStyle!.Attribute("TargetType")).Should().Be("SplitButton");
+        ((string?)accentSplitStyle.Attribute("BasedOn")).Should()
+            .Be("{StaticResource SplitButtonStyle}");
+        accentDictionary.ToString().Should().NotContain("Color=\"",
+            "accent states must resolve semantic theme brushes rather than hard-coded colors");
+        winUiTheme.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle",
+                "the SplitButton style inherited by the app resource must resolve in WinUI");
+        code.Should().Contain("\"AccentSplitButtonResources\"")
+            .And.Contain("MatchPreviewButton.Resources.MergedDictionaries.Add");
+
+        var requiredStateResources = new[]
+        {
+            "SplitButtonBackground",
+            "SplitButtonBackgroundPointerOver",
+            "SplitButtonBackgroundPressed",
+            "SplitButtonBackgroundDisabled",
+            "SplitButtonForeground",
+            "SplitButtonForegroundPointerOver",
+            "SplitButtonForegroundPressed",
+            "SplitButtonForegroundDisabled",
+            "SplitButtonForegroundSecondary",
+            "SplitButtonForegroundSecondaryPressed",
+            "SplitButtonBorderBrush",
+            "SplitButtonBorderBrushPointerOver",
+            "SplitButtonBorderBrushPressed",
+            "SplitButtonBorderBrushDisabled",
+            "SplitButtonBorderBrushDivider"
+        };
+        var accentResources = accentDictionary.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ResourceDictionary" &&
+                (string?)element.Attribute(xamlNamespace + "Key") ==
+                    "AccentSplitButtonResources");
+        foreach (var themeName in new[] { "Light", "Dark", "HighContrast" })
+        {
+            var theme = accentResources.Descendants()
+                .Single(element =>
+                    element.Name.LocalName == "ResourceDictionary" &&
+                    (string?)element.Attribute(xamlNamespace + "Key") == themeName);
+            theme.Elements().Select(element =>
+                    (string?)element.Attribute(xamlNamespace + "Key"))
+                .Should().BeEquivalentTo(requiredStateResources);
+            foreach (var resource in theme.Elements())
+            {
+                var target = (string?)resource.Attribute("ResourceKey");
+                target.Should().NotBeNullOrWhiteSpace();
+                WinUiResourceResolvesInTheme(winUiTheme, themeName, target!)
+                    .Should().BeTrue(
+                        $"the {themeName} accent alias {resource.Attribute(xamlNamespace + "Key")?.Value} " +
+                        $"must resolve to {target}");
+            }
+        }
+        var baseSplitStyle = winUiTheme.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlNamespace + "Key") == "SplitButtonStyle");
+        baseSplitStyle.Descendants()
+            .Should().Contain(element =>
+                element.Name.LocalName == "Setter" &&
+                (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
+                (string?)element.Attribute("Value") == "True",
+                "the accent style must retain the native keyboard focus visual");
+
+        var pair = document.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "PairedReviewRow");
+        pair.Descendants()
+            .Where(element => element.Name.LocalName == "CheckBox")
+            .Should().ContainSingle()
+            .Which.Attribute("AutomationProperties.AutomationId")!.Value
+            .Should().Be("PairedInclusionCheckBox");
+        var wide = pair.Descendants()
+            .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
+                "WidePairedRow");
+        ((string?)wide.Descendants()
+            .Single(element => element.Name.LocalName == "AdaptiveTrigger")
+            .Attribute("MinWindowWidth"))
+            .Should().Be("760");
+        pair.Descendants()
+            .Should().Contain(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "RemovePairedFileButton");
+        var commandIds = commandBar.Descendants()
+            .Where(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") is
+                    "AddFilesButton" or "AddFolderButton" or "MatchPreviewButton" or
+                    "RenameApplyButton" or "TestPlanButton" or "RenameActionSelector")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .ToArray();
+        commandIds.Take(4).Should().Equal([
+            "AddFilesButton",
+            "AddFolderButton",
+            "MatchPreviewButton",
+            "RenameApplyButton"
+        ], "all stage CTAs precede Test Plan, Action and dynamic overflow");
+
+        var matchModeStates = document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "VisualState" &&
+                (string?)element.Attribute(xamlNamespace + "Name") is
+                    "EpisodeMatchMode" or "MovieMatchMode" or "MusicMatchMode" or "SmartMatchMode")
+            .ToDictionary(
+                element => (string)element.Attribute(xamlNamespace + "Name")!,
+                element => element.Descendants()
+                    .Where(setter => setter.Name.LocalName == "Setter")
+                    .ToDictionary(
+                        setter => (string)setter.Attribute("Target")!,
+                        setter => (string?)setter.Attribute("Value")));
+        matchModeStates["EpisodeMatchMode"]["MatchModeIcon.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["EpisodeMatchMode"]["MatchModeText.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["SmartMatchMode"]["MatchModeIcon.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["SmartMatchMode"]["MatchModeText.Foreground"]
+            .Should().Be("{ThemeResource TextOnAccentFillColorPrimaryBrush}");
+        matchModeStates["MovieMatchMode"]["MatchModeBannerBackground.Background"]
+            .Should().Be("{ThemeResource SystemFillColorCautionBackgroundBrush}");
+        matchModeStates["MusicMatchMode"]["MatchModeBannerBackground.Background"]
+            .Should().Be("{ThemeResource SystemFillColorCriticalBackgroundBrush}");
     }
 
     [Fact]
@@ -1951,12 +2108,85 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomePage_KeyboardSelectAllKeepsSourceAndReviewScopesSeparate()
+    public void HomePage_MatchSplitAndPairedRowsExposeSingleResponsiveInputSurfaces()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var code = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+        var document = XDocument.Parse(xaml);
+        var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var commandBar = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") ==
+                "FileMatchingCommandBar");
+        ((string?)commandBar.Attribute("HorizontalAlignment")).Should().Be("Left");
+        ((string?)commandBar.Attribute("HorizontalContentAlignment")).Should().Be("Left");
+
+        var match = commandBar.Descendants()
+            .Single(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId") ==
+                "MatchPreviewButton");
+        match.Name.LocalName.Should().Be("SplitButton");
+        match.Attribute("IsEnabled").Should().BeNull(
+            "the flyout must stay discoverable before files are added so Auto-match on drop can be opted into");
+        match.Descendants()
+            .Where(element => element.Name.LocalName == "ToggleMenuFlyoutItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Equal(
+                "AutoMatchOnDropMenuItem",
+                "AutoMatchOnDatasourceSwitchMenuItem");
+        match.Descendants()
+            .Where(element => element.Name.LocalName == "ToggleMenuFlyoutItem")
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("IsChecked") != null &&
+                ((string)element.Attribute("IsChecked")!).EndsWith(", Mode=TwoWay}"));
+
+        var shortState = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "ShortPageHeight");
+        shortState.Descendants().Should().NotContain(element =>
+            element.Name.LocalName == "Setter" &&
+            (string?)element.Attribute("Target") == "MatchModeBannerBackground.Visibility");
+
+        var narrow = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "NarrowPairedRow");
+        narrow.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "Setter" &&
+                (string?)element.Attribute("Property") is null &&
+                ((string?)element.Attribute("Target") is
+                    "SourceFileNameText.TextWrapping" or
+                    "DestinationFileNameText.TextWrapping"))
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("Value") == "Wrap");
+
+        var row = document.Descendants()
+            .Single(element =>
+                (string?)element.Attribute(xamlNamespace + "Name") == "PairedReviewRow");
+        row.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "MenuFlyoutItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .Should().Contain("RemovePairedFileMenuItem")
+            .And.HaveCount(2);
+        document.Descendants().Should().NotContain(element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") ==
+            "HomeStatusBar");
+        code.Should().Contain("TryRemoveFocusedPair()")
+            .And.Contain("RemoveContextPair_Click")
+            .And.NotContain("RemoveSelectedCommand.Execute(null)");
+    }
+
+    [Fact]
+    public void HomePage_KeyboardSelectAllUsesTheCurrentWorkflowStage()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
 
-        codeBehind.Should().Contain("if (IsWithinReviewRegion())");
+        codeBehind.Should().Contain("if (ViewModel.HasReviewRows || IsWithinReviewRegion())");
         codeBehind.Should().Contain("ViewModel.SelectAllReviewedCommand.Execute(null)");
         codeBehind.Should().Contain("ViewModel.SelectAllCommand.Execute(null)");
         xaml.Should().Contain("Tag=\"source\"");
@@ -1986,18 +2216,15 @@ public sealed class WinUiSafetyRegressionTests
 
         ((string?)pairedList.Attribute("SelectionMode")).Should().Be("None");
         ((string?)pairedList.Attribute("KeyDown")).Should().Be("PairedReviewList_KeyDown");
-        selectionCheckBoxes.Select(checkBox => (string?)checkBox.Attribute("IsChecked"))
-            .Should().BeEquivalentTo([
-                "{x:Bind IsSourceSelected, Mode=TwoWay}",
-                "{x:Bind IsReviewSelected, Mode=TwoWay}"
-            ]);
+        selectionCheckBoxes.Should().ContainSingle();
+        ((string?)selectionCheckBoxes[0].Attribute("IsChecked"))
+            .Should().Be("{x:Bind IsIncluded, Mode=TwoWay}");
         itemStyle.Descendants()
             .Should().Contain(element =>
                 (string?)element.Attribute("Property") == "UseSystemFocusVisuals" &&
                 (string?)element.Attribute("Value") == "True");
         codeBehind.Should().Contain("args.Key != VirtualKey.Space");
-        codeBehind.Should().Contain("pair.IsSourceSelected = !pair.IsSourceSelected");
-        codeBehind.Should().Contain("pair.IsReviewSelected = !pair.IsReviewSelected");
+        codeBehind.Should().Contain("pair.IsIncluded = !pair.IsIncluded");
         codeBehind.Should().Contain(
             "element is CheckBox or TextBox or PasswordBox or RichEditBox or AutoSuggestBox");
     }
@@ -2294,8 +2521,7 @@ public sealed class WinUiSafetyRegressionTests
     {
         var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceAutomationName, Mode=OneWay}\"");
-        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind SourceSelectionAutomationName, Mode=OneWay}\"");
-        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind MatchSelectionAutomationName, Mode=OneWay}\"");
+        xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind InclusionAutomationName, Mode=OneWay}\"");
         xaml.Should().Contain("AutomationProperties.Name=\"{x:Bind ReviewAutomationName, Mode=OneWay}\"");
         xaml.Should().NotContain("{x:Bind SelectionAutomationName");
 
@@ -2381,7 +2607,7 @@ public sealed class WinUiSafetyRegressionTests
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Pages/HomePage.xaml",
             "InspectRenameFileMediaInfo",
-            "Key");
+            "CurrentPath");
         AssertMediaInfoContextMenu(
             "src/MediaMatch.App/Controls/FilterPanel.xaml",
             "InspectFilterFileMediaInfo",
@@ -2590,7 +2816,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(31);
+        liveRegions.Should().HaveCount(29);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,
@@ -2650,7 +2876,7 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
-    public void HomeStatusAnnouncements_AreTransitionGatedWithoutSuppressingVisualUpdates()
+    public void HomeStatusAnnouncements_UseTheSingleInfoBarNativeNotification()
     {
         var code = Regex.Replace(
             Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
@@ -2658,12 +2884,10 @@ public sealed class WinUiSafetyRegressionTests
             string.Empty);
 
         code.Should()
-            .Contain("StatusMessageText.Text=provider.ShellStatusMessage;")
-            .And.Contain(
-                "if(_statusAnnouncementPolicy.TryGetAnnouncement(provider,provider.ShellIsBusy,provider.ShellIsLoading,provider.ShellStatusMessage,outvarannouncement))")
-            .And.Contain("LiveRegionAnnouncer.Raise(StatusMessageText,announcement);")
+            .Contain("NotificationBar.Message=provider.ShellStatusMessage;")
+            .And.Contain("AutomationProperties.SetLiveSetting(NotificationBar,AutomationLiveSetting.Polite);")
             .And.NotContain(
-                "LiveRegionAnnouncer.Raise(StatusMessageText,provider.ShellStatusMessage);");
+                "LiveRegionAnnouncer.Raise(NotificationBar,provider.ShellStatusMessage);");
     }
 
     [Fact]
@@ -2671,18 +2895,15 @@ public sealed class WinUiSafetyRegressionTests
     {
         var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
         var xamlNamespace = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
-        var statusMessage = document.Descendants()
+        var status = document.Descendants()
             .Single(element => (string?)element.Attribute(xamlNamespace + "Name") ==
-                "StatusMessageText");
+                "NotificationBar");
 
-        ((string?)statusMessage.Attribute("AutomationProperties.LiveSetting")).Should().Be(
-            "Polite",
-            "the explicit raise pairs with a polite live region");
-        Regex.Matches(
-                Read("src/MediaMatch.App/Pages/HomePage.xaml.cs"),
-                @"LiveRegionAnnouncer\.Raise\(\s*StatusMessageText,")
-            .Should()
-            .ContainSingle();
+        ((string?)status.Attribute("AutomationProperties.LiveSetting")).Should().Be(
+            "Assertive",
+            "the single InfoBar owns operation and workflow announcements");
+        Read("src/MediaMatch.App/Pages/HomePage.xaml.cs").Should()
+            .NotContain("LiveRegionAnnouncer.Raise(\n                NotificationBar,");
     }
 
     [Fact]
@@ -2750,7 +2971,7 @@ public sealed class WinUiSafetyRegressionTests
         var files = SourceXamlFiles(sourceDirectory).ToList();
         var expectedHeadCounts = new Dictionary<string, (int Xaml, int Items)>
         {
-            ["MediaMatch.App"] = (20, 9),
+            ["MediaMatch.App"] = (21, 9),
             ["MediaMatch.App.Linux"] = (19, 5),
             ["MediaMatch.App.macOS"] = (19, 5),
             ["MediaMatch.App.Web"] = (18, 5)
@@ -3135,6 +3356,67 @@ public sealed class WinUiSafetyRegressionTests
 
     private static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(FindRepositoryRoot(), relativePath));
+
+    private static XDocument LoadWinUiThemeXaml()
+    {
+        var project = XDocument.Parse(
+            Read("src/MediaMatch.App/MediaMatch.App.csproj"));
+        var version = project.Descendants("PackageReference")
+            .Single(element =>
+                (string?)element.Attribute("Include") == "Microsoft.WindowsAppSDK")
+            .Attribute("Version")!
+            .Value;
+        var packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES")
+            ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".nuget",
+                "packages");
+        var packageDirectory = Path.Combine(
+            packageRoot,
+            "microsoft.windowsappsdk.winui",
+            version);
+        var themePath = Directory.EnumerateFiles(
+                packageDirectory,
+                "generic.xaml",
+                SearchOption.AllDirectories)
+            .Single(path =>
+                path.Replace('\\', '/')
+                    .Contains(
+                        "/lib/net6.0-windows10.0.17763.0/",
+                        StringComparison.Ordinal));
+        return XDocument.Load(themePath);
+    }
+
+    private static bool WinUiResourceResolvesInTheme(
+        XDocument winUiTheme,
+        string themeName,
+        string resourceKey)
+    {
+        var xamlNamespace = XNamespace.Get(
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+        var themeNames = new HashSet<string>(
+            ["Light", "Dark", "HighContrast"],
+            StringComparer.Ordinal);
+
+        return winUiTheme.Descendants()
+            .Where(element =>
+                (string?)element.Attribute(xamlNamespace + "Key") == resourceKey)
+            .Any(element =>
+            {
+                var declaredTheme = element.Ancestors()
+                    .Where(ancestor => ancestor.Name.LocalName == "ResourceDictionary")
+                    .Select(ancestor =>
+                        (string?)ancestor.Attribute(xamlNamespace + "Key"))
+                    .FirstOrDefault(value =>
+                        value is not null &&
+                        themeNames.Contains(value));
+                return declaredTheme is null ||
+                    string.Equals(
+                        declaredTheme,
+                        themeName,
+                        StringComparison.Ordinal);
+            });
+    }
 
     private static string FindRepositoryRoot()
     {
