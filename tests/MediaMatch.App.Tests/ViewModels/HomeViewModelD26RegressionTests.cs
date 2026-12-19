@@ -127,7 +127,7 @@ public sealed class HomeViewModelD26RegressionTests
                         .ToList()));
             var history = new HistoryViewModel(
                 state.Undo.Object,
-                confirmRevertSession: _ => Task.FromResult(true));
+                confirmRevertSession: (_, _) => Task.FromResult(true));
             await history.LoadHistoryCommand.ExecuteAsync(null);
             history.SelectedSession = history.Sessions.Single();
 

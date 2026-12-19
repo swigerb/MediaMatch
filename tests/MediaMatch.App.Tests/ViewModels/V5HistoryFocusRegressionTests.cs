@@ -46,7 +46,7 @@ public sealed class V5HistoryFocusRegressionTests
             });
         var viewModel = new HistoryViewModel(
             undo.Object,
-            confirmRevertSession: _ => Task.FromResult(true));
+            confirmRevertSession: (_, _) => Task.FromResult(true));
         var completionSnapshots = new List<(string Summary, int Remaining)>();
         viewModel.RevertCompleted += (_, _) =>
             completionSnapshots.Add((
@@ -85,7 +85,7 @@ public sealed class V5HistoryFocusRegressionTests
             .ThrowsAsync(new IOException("destination is read-only"));
         var viewModel = new HistoryViewModel(
             undo.Object,
-            confirmRevertSession: _ => Task.FromResult(true));
+            confirmRevertSession: (_, _) => Task.FromResult(true));
         var completionCount = 0;
         viewModel.RevertCompleted += (_, _) => completionCount++;
 
@@ -147,7 +147,7 @@ public sealed class V5HistoryFocusRegressionTests
             .ThrowsAsync(new IOException("undo.json.lock timed out"));
         var viewModel = new HistoryViewModel(
             undo.Object,
-            confirmRevertSession: _ => Task.FromResult(true));
+            confirmRevertSession: (_, _) => Task.FromResult(true));
         var completionStates = new List<bool>();
         viewModel.RevertCompleted += (_, _) =>
             completionStates.Add(viewModel.LastRevertSucceeded);

@@ -28,7 +28,8 @@ public partial class HistoryViewModel : ViewModelBase
 
     private readonly IUndoService _undoService;
     private readonly Func<Task<bool>> _confirmClearHistory;
-    private readonly Func<HistorySessionViewModel, Task<bool>> _confirmRevertSession;
+    private readonly Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>
+        _confirmRevertSession;
     private readonly Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>
         _confirmRevertCheckedFiles;
     private readonly Func<HistoryEntryViewModel, Task<bool>> _revealEntry;
@@ -148,7 +149,8 @@ public partial class HistoryViewModel : ViewModelBase
     public HistoryViewModel(
         IUndoService undoService,
         Func<Task<bool>>? confirmClearHistory = null,
-        Func<HistorySessionViewModel, Task<bool>>? confirmRevertSession = null,
+        Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>?
+            confirmRevertSession = null,
         Func<HistoryEntryViewModel, Task<bool>>? revealEntry = null,
         Func<HistorySessionViewModel, IReadOnlyList<HistoryEntryViewModel>, Task<bool>>?
             confirmRevertCheckedFiles = null
@@ -301,10 +303,12 @@ public partial class HistoryViewModel : ViewModelBase
         var session = SelectedSession;
         if (session is null || !session.HasStableIdentities)
             return;
-        if (!await _confirmRevertSession(session))
+
+        var entries = session.RevertibleEntries.ToList();
+        if (entries.Count == 0 || !await _confirmRevertSession(session, entries))
             return;
 
-        await RevertEntriesAsync(session, session.RevertibleEntries);
+        await RevertEntriesAsync(session, entries);
     }
 
     [RelayCommand(CanExecute = nameof(CanRevertCheckedFiles))]
@@ -336,7 +340,7 @@ public partial class HistoryViewModel : ViewModelBase
             var result = await _undoService.UndoSessionAsync(
                 session.SessionId,
                 entryIds);
-            LastRevertSucceeded = true;
+            LastRevertSucceeded = result.NotUndoneCount == 0;
             LastUndoResults.Clear();
             foreach (var entry in result.Entries)
             {
@@ -469,14 +473,17 @@ public partial class HistoryViewModel : ViewModelBase
         return await GetDialogService().ShowAsync(dialog) == ContentDialogResult.Secondary;
     }
 
-    private async Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session)
+    private async Task<bool> ConfirmRevertSessionAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries)
     {
         var dialog = new ContentDialog
         {
             Title = "Revert Session",
             Content = CreateRevertConfirmation(
-                $"Revert all {session.RevertibleEntryCount} file{(session.RevertibleEntryCount == 1 ? string.Empty : "s")} currently available in this session?",
-                session.RevertibleEntries),
+                $"Revert all {entries.Count} file{(entries.Count == 1 ? string.Empty : "s")} currently available in this session?",
+                entries,
+                HistoryRevertScope.Session),
             PrimaryButtonText = "Revert Session",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
@@ -494,7 +501,8 @@ public partial class HistoryViewModel : ViewModelBase
             Title = $"Revert Checked Files ({entries.Count})",
             Content = CreateRevertConfirmation(
                 $"Revert only these {entries.Count} checked file{(entries.Count == 1 ? string.Empty : "s")}?",
-                entries),
+                entries,
+                HistoryRevertScope.CheckedFiles),
             PrimaryButtonText = $"Revert {entries.Count} File{(entries.Count == 1 ? string.Empty : "s")}",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close
@@ -509,7 +517,9 @@ public partial class HistoryViewModel : ViewModelBase
     private static Task<bool> ConfirmClearHistoryAsync() =>
         Task.FromResult(false);
 
-    private static Task<bool> ConfirmRevertSessionAsync(HistorySessionViewModel session) =>
+    private static Task<bool> ConfirmRevertSessionAsync(
+        HistorySessionViewModel session,
+        IReadOnlyList<HistoryEntryViewModel> entries) =>
         Task.FromResult(false);
 
     private static Task<bool> ConfirmRevertCheckedFilesAsync(
@@ -556,15 +566,24 @@ public partial class HistoryViewModel : ViewModelBase
 
     internal static string FormatRevertConfirmation(
         string prompt,
-        IReadOnlyList<HistoryEntryViewModel> entries)
+        IReadOnlyList<HistoryEntryViewModel> entries,
+        HistoryRevertScope scope)
     {
         var paths = entries.Select(entry =>
             $"{entry.OriginalPath}{Environment.NewLine}→ {entry.NewPath}");
+        var scopeDescription = scope switch
+        {
+            HistoryRevertScope.Session =>
+                "Every revertible file listed above is included in this session action, even if its checkbox is unchecked.",
+            HistoryRevertScope.CheckedFiles =>
+                "Only the checked files listed above are included. Unchecked entries in this session will not be changed.",
+            _ => throw new ArgumentOutOfRangeException(nameof(scope), scope, null)
+        };
         return $"{prompt}{Environment.NewLine}{Environment.NewLine}" +
             string.Join($"{Environment.NewLine}{Environment.NewLine}", paths) +
             Environment.NewLine + Environment.NewLine +
-            "Files from other history sessions will not be changed. " +
-            "Unchecked entries in this session will not be changed.";
+            scopeDescription +
+            " Files from other history sessions will not be changed.";
     }
 
     private void RefreshFilteredSessions()
@@ -626,7 +645,8 @@ public partial class HistoryViewModel : ViewModelBase
 #if !MEDIAMATH_TESTS
     private static ScrollViewer CreateRevertConfirmation(
         string prompt,
-        IReadOnlyList<HistoryEntryViewModel> entries)
+        IReadOnlyList<HistoryEntryViewModel> entries,
+        HistoryRevertScope scope)
     {
         var scroller = new ScrollViewer
         {
@@ -635,7 +655,7 @@ public partial class HistoryViewModel : ViewModelBase
             UseSystemFocusVisuals = true,
             Content = new TextBlock
             {
-                Text = FormatRevertConfirmation(prompt, entries),
+                Text = FormatRevertConfirmation(prompt, entries, scope),
                 TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap
             }
         };
@@ -672,4 +692,10 @@ public partial class HistoryViewModel : ViewModelBase
         sessions.Add(new HistorySessionViewModel(currentGroup));
         return sessions;
     }
+}
+
+internal enum HistoryRevertScope
+{
+    Session,
+    CheckedFiles
 }
