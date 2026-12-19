@@ -1047,8 +1047,115 @@ public sealed partial class HomePage : Page
 
     private async void InspectMediaInfo_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string { Length: > 0 } filePath })
-            await ShowMediaInfoInspectorAsync(filePath);
+        if (TryGetReviewPair(sender, out var pair))
+        {
+            var filePath = pair.Source?.CurrentPath ??
+                pair.Review?.CurrentPath;
+            if (!string.IsNullOrWhiteSpace(filePath))
+                await ShowMediaInfoInspectorAsync(filePath);
+        }
+    }
+
+    private async void EditMatch_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            pair.Review is { } row &&
+            ViewModel.EditMatchCommand.CanExecute(row))
+        {
+            await ViewModel.EditMatchCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void EditDestinationFilename_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            pair.Review is { } row &&
+            ViewModel.EditReviewDestinationCommand.CanExecute(row))
+        {
+            await ViewModel.EditReviewDestinationCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void EditFormat_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            (pair.Source ?? pair.Review) is { } row &&
+            ViewModel.EditFormatForRowCommand.CanExecute(row))
+        {
+            await ViewModel.EditFormatForRowCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void RematchRow_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            pair.Review is { } row &&
+            ViewModel.RematchRowCommand.CanExecute(row))
+        {
+            await ViewModel.RematchRowCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void MoveRowUp_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            (pair.Source ?? pair.Review) is { } row &&
+            ViewModel.MoveReviewRowUpCommand.CanExecute(row))
+        {
+            ViewModel.MoveReviewRowUpCommand.Execute(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void MoveRowDown_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            (pair.Source ?? pair.Review) is { } row &&
+            ViewModel.MoveReviewRowDownCommand.CanExecute(row))
+        {
+            ViewModel.MoveReviewRowDownCommand.Execute(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private async void RevealInExplorer_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            (pair.Source ?? pair.Review) is { } row &&
+            ViewModel.RevealReviewRowCommand.CanExecute(row))
+        {
+            await ViewModel.RevealReviewRowCommand.ExecuteAsync(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void RemoveFromList_Click(object sender, RoutedEventArgs args)
+    {
+        if (TryGetReviewPair(sender, out var pair) &&
+            (pair.Source ?? pair.Review) is { } row &&
+            ViewModel.RemoveReviewRowCommand.CanExecute(row))
+        {
+            ViewModel.RemoveReviewRowCommand.Execute(row);
+            PairedReviewList.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private bool TryGetReviewPair(
+        object sender,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)]
+        out PairedReviewItemViewModel? pair)
+    {
+        pair = sender is FrameworkElement { Tag: string { Length: > 0 } key }
+            ? ViewModel.PairedReviewRows.FirstOrDefault(row =>
+                string.Equals(row.Key, key, StringComparison.OrdinalIgnoreCase))
+            : sender is FrameworkElement { DataContext: PairedReviewItemViewModel bound }
+                ? bound
+                : null;
+        return pair is not null;
     }
 
     private async void Panel_InspectMediaInfoRequested(string filePath) =>

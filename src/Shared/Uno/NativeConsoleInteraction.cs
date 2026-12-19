@@ -2,6 +2,8 @@ using MediaMatch.Commands;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 #if MEDIAMATCH_UNO_LINUX
 namespace MediaMatch.App.Linux.Services;
@@ -82,16 +84,15 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
         return InvokeAsync(
             async () =>
             {
-                var choices = options
-                    .Select(CommandCandidatePresentation.Display)
-                    .ToArray();
                 var list = new ListView
                 {
-                    ItemsSource = choices,
+                    ItemsSource = options
+                        .Select(CreateCandidateItem)
+                        .ToArray(),
                     SelectionMode = ListViewSelectionMode.Single,
                     SelectedIndex = 0,
                     IsItemClickEnabled = false,
-                    MinWidth = 440,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
                     MaxHeight = 360
                 };
                 var content = new StackPanel { Spacing = 12 };
@@ -105,15 +106,127 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                 var dialog = CreateDialog("Select a match", "Cancel", content);
                 dialog.PrimaryButtonText = "Select";
                 dialog.DefaultButton = ContentDialogButton.Primary;
+                var selectedByDoubleTap = false;
+                list.DoubleTapped += (_, args) =>
+                {
+                    if (args.OriginalSource is DependencyObject source &&
+                        TryFindContainer(list, source, out var container))
+                    {
+                        list.SelectedIndex = list.IndexFromContainer(container);
+                        if (list.SelectedIndex < 0)
+                            return;
+                        selectedByDoubleTap = true;
+                        dialog.Hide();
+                    }
+                };
                 using var cancellation = cancellationToken.Register(
                     () => _dispatcher.TryEnqueue(dialog.Hide));
                 var result = await ShowDialogAsync(dialog);
                 cancellationToken.ThrowIfCancellationRequested();
-                return result == ContentDialogResult.Primary && list.SelectedIndex >= 0
+                return (result == ContentDialogResult.Primary || selectedByDoubleTap) &&
+                       list.SelectedIndex >= 0
                     ? options[list.SelectedIndex].Value
                     : null;
             },
             cancellationToken);
+    }
+
+    private static ListViewItem CreateCandidateItem(CommandSelectionOption option)
+    {
+        var thumbnail = new Grid
+        {
+            Width = 48,
+            Height = 68
+        };
+        if (Uri.TryCreate(option.PosterUrl, UriKind.Absolute, out var posterUri))
+        {
+            var image = new Image
+            {
+                Source = new BitmapImage(posterUri),
+                Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill
+            };
+            var fallback = new FontIcon
+            {
+                Glyph = "\uE8B9",
+                FontSize = 20,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            image.ImageFailed += (_, _) =>
+            {
+                image.Visibility = Visibility.Collapsed;
+                fallback.Visibility = Visibility.Visible;
+            };
+            thumbnail.Children.Add(image);
+            thumbnail.Children.Add(fallback);
+        }
+        else
+        {
+            thumbnail.Children.Add(new FontIcon
+            {
+                Glyph = "\uE8B9",
+                FontSize = 20,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        var text = new StackPanel
+        {
+            Spacing = 2,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        text.Children.Add(new TextBlock
+        {
+            Text = option.Label,
+            TextWrapping = TextWrapping.Wrap
+        });
+        if (!string.IsNullOrWhiteSpace(option.Detail))
+        {
+            text.Children.Add(new TextBlock
+            {
+                Text = option.Detail,
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        var grid = new Grid
+        {
+            ColumnSpacing = 12,
+            Padding = new Thickness(4)
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.Children.Add(thumbnail);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        AutomationProperties.SetName(
+            grid,
+            option.AccessibleName ?? CommandCandidatePresentation.Display(option));
+        AutomationProperties.SetAutomationId(
+            grid,
+            $"ConsoleCandidate_{option.Value}");
+        return new ListViewItem { Content = grid };
+    }
+
+    private static bool TryFindContainer(
+        ListView list,
+        DependencyObject source,
+        out DependencyObject container)
+    {
+        for (var element = source; element is not null;
+             element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+        {
+            if (element is ListViewItem)
+            {
+                container = element;
+                return true;
+            }
+        }
+
+        container = null!;
+        return false;
     }
 
     private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)

@@ -42,19 +42,34 @@ public partial class MatchSuggestionItem : ObservableObject
 {
     public MatchSuggestion Suggestion { get; }
 
-    public string Title => Suggestion.Year.HasValue
-        ? $"{Suggestion.Title} ({Suggestion.Year})"
-        : Suggestion.Title;
+    public string Title => Suggestion.Title;
 
     public string ProviderName => Suggestion.ProviderName;
     public double ConfidencePercent => Suggestion.Confidence * 100;
     public string ConfidenceText => $"{ConfidencePercent:F0}%";
     public string Description => Suggestion.MetadataSummary ?? string.Empty;
+    public string DetailsText => string.Join(
+        " · ",
+        new[]
+        {
+            Suggestion.Country,
+            Suggestion.Network,
+            Suggestion.Year.HasValue ? $"Premiered {Suggestion.Year}" : null,
+            Suggestion.Status
+        }.Where(value => !string.IsNullOrWhiteSpace(value)));
+    public bool HasDetails => !string.IsNullOrWhiteSpace(DetailsText);
+    public string EpisodeTitle => Suggestion.EpisodeTitle ?? string.Empty;
+    public bool HasEpisodeTitle => !string.IsNullOrWhiteSpace(EpisodeTitle);
+    public bool HasArtwork => Uri.TryCreate(Suggestion.PosterUrl, UriKind.Absolute, out _);
+    public string AccessibleName => string.Join(
+        ", ",
+        new[] { Title, DetailsText, EpisodeTitle, ProviderName }
+            .Where(value => !string.IsNullOrWhiteSpace(value)));
 
     /// <summary>
     /// Artwork URL from the provider, if available.
     /// </summary>
-    public string? ArtworkUrl { get; set; }
+    public string? ArtworkUrl => Suggestion.PosterUrl;
 
     public MatchSuggestionItem(MatchSuggestion suggestion)
     {

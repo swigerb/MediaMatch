@@ -6,6 +6,7 @@ using FluentAssertions;
 using MediaMatch.Core.Configuration;
 using MediaMatch.Core.Providers;
 using MediaMatch.Infrastructure.Http;
+using MediaMatch.Infrastructure.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -40,6 +41,42 @@ public sealed partial class MediaMatchHttpClientTests
             Exception? exception,
             Func<TState, Exception?, string> formatter) =>
             Messages.Add(formatter(state, exception));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendAsync_Exhausted429_RecordsOnlyForCaptureScope(
+        bool captureUnavailable)
+    {
+        var handler = new Mock<HttpMessageHandler>(MockBehavior.Strict);
+        handler.Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.TooManyRequests));
+        using var httpClient = new HttpClient(handler.Object, disposeHandler: false);
+        var diagnostics = new ProviderFailureDiagnostics();
+        var sut = new MediaMatchHttpClient(
+            httpClient,
+            NullLogger<MediaMatchHttpClient>.Instance,
+            maxRetries: 0,
+            failureDiagnostics: diagnostics,
+            providerName: "test-provider");
+        using var scope = diagnostics.BeginScope(captureUnavailable);
+
+        var result = await sut.GetAsync<TestPayload>("https://test.local/api");
+
+        result.Should().BeNull();
+        scope.Failures.Should().HaveCount(captureUnavailable ? 1 : 0);
+        if (captureUnavailable)
+        {
+            scope.Failures.Should().ContainSingle(failure =>
+                failure.ProviderName == "test-provider" &&
+                failure.Kind == ProviderFailureKind.Unavailable &&
+                failure.HttpStatusCode == HttpStatusCode.TooManyRequests);
+        }
     }
 
     private static Mock<HttpMessageHandler> CreateMockHandler(HttpStatusCode statusCode, object? content = null)

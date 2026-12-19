@@ -883,6 +883,32 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void MatchSelection_ArtworkFailureKeepsFallbackAndCompactDetailsReachable()
+    {
+        var xaml = Read("src/MediaMatch.App/Dialogs/MatchSelectionDialog.xaml");
+        var console = Read("src/Shared/Uno/NativeConsoleInteraction.cs");
+
+        xaml.Should().Contain("ImageFailed=\"ArtworkImage_Failed\"")
+            .And.Contain("<ScrollViewer")
+            .And.NotContain("MinWidth=\"440\"");
+        console.Should().Contain("image.ImageFailed")
+            .And.NotContain("MinWidth = 440");
+        xaml.Should().NotContain("TextTrimming=\"CharacterEllipsis\"");
+    }
+
+    [Fact]
+    public void HomePage_SourceOnlyRowActionsKeepTheInvokingRowTarget()
+    {
+        var xaml = Read("src/MediaMatch.App/Pages/HomePage.xaml");
+        var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
+
+        xaml.Should().Contain(
+            "IsEnabled=\"{x:Bind CanEditFormat, Mode=OneWay}\"");
+        codeBehind.Should().Contain("pair.Source ?? pair.Review")
+            .And.Contain("pair.Source?.CurrentPath");
+    }
+
+    [Fact]
     public void SfvPanel_UsesControlLocalVisibilityWithoutSwallowingBindingErrors()
     {
         var xaml = Read("src/MediaMatch.App/Controls/SfvPanel.xaml");
@@ -1115,6 +1141,40 @@ public sealed class WinUiSafetyRegressionTests
         var stateRootName = (string?)modeStates.Parent!.Parent!.Attribute(xamlNamespace + "Name");
         stateRootName.Should().Be("HomeLayoutRoot",
             "GoToState(Page, ...) resolves groups on the page's content root, not the Page");
+    }
+
+    [Fact]
+    public void HomePage_RowMenu_ExposesEveryIssue221ActionAndStableTarget()
+    {
+        var document = XDocument.Parse(Read("src/MediaMatch.App/Pages/HomePage.xaml"));
+        var identifiers = document.Descendants()
+            .Where(element => element.Name.LocalName == "MenuFlyoutItem")
+            .Select(element =>
+                (string?)element.Attribute("AutomationProperties.AutomationId"))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
+        var expected = new[]
+        {
+            "EditMatchRowMenuItem",
+            "EditDestinationFilenameRowMenuItem",
+            "EditFormatRowMenuItem",
+            "RematchReviewRowMenuItem",
+            "MoveReviewRowUpMenuItem",
+            "MoveReviewRowDownMenuItem",
+            "RevealReviewRowMenuItem",
+            "InspectRenameFileMediaInfo",
+            "RemoveReviewRowMenuItem"
+        };
+        identifiers.Should().Contain(expected);
+        document.Descendants()
+            .Where(element =>
+                element.Name.LocalName == "MenuFlyoutItem" &&
+                expected.Contains(
+                    (string?)element.Attribute("AutomationProperties.AutomationId") ?? string.Empty))
+            .Should().OnlyContain(element =>
+                (string?)element.Attribute("Tag") ==
+                "{x:Bind Key, Mode=OneWay}");
     }
 
     [Fact]
@@ -2014,7 +2074,9 @@ public sealed class WinUiSafetyRegressionTests
         presetEditor.Should().Contain("ViewModel.RenamePattern = expression");
 
         var homeViewModel = Read("src/MediaMatch.App/ViewModels/HomeViewModel.cs");
-        var start = homeViewModel.IndexOf("private async Task EditFormatAsync()", StringComparison.Ordinal);
+        var start = homeViewModel.IndexOf(
+            "private async Task EditFormatCoreAsync",
+            StringComparison.Ordinal);
         start.Should().BeGreaterThan(0);
         var end = homeViewModel.IndexOf("[RelayCommand]", start, StringComparison.Ordinal);
         var editFormat = homeViewModel[start..end];
@@ -2471,7 +2533,7 @@ public sealed class WinUiSafetyRegressionTests
         var xamlNamespace = XNamespace.Get(
             "http://schemas.microsoft.com/winfx/2006/xaml");
 
-        liveRegions.Should().HaveCount(31);
+        liveRegions.Should().HaveCount(32);
         liveRegions.Select(region =>
                 (string?)region.Attribute(xamlNamespace + "Name"))
             .Should().OnlyContain(name => name != null,

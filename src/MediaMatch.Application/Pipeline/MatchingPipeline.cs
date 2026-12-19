@@ -24,6 +24,7 @@ namespace MediaMatch.Application.Pipeline;
 public sealed class MatchingPipeline :
     IMatchingPipeline,
     IExactMatchingPipeline,
+    IManualMatchSearchPipeline,
     IParsedMetadataMatchingPipeline,
     IOptionsMatchingPipeline
 {
@@ -36,6 +37,7 @@ public sealed class MatchingPipeline :
     private readonly AppSettings? _appSettings;
     private readonly IMediaProviderRegistry? _providerRegistry;
     private readonly TieredMetadataResolver? _tieredResolver;
+    private readonly IProviderFailureDiagnostics? _failureDiagnostics;
     private readonly ILogger<MatchingPipeline> _logger;
 
     /// <summary>Confidence threshold above which we short-circuit and stop searching.</summary>
@@ -57,7 +59,8 @@ public sealed class MatchingPipeline :
         ILogger<MatchingPipeline>? logger = null,
         AppSettings? appSettings = null,
         IMediaProviderRegistry? providerRegistry = null,
-        TieredMetadataResolver? tieredResolver = null)
+        TieredMetadataResolver? tieredResolver = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(episodeProviders);
         ArgumentNullException.ThrowIfNull(movieProviders);
@@ -71,6 +74,7 @@ public sealed class MatchingPipeline :
         _appSettings = appSettings;
         _providerRegistry = providerRegistry;
         _tieredResolver = tieredResolver;
+        _failureDiagnostics = failureDiagnostics;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
 
@@ -89,7 +93,8 @@ public sealed class MatchingPipeline :
         EpisodeMatcher episodeMatcher,
         IEnumerable<IEpisodeProvider> episodeProviders,
         IEnumerable<IMovieProvider> movieProviders,
-        ILogger<MatchingPipeline>? logger = null)
+        ILogger<MatchingPipeline>? logger = null,
+        IProviderFailureDiagnostics? failureDiagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(detector);
         ArgumentNullException.ThrowIfNull(releaseParser);
@@ -99,6 +104,7 @@ public sealed class MatchingPipeline :
         _episodeProviders = episodeProviders.ToList();
         _movieProviders = movieProviders.ToList();
         _logger = logger ?? NullLogger<MatchingPipeline>.Instance;
+        _failureDiagnostics = failureDiagnostics;
         _enableOpportunisticMode = true;
         _opportunisticMatcher = new OpportunisticMatcher(_episodeProviders, _movieProviders, logger: null);
     }
@@ -313,6 +319,8 @@ public sealed class MatchingPipeline :
             mergedSeriesInfo.Country,
             mergedSeriesInfo.Overview,
             mergedSeriesInfo.PosterUrl,
+            mergedSeriesInfo.StartDate?.Year,
+            mergedSeriesInfo.Status,
             ExternalIds: mergedSeriesInfo.ExternalIds,
             ProviderKey: selectedSeries.ProviderKey);
         return new MatchResult(
@@ -347,6 +355,296 @@ public sealed class MatchingPipeline :
         return providers
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyList<MatchIdentity>> SearchByTitleAsync(
+        string filePath,
+        string query,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(query);
+        var (detection, episodeHint) =
+            DetectWithEpisodeIdentity(filePath, new MatchingOptions());
+        if (detection.MediaType is not (MediaType.Movie or MediaType.TvSeries or MediaType.Anime))
+            return [];
+
+        var candidates = new List<MatchIdentity>();
+        using var failureScope = _failureDiagnostics?.BeginScope(
+            captureUnavailable: true);
+        var attemptedProviders = 0;
+        var successfulProviders = 0;
+        var registeredProviders = _providerRegistry?.GetProviders(
+                detection.MediaType == MediaType.Movie
+                    ? MediaKinds.Movie
+                    : detection.MediaType == MediaType.Anime
+                        ? MediaKinds.Anime
+                        : MediaKinds.TvEpisode)
+            .Where(provider => provider.IsConfigured)
+            .ToArray() ?? [];
+        var legacyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (detection.MediaType == MediaType.Movie)
+        {
+            foreach (var provider in _movieProviders.Where(IsConfigured))
+            {
+                ct.ThrowIfCancellationRequested();
+                attemptedProviders++;
+                var key = GetProviderId(provider);
+                if (!string.IsNullOrWhiteSpace(key))
+                    legacyKeys.Add(key);
+                var failuresBefore = failureScope?.Failures.Count ?? 0;
+                try
+                {
+                    var movies = await provider
+                        .SearchAsync(query.Trim(), detection.ReleaseInfo.Year, ct)
+                        .ConfigureAwait(false);
+                    foreach (var movie in movies.Take(10))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        MovieInfo? info = null;
+                        try
+                        {
+                            info = await provider
+                                .GetMovieInfoAsync(movie, ct)
+                                .ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(
+                                ex,
+                                "Movie provider {Provider} could not enrich manual search result",
+                                provider.Name);
+                        }
+
+                        candidates.Add(new MatchIdentity(
+                            MediaType.Movie,
+                            movie.Name,
+                            movie.Year,
+                            null,
+                            null,
+                            null,
+                            provider.Name,
+                            movie.ProviderId ??
+                                movie.TmdbId?.ToString() ??
+                                movie.ImdbId,
+                            Confidence: 1f,
+                            Synopsis: info?.Overview,
+                            PosterUrl: info?.PosterUrl,
+                            PremiereYear: movie.Year,
+                            ProviderKey: key));
+                    }
+                    if (failureScope is null ||
+                        failureScope.Failures.Count == failuresBefore)
+                    {
+                        successfulProviders++;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Movie provider {Provider} failed manual title search",
+                        provider.Name);
+                }
+            }
+        }
+        else if (detection.ReleaseInfo.SeasonEpisode is { } fileIdentity ||
+                 episodeHint.HasIdentity)
+        {
+            foreach (var provider in _episodeProviders.Where(IsConfigured))
+            {
+                ct.ThrowIfCancellationRequested();
+                attemptedProviders++;
+                var key = GetProviderId(provider);
+                if (!string.IsNullOrWhiteSpace(key))
+                    legacyKeys.Add(key);
+                var failuresBefore = failureScope?.Failures.Count ?? 0;
+                try
+                {
+                    var seriesResults = await provider
+                        .SearchAsync(query.Trim(), ct)
+                        .ConfigureAwait(false);
+                    foreach (var series in seriesResults.Take(10))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var episodes = await provider
+                            .GetEpisodesAsync(series, ct: ct)
+                            .ConfigureAwait(false);
+                        var episode = detection.ReleaseInfo.SeasonEpisode is { } parsedIdentity
+                            ? MetadataProviderChain.FindEpisodeRange(parsedIdentity, episodes)
+                            : episodeHint.Match(episodes);
+                        if (episode is null)
+                            continue;
+
+                        SeriesInfo? info = null;
+                        try
+                        {
+                            info = await provider
+                                .GetSeriesInfoAsync(series, ct)
+                                .ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(
+                                ex,
+                                "Episode provider {Provider} could not enrich manual search result",
+                                provider.Name);
+                        }
+
+                        candidates.Add(new MatchIdentity(
+                            detection.MediaType,
+                            series.Name,
+                            info?.StartDate?.Year,
+                            episode.Season,
+                            episode.EpisodeNumber,
+                            episode.Title,
+                            provider.Name,
+                            series.StableId,
+                            episode.EndEpisode,
+                            1f,
+                            info?.Network,
+                            info?.Country,
+                            info?.Overview,
+                            info?.PosterUrl,
+                            info?.StartDate?.Year,
+                            info?.Status,
+                            ProviderKey: key));
+                    }
+                    if (failureScope is null ||
+                        failureScope.Failures.Count == failuresBefore)
+                    {
+                        successfulProviders++;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Episode provider {Provider} failed manual title search",
+                        provider.Name);
+                }
+            }
+        }
+
+        foreach (var provider in registeredProviders.Where(provider =>
+                     !legacyKeys.Contains(provider.Id)))
+        {
+            ct.ThrowIfCancellationRequested();
+            attemptedProviders++;
+            var failuresBefore = failureScope?.Failures.Count ?? 0;
+            try
+            {
+                var kind = detection.MediaType == MediaType.Movie
+                    ? MediaKinds.Movie
+                    : detection.MediaType == MediaType.Anime
+                        ? MediaKinds.Anime
+                        : MediaKinds.TvEpisode;
+                var results = await provider
+                    .SearchAsync(
+                        new MediaSearchQuery(
+                            query.Trim(),
+                            kind,
+                            detection.ReleaseInfo.Year,
+                            detection.ReleaseInfo.SeasonEpisode?.Season,
+                            detection.ReleaseInfo.SeasonEpisode?.Episode),
+                        ct)
+                    .ConfigureAwait(false);
+                foreach (var candidate in results.Take(10))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (detection.MediaType == MediaType.Movie)
+                    {
+                        candidates.Add(new MatchIdentity(
+                            MediaType.Movie,
+                            candidate.Title,
+                            candidate.PremiereYear,
+                            null,
+                            null,
+                            candidate.EpisodeTitle,
+                            provider.DisplayName,
+                            candidate.ProviderId,
+                            Confidence: 1f,
+                            Network: candidate.NetworkOrStudio,
+                            Country: candidate.Country,
+                            Synopsis: candidate.ShortOverview,
+                            PremiereYear: candidate.PremiereYear,
+                            Status: candidate.Status,
+                            ExternalIds: candidate.Ids,
+                            ProviderKey: provider.Id));
+                        continue;
+                    }
+
+                    if (detection.ReleaseInfo.SeasonEpisode is null &&
+                        !episodeHint.HasIdentity)
+                    {
+                        continue;
+                    }
+
+                    var episodes = await provider
+                        .GetEpisodesAsync(candidate, ct: ct)
+                        .ConfigureAwait(false);
+                    var episode = detection.ReleaseInfo.SeasonEpisode is { } parsedIdentity
+                        ? MetadataProviderChain.FindEpisodeRange(parsedIdentity, episodes)
+                        : episodeHint.Match(episodes);
+                    if (episode is null)
+                        continue;
+
+                    candidates.Add(new MatchIdentity(
+                        detection.MediaType,
+                        candidate.Title,
+                        candidate.PremiereYear,
+                        episode.Season,
+                        episode.EpisodeNumber,
+                        episode.Title,
+                        provider.DisplayName,
+                        candidate.ProviderSeriesId ?? candidate.ProviderId,
+                        episode.EndEpisode,
+                        1f,
+                        candidate.NetworkOrStudio,
+                        candidate.Country,
+                        candidate.ShortOverview,
+                        PremiereYear: candidate.PremiereYear,
+                        Status: candidate.Status,
+                        ExternalIds: candidate.Ids,
+                        ProviderKey: provider.Id));
+                }
+                if (failureScope is null ||
+                    failureScope.Failures.Count == failuresBefore)
+                {
+                    successfulProviders++;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Unified provider {Provider} failed manual title search",
+                    provider.DisplayName);
+            }
+        }
+
+        if (attemptedProviders > 0 &&
+            successfulProviders == 0 &&
+            candidates.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "All configured metadata providers failed the manual title search.");
+        }
+
+        return candidates
+            .Where(candidate => !string.IsNullOrWhiteSpace(candidate.ProviderId))
+            .GroupBy(candidate => string.Join(
+                    '\u001f',
+                    candidate.ProviderKey ?? candidate.ProviderSource,
+                    candidate.ProviderId,
+                    candidate.Title),
+                StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Take(25)
+            .ToList()
+            .AsReadOnly();
     }
 
     /// <summary>Gets the unified provider IDs addressable by automatic datasource selection.</summary>

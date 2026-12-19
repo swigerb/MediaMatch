@@ -10,10 +10,13 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
     public IReadOnlyList<ProviderFailure> CurrentFailures =>
         _current.Value?.Snapshot() ?? [];
 
-    public IProviderFailureScope BeginScope()
+    public IProviderFailureScope BeginScope() =>
+        BeginScope(captureUnavailable: false);
+
+    public IProviderFailureScope BeginScope(bool captureUnavailable)
     {
         var previous = _current.Value;
-        var current = new FailureContext();
+        var current = new FailureContext(captureUnavailable);
         _current.Value = current;
         return new Scope(this, previous, current);
     }
@@ -32,10 +35,25 @@ public sealed class ProviderFailureDiagnostics : IProviderFailureDiagnostics
             configurationKey));
     }
 
-    private sealed class FailureContext
+    public void RecordUnavailable(
+        string providerName,
+        HttpStatusCode? statusCode = null)
+    {
+        if (_current.Value?.CaptureUnavailable == true)
+        {
+            Record(new ProviderFailure(
+                providerName,
+                ProviderFailureKind.Unavailable,
+                statusCode));
+        }
+    }
+
+    private sealed class FailureContext(bool captureUnavailable)
     {
         private readonly List<ProviderFailure> _failures = [];
         private readonly Lock _gate = new();
+
+        public bool CaptureUnavailable { get; } = captureUnavailable;
 
         public void Add(ProviderFailure failure)
         {

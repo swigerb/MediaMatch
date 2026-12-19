@@ -35,12 +35,34 @@ public partial class MatchSelectionViewModel : ObservableObject
     [ObservableProperty]
     public partial string? SelectedMediaTypeName { get; set; }
 
+    [ObservableProperty]
+    public partial string ManualSearchQuery { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsSearching { get; set; }
+
+    [ObservableProperty]
+    public partial string SearchStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ApplySeriesChoice { get; set; }
+
     public bool IsProviderIdOnly { get; private set; }
 
     public bool RequiresMediaTypeSelection =>
         IsProviderIdOnly && DetectedMediaType == MediaType.Unknown;
 
     public bool HasProviderNames => ProviderNames.Count > 0;
+
+    public bool CanSearch =>
+        !IsProviderIdOnly &&
+        !string.IsNullOrWhiteSpace(ManualSearchQuery) &&
+        !IsSearching &&
+        _searchByTitle is not null;
+
+    public bool CanApplySeriesChoice =>
+        !IsProviderIdOnly &&
+        DetectedMediaType is MediaType.TvSeries or MediaType.Anime;
 
     public bool CanUsePrimaryButton => HasValidProviderId ||
         (!IsProviderIdOnly &&
@@ -63,15 +85,19 @@ public partial class MatchSelectionViewModel : ObservableObject
         ? "Exact provider ID"
         : "Provider ID override";
 
+    public string ProviderIdOverrideHeader => string.IsNullOrWhiteSpace(ProviderId)
+        ? "Provider ID override"
+        : $"Provider ID override (using {ProviderId.Trim()})";
+
     public string ProviderIdDescription => IsProviderIdOnly
         ? "Choose a configured datasource and enter its exact title ID."
         : "Use an exact ID instead of selecting a search result. The chosen datasource is used without fallback.";
 
     public string ProviderIdPlaceholder => UsesWikidataQid
-        ? "Q83495"
+        ? "Example: Q83495"
         : UsesOmdbImdbId
-            ? "tt0903747"
-            : "11538";
+            ? "Example: tt0903747"
+            : "Example: 11538";
 
     public string ProviderIdLocationHelp => UsesWikidataQid
         ? "Enter the film's canonical Wikidata QID: uppercase Q followed by a positive whole number, for example Q83495."
@@ -132,7 +158,23 @@ public partial class MatchSelectionViewModel : ObservableObject
     private MediaType DetectedMediaType { get; set; }
 
     private readonly Dictionary<MediaType, string[]> _exactProviderNames = [];
+    private Func<string, string, CancellationToken, Task<IReadOnlyList<MatchIdentity>>>?
+        _searchByTitle;
+    private Action<Exception>? _searchFailureLogger;
+    private CancellationTokenSource? _searchCancellation;
+    private int _searchVersion;
     private bool _isLoadingSuggestions;
+
+    /// <summary>Configures the in-dialog manual metadata search.</summary>
+    public void ConfigureManualSearch(
+        Func<string, string, CancellationToken, Task<IReadOnlyList<MatchIdentity>>> searchByTitle,
+        Action<Exception>? searchFailureLogger = null)
+    {
+        ArgumentNullException.ThrowIfNull(searchByTitle);
+        _searchByTitle = searchByTitle;
+        _searchFailureLogger = searchFailureLogger;
+        OnPropertyChanged(nameof(CanSearch));
+    }
 
     /// <summary>
     /// Loads match suggestions into the observable collection.
@@ -158,6 +200,10 @@ public partial class MatchSelectionViewModel : ObservableObject
             ProviderId = string.Empty;
             ValidationMessage = string.Empty;
             SelectedSelection = null;
+            ManualSearchQuery = string.Empty;
+            SearchStatus = string.Empty;
+            ApplySeriesChoice = false;
+            CancelManualSearch();
 
             var loadedSuggestions = suggestions.ToList();
             var confidenceCounts = loadedSuggestions
@@ -209,7 +255,83 @@ public partial class MatchSelectionViewModel : ObservableObject
             ValidationMessage = "No configured exact-ID providers are available for this file.";
         }
 
+        OnPropertyChanged(nameof(CanSearch));
+        OnPropertyChanged(nameof(CanApplySeriesChoice));
         OnPropertyChanged(nameof(CanUsePrimaryButton));
+    }
+
+    /// <summary>Runs a stale-safe manual title search.</summary>
+    public async Task<bool> SearchAsync()
+    {
+        if (_searchByTitle is null ||
+            IsProviderIdOnly ||
+            string.IsNullOrWhiteSpace(ManualSearchQuery))
+        {
+            return false;
+        }
+
+        CancelManualSearch();
+        var cancellation = new CancellationTokenSource();
+        _searchCancellation = cancellation;
+        var version = Interlocked.Increment(ref _searchVersion);
+        var query = ManualSearchQuery.Trim();
+        IsSearching = true;
+        SearchStatus = $"Searching for \"{query}\"...";
+        OnPropertyChanged(nameof(CanSearch));
+        try
+        {
+            var identities = await _searchByTitle(
+                    FileName,
+                    query,
+                    cancellation.Token)
+                .ConfigureAwait(true);
+            if (cancellation.IsCancellationRequested || version != _searchVersion)
+                return false;
+
+            var suggestions = identities
+                .Select(ToSuggestion)
+                .ToList();
+            ReplaceSuggestions(suggestions);
+            SearchStatus = suggestions.Count == 0
+                ? $"No matches found for \"{query}\"."
+                : $"Found {suggestions.Count} match(es) for \"{query}\".";
+            return true;
+        }
+        catch (OperationCanceledException)
+            when (cancellation.IsCancellationRequested)
+        {
+            // A newer query or dialog close owns the visible state.
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _searchFailureLogger?.Invoke(ex);
+            if (!cancellation.IsCancellationRequested && version == _searchVersion)
+                SearchStatus = $"Search failed for \"{query}\". Try another title.";
+            return false;
+        }
+        finally
+        {
+            if (version == _searchVersion)
+            {
+                IsSearching = false;
+                OnPropertyChanged(nameof(CanSearch));
+            }
+            if (ReferenceEquals(_searchCancellation, cancellation))
+                _searchCancellation = null;
+            cancellation.Dispose();
+        }
+    }
+
+    /// <summary>Cancels obsolete manual queries and prevents them from updating the dialog.</summary>
+    public void CancelManualSearch()
+    {
+        Interlocked.Increment(ref _searchVersion);
+        var cancellation = _searchCancellation;
+        _searchCancellation = null;
+        cancellation?.Cancel();
+        IsSearching = false;
+        OnPropertyChanged(nameof(CanSearch));
     }
 
     /// <summary>Selects a ranked candidate instead of the direct-ID override.</summary>
@@ -343,7 +465,7 @@ public partial class MatchSelectionViewModel : ObservableObject
             null,
             SelectedMatch.ProviderName,
             SelectedMatch.ProviderId,
-            ProviderKey: SelectedMatch.ProviderKey);
+            ProviderKey: SelectedMatch.ProviderKey ?? SelectedMatch.ProviderName);
         selection = MatchSelection.FromIdentity(identity);
         SelectedSelection = selection;
         return true;
@@ -356,6 +478,25 @@ public partial class MatchSelectionViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(value))
             SelectedMatch = null;
         OnPropertyChanged(nameof(CanUsePrimaryButton));
+        OnPropertyChanged(nameof(ProviderIdOverrideHeader));
+        OnPropertyChanged(nameof(CanApplySeriesChoice));
+    }
+
+    partial void OnManualSearchQueryChanged(string value)
+    {
+        if (_isLoadingSuggestions)
+        {
+            OnPropertyChanged(nameof(CanSearch));
+            return;
+        }
+
+        CancelManualSearch();
+        SearchStatus = string.Empty;
+        SelectedMatch = null;
+        SelectedSelection = null;
+        Suggestions.Clear();
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
+        OnPropertyChanged(nameof(CanSearch));
     }
 
     partial void OnValidationMessageChanged(string value) =>
@@ -510,6 +651,43 @@ public partial class MatchSelectionViewModel : ObservableObject
         OnPropertyChanged(nameof(HasProviderNames));
         OnPropertyChanged(nameof(CanUsePrimaryButton));
     }
+
+    private void ReplaceSuggestions(IReadOnlyList<MatchSuggestion> suggestions)
+    {
+        Suggestions.Clear();
+        SelectedMatch = null;
+        SelectedSelection = null;
+        ProviderId = string.Empty;
+        ValidationMessage = string.Empty;
+        var confidenceCounts = suggestions
+            .GroupBy(suggestion => Math.Round(suggestion.Confidence, 6))
+            .ToDictionary(
+                group => group.Key,
+                group => group.Count());
+        foreach (var suggestion in suggestions)
+        {
+            Suggestions.Add(new MatchSuggestionItem(
+                suggestion,
+                confidenceCounts[Math.Round(suggestion.Confidence, 6)] == 1));
+        }
+        OnPropertyChanged(nameof(CanUsePrimaryButton));
+    }
+
+    private static MatchSuggestion ToSuggestion(MatchIdentity identity) =>
+        new(
+            identity.ProviderSource,
+            identity.Confidence ?? 1,
+            identity.Title,
+            identity.Year ?? identity.PremiereYear,
+            identity.DisplayText,
+            identity.ProviderId,
+            identity.Network,
+            identity.Country,
+            identity.Synopsis,
+            identity.PosterUrl,
+            identity.ProviderKey,
+            identity.Status,
+            identity.EpisodeTitle);
 }
 
 /// <summary>
@@ -536,8 +714,9 @@ public partial class MatchSuggestionItem : ObservableObject
                 Suggestion.Country,
                 Suggestion.Network,
                 Suggestion.Year.HasValue
-                    ? $"Premiered {Suggestion.Year.Value}"
-                    : null
+                    ? $"Premiered {Suggestion.Year.Value.ToString(CultureInfo.InvariantCulture)}"
+                    : null,
+                Suggestion.Status
             };
             return string.Join(
                 " · ",
@@ -546,6 +725,9 @@ public partial class MatchSuggestionItem : ObservableObject
     }
 
     public bool HasDetails => !string.IsNullOrWhiteSpace(DetailsText);
+
+    public string EpisodeTitle => Suggestion.EpisodeTitle ?? string.Empty;
+    public bool HasEpisodeTitle => !string.IsNullOrWhiteSpace(EpisodeTitle);
 
     public string Description
     {
@@ -586,7 +768,19 @@ public partial class MatchSuggestionItem : ObservableObject
             ? artworkUri
             : null;
 
-    public bool HasArtwork => ArtworkUri is not null;
+    public bool HasArtwork => ArtworkUri is not null && !_artworkFailed;
+
+    private bool _artworkFailed;
+
+    /// <summary>Replaces artwork that could not be decoded with the accessible placeholder.</summary>
+    public void MarkArtworkFailed()
+    {
+        if (_artworkFailed)
+            return;
+
+        _artworkFailed = true;
+        OnPropertyChanged(nameof(HasArtwork));
+    }
 
     public string AccessibleName
     {
@@ -600,6 +794,7 @@ public partial class MatchSuggestionItem : ObservableObject
                 new[]
                 {
                     Title,
+                    HasEpisodeTitle ? $"Episode: {EpisodeTitle}" : null,
                     DetailsText,
                     Description,
                     provider

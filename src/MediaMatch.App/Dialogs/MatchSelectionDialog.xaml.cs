@@ -1,3 +1,4 @@
+using MediaMatch.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -12,6 +13,7 @@ namespace MediaMatch.App.Dialogs;
 public sealed partial class MatchSelectionDialog : ContentDialog
 {
     public MatchSelectionViewModel ViewModel { get; }
+    public bool WasConfirmedByDoubleTap { get; private set; }
 
     public MatchSelectionDialog(MatchSelectionViewModel viewModel)
     {
@@ -20,10 +22,15 @@ public sealed partial class MatchSelectionDialog : ContentDialog
         SuggestionsList.Visibility = ViewModel.IsProviderIdOnly
             ? Visibility.Collapsed
             : Visibility.Visible;
+        ProviderIdOverride.IsExpanded = ViewModel.IsProviderIdOnly;
+        ManualSearchPanel.Visibility = ViewModel.IsProviderIdOnly
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         ProviderIdMediaType.Visibility = ViewModel.RequiresMediaTypeSelection
             ? Visibility.Visible
             : Visibility.Collapsed;
         Opened += MatchSelectionDialog_Opened;
+        Closed += MatchSelectionDialog_Closed;
         PrimaryButtonClick += OnPrimaryButtonClick;
     }
 
@@ -40,10 +47,12 @@ public sealed partial class MatchSelectionDialog : ContentDialog
         }
         else if (string.IsNullOrWhiteSpace(ViewModel.SelectedProviderName))
         {
+            ProviderIdOverride.IsExpanded = true;
             ProviderIdDatasource.Focus(FocusState.Programmatic);
         }
         else
         {
+            ProviderIdOverride.IsExpanded = true;
             ProviderIdInput.Focus(FocusState.Programmatic);
         }
     }
@@ -63,7 +72,16 @@ public sealed partial class MatchSelectionDialog : ContentDialog
         {
             SuggestionsList.Focus(FocusState.Programmatic);
         }
+        else
+        {
+            ManualSearchInput.Focus(FocusState.Programmatic);
+        }
     }
+
+    private void MatchSelectionDialog_Closed(
+        ContentDialog sender,
+        ContentDialogClosedEventArgs args) =>
+        ViewModel.CancelManualSearch();
 
     private void SuggestionsList_SelectionChanged(
         object sender,
@@ -87,6 +105,75 @@ public sealed partial class MatchSelectionDialog : ContentDialog
             SuggestionsList.SelectedItem = null;
     }
 
+    private void ArtworkImage_Failed(object sender, ExceptionRoutedEventArgs args)
+    {
+        if (sender is FrameworkElement { DataContext: MatchSuggestionItem item })
+            item.MarkArtworkFailed();
+    }
+
+    private async void ManualSearch_Click(object sender, RoutedEventArgs args) =>
+        await RunManualSearchAsync();
+
+    private async void ManualSearchInput_KeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != Windows.System.VirtualKey.Enter || !ViewModel.CanSearch)
+            return;
+
+        args.Handled = true;
+        await RunManualSearchAsync();
+    }
+
+    private async Task RunManualSearchAsync()
+    {
+        var search = ViewModel.SearchAsync();
+        LiveRegionAnnouncer.Raise(
+            ManualSearchStatusText,
+            $"Searching for \"{ViewModel.ManualSearchQuery.Trim()}\".");
+        if (!await search)
+            return;
+        LiveRegionAnnouncer.Raise(
+            ManualSearchStatusText,
+            ViewModel.SearchStatus);
+        if (ViewModel.Suggestions.Count > 0)
+            SuggestionsList.Focus(FocusState.Programmatic);
+        else
+            ManualSearchInput.Focus(FocusState.Programmatic);
+    }
+
+    private void SuggestionsList_DoubleTapped(
+        object sender,
+        DoubleTappedRoutedEventArgs args)
+    {
+        if (!TryGetDoubleTappedSuggestion(
+                args.OriginalSource as DependencyObject,
+                out var item))
+            return;
+
+        ViewModel.SelectCandidate(item.Suggestion);
+        if (ViewModel.TryCreateSelection(out _))
+        {
+            WasConfirmedByDoubleTap = true;
+            Hide();
+        }
+    }
+
+    private static bool TryGetDoubleTappedSuggestion(
+        DependencyObject? source,
+        out MatchSuggestionItem suggestion)
+    {
+        suggestion = null!;
+        for (var element = source; element is not null; element =
+                 VisualTreeHelper.GetParent(element))
+        {
+            if (element is ListViewItem { Content: MatchSuggestionItem item })
+            {
+                suggestion = item;
+                return true;
+            }
+        }
+        return false;
+    }
+
     public InputScope CreateProviderIdInputScope(bool usesStringProviderId)
     {
         var scope = new InputScope();
@@ -101,6 +188,9 @@ public sealed partial class MatchSelectionDialog : ContentDialog
 
     public bool HasValidationMessage(string message) =>
         !string.IsNullOrWhiteSpace(message);
+
+    public Visibility HasText(string? value) =>
+        BoolToVisibility(!string.IsNullOrWhiteSpace(value));
 
     public static Visibility BoolToVisibility(bool value) =>
         value ? Visibility.Visible : Visibility.Collapsed;
