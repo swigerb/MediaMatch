@@ -76,7 +76,7 @@
                     <Border Grid.Row="3" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + Z" />
                     </Border>
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="Undo the completed batch" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="Revert the completed batch" VerticalAlignment="Center" />
 
                     <Border Grid.Row="4" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="F5" />

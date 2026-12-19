@@ -209,12 +209,12 @@
                     Visibility="{x:Bind ViewModel.HasCompletedBatch, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
                     AutomationProperties.AutomationId="CompletedBatchActionStrip">
                     <Button
-                        Content="Undo Batch"
+                        Content="Revert Batch"
                         Style="{StaticResource CompletedActionButtonStyle}"
                         Command="{x:Bind ViewModel.UndoLastCommand}"
-                        ToolTipService.ToolTip="Undo only this completed batch (Ctrl+Z)"
-                        AutomationProperties.Name="Undo this completed batch"
-                        AutomationProperties.AutomationId="UndoBatchButton"
+                        ToolTipService.ToolTip="Revert only this completed batch (Ctrl+Z)"
+                        AutomationProperties.Name="Revert this completed batch"
+                        AutomationProperties.AutomationId="RevertBatchButton"
                         AutomationProperties.AcceleratorKey="Control+Z" />
                     <Button
                         Content="Open Folder"

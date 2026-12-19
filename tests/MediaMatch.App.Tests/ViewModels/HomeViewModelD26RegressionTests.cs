@@ -115,6 +115,7 @@ public sealed class HomeViewModelD26RegressionTests
                 .ReturnsAsync(entries);
             state.Undo.Setup(service => service.UndoSessionAsync(
                     sessionId,
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new UndoSessionResult(
                     entries.Select(entry => new UndoEntryResult(
@@ -126,13 +127,13 @@ public sealed class HomeViewModelD26RegressionTests
                         .ToList()));
             var history = new HistoryViewModel(
                 state.Undo.Object,
-                confirmRevertSession: _ => Task.FromResult(true));
+                confirmRevertSession: (_, _) => Task.FromResult(true));
             await history.LoadHistoryCommand.ExecuteAsync(null);
             history.SelectedSession = history.Sessions.Single();
 
             await history.RevertSelectedCommand.ExecuteAsync(null);
 
-            history.LastUndoSummary.Should().Be("Reverted 0 operations; 2 not undone.");
+            history.LastUndoSummary.Should().Be("Reverted 0 files; 2 not undone.");
             state.ViewModel.CanMatchFiles.Should().BeTrue();
             state.ViewModel.WorkflowGuidance.Should().Contain("Choose Match")
                 .And.NotContain("Select at least one");

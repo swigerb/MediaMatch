@@ -194,7 +194,8 @@ try {
             "PairedReviewDropArea",
             "EmptyStateArea",
             "RenameApplyButton",
-            "UndoSelectedSessionButton",
+            "RevertSessionButton",
+            "RevertCheckedFilesButton",
             "ClearHistoryButton",
             "SettingsTmdbApiKey",
             "SettingsSaveTmdbApiKey"
@@ -214,7 +215,11 @@ try {
                 "EmptyStateArea",
                 "RenameApplyButton"
             )
-            History = @("UndoSelectedSessionButton", "ClearHistoryButton")
+            History = @(
+                "RevertSessionButton",
+                "RevertCheckedFilesButton",
+                "ClearHistoryButton"
+            )
             Settings = @("SettingsTmdbApiKey", "SettingsSaveTmdbApiKey")
         }
     }
