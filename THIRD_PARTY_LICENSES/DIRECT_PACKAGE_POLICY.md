@@ -3,7 +3,7 @@
 Recorded for the direct package references in every tracked `src` and `tests`
 project, starting at review head `399d73aa8a8f0eb9f2a90eee44ad777e16072caf`
 and updated for .NET servicing and the shared Commands library. This record
-contains 41 direct package/SDK version pairs and supplements, but does not replace,
+contains 42 direct package/SDK version pairs and supplements, but does not replace,
 [`package-inventory.json`](package-inventory.json). The inventory preserves
 upstream license, copyright and NOTICE bytes for the audited Windows App and
 Commands and CLI graphs; this document additionally covers direct test and build-only
@@ -48,6 +48,7 @@ the policy file is first-party documentation and has no upstream hash.
 | Package | Version | License expression / file basis | Support decision |
 | --- | --- | --- | --- |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT expression | UP |
+| CommunityToolkit.WinUI.Controls.SettingsControls | 8.2.250402 | MIT expression | UP |
 | coverlet.collector | 10.1.1 | MIT expression | MTOOL; test-only |
 | FluentAssertions | 8.11.0 | Xceed Community License file; no SPDX expression | FA; test-only |
 | Microsoft.Data.Sqlite | 11.0.1 | MIT expression | D11 |

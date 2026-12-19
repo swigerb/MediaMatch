@@ -24,11 +24,12 @@
 
     <ScrollViewer x:Name="ShortcutScrollViewer" VerticalScrollBarVisibility="Auto"
                   IsTabStop="True"
+                  BorderThickness="0"
                   Padding="4"
                   UseSystemFocusVisuals="True"
                   AutomationProperties.Name="Keyboard shortcut list"
                   AutomationProperties.AutomationId="ShortcutScrollViewer">
-        <StackPanel MinWidth="440" Spacing="16">
+        <StackPanel MinWidth="0" Margin="0,0,0,8" Spacing="16">
             <TextBlock
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Style="{StaticResource BodyTextBlockStyle}"
@@ -69,7 +70,7 @@
                     <Border Grid.Row="2" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Delete" />
                     </Border>
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove selected files" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="Remove focused file" VerticalAlignment="Center" />
 
                     <Border Grid.Row="3" Style="{StaticResource ShortcutKeycapStyle}">
                         <TextBlock Text="Ctrl + Z" />

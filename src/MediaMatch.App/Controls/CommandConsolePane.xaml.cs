@@ -26,6 +26,7 @@ public sealed partial class CommandConsolePane : UserControl
     private int _trimmedOutputEntries;
     private bool _isDisposed;
 
+    public event EventHandler? ExpandRequested;
     public event EventHandler? ToggleRequested;
 
     public CommandConsolePane()
@@ -75,6 +76,15 @@ public sealed partial class CommandConsolePane : UserControl
 
     public void SetExecutor(IConsoleCommandExecutor executor) =>
         ViewModel.SetExecutor(executor);
+
+    public void SetHeightExpansionState(bool isExpanded)
+    {
+        ConsoleExpandButton.Label = isExpanded ? "Restore" : "Expand";
+        ConsoleExpandGlyph.Glyph = isExpanded ? "\uE73F" : "\uE740";
+        var name = isExpanded ? "Restore command console height" : "Expand command console";
+        ToolTipService.SetToolTip(ConsoleExpandButton, name);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ConsoleExpandButton, name);
+    }
 
     public void FocusInput()
     {
@@ -180,6 +190,9 @@ public sealed partial class CommandConsolePane : UserControl
 
     private void CommandConsolePane_SizeChanged(object sender, SizeChangedEventArgs e) =>
         UpdateConsoleEntryLayouts();
+
+    private void ConsoleExpandButton_Click(object sender, RoutedEventArgs e) =>
+        ExpandRequested?.Invoke(this, EventArgs.Empty);
 
     private void OutputList_ContainerContentChanging(
         ListViewBase sender,

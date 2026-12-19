@@ -29,6 +29,51 @@ public sealed class AboutAttributionModelTests
     }
 
     [Fact]
+    public void AboutViewModel_Description_ReportsOnlyShippedEndToEndCapabilities()
+    {
+        var viewModel = new AboutViewModel(new AboutAttributionModel(
+            CreateRegistry(includeConfiguredImdb: false)));
+
+        viewModel.Description.Should().Contain("TV episodes and movies")
+            .And.NotContain("music")
+            .And.NotContain("Move, Copy, or Symlink");
+    }
+
+    [Fact]
+    public void AboutAttributionModel_RequiredAndOptionalSources_UseStableRegistryOrder()
+    {
+        var registry = CreateRegistry(includeConfiguredImdb: true);
+
+        var model = new AboutAttributionModel(registry);
+
+        model.Sources.Select(source => source.ProviderId).Should().Equal(
+            "tvmaze",
+            "wikidata",
+            "anilist",
+            "jikan",
+            "tmdb",
+            "omdb",
+            "tvdb",
+            "nfo",
+            "xml",
+            "anidb",
+            "imdb-local");
+        model.Sources.SelectMany(source => source.Links)
+            .Select(link => link.AutomationId)
+            .Should().Contain(
+            [
+                "TvMazeSourceLink",
+                "TvMazeLicenseLink",
+                "WikidataSourceLink",
+                "WikidataLicenseLink",
+                "JikanSourceLink",
+                "MyAnimeListSourceLink",
+                "TmdbSourceLink",
+                "ImdbNonCommercialDatasetsLink"
+            ]);
+    }
+
+    [Fact]
     public void AboutAttributionModel_UnconfiguredImdbIndex_OmitsOptionalCredit()
     {
         var registry = CreateRegistry(includeConfiguredImdb: false);
@@ -85,12 +130,25 @@ public sealed class AboutAttributionModelTests
                 "Optional BYOK provider: TheTVDB. Metadata provided by TheTVDB.",
                 "https://thetvdb.com/"),
             CreateProvider(
+                "nfo",
+                "Local metadata read from NFO sidecar files.",
+                "https://github.com/swigerb/MediaMatch"),
+            CreateProvider(
+                "xml",
+                "Local metadata read from XML sidecar files.",
+                "https://github.com/swigerb/MediaMatch"),
+            CreateProvider(
+                "anidb",
+                "Metadata supplied by AniDB.",
+                "https://anidb.net/"),
+            CreateProvider(
                 "imdb-local",
                 ImdbAttribution,
                 "https://developer.imdb.com/non-commercial-datasets/",
                 includeConfiguredImdb)
         };
         var registry = new Mock<IMediaProviderRegistry>();
+        registry.SetupGet(candidate => candidate.Providers).Returns(providers);
         foreach (var provider in providers)
         {
             registry
