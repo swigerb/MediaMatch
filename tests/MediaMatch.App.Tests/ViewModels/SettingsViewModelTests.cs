@@ -300,7 +300,10 @@ public sealed class SettingsViewModelTests
                 update(settings);
                 writes.Add(settings.ThemeMode);
             });
-        var viewModel = new SettingsViewModel(repository.Object);
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            settingsPersistenceCoordinator: new SettingsPersistenceCoordinator(
+                _ => Task.CompletedTask));
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
         viewModel.SelectedThemeIndex = (int)ThemeMode.Dark;
@@ -704,13 +707,141 @@ public sealed class SettingsViewModelTests
         var viewModel = new SettingsViewModel(repository.Object);
         await viewModel.LoadSettingsCommand.ExecuteAsync(null);
 
-        viewModel.MovieRenamePattern = "{n";
+        viewModel.MovieRenamePattern = "{n}{extension}";
         viewModel.MovieRenamePattern = "{n} ({y}){extension}";
         await viewModel.WaitForPendingSettingsSavesAsync();
 
         savedPatterns.Should().Equal("{n} ({y}){extension}");
         settings.RenamePatterns.MoviePattern.Should()
             .Be("{n} ({y}){extension}");
+    }
+
+    [Fact]
+    public async Task RapidPatternEdits_InvalidLatestInput_PersistsLastValidSnapshot()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var delayEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDelay = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new SettingsPersistenceCoordinator(delay =>
+        {
+            delayEntered.TrySetResult();
+            return releaseDelay.Task;
+        });
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            settingsPersistenceCoordinator: coordinator);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+
+        viewModel.MovieRenamePattern = "{n}{extension}";
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        viewModel.MovieRenamePattern = "{n";
+        releaseDelay.TrySetResult();
+        await viewModel.WaitForPendingSettingsSavesAsync();
+
+        settings.RenamePatterns.MoviePattern.Should().Be("{n}{extension}");
+        viewModel.MovieRenamePattern.Should().Be("{n");
+        viewModel.StatusSeverity.Should().Be(SettingsStatusSeverity.Error);
+        viewModel.StatusMessage.Should().Contain("last valid pattern");
+    }
+
+    [Fact]
+    public async Task RapidNavigation_TwoInstances_PersistFirstEditAndSiblingUpdate()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var delayEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDelay = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new SettingsPersistenceCoordinator(delay =>
+        {
+            delayEntered.TrySetResult();
+            return releaseDelay.Task;
+        });
+        var coordinatedRepository = new CoordinatedSettingsRepository(
+            repository.Object,
+            coordinator);
+        var first = new SettingsViewModel(
+            coordinatedRepository,
+            settingsPersistenceCoordinator: coordinator);
+        var second = new SettingsViewModel(
+            coordinatedRepository,
+            settingsPersistenceCoordinator: coordinator);
+        await first.LoadSettingsCommand.ExecuteAsync(null);
+        first.MovieRenamePattern = "{n} [{y}]{extension}";
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var reload = second.LoadSettingsCommand.ExecuteAsync(null);
+        reload.IsCompleted.Should().BeFalse(
+            "a replacement page must wait for the first page's pending save");
+
+        releaseDelay.TrySetResult();
+        await reload;
+        second.MovieRenamePattern.Should().Be("{n} [{y}]{extension}");
+
+        second.SeriesRenamePattern = "{n} - S{s00}E{e00}{extension}";
+        await second.WaitForPendingSettingsSavesAsync();
+
+        settings.RenamePatterns.MoviePattern.Should().Be("{n} [{y}]{extension}");
+        settings.RenamePatterns.SeriesPattern.Should()
+            .Be("{n} - S{s00}E{e00}{extension}");
+    }
+
+    [Fact]
+    public async Task CloseFlush_DuringDebounce_PersistsLatestEditBeforeCompleting()
+    {
+        var settings = new AppSettings();
+        var repository = new Mock<ISettingsRepository>();
+        repository.Setup(repo => repo.LoadAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+        repository.Setup(repo => repo.UpdateAsync(
+                It.IsAny<Action<AppSettings>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<Action<AppSettings>, CancellationToken>(
+                (update, _) => update(settings))
+            .Returns(Task.CompletedTask);
+        var delayEntered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDelay = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new SettingsPersistenceCoordinator(delay =>
+        {
+            delayEntered.TrySetResult();
+            return releaseDelay.Task;
+        });
+        var viewModel = new SettingsViewModel(
+            repository.Object,
+            settingsPersistenceCoordinator: coordinator);
+        await viewModel.LoadSettingsCommand.ExecuteAsync(null);
+        viewModel.MovieOutputFolder = @"D:\Movies";
+        await delayEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var closeFlush = coordinator.FlushAsync();
+        closeFlush.IsCompleted.Should().BeFalse(
+            "window close must remain deferred until persistence completes");
+        releaseDelay.TrySetResult();
+        await closeFlush;
+
+        settings.OutputFolders.MoviesRoot.Should().Be(@"D:\Movies");
     }
 
     [Fact]

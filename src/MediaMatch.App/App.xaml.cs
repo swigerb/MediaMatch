@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.System;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Windowing;
 using Serilog;
 
 namespace MediaMatch.App;
@@ -23,6 +24,8 @@ public partial class App : Microsoft.UI.Xaml.Application
 {
     private static IServiceProvider _serviceProvider = null!;
     private static ThemeSettings? _themeSettings;
+    private static bool _isClosingAfterSettingsFlush;
+    private static bool _isSettingsFlushStarted;
 
     /// <summary>
     /// Gets the main window instance for HWND access (folder pickers, etc.).
@@ -54,6 +57,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     {
         Log.Information("Startup phase {StartupPhase}", "Main window");
         MainWindow = new MainWindow();
+        MainWindow.AppWindow.Closing += OnMainWindowClosing;
         MainWindow.Closed += OnMainWindowClosed;
         MainWindow.Activate();
         _themeSettings = ThemeSettings.CreateForWindowId(MainWindow.AppWindow.Id);
@@ -118,6 +122,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private static void OnMainWindowClosed(object sender, WindowEventArgs args)
     {
+        MainWindow.AppWindow.Closing -= OnMainWindowClosing;
         if (_themeSettings is not null)
         {
             _themeSettings.Changed -= OnThemeSettingsChanged;
@@ -125,6 +130,36 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
 
         Log.Information("Main window closed");
+    }
+
+    private static async void OnMainWindowClosing(
+        AppWindow sender,
+        AppWindowClosingEventArgs args)
+    {
+        if (_isClosingAfterSettingsFlush)
+            return;
+
+        args.Cancel = true;
+        if (_isSettingsFlushStarted)
+            return;
+
+        _isSettingsFlushStarted = true;
+        try
+        {
+            await _serviceProvider
+                .GetRequiredService<SettingsPersistenceCoordinator>()
+                .FlushAsync();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Could not finish pending settings saves before closing");
+        }
+        finally
+        {
+            _isSettingsFlushStarted = false;
+            _isClosingAfterSettingsFlush = true;
+            MainWindow.Close();
+        }
     }
 
     private static void ApplySavedAppearance(AppSettings settings)
@@ -216,7 +251,10 @@ public partial class App : Microsoft.UI.Xaml.Application
         // Settings persistence (re-register the instances we already created)
         services.AddSingleton<ISettingsEncryption>(encryption);
         services.AddSingleton<ISecureCredentialStore>(credentialStore);
-        services.AddSingleton<ISettingsRepository>(settingsRepo);
+        services.AddSingleton<ISettingsRepository>(sp =>
+            new CoordinatedSettingsRepository(
+                settingsRepo,
+                sp.GetRequiredService<SettingsPersistenceCoordinator>()));
         services.AddSingleton(startupSettings);
 
         // Update services

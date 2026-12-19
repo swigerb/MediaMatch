@@ -88,6 +88,12 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        await ViewModel.WaitForPendingSettingsSavesAsync();
+    }
+
     private void FocusProviderControl(FrameworkElement control)
     {
         ProvidersGroup.IsExpanded = true;

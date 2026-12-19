@@ -764,6 +764,32 @@ public sealed class WinUiSafetyRegressionTests
     }
 
     [Fact]
+    public void SettingsLifetime_ProductionWiringFlushesNavigationAndAppClose()
+    {
+        var app = Read("src/MediaMatch.App/App.xaml.cs");
+        var page = Read("src/MediaMatch.App/Pages/SettingsPage.xaml.cs");
+        var registration =
+            Read("src/MediaMatch.App/Services/WorkflowServiceRegistration.cs");
+        var coordinator =
+            Read("src/MediaMatch.App/Services/CoordinatedSettingsRepository.cs");
+
+        app.Should()
+            .Contain("MainWindow.AppWindow.Closing += OnMainWindowClosing")
+            .And.Contain("args.Cancel = true")
+            .And.Contain("GetRequiredService<SettingsPersistenceCoordinator>()")
+            .And.Contain(".FlushAsync()")
+            .And.Contain("_isClosingAfterSettingsFlush = true")
+            .And.Contain("MainWindow.Close()");
+        page.Should()
+            .Contain("override async void OnNavigatedFrom")
+            .And.Contain("await ViewModel.WaitForPendingSettingsSavesAsync()");
+        registration.Should().Contain(
+            "TryAddSingleton<SettingsPersistenceCoordinator>()");
+        coordinator.Should().Contain(
+            "await _coordinator.FlushAsync().ConfigureAwait(false)");
+    }
+
+    [Fact]
     public void HomePage_RoutesBothDropTargetsThroughTheDiscoveryBatch()
     {
         var codeBehind = Read("src/MediaMatch.App/Pages/HomePage.xaml.cs");
