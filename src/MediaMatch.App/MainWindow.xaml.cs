@@ -39,6 +39,8 @@ public sealed partial class MainWindow : Window
     private string _shellStatusMessage = string.Empty;
     private string _shellStatusMetrics = string.Empty;
     private string _shellCompactStatusMetrics = string.Empty;
+    private bool _shellStatusHasLoadedItems;
+    private bool _shellStatusIsError;
 
     public MainWindow()
     {
@@ -590,12 +592,16 @@ public sealed partial class MainWindow : Window
         string message,
         string metrics,
         string compactMetrics,
+        bool hasLoadedItems,
+        bool isError,
         bool isBusy)
     {
         _shellStatusPanelName = panelName;
         _shellStatusMessage = message;
         _shellStatusMetrics = metrics;
         _shellCompactStatusMetrics = compactMetrics;
+        _shellStatusHasLoadedItems = hasLoadedItems;
+        _shellStatusIsError = isError;
         StatusBarGrid.Visibility = Visibility.Visible;
         StatusBusyRing.IsActive = isBusy;
         ToolTipService.SetToolTip(StatusMessageText, message);
@@ -620,6 +626,8 @@ public sealed partial class MainWindow : Window
         _shellStatusMessage = string.Empty;
         _shellStatusMetrics = string.Empty;
         _shellCompactStatusMetrics = string.Empty;
+        _shellStatusHasLoadedItems = false;
+        _shellStatusIsError = false;
         StatusMessageText.Text = string.Empty;
         StatusMetricsText.Text = string.Empty;
         StatusBusyRing.IsActive = false;
@@ -638,7 +646,9 @@ public sealed partial class MainWindow : Window
             StatusBarGrid.ActualWidth,
             _shellStatusMessage,
             _shellStatusMetrics,
-            _shellCompactStatusMetrics);
+            _shellCompactStatusMetrics,
+            _shellStatusHasLoadedItems,
+            _shellStatusIsError);
         StatusMessageText.Text = presentation.Message;
         StatusMetricsText.Text = presentation.Metrics;
     }

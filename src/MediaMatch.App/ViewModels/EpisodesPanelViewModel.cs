@@ -121,6 +121,8 @@ public partial class EpisodesPanelViewModel
         }
     }
 
+    public bool ShellHasLoadedItems => Episodes.Count > 0 || Candidates.Count > 0;
+
     public bool ShellIsBusy => IsSearching;
 
     /// <summary>Occurs when the user explicitly requests the Rename mode handoff.</summary>

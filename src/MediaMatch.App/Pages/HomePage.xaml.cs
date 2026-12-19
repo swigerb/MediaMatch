@@ -164,46 +164,54 @@ public sealed partial class HomePage : Page
 
     private async void NotificationBar_CloseButtonClick(InfoBar sender, object args)
     {
-        var dismissedWelcome = _notificationState.IsWelcomeActive;
-        var dismissed = await PersistWelcomeDismissalAsync();
+        var dismissal = _notificationState.BeginWelcomeDismissal();
         NotificationBar.IsOpen = false;
         UpdateActiveToolContext();
-        if (dismissed && dismissedWelcome)
-            DispatcherQueue.TryEnqueue(() => AddFilesButton.Focus(FocusState.Programmatic));
+        if (dismissal is null)
+            return;
+
+        AddFilesButton.Focus(FocusState.Programmatic);
+        var persistence = PersistWelcomeDismissalAsync(dismissal.Value);
+        await ReportWelcomePersistenceAsync(dismissal.Value, persistence);
     }
 
     private async void WelcomeSettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (await PersistWelcomeDismissalAsync())
-        {
-            NotificationBar.IsOpen = false;
-            App.GetService<INavigationService>().NavigateTo("settings");
-        }
+        var dismissal = _notificationState.BeginWelcomeDismissal();
+        if (dismissal is null)
+            return;
+
+        NotificationBar.IsOpen = false;
+        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
+        UpdateActiveToolContext();
+        var persistence = PersistWelcomeDismissalAsync(dismissal.Value);
+        App.GetService<INavigationService>().NavigateTo("settings");
+        await ReportWelcomePersistenceAsync(dismissal.Value, persistence);
     }
 
-    private async Task<bool> PersistWelcomeDismissalAsync()
+    private Task<HomeWelcomePersistenceResult> PersistWelcomeDismissalAsync(
+        HomeWelcomeDismissal dismissal) =>
+        _notificationState.PersistWelcomeDismissalAsync(
+            dismissal,
+            () => App.GetService<ISettingsRepository>().UpdateAsync(_ => { }));
+
+    private async Task ReportWelcomePersistenceAsync(
+        HomeWelcomeDismissal dismissal,
+        Task<HomeWelcomePersistenceResult> persistence)
     {
-        if (!_notificationState.ConsumeForDismissal())
-            return true;
+        var result = await persistence;
+        if (result.Failure is null)
+            return;
 
-        WelcomeSettingsButton.Visibility = Visibility.Collapsed;
-        try
+        App.GetService<ILogger<HomePage>>().LogWarning(
+            result.Failure,
+            "Unable to persist first-run welcome dismissal");
+        if (result.ShouldReportFailure)
         {
-            await App.GetService<ISettingsRepository>().UpdateAsync(_ => { });
-            NotificationBar.IsOpen = false;
-            UpdateActiveToolContext();
-        }
-        catch (SettingsPersistenceException ex)
-        {
-            App.GetService<ILogger<HomePage>>().LogWarning(
-                ex,
-                "Unable to persist first-run welcome dismissal");
             App.GetService<NotificationService>().ShowWarning(
-                "The welcome was dismissed, but this preference could not be saved. It may appear again next time.");
-            return false;
+                "The welcome was dismissed, but this preference could not be saved. It may appear again next time.",
+                () => _notificationState.IsDismissalCurrent(dismissal));
         }
-
-        return true;
     }
 
     private void UpdateDatasourceMenuAvailability()
@@ -996,6 +1004,10 @@ public sealed partial class HomePage : Page
             provider.ShellStatusMessage,
             provider.ShellStatusMetrics,
             provider.ShellCompactStatusMetrics,
+            provider.ShellHasLoadedItems,
+            provider.ShellStatusIsError ||
+                NotificationBar.IsOpen &&
+                NotificationBar.Severity == InfoBarSeverity.Error,
             provider.ShellIsBusy);
         if (_statusAnnouncementPolicy.TryGetAnnouncement(
                 provider,

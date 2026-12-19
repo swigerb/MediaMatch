@@ -11,19 +11,18 @@ internal static class HomeShellStatusLayoutPolicy
         double availableWidth,
         string message,
         string metrics,
-        string compactMetrics)
+        string compactMetrics,
+        bool hasLoadedItems,
+        bool isError)
     {
         if (!double.IsFinite(availableWidth) || availableWidth >= FullStatusMinimumWidth)
             return new(message, metrics);
 
-        return IsEmptyStateMessage(message)
-            ? new(string.Empty, compactMetrics)
-            : new(message, string.Empty);
-    }
+        if (isError)
+            return new(message, string.Empty);
 
-    private static bool IsEmptyStateMessage(string message) =>
-        string.Equals(
-            message,
-            "No files loaded. Add files to begin.",
-            StringComparison.Ordinal);
+        return hasLoadedItems
+            ? new(message, compactMetrics)
+            : new(string.Empty, compactMetrics);
+    }
 }

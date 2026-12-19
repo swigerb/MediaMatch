@@ -2461,7 +2461,8 @@ public sealed class WinUiSafetyRegressionTests
             .And.Contain("AutomationProperties.AutomationId=\"WelcomeOpenSettingsButton\"");
         homeCode.Should().Contain("InfoBarSeverity.Informational")
             .And.Contain("BYOK")
-            .And.Contain("PersistWelcomeDismissalAsync()")
+            .And.Contain("BeginWelcomeDismissal()")
+            .And.Contain("PersistWelcomeDismissalAsync(dismissal.Value)")
             .And.Contain("UpdateAsync(_ => { })")
             .And.Contain("_notificationContentChangedHandler")
             .And.Contain("ConsumeForOperationNotification()")

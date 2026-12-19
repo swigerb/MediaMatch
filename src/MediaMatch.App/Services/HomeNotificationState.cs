@@ -1,4 +1,12 @@
+using MediaMatch.Core.Configuration;
+
 namespace MediaMatch.App.Services;
+
+internal readonly record struct HomeWelcomeDismissal(long Id);
+
+internal readonly record struct HomeWelcomePersistenceResult(
+    SettingsPersistenceException? Failure,
+    bool ShouldReportFailure);
 
 /// <summary>Scopes the one-time welcome to the Rename workflow for the current cached session.</summary>
 internal sealed class HomeNotificationState
@@ -21,11 +29,12 @@ internal sealed class HomeNotificationState
 
     public bool ScopeToMode(string mode)
     {
-        if (!IsWelcomeActive ||
-            string.Equals(mode, "rename", StringComparison.Ordinal))
-        {
+        if (string.Equals(mode, "rename", StringComparison.Ordinal))
             return false;
-        }
+
+        InvalidatePendingDismissal();
+        if (!IsWelcomeActive)
+            return false;
 
         ConsumeWelcome();
         return true;
@@ -33,7 +42,11 @@ internal sealed class HomeNotificationState
 
     public bool ConsumeForWorkflowStart(int loadedFileCount)
     {
-        if (!IsWelcomeActive || loadedFileCount <= 0)
+        if (loadedFileCount <= 0)
+            return false;
+
+        InvalidatePendingDismissal();
+        if (!IsWelcomeActive)
             return false;
 
         ConsumeWelcome();
@@ -42,6 +55,7 @@ internal sealed class HomeNotificationState
 
     public bool ConsumeForOperationNotification()
     {
+        InvalidatePendingDismissal();
         if (!IsWelcomeActive)
             return false;
 
@@ -49,13 +63,36 @@ internal sealed class HomeNotificationState
         return true;
     }
 
-    public bool ConsumeForDismissal()
+    public HomeWelcomeDismissal? BeginWelcomeDismissal()
     {
         if (!IsWelcomeActive)
-            return false;
+            return null;
 
         ConsumeWelcome();
-        return true;
+        var dismissal = new HomeWelcomeDismissal(++_dismissalSequence);
+        _pendingDismissal = dismissal;
+        return dismissal;
+    }
+
+    public bool IsDismissalCurrent(HomeWelcomeDismissal dismissal) =>
+        _pendingDismissal == dismissal;
+
+    public async Task<HomeWelcomePersistenceResult> PersistWelcomeDismissalAsync(
+        HomeWelcomeDismissal dismissal,
+        Func<Task> persistence)
+    {
+        try
+        {
+            await persistence();
+        }
+        catch (SettingsPersistenceException ex)
+        {
+            return new HomeWelcomePersistenceResult(
+                ex,
+                IsDismissalCurrent(dismissal));
+        }
+
+        return new HomeWelcomePersistenceResult(null, false);
     }
 
     public static bool ShouldShowWorkflowGuidance(string mode, bool isNotificationOpen) =>
@@ -63,6 +100,11 @@ internal sealed class HomeNotificationState
         !isNotificationOpen;
 
     private bool _welcomeConsumed;
+    private long _dismissalSequence;
+    private HomeWelcomeDismissal? _pendingDismissal;
+
+    private void InvalidatePendingDismissal() =>
+        _pendingDismissal = null;
 
     private void ConsumeWelcome()
     {

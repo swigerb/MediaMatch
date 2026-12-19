@@ -20,7 +20,9 @@ public sealed class HomeShellStatusLayoutPolicyTests
             width,
             Message,
             Metrics,
-            CompactMetrics);
+            CompactMetrics,
+            hasLoadedItems: false,
+            isError: false);
 
         presentation.Message.Should().BeEmpty(
             "the empty-state instruction is duplicated in the workspace");
@@ -34,7 +36,9 @@ public sealed class HomeShellStatusLayoutPolicyTests
             1008,
             Message,
             Metrics,
-            CompactMetrics);
+            CompactMetrics,
+            hasLoadedItems: false,
+            isError: false);
 
         presentation.Message.Should().Be(Message);
         presentation.Metrics.Should().Be(Metrics);
@@ -49,10 +53,48 @@ public sealed class HomeShellStatusLayoutPolicyTests
             504,
             error,
             Metrics,
-            CompactMetrics);
+            CompactMetrics,
+            hasLoadedItems: true,
+            isError: true);
 
         presentation.Message.Should().Be(error);
         presentation.Metrics.Should().BeEmpty(
             "the current error must remain readable instead of being starved by counts");
+    }
+
+    [Theory]
+    [InlineData(504)]
+    [InlineData(784)]
+    public void GetPresentation_WithLoadedFiles_ShowsCompactCountsAtNarrowWidths(double width)
+    {
+        const string message = "12 file(s) loaded";
+        const string compactMetrics =
+            "12 files · 9 matched · 5 selected · 3 to review";
+
+        var presentation = HomeShellStatusLayoutPolicy.GetPresentation(
+            width,
+            message,
+            Metrics,
+            compactMetrics,
+            hasLoadedItems: true,
+            isError: false);
+
+        presentation.Message.Should().Be(message);
+        presentation.Metrics.Should().Be(compactMetrics);
+    }
+
+    [Fact]
+    public void GetPresentation_UsesExplicitStateInsteadOfMessageText()
+    {
+        var presentation = HomeShellStatusLayoutPolicy.GetPresentation(
+            504,
+            "No files loaded. Add files to begin.",
+            Metrics,
+            CompactMetrics,
+            hasLoadedItems: true,
+            isError: false);
+
+        presentation.Message.Should().Be(Message);
+        presentation.Metrics.Should().Be(CompactMetrics);
     }
 }

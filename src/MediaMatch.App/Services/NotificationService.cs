@@ -28,8 +28,8 @@ public sealed class NotificationService
     public void ShowError(string message)
         => Show(message, InfoBarSeverity.Error);
 
-    public void ShowWarning(string message)
-        => Show(message, InfoBarSeverity.Warning);
+    public void ShowWarning(string message, Func<bool>? shouldShow = null)
+        => Show(message, InfoBarSeverity.Warning, shouldShow);
 
     public void ShowInfo(string message)
         => Show(message, InfoBarSeverity.Informational);
@@ -46,12 +46,18 @@ public sealed class NotificationService
         });
     }
 
-    private void Show(string message, InfoBarSeverity severity)
+    private void Show(
+        string message,
+        InfoBarSeverity severity,
+        Func<bool>? shouldShow = null)
     {
         if (_infoBar is null) return;
 
         App.MainWindow.DispatcherQueue.TryEnqueue(() =>
         {
+            if (shouldShow is not null && !shouldShow())
+                return;
+
             _infoBar.Message = message;
             _infoBar.Severity = severity;
             _infoBar.IsClosable = true;

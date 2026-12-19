@@ -14,6 +14,12 @@ public interface IHomePanelStatusProvider : INotifyPropertyChanged
     /// <summary>Gets compact metrics for a constrained shell status bar.</summary>
     string ShellCompactStatusMetrics => ShellStatusMetrics;
 
+    /// <summary>Gets whether the panel currently has loaded items represented by its counts.</summary>
+    bool ShellHasLoadedItems => false;
+
+    /// <summary>Gets whether the current message is an error that takes priority over counts.</summary>
+    bool ShellStatusIsError => false;
+
     /// <summary>Gets whether the panel is currently performing work.</summary>
     bool ShellIsBusy { get; }
 

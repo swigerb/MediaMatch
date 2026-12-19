@@ -68,6 +68,8 @@ public partial class SfvPanelViewModel : ViewModelBase, IHomePanelStatusProvider
         }
     }
 
+    public bool ShellHasLoadedItems => Files.Count > 0;
+
     public bool ShellIsBusy => IsVerifying;
 
     /// <summary>Gets a value indicating whether calculated CRC32 values can be exported.</summary>
