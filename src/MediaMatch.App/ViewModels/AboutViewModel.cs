@@ -73,8 +73,8 @@ public partial class AboutViewModel : ViewModelBase
     public string Version => AppVersionFormatter.GetDisplayVersion(GetType().Assembly);
 
     /// <summary>Gets the application description text.</summary>
-    public string Description => "An open-source desktop tool for matching TV episodes, movies, " +
-        "and music, reviewing proposed names, and organizing media files with Move, Copy, Hardlink, or Symlink. " +
+    public string Description => "An open-source desktop tool for matching TV episodes and movies, " +
+        "reviewing proposed names, and organizing media files with Move, Copy, Hardlink, or Symlink. " +
         "Preview, validation, and undo keep every change explicit.";
 
     /// <summary>Gets non-sensitive application and runtime facts for a bug report.</summary>

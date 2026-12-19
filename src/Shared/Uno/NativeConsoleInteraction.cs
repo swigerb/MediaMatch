@@ -4,10 +4,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 #if MEDIAMATCH_UNO_LINUX
+using MediaMatch.App.Linux.ViewModels;
 namespace MediaMatch.App.Linux.Services;
 #elif MEDIAMATCH_UNO_MACOS
+using MediaMatch.App.macOS.ViewModels;
 namespace MediaMatch.App.macOS.Services;
 #else
+using MediaMatch.App.ViewModels;
 namespace MediaMatch.App.Services;
 #endif
 
@@ -57,7 +60,10 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
         InvokeAsync(
             async () =>
             {
-                var dialog = CreateDialog(prompt, "Cancel");
+                var dialog = CreateDialog(
+                    ConsoleInteractionPresentation.ConfirmationTitle(prompt),
+                    prompt,
+                    "Cancel");
                 dialog.PrimaryButtonText = "Confirm";
                 dialog.DefaultButton = defaultValue
                     ? ContentDialogButton.Primary
@@ -102,7 +108,7 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
                 });
                 content.Children.Add(list);
 
-                var dialog = CreateDialog("Select a match", "Cancel", content);
+                var dialog = CreateDialog("Select a match", null, "Cancel", content);
                 dialog.PrimaryButtonText = "Select";
                 dialog.DefaultButton = ContentDialogButton.Primary;
                 using var cancellation = cancellationToken.Register(
@@ -126,13 +132,14 @@ public sealed class NativeConsoleInteraction : ICommandInteraction
     }
 
     private ContentDialog CreateDialog(
-        string prompt,
+        string title,
+        string? prompt,
         string closeButtonText,
         object? content = null)
     {
         var dialog = new ContentDialog
         {
-            Title = "Media Match command",
+            Title = title,
             Content = content ?? prompt,
             CloseButtonText = closeButtonText,
             IsPrimaryButtonEnabled = true

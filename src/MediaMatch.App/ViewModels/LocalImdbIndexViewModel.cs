@@ -44,6 +44,10 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public partial double? ProgressPercent { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DownloadActionText))]
+    public partial bool NeedsRepair { get; set; }
+
+    [ObservableProperty]
     public partial bool HasError { get; set; }
 
     [ObservableProperty]
@@ -56,6 +60,10 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     public double ProgressBarValue => ProgressPercent ?? 0;
 
     public bool IsProgressIndeterminate => !ProgressPercent.HasValue;
+
+    public string DownloadActionText => NeedsRepair
+        ? "Repair / Re-download"
+        : "Download / Update Index";
 
     public Func<Task<bool>> ConfirmTermsAsync { get; set; } =
         () => Task.FromResult(false);
@@ -91,7 +99,8 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            SetError($"The local index status could not be read: {ex.Message}");
+            IsInstalled = _index.IsInstalled;
+            SetError(GetIndexProblemMessage(ex), needsRepair: true);
         }
     }
 
@@ -123,7 +132,9 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
                     _operationCancellation.Token);
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
-                SetError(result.Message ?? "The local IMDb index could not be updated.");
+                SetError(
+                    "The local IMDb index could not be updated. Check your connection and choose Repair / Re-download to try again. The previous index was preserved.",
+                    needsRepair: true);
                 return;
             }
 
@@ -140,7 +151,7 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            SetError($"The local index update failed: {ex.Message}");
+            SetError(GetIndexProblemMessage(ex), needsRepair: true);
             await RefreshStatusAfterFailureAsync();
         }
         finally
@@ -172,7 +183,8 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
             var result = await _commands.RemoveAsync();
             if (result.ExitCode != MediaMatchExitCodes.Success)
             {
-                SetError(result.Message ?? "The local IMDb index could not be removed.");
+                SetError(
+                    "The local IMDb index could not be removed. Close other MediaMatch windows and try again.");
                 return;
             }
             ClearProgress();
@@ -180,7 +192,10 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            SetError($"The local index could not be removed: {ex.Message}");
+            SetError(
+                ex is UnauthorizedAccessException or IOException
+                    ? "The local IMDb index could not be removed because its files are in use or access was denied. Close other MediaMatch windows and try again."
+                    : "The local IMDb index could not be removed. Try again, or restart MediaMatch before removing it.");
         }
         finally
         {
@@ -203,9 +218,11 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
         {
             await RefreshStatusAsync();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            SetError($"{ErrorText} The local index status could not be refreshed: {ex.Message}");
+            SetError(
+                $"{ErrorText} The index status could not be refreshed; repair or remove the local index before trying again.",
+                needsRepair: true);
         }
     }
 
@@ -213,13 +230,23 @@ public sealed partial class LocalImdbIndexViewModel : ViewModelBase
     {
         HasError = false;
         ErrorText = string.Empty;
+        NeedsRepair = false;
     }
 
-    internal void SetError(string message)
+    internal void SetError(string message, bool needsRepair = false)
     {
         HasError = true;
         ErrorText = message;
+        NeedsRepair = needsRepair;
     }
+
+    private static string GetIndexProblemMessage(Exception ex) =>
+        ex is InvalidDataException or NotSupportedException ||
+        ex.GetType().Name.Contains("Sqlite", StringComparison.OrdinalIgnoreCase)
+            ? "The local IMDb index is damaged or uses an unsupported format. Choose Repair / Re-download to replace it, or remove the corrupt index first."
+            : ex is UnauthorizedAccessException or IOException
+                ? "The local IMDb index could not be accessed. Close other MediaMatch windows, check access, and try Repair / Re-download."
+                : "The local IMDb index could not be read. Choose Repair / Re-download, or remove the index and try again.";
 
     private void SetProgress(
         string phase,
